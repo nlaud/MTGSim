@@ -266,7 +266,6 @@ Verify in the UI: the number of flagged cards in real decks goes down release by
 - [ ] Timers and shortcut proposals between real players (rule 733.2).
 - [ ] Accounts and server deployment.
 - [ ] Show the unofficial Fan Content notice in the UI and in the README, as `docs/fan-content-policy.md` describes.
-- [ ] Get a written answer from Wizards, or a legal review, on the two open points in `docs/fan-content-policy.md` before anything goes public.
 - [ ] Optional desktop packaging with Tauri around the same web UI.
 
 Verify in the UI: two browsers on two machines play the same game with correct hidden information.

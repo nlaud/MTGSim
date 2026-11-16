@@ -25,11 +25,38 @@ No third-party intellectual property may be used without permission from its own
 All content must remain appropriate.
 Wizards may demand removal of Fan Content at any time, and MTGSim must comply immediately.
 
-## Open Legal Questions
+## Assessment of the Two Unclear Points
 
-Two open points require written guidance from Wizards or legal review before any public release.
-First, the policy forbids the use of Wizards material in other games, and it does not specify whether a rules simulator constitutes such a game.
-Second, the policy FAQ states that game mechanics require written permission, which directly affects a rules engine implementation.
+The policy text leaves two points unclear for a rules simulator.
+The project owner assessed both points on 2026-11-16 and decided that neither one blocks a public release.
+This is a project decision and not legal advice.
+
+### Wizards Material in Other Games
+
+The policy forbids the use of Wizards material in other games.
+MTGSim is not another game.
+It simulates Magic itself and adds no game of its own.
+The project reads the clause as a rule against Wizards material in a different game, such as a custom card game.
+
+### Game Mechanics
+
+The policy FAQ states that game mechanics need written permission.
+Copyright protects the expression of a game, such as rules text, card text, card names and art.
+Copyright does not protect the mechanics or the logic of a game.
+The patent on the trading card game method expired in 2014.
+The engine implements the rules as logic, refers to rules by number and contains no code for a specific card.
+Thus the engine does not depend on a license from Wizards.
+
+### Limits of This Assessment
+
+Card text and card images are Wizards material, also when the app gets them from Scryfall at run time.
+A public build that shows them depends on the Fan Content Policy and on the Scryfall terms, so every requirement above still applies.
+The FAQ statement about game mechanics is the position of Wizards on what the policy covers.
+If Wizards decides that MTGSim is outside the policy, the permission to show card text and card images goes away, even though the engine itself needs no permission.
+The name of the game and its symbols are trademarks.
+The project uses the name only to say what it simulates, and it uses no logos.
+Wizards can ask for removal at any time and for any reason, so this assessment is not a promise that Wizards will not object.
+A paid or paywalled version changes this assessment.
 
 ## Repository Compliance
 
