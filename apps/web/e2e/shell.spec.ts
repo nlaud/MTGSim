@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+test('app shell loads and displays engine version', async ({ page, request }) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    }
+  });
+
+  const failedRequests: string[] = [];
+  page.on('requestfailed', (req) => {
+    failedRequests.push(`${req.method()} ${req.url()} - ${req.failure()?.errorText ?? 'unknown'}`);
+  });
+
+  const versionRes = await request.get('/api/version');
+  expect(versionRes.ok()).toBeTruthy();
+  const versionData = (await versionRes.json()) as { engineVersion: string };
+  const expectedVersion = versionData.engineVersion;
+
+  await page.goto('/');
+
+  await expect(page.locator('.top-bar')).toHaveText('MTGSim');
+  await expect(page.getByText('No game in progress')).toBeVisible();
+
+  const footer = page.getByRole('status');
+  await expect(footer).toBeVisible();
+  await expect(footer).toContainText(`Engine ${expectedVersion}`);
+
+  expect(consoleErrors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});

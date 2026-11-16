@@ -1,0 +1,337 @@
+//! Content check rule engine and file validation.
+
+use regex::Regex;
+use std::path::Path;
+use std::sync::LazyLock;
+
+static RULE_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\d{3}\.\d+[a-z]?\.?\s").expect("invalid regex"));
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Violation {
+    pub path: String,
+    pub kind: String,
+    pub reason: String,
+}
+
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tif", "tiff", "ico", "heic", "svg",
+];
+
+/// Extensions that mark a file as data. A bulk data name prefix only counts with one of these,
+/// so that source files such as `rulings.rs` stay legal.
+const DATA_EXTENSIONS: &[&str] = &["json", "jsonl", "gz", "zip", "bz2", "xz", "zst", "csv"];
+
+const BULK_DATA_PREFIXES: &[&str] = &[
+    "oracle-cards",
+    "default-cards",
+    "all-cards",
+    "unique-artwork",
+    "rulings",
+];
+
+/// Checks a single file for content policy violations.
+pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
+    let normalized_path = path.replace('\\', "/");
+    let file_name = normalized_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&normalized_path);
+    let file_name_lower = file_name.to_lowercase();
+
+    // 1. Image checks
+    if let Some(ext) = Path::new(file_name).extension().and_then(|e| e.to_str()) {
+        let ext_lower = ext.to_lowercase();
+        if IMAGE_EXTENSIONS.contains(&ext_lower.as_str()) {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Image".to_string(),
+                reason: format!("Forbidden image extension '.{ext}'"),
+            });
+        }
+    }
+
+    // Image content signatures
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Image".to_string(),
+            reason: "File matches PNG signature".to_string(),
+        });
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Image".to_string(),
+            reason: "File matches JPEG signature".to_string(),
+        });
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Image".to_string(),
+            reason: "File matches GIF signature".to_string(),
+        });
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Image".to_string(),
+            reason: "File matches WebP signature".to_string(),
+        });
+    }
+    // BMP: the magic bytes plus the four reserved bytes of the file header, which are always zero.
+    // The magic bytes alone would also match plain text that starts with "BM".
+    if bytes.len() >= 14 && bytes.starts_with(b"BM") && bytes[6..10] == [0, 0, 0, 0] {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Image".to_string(),
+            reason: "File matches BMP signature".to_string(),
+        });
+    }
+
+    // 2. Bulk data checks
+    if file_name_lower.ends_with(".jsonl")
+        || file_name_lower.ends_with(".jsonl.gz")
+        || file_name_lower.ends_with(".json.gz")
+    {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Bulk data".to_string(),
+            reason: "File has bulk data extension (.jsonl / .jsonl.gz / .json.gz)".to_string(),
+        });
+    }
+
+    let has_data_extension = Path::new(&file_name_lower)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| DATA_EXTENSIONS.contains(&ext));
+    for prefix in BULK_DATA_PREFIXES {
+        if has_data_extension && file_name_lower.starts_with(prefix) {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Bulk data".to_string(),
+                reason: format!("Data file name starts with bulk data prefix '{prefix}'"),
+            });
+        }
+    }
+
+    if bytes.len() > 1_048_576 {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Bulk data".to_string(),
+            reason: format!(
+                "File size ({} bytes) exceeds 1 MB limit (1,048,576 bytes)",
+                bytes.len()
+            ),
+        });
+    }
+
+    // 3. Rules document checks
+    if (normalized_path.starts_with("docs/rules/") || normalized_path == "docs/rules")
+        && normalized_path != "docs/rules/README.md"
+    {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Rules document".to_string(),
+            reason: "Path is inside docs/rules/ (only docs/rules/README.md is permitted)"
+                .to_string(),
+        });
+    }
+
+    if file_name_lower.contains("magiccomprules") {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Rules document".to_string(),
+            reason: "File name contains 'MagicCompRules'".to_string(),
+        });
+    }
+
+    // Check for rules-shaped text file (> 200 lines matching ^\d{3}\.\d+[a-z]?\.?\s)
+    let text = String::from_utf8_lossy(bytes);
+    let rule_match_count = text
+        .lines()
+        .filter(|line| RULE_LINE_RE.is_match(line))
+        .count();
+    if rule_match_count > 200 {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Rules document".to_string(),
+            reason: format!(
+                "File contains {rule_match_count} rule-formatted lines (threshold is 200)"
+            ),
+        });
+    }
+
+    None
+}
+
+/// Runs content check on all tracked files in the git repository at `root`.
+pub fn run_content_check(root: &Path) -> anyhow::Result<()> {
+    let output = std::process::Command::new("git")
+        .current_dir(root)
+        .args(["ls-files", "-z"])
+        .output()?;
+
+    if !output.status.success() {
+        anyhow::bail!("Failed to run git ls-files in {}", root.display());
+    }
+
+    let mut violations = Vec::new();
+    let entries = output.stdout;
+    for path_bytes in entries.split(|&b| b == 0) {
+        if path_bytes.is_empty() {
+            continue;
+        }
+        let path = String::from_utf8_lossy(path_bytes).to_string();
+        // A tracked file that is deleted in the working tree is still read from the index.
+        let bytes = match std::fs::read(root.join(&path)) {
+            Ok(b) => b,
+            Err(read_err) => {
+                let show_output = std::process::Command::new("git")
+                    .current_dir(root)
+                    .args(["show", &format!(":{path}")])
+                    .output()?;
+                if !show_output.status.success() {
+                    anyhow::bail!("Cannot read tracked file {path}: {read_err}");
+                }
+                show_output.stdout
+            }
+        };
+
+        if let Some(v) = check_file(&path, &bytes) {
+            violations.push(v);
+        }
+    }
+
+    if violations.is_empty() {
+        println!("Content check passed: 0 violations found.");
+        Ok(())
+    } else {
+        for v in &violations {
+            println!("{}: [{}] {}", v.path, v.kind, v.reason);
+        }
+        println!(
+            "Content check failed: {} violation(s) found.",
+            violations.len()
+        );
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_clean_files_pass() {
+        assert_eq!(check_file("src/main.rs", b"fn main() {}"), None);
+        assert_eq!(
+            check_file("pnpm-lock.yaml", b"lockfileVersion: '9.0'\n"),
+            None
+        );
+        assert_eq!(
+            check_file("docs/rules/README.md", b"# Comprehensive Rules\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn test_image_extension_violation() {
+        for ext in IMAGE_EXTENSIONS {
+            let filename = format!("test.{ext}");
+            let v = check_file(&filename, b"clean text").expect("expected violation");
+            assert_eq!(v.kind, "Image");
+        }
+    }
+
+    #[test]
+    fn test_image_signatures() {
+        // PNG
+        let png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
+        let v = check_file("doc.txt", &png).expect("expected PNG violation");
+        assert_eq!(v.kind, "Image");
+
+        // JPEG
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00];
+        let v = check_file("doc.txt", &jpeg).expect("expected JPEG violation");
+        assert_eq!(v.kind, "Image");
+
+        // GIF
+        let gif = b"GIF89a...";
+        let v = check_file("doc.txt", gif).expect("expected GIF violation");
+        assert_eq!(v.kind, "Image");
+
+        // WebP
+        let webp = b"RIFF\x00\x00\x00\x00WEBPtest";
+        let v = check_file("doc.txt", webp).expect("expected WebP violation");
+        assert_eq!(v.kind, "Image");
+
+        // BMP
+        let bmp = b"BM\x46\x00\x00\x00\x00\x00\x00\x00\x36\x00\x00\x00";
+        let v = check_file("doc.txt", bmp).expect("expected BMP violation");
+        assert_eq!(v.kind, "Image");
+
+        // Plain text that starts with the BMP magic bytes is not an image
+        assert_eq!(check_file("doc.txt", b"BM is a two letter prefix."), None);
+    }
+
+    #[test]
+    fn test_bulk_data_violations() {
+        let v1 = check_file("cards.jsonl", b"{}").expect("expected jsonl violation");
+        assert_eq!(v1.kind, "Bulk data");
+
+        let v2 = check_file("cards.jsonl.gz", b"").expect("expected jsonl.gz violation");
+        assert_eq!(v2.kind, "Bulk data");
+
+        let v3 = check_file("cards.json.gz", b"").expect("expected json.gz violation");
+        assert_eq!(v3.kind, "Bulk data");
+
+        for name in [
+            "oracle-cards-20261116.json",
+            "default-cards.json",
+            "all-cards.zip",
+            "unique-artwork.json",
+            "Rulings-20261116.json",
+        ] {
+            let v4 = check_file(name, b"").expect("expected prefix violation");
+            assert_eq!(v4.kind, "Bulk data");
+        }
+
+        // A source file with a bulk data prefix is not bulk data
+        assert_eq!(
+            check_file("crates/mtg-cards/src/rulings.rs", b"// code"),
+            None
+        );
+
+        let large_bytes = vec![0u8; 1_048_577];
+        let v5 = check_file("large.txt", &large_bytes).expect("expected size violation");
+        assert_eq!(v5.kind, "Bulk data");
+    }
+
+    #[test]
+    fn test_rules_document_violations() {
+        let v1 = check_file("docs/rules/rules.txt", b"text").expect("expected rules violation");
+        assert_eq!(v1.kind, "Rules document");
+
+        let v2 = check_file("MagicCompRules-20261106.txt", b"")
+            .expect("expected MagicCompRules violation");
+        assert_eq!(v2.kind, "Rules document");
+
+        // More than 200 rule lines
+        let mut lines = String::new();
+        for i in 1..=201 {
+            lines.push_str(&format!("100.{i} Synthetic rule text line.\n"));
+        }
+        let v3 = check_file("synthetic.txt", lines.as_bytes())
+            .expect("expected 200+ rule lines violation");
+        assert_eq!(v3.kind, "Rules document");
+
+        // 200 lines or fewer is allowed
+        let mut ok_lines = String::new();
+        for i in 1..=200 {
+            ok_lines.push_str(&format!("100.{i} Synthetic rule text line.\n"));
+        }
+        assert_eq!(check_file("synthetic.txt", ok_lines.as_bytes()), None);
+    }
+}

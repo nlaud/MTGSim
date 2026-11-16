@@ -1,0 +1,15 @@
+target
+target/**
+dist
+dist/**
+pnpm-lock.yaml
+docs/rules
+docs/rules/**
+.lavish
+.lavish/**
+node_modules
+node_modules/**
+test-results
+test-results/**
+playwright-report
+playwright-report/**

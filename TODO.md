@@ -38,7 +38,6 @@ None of it is ever committed.
 - [ ] Tests that need real cards name them and load the text from the local cache at run time.
 - [ ] Committed test fixtures use synthetic cards written for the test, not copies of real cards.
 - [ ] CI downloads bulk data into a cache step and never stores it in the repository or in build artifacts.
-- [ ] CI fails when a tracked file is an image, a bulk data file or a rules document.
 
 ## Architecture
 
@@ -136,20 +135,6 @@ Motion:
 - [ ] Cards moving between zones glide from the old place to the new one.
 - [ ] A pile that grows keeps its place while the count ticks.
 - [ ] All motion is off when the system asks for reduced motion.
-
-## Phase 0 - Foundations
-
-- [x] Download the Comprehensive Rules text into `docs/rules/` (local only).
-- [x] Add `.gitignore` that keeps Wizards-owned material and caches out of git.
-- [ ] Create the Cargo workspace with the crates listed above.
-- [ ] Scaffold `apps/web` with strict TypeScript, lint and format.
-- [ ] Add CI: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, frontend lint, typecheck and tests.
-- [ ] Add the CI content check from the content policy.
-- [ ] Add a script that downloads the newest rules text and reports which rule numbers changed.
-- [ ] Write a short README with how to run the server, the UI and the simulator.
-- [ ] Read the Wizards Fan Content Policy and note what it requires before anything goes public.
-
-Verify in the UI: the empty app shell loads from the local server and shows the engine version.
 
 ## Phase 1 - Card data and decks
 
@@ -280,6 +265,8 @@ Verify in the UI: the number of flagged cards in real decks goes down release by
 - [ ] Spectators and replays shared by link.
 - [ ] Timers and shortcut proposals between real players (rule 733.2).
 - [ ] Accounts and server deployment.
+- [ ] Show the unofficial Fan Content notice in the UI and in the README, as `docs/fan-content-policy.md` describes.
+- [ ] Get a written answer from Wizards, or a legal review, on the two open points in `docs/fan-content-policy.md` before anything goes public.
 - [ ] Optional desktop packaging with Tauri around the same web UI.
 
 Verify in the UI: two browsers on two machines play the same game with correct hidden information.
@@ -312,4 +299,5 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 - Scryfall API documentation: https://scryfall.com/docs/api
 - Scryfall bulk data listing: https://api.scryfall.com/bulk-data
 - Magic rules page: https://magic.wizards.com/en/rules
+- Wizards Fan Content Policy: https://company.wizards.com/en/legal/fancontentpolicy
 - Rules text source: https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt
