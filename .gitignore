@@ -2,6 +2,10 @@
 /target/
 node_modules/
 dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.vite/
 
 # Material owned by Wizards of the Coast - never commit.
 # Rules text, card data, card images and anything cached from Scryfall stay local.

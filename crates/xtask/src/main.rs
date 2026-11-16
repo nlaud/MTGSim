@@ -1,0 +1,63 @@
+//! MTGSim xtask automation CLI.
+
+use clap::{Parser, Subcommand};
+use std::path::{Path, PathBuf};
+
+mod content_check;
+mod rules;
+
+/// Returns the repository root, so that every task works from any directory.
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("xtask crate must live in <root>/crates/xtask")
+        .to_path_buf()
+}
+
+#[derive(Parser, Debug)]
+#[command(name = "xtask", about = "MTGSim automation tasks")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Validates tracked repository files against content restrictions
+    ContentCheck,
+
+    /// Downloads the latest Comprehensive Rules and prints diff against earlier version
+    RulesUpdate {
+        /// Optional URL to download directly instead of scraping the rules page
+        #[arg(long)]
+        url: Option<String>,
+    },
+
+    /// Diffs two local Comprehensive Rules files and reports added/removed/changed rules
+    RulesDiff {
+        /// Path to the older rules text file
+        old: PathBuf,
+
+        /// Path to the newer rules text file
+        new: PathBuf,
+    },
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+
+    match cli.command {
+        Commands::ContentCheck => {
+            content_check::run_content_check(&repo_root())?;
+        }
+        Commands::RulesUpdate { url } => {
+            rules::run_rules_update(&repo_root(), url.as_deref())?;
+        }
+        Commands::RulesDiff { old, new } => {
+            rules::run_rules_diff(&old, &new)?;
+        }
+    }
+
+    Ok(())
+}
