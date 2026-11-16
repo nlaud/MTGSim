@@ -1,0 +1,20 @@
+# Build output
+/target/
+node_modules/
+dist/
+
+# Material owned by Wizards of the Coast - never commit.
+# Rules text, card data, card images and anything cached from Scryfall stay local.
+/docs/rules/*
+!/docs/rules/README.md
+.cache/
+/data/
+*.jsonl
+*.jsonl.gz
+
+# Local review pages. They embed card images and card text.
+/.lavish/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
