@@ -4,7 +4,7 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 0: the app shell loads and shows the engine version, and there is no game logic yet.
+The project is at Phase 1: card data, deck management, and deck validation are in place, with no game logic yet.
 The plan for the next phases is in [TODO.md](TODO.md).
 
 ## Prerequisites
@@ -32,6 +32,39 @@ cargo run -p mtg-server
 Open http://127.0.0.1:7878 in your browser.
 The server listens on the loopback address only.
 Use `--port` to change the port and `--web-dir` to serve a different build directory.
+Use `--cache-dir` to change the card cache directory (defaults to `.cache`).
+Use `--data-dir` to change the deck storage directory (defaults to `data`).
+Use `--scryfall-api-base` to override the Scryfall API base URL for offline testing.
+
+## Card data and decks
+
+Card metadata and rulings download from Scryfall into a local SQLite database at `.cache/cards.sqlite`.
+Card images download on demand into `.cache/images/`.
+Decks are saved as JSON files in `data/decks/`.
+Neither card data, nor cached images, nor user decks are ever committed to the repository.
+
+To download or update card data, click the "Download card data" or "Check for updates" button in the web footer.
+You can also update card data from the command line:
+
+```sh
+cargo xtask cards-update
+```
+
+Once card data is downloaded, the application works completely offline.
+
+## Fake Scryfall server
+
+For end-to-end testing and offline development without querying Scryfall, run the synthetic fake server:
+
+```sh
+cargo run -p fake-scryfall -- --port 7879
+```
+
+Run the server against it with:
+
+```sh
+cargo run -p mtg-server -- --scryfall-api-base http://127.0.0.1:7879
+```
 
 ## UI development
 
@@ -96,3 +129,4 @@ MTGSim is an unofficial fan project, and Wizards of the Coast does not approve o
 Rules text, card text, card images and data from Scryfall are owned by Wizards of the Coast and are never committed to this repository.
 `cargo xtask content-check` enforces this in CI, and code and tests refer to rules by number only.
 See the [Fan Content Policy notes](docs/fan-content-policy.md) for what a public release requires.
+See the [Scryfall integration notes](docs/scryfall.md) for data and API policies.

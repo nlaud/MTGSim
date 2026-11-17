@@ -1,48 +1,36 @@
-import { useEffect, useState } from 'react';
-import { fetchEngineVersion } from './api';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { DecksScreen } from './components/DecksScreen';
+import { Footer } from './components/Footer';
+import { TableScreen } from './components/TableScreen';
+import { TopBar } from './components/TopBar';
+import { useCardData } from './hooks/useCardData';
 import './app.css';
 
-type VersionState =
-  { status: 'loading' } | { status: 'loaded'; version: string } | { status: 'error' };
-
 export function App() {
-  const [versionState, setVersionState] = useState<VersionState>({ status: 'loading' });
-
-  useEffect(() => {
-    let ignore = false;
-
-    fetchEngineVersion()
-      .then((version) => {
-        if (!ignore) {
-          setVersionState({ status: 'loaded', version });
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setVersionState({ status: 'error' });
-        }
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
+  const cardData = useCardData();
 
   return (
-    <div className="app-shell">
-      <header className="top-bar">MTGSim</header>
-      <main className="main-content">No game in progress</main>
-      <footer className="footer" role="status">
-        {versionState.status === 'loading' && 'Engine ...'}
-        {versionState.status === 'loaded' && (
-          <>
-            Engine <span className="version-accent">{versionState.version}</span>
-          </>
-        )}
-        {versionState.status === 'error' && (
-          <span className="error-danger">Cannot reach the server</span>
-        )}
-      </footer>
-    </div>
+    <BrowserRouter>
+      <div className="app-shell">
+        <TopBar />
+        <div className="main-content">
+          <Routes>
+            <Route path="/" element={<TableScreen />} />
+            <Route path="/decks" element={<DecksScreen cardData={cardData} />} />
+            <Route path="/decks/:slug" element={<DecksScreen cardData={cardData} />} />
+          </Routes>
+        </div>
+        <Footer
+          engineVersion={cardData.engineVersion}
+          cardStatus={cardData.cardStatus}
+          serverError={cardData.serverError}
+          isChecking={cardData.isChecking}
+          notice={cardData.notice}
+          onTriggerUpdate={() => {
+            void cardData.startUpdate();
+          }}
+        />
+      </div>
+    </BrowserRouter>
   );
 }

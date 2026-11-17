@@ -3,6 +3,7 @@
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
+mod cards_update;
 mod content_check;
 mod rules;
 
@@ -27,6 +28,13 @@ enum Commands {
     /// Validates tracked repository files against content restrictions
     ContentCheck,
 
+    /// Downloads and imports Scryfall card data into local SQLite database
+    CardsUpdate {
+        /// Optional API base URL (for pointing at fake Scryfall server in tests)
+        #[arg(long)]
+        api_base: Option<String>,
+    },
+
     /// Downloads the latest Comprehensive Rules and prints diff against earlier version
     RulesUpdate {
         /// Optional URL to download directly instead of scraping the rules page
@@ -50,6 +58,9 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
+        }
+        Commands::CardsUpdate { api_base } => {
+            cards_update::run_cards_update(&repo_root(), api_base.as_deref())?;
         }
         Commands::RulesUpdate { url } => {
             rules::run_rules_update(&repo_root(), url.as_deref())?;

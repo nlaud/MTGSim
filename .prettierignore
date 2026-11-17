@@ -13,3 +13,12 @@ test-results
 test-results/**
 playwright-report
 playwright-report/**
+plan.md
+.git
+.git/**
+.cache
+.cache/**
+data
+data/**
+apps/web/src/generated
+apps/web/src/generated/**

@@ -1,0 +1,689 @@
+//! SQLite card database storage, schema management, and queries.
+
+use crate::names::{fold_name, is_ignored_layout};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The version of the database layout and of how the import fills it. A change rebuilds the
+/// database from the bulk files in the cache.
+pub const SCHEMA_VERSION: i32 = 2;
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CardFace {
+    pub face_index: u32,
+    pub name: String,
+    pub mana_cost: String,
+    pub type_line: String,
+    pub oracle_text: String,
+    pub power: Option<String>,
+    pub toughness: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CardRuling {
+    pub published_at: String,
+    pub source: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CardDetail {
+    pub oracle_id: String,
+    pub name: String,
+    pub layout: String,
+    pub mana_cost: String,
+    pub cmc: f64,
+    pub type_line: String,
+    pub oracle_text: String,
+    pub colors: Vec<String>,
+    pub color_identity: Vec<String>,
+    pub keywords: Vec<String>,
+    pub legalities: HashMap<String, String>,
+    pub power: Option<String>,
+    pub toughness: Option<String>,
+    pub loyalty: Option<String>,
+    pub defense: Option<String>,
+    pub default_printing_id: String,
+    pub faces: Vec<CardFace>,
+    pub rulings: Vec<CardRuling>,
+}
+
+#[derive(Clone)]
+pub struct CardDatabase {
+    pub(crate) path: PathBuf,
+    pub(crate) conn: Arc<Mutex<Connection>>,
+}
+
+impl CardDatabase {
+    pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+
+        let conn = Connection::open(path)?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;",
+        )?;
+
+        let db = Self {
+            path: path.to_path_buf(),
+            conn: Arc::new(Mutex::new(conn)),
+        };
+
+        db.create_tables()?;
+        Ok(db)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn create_tables(&self) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS cards (
+                oracle_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                layout TEXT NOT NULL,
+                mana_cost TEXT NOT NULL,
+                cmc REAL NOT NULL,
+                type_line TEXT NOT NULL,
+                oracle_text TEXT NOT NULL,
+                colors TEXT NOT NULL,
+                color_identity TEXT NOT NULL,
+                keywords TEXT NOT NULL,
+                legalities TEXT NOT NULL,
+                power TEXT,
+                toughness TEXT,
+                loyalty TEXT,
+                defense TEXT,
+                default_printing_id TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS faces (
+                oracle_id TEXT NOT NULL,
+                face_index INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                mana_cost TEXT NOT NULL,
+                type_line TEXT NOT NULL,
+                oracle_text TEXT NOT NULL,
+                power TEXT,
+                toughness TEXT,
+                PRIMARY KEY (oracle_id, face_index)
+            );
+            CREATE INDEX IF NOT EXISTS idx_faces_oracle_id ON faces(oracle_id);
+
+            CREATE TABLE IF NOT EXISTS printings (
+                printing_id TEXT PRIMARY KEY,
+                oracle_id TEXT NOT NULL,
+                set_code TEXT NOT NULL,
+                collector_number TEXT NOT NULL,
+                lang TEXT NOT NULL,
+                released_at TEXT NOT NULL,
+                image_status TEXT NOT NULL,
+                image_uris TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_printings_oracle_id ON printings(oracle_id);
+            CREATE INDEX IF NOT EXISTS idx_printings_set_num ON printings(set_code, collector_number);
+
+            CREATE TABLE IF NOT EXISTS names (
+                folded_name TEXT NOT NULL,
+                oracle_id TEXT NOT NULL,
+                PRIMARY KEY (folded_name, oracle_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_names_folded ON names(folded_name);
+
+            CREATE TABLE IF NOT EXISTS rulings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                oracle_id TEXT NOT NULL,
+                published_at TEXT NOT NULL,
+                source TEXT NOT NULL,
+                comment TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_rulings_oracle_id ON rulings(oracle_id);
+
+            CREATE TABLE IF NOT EXISTS misses (
+                query_key TEXT PRIMARY KEY,
+                checked_at INTEGER NOT NULL
+            );",
+        )?;
+
+        Ok(())
+    }
+
+    pub fn get_meta(&self, key: &str) -> Result<Option<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+    }
+
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_schema_version(&self) -> Result<Option<i32>, rusqlite::Error> {
+        let val = self.get_meta("schema_version")?;
+        Ok(val.and_then(|v| v.parse().ok()))
+    }
+
+    pub fn card_count(&self) -> Result<usize, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 = conn.query_row("SELECT count(*) FROM cards", [], |row| row.get(0))?;
+        Ok(count as usize)
+    }
+
+    pub fn is_empty(&self) -> Result<bool, rusqlite::Error> {
+        Ok(self.card_count()? == 0)
+    }
+
+    /// Looks up oracle_ids matching a folded name.
+    /// Empty vector = unknown.
+    /// Single item = exact unique match.
+    /// Multiple items = ambiguous match.
+    pub fn find_by_name(&self, query_name: &str) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let folded = fold_name(query_name);
+        let mut stmt = conn.prepare("SELECT oracle_id FROM names WHERE folded_name = ?1")?;
+        let rows = stmt.query_map(params![folded], |row| row.get(0))?;
+
+        let mut results: Vec<String> = Vec::new();
+        for r in rows {
+            results.push(r?);
+        }
+
+        if results.len() > 1 {
+            // Check if exactly one card has its primary name matching the folded query
+            let mut primary_matches = Vec::new();
+            let mut card_stmt = conn.prepare("SELECT name FROM cards WHERE oracle_id = ?1")?;
+            for oracle_id in &results {
+                if let Ok(card_name) =
+                    card_stmt.query_row(params![oracle_id], |row| row.get::<_, String>(0))
+                    && fold_name(&card_name) == folded
+                {
+                    primary_matches.push(oracle_id.clone());
+                }
+            }
+            if primary_matches.len() == 1 {
+                return Ok(primary_matches);
+            }
+        }
+
+        Ok(results)
+    }
+
+    /// Looks up a card and its printing by set code and collector number.
+    pub fn find_by_set_number(
+        &self,
+        set: &str,
+        number: &str,
+    ) -> Result<Option<(String, String)>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let set_lower = set.to_lowercase();
+        let num_lower = number.to_lowercase();
+        conn.query_row(
+            "SELECT oracle_id, printing_id FROM printings WHERE lower(set_code) = ?1 AND lower(collector_number) = ?2 LIMIT 1",
+            params![set_lower, num_lower],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+    }
+
+    /// Fetches a full card detail with faces and rulings by oracle_id.
+    pub fn get_card(&self, oracle_id: &str) -> Result<Option<CardDetail>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut card_stmt = conn.prepare(
+            "SELECT oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text,
+                    colors, color_identity, keywords, legalities, power, toughness,
+                    loyalty, defense, default_printing_id
+             FROM cards WHERE oracle_id = ?1",
+        )?;
+
+        let card_opt = card_stmt
+            .query_row(params![oracle_id], |row| {
+                let colors_json: String = row.get(7)?;
+                let cid_json: String = row.get(8)?;
+                let kw_json: String = row.get(9)?;
+                let leg_json: String = row.get(10)?;
+
+                Ok(CardDetail {
+                    oracle_id: row.get(0)?,
+                    name: row.get(1)?,
+                    layout: row.get(2)?,
+                    mana_cost: row.get(3)?,
+                    cmc: row.get(4)?,
+                    type_line: row.get(5)?,
+                    oracle_text: row.get(6)?,
+                    colors: serde_json::from_str(&colors_json).unwrap_or_default(),
+                    color_identity: serde_json::from_str(&cid_json).unwrap_or_default(),
+                    keywords: serde_json::from_str(&kw_json).unwrap_or_default(),
+                    legalities: serde_json::from_str(&leg_json).unwrap_or_default(),
+                    power: row.get(11)?,
+                    toughness: row.get(12)?,
+                    loyalty: row.get(13)?,
+                    defense: row.get(14)?,
+                    default_printing_id: row.get(15)?,
+                    faces: Vec::new(),
+                    rulings: Vec::new(),
+                })
+            })
+            .optional()?;
+
+        let mut card = match card_opt {
+            Some(c) => c,
+            None => return Ok(None),
+        };
+
+        // Query faces
+        let mut faces_stmt = conn.prepare(
+            "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness
+             FROM faces WHERE oracle_id = ?1 ORDER BY face_index ASC",
+        )?;
+        let faces_iter = faces_stmt.query_map(params![oracle_id], |row| {
+            Ok(CardFace {
+                face_index: row.get(0)?,
+                name: row.get(1)?,
+                mana_cost: row.get(2)?,
+                type_line: row.get(3)?,
+                oracle_text: row.get(4)?,
+                power: row.get(5)?,
+                toughness: row.get(6)?,
+            })
+        })?;
+
+        for f in faces_iter {
+            card.faces.push(f?);
+        }
+
+        // Query rulings
+        let mut rulings_stmt = conn.prepare(
+            "SELECT published_at, source, comment
+             FROM rulings WHERE oracle_id = ?1 ORDER BY published_at ASC",
+        )?;
+        let rulings_iter = rulings_stmt.query_map(params![oracle_id], |row| {
+            Ok(CardRuling {
+                published_at: row.get(0)?,
+                source: row.get(1)?,
+                comment: row.get(2)?,
+            })
+        })?;
+
+        for r in rulings_iter {
+            card.rulings.push(r?);
+        }
+
+        Ok(Some(card))
+    }
+
+    /// Fetches the remote image URL for a printing, face index, and size.
+    pub fn get_image_url(
+        &self,
+        printing_id: &str,
+        face_index: u32,
+        size: &str,
+    ) -> Result<Option<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let uris_json: Option<String> = conn
+            .query_row(
+                "SELECT image_uris FROM printings WHERE printing_id = ?1",
+                params![printing_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+
+        let json_str = match uris_json {
+            Some(s) => s,
+            None => return Ok(None),
+        };
+
+        let map: serde_json::Value = match serde_json::from_str(&json_str) {
+            Ok(v) => v,
+            Err(_) => return Ok(None),
+        };
+
+        let face_key = face_index.to_string();
+        let face_obj = map.get(&face_key).or_else(|| map.get("0"));
+
+        let url = face_obj.and_then(|obj| {
+            obj.get(size)
+                .or_else(|| {
+                    if size == "grid" {
+                        obj.get("normal")
+                    } else if size == "display" {
+                        obj.get("large")
+                    } else {
+                        None
+                    }
+                })
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+        });
+
+        Ok(url)
+    }
+
+    /// Checks if a query is within the 24h negative lookup cache.
+    pub fn is_miss(&self, query_key: &str) -> Result<bool, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let now_sec = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+
+        let checked_at: Option<i64> = conn
+            .query_row(
+                "SELECT checked_at FROM misses WHERE query_key = ?1",
+                params![query_key],
+                |row| row.get(0),
+            )
+            .optional()?;
+
+        if let Some(t) = checked_at
+            && now_sec - t < 24 * 3600
+        {
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Records a failed lookup in the 24h negative cache.
+    pub fn record_miss(&self, query_key: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let now_sec = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+
+        conn.execute(
+            "INSERT INTO misses (query_key, checked_at) VALUES (?1, ?2)
+             ON CONFLICT(query_key) DO UPDATE SET checked_at = excluded.checked_at",
+            params![query_key, now_sec],
+        )?;
+        Ok(())
+    }
+
+    /// Clears a lookup miss entry.
+    pub fn clear_miss(&self, query_key: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM misses WHERE query_key = ?1",
+            params![query_key],
+        )?;
+        Ok(())
+    }
+
+    /// Inserts a single card object returned from Scryfall API.
+    pub fn insert_card_json(&self, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+
+        insert_card(&tx, card)?;
+        insert_printing(&tx, card)?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+/// Returns the faces of a card that are different cards.
+///
+/// Some printings carry two faces that are the same card, such as a reversible printing with a
+/// second piece of art. Such a card keeps only its front face. Returns `None` for a card
+/// object without a face list.
+pub fn distinct_faces(card: &serde_json::Value) -> Option<&[serde_json::Value]> {
+    let faces = card.get("card_faces")?.as_array()?;
+    let first = faces.first()?;
+    let first_name = first.get("name").and_then(|v| v.as_str());
+    let all_same_card = faces
+        .iter()
+        .all(|f| f.get("name").and_then(|v| v.as_str()) == first_name);
+    if all_same_card {
+        Some(&faces[..1])
+    } else {
+        Some(faces.as_slice())
+    }
+}
+
+fn str_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(|v| v.as_str())
+}
+
+fn json_field(value: &serde_json::Value, key: &str, default: serde_json::Value) -> String {
+    serde_json::to_string(value.get(key).unwrap_or(&default)).unwrap_or_default()
+}
+
+/// Returns the oracle id of a card object. Some reversible printings have it only on their faces.
+fn card_oracle_id(card: &serde_json::Value) -> Option<&str> {
+    str_field(card, "oracle_id").or_else(|| {
+        card.get("card_faces")
+            .and_then(|v| v.as_array())
+            .and_then(|faces| faces.first())
+            .and_then(|f| str_field(f, "oracle_id"))
+    })
+}
+
+/// Inserts or replaces the card data of one card object: the card row, its faces and its names.
+///
+/// The bulk import calls this only for `oracle_cards` entries, so the card data never depends on
+/// which printing of a card happens to come last. The printing itself goes in with
+/// [`insert_printing`].
+pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
+    let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
+        return Ok(());
+    };
+
+    let faces = distinct_faces(card);
+    // A card whose faces are all the same card is a one-face card.
+    let single_face = faces.filter(|f| f.len() == 1).and_then(|f| f.first());
+
+    let layout = str_field(card, "layout").unwrap_or("normal");
+    let name = match single_face {
+        Some(face) => str_field(face, "name").unwrap_or(""),
+        None => str_field(card, "name").unwrap_or(""),
+    };
+    // A field that the card object leaves out comes from its only face, if it has one.
+    let field = |key: &str| -> Option<&str> {
+        str_field(card, key).or_else(|| single_face.and_then(|f| str_field(f, key)))
+    };
+    let type_line = field("type_line").unwrap_or("");
+    let mut mana_cost = field("mana_cost").unwrap_or("").to_string();
+    let mut oracle_text = field("oracle_text").unwrap_or("").to_string();
+
+    if let Some(faces) = faces {
+        if mana_cost.is_empty() {
+            let costs: Vec<&str> = faces
+                .iter()
+                .filter_map(|f| str_field(f, "mana_cost"))
+                .filter(|mc| !mc.is_empty())
+                .collect();
+            mana_cost = costs.join(" // ");
+        }
+        if oracle_text.is_empty() {
+            let texts: Vec<&str> = faces
+                .iter()
+                .filter_map(|f| str_field(f, "oracle_text"))
+                .collect();
+            oracle_text = texts.join("\n//\n");
+        }
+    }
+
+    conn.execute(
+        "INSERT INTO cards (
+            oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text,
+            colors, color_identity, keywords, legalities, power, toughness,
+            loyalty, defense, default_printing_id
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+        ON CONFLICT(oracle_id) DO UPDATE SET
+            name = excluded.name,
+            layout = excluded.layout,
+            mana_cost = excluded.mana_cost,
+            cmc = excluded.cmc,
+            type_line = excluded.type_line,
+            oracle_text = excluded.oracle_text,
+            colors = excluded.colors,
+            color_identity = excluded.color_identity,
+            keywords = excluded.keywords,
+            legalities = excluded.legalities,
+            power = excluded.power,
+            toughness = excluded.toughness,
+            loyalty = excluded.loyalty,
+            defense = excluded.defense",
+        params![
+            oracle_id,
+            name,
+            layout,
+            mana_cost,
+            card.get("cmc").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            type_line,
+            oracle_text,
+            json_field(card, "colors", serde_json::json!([])),
+            json_field(card, "color_identity", serde_json::json!([])),
+            json_field(card, "keywords", serde_json::json!([])),
+            json_field(card, "legalities", serde_json::json!({})),
+            field("power"),
+            field("toughness"),
+            field("loyalty"),
+            field("defense"),
+            printing_id
+        ],
+    )?;
+
+    // Replace the faces and names, so that an earlier copy of this card leaves nothing behind.
+    conn.execute("DELETE FROM faces WHERE oracle_id = ?1", params![oracle_id])?;
+    conn.execute("DELETE FROM names WHERE oracle_id = ?1", params![oracle_id])?;
+
+    let mut insert_face = conn.prepare_cached(
+        "INSERT INTO faces (
+            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?;
+    match faces {
+        Some(faces) if faces.len() > 1 => {
+            for (idx, f) in faces.iter().enumerate() {
+                insert_face.execute(params![
+                    oracle_id,
+                    idx as u32,
+                    str_field(f, "name").unwrap_or(name),
+                    str_field(f, "mana_cost").unwrap_or(""),
+                    str_field(f, "type_line").unwrap_or(""),
+                    str_field(f, "oracle_text").unwrap_or(""),
+                    str_field(f, "power"),
+                    str_field(f, "toughness"),
+                ])?;
+            }
+        }
+        _ => {
+            insert_face.execute(params![
+                oracle_id,
+                0u32,
+                name,
+                mana_cost,
+                type_line,
+                oracle_text,
+                field("power"),
+                field("toughness"),
+            ])?;
+        }
+    }
+
+    if !is_ignored_layout(layout) {
+        let mut insert_name = conn.prepare_cached(
+            "INSERT OR IGNORE INTO names (folded_name, oracle_id) VALUES (?1, ?2)",
+        )?;
+        let mut add_name = |raw: &str| -> Result<(), rusqlite::Error> {
+            let folded = fold_name(raw);
+            if !folded.is_empty() {
+                insert_name.execute(params![folded, oracle_id])?;
+            }
+            Ok(())
+        };
+
+        add_name(name)?;
+        // The full name of a card whose faces are all the same card, for example "A // A".
+        if let Some(full) = str_field(card, "name") {
+            add_name(full)?;
+        }
+        for f in faces.unwrap_or_default() {
+            if let Some(face_name) = str_field(f, "name") {
+                add_name(face_name)?;
+            }
+        }
+        if let Some((front, _)) = name.split_once("//") {
+            add_name(front.trim())?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Inserts or replaces one printing of a card, with an image for each face that is a different
+/// card.
+pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
+    let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
+        return Ok(());
+    };
+
+    let mut face_images = HashMap::new();
+    for (idx, f) in distinct_faces(card).unwrap_or_default().iter().enumerate() {
+        if let Some(uris) = f.get("image_uris") {
+            face_images.insert(idx.to_string(), uris.clone());
+        }
+    }
+    if face_images.is_empty()
+        && let Some(uris) = card.get("image_uris")
+    {
+        face_images.insert("0".to_string(), uris.clone());
+    }
+    let image_uris_json = serde_json::to_string(&face_images).unwrap_or_else(|_| "{}".to_string());
+
+    conn.prepare_cached(
+        "INSERT INTO printings (
+            printing_id, oracle_id, set_code, collector_number, lang, released_at, image_status, image_uris
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        ON CONFLICT(printing_id) DO UPDATE SET
+            oracle_id = excluded.oracle_id,
+            set_code = excluded.set_code,
+            collector_number = excluded.collector_number,
+            lang = excluded.lang,
+            released_at = excluded.released_at,
+            image_status = excluded.image_status,
+            image_uris = excluded.image_uris",
+    )?
+    .execute(params![
+        printing_id,
+        oracle_id,
+        str_field(card, "set").unwrap_or(""),
+        str_field(card, "collector_number").unwrap_or(""),
+        str_field(card, "lang").unwrap_or("en"),
+        str_field(card, "released_at").unwrap_or(""),
+        str_field(card, "image_status").unwrap_or("missing"),
+        image_uris_json
+    ])?;
+
+    Ok(())
+}

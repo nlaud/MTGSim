@@ -32,12 +32,7 @@ See `docs/rules/README.md` for how to fetch it.
 Rules text, card text, card images and anything cached from Scryfall are owned by Wizards of the Coast.
 None of it is ever committed.
 
-- [x] `.gitignore` covers `docs/rules/*` (except its README), `.cache/`, `data/`, bulk data files and `.lavish/`.
-- [ ] All card data and images live in a local cache directory outside tracked paths.
 - [ ] Code, tests and docs refer to rules by number only, never by quoted text.
-- [ ] Tests that need real cards name them and load the text from the local cache at run time.
-- [ ] Committed test fixtures use synthetic cards written for the test, not copies of real cards.
-- [ ] CI downloads bulk data into a cache step and never stores it in the repository or in build artifacts.
 
 ## Architecture
 
@@ -65,6 +60,8 @@ tests/         Rules scenario scripts and golden replays
 - Unsupported cards: the simulator refuses decks that contain them, and the table loads them as inert cards with a visible warning.
 - First card pool: a curated set of simple starter decks, then coverage-driven growth.
 - Bot API order: Rust trait first, then Python bindings, then a language-neutral JSON protocol.
+- Animations always run (decided on 2026-11-16).
+  They ignore the reduced-motion setting of the operating system and the browser, so no code checks `prefers-reduced-motion`.
 
 ## Table UI spec (from review on 2026-11-16)
 
@@ -134,30 +131,6 @@ Motion:
 - [ ] Tap is a quarter turn, draw slides from library to hand, attack pushes toward the defender.
 - [ ] Cards moving between zones glide from the old place to the new one.
 - [ ] A pile that grows keeps its place while the count ticks.
-- [ ] All motion is off when the system asks for reduced motion.
-
-## Phase 1 - Card data and decks
-
-- [ ] Read the Scryfall API docs for current rate limits, required headers and image guidelines.
-      The docs site refused automated fetches during planning, so these facts are not yet verified.
-- [ ] Build the bulk-data importer.
-      Use `GET https://api.scryfall.com/bulk-data` to find the newest `oracle_cards`, `default_cards` and `rulings` files.
-      As of 2026-11-16 these are gzipped JSON Lines files of 25.5 MB, 81.2 MB and 5.4 MB.
-- [ ] Store the card database in the local cache directory, keyed by `oracle_id`, with a name index for deck import.
-- [ ] Refresh the cache only when `updated_at` changes, and work fully offline when a cache exists.
-- [ ] Add a rate-limited single-card API fallback for cards newer than the cached bulk file.
-- [ ] Add a lazy image cache in the server so the UI only ever requests images from our own origin.
-- [ ] Parse decklists: plain `4 Card Name`, Arena export with set and collector number, and Commander and Sideboard sections.
-- [ ] Handle split, double-faced, adventure and other multi-face names on import.
-- [ ] Save, list, rename, duplicate and delete decks as plain text files plus resolved card ids.
-- [ ] Validate decks per format using a `Format` config and Scryfall `legalities`.
-- [ ] Give every card a support status: implemented, partly implemented or unimplemented, with a reason.
-      This is a permanent feature, because some cards (stickers, Attractions and similar) will never be covered.
-- [ ] Flag unimplemented cards in every deck view, with a count per deck.
-      Until the parser exists, every card reports unimplemented.
-- [ ] UI: deck manager with paste box, validation report, card grid, Oracle text viewer and support flags.
-
-Verify in the UI: paste a decklist, see every card image and Oracle text, and see unknown, illegal and unimplemented cards flagged.
 
 ## Phase 2 - Engine skeleton and counted state
 
@@ -275,7 +248,7 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 - [ ] Snapshot tests for Oracle text to IR that read card text from the local cache and commit only card ids and IR.
 - [ ] Rules scenario tests named by rule number.
 - [ ] End-to-end browser tests for every UI flow, including screenshots.
-- [ ] Reduced-motion support and keyboard control for every decision.
+- [ ] Keyboard control for every decision.
 - [ ] Zero warnings policy for clippy, lint and tests, and no flaky tests.
 
 ## Risks
