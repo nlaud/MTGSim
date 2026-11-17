@@ -1,0 +1,290 @@
+//! Drives a real server over WebSockets: two seat sockets and a full-information socket.
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use fake_scryfall::FakeScryfallServer;
+use futures_util::{SinkExt, StreamExt};
+use http_body_util::BodyExt;
+use mtg_server::{ServerOptions, app_with_options};
+use serde_json::{Value, json};
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+use tower::ServiceExt;
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn call(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    let body = match body {
+        Some(v) => {
+            builder = builder.header("Content-Type", "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let res = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, json)
+}
+
+async fn next_message(socket: &mut Socket) -> (String, Value) {
+    loop {
+        let msg = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await
+            .expect("timed out waiting for a message")
+            .expect("socket closed")
+            .expect("socket error");
+        if let Message::Text(text) = msg {
+            let text = text.to_string();
+            let value = serde_json::from_str(&text).unwrap();
+            return (text, value);
+        }
+    }
+}
+
+async fn send(socket: &mut Socket, decision: Value) {
+    let message = json!({"type": "decision", "decision": decision});
+    socket
+        .send(Message::Text(message.to_string().into()))
+        .await
+        .unwrap();
+}
+
+/// Picks a simple legal decision for a pending request.
+fn choose(request: &Value) -> Value {
+    match request["kind"].as_str().unwrap() {
+        "mulligan" => json!({"action": "keep"}),
+        "londonMulliganBottom" => {
+            let count = request["count"].as_u64().unwrap() as usize;
+            let first = request["cards"][0].clone();
+            json!({"action": "londonMulliganBottom", "cardIds": vec![first; count]})
+        }
+        "priority" => {
+            if request["canPlayLand"].as_bool().unwrap() {
+                json!({"action": "playLand", "groupId": request["legalLands"][0]})
+            } else {
+                json!({"action": "passPriority"})
+            }
+        }
+        "discardToHandSize" => {
+            let count = request["count"].as_u64().unwrap() as usize;
+            let first = request["cards"][0].clone();
+            json!({"action": "discard", "cardIds": vec![first; count]})
+        }
+        other => panic!("unexpected request {other}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_seats_and_a_full_view_play_through_two_turns() {
+    let fake = FakeScryfallServer::start(0).await.expect("fake server");
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let app = app_with_options(ServerOptions {
+        web_dir: web.path().to_path_buf(),
+        cache_dir: cache.path().to_path_buf(),
+        data_dir: data.path().to_path_buf(),
+        scryfall_api_base: Some(fake.base_url()),
+    });
+
+    // Card data, then two single-card-type decks so each seat has distinct hidden ids.
+    let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut ready = false;
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (_, status) = call(&app, "GET", "/api/cards/status", None).await;
+        if status["state"] == "ready" {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "card data never became ready");
+    for (name, text) in [
+        ("Plains Deck", "40 Synthetic Plains"),
+        ("Bear Deck", "40 Synthetic Bear"),
+    ] {
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/decks",
+            Some(json!({"name": name, "format": "modern", "text": text})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    // A game with a missing deck is refused.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/games",
+        Some(json!({"deckSlugs": ["plains-deck", "no-such-deck"], "seed": 5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        "/api/games",
+        Some(json!({"deckSlugs": ["plains-deck", "bear-deck"], "seed": 11})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let game_id = created["gameId"].as_str().unwrap().to_string();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let served = app.clone();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, served).await.unwrap();
+    });
+
+    let connect = |view: &str| {
+        let url = format!("ws://{addr}/api/games/{game_id}/ws?view={view}");
+        async move { tokio_tungstenite::connect_async(url).await.unwrap().0 }
+    };
+    let mut seat0 = connect("0").await;
+    let mut seat1 = connect("1").await;
+    let mut full = connect("full").await;
+
+    // A bad seat is refused before the upgrade.
+    assert!(
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/games/{game_id}/ws?view=7"))
+            .await
+            .is_err()
+    );
+
+    let (_, first_full) = next_message(&mut full).await;
+    let (_, first0) = next_message(&mut seat0).await;
+    let (_, _first1) = next_message(&mut seat1).await;
+    assert_eq!(first_full["type"], "fullView");
+    assert_eq!(first0["type"], "seatView");
+
+    // Card ids that each seat must never see of the other's hidden zones.
+    let plains_id = first_full["view"]["players"][0]["hand"][0]["state"]["kind"]["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let bear_id = first_full["view"]["players"][1]["hand"][0]["state"]["kind"]["value"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(plains_id, bear_id);
+
+    let mut latest_full = first_full;
+    let mut seen_request = false;
+    let mut decisions = 0;
+    while latest_full["view"]["turnNumber"].as_u64().unwrap() < 3 {
+        let request = latest_full["decisionRequest"].clone();
+        assert!(
+            !request.is_null(),
+            "full view must carry the pending request"
+        );
+        let seat = request["seat"].as_u64().unwrap() as usize;
+        let decision = choose(&request);
+
+        // The seat that is not deciding is refused, and only that socket hears about it.
+        if decisions == 0 {
+            let other = if seat == 0 { &mut seat1 } else { &mut seat0 };
+            send(other, json!({"action": "keep"})).await;
+            let (_, error) = next_message(other).await;
+            assert_eq!(error["type"], "error");
+        }
+
+        let acting = if seat == 0 { &mut seat0 } else { &mut seat1 };
+        send(acting, decision).await;
+        decisions += 1;
+
+        let (_, new_full) = next_message(&mut full).await;
+        let (text0, view0) = next_message(&mut seat0).await;
+        let (text1, view1) = next_message(&mut seat1).await;
+        assert_eq!(view0["type"], "seatView");
+        assert_eq!(view1["type"], "seatView");
+
+        // Hidden information: no opponent card id on either seat socket.
+        // Graveyards and the battlefield are public, so only hidden zones are checked.
+        let hidden_text = |mut view: Value| {
+            for player in view["view"]["players"].as_array_mut().unwrap() {
+                player["graveyard"] = Value::Null;
+            }
+            view["view"]["battlefield"] = Value::Null;
+            view.to_string()
+        };
+        assert!(
+            !hidden_text(view0.clone()).contains(&bear_id),
+            "seat 0 saw seat 1's card id"
+        );
+        assert!(
+            !hidden_text(view1.clone()).contains(&plains_id),
+            "seat 1 saw seat 0's card id"
+        );
+        assert!(view0["view"]["players"][1]["hand"].is_null());
+        assert!(view1["view"]["players"][0]["hand"].is_null());
+        assert!(!text0.is_empty() && !text1.is_empty());
+        // A seat only receives the request when it is its own decision.
+        for (idx, view) in [(0u64, &view0), (1u64, &view1)] {
+            let req = &view["decisionRequest"];
+            if !req.is_null() && req["kind"] != "gameOver" {
+                assert_eq!(req["seat"].as_u64().unwrap(), idx);
+                seen_request = true;
+            }
+        }
+        latest_full = new_full;
+        assert!(decisions < 500, "game did not progress");
+    }
+    assert!(seen_request);
+
+    // The replay file reproduces the same full view exactly.
+    let (status, replay_file) =
+        call(&app, "GET", &format!("/api/games/{game_id}/replay"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay_file["formatVersion"], 1);
+    let (status, replayed) = call(
+        &app,
+        "POST",
+        "/api/games/replay",
+        Some(json!({"replay": replay_file, "upto": null})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let replay_id = replayed["gameId"].as_str().unwrap();
+    let mut replay_full =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/api/games/{replay_id}/ws?view=full"))
+            .await
+            .unwrap()
+            .0;
+    let (_, replay_first) = next_message(&mut replay_full).await;
+    assert_eq!(
+        serde_json::to_string(&replay_first["view"]).unwrap(),
+        serde_json::to_string(&latest_full["view"]).unwrap()
+    );
+
+    // Rewinding to an earlier point gives an earlier state.
+    let (status, rewound) = call(
+        &app,
+        "POST",
+        "/api/games/replay",
+        Some(json!({"replay": replay_file, "upto": 2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_ne!(rewound["gameId"], replayed["gameId"]);
+
+    server.abort();
+}

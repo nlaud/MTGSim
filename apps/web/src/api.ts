@@ -1,3 +1,9 @@
+import type { ClientMessage } from './generated/ClientMessage';
+import type { CreateGameRequest } from './generated/CreateGameRequest';
+import type { CreateGameResponse } from './generated/CreateGameResponse';
+import type { ReplayFile } from './generated/ReplayFile';
+import type { ReplayGameRequest } from './generated/ReplayGameRequest';
+import type { ServerMessage } from './generated/ServerMessage';
 import type { CardDetail } from './generated/CardDetail';
 import type { CardStatusResponse } from './generated/CardStatusResponse';
 import type { CreateDeckRequest } from './generated/CreateDeckRequest';
@@ -145,4 +151,52 @@ export function cardImageUrl(
   size: 'grid' | 'display' | 'full',
 ): string {
   return `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
+}
+
+export async function createGame(req: CreateGameRequest): Promise<string> {
+  const response = await fetch('/api/games', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to create game: HTTP ${response.status.toString()}`);
+  }
+  return ((await response.json()) as CreateGameResponse).gameId;
+}
+
+export async function fetchGameReplay(gameId: string): Promise<ReplayFile> {
+  const response = await fetch(`/api/games/${encodeURIComponent(gameId)}/replay`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch replay: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as ReplayFile;
+}
+
+/** Starts a new game from a replay file, stopping after `upto` decisions when given. */
+export async function startReplayGame(req: ReplayGameRequest): Promise<string> {
+  const response = await fetch('/api/games/replay', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to start replay: HTTP ${response.status.toString()}`);
+  }
+  return ((await response.json()) as CreateGameResponse).gameId;
+}
+
+/** Opens the game socket for one seat (by index) or the full-information view. */
+export function openGameSocket(gameId: string, view: number | 'full'): WebSocket {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const url = `${scheme}://${location.host}/api/games/${encodeURIComponent(gameId)}/ws?view=${view.toString()}`;
+  return new WebSocket(url);
+}
+
+export function parseServerMessage(data: string): ServerMessage {
+  return JSON.parse(data) as ServerMessage;
+}
+
+export function encodeClientMessage(message: ClientMessage): string {
+  return JSON.stringify(message);
 }

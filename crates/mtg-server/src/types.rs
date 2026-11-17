@@ -1,7 +1,64 @@
 //! Server API request and response data types with TypeScript generation.
 
 use mtg_cards::{FormatKey, UpdatePhase};
+use mtg_core::{Decision, DecisionRequest, FormatConfig, FullView, ReplayFile, SeatView};
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CreateGameRequest {
+    pub deck_slugs: Vec<String>,
+    pub seed: Option<u64>,
+    pub config: Option<FormatConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CreateGameResponse {
+    pub game_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct ReplayGameRequest {
+    pub replay: ReplayFile,
+    pub upto: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ServerMessage {
+    FullView {
+        view: FullView,
+        decision_request: Option<DecisionRequest>,
+    },
+    SeatView {
+        view: SeatView,
+        decision_request: Option<DecisionRequest>,
+    },
+    Error {
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ClientMessage {
+    Decision { decision: Decision },
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]

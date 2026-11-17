@@ -4,7 +4,8 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 1: card data, deck management, and deck validation are in place, with no game logic yet.
+The project is at Phase 2a: card data, deck management and deck validation are in place, and the Rust engine skeleton plays turns (counted state, decisions, views, replay) behind a game server.
+The table UI arrives in Phase 2b.
 The plan for the next phases is in [TODO.md](TODO.md).
 
 ## Prerequisites
@@ -51,6 +52,23 @@ cargo xtask cards-update
 ```
 
 Once card data is downloaded, the application works completely offline.
+
+## Game server
+
+The server runs games in memory.
+Each game is reachable by id, and all messages are JSON.
+
+- `POST /api/games` takes `{"deckSlugs": ["deck-a", "deck-b"], "seed": 7}` and returns `{"gameId": "..."}`.
+  The seed is optional, and a `config` object (starting life, hand sizes, player count) is optional.
+- `GET /api/games/{id}/ws?view=<seat index>` opens a WebSocket for one seat.
+  `view=full` opens a socket with the full-information view, which may also send sandbox commands.
+  The server sends `{"type": "seatView" | "fullView", "view": ..., "decisionRequest": ...}` on connect and after every accepted decision.
+  The request appears only on the socket of the seat that must decide.
+- A client sends `{"type": "decision", "decision": {"action": "keep"}}`.
+  A refused decision returns `{"type": "error", "message": "..."}` on that socket only.
+- `GET /api/games/{id}/replay` returns the replay file, and `POST /api/games/replay` with `{"replay": ..., "upto": 12}` starts a new game from it.
+
+The TypeScript types for these messages are generated into `apps/web/src/generated` by `cargo test`.
 
 ## Fake Scryfall server
 
