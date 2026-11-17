@@ -167,21 +167,34 @@ describe('DecksScreen', () => {
       </MemoryRouter>,
     );
 
-    // Check deck name and problems in report
-    expect(await screen.findByDisplayValue('Test Deck')).toBeInTheDocument();
-    expect(
-      await screen.findByText('5 copies of Synthetic Bear. The limit is 4.', {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Look up on Scryfall')).toBeInTheDocument();
+    // The deck name is a title, and the problems are a plain list under it
+    expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Deck name' })).toBeNull();
+    const problems = await screen.findByRole('list', { name: 'Deck problems' });
+    expect(within(problems).getAllByRole('listitem')).toHaveLength(3);
+    expect(problems).toHaveTextContent('5 copies of Synthetic Bear. The limit is 4.');
+    expect(problems).toHaveTextContent('11 cards. The minimum is 60.');
+    expect(within(problems).getByRole('button', { name: 'Look up on Scryfall' })).toBeVisible();
+    // A problem without a line has no link to the editor
+    expect(within(problems).queryByRole('button', { name: /Edit Deck/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Deck validation report' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Decklist input' })).toBeNull();
+    expect(screen.getByText('2 of 3 not implemented')).toBeInTheDocument();
 
-    // Check totals
-    expect(screen.getAllByText('Deck').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Illegal').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Not implemented').length).toBeGreaterThanOrEqual(1);
+    // A line link opens the editor with that line selected
+    fireEvent.click(within(problems).getByRole('button', { name: 'Edit Line 2 in the decklist' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit decklist' });
+    const textarea = within(dialog).getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Decklist input',
+    });
+    expect(textarea).toHaveFocus();
+    expect(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)).toBe(
+      '2 Synthetic Typo',
+    );
   });
 
-  it('shows a spinner on the running action and locks the other deck actions', async () => {
+  /** Renders the screen on one deck whose report is empty, with the given save mock. */
+  const renderDeck = async (text = '4 Synthetic Bear') => {
     const emptyReport: ValidationReport = {
       format: 'modern',
       entries: [],
@@ -202,7 +215,7 @@ describe('DecksScreen', () => {
         slug: 'test-deck',
         name: 'Test Deck',
         format: 'modern',
-        cardCount: 0,
+        cardCount: 4,
         problemCount: 0,
         isLegal: true,
       },
@@ -211,11 +224,17 @@ describe('DecksScreen', () => {
       slug: 'test-deck',
       name: 'Test Deck',
       format: 'modern',
-      text: '',
+      text,
     });
     vi.spyOn(api, 'validateDeck').mockResolvedValue(emptyReport);
-    // The save never finishes, so the pending state stays on screen.
-    vi.spyOn(api, 'saveDeck').mockReturnValue(new Promise<DeckDetail>(() => undefined));
+    const save = vi.spyOn(api, 'saveDeck').mockImplementation((slug, request) =>
+      Promise.resolve({
+        slug,
+        name: request.name ?? 'Test Deck',
+        format: request.format,
+        text: request.text,
+      }),
+    );
 
     render(
       <MemoryRouter initialEntries={['/decks/test-deck']}>
@@ -224,18 +243,125 @@ describe('DecksScreen', () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(await screen.findByDisplayValue('Test Deck')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
+    return save;
+  };
 
-    const save = screen.getByRole('button', { name: 'Save deck' });
-    fireEvent.click(save);
+  it('shows a spinner on the running action and locks the other deck actions', async () => {
+    await renderDeck();
+    // The duplicate never finishes, so the pending state stays on screen.
+    vi.spyOn(api, 'duplicateDeck').mockReturnValue(new Promise<DeckDetail>(() => undefined));
 
-    expect(save).toHaveTextContent('Saving');
-    expect(save).toHaveAttribute('aria-busy', 'true');
-    expect(save.querySelector('.spinner')).not.toBeNull();
-    expect(save).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Duplicate deck' })).toBeDisabled();
+    const duplicate = screen.getByRole('button', { name: 'Duplicate deck' });
+    expect(duplicate).toHaveAttribute('title', 'Duplicate deck');
+    expect(duplicate).toHaveTextContent('');
+    fireEvent.click(duplicate);
+
+    expect(duplicate).toHaveAttribute('aria-busy', 'true');
+    expect(duplicate.querySelector('.spinner')).not.toBeNull();
+    expect(duplicate).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete deck' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create new deck' })).toBeDisabled();
+  });
+
+  it('renames the deck from its title, and Escape cancels', async () => {
+    const save = await renderDeck();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test Deck' }));
+    const input = screen.getByRole('textbox', { name: 'Deck name' });
+    expect(input).toHaveValue('Test Deck');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'Old Name' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.getByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test Deck' }));
+    const again = screen.getByRole('textbox', { name: 'Deck name' });
+    fireEvent.change(again, { target: { value: '  Renamed Deck ' } });
+    fireEvent.keyDown(again, { key: 'Enter' });
+
+    expect(await screen.findByRole('heading', { name: 'Renamed Deck' })).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith('test-deck', {
+      name: 'Renamed Deck',
+      format: 'modern',
+      text: '4 Synthetic Bear',
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+  });
+
+  it('saves the decklist when the editor closes, by Save, Escape or a click outside', async () => {
+    const save = await renderDeck();
+    const openEditor = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit decklist' }));
+      return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Decklist input' });
+    };
+
+    // Closing with no change does not save.
+    openEditor();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await Promise.resolve();
+    expect(save).not.toHaveBeenCalled();
+
+    // The Save button
+    fireEvent.change(openEditor(), { target: { value: '3 Synthetic Bear' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => {
+      expect(save).toHaveBeenLastCalledWith('test-deck', {
+        name: 'Test Deck',
+        format: 'modern',
+        text: '3 Synthetic Bear',
+      });
+    });
+    expect(screen.getByRole('button', { name: 'Edit decklist' })).toHaveFocus();
+
+    // Escape
+    const textarea = openEditor();
+    fireEvent.change(textarea, { target: { value: '2 Synthetic Bear' } });
+    fireEvent.keyDown(textarea, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => {
+      expect(save).toHaveBeenLastCalledWith(
+        'test-deck',
+        expect.objectContaining({ text: '2 Synthetic Bear' }),
+      );
+    });
+
+    // A click outside the window. A press inside that ends outside does not close it.
+    fireEvent.change(openEditor(), { target: { value: '1 Synthetic Bear' } });
+    const backdrop = document.querySelector('.modal-backdrop');
+    if (!backdrop) {
+      throw new Error('no backdrop');
+    }
+    fireEvent.mouseDown(screen.getByRole('dialog'));
+    fireEvent.click(backdrop);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => {
+      expect(save).toHaveBeenLastCalledWith(
+        'test-deck',
+        expect.objectContaining({ text: '1 Synthetic Bear' }),
+      );
+    });
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+
+  it('saves a format change straight away', async () => {
+    const save = await renderDeck();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Format selection' }), {
+      target: { value: 'legacy' },
+    });
+    await vi.waitFor(() => {
+      expect(save).toHaveBeenCalledWith('test-deck', {
+        name: 'Test Deck',
+        format: 'legacy',
+        text: '4 Synthetic Bear',
+      });
+    });
   });
 
   it('groups the deck list by format under subheadings, in format order and by name', async () => {

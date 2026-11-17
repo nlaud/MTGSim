@@ -1,4 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Creates a deck, which opens the decklist editor, and returns the editor's text box. */
+async function newDeckEditor(page: Page) {
+  await page.goto('/decks');
+  await page.getByRole('button', { name: 'New deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit decklist' });
+  await expect(dialog).toBeVisible();
+  const textarea = dialog.getByRole('textbox', { name: 'Decklist input' });
+  await expect(textarea).toBeFocused();
+  return { dialog, textarea };
+}
 
 test.describe('Deck Manager E2E', () => {
   test.beforeEach(({ page }) => {
@@ -34,57 +45,63 @@ test.describe('Deck Manager E2E', () => {
     await expect(banner).not.toBeVisible();
   });
 
-  test('2. Deck CRUD persistence, rename, duplicate, and delete', async ({ page }) => {
+  test('2. Deck CRUD: editor autosave, rename from the title, duplicate and delete', async ({
+    page,
+  }) => {
     // Setup dialog handler for delete confirmation
     page.on('dialog', (dialog) => {
       void dialog.accept();
     });
 
-    await page.goto('/decks');
-
-    // Click "New deck"
-    await page.getByRole('button', { name: 'New deck' }).click();
-
-    // Enter name
-    const nameInput = page.getByRole('textbox', { name: 'Deck name' });
-    await expect(nameInput).toHaveValue('New Deck');
-    await nameInput.fill('Playwright Test Deck');
-
-    // Paste decklist
-    const textarea = page.getByRole('textbox', { name: 'Decklist input' });
+    // A new deck opens the decklist editor, and its Save button saves and closes it
+    const { dialog, textarea } = await newDeckEditor(page);
     await textarea.fill('4 Synthetic Bear\n2 Synthetic Plains');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 
-    // Click Save
-    await page.getByRole('button', { name: 'Save deck' }).click();
-    await expect(page.getByRole('button', { name: 'Save deck' })).toHaveText('Saved');
+    // The title is not a text box until it is clicked
+    await expect(page.getByRole('heading', { name: 'New Deck' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'New Deck', exact: true }).click();
+    const nameInput = page.getByRole('textbox', { name: 'Deck name' });
+    await expect(nameInput).toBeFocused();
+    await nameInput.fill('Playwright Test Deck');
+    await nameInput.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Playwright Test Deck' })).toBeVisible();
 
     // Verify deck shows in left rail
     const rail = page.getByRole('navigation', { name: 'Deck collection' });
     await expect(rail).toContainText('Playwright Test Deck');
+    await expect(page).toHaveURL(/\/decks\/playwright-test-deck$/);
 
-    // Click Duplicate
-    await page.getByRole('button', { name: 'Duplicate deck' }).click();
+    // The action buttons are icons with names and tooltips
+    const duplicate = page.getByRole('button', { name: 'Duplicate deck' });
+    await expect(duplicate).toHaveText('');
+    await expect(duplicate).toHaveAttribute('title', 'Duplicate deck');
+    await duplicate.click();
     await expect(rail).toContainText(/Playwright Test Deck copy/i);
 
-    // Reload page to verify persistence
+    // Reload page to verify persistence, including the decklist
     await page.reload();
     await expect(rail).toContainText('Playwright Test Deck');
     await expect(rail).toContainText(/Playwright Test Deck copy/i);
+    await page.getByRole('button', { name: 'Edit decklist' }).click();
+    await expect(page.getByRole('textbox', { name: 'Decklist input' })).toHaveValue(
+      '4 Synthetic Bear\n2 Synthetic Plains',
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // Delete the duplicate deck
     await page.getByRole('button', { name: 'Delete deck' }).click();
     await expect(rail).not.toContainText(/Playwright Test Deck copy/i);
   });
 
-  test('3. Decklist validation flags, problem report, and card grid', async ({ page }) => {
-    await page.goto('/decks');
-
-    // Start with a new deck
-    await page.getByRole('button', { name: 'New deck' }).click();
-    await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
-
-    const textarea = page.getByRole('textbox', { name: 'Decklist input' });
-    await expect(textarea).toBeVisible();
+  test('3. Decklist problems, card grid, and saving by a click outside the editor', async ({
+    page,
+  }) => {
+    const { dialog, textarea } = await newDeckEditor(page);
 
     // Decklist containing:
     // - Copy limit violation: 5 Synthetic Bear (max 4)
@@ -94,20 +111,30 @@ test.describe('Deck Manager E2E', () => {
     await textarea.fill(
       '5 Synthetic Bear\n1 Misspelled Card Name\n1 Synthetic Banned Artifact\n4 Synthetic Plains',
     );
+    // The editor shows the problem count while the user types
+    await expect(dialog).toContainText('4 problems', { timeout: 10000 });
 
-    const report = page.getByRole('region', { name: 'Deck validation report' });
-    await expect(report).toBeVisible();
+    // A click outside the window closes it and saves
+    await page.mouse.click(8, 8);
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
 
-    // Problem reporting
-    await expect(report).toContainText('problems', { timeout: 10000 });
-    await expect(report).toContainText('5 copies of Synthetic Bear. The limit is 4.');
-    await expect(report).toContainText('"Misspelled Card Name" is not in the card data.');
-    await expect(report).toContainText('Synthetic Banned Artifact is banned in Modern.');
+    // Problems are a plain list, with no report box
+    await expect(page.getByRole('region', { name: 'Deck validation report' })).toHaveCount(0);
+    const problems = page.getByRole('list', { name: 'Deck problems' });
+    await expect(problems).toContainText('5 copies of Synthetic Bear. The limit is 4.');
+    await expect(problems).toContainText('"Misspelled Card Name" is not in the card data.');
+    await expect(problems).toContainText('Synthetic Banned Artifact is banned in Modern.');
+    await expect(problems).toContainText('11 cards. The minimum is 60.');
+    await expect(page.getByText('Deck - 11 cards')).toBeVisible();
 
-    // Totals line
-    await expect(report).toContainText('Deck 11');
-    await expect(report).toContainText('Unknown 1');
-    await expect(report).toContainText('Illegal 2');
+    // A line link opens the editor at that line
+    await problems.getByRole('button', { name: 'Edit Line 2 in the decklist' }).click();
+    const selected = await page
+      .getByRole('textbox', { name: 'Decklist input' })
+      .evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd));
+    expect(selected).toBe('1 Misspelled Card Name');
+    await page.keyboard.press('Escape');
 
     // Grid flags
     await expect(page.getByRole('button', { name: '5 copies of Synthetic Bear' })).toContainText(
@@ -143,21 +170,23 @@ test.describe('Deck Manager E2E', () => {
       '1 copy of Misspelled Card Name',
       '1 copy of Synthetic Banned Artifact',
     ]);
+
+    // A format change saves straight away
+    await page.getByRole('combobox', { name: 'Format selection' }).selectOption('freeform');
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    // Freeform has no copy limit and no ban list, so only the unknown card is still a problem
+    await expect(problems).not.toContainText('The limit is 4');
+    await expect(problems).not.toContainText('banned');
+    await expect(problems).toContainText('"Misspelled Card Name" is not in the card data.');
   });
 
   test('4. Scryfall lookup for card not in bulk data', async ({ page }) => {
-    await page.goto('/decks');
-
-    // Start with a new deck
-    await page.getByRole('button', { name: 'New deck' }).click();
-    await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
-
-    const textarea = page.getByRole('textbox', { name: 'Decklist input' });
-    await expect(textarea).toBeVisible();
+    const { textarea } = await newDeckEditor(page);
     await textarea.fill('1 Synthetic Secret Single');
+    await page.keyboard.press('Escape');
 
-    const report = page.getByRole('region', { name: 'Deck validation report' });
-    await expect(report).toContainText('"Synthetic Secret Single" is not in the card data.', {
+    const problems = page.getByRole('list', { name: 'Deck problems' });
+    await expect(problems).toContainText('"Synthetic Secret Single" is not in the card data.', {
       timeout: 10000,
     });
 
@@ -167,24 +196,19 @@ test.describe('Deck Manager E2E', () => {
     await lookupBtn.click();
 
     // After lookup, the unknown problem resolves
-    await expect(
-      report.getByText('"Synthetic Secret Single" is not in the card data.'),
-    ).not.toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('"Synthetic Secret Single" is not in the card data.')).toHaveCount(
+      0,
+      { timeout: 15000 },
+    );
     await expect(
       page.getByRole('button', { name: '1 copy of Synthetic Secret Single' }),
     ).toBeVisible();
   });
 
   test('5. Card viewer, text mana cost, and two-sided Turn over', async ({ page }) => {
-    await page.goto('/decks');
-
-    // Start with a new deck
-    await page.getByRole('button', { name: 'New deck' }).click();
-    await expect(page.getByRole('textbox', { name: 'Deck name' })).toHaveValue('New Deck');
-
-    const textarea = page.getByRole('textbox', { name: 'Decklist input' });
-    await expect(textarea).toBeVisible();
+    const { textarea } = await newDeckEditor(page);
     await textarea.fill('1 Synthetic Day');
+    await page.keyboard.press('Escape');
 
     // Click tile to select card
     const tile = page.getByRole('button', { name: /Synthetic Day/ });
