@@ -85,7 +85,6 @@ describe('Footer', () => {
           cardDataDate: '2026-11-16',
           lastCheckTime: null,
           progress: {
-            phase: 'downloading',
             bytesDone: 1000n,
             bytesTotal: 2000n,
             fileIndex: 2,
@@ -102,34 +101,6 @@ describe('Footer', () => {
     );
 
     expect(screen.getByText(/Updating card data, file 2 of 3/)).toBeInTheDocument();
-  });
-
-  it('renders the import phase instead of a file number', () => {
-    render(
-      <Footer
-        engineVersion="0.1.0"
-        cardStatus={{
-          state: 'updating',
-          cardDataDate: '2026-11-16',
-          lastCheckTime: null,
-          progress: {
-            phase: 'importing',
-            bytesDone: 0n,
-            bytesTotal: null,
-            fileIndex: 3,
-            fileCount: 3,
-            currentFile: null,
-          },
-          lastError: null,
-        }}
-        serverError={null}
-        isChecking={false}
-        notice={null}
-        onTriggerUpdate={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText('Updating card data, importing')).toBeInTheDocument();
   });
 
   it('renders error state with reason in danger color', () => {

@@ -1,6 +1,6 @@
 //! Command line automation for downloading and updating Scryfall card data.
 
-use mtg_cards::{BulkImporter, CardDatabase, DownloadProgress, ScryfallClient, UpdatePhase};
+use mtg_cards::{BulkImporter, CardDatabase, DownloadProgress, ScryfallClient};
 use std::io::Write;
 use std::path::Path;
 
@@ -22,11 +22,6 @@ pub fn run_cards_update(repo_root: &Path, api_base: Option<&str>) -> anyhow::Res
 
     println!("Checking for card data updates...");
     let on_progress = |p: DownloadProgress| {
-        if p.phase == UpdatePhase::Importing {
-            println!();
-            println!("Importing the card database...");
-            return;
-        }
         if let Some(total) = p.bytes_total {
             let pct = (p.bytes_done as f64 / total as f64) * 100.0;
             let mb_done = p.bytes_done as f64 / (1024.0 * 1024.0);

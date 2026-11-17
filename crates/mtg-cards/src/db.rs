@@ -61,15 +61,8 @@ pub struct CardDetail {
 #[derive(Clone)]
 pub struct CardDatabase {
     pub(crate) path: PathBuf,
-    /// The connection for writes, such as an import, which can hold it for a minute or more.
     pub(crate) conn: Arc<Mutex<Connection>>,
-    /// A read-only connection for queries. In WAL mode it reads the last committed data while
-    /// a write runs, so a status, card or image request never waits for an import.
-    reader: Arc<Mutex<Connection>>,
 }
-
-/// How long a connection waits for a lock that another connection holds.
-const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl CardDatabase {
     pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
@@ -78,28 +71,19 @@ impl CardDatabase {
         }
 
         let conn = Connection::open(path)?;
-        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;",
         )?;
 
-        let writer = Arc::new(Mutex::new(conn));
-        Self::create_tables_on(&writer)?;
-
-        // The reader opens after the tables exist, because a read-only connection cannot create them.
-        let reader = Connection::open_with_flags(
-            path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        reader.busy_timeout(BUSY_TIMEOUT)?;
-
-        Ok(Self {
+        let db = Self {
             path: path.to_path_buf(),
-            conn: writer,
-            reader: Arc::new(Mutex::new(reader)),
-        })
+            conn: Arc::new(Mutex::new(conn)),
+        };
+
+        db.create_tables()?;
+        Ok(db)
     }
 
     pub fn path(&self) -> &Path {
@@ -107,11 +91,7 @@ impl CardDatabase {
     }
 
     pub fn create_tables(&self) -> Result<(), rusqlite::Error> {
-        Self::create_tables_on(&self.conn)
-    }
-
-    fn create_tables_on(writer: &Mutex<Connection>) -> Result<(), rusqlite::Error> {
-        let conn = writer.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS meta (
                 key TEXT PRIMARY KEY,
@@ -189,7 +169,7 @@ impl CardDatabase {
     }
 
     pub fn get_meta(&self, key: &str) -> Result<Option<String>, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         conn.query_row(
             "SELECT value FROM meta WHERE key = ?1",
             params![key],
@@ -214,7 +194,7 @@ impl CardDatabase {
     }
 
     pub fn card_count(&self) -> Result<usize, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let count: i64 = conn.query_row("SELECT count(*) FROM cards", [], |row| row.get(0))?;
         Ok(count as usize)
     }
@@ -228,7 +208,7 @@ impl CardDatabase {
     /// Single item = exact unique match.
     /// Multiple items = ambiguous match.
     pub fn find_by_name(&self, query_name: &str) -> Result<Vec<String>, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let folded = fold_name(query_name);
         let mut stmt = conn.prepare("SELECT oracle_id FROM names WHERE folded_name = ?1")?;
         let rows = stmt.query_map(params![folded], |row| row.get(0))?;
@@ -264,7 +244,7 @@ impl CardDatabase {
         set: &str,
         number: &str,
     ) -> Result<Option<(String, String)>, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let set_lower = set.to_lowercase();
         let num_lower = number.to_lowercase();
         conn.query_row(
@@ -277,7 +257,7 @@ impl CardDatabase {
 
     /// Fetches a full card detail with faces and rulings by oracle_id.
     pub fn get_card(&self, oracle_id: &str) -> Result<Option<CardDetail>, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let mut card_stmt = conn.prepare(
             "SELECT oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text,
                     colors, color_identity, keywords, legalities, power, toughness,
@@ -368,7 +348,7 @@ impl CardDatabase {
         face_index: u32,
         size: &str,
     ) -> Result<Option<String>, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let uris_json: Option<String> = conn
             .query_row(
                 "SELECT image_uris FROM printings WHERE printing_id = ?1",
@@ -410,7 +390,7 @@ impl CardDatabase {
 
     /// Checks if a query is within the 24h negative lookup cache.
     pub fn is_miss(&self, query_key: &str) -> Result<bool, rusqlite::Error> {
-        let conn = self.reader.lock().unwrap();
+        let conn = self.conn.lock().unwrap();
         let now_sec = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()

@@ -11,22 +11,6 @@ export function CardDataBanner({ cardStatus, isChecking, onTriggerUpdate }: Card
     return null;
   }
 
-  if (cardStatus.state === 'updating' && cardStatus.progress?.phase === 'importing') {
-    return (
-      <div className="banner" role="region" aria-label="Card data download in progress">
-        <div>
-          <b>Importing card data</b>
-        </div>
-        <div className="track indeterminate">
-          <i />
-        </div>
-        <div className="muted">
-          The download is complete. Building the card database takes about a minute.
-        </div>
-      </div>
-    );
-  }
-
   if (cardStatus.state === 'updating') {
     const progress = cardStatus.progress;
     let percent = 20;

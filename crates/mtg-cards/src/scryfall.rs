@@ -1,7 +1,7 @@
 //! Scryfall HTTP client with rate limiting, backoff, and progress reporting.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -82,80 +82,12 @@ impl RateLimiter {
     }
 }
 
-/// What a card data update is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename_all = "camelCase")]
-pub enum UpdatePhase {
-    /// Downloading the bulk files.
-    Downloading,
-    /// Building the card database from the bulk files.
-    Importing,
-}
-
 #[derive(Debug, Clone)]
 pub struct DownloadProgress {
-    pub phase: UpdatePhase,
     pub bytes_done: u64,
     pub bytes_total: Option<u64>,
     pub file_index: usize,
     pub file_count: usize,
-}
-
-/// How long a request may receive no data before it counts as stalled.
-pub const DEFAULT_STALL_TIMEOUT: Duration = Duration::from_secs(30);
-/// How many times a bulk file download resumes after a stall or a dropped connection.
-pub const DOWNLOAD_RETRIES: u32 = 3;
-/// The pause before the first resume. Each later resume waits one more of it.
-const DEFAULT_RETRY_BACKOFF: Duration = Duration::from_secs(2);
-
-/// The position of one bulk file download, kept across resumes.
-struct DownloadState {
-    bytes_done: u64,
-    bytes_total: Option<u64>,
-    file_index: usize,
-    file_count: usize,
-}
-
-impl DownloadState {
-    fn progress(&self) -> DownloadProgress {
-        DownloadProgress {
-            phase: UpdatePhase::Downloading,
-            bytes_done: self.bytes_done,
-            bytes_total: self.bytes_total,
-            file_index: self.file_index,
-            file_count: self.file_count,
-        }
-    }
-}
-
-/// Why one download request did not finish the file.
-enum AttemptError {
-    /// A stall, a dropped connection or a server error. The download resumes.
-    Retryable(String),
-    /// An error that a new request does not fix.
-    Fatal(String),
-}
-
-fn header_u64(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option<u64> {
-    response
-        .headers()
-        .get(name)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse().ok())
-}
-
-/// An HTTP agent that gives up on a connection that sends no data for `stall_timeout`.
-fn build_agent(stall_timeout: Duration) -> ureq::Agent {
-    let config = ureq::config::Config::builder()
-        .http_status_as_error(false)
-        .timeout_resolve(Some(stall_timeout))
-        .timeout_connect(Some(stall_timeout))
-        .timeout_recv_response(Some(stall_timeout))
-        .timeout_per_read(Some(stall_timeout))
-        .timeout_per_write(Some(stall_timeout))
-        .build();
-    ureq::Agent::new_with_config(config)
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -217,8 +149,6 @@ pub struct ScryfallClient {
     agent: ureq::Agent,
     limiter: Arc<Mutex<RateLimiter>>,
     image_slots: Arc<DownloadSlots>,
-    stall_timeout: Duration,
-    retry_backoff: Duration,
 }
 
 impl ScryfallClient {
@@ -231,23 +161,16 @@ impl ScryfallClient {
             .unwrap_or("https://api.scryfall.com")
             .trim_end_matches('/')
             .to_string();
+        let config = ureq::config::Config::builder()
+            .http_status_as_error(false)
+            .build();
+        let agent = ureq::Agent::new_with_config(config);
         Self {
             base_url,
-            agent: build_agent(DEFAULT_STALL_TIMEOUT),
+            agent,
             limiter,
             image_slots: Arc::new(DownloadSlots::new(MAX_CONCURRENT_IMAGE_DOWNLOADS)),
-            stall_timeout: DEFAULT_STALL_TIMEOUT,
-            retry_backoff: DEFAULT_RETRY_BACKOFF,
         }
-    }
-
-    /// Sets how long a request may receive no data before it counts as stalled, and the pause
-    /// before a download resumes. Tests use short values.
-    pub fn with_stall_timeout(mut self, stall_timeout: Duration, retry_backoff: Duration) -> Self {
-        self.agent = build_agent(stall_timeout);
-        self.stall_timeout = stall_timeout;
-        self.retry_backoff = retry_backoff;
-        self
     }
 
     pub fn base_url(&self) -> &str {
@@ -418,11 +341,7 @@ impl ScryfallClient {
         Ok(Some(val))
     }
 
-    /// Downloads a file from `url` to `dest_path`, reporting progress through the callback.
-    ///
-    /// The file goes to a temporary name and is renamed when it is complete. When the connection
-    /// stalls or closes early, the download resumes where it stopped, with an HTTP range request,
-    /// up to [`DOWNLOAD_RETRIES`] times.
+    /// Downloads a file from url to dest_path atomically, reporting progress via callback.
     pub fn download_file<F>(
         &self,
         url: &str,
@@ -434,169 +353,101 @@ impl ScryfallClient {
     where
         F: Fn(DownloadProgress),
     {
+        // Files on scryfall.io or configured base have no rate limit
+        let mut response = self
+            .agent
+            .get(url)
+            .header("User-Agent", &Self::user_agent())
+            .header("Accept", "*/*")
+            .call()
+            .map_err(|e| format!("Download request to {url} failed: {e}"))?;
+
+        if response.status() == 429 {
+            self.on_429();
+            return Err("Scryfall returned HTTP 429: Too Many Requests.".to_string());
+        }
+
+        if response.status() != 200 {
+            return Err(format!(
+                "Download from {url} returned HTTP status {}",
+                response.status()
+            ));
+        }
+
+        let content_length: Option<u64> = response
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok());
+
         let parent_dir = dest_path
             .parent()
             .ok_or_else(|| "Destination path has no parent directory".to_string())?;
         std::fs::create_dir_all(parent_dir)
             .map_err(|e| format!("Failed to create download directory: {e}"))?;
 
+        // Write to a temporary file in the same directory, then rename
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
         let temp_path = parent_dir.join(format!(".tmp-{}-{}.download", std::process::id(), nanos));
 
-        let result = self.download_to_temp(url, &temp_path, file_index, file_count, &on_progress);
-        if let Err(err) = result {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(err);
-        }
-
-        std::fs::rename(&temp_path, dest_path).map_err(|e| {
-            let _ = std::fs::remove_file(&temp_path);
-            format!("Failed to rename temporary download file: {e}")
-        })
-    }
-
-    fn download_to_temp(
-        &self,
-        url: &str,
-        temp_path: &Path,
-        file_index: usize,
-        file_count: usize,
-        on_progress: &dyn Fn(DownloadProgress),
-    ) -> Result<(), String> {
-        let mut file = File::create(temp_path)
+        let mut file = File::create(&temp_path)
             .map_err(|e| format!("Failed to create temp download file: {e}"))?;
-        let mut state = DownloadState {
-            bytes_done: 0,
-            bytes_total: None,
-            file_index,
-            file_count,
-        };
 
-        let mut retries = 0;
-        loop {
-            match self.download_attempt(url, &mut file, &mut state, on_progress) {
-                Ok(()) => break,
-                Err(AttemptError::Fatal(message)) => return Err(message),
-                Err(AttemptError::Retryable(message)) => {
-                    retries += 1;
-                    if retries > DOWNLOAD_RETRIES {
-                        return Err(format!(
-                            "The download stopped at {} of {} bytes and did not resume after {DOWNLOAD_RETRIES} tries: {message}",
-                            state.bytes_done,
-                            state
-                                .bytes_total
-                                .map_or_else(|| "unknown".to_string(), |t| t.to_string()),
-                        ));
-                    }
-                    std::thread::sleep(self.retry_backoff * retries);
-                }
-            }
-        }
-
-        file.flush()
-            .map_err(|e| format!("Failed to flush download file: {e}"))
-    }
-
-    /// One request for the rest of the file. Bytes already on disk are kept, and a range request
-    /// asks only for the bytes after them.
-    fn download_attempt(
-        &self,
-        url: &str,
-        file: &mut File,
-        state: &mut DownloadState,
-        on_progress: &dyn Fn(DownloadProgress),
-    ) -> Result<(), AttemptError> {
-        let mut request = self
-            .agent
-            .get(url)
-            .header("User-Agent", &Self::user_agent())
-            .header("Accept", "*/*");
-        if state.bytes_done > 0 {
-            request = request.header("Range", &format!("bytes={}-", state.bytes_done));
-        }
-        let mut response = request
-            .call()
-            .map_err(|e| AttemptError::Retryable(format!("the request failed: {e}")))?;
-
-        match response.status().as_u16() {
-            200 => {
-                // A full response to a range request means that the server ignored the range.
-                if state.bytes_done > 0 {
-                    file.set_len(0)
-                        .and_then(|()| file.seek(SeekFrom::Start(0)).map(|_| ()))
-                        .map_err(|e| {
-                            AttemptError::Fatal(format!("Failed to reset download file: {e}"))
-                        })?;
-                    state.bytes_done = 0;
-                }
-                state.bytes_total = header_u64(&response, "content-length");
-            }
-            206 => {
-                // "Content-Range: bytes 100-199/5422271" carries the size of the whole file.
-                if let Some(total) = response
-                    .headers()
-                    .get("content-range")
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|v| v.rsplit('/').next())
-                    .and_then(|v| v.parse::<u64>().ok())
-                {
-                    state.bytes_total = Some(total);
-                }
-            }
-            429 => {
-                self.on_429();
-                return Err(AttemptError::Fatal(
-                    "Scryfall returned HTTP 429: Too Many Requests.".to_string(),
-                ));
-            }
-            status if status >= 500 => {
-                return Err(AttemptError::Retryable(format!(
-                    "the server returned HTTP {status}"
-                )));
-            }
-            status => {
-                return Err(AttemptError::Fatal(format!(
-                    "Download from {url} returned HTTP status {status}"
-                )));
-            }
-        }
-
-        on_progress(state.progress());
         let mut reader = response.body_mut().as_reader();
         let mut buffer = [0u8; 64 * 1024];
+        let mut bytes_done = 0u64;
+
+        on_progress(DownloadProgress {
+            bytes_done: 0,
+            bytes_total: content_length,
+            file_index,
+            file_count,
+        });
+
         let mut last_progress_report = Instant::now();
+
         loop {
-            let n = reader.read(&mut buffer).map_err(|e| {
-                AttemptError::Retryable(format!(
-                    "no data arrived for {} seconds ({e})",
-                    self.stall_timeout.as_secs()
-                ))
-            })?;
+            let n = reader
+                .read(&mut buffer)
+                .map_err(|e| format!("Error reading download stream: {e}"))?;
             if n == 0 {
                 break;
             }
             file.write_all(&buffer[..n])
-                .map_err(|e| AttemptError::Fatal(format!("Error writing download file: {e}")))?;
-            state.bytes_done += n as u64;
+                .map_err(|e| format!("Error writing download file: {e}"))?;
+            bytes_done += n as u64;
 
             if last_progress_report.elapsed() >= Duration::from_millis(100) {
-                on_progress(state.progress());
+                on_progress(DownloadProgress {
+                    bytes_done,
+                    bytes_total: content_length,
+                    file_index,
+                    file_count,
+                });
                 last_progress_report = Instant::now();
             }
         }
-        on_progress(state.progress());
 
-        // A body that ends before the whole file means that the connection closed early.
-        if let Some(total) = state.bytes_total
-            && state.bytes_done < total
-        {
-            return Err(AttemptError::Retryable(
-                "the connection closed before the end of the file".to_string(),
-            ));
-        }
+        file.flush()
+            .map_err(|e| format!("Failed to flush download file: {e}"))?;
+        drop(file);
+
+        on_progress(DownloadProgress {
+            bytes_done,
+            bytes_total: content_length,
+            file_index,
+            file_count,
+        });
+
+        // Atomic rename
+        std::fs::rename(&temp_path, dest_path).map_err(|e| {
+            let _ = std::fs::remove_file(&temp_path);
+            format!("Failed to rename temporary download file: {e}")
+        })?;
+
         Ok(())
     }
 

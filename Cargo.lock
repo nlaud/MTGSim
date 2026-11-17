@@ -281,7 +281,6 @@ dependencies = [
  "axum",
  "clap",
  "flate2",
- "futures-core",
  "png",
  "serde",
  "serde_json",

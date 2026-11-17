@@ -1,6 +1,6 @@
 //! Server API request and response data types with TypeScript generation.
 
-use mtg_cards::{FormatKey, UpdatePhase};
+use mtg_cards::FormatKey;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -14,7 +14,6 @@ pub struct VersionResponse {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct CardUpdateProgress {
-    pub phase: UpdatePhase,
     pub bytes_done: u64,
     pub bytes_total: Option<u64>,
     pub file_index: usize,

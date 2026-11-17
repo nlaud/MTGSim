@@ -16,7 +16,7 @@ pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedC
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
 pub use format::{FormatKey, card_copy_limit};
 pub use names::{fold_name, is_ignored_layout};
-pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
+pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient};
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
     ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, validate_deck,
@@ -223,129 +223,6 @@ mod tests {
         assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
         // The dates are unchanged, so an update downloads nothing.
         assert_eq!(importer.update(|_| {}).expect("update").files_downloaded, 0);
-    }
-
-    /// A client that counts a request as stalled after 300 ms, and resumes almost at once.
-    fn quick_stall_client(base_url: &str) -> ScryfallClient {
-        ScryfallClient::new(Some(base_url)).with_stall_timeout(
-            std::time::Duration::from_millis(300),
-            std::time::Duration::from_millis(10),
-        )
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_stalled_download_resumes_where_it_stopped() {
-        let fake_server = FakeScryfallServer::start(0)
-            .await
-            .expect("start fake server");
-        // The second file stops after 200 bytes, once.
-        fake_server.stall_bulk_file("default_cards.jsonl.gz", 200, 1);
-
-        let tmp = tempdir().expect("temp dir");
-        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
-        let client = quick_stall_client(&fake_server.base_url());
-        let (thread_db, cache) = (db.clone(), tmp.path().to_path_buf());
-
-        let (summary, phases) = tokio::task::spawn_blocking(move || {
-            let progress = std::sync::Mutex::new(Vec::new());
-            let importer = BulkImporter::new(&client, &thread_db, &cache);
-            let result = importer.update(|p| progress.lock().expect("lock").push(p.phase));
-            (result, progress.into_inner().expect("progress"))
-        })
-        .await
-        .expect("join");
-        assert_eq!(summary.expect("update").files_downloaded, 3);
-        // The download asked again from byte 200, with a range request.
-        let default_requests: Vec<usize> = fake_server
-            .bulk_requests()
-            .into_iter()
-            .filter(|(file, _)| file == "default_cards.jsonl.gz")
-            .map(|(_, start)| start)
-            .collect();
-        assert_eq!(default_requests, [0, 200]);
-        // The resumed file is whole, so the import found the cards.
-        assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
-        // The last progress report is the import.
-        assert_eq!(phases.last(), Some(&UpdatePhase::Importing));
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_download_that_keeps_stalling_fails_and_keeps_the_earlier_data() {
-        let fake_server = FakeScryfallServer::start(0)
-            .await
-            .expect("start fake server");
-        let tmp = tempdir().expect("temp dir");
-        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
-        let client = quick_stall_client(&fake_server.base_url());
-        let cache = tmp.path().to_path_buf();
-
-        let first = {
-            let (client, db, cache) = (client.clone(), db.clone(), cache.clone());
-            tokio::task::spawn_blocking(move || {
-                BulkImporter::new(&client, &db, &cache).update(|_| {})
-            })
-            .await
-            .expect("join")
-        };
-        first.expect("first update");
-
-        // New data whose second file never arrives.
-        fake_server.set_updated_at("2026-11-17T00:00:00Z");
-        fake_server.stall_bulk_file("default_cards.jsonl.gz", 100, 100);
-        let second = {
-            let (client, db, cache) = (client.clone(), db.clone(), cache.clone());
-            tokio::task::spawn_blocking(move || {
-                BulkImporter::new(&client, &db, &cache).update(|_| {})
-            })
-            .await
-            .expect("join")
-        };
-        let err = second.expect_err("the update must fail");
-        assert!(err.contains("did not resume after 3 tries"), "{err}");
-        assert!(err.contains("no data arrived"), "{err}");
-
-        // One first request and three resumes.
-        let tries = fake_server
-            .bulk_requests()
-            .into_iter()
-            .filter(|(file, _)| file == "default_cards.jsonl.gz")
-            .count();
-        assert_eq!(tries, 1 + 4);
-        // The earlier data is still in use, and no partial file is left behind.
-        assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
-        let leftovers: Vec<_> = std::fs::read_dir(cache.join("bulk"))
-            .expect("bulk dir")
-            .filter_map(Result::ok)
-            .filter(|e| e.file_name().to_string_lossy().starts_with(".tmp-"))
-            .collect();
-        assert!(leftovers.is_empty(), "{leftovers:?}");
-    }
-
-    #[test]
-    fn reads_do_not_wait_for_a_running_write() {
-        let tmp = tempdir().expect("temp dir");
-        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
-        db.set_meta("probe", "before").expect("set");
-
-        // An import holds the write connection inside a transaction for its whole run.
-        let writer = db.conn.lock().expect("lock writer");
-        writer.execute_batch("BEGIN IMMEDIATE").expect("begin");
-        writer
-            .execute("UPDATE meta SET value = 'during' WHERE key = 'probe'", [])
-            .expect("update");
-
-        // A read in the meantime answers at once, with the last committed value.
-        assert_eq!(
-            db.get_meta("probe").expect("read"),
-            Some("before".to_string())
-        );
-
-        writer.execute_batch("COMMIT").expect("commit");
-        drop(writer);
-        assert_eq!(
-            db.get_meta("probe").expect("read"),
-            Some("during".to_string())
-        );
     }
 
     #[tokio::test(flavor = "multi_thread")]

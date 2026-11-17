@@ -8,8 +8,8 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use mtg_cards::{
-    BulkImporter, CardDatabase, DeckStore, DownloadProgress, ScryfallClient, UpdatePhase,
-    parse_decklist, validate_deck,
+    BulkImporter, CardDatabase, DeckStore, DownloadProgress, ScryfallClient, parse_decklist,
+    validate_deck,
 };
 use std::fs::File;
 use std::io::Write;
@@ -39,7 +39,6 @@ impl Default for ServerOptions {
 
 pub struct StatusState {
     pub is_updating: bool,
-    pub phase: UpdatePhase,
     pub current_file: Option<String>,
     pub bytes_done: u64,
     pub bytes_total: Option<u64>,
@@ -73,7 +72,6 @@ pub fn app_with_options(options: ServerOptions) -> Router {
 
     let status = Arc::new(Mutex::new(StatusState {
         is_updating: false,
-        phase: UpdatePhase::Downloading,
         current_file: None,
         bytes_done: 0,
         bytes_total: None,
@@ -132,7 +130,6 @@ pub fn app_with_options(options: ServerOptions) -> Router {
 fn start_local_rebuild(state: &AppState) {
     if let Ok(mut guard) = state.status.lock() {
         guard.is_updating = true;
-        guard.phase = UpdatePhase::Importing;
         guard.current_file = Some("Rebuilding the card database".to_string());
         guard.last_error = None;
     }
@@ -166,7 +163,6 @@ async fn handle_cards_status(State(state): State<AppState>) -> Json<CardStatusRe
         let is_updating = status_guard.is_updating;
         let progress = if is_updating {
             Some(CardUpdateProgress {
-                phase: status_guard.phase,
                 bytes_done: status_guard.bytes_done,
                 bytes_total: status_guard.bytes_total,
                 file_index: status_guard.file_index,
@@ -224,7 +220,6 @@ async fn handle_cards_update(State(state): State<AppState>) -> StatusCode {
             return StatusCode::CONFLICT;
         }
         status_guard.is_updating = true;
-        status_guard.phase = UpdatePhase::Downloading;
         status_guard.bytes_done = 0;
         status_guard.bytes_total = None;
         status_guard.file_index = 0;
@@ -244,17 +239,11 @@ async fn handle_cards_update(State(state): State<AppState>) -> StatusCode {
 
         let on_progress = move |p: DownloadProgress| {
             if let Ok(mut guard) = status_ref.lock() {
-                guard.phase = p.phase;
                 guard.bytes_done = p.bytes_done;
                 guard.bytes_total = p.bytes_total;
                 guard.file_index = p.file_index;
                 guard.file_count = p.file_count;
-                guard.current_file = match p.phase {
-                    UpdatePhase::Downloading => {
-                        Some(format!("file {} of {}", p.file_index, p.file_count))
-                    }
-                    UpdatePhase::Importing => None,
-                };
+                guard.current_file = Some(format!("file {} of {}", p.file_index, p.file_count));
             }
         };
 
