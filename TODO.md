@@ -134,20 +134,6 @@ Motion:
 
 ## Phase 2 - Engine skeleton and counted state
 
-- [ ] Implement `Qty`, the exact integer type used for every game quantity (rule 107.1).
-- [ ] Implement counted groups: a group is one object state plus a `Qty`, and identical states always merge.
-- [ ] Implement split and merge: acting on `n` members splits them off, changes them, and re-merges by state hash.
-- [ ] Implement pinning: an object that something refers to (target, attachment, "that creature") becomes its own group.
-- [ ] Implement zones (rule 400): counted multisets for unordered zones, run-length encoded sequences for ordered zones.
-- [ ] Implement new-object-on-zone-change (rule 400.7) and last known information.
-- [ ] Implement the decision protocol: the engine runs until it needs a choice, then returns one `DecisionRequest` with the legal options.
-- [ ] Implement per-seat views that hide other players' hidden zones, plus a full-information view.
-- [ ] Implement seeded RNG and the decision log.
-- [ ] Define the replay file: format version, engine version, format config, decks by card id, seed and decision log.
-- [ ] Implement exact replay from a replay file, viewable as any seat or with full information.
-- [ ] Implement turn structure (rules 500-514) and priority (rule 117) for N players in APNAP order (rule 101.4).
-- [ ] Implement game setup: shuffle, opening hands, London mulligan and the free multiplayer mulligan (rule 103.5).
-- [ ] Generate TypeScript types from the Rust protocol types.
 - [ ] UI: table per the Table UI spec, with top bar, two-row battlefields, library and graveyard piles, hand, card zoom and game log.
 - [ ] UI: sandbox tools to create N tokens, move cards between zones, set life and rewind via replay.
 

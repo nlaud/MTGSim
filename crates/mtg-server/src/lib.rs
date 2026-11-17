@@ -1,5 +1,6 @@
 //! MTGSim local server router and API handlers.
 
+pub mod games;
 pub mod types;
 
 use axum::Router;
@@ -55,6 +56,12 @@ pub struct AppState {
     pub deck_store: Arc<DeckStore>,
     pub scryfall_client: ScryfallClient,
     pub status: Arc<Mutex<StatusState>>,
+    pub games: games::GameRegistry,
+}
+
+/// A JSON error body with the given status.
+pub(crate) fn error_response(status: StatusCode, message: &str) -> Response {
+    (status, Json(serde_json::json!({"error": message}))).into_response()
 }
 
 pub fn app(web_dir: &Path) -> Router {
@@ -88,6 +95,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         deck_store,
         scryfall_client,
         status,
+        games: games::GameRegistry::default(),
     };
 
     // Card data from an older import version is rebuilt from the cached bulk files, with no network.
@@ -114,6 +122,10 @@ pub fn app_with_options(options: ServerOptions) -> Router {
                 .delete(handle_deck_delete),
         )
         .route("/decks/{slug}/duplicate", post(handle_deck_duplicate))
+        .route("/games", post(games::handle_game_create))
+        .route("/games/replay", post(games::handle_game_replay_start))
+        .route("/games/{id}/replay", get(games::handle_game_replay_file))
+        .route("/games/{id}/ws", get(games::handle_game_ws))
         .route(
             "/images/{printing_id}/{face}/{size}",
             get(handle_card_image),
