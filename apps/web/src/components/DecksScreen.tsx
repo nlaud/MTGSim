@@ -16,15 +16,34 @@ import type { CardDetail } from '../generated/CardDetail';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
-import type { ValidationProblem } from '../generated/ValidationProblem';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
 import { CardImage, Spinner } from './CardImage';
 import { CardViewer } from './CardViewer';
+import { DecklistEditor } from './DecklistEditor';
+import { DeckTitle } from './DeckTitle';
+import { DeleteIcon, DuplicateIcon, EditIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
 
 /** A deck action that is waiting for the server. */
-type PendingAction = 'create' | 'save' | 'duplicate' | 'delete';
+type PendingAction = 'create' | 'duplicate' | 'delete';
+
+/** The state of the automatic save of the open deck. */
+type SaveState =
+  | { status: 'idle' }
+  | { status: 'saving' }
+  | { status: 'saved' }
+  | { status: 'error'; message: string };
+
+/** The parts of a deck that the user edits and the server stores. */
+interface DeckContent {
+  name: string;
+  format: FormatKey;
+  text: string;
+}
+
+/** How long the "Saved" note stays after a save, in milliseconds. */
+const SAVED_NOTE_MS = 2000;
 
 /** The number of shimmering placeholder cards while the first report for a deck loads. */
 const PLACEHOLDER_TILES = 8;
@@ -85,7 +104,12 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const [deckText, setDeckText] = useState<string>('');
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [lookupName, setLookupName] = useState<string | null>(null);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
+  // The decklist editor, and the 1-based line to select when it opens.
+  const [editor, setEditor] = useState<{ open: boolean; line: number | null }>({
+    open: false,
+    line: null,
+  });
   // The slug whose deck text is in the editor. A different slug in the URL means a deck is loading.
   const [loadedDeckSlug, setLoadedDeckSlug] = useState<string | null>(null);
 
@@ -96,9 +120,14 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const [selectedEntry, setSelectedEntry] = useState<ResolvedDeckEntry | null>(null);
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
 
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
   const loadedSlugRef = useRef<string | null>(null);
+  // What the server holds for the open deck, so that a save only runs when something changed.
+  const savedContentRef = useRef<DeckContent | null>(null);
+  // Saves run one after another, so that a later save never finishes before an earlier one.
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const savedNoteTimerRef = useRef<number | null>(null);
 
   const refreshDeckList = useCallback(async () => {
     try {
@@ -149,7 +178,9 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           setCurrentDeckName(deck.name);
           setCurrentFormat(deck.format);
           setDeckText(deck.text);
+          savedContentRef.current = { name: deck.name, format: deck.format, text: deck.text };
           setLoadedDeckSlug(slug);
+          setSaveState({ status: 'idle' });
         }
       })
       .catch(() => {
@@ -252,12 +283,16 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         text: '',
       });
       loadedSlugRef.current = newDeck.slug;
+      savedContentRef.current = { name: newDeck.name, format: newDeck.format, text: newDeck.text };
       setLoadedDeckSlug(newDeck.slug);
       setCurrentDeckName(newDeck.name);
       setCurrentFormat(newDeck.format);
       setDeckText(newDeck.text);
+      setSaveState({ status: 'idle' });
       void navigate(`/decks/${newDeck.slug}`);
       await refreshDeckList();
+      // A new deck is empty, so it starts in the decklist editor.
+      setEditor({ open: true, line: null });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create deck';
       alert(msg);
@@ -266,34 +301,68 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
   };
 
-  const handleSaveDeck = async () => {
-    if (!slug || pendingAction) {
+  /**
+   * Saves the open deck when its content differs from what the server holds.
+   * A rename can change the slug, and the URL follows it.
+   */
+  const persistDeck = (content: DeckContent) => {
+    if (!slug) {
       return;
     }
-    setPendingAction('save');
-    setSaveMessage(null);
-    try {
-      const saved = await saveDeck(slug, {
-        name: currentDeckName.trim() || 'Untitled Deck',
-        format: currentFormat,
-        text: deckText,
-      });
-      setSaveMessage('Saved');
-      setTimeout(() => {
-        setSaveMessage(null);
-      }, 2000);
-      await refreshDeckList();
-      if (saved.slug !== slug) {
-        loadedSlugRef.current = saved.slug;
-        setLoadedDeckSlug(saved.slug);
-        void navigate(`/decks/${saved.slug}`, { replace: true });
+    const deckSlug = slug;
+    saveChainRef.current = saveChainRef.current.then(async () => {
+      const saved = savedContentRef.current;
+      if (
+        saved?.name === content.name &&
+        saved.format === content.format &&
+        saved.text === content.text
+      ) {
+        return;
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save deck';
-      alert(msg);
-    } finally {
-      setPendingAction(null);
-    }
+      if (savedNoteTimerRef.current !== null) {
+        window.clearTimeout(savedNoteTimerRef.current);
+      }
+      setSaveState({ status: 'saving' });
+      try {
+        const result = await saveDeck(deckSlug, content);
+        savedContentRef.current = content;
+        setSaveState({ status: 'saved' });
+        savedNoteTimerRef.current = window.setTimeout(() => {
+          setSaveState({ status: 'idle' });
+        }, SAVED_NOTE_MS);
+        await refreshDeckList();
+        if (result.slug !== deckSlug) {
+          loadedSlugRef.current = result.slug;
+          setLoadedDeckSlug(result.slug);
+          void navigate(`/decks/${result.slug}`, { replace: true });
+        }
+      } catch (err: unknown) {
+        setSaveState({
+          status: 'error',
+          message: err instanceof Error ? err.message : 'The deck was not saved.',
+        });
+      }
+    });
+  };
+
+  const handleRename = (name: string) => {
+    setCurrentDeckName(name);
+    persistDeck({ name, format: currentFormat, text: deckText });
+  };
+
+  const handleFormatChange = (format: FormatKey) => {
+    setCurrentFormat(format);
+    persistDeck({ name: currentDeckName, format, text: deckText });
+  };
+
+  const openEditor = (line: number | null) => {
+    setEditor({ open: true, line });
+  };
+
+  const closeEditor = () => {
+    setEditor({ open: false, line: null });
+    persistDeck({ name: currentDeckName, format: currentFormat, text: deckText });
+    editButtonRef.current?.focus();
   };
 
   const handleDuplicateDeck = async () => {
@@ -304,6 +373,11 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     try {
       const duplicated = await duplicateDeck(slug);
       loadedSlugRef.current = duplicated.slug;
+      savedContentRef.current = {
+        name: duplicated.name,
+        format: duplicated.format,
+        text: duplicated.text,
+      };
       setLoadedDeckSlug(duplicated.slug);
       setCurrentDeckName(duplicated.name);
       setCurrentFormat(duplicated.format);
@@ -342,23 +416,6 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     } finally {
       setPendingAction(null);
     }
-  };
-
-  const handleSelectLine = (problem: ValidationProblem) => {
-    if (problem.lineNumber === null || !textareaRef.current) {
-      return;
-    }
-    const lineNum = problem.lineNumber;
-    const lines = deckText.split('\n');
-    let start = 0;
-    for (let i = 0; i < lineNum - 1 && i < lines.length; i++) {
-      const l = lines[i];
-      start += (l ? l.length : 0) + 1;
-    }
-    const currentLine = lines[lineNum - 1];
-    const end = start + (currentLine ? currentLine.length : 0);
-    textareaRef.current.focus();
-    textareaRef.current.setSelectionRange(start, end);
   };
 
   const handleScryfallLookup = async (cardName: string) => {
@@ -502,25 +559,37 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
 
         {/* Middle Column: Deck Editor */}
         <main className="ed">
-          <div className="fields">
-            <input
-              type="text"
-              className="inp grow"
-              value={currentDeckName}
-              onChange={(e) => {
-                setCurrentDeckName(e.target.value);
-              }}
-              placeholder="Deck name"
-              aria-label="Deck name"
+          <div className="deck-head">
+            <DeckTitle
+              key={slug ?? 'none'}
+              name={currentDeckName}
+              onRename={handleRename}
+              aside={
+                <span className="save-state" role="status">
+                  {saveState.status === 'saving' && (
+                    <>
+                      <Spinner />
+                      Saving
+                    </>
+                  )}
+                  {saveState.status === 'saved' && 'Saved'}
+                  {saveState.status === 'error' && (
+                    <span className="save-error" title={saveState.message}>
+                      Not saved
+                    </span>
+                  )}
+                </span>
+              }
             />
 
             <select
               className="inp"
               value={currentFormat}
               onChange={(e) => {
-                setCurrentFormat(e.target.value as FormatKey);
+                handleFormatChange(e.target.value as FormatKey);
               }}
               aria-label="Format selection"
+              disabled={!slug}
             >
               {ALL_FORMATS.map((fmt) => (
                 <option key={fmt} value={fmt}>
@@ -529,192 +598,115 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               ))}
             </select>
 
-            <button
-              type="button"
-              className="btn2 pri"
-              onClick={() => {
-                void handleSaveDeck();
-              }}
-              disabled={pendingAction !== null || !slug}
-              aria-label="Save deck"
-              aria-busy={pendingAction === 'save'}
-            >
-              {pendingAction === 'save' ? (
-                <>
-                  <Spinner />
-                  Saving
-                </>
-              ) : (
-                (saveMessage ?? 'Save')
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn2"
-              onClick={() => {
-                void handleDuplicateDeck();
-              }}
-              disabled={pendingAction !== null || !slug}
-              aria-label="Duplicate deck"
-              aria-busy={pendingAction === 'duplicate'}
-            >
-              {pendingAction === 'duplicate' ? (
-                <>
-                  <Spinner />
-                  Duplicating
-                </>
-              ) : (
-                'Duplicate'
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn2 quiet danger"
-              onClick={() => {
-                void handleDeleteDeck();
-              }}
-              disabled={pendingAction !== null || !slug}
-              aria-label="Delete deck"
-              aria-busy={pendingAction === 'delete'}
-            >
-              {pendingAction === 'delete' ? (
-                <>
-                  <Spinner />
-                  Deleting
-                </>
-              ) : (
-                'Delete'
-              )}
-            </button>
-          </div>
-
-          <div className="two">
-            <div>
-              <p className="lab" style={{ marginBottom: '6px' }}>
-                Decklist
-              </p>
-              <textarea
-                ref={textareaRef}
-                className="paste-textarea"
-                value={deckText}
-                onChange={(e) => {
-                  setDeckText(e.target.value);
+            <div className="icon-group">
+              <button
+                ref={editButtonRef}
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  openEditor(null);
                 }}
-                placeholder="Paste decklist here (e.g. 4 Card name)&#10;Sideboard&#10;2 Card name"
-                aria-label="Decklist input"
-                spellCheck={false}
-              />
-            </div>
-
-            <div>
-              <p className="lab" style={{ marginBottom: '6px' }}>
-                Validation - {FORMAT_LABELS[currentFormat]}
-                {isReportStale && <Spinner />}
-              </p>
-              <div
-                className={isReportStale ? 'rep stale' : 'rep'}
-                role="region"
-                aria-label="Deck validation report"
-                aria-busy={isReportStale}
+                disabled={!slug || isLoadingDeck}
+                aria-label="Edit decklist"
+                title="Edit decklist"
               >
-                {validationReport && (
-                  <>
-                    <div
-                      className={
-                        validationReport.problems.length > 0 ? 'sum has-problems' : 'sum legal'
-                      }
-                    >
-                      {validationReport.problems.length > 0
-                        ? `${validationReport.problems.length.toString()} ${
-                            validationReport.problems.length === 1 ? 'problem' : 'problems'
-                          }`
-                        : 'Deck is legal'}
-                    </div>
+                <EditIcon />
+              </button>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {validationReport.problems.map((prob, idx) => (
-                        <div
-                          key={idx}
-                          className="iss"
-                          onClick={() => {
-                            handleSelectLine(prob);
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="iss-target"
-                            aria-label={`Select ${prob.target} in the decklist`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectLine(prob);
-                            }}
-                          >
-                            {prob.target}
-                          </button>
-                          <div className="iss-msg">
-                            <span>{prob.message}</span>
-                            {prob.isUnknown && prob.unknownName && (
-                              <button
-                                type="button"
-                                className="action-link"
-                                disabled={lookupName !== null}
-                                aria-busy={lookupName === prob.unknownName}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const name = prob.unknownName;
-                                  if (name) {
-                                    void handleScryfallLookup(name);
-                                  }
-                                }}
-                              >
-                                {lookupName === prob.unknownName ? (
-                                  <>
-                                    <Spinner />
-                                    Looking up on Scryfall
-                                  </>
-                                ) : (
-                                  'Look up on Scryfall'
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  void handleDuplicateDeck();
+                }}
+                disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
+                aria-label="Duplicate deck"
+                title="Duplicate deck"
+                aria-busy={pendingAction === 'duplicate'}
+              >
+                {pendingAction === 'duplicate' ? <Spinner /> : <DuplicateIcon />}
+              </button>
 
-                    <div className="tot">
-                      <span>
-                        Deck <b>{validationReport.totals.deckCount}</b>
-                      </span>
-                      <span>
-                        Sideboard <b>{validationReport.totals.sideboardCount}</b>
-                      </span>
-                      {validationReport.totals.commanderCount > 0 && (
-                        <span>
-                          Commander <b>{validationReport.totals.commanderCount}</b>
-                        </span>
-                      )}
-                      <span>
-                        Unknown <b>{validationReport.totals.unknownCount}</b>
-                      </span>
-                      <span>
-                        Illegal <b>{validationReport.totals.illegalCount}</b>
-                      </span>
-                      <span>
-                        Not implemented{' '}
-                        <b>
-                          {validationReport.totals.notImplementedDistinct} of{' '}
-                          {validationReport.totals.totalDistinctCards}
-                        </b>
-                      </span>
-                    </div>
-                  </>
-                )}
-              </div>
+              <button
+                type="button"
+                className="icon-btn danger"
+                onClick={() => {
+                  void handleDeleteDeck();
+                }}
+                disabled={pendingAction !== null || saveState.status === 'saving' || !slug}
+                aria-label="Delete deck"
+                title="Delete deck"
+                aria-busy={pendingAction === 'delete'}
+              >
+                {pendingAction === 'delete' ? <Spinner /> : <DeleteIcon />}
+              </button>
             </div>
           </div>
+
+          {validationReport && validationReport.problems.length > 0 && (
+            <ul
+              className={isReportStale ? 'deck-problems stale' : 'deck-problems'}
+              aria-label="Deck problems"
+            >
+              {validationReport.problems.map((prob, idx) => {
+                const line = prob.lineNumber;
+                return (
+                  <li key={idx} className="problem">
+                    {line === null ? (
+                      <span className="problem-target">{prob.target}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="problem-target"
+                        aria-label={`Edit ${prob.target} in the decklist`}
+                        title="Edit this line"
+                        onClick={() => {
+                          openEditor(line);
+                        }}
+                      >
+                        {prob.target}
+                      </button>
+                    )}
+                    <span className="problem-msg">{prob.message}</span>
+                    {prob.isUnknown && prob.unknownName && (
+                      <button
+                        type="button"
+                        className="action-link"
+                        disabled={lookupName !== null}
+                        aria-busy={lookupName === prob.unknownName}
+                        onClick={() => {
+                          const name = prob.unknownName;
+                          if (name) {
+                            void handleScryfallLookup(name);
+                          }
+                        }}
+                      >
+                        {lookupName === prob.unknownName ? (
+                          <>
+                            <Spinner />
+                            Looking up on Scryfall
+                          </>
+                        ) : (
+                          'Look up on Scryfall'
+                        )}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {editor.open && (
+            <DecklistEditor
+              deckName={currentDeckName}
+              text={deckText}
+              problemCount={validationReport?.problems.length ?? 0}
+              selectLine={editor.line}
+              onChange={setDeckText}
+              onClose={closeEditor}
+            />
+          )}
 
           {/* Card Grid Sections */}
           <div className={isReportStale && !showPlaceholderGrid ? 'grid-area stale' : 'grid-area'}>
@@ -752,9 +744,32 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
             )}
 
             <div hidden={showPlaceholderGrid}>
-              <p className="lab" style={{ marginBottom: '8px' }}>
-                Deck - {groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0)} cards
+              <p className="lab grid-lab">
+                <span>
+                  Deck - {groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0)} cards
+                  {isReportStale && <Spinner />}
+                </span>
+                {validationReport && validationReport.totals.totalDistinctCards > 0 && (
+                  <span className="grid-lab-note">
+                    {validationReport.totals.notImplementedDistinct} of{' '}
+                    {validationReport.totals.totalDistinctCards} not implemented
+                  </span>
+                )}
               </p>
+              {validationReport?.entries.length === 0 && !isReportStale && (
+                <p className="empty-deck">
+                  This deck has no cards yet.{' '}
+                  <button
+                    type="button"
+                    className="action-link"
+                    onClick={() => {
+                      openEditor(null);
+                    }}
+                  >
+                    Edit the decklist
+                  </button>
+                </p>
+              )}
               <div className="grid6">
                 {groupedEntries.deck.map((entry, idx) => (
                   <CardTile
