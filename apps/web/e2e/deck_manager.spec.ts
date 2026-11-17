@@ -110,16 +110,39 @@ test.describe('Deck Manager E2E', () => {
     await expect(report).toContainText('Illegal 2');
 
     // Grid flags
-    await expect(page.getByRole('button', { name: '5x Synthetic Bear' })).toContainText('Illegal');
-    await expect(page.getByRole('button', { name: '1x Misspelled Card Name' })).toContainText(
-      'Unknown',
-    );
-    await expect(page.getByRole('button', { name: '1x Synthetic Banned Artifact' })).toContainText(
+    await expect(page.getByRole('button', { name: '5 copies of Synthetic Bear' })).toContainText(
       'Illegal',
     );
-    await expect(page.getByRole('button', { name: '4x Synthetic Plains' })).toContainText(
+    await expect(
+      page.getByRole('button', { name: '1 copy of Misspelled Card Name' }),
+    ).toContainText('Unknown');
+    await expect(
+      page.getByRole('button', { name: '1 copy of Synthetic Banned Artifact' }),
+    ).toContainText('Illegal');
+    await expect(page.getByRole('button', { name: '4 copies of Synthetic Plains' })).toContainText(
       'Not impl.',
     );
+
+    // Piles: one image per copy up to four, and a count in the corner above four
+    const plains = page.getByRole('button', { name: '4 copies of Synthetic Plains' });
+    await expect(plains.locator('img')).toHaveCount(4);
+    await expect(plains.locator('.stack-count')).toHaveCount(0);
+    const bears = page.getByRole('button', { name: '5 copies of Synthetic Bear' });
+    await expect(bears.locator('img')).toHaveCount(4);
+    await expect(bears.locator('.stack-count')).toHaveText('5');
+    const artifact = page.getByRole('button', { name: '1 copy of Synthetic Banned Artifact' });
+    await expect(artifact.locator('img')).toHaveCount(1);
+
+    // The grid sorts by quantity, largest first, and keeps the decklist order for equal quantities
+    const tileLabels = await page
+      .locator('.tile:not(.placeholder)')
+      .evaluateAll((tiles) => tiles.map((tile) => tile.getAttribute('aria-label')));
+    expect(tileLabels).toEqual([
+      '5 copies of Synthetic Bear',
+      '4 copies of Synthetic Plains',
+      '1 copy of Misspelled Card Name',
+      '1 copy of Synthetic Banned Artifact',
+    ]);
   });
 
   test('4. Scryfall lookup for card not in bulk data', async ({ page }) => {
@@ -147,7 +170,9 @@ test.describe('Deck Manager E2E', () => {
     await expect(
       report.getByText('"Synthetic Secret Single" is not in the card data.'),
     ).not.toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('button', { name: '1x Synthetic Secret Single' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '1 copy of Synthetic Secret Single' }),
+    ).toBeVisible();
   });
 
   test('5. Card viewer, text mana cost, and two-sided Turn over', async ({ page }) => {
@@ -172,14 +197,22 @@ test.describe('Deck Manager E2E', () => {
     await expect(viewer).toContainText('{1}{W}');
     await expect(viewer).toContainText('Not implemented');
 
-    // Two-sided card: Turn over button
-    const turnBtn = page.getByRole('button', { name: /Turn over/ });
+    // Two-sided card: an icon button turns the card over with a flip animation
+    const turnBtn = page.getByRole('button', { name: 'Turn over to Synthetic Night' });
     await expect(turnBtn).toBeVisible();
-    await expect(turnBtn).toHaveText('Turn over (face 1 of 2)');
+    await expect(turnBtn).toHaveText('');
 
     await turnBtn.click();
-    await expect(turnBtn).toHaveText('Turn over (face 2 of 2)');
-    await expect(viewer).toContainText('Synthetic Night');
+    await expect(page.getByRole('button', { name: 'Turn over to Synthetic Day' })).toBeVisible();
+    await expect(viewer.getByRole('heading', { name: 'Synthetic Night' })).toBeVisible();
+    const flipper = viewer.locator('.viewer-flipper');
+    await expect(flipper).toHaveClass(/flipped/);
+    // The flip is a transition, so the card is half turned shortly after the click and fully turned at the end.
+    await expect
+      .poll(() => flipper.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m11), {
+        timeout: 5000,
+      })
+      .toBeLessThan(-0.999);
   });
 
   test('6. Check for updates with unchanged data downloads nothing', async ({ page }) => {

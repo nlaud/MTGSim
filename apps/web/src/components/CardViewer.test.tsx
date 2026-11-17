@@ -137,11 +137,17 @@ describe('CardViewer', () => {
       <CardViewer entry={entry} cardDetail={detail} currentFormat="modern" isLoading={false} />,
     );
 
-    const turnBtn = screen.getByRole('button', { name: /Turn over/ });
-    expect(turnBtn).toBeInTheDocument();
-    expect(screen.getByText('Turn over (face 1 of 2)')).toBeInTheDocument();
+    const turnBtn = screen.getByRole('button', { name: 'Turn over to Synthetic Night' });
+    expect(turnBtn).toHaveAttribute('title', 'Turn over');
+    expect(screen.getByRole('heading', { name: 'Synthetic Day' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Synthetic Day, large view' })).toBeInTheDocument();
 
     fireEvent.click(turnBtn);
-    expect(screen.getByText('Turn over (face 2 of 2)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn over to Synthetic Day' })).toBe(turnBtn);
+    expect(screen.getByRole('heading', { name: 'Synthetic Night' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Synthetic Night, large view' })).toBeInTheDocument();
+    expect(turnBtn.closest('.viewer-card')?.querySelector('.viewer-flipper')).toHaveClass(
+      'flipped',
+    );
   });
 });

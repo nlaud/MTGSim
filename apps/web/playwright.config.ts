@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
+// The tests use their own ports and build folder, so a dev server on port 7878 can keep running.
+const SERVER_PORT = '7898';
+const FAKE_SCRYFALL_PORT = '7899';
+
 // Clean temporary e2e cache and data folders before starting servers
 const rootDir = path.resolve(import.meta.dirname, '../..');
 const cacheDir = path.join(rootDir, 'target', 'e2e-cache');
@@ -28,7 +32,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://127.0.0.1:7878',
+    baseURL: `http://127.0.0.1:${SERVER_PORT}`,
     trace: 'off',
   },
   projects: [
@@ -39,17 +43,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'cargo run -p fake-scryfall -- --port 7879',
-      url: 'http://127.0.0.1:7879/bulk-data',
+      command: `cargo run --target-dir target/e2e -p fake-scryfall -- --port ${FAKE_SCRYFALL_PORT}`,
+      url: `http://127.0.0.1:${FAKE_SCRYFALL_PORT}/bulk-data`,
       cwd: '../..',
       // Always start fresh servers: a dev server on these ports has other data and flags.
       reuseExistingServer: false,
       timeout: 120 * 1000,
     },
     {
-      command:
-        'cargo run -p mtg-server -- --port 7878 --cache-dir target/e2e-cache --data-dir target/e2e-data --scryfall-api-base http://127.0.0.1:7879',
-      url: 'http://127.0.0.1:7878/api/version',
+      command: `cargo run --target-dir target/e2e -p mtg-server -- --port ${SERVER_PORT} --cache-dir target/e2e-cache --data-dir target/e2e-data --scryfall-api-base http://127.0.0.1:${FAKE_SCRYFALL_PORT}`,
+      url: `http://127.0.0.1:${SERVER_PORT}/api/version`,
       cwd: '../..',
       // Always start fresh servers: a dev server on these ports has other data and flags.
       reuseExistingServer: false,

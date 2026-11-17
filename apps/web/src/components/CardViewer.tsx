@@ -1,8 +1,33 @@
 import { useState } from 'react';
 import { cardImageUrl } from '../api';
+import { CardImage } from './CardImage';
 import type { CardDetail } from '../generated/CardDetail';
 import type { FormatKey } from '../generated/FormatKey';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
+
+/** Layouts with a separate image for each face, which the viewer can turn over. */
+const TWO_SIDED_LAYOUTS = new Set(['transform', 'modal_dfc', 'reversible_card']);
+
+function TurnOverIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" />
+      <path d="M3 21v-5h5" />
+    </svg>
+  );
+}
 
 interface CardViewerProps {
   entry: ResolvedDeckEntry | null;
@@ -27,10 +52,13 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
   }
 
   const hasMultipleFaces = entry.faceCount > 1;
+  const isTwoSided =
+    hasMultipleFaces && cardDetail !== null && TWO_SIDED_LAYOUTS.has(cardDetail.layout);
   const printingId = entry.printingId;
 
-  // Active face info
-  const activeFace = cardDetail?.faces[faceIndex] ?? null;
+  // Only a two-sided card shows one face at a time. Other multi-face cards show the full name.
+  const activeFace = isTwoSided ? (cardDetail.faces[faceIndex] ?? null) : null;
+  const otherFaceName = isTwoSided ? cardDetail.faces[faceIndex === 0 ? 1 : 0]?.name : undefined;
 
   const displayName = activeFace
     ? activeFace.name
@@ -61,11 +89,35 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
   return (
     <aside className="view" aria-label={`Details for ${displayName}`}>
       {printingId ? (
-        <img
-          src={cardImageUrl(printingId, faceIndex, 'display')}
-          alt={`${displayName}, large view`}
-          className="viewer-img"
-        />
+        <div className={isTwoSided ? 'viewer-card two-sided' : 'viewer-card'}>
+          <div className={faceIndex === 1 ? 'viewer-flipper flipped' : 'viewer-flipper'}>
+            <CardImage
+              src={cardImageUrl(printingId, 0, 'display')}
+              alt={faceIndex === 0 ? `${displayName}, large view` : ''}
+              ariaHidden={faceIndex !== 0}
+              className="viewer-face front"
+            />
+            {isTwoSided && (
+              <CardImage
+                src={cardImageUrl(printingId, 1, 'display')}
+                alt={faceIndex === 1 ? `${displayName}, large view` : ''}
+                ariaHidden={faceIndex !== 1}
+                className="viewer-face back"
+              />
+            )}
+          </div>
+          {isTwoSided && (
+            <button
+              type="button"
+              className={faceIndex === 1 ? 'flip-btn flipped' : 'flip-btn'}
+              onClick={handleTurnOver}
+              aria-label={`Turn over to ${otherFaceName ?? 'the other face'}`}
+              title="Turn over"
+            >
+              <TurnOverIcon />
+            </button>
+          )}
+        </div>
       ) : (
         <div className="ph-view">
           <div>
@@ -75,17 +127,6 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
             </div>
           </div>
         </div>
-      )}
-
-      {hasMultipleFaces && (
-        <button
-          type="button"
-          className="turn-btn"
-          onClick={handleTurnOver}
-          aria-label="Turn over two-sided card"
-        >
-          Turn over (face {faceIndex + 1} of {entry.faceCount})
-        </button>
       )}
 
       <div className="view-header">

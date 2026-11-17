@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SCHEMA_VERSION: i32 = 1;
+/// The version of the database layout and of how the import fills it. A change rebuilds the
+/// database from the bulk files in the cache.
+pub const SCHEMA_VERSION: i32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -441,112 +443,92 @@ impl CardDatabase {
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction()?;
 
-        insert_single_card(&tx, card)?;
+        insert_card(&tx, card)?;
+        insert_printing(&tx, card)?;
         tx.commit()?;
         Ok(())
     }
 }
 
-/// Helper to insert a single card JSON object into cards, faces, printings, and names.
-pub fn insert_single_card(
-    conn: &Connection,
-    card: &serde_json::Value,
-) -> Result<(), rusqlite::Error> {
-    let printing_id = match card.get("id").and_then(|v| v.as_str()) {
-        Some(id) => id.to_string(),
-        None => return Ok(()),
+/// Returns the faces of a card that are different cards.
+///
+/// Some printings carry two faces that are the same card, such as a reversible printing with a
+/// second piece of art. Such a card keeps only its front face. Returns `None` for a card
+/// object without a face list.
+pub fn distinct_faces(card: &serde_json::Value) -> Option<&[serde_json::Value]> {
+    let faces = card.get("card_faces")?.as_array()?;
+    let first = faces.first()?;
+    let first_name = first.get("name").and_then(|v| v.as_str());
+    let all_same_card = faces
+        .iter()
+        .all(|f| f.get("name").and_then(|v| v.as_str()) == first_name);
+    if all_same_card {
+        Some(&faces[..1])
+    } else {
+        Some(faces.as_slice())
+    }
+}
+
+fn str_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(|v| v.as_str())
+}
+
+fn json_field(value: &serde_json::Value, key: &str, default: serde_json::Value) -> String {
+    serde_json::to_string(value.get(key).unwrap_or(&default)).unwrap_or_default()
+}
+
+/// Returns the oracle id of a card object. Some reversible printings have it only on their faces.
+fn card_oracle_id(card: &serde_json::Value) -> Option<&str> {
+    str_field(card, "oracle_id").or_else(|| {
+        card.get("card_faces")
+            .and_then(|v| v.as_array())
+            .and_then(|faces| faces.first())
+            .and_then(|f| str_field(f, "oracle_id"))
+    })
+}
+
+/// Inserts or replaces the card data of one card object: the card row, its faces and its names.
+///
+/// The bulk import calls this only for `oracle_cards` entries, so the card data never depends on
+/// which printing of a card happens to come last. The printing itself goes in with
+/// [`insert_printing`].
+pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
+    let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
+        return Ok(());
     };
 
-    let oracle_id = card
-        .get("oracle_id")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-        .or_else(|| {
-            card.get("card_faces")
-                .and_then(|v| v.as_array())
-                .and_then(|faces| faces.first())
-                .and_then(|f| f.get("oracle_id"))
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string())
-        });
+    let faces = distinct_faces(card);
+    // A card whose faces are all the same card is a one-face card.
+    let single_face = faces.filter(|f| f.len() == 1).and_then(|f| f.first());
 
-    let oracle_id = match oracle_id {
-        Some(oid) => oid,
-        None => return Ok(()),
+    let layout = str_field(card, "layout").unwrap_or("normal");
+    let name = match single_face {
+        Some(face) => str_field(face, "name").unwrap_or(""),
+        None => str_field(card, "name").unwrap_or(""),
     };
+    // A field that the card object leaves out comes from its only face, if it has one.
+    let field = |key: &str| -> Option<&str> {
+        str_field(card, key).or_else(|| single_face.and_then(|f| str_field(f, key)))
+    };
+    let type_line = field("type_line").unwrap_or("");
+    let mut mana_cost = field("mana_cost").unwrap_or("").to_string();
+    let mut oracle_text = field("oracle_text").unwrap_or("").to_string();
 
-    let name = card.get("name").and_then(|v| v.as_str()).unwrap_or("");
-    let layout = card
-        .get("layout")
-        .and_then(|v| v.as_str())
-        .unwrap_or("normal");
-    let cmc = card.get("cmc").and_then(|v| v.as_f64()).unwrap_or(0.0);
-    let type_line = card.get("type_line").and_then(|v| v.as_str()).unwrap_or("");
-
-    let colors_json =
-        serde_json::to_string(&card.get("colors").cloned().unwrap_or(serde_json::json!([])))
-            .unwrap();
-    let cid_json = serde_json::to_string(
-        &card
-            .get("color_identity")
-            .cloned()
-            .unwrap_or(serde_json::json!([])),
-    )
-    .unwrap();
-    let kw_json = serde_json::to_string(
-        &card
-            .get("keywords")
-            .cloned()
-            .unwrap_or(serde_json::json!([])),
-    )
-    .unwrap();
-    let leg_json = serde_json::to_string(
-        &card
-            .get("legalities")
-            .cloned()
-            .unwrap_or(serde_json::json!({})),
-    )
-    .unwrap();
-
-    let power = card.get("power").and_then(|v| v.as_str());
-    let toughness = card.get("toughness").and_then(|v| v.as_str());
-    let loyalty = card.get("loyalty").and_then(|v| v.as_str());
-    let defense = card.get("defense").and_then(|v| v.as_str());
-
-    let mut mana_cost = card
-        .get("mana_cost")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let mut oracle_text = card
-        .get("oracle_text")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-
-    let faces_array = card.get("card_faces").and_then(|v| v.as_array());
-
-    if let Some(faces) = faces_array {
-        if mana_cost.is_empty() && !faces.is_empty() {
-            let mut face_costs = Vec::new();
-            for f in faces {
-                if let Some(mc) = f.get("mana_cost").and_then(|v| v.as_str())
-                    && !mc.is_empty()
-                {
-                    face_costs.push(mc);
-                }
-            }
-            mana_cost = face_costs.join(" // ");
+    if let Some(faces) = faces {
+        if mana_cost.is_empty() {
+            let costs: Vec<&str> = faces
+                .iter()
+                .filter_map(|f| str_field(f, "mana_cost"))
+                .filter(|mc| !mc.is_empty())
+                .collect();
+            mana_cost = costs.join(" // ");
         }
-
         if oracle_text.is_empty() {
-            let mut face_texts = Vec::new();
-            for f in faces {
-                if let Some(txt) = f.get("oracle_text").and_then(|v| v.as_str()) {
-                    face_texts.push(txt);
-                }
-            }
-            oracle_text = face_texts.join("\n//\n");
+            let texts: Vec<&str> = faces
+                .iter()
+                .filter_map(|f| str_field(f, "oracle_text"))
+                .collect();
+            oracle_text = texts.join("\n//\n");
         }
     }
 
@@ -576,142 +558,110 @@ pub fn insert_single_card(
             name,
             layout,
             mana_cost,
-            cmc,
+            card.get("cmc").and_then(|v| v.as_f64()).unwrap_or(0.0),
             type_line,
             oracle_text,
-            colors_json,
-            cid_json,
-            kw_json,
-            leg_json,
-            power,
-            toughness,
-            loyalty,
-            defense,
+            json_field(card, "colors", serde_json::json!([])),
+            json_field(card, "color_identity", serde_json::json!([])),
+            json_field(card, "keywords", serde_json::json!([])),
+            json_field(card, "legalities", serde_json::json!({})),
+            field("power"),
+            field("toughness"),
+            field("loyalty"),
+            field("defense"),
             printing_id
         ],
     )?;
 
-    // Insert faces
-    if let Some(faces) = faces_array {
-        for (idx, f) in faces.iter().enumerate() {
-            let f_name = f.get("name").and_then(|v| v.as_str()).unwrap_or(name);
-            let f_mc = f.get("mana_cost").and_then(|v| v.as_str()).unwrap_or("");
-            let f_tl = f.get("type_line").and_then(|v| v.as_str()).unwrap_or("");
-            let f_ot = f.get("oracle_text").and_then(|v| v.as_str()).unwrap_or("");
-            let f_pow = f.get("power").and_then(|v| v.as_str());
-            let f_tou = f.get("toughness").and_then(|v| v.as_str());
+    // Replace the faces and names, so that an earlier copy of this card leaves nothing behind.
+    conn.execute("DELETE FROM faces WHERE oracle_id = ?1", params![oracle_id])?;
+    conn.execute("DELETE FROM names WHERE oracle_id = ?1", params![oracle_id])?;
 
-            conn.execute(
-                "INSERT INTO faces (
-                    oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                ON CONFLICT(oracle_id, face_index) DO UPDATE SET
-                    name = excluded.name,
-                    mana_cost = excluded.mana_cost,
-                    type_line = excluded.type_line,
-                    oracle_text = excluded.oracle_text,
-                    power = excluded.power,
-                    toughness = excluded.toughness",
-                params![
-                    oracle_id, idx as u32, f_name, f_mc, f_tl, f_ot, f_pow, f_tou
-                ],
-            )?;
+    let mut insert_face = conn.prepare_cached(
+        "INSERT INTO faces (
+            oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?;
+    match faces {
+        Some(faces) if faces.len() > 1 => {
+            for (idx, f) in faces.iter().enumerate() {
+                insert_face.execute(params![
+                    oracle_id,
+                    idx as u32,
+                    str_field(f, "name").unwrap_or(name),
+                    str_field(f, "mana_cost").unwrap_or(""),
+                    str_field(f, "type_line").unwrap_or(""),
+                    str_field(f, "oracle_text").unwrap_or(""),
+                    str_field(f, "power"),
+                    str_field(f, "toughness"),
+                ])?;
+            }
         }
-    } else {
-        conn.execute(
-            "INSERT INTO faces (
-                oracle_id, face_index, name, mana_cost, type_line, oracle_text, power, toughness
-            ) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7)
-            ON CONFLICT(oracle_id, face_index) DO UPDATE SET
-                name = excluded.name,
-                mana_cost = excluded.mana_cost,
-                type_line = excluded.type_line,
-                oracle_text = excluded.oracle_text,
-                power = excluded.power,
-                toughness = excluded.toughness",
-            params![
+        _ => {
+            insert_face.execute(params![
                 oracle_id,
+                0u32,
                 name,
                 mana_cost,
                 type_line,
                 oracle_text,
-                power,
-                toughness
-            ],
-        )?;
+                field("power"),
+                field("toughness"),
+            ])?;
+        }
     }
 
-    // Insert into names index if layout is not ignored
     if !is_ignored_layout(layout) {
-        let folded_full = fold_name(name);
-        if !folded_full.is_empty() {
-            conn.execute(
-                "INSERT OR IGNORE INTO names (folded_name, oracle_id) VALUES (?1, ?2)",
-                params![folded_full, oracle_id],
-            )?;
-        }
+        let mut insert_name = conn.prepare_cached(
+            "INSERT OR IGNORE INTO names (folded_name, oracle_id) VALUES (?1, ?2)",
+        )?;
+        let mut add_name = |raw: &str| -> Result<(), rusqlite::Error> {
+            let folded = fold_name(raw);
+            if !folded.is_empty() {
+                insert_name.execute(params![folded, oracle_id])?;
+            }
+            Ok(())
+        };
 
-        if let Some(faces) = faces_array {
-            for f in faces {
-                if let Some(fn_str) = f.get("name").and_then(|v| v.as_str()) {
-                    let folded_face = fold_name(fn_str);
-                    if !folded_face.is_empty() {
-                        conn.execute(
-                            "INSERT OR IGNORE INTO names (folded_name, oracle_id) VALUES (?1, ?2)",
-                            params![folded_face, oracle_id],
-                        )?;
-                    }
-                }
+        add_name(name)?;
+        // The full name of a card whose faces are all the same card, for example "A // A".
+        if let Some(full) = str_field(card, "name") {
+            add_name(full)?;
+        }
+        for f in faces.unwrap_or_default() {
+            if let Some(face_name) = str_field(f, "name") {
+                add_name(face_name)?;
             }
         }
-
-        // Front face name if separated by "//"
         if let Some((front, _)) = name.split_once("//") {
-            let folded_front = fold_name(front.trim());
-            if !folded_front.is_empty() {
-                conn.execute(
-                    "INSERT OR IGNORE INTO names (folded_name, oracle_id) VALUES (?1, ?2)",
-                    params![folded_front, oracle_id],
-                )?;
-            }
+            add_name(front.trim())?;
         }
     }
 
-    // Insert printing
-    let set_code = card.get("set").and_then(|v| v.as_str()).unwrap_or("");
-    let collector_number = card
-        .get("collector_number")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let lang = card.get("lang").and_then(|v| v.as_str()).unwrap_or("en");
-    let released_at = card
-        .get("released_at")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    let image_status = card
-        .get("image_status")
-        .and_then(|v| v.as_str())
-        .unwrap_or("missing");
+    Ok(())
+}
 
-    let mut face_image_map = HashMap::new();
-    if let Some(faces) = faces_array {
-        for (idx, f) in faces.iter().enumerate() {
-            if let Some(uris) = f.get("image_uris") {
-                face_image_map.insert(idx.to_string(), uris.clone());
-            }
+/// Inserts or replaces one printing of a card, with an image for each face that is a different
+/// card.
+pub fn insert_printing(conn: &Connection, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
+    let (Some(printing_id), Some(oracle_id)) = (str_field(card, "id"), card_oracle_id(card)) else {
+        return Ok(());
+    };
+
+    let mut face_images = HashMap::new();
+    for (idx, f) in distinct_faces(card).unwrap_or_default().iter().enumerate() {
+        if let Some(uris) = f.get("image_uris") {
+            face_images.insert(idx.to_string(), uris.clone());
         }
     }
-
-    if face_image_map.is_empty()
+    if face_images.is_empty()
         && let Some(uris) = card.get("image_uris")
     {
-        face_image_map.insert("0".to_string(), uris.clone());
+        face_images.insert("0".to_string(), uris.clone());
     }
+    let image_uris_json = serde_json::to_string(&face_images).unwrap_or_else(|_| "{}".to_string());
 
-    let image_uris_json =
-        serde_json::to_string(&face_image_map).unwrap_or_else(|_| "{}".to_string());
-
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO printings (
             printing_id, oracle_id, set_code, collector_number, lang, released_at, image_status, image_uris
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -723,17 +673,17 @@ pub fn insert_single_card(
             released_at = excluded.released_at,
             image_status = excluded.image_status,
             image_uris = excluded.image_uris",
-        params![
-            printing_id,
-            oracle_id,
-            set_code,
-            collector_number,
-            lang,
-            released_at,
-            image_status,
-            image_uris_json
-        ],
-    )?;
+    )?
+    .execute(params![
+        printing_id,
+        oracle_id,
+        str_field(card, "set").unwrap_or(""),
+        str_field(card, "collector_number").unwrap_or(""),
+        str_field(card, "lang").unwrap_or("en"),
+        str_field(card, "released_at").unwrap_or(""),
+        str_field(card, "image_status").unwrap_or("missing"),
+        image_uris_json
+    ])?;
 
     Ok(())
 }

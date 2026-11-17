@@ -19,8 +19,15 @@ import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import type { ValidationProblem } from '../generated/ValidationProblem';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
+import { CardImage, Spinner } from './CardImage';
 import { CardViewer } from './CardViewer';
 import type { CardDataContextValue } from '../hooks/useCardData';
+
+/** A deck action that is waiting for the server. */
+type PendingAction = 'create' | 'save' | 'duplicate' | 'delete';
+
+/** The number of shimmering placeholder cards while the first report for a deck loads. */
+const PLACEHOLDER_TILES = 8;
 
 const ALL_FORMATS: FormatKey[] = [
   'standard',
@@ -56,10 +63,16 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const [currentDeckName, setCurrentDeckName] = useState<string>('');
   const [currentFormat, setCurrentFormat] = useState<FormatKey>('modern');
   const [deckText, setDeckText] = useState<string>('');
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [lookupName, setLookupName] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  // The slug whose deck text is in the editor. A different slug in the URL means a deck is loading.
+  const [loadedDeckSlug, setLoadedDeckSlug] = useState<string | null>(null);
 
   const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
+  // The input that produced the current report. A different input means the report is out of date.
+  const [validatedInput, setValidatedInput] = useState<string | null>(null);
+  const validationRequestRef = useRef(0);
   const [selectedEntry, setSelectedEntry] = useState<ResolvedDeckEntry | null>(null);
   const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
 
@@ -116,6 +129,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           setCurrentDeckName(deck.name);
           setCurrentFormat(deck.format);
           setDeckText(deck.text);
+          setLoadedDeckSlug(slug);
         }
       })
       .catch(() => {
@@ -134,9 +148,16 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     }
 
     debounceTimerRef.current = window.setTimeout(() => {
+      const requestId = ++validationRequestRef.current;
+      const input = validationInputKey(deckText, currentFormat);
       validateDeck({ text: deckText, format: currentFormat })
         .then((report) => {
+          // A reply to an older request must not replace the report of a newer one.
+          if (requestId !== validationRequestRef.current) {
+            return;
+          }
           setValidationReport(report);
+          setValidatedInput(input);
           // If no entry is currently selected or current selection is gone, select first
           setSelectedEntry((prev) => {
             if (!prev) {
@@ -191,8 +212,18 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     selectedEntry?.oracleId && cardDetail?.oracleId !== selectedEntry.oracleId,
   );
 
+  const isLoadingDeck = Boolean(slug) && loadedDeckSlug !== slug;
+  const isReportStale =
+    validatedInput !== validationInputKey(deckText, currentFormat) || isLoadingDeck;
+  const showPlaceholderGrid =
+    validationReport === null && (deckText.trim() !== '' || isLoadingDeck);
+
   // Actions
   const handleNewDeck = async () => {
+    if (pendingAction) {
+      return;
+    }
+    setPendingAction('create');
     try {
       const newDeck = await createDeck({
         name: 'New Deck',
@@ -200,6 +231,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         text: '',
       });
       loadedSlugRef.current = newDeck.slug;
+      setLoadedDeckSlug(newDeck.slug);
       setCurrentDeckName(newDeck.name);
       setCurrentFormat(newDeck.format);
       setDeckText(newDeck.text);
@@ -208,14 +240,16 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create deck';
       alert(msg);
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleSaveDeck = async () => {
-    if (!slug) {
+    if (!slug || pendingAction) {
       return;
     }
-    setIsSaving(true);
+    setPendingAction('save');
     setSaveMessage(null);
     try {
       const saved = await saveDeck(slug, {
@@ -230,23 +264,26 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       await refreshDeckList();
       if (saved.slug !== slug) {
         loadedSlugRef.current = saved.slug;
+        setLoadedDeckSlug(saved.slug);
         void navigate(`/decks/${saved.slug}`, { replace: true });
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to save deck';
       alert(msg);
     } finally {
-      setIsSaving(false);
+      setPendingAction(null);
     }
   };
 
   const handleDuplicateDeck = async () => {
-    if (!slug) {
+    if (!slug || pendingAction) {
       return;
     }
+    setPendingAction('duplicate');
     try {
       const duplicated = await duplicateDeck(slug);
       loadedSlugRef.current = duplicated.slug;
+      setLoadedDeckSlug(duplicated.slug);
       setCurrentDeckName(duplicated.name);
       setCurrentFormat(duplicated.format);
       setDeckText(duplicated.text);
@@ -255,17 +292,20 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to duplicate deck';
       alert(msg);
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleDeleteDeck = async () => {
-    if (!slug) {
+    if (!slug || pendingAction) {
       return;
     }
     const confirmed = window.confirm(`Are you sure you want to delete "${currentDeckName}"?`);
     if (!confirmed) {
       return;
     }
+    setPendingAction('delete');
     try {
       await deleteDeck(slug);
       const remaining = await refreshDeckList();
@@ -278,6 +318,8 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete deck';
       alert(msg);
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -299,18 +341,28 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   };
 
   const handleScryfallLookup = async (cardName: string) => {
+    if (lookupName) {
+      return;
+    }
+    setLookupName(cardName);
     try {
       const result = await lookupCard({ name: cardName, set: null, number: null });
       if (result) {
         // Revalidate deck immediately
+        const requestId = ++validationRequestRef.current;
         const report = await validateDeck({ text: deckText, format: currentFormat });
-        setValidationReport(report);
+        if (requestId === validationRequestRef.current) {
+          setValidationReport(report);
+          setValidatedInput(validationInputKey(deckText, currentFormat));
+        }
       } else {
         alert(`"${cardName}" was not found on Scryfall.`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Lookup failed';
       alert(msg);
+    } finally {
+      setLookupName(null);
     }
   };
 
@@ -333,7 +385,13 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       }
     }
 
-    return { commander, deck, sideboard };
+    // Largest piles first. The sort is stable, so equal quantities keep the decklist order.
+    const byQuantity = (a: ResolvedDeckEntry, b: ResolvedDeckEntry) => b.quantity - a.quantity;
+    return {
+      commander: commander.sort(byQuantity),
+      deck: deck.sort(byQuantity),
+      sideboard: sideboard.sort(byQuantity),
+    };
   }, [validationReport]);
 
   return (
@@ -357,8 +415,11 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               onClick={() => {
                 void handleNewDeck();
               }}
+              disabled={pendingAction !== null}
               aria-label="Create new deck"
+              aria-busy={pendingAction === 'create'}
             >
+              {pendingAction === 'create' && <Spinner />}
               New deck
             </button>
           </div>
@@ -382,7 +443,10 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                   }}
                   aria-current={isSelected ? 'true' : undefined}
                 >
-                  <b>{d.name}</b>
+                  <b>
+                    {d.name}
+                    {isSelected && isLoadingDeck && <Spinner />}
+                  </b>
                   <small>
                     <span style={{ textTransform: 'capitalize' }}>{d.format}</span> - {d.cardCount}{' '}
                     cards -{' '}
@@ -440,10 +504,18 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               onClick={() => {
                 void handleSaveDeck();
               }}
-              disabled={isSaving || !slug}
+              disabled={pendingAction !== null || !slug}
               aria-label="Save deck"
+              aria-busy={pendingAction === 'save'}
             >
-              {isSaving ? 'Saving...' : (saveMessage ?? 'Save')}
+              {pendingAction === 'save' ? (
+                <>
+                  <Spinner />
+                  Saving
+                </>
+              ) : (
+                (saveMessage ?? 'Save')
+              )}
             </button>
 
             <button
@@ -452,10 +524,18 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               onClick={() => {
                 void handleDuplicateDeck();
               }}
-              disabled={!slug}
+              disabled={pendingAction !== null || !slug}
               aria-label="Duplicate deck"
+              aria-busy={pendingAction === 'duplicate'}
             >
-              Duplicate
+              {pendingAction === 'duplicate' ? (
+                <>
+                  <Spinner />
+                  Duplicating
+                </>
+              ) : (
+                'Duplicate'
+              )}
             </button>
 
             <button
@@ -464,10 +544,18 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               onClick={() => {
                 void handleDeleteDeck();
               }}
-              disabled={!slug}
+              disabled={pendingAction !== null || !slug}
               aria-label="Delete deck"
+              aria-busy={pendingAction === 'delete'}
             >
-              Delete
+              {pendingAction === 'delete' ? (
+                <>
+                  <Spinner />
+                  Deleting
+                </>
+              ) : (
+                'Delete'
+              )}
             </button>
           </div>
 
@@ -492,8 +580,14 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
             <div>
               <p className="lab" style={{ marginBottom: '6px' }}>
                 Validation - {FORMAT_LABELS[currentFormat]}
+                {isReportStale && <Spinner />}
               </p>
-              <div className="rep" role="region" aria-label="Deck validation report">
+              <div
+                className={isReportStale ? 'rep stale' : 'rep'}
+                role="region"
+                aria-label="Deck validation report"
+                aria-busy={isReportStale}
+              >
                 {validationReport && (
                   <>
                     <div
@@ -534,6 +628,8 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                               <button
                                 type="button"
                                 className="action-link"
+                                disabled={lookupName !== null}
+                                aria-busy={lookupName === prob.unknownName}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   const name = prob.unknownName;
@@ -542,7 +638,14 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                                   }
                                 }}
                               >
-                                Look up on Scryfall
+                                {lookupName === prob.unknownName ? (
+                                  <>
+                                    <Spinner />
+                                    Looking up on Scryfall
+                                  </>
+                                ) : (
+                                  'Look up on Scryfall'
+                                )}
                               </button>
                             )}
                           </div>
@@ -583,7 +686,16 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           </div>
 
           {/* Card Grid Sections */}
-          <div>
+          <div className={isReportStale && !showPlaceholderGrid ? 'grid-area stale' : 'grid-area'}>
+            {showPlaceholderGrid && (
+              <div className="grid6" aria-hidden="true">
+                {Array.from({ length: PLACEHOLDER_TILES }, (_, i) => (
+                  <div key={i} className="tile placeholder">
+                    <div className="card-img loading" />
+                  </div>
+                ))}
+              </div>
+            )}
             {groupedEntries.commander.length > 0 && (
               <div style={{ marginBottom: '16px' }}>
                 <p className="lab" style={{ marginBottom: '8px' }}>
@@ -608,7 +720,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               </div>
             )}
 
-            <div>
+            <div hidden={showPlaceholderGrid}>
               <p className="lab" style={{ marginBottom: '8px' }}>
                 Deck - {groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0)} cards
               </p>
@@ -678,7 +790,14 @@ interface CardTileProps {
   onSelect: () => void;
 }
 
+/** The most copies a tile draws. A pile with more copies shows its count in a corner. */
+const MAX_STACKED_COPIES = 4;
+/** How far each copy behind the front card shows above it, in pixels. */
+const STACK_STEP_PX = 13;
+
 function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
+  const name = entry.resolvedName ?? entry.typedName;
+  const layers = Math.max(1, Math.min(entry.quantity, MAX_STACKED_COPIES));
   const isIllegal = entry.flags.some((f) => f.toLowerCase() === 'illegal');
   const isUnknown = entry.flags.some((f) => f.toLowerCase() === 'unknown');
 
@@ -693,19 +812,45 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
           onSelect();
         }
       }}
-      aria-label={`${entry.quantity.toString()}x ${entry.resolvedName ?? entry.typedName}`}
+      aria-label={`${entry.quantity.toString()} ${entry.quantity === 1 ? 'copy' : 'copies'} of ${name}`}
     >
-      {entry.printingId ? (
-        <img
-          src={cardImageUrl(entry.printingId, 0, 'grid')}
-          alt={entry.resolvedName ?? entry.typedName}
-        />
-      ) : (
-        <div className="ph">{entry.typedName}</div>
-      )}
+      <div
+        className="stack"
+        style={{ paddingTop: `${((layers - 1) * STACK_STEP_PX).toString()}px` }}
+      >
+        {Array.from({ length: layers - 1 }, (_, i) =>
+          entry.printingId ? (
+            <div
+              key={i}
+              className="stack-back"
+              style={{ top: `${(i * STACK_STEP_PX).toString()}px` }}
+            >
+              <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt="" ariaHidden />
+            </div>
+          ) : (
+            <div
+              key={i}
+              className="ph stack-back"
+              style={{ top: `${(i * STACK_STEP_PX).toString()}px` }}
+              aria-hidden="true"
+            />
+          ),
+        )}
+        <div className="stack-front">
+          {entry.printingId ? (
+            <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt={name} />
+          ) : (
+            <div className="ph">{entry.typedName}</div>
+          )}
+          {entry.quantity > MAX_STACKED_COPIES && (
+            <span className="stack-count" aria-hidden="true">
+              {entry.quantity}
+            </span>
+          )}
+        </div>
+      </div>
 
       <div className="capn">
-        <span className="qty">{entry.quantity}</span>
         <div className="flags">
           {isUnknown && <span className="flag bad">Unknown</span>}
           {isIllegal && <span className="flag bad">Illegal</span>}
@@ -714,4 +859,9 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
       </div>
     </div>
   );
+}
+
+/** The deck text and format that a validation report belongs to. */
+function validationInputKey(text: string, format: FormatKey): string {
+  return `${format}\n${text}`;
 }

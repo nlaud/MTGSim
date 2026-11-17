@@ -72,7 +72,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps chromium
       # Compile both fake-scryfall and mtg-server first, so that the Playwright readiness wait only covers start-up.
-      - run: cargo build -p fake-scryfall -p mtg-server
+      - run: cargo build --target-dir target/e2e -p fake-scryfall -p mtg-server
       - run: pnpm e2e
 
   real-data:

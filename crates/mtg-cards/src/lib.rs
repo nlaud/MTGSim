@@ -77,6 +77,154 @@ mod tests {
         assert_eq!(summary3.files_downloaded, 3);
     }
 
+    /// A synthetic card object in the Scryfall shape, with the given faces.
+    fn synthetic_card(
+        printing_id: &str,
+        name: &str,
+        layout: &str,
+        faces: Option<serde_json::Value>,
+    ) -> serde_json::Value {
+        let mut card = serde_json::json!({
+            "id": printing_id,
+            "oracle_id": "oracle-twin",
+            "name": name,
+            "layout": layout,
+            "cmc": 2.0,
+            "legalities": { "modern": "legal" },
+            "set": "tst",
+            "collector_number": printing_id,
+        });
+        match faces {
+            Some(faces) => card["card_faces"] = faces,
+            None => {
+                card["mana_cost"] = "{1}{G}".into();
+                card["type_line"] = "Creature - Synthetic".into();
+                card["oracle_text"] = "Synthetic text.".into();
+                card["image_uris"] =
+                    serde_json::json!({ "grid": "https://cards.scryfall.io/grid/front/a.webp" });
+            }
+        }
+        card
+    }
+
+    fn twin_face(art: &str) -> serde_json::Value {
+        serde_json::json!({
+            "name": "Synthetic Twin",
+            "mana_cost": "{1}{G}",
+            "type_line": "Creature - Synthetic",
+            "oracle_text": "Synthetic text.",
+            "image_uris": { "grid": format!("https://cards.scryfall.io/grid/front/{art}.webp") },
+        })
+    }
+
+    #[test]
+    fn a_reversible_printing_does_not_change_the_card() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let normal = synthetic_card("p-normal", "Synthetic Twin", "normal", None);
+        // A second printing with the same card on both sides, and the oracle id only on its faces.
+        let mut reversible = synthetic_card(
+            "p-reversible",
+            "Synthetic Twin // Synthetic Twin",
+            "reversible_card",
+            Some(serde_json::json!([twin_face("left"), twin_face("right")])),
+        );
+        reversible
+            .as_object_mut()
+            .expect("object")
+            .remove("oracle_id");
+        reversible["card_faces"][0]["oracle_id"] = "oracle-twin".into();
+
+        {
+            let conn = db.conn.lock().expect("lock");
+            db::insert_card(&conn, &normal).expect("insert card");
+            db::insert_printing(&conn, &normal).expect("insert normal printing");
+            db::insert_printing(&conn, &reversible).expect("insert reversible printing");
+        }
+
+        let card = db.get_card("oracle-twin").expect("get").expect("card");
+        assert_eq!(card.name, "Synthetic Twin");
+        assert_eq!(card.layout, "normal");
+        assert_eq!(card.faces.len(), 1);
+        // The reversible printing keeps only the image of its front face.
+        let stored: String = db
+            .conn
+            .lock()
+            .expect("lock")
+            .query_row(
+                "SELECT image_uris FROM printings WHERE printing_id = 'p-reversible'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("printing");
+        let images: serde_json::Value = serde_json::from_str(&stored).expect("json");
+        let face_keys: Vec<&String> = images.as_object().expect("map").keys().collect();
+        assert_eq!(face_keys, ["0"]);
+        assert!(stored.contains("/left.webp"));
+    }
+
+    #[test]
+    fn a_card_whose_faces_are_the_same_card_has_one_face() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let twin = synthetic_card(
+            "p-twin",
+            "Synthetic Twin // Synthetic Twin",
+            "reversible_card",
+            Some(serde_json::json!([twin_face("left"), twin_face("right")])),
+        );
+        db.insert_card_json(&twin).expect("insert");
+
+        let card = db.get_card("oracle-twin").expect("get").expect("card");
+        assert_eq!(card.name, "Synthetic Twin");
+        assert_eq!(card.type_line, "Creature - Synthetic");
+        assert_eq!(card.faces.len(), 1);
+        assert_eq!(card.faces[0].name, "Synthetic Twin");
+        // Both spellings of the name still find the card.
+        assert_eq!(
+            db.find_by_name("Synthetic Twin").expect("find"),
+            ["oracle-twin"]
+        );
+        assert_eq!(
+            db.find_by_name("Synthetic Twin // Synthetic Twin")
+                .expect("find"),
+            ["oracle-twin"]
+        );
+
+        // Inserting the card again leaves no stale faces behind.
+        db.insert_card_json(&twin).expect("insert again");
+        let card = db.get_card("oracle-twin").expect("get").expect("card");
+        assert_eq!(card.faces.len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_old_import_version_rebuilds_from_the_cache_and_keeps_the_dates() {
+        let fake_server = FakeScryfallServer::start(0)
+            .await
+            .expect("start fake server");
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let client = ScryfallClient::new(Some(&fake_server.base_url()));
+        let importer = BulkImporter::new(&client, &db, tmp.path());
+        importer.update(|_| {}).expect("import");
+        assert!(!importer.needs_local_rebuild());
+
+        let oracle_date = db.get_meta("updated_at:oracle_cards").expect("meta");
+        db.set_meta("schema_version", &(SCHEMA_VERSION - 1).to_string())
+            .expect("set old schema");
+        assert!(importer.needs_local_rebuild());
+
+        importer.rebuild_from_local().expect("rebuild");
+        assert!(!importer.needs_local_rebuild());
+        assert_eq!(
+            db.get_meta("updated_at:oracle_cards").expect("meta"),
+            oracle_date
+        );
+        assert_eq!(db.find_by_name("Synthetic Bear").expect("find").len(), 1);
+        // The dates are unchanged, so an update downloads nothing.
+        assert_eq!(importer.update(|_| {}).expect("update").files_downloaded, 0);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn test_single_card_lookup_and_negative_cache() {
         let fake_server = FakeScryfallServer::start(0)

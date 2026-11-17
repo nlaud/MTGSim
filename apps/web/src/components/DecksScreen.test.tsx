@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
@@ -178,5 +178,62 @@ describe('DecksScreen', () => {
     expect(screen.getAllByText('Unknown').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Illegal').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Not implemented').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows a spinner on the running action and locks the other deck actions', async () => {
+    const emptyReport: ValidationReport = {
+      format: 'modern',
+      entries: [],
+      problems: [],
+      totals: {
+        deckCount: 0,
+        sideboardCount: 0,
+        commanderCount: 0,
+        unknownCount: 0,
+        illegalCount: 0,
+        notImplementedDistinct: 0,
+        totalDistinctCards: 0,
+        problemsCount: 0,
+      },
+    };
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      {
+        slug: 'test-deck',
+        name: 'Test Deck',
+        format: 'modern',
+        cardCount: 0,
+        problemCount: 0,
+        isLegal: true,
+      },
+    ]);
+    vi.spyOn(api, 'getDeck').mockResolvedValue({
+      slug: 'test-deck',
+      name: 'Test Deck',
+      format: 'modern',
+      text: '',
+    });
+    vi.spyOn(api, 'validateDeck').mockResolvedValue(emptyReport);
+    // The save never finishes, so the pending state stays on screen.
+    vi.spyOn(api, 'saveDeck').mockReturnValue(new Promise<DeckDetail>(() => undefined));
+
+    render(
+      <MemoryRouter initialEntries={['/decks/test-deck']}>
+        <Routes>
+          <Route path="/decks/:slug" element={<DecksScreen cardData={dummyCardData} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByDisplayValue('Test Deck')).toBeInTheDocument();
+
+    const save = screen.getByRole('button', { name: 'Save deck' });
+    fireEvent.click(save);
+
+    expect(save).toHaveTextContent('Saving');
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    expect(save.querySelector('.spinner')).not.toBeNull();
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Duplicate deck' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete deck' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new deck' })).toBeDisabled();
   });
 });

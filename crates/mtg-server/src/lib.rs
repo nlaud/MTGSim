@@ -88,6 +88,13 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         status,
     };
 
+    // Card data from an older import version is rebuilt from the cached bulk files, with no network.
+    if BulkImporter::new(&state.scryfall_client, &state.db, &options.cache_dir)
+        .needs_local_rebuild()
+    {
+        start_local_rebuild(&state);
+    }
+
     let index_file = options.web_dir.join("index.html");
     let static_service = ServeDir::new(&options.web_dir).fallback(ServeFile::new(index_file));
 
@@ -116,6 +123,28 @@ pub fn app_with_options(options: ServerOptions) -> Router {
     Router::new()
         .nest("/api", api_router)
         .fallback_service(static_service)
+}
+
+/// Rebuilds the card database from the cached bulk files on a background thread. The card data
+/// status shows an update while it runs.
+fn start_local_rebuild(state: &AppState) {
+    if let Ok(mut guard) = state.status.lock() {
+        guard.is_updating = true;
+        guard.current_file = Some("Rebuilding the card database".to_string());
+        guard.last_error = None;
+    }
+    let status = Arc::clone(&state.status);
+    let client = state.scryfall_client.clone();
+    let db = state.db.clone();
+    let cache_dir = state.options.cache_dir.clone();
+    std::thread::spawn(move || {
+        let result = BulkImporter::new(&client, &db, &cache_dir).rebuild_from_local();
+        if let Ok(mut guard) = status.lock() {
+            guard.is_updating = false;
+            guard.current_file = None;
+            guard.last_error = result.err();
+        }
+    });
 }
 
 async fn api_not_found() -> StatusCode {

@@ -60,6 +60,8 @@ tests/         Rules scenario scripts and golden replays
 - Unsupported cards: the simulator refuses decks that contain them, and the table loads them as inert cards with a visible warning.
 - First card pool: a curated set of simple starter decks, then coverage-driven growth.
 - Bot API order: Rust trait first, then Python bindings, then a language-neutral JSON protocol.
+- Animations always run (decided on 2026-11-16).
+  They ignore the reduced-motion setting of the operating system and the browser, so no code checks `prefers-reduced-motion`.
 
 ## Table UI spec (from review on 2026-11-16)
 
@@ -129,7 +131,6 @@ Motion:
 - [ ] Tap is a quarter turn, draw slides from library to hand, attack pushes toward the defender.
 - [ ] Cards moving between zones glide from the old place to the new one.
 - [ ] A pile that grows keeps its place while the count ticks.
-- [ ] All motion is off when the system asks for reduced motion.
 
 ## Phase 2 - Engine skeleton and counted state
 
@@ -247,7 +248,7 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 - [ ] Snapshot tests for Oracle text to IR that read card text from the local cache and commit only card ids and IR.
 - [ ] Rules scenario tests named by rule number.
 - [ ] End-to-end browser tests for every UI flow, including screenshots.
-- [ ] Reduced-motion support and keyboard control for every decision.
+- [ ] Keyboard control for every decision.
 - [ ] Zero warnings policy for clippy, lint and tests, and no flaky tests.
 
 ## Risks

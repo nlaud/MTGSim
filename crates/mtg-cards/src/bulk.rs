@@ -180,7 +180,19 @@ impl<'a> BulkImporter<'a> {
         })
     }
 
-    /// Rebuilds database strictly from existing local files in .cache/bulk/
+    /// Returns true when the database holds card data from an older import version and the bulk
+    /// files to rebuild it are in the cache.
+    pub fn needs_local_rebuild(&self) -> bool {
+        let bulk_dir = self.bulk_dir();
+        let files_present = ["oracle_cards", "default_cards", "rulings"]
+            .iter()
+            .all(|kind| bulk_dir.join(format!("{kind}.jsonl.gz")).exists());
+        let old_schema = self.db.get_schema_version().ok().flatten() != Some(SCHEMA_VERSION);
+        files_present && old_schema && !self.db.is_empty().unwrap_or(true)
+    }
+
+    /// Rebuilds the database from the bulk files in the cache, with no network.
+    /// The stored `updated_at` values stay, so the next update still downloads only changed files.
     pub fn rebuild_from_local(&self) -> Result<(), String> {
         let bulk_dir = self.bulk_dir();
         let oracle_file = bulk_dir.join("oracle_cards.jsonl.gz");
@@ -193,15 +205,21 @@ impl<'a> BulkImporter<'a> {
             );
         }
 
-        let now_str = chrono_like_now();
+        let meta = |key: &str| self.db.get_meta(key).ok().flatten().unwrap_or_default();
+        let last_check = self
+            .db
+            .get_meta("last_check_time")
+            .ok()
+            .flatten()
+            .unwrap_or_else(chrono_like_now);
         self.import_files_into_db(
             &oracle_file,
             &default_file,
             &rulings_file,
-            &now_str,
-            &now_str,
-            &now_str,
-            &now_str,
+            &meta("updated_at:oracle_cards"),
+            &meta("updated_at:default_cards"),
+            &meta("updated_at:rulings"),
+            &last_check,
         )
     }
 
@@ -246,8 +264,10 @@ impl<'a> BulkImporter<'a> {
                 let val: serde_json::Value = serde_json::from_str(&line_str)
                     .map_err(|e| format!("Invalid JSON in oracle line: {e}"))?;
 
-                crate::db::insert_single_card(&tx, &val)
+                crate::db::insert_card(&tx, &val)
                     .map_err(|e| format!("Failed to insert oracle card: {e}"))?;
+                crate::db::insert_printing(&tx, &val)
+                    .map_err(|e| format!("Failed to insert oracle card printing: {e}"))?;
             }
         }
 
@@ -267,7 +287,8 @@ impl<'a> BulkImporter<'a> {
                 let val: serde_json::Value = serde_json::from_str(&line_str)
                     .map_err(|e| format!("Invalid JSON in default cards line: {e}"))?;
 
-                crate::db::insert_single_card(&tx, &val)
+                // Printings only: the card data comes from oracle_cards alone.
+                crate::db::insert_printing(&tx, &val)
                     .map_err(|e| format!("Failed to insert printing from default cards: {e}"))?;
             }
         }
