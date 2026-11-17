@@ -1,5 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Qty, SimpleCatalog, replay,
+    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Qty, SimpleCatalog, ZoneId,
+    replay,
 };
 use std::sync::Arc;
 
@@ -200,6 +201,138 @@ fn test_hidden_card_ids_never_appear_in_seat_view() {
         json_str.contains("viewer-card"),
         "SeatView for seat 0 should contain viewer's own hand card id"
     );
+
+    // Verify that no seat log holds a card id or name from a zone hidden from that seat
+    for entry in &seat0_view.log {
+        assert!(
+            !entry.contains("secret-card-opponent"),
+            "Seat log must not contain card id of opponent's hidden cards: {entry}"
+        );
+        assert!(
+            !entry.contains("Opponent Secret"),
+            "Seat log must not contain card name of opponent's hidden cards: {entry}"
+        );
+    }
+
+    let seat0_view = game.seat_view(0);
+    assert!(
+        seat0_view.log.contains(&"Seat 1 draws 7 cards".to_string()),
+        "Seat 0 log must contain counted draw entry for seat 1"
+    );
+    assert!(
+        seat0_view.log.contains(&"Seat 2 draws 7 cards".to_string()),
+        "Seat 0 log must contain counted draw entry for seat 2"
+    );
+}
+
+#[test]
+fn test_move_objects_log_masking_and_zone_wording() {
+    let mut catalog = SimpleCatalog::new();
+    catalog.add(CardDef::new(
+        "secret-card",
+        "Secret Dragon",
+        vec![CardType::Creature],
+    ));
+    let catalog = Arc::new(catalog);
+
+    let config = FormatConfig {
+        starting_life: Qty::from(20),
+        starting_hand_size: 7,
+        max_hand_size: 7,
+        player_count: 2,
+    };
+    let decks = vec![
+        vec!["secret-card".to_string(); 40],
+        vec!["secret-card".to_string(); 40],
+    ];
+
+    let mut game = Game::new(config, decks, 42, catalog).expect("create game");
+
+    // Case 1: Move from hand to library (private to hidden)
+    // Neither seat can see both zones (library is hidden to all)
+    let hand_group_id = game.players[0].hand.groups[0].id;
+    game.submit(Decision::MoveObjects {
+        from_zone: ZoneId::Hand(0),
+        to_zone: ZoneId::Library(0),
+        group_id: hand_group_id,
+        qty: Qty::ONE,
+    })
+    .expect("move 1");
+
+    // Verify seat 0 log does NOT reveal card name
+    let seat0_view = game.seat_view(0);
+    let last_seat0_entry = seat0_view.log.last().unwrap();
+    assert_eq!(
+        last_seat0_entry,
+        "Moved 1 card from Seat 1's hand to Seat 1's library"
+    );
+
+    // Verify seat 1 log also does NOT reveal card name
+    let seat1_view = game.seat_view(1);
+    let last_seat1_entry = seat1_view.log.last().unwrap();
+    assert_eq!(
+        last_seat1_entry,
+        "Moved 1 card from Seat 1's hand to Seat 1's library"
+    );
+
+    // Verify full view (sandbox/omniscient) DOES show the card name
+    let full_view = game.full_view();
+    let last_full_entry = full_view.log.last().unwrap();
+    assert_eq!(
+        last_full_entry,
+        "Moved 1 Secret Dragon from Seat 1's hand to Seat 1's library"
+    );
+
+    // Case 2: Move from Seat 0's hand to battlefield
+    // Seat 0 can see both hand(0) and battlefield -> shows card name
+    // Seat 1 cannot see hand(0) -> masks card name
+    let hand_group_id = game.players[0].hand.groups[0].id;
+    game.submit(Decision::MoveObjects {
+        from_zone: ZoneId::Hand(0),
+        to_zone: ZoneId::Battlefield,
+        group_id: hand_group_id,
+        qty: Qty::ONE,
+    })
+    .expect("move 2");
+
+    let s0_entry = game.seat_view(0).log.last().unwrap().clone();
+    assert_eq!(
+        s0_entry,
+        "Moved 1 Secret Dragon from Seat 1's hand to the battlefield"
+    );
+
+    let s1_entry = game.seat_view(1).log.last().unwrap().clone();
+    assert_eq!(
+        s1_entry,
+        "Moved 1 card from Seat 1's hand to the battlefield"
+    );
+
+    // Case 3: Move from battlefield to graveyard (both public)
+    // Both seats can see both zones -> shows card name for all
+    let bf_group_id = game.battlefield.groups[0].id;
+    game.submit(Decision::MoveObjects {
+        from_zone: ZoneId::Battlefield,
+        to_zone: ZoneId::Graveyard(0),
+        group_id: bf_group_id,
+        qty: Qty::ONE,
+    })
+    .expect("move 3");
+
+    assert_eq!(
+        game.seat_view(0).log.last().unwrap(),
+        "Moved 1 Secret Dragon from the battlefield to Seat 1's graveyard"
+    );
+    assert_eq!(
+        game.seat_view(1).log.last().unwrap(),
+        "Moved 1 Secret Dragon from the battlefield to Seat 1's graveyard"
+    );
+
+    // Verify no Rust debug formatting exists in any log entry
+    for entry in &game.full_view().log {
+        assert!(!entry.contains("Library {"));
+        assert!(!entry.contains("Hand {"));
+        assert!(!entry.contains("Graveyard {"));
+    }
 }
 
 #[test]

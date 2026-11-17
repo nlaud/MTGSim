@@ -1,0 +1,401 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
+const VIEWPORTS = [
+  { name: '1080p', width: 1920, height: 1080 },
+  { name: '720p', width: 1280, height: 720 },
+] as const;
+
+async function takeScreenshot(page: Page, filename: string) {
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+}
+
+/** Every card image on the table has loaded and is a real picture, not an empty box. */
+async function expectCardImagesLoaded(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const imgs = Array.from(
+        document.querySelectorAll<HTMLImageElement>('.hand-img, .bf-tile img, .zone img, img.zoom'),
+      );
+      return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+    },
+    undefined,
+    { timeout: 15000 },
+  );
+  const flat = await page.evaluate(() => {
+    const imgs = Array.from(
+      document.querySelectorAll<HTMLImageElement>('.hand-img, .bf-tile img, .zone img, img.zoom'),
+    );
+    return imgs.filter((img) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return true;
+      }
+      ctx.drawImage(img, 0, 0, 16, 16);
+      const data = ctx.getImageData(0, 0, 16, 16).data;
+      return data.every((v, i) => v === data[i % 4]);
+    }).length;
+  });
+  expect(flat).toBe(0);
+}
+
+/** The page never scrolls, all seats fit in the field and the viewer's controls stay visible. */
+async function expectLayoutFits(page: Page, seats: number) {
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  const scrolls = await page.evaluate(
+    () =>
+      document.documentElement.scrollHeight > document.documentElement.clientHeight ||
+      document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(scrolls).toBe(false);
+
+  const field = await page.locator('.table-field').boundingBox();
+  expect(field).not.toBeNull();
+  const seatBoxes = await page.locator('.seat').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: r.height };
+    }),
+  );
+  expect(seatBoxes).toHaveLength(seats);
+  for (const box of seatBoxes) {
+    expect(box.height).toBeGreaterThan(40);
+    expect(box.top).toBeGreaterThanOrEqual((field?.y ?? 0) - 1);
+    expect(box.bottom).toBeLessThanOrEqual((field?.y ?? 0) + (field?.height ?? 0) + 1);
+  }
+  // Seats do not overlap.
+  for (let i = 1; i < seatBoxes.length; i++) {
+    const prev = seatBoxes[i - 1];
+    const next = seatBoxes[i];
+    expect(next?.top ?? 0).toBeGreaterThanOrEqual((prev?.bottom ?? 0) - 1);
+  }
+
+  // Count badges stay inside the battlefield, so none is cut off at the left edge.
+  const badgeOverflow = await page.evaluate(() => {
+    const fieldEl = document.querySelector('.table-field');
+    if (!fieldEl) {
+      return -1;
+    }
+    const fieldRect = fieldEl.getBoundingClientRect();
+    return Array.from(document.querySelectorAll('.bf-tile .count, .hand-card .count')).filter(
+      (el) => {
+        const r = el.getBoundingClientRect();
+        return r.left < fieldRect.left || r.right > fieldRect.right;
+      },
+    ).length;
+  });
+  expect(badgeOverflow).toBe(0);
+
+  for (const locator of [
+    page.getByRole('button', { name: 'Pass priority' }),
+    page.locator('.viewer-seat-area'),
+    page.locator('.hand'),
+  ]) {
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+  }
+
+  // An open zoom sits just left of the piles of its seat and inside the field.
+  const zoom = page.locator('img.zoom');
+  if ((await zoom.count()) > 0) {
+    const zoomSeat = await zoom.getAttribute('data-seat');
+    const zoomBox = await zoom.boundingBox();
+    const zones = await page.locator(`[data-seat="${zoomSeat ?? '0'}"] .zones`).boundingBox();
+    expect((zoomBox?.x ?? 0) + (zoomBox?.width ?? 0)).toBeLessThanOrEqual((zones?.x ?? 0) + 1);
+    expect((zones?.x ?? 0) - ((zoomBox?.x ?? 0) + (zoomBox?.width ?? 0))).toBeLessThan(80);
+    expect(zoomBox?.y ?? 0).toBeGreaterThanOrEqual((field?.y ?? 0) - 1);
+    expect((zoomBox?.y ?? 0) + (zoomBox?.height ?? 0)).toBeLessThanOrEqual(
+      (field?.y ?? 0) + (field?.height ?? 0) + 1,
+    );
+  }
+
+  // Nothing in the hand is cut off by the hand box.
+  const clipped = await page.evaluate(() => {
+    const hand = document.querySelector('.hand');
+    if (!hand) {
+      return -1;
+    }
+    const handRect = hand.getBoundingClientRect();
+    return Array.from(hand.querySelectorAll('.hand-card, .hand-card .count')).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top < handRect.top - 1 || r.bottom > handRect.bottom + 1;
+    }).length;
+  });
+  expect(clipped).toBe(0);
+}
+
+async function screenshotAt(page: Page, prefix: string, seats: number) {
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.waitForTimeout(300);
+    await expectLayoutFits(page, seats);
+    await takeScreenshot(page, `${prefix}-${vp.name}.png`);
+  }
+  await takeScreenshot(page, `${prefix}.png`);
+}
+
+function povSelect(page: Page): Locator {
+  return page.getByRole('combobox', { name: /point of view/i });
+}
+
+async function startGame(page: Page, seats: 2 | 3 | 4) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
+  if (seats > 2) {
+    await page.getByRole('button', { name: `${seats.toString()} Players` }).click();
+  }
+  await page.getByRole('button', { name: 'Start Game' }).click();
+  await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+  await expect(page).toHaveURL(/game=/);
+}
+
+/** Every seat keeps its opening hand through the Keep button, then play goes on to Main 1. */
+async function keepAndReachMain1(page: Page, seats: number, alreadyKept = false) {
+  for (let s = 0; s < (alreadyKept ? 0 : seats); s++) {
+    await povSelect(page).selectOption(String(s));
+    const keep = page.getByRole('button', { name: 'Keep', exact: true });
+    await expect(keep).toBeVisible();
+    await keep.click();
+  }
+  const pass = page.getByRole('button', { name: 'Pass priority' });
+  for (let i = 0; i < 60; i++) {
+    const phase = (await page.locator('.second-bar .phase > .on').first().textContent()) ?? '';
+    if (phase.includes('Main 1')) {
+      break;
+    }
+    for (let s = 0; s < seats; s++) {
+      await povSelect(page).selectOption(String(s));
+      if (await pass.isEnabled()) {
+        await pass.click();
+        break;
+      }
+    }
+    await page.waitForTimeout(60);
+  }
+  await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1');
+  await povSelect(page).selectOption('0');
+}
+
+async function playLand(page: Page) {
+  const land = page.locator('.hand-card.playable').first();
+  await expect(land).toBeVisible({ timeout: 5000 });
+  await land.click();
+  await expect(
+    page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' }),
+  ).toBeVisible();
+}
+
+async function createTokens(
+  page: Page,
+  opts: { name: string; seat: string; qty: string; creature: boolean },
+) {
+  await page.locator('#token-name').fill(opts.name);
+  const creature = page.getByRole('checkbox', { name: 'Creature' });
+  if ((await creature.isChecked()) !== opts.creature) {
+    await creature.setChecked(opts.creature);
+  }
+  await page.locator('#token-seat').selectOption(opts.seat);
+  await page.locator('#token-qty').fill(opts.qty);
+  await page.getByRole('button', { name: 'Create tokens' }).click();
+}
+
+async function moveOneToGraveyard(page: Page) {
+  await page.locator('.bf-tile', { hasText: 'Synthetic Plains' }).first().click();
+  const popover = page.locator('.move-popover');
+  await expect(popover).toBeVisible();
+  await page.locator('#move-qty').fill('1');
+  await page.locator('#move-zone').selectOption('graveyard');
+  await page.locator('.btn-submit').click();
+  await expect(popover).not.toBeVisible();
+  await expect(page.locator('.viewer-seat-area .graveyard-zone')).toContainText('Graveyard 1');
+}
+
+test.describe('Table UI and Sandbox Tools E2E', () => {
+  test.beforeAll(async ({ request }) => {
+    const statusRes = await request.get('/api/cards/status');
+    const status = (await statusRes.json()) as { state: string };
+    if (status.state !== 'ready') {
+      await request.post('/api/cards/update');
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        const res = await request.get('/api/cards/status');
+        const s = (await res.json()) as { state: string };
+        if (s.state === 'ready') {
+          break;
+        }
+      }
+    }
+    for (const name of ['Alpha Deck', 'Beta Deck', 'Gamma Deck', 'Delta Deck']) {
+      await request.post('/api/decks', {
+        data: { name, format: 'freeform', text: '20 Synthetic Plains\n20 Synthetic Bear' },
+      });
+    }
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  });
+
+  test('2-seat game: hand controls, phases, hidden hands, and point of view', async ({ page }) => {
+    await startGame(page, 2);
+
+    // Mulligan controls sit next to the hand, then Keep for both seats.
+    await expect(page.getByRole('button', { name: 'Mulligan' })).toBeVisible();
+    await expect(page.locator('.hand-card')).not.toHaveCount(0);
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+
+    // A seat view shows only its own hand. The other seat shows a count and no cards.
+    await expect(page.locator('.other-seats .hand-card')).toHaveCount(0);
+    await expect(page.locator('.other-seats .who')).toContainText('Hand 7');
+    await povSelect(page).selectOption('1');
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2');
+    await expect(page.locator('.other-seats .who')).toContainText('Hand 7');
+    await expect(page.locator('.other-seats .hand-card')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+
+    // The second bar opens Beginning to its steps while it is current.
+    await povSelect(page).selectOption('0');
+    const pass = page.getByRole('button', { name: 'Pass priority' });
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Beginning');
+    await expect(page.locator('.second-bar .steps .now')).toBeVisible();
+    await expect(page.locator('.second-bar .steps')).toContainText('Upkeep');
+    await expect(pass).toBeEnabled();
+
+    await keepAndReachMain1(page, 2, true);
+    await expect(page.locator('.second-bar .steps')).toHaveCount(0);
+
+    // Seat 1 plays a land by clicking it. Lands sit at the left of their row.
+    const handBefore = await page.locator('.hand-card').count();
+    await playLand(page);
+    const landTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' });
+    const landBox = await landTile.first().boundingBox();
+    const laneBox = await page.locator('.viewer-seat-area .edge-lane').boundingBox();
+    expect(landBox?.x ?? 9999).toBeLessThan((laneBox?.x ?? 0) + 60);
+    expect(await page.locator('.hand-card').count()).toBeLessThanOrEqual(handBefore);
+
+    // Pass priority through a few more steps and keep the log scrolled to the end.
+    await pass.click();
+    const log = page.locator('.log');
+    const atEnd = await log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2);
+    expect(atEnd).toBe(true);
+
+    await expectCardImagesLoaded(page);
+    await page.locator('.hand-card').first().click({ button: 'right' });
+    await expect(page.locator('img.zoom')).toBeVisible();
+    await expectCardImagesLoaded(page);
+    await screenshotAt(page, 'table-2seat', 2);
+  });
+
+  test('4-seat game: every seat shows and the layout fits both viewports', async ({ page }) => {
+    await startGame(page, 4);
+    await keepAndReachMain1(page, 4);
+    await playLand(page);
+
+    await povSelect(page).selectOption('sandbox');
+    await createTokens(page, {
+      name: 'Synthetic Insect',
+      seat: '0',
+      qty: '1000000000000',
+      creature: true,
+    });
+    await expect(page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' })).toBeVisible();
+    await moveOneToGraveyard(page);
+    await createTokens(page, { name: 'Synthetic Plains', seat: '1', qty: '2', creature: false });
+    await povSelect(page).selectOption('0');
+
+    await expect(page.locator('.other-seats .seat')).toHaveCount(3);
+    await expect(page.locator('.viewer-seat-area .seat')).toHaveCount(1);
+    for (const name of ['Seat 1', 'Seat 2', 'Seat 3', 'Seat 4']) {
+      await expect(page.locator('.seat .who b', { hasText: name })).toBeVisible();
+    }
+
+    await page.locator('.hand-card').first().hover();
+    await expect(page.locator('img.zoom')).toBeVisible();
+    await expectCardImagesLoaded(page);
+    await screenshotAt(page, 'table-4seat', 4);
+  });
+
+  test('Sandbox: tokens, move, life, graveyard, zoom, and rewind', async ({ page }) => {
+    await startGame(page, 2);
+    await keepAndReachMain1(page, 2);
+    await playLand(page);
+    const decisionsBefore = await page.evaluate(
+      () => document.querySelector('.log')?.children.length ?? 0,
+    );
+
+    await povSelect(page).selectOption('sandbox');
+    await expect(page.locator('.sandbox-panel')).toBeVisible();
+
+    // 10^12 tokens: the pile shows the grouped count and the page still answers quickly.
+    await createTokens(page, {
+      name: 'Synthetic Insect',
+      seat: '0',
+      qty: '1000000000000',
+      creature: true,
+    });
+    const badge = page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' });
+    await expect(badge).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.log')).toContainText('1,000,000,000,000');
+    const frameMs = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const t0 = performance.now();
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve(performance.now() - t0);
+            });
+          });
+        }),
+    );
+    expect(frameMs).toBeLessThan(200);
+    const clickStart = Date.now();
+    await page.locator('.viewer-seat-area .life').hover();
+    expect(Date.now() - clickStart).toBeLessThan(200);
+
+    // The land goes to the graveyard through the move form next to the pile.
+    await moveOneToGraveyard(page);
+    await page.locator('.viewer-seat-area .graveyard-zone .pile').click();
+    const list = page.getByRole('dialog', { name: /graveyard list/i });
+    await expect(list).toBeVisible();
+    await expect(list).toContainText('Synthetic Plains');
+    await list.getByRole('button', { name: 'Close graveyard list' }).click();
+
+    // Set a life total in place.
+    await page.locator('.viewer-seat-area .life').click();
+    await page.getByRole('textbox', { name: /set life/i }).fill('7');
+    await page.getByRole('button', { name: 'Set', exact: true }).click();
+    await expect(page.locator('.viewer-seat-area .life')).toHaveText('7');
+
+    // The zoom of a card sits just left of that seat's piles.
+    await page.locator('.viewer-seat-area .graveyard-zone .pile').hover();
+    const zoom = page.locator('img.zoom');
+    await expect(zoom).toBeVisible();
+    const zoomBox = await zoom.boundingBox();
+    const zonesBox = await page.locator('.viewer-seat-area .zones').boundingBox();
+    expect(zoomBox).not.toBeNull();
+    expect(zonesBox).not.toBeNull();
+    expect((zoomBox?.x ?? 0) + (zoomBox?.width ?? 0)).toBeLessThanOrEqual((zonesBox?.x ?? 0) + 1);
+    expect((zonesBox?.x ?? 0) - ((zoomBox?.x ?? 0) + (zoomBox?.width ?? 0))).toBeLessThan(80);
+    await page.mouse.move(5, 5);
+    await expect(zoom).toHaveCount(0);
+
+    await expectCardImagesLoaded(page);
+    await screenshotAt(page, 'table-sandbox', 2);
+
+    // Rewind to the first decision: the new game is back at the opening hand.
+    const gameBefore = new URL(page.url()).searchParams.get('game');
+    const slider = page.getByRole('slider', { name: /rewind/i });
+    await slider.focus();
+    await page.keyboard.press('Home');
+    await expect(page).not.toHaveURL(new RegExp(`game=${gameBefore ?? ''}$`));
+    await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
+    await expect(page.locator('.bf-tile')).toHaveCount(0);
+    expect(decisionsBefore).toBeGreaterThan(0);
+  });
+});

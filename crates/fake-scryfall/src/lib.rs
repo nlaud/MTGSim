@@ -73,6 +73,63 @@ pub fn create_png(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
     buf
 }
 
+/// Builds a synthetic card image: a framed diagonal gradient whose hue comes from `seed`.
+/// Each card id gets its own colors, so a test or a person can tell a loaded image
+/// from an empty box and tell different cards apart.
+pub fn create_card_png(width: u32, height: u32, seed: u32) -> Vec<u8> {
+    let hue = (seed.wrapping_mul(2_654_435_761) >> 8) % 360;
+    let (r0, g0, b0) = hsv_to_rgb(hue as f32, 0.55, 0.85);
+    let (r1, g1, b1) = hsv_to_rgb(((hue + 40) % 360) as f32, 0.7, 0.35);
+    let border = (width.min(height) / 24).max(2);
+    let mut data = Vec::with_capacity((width * height * 3) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let edge = x < border || y < border || x >= width - border || y >= height - border;
+            let t = (x as f32 / width as f32 + y as f32 / height as f32) / 2.0;
+            let stripe = ((x + y) / (border * 3)).is_multiple_of(2);
+            let mix = |a: u8, b: u8| (a as f32 * (1.0 - t) + b as f32 * t) as u8;
+            let (mut r, mut g, mut b) = (mix(r0, r1), mix(g0, g1), mix(b0, b1));
+            if stripe {
+                r = r.saturating_sub(14);
+                g = g.saturating_sub(14);
+                b = b.saturating_sub(14);
+            }
+            if edge {
+                (r, g, b) = (0x10, 0x14, 0x18);
+            }
+            data.extend_from_slice(&[r, g, b]);
+        }
+    }
+    let mut buf = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut buf, width, height);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("png header write failed");
+        writer.write_image_data(&data).expect("png write failed");
+    }
+    buf
+}
+
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
+    let c = v * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = v - c;
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    (
+        ((r + m) * 255.0) as u8,
+        ((g + m) * 255.0) as u8,
+        ((b + m) * 255.0) as u8,
+    )
+}
+
 pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     vec![
         // 1. Normal creature
@@ -107,7 +164,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/art_crop.png?t=1700000000")
             },
             "power": "2",
             "toughness": "2",
@@ -145,7 +203,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 2"
         }),
@@ -181,7 +240,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/art_crop.png?t=1700000000")
             },
             "card_faces": [
                 {
@@ -239,7 +299,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                         "grid": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/grid.png?t=1700000000"),
                         "display": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/display.png?t=1700000000"),
                         "normal": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/normal.png?t=1700000000"),
-                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/large.png?t=1700000000")
+                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/art_crop.png?t=1700000000")
                     }
                 },
                 {
@@ -254,7 +315,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                         "grid": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/grid.png?t=1700000000"),
                         "display": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/display.png?t=1700000000"),
                         "normal": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/normal.png?t=1700000000"),
-                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/large.png?t=1700000000")
+                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/art_crop.png?t=1700000000")
                     }
                 }
             ],
@@ -292,7 +354,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/art_crop.png?t=1700000000")
             },
             "card_faces": [
                 {
@@ -346,7 +409,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 6"
         }),
@@ -382,7 +446,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 7"
         }),
@@ -418,7 +483,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 8"
         }),
@@ -454,7 +520,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/art_crop.png?t=1700000000")
             },
             "power": "2",
             "toughness": "2",
@@ -482,7 +549,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/art_crop.png?t=1700000000")
             },
             "power": "1",
             "toughness": "1",
@@ -520,7 +588,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/art_crop.png?t=1700000000")
             },
             "power": "1",
             "toughness": "1",
@@ -558,7 +627,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 12"
         }),
@@ -594,7 +664,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 13"
         }),
@@ -630,7 +701,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "grid": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/grid.png?t=1700000000"),
                 "display": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/display.png?t=1700000000"),
                 "normal": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/normal.png?t=1700000000"),
-                "large": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/large.png?t=1700000000")
+                "large": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/art_crop.png?t=1700000000")
             },
             "power": "1",
             "toughness": "1",
@@ -672,7 +744,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                         "grid": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/grid.png?t=1700000000"),
                         "display": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/display.png?t=1700000000"),
                         "normal": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/normal.png?t=1700000000"),
-                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/large.png?t=1700000000")
+                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/art_crop.png?t=1700000000")
                     }
                 },
                 {
@@ -686,7 +759,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                         "grid": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/grid.png?t=1700000000"),
                         "display": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/display.png?t=1700000000"),
                         "normal": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/normal.png?t=1700000000"),
-                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/large.png?t=1700000000")
+                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/art_crop.png?t=1700000000")
                     }
                 }
             ],
@@ -728,7 +802,8 @@ pub fn build_secret_single(base_url: &str) -> serde_json::Value {
             "grid": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/grid.png?t=1700000000"),
             "display": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/display.png?t=1700000000"),
             "normal": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/normal.png?t=1700000000"),
-            "large": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/large.png?t=1700000000")
+            "large": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/art_crop.png?t=1700000000")
         },
         "artist": "Synthetic Artist Single"
     })
@@ -1028,17 +1103,25 @@ async fn handle_card_set_number(
 
 async fn handle_card_image(
     State(state): State<AppState>,
-    AxumPath((_id, _face, size_str)): AxumPath<(String, String, String)>,
+    AxumPath((id, face, size_str)): AxumPath<(String, String, String)>,
 ) -> Response {
     {
         let mut guard = state.inner.lock().expect("lock state");
         guard.image_downloads_count += 1;
     }
 
-    let is_display = size_str.starts_with("display") || size_str.starts_with("large");
-    let (w, h) = if is_display { (672, 936) } else { (488, 680) };
+    let (w, h) = if size_str.starts_with("art") {
+        (626, 457)
+    } else if size_str.starts_with("display") || size_str.starts_with("large") {
+        (672, 936)
+    } else {
+        (488, 680)
+    };
 
-    let png_bytes = create_png(w, h, 0x2c, 0x3e, 0x50);
+    let seed = id.bytes().chain(face.bytes()).fold(17u32, |acc, b| {
+        acc.wrapping_mul(31).wrapping_add(u32::from(b))
+    });
+    let png_bytes = create_card_png(w, h, seed);
     (
         StatusCode::OK,
         [

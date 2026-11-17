@@ -388,7 +388,7 @@ async fn handle_card_image(
     State(state): State<AppState>,
     AxumPath((printing_id, face, size)): AxumPath<(String, u32, String)>,
 ) -> Response {
-    if size != "grid" && size != "display" {
+    if size != "grid" && size != "display" && size != "art" {
         return StatusCode::BAD_REQUEST.into_response();
     }
 

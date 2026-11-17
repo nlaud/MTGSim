@@ -25,7 +25,7 @@ describe('App', () => {
     const footer = screen.getByRole('status');
     expect(footer).toHaveTextContent('Engine ...');
     expect(screen.getByText('MTGSim')).toBeInTheDocument();
-    expect(screen.getByText('No game in progress')).toBeInTheDocument();
+    expect(screen.getByText('Start a New Game')).toBeInTheDocument();
   });
 
   it('renders version shown state when loaded successfully', async () => {
