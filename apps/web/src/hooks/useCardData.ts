@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchCardStatus, fetchEngineVersion, triggerCardUpdate } from '../api';
 import type { CardStatusResponse } from '../generated/CardStatusResponse';
 
+/** The pause between the end of one status request and the start of the next. */
+const POLL_INTERVAL_MS = 750;
+
 export interface CardDataContextValue {
   engineVersion: string | null;
   cardStatus: CardStatusResponse | null;
@@ -19,7 +22,6 @@ export function useCardData(): CardDataContextValue {
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const pollTimerRef = useRef<number | null>(null);
   const lastStateRef = useRef<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
@@ -82,20 +84,25 @@ export function useCardData(): CardDataContextValue {
     };
   }, []);
 
+  // While an update runs, ask for the status again a moment after each answer. Only one request
+  // is ever open, so a slow answer never piles up requests that block the page's other requests.
   useEffect(() => {
-    if (cardStatus?.state === 'updating') {
-      pollTimerRef.current = window.setInterval(() => {
-        void fetchStatus();
-      }, 750);
-    } else if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
+    if (cardStatus?.state !== 'updating') {
+      return;
     }
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      await fetchStatus();
+      if (!cancelled) {
+        timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+      }
+    };
+    timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
 
     return () => {
-      if (pollTimerRef.current !== null) {
-        window.clearInterval(pollTimerRef.current);
-      }
+      cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [cardStatus?.state, fetchStatus]);
 
