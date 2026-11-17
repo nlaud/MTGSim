@@ -1,8 +1,9 @@
 //! Fake Scryfall server for testing card downloads, caching, and lookups.
 
 use axum::Router;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use flate2::Compression;
@@ -10,7 +11,9 @@ use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
@@ -27,6 +30,18 @@ pub struct ServerState {
     pub bulk_downloads_count: usize,
     pub image_downloads_count: usize,
     pub named_lookups_count: usize,
+    /// Each bulk file request, with the byte it starts at.
+    pub bulk_requests: Vec<(String, usize)>,
+    /// A planned stall for the next requests of one bulk file.
+    pub stall: Option<BulkStall>,
+}
+
+/// Makes the next `times` requests of `file` send `after_bytes` bytes and then stall.
+#[derive(Debug, Clone)]
+pub struct BulkStall {
+    pub file: String,
+    pub after_bytes: usize,
+    pub times: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -816,11 +831,30 @@ async fn handle_bulk_data(State(state): State<AppState>) -> impl IntoResponse {
 async fn handle_bulk_file(
     State(state): State<AppState>,
     AxumPath(file): AxumPath<String>,
+    headers: HeaderMap,
 ) -> Response {
-    let base_url = {
+    // "Range: bytes=N-" asks for the file from byte N, the way a resumed download does.
+    let range_start = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("bytes="))
+        .and_then(|v| v.strip_suffix('-'))
+        .and_then(|v| v.parse::<usize>().ok());
+
+    let (base_url, stall_after) = {
         let mut guard = state.inner.lock().expect("lock state");
         guard.bulk_downloads_count += 1;
-        guard.base_url.clone()
+        guard
+            .bulk_requests
+            .push((file.clone(), range_start.unwrap_or(0)));
+        let stall_after = match guard.stall.as_mut() {
+            Some(stall) if stall.file == file && stall.times > 0 => {
+                stall.times -= 1;
+                Some(stall.after_bytes)
+            }
+            _ => None,
+        };
+        (guard.base_url.clone(), stall_after)
     };
 
     let all_cards = build_synthetic_cards(&base_url);
@@ -846,12 +880,58 @@ async fn handle_bulk_file(
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
 
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/gzip")],
-        bytes,
-    )
-        .into_response()
+    let total = bytes.len();
+    let start = range_start.unwrap_or(0).min(total);
+    let rest = Bytes::from(bytes).slice(start..);
+    let mut response_headers = vec![
+        (header::CONTENT_TYPE, "application/gzip".to_string()),
+        (header::ACCEPT_RANGES, "bytes".to_string()),
+        (header::CONTENT_LENGTH, rest.len().to_string()),
+    ];
+    let status = if range_start.is_some() {
+        response_headers.push((
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{}/{total}", total.saturating_sub(1)),
+        ));
+        StatusCode::PARTIAL_CONTENT
+    } else {
+        StatusCode::OK
+    };
+
+    let body = match stall_after {
+        // Send the first bytes, then keep the connection open with no more data.
+        Some(after) => Body::from_stream(StallingBody {
+            head: Some(rest.slice(..after.min(rest.len()))),
+        }),
+        None => Body::from(rest),
+    };
+
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    for (name, value) in response_headers {
+        if let Ok(value) = value.parse() {
+            response.headers_mut().insert(name, value);
+        }
+    }
+    response
+}
+
+/// A response body that sends its head and then never sends anything again, like a connection
+/// that stalls.
+struct StallingBody {
+    head: Option<Bytes>,
+}
+
+impl futures_core::Stream for StallingBody {
+    type Item = Result<Bytes, std::convert::Infallible>;
+
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        match self.head.take() {
+            Some(head) => Poll::Ready(Some(Ok(head))),
+            // Never ready, and no wake-up: the client sees a silent connection.
+            None => Poll::Pending,
+        }
+    }
 }
 
 async fn handle_card_named(
@@ -997,6 +1077,8 @@ impl FakeScryfallServer {
             bulk_downloads_count: 0,
             image_downloads_count: 0,
             named_lookups_count: 0,
+            bulk_requests: Vec::new(),
+            stall: None,
         }));
 
         let app_state = AppState {
@@ -1027,6 +1109,21 @@ impl FakeScryfallServer {
 
     pub fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// Makes the next `times` requests of the bulk file `file` stall after `after_bytes` bytes.
+    pub fn stall_bulk_file(&self, file: &str, after_bytes: usize, times: u32) {
+        let mut guard = self.state.lock().expect("lock state");
+        guard.stall = Some(BulkStall {
+            file: file.to_string(),
+            after_bytes,
+            times,
+        });
+    }
+
+    /// Each bulk file request so far, with the byte it started at.
+    pub fn bulk_requests(&self) -> Vec<(String, usize)> {
+        self.state.lock().expect("lock state").bulk_requests.clone()
     }
 
     pub fn set_updated_at(&self, new_ts: &str) {

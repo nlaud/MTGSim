@@ -18,8 +18,13 @@ export async function fetchEngineVersion(): Promise<string> {
   return data.engineVersion;
 }
 
+/** A status request that takes longer than this counts as failed, so a poll never hangs. */
+const STATUS_TIMEOUT_MS = 10_000;
+
 export async function fetchCardStatus(): Promise<CardStatusResponse> {
-  const response = await fetch('/api/cards/status');
+  const response = await fetch('/api/cards/status', {
+    signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+  });
   if (!response.ok) {
     throw new Error(`Failed to fetch card status: HTTP ${response.status.toString()}`);
   }

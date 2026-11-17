@@ -233,6 +233,22 @@ button .spinner:first-child {
   transition: width 0.2s ease;
 }
 
+/* Work with no known length: a short bar slides across the track. */
+@keyframes track-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+
+.track.indeterminate i {
+  width: 30%;
+  border-radius: 3px;
+  animation: track-slide 1.2s ease-in-out infinite;
+}
+
 /* --- 3-Column Decks Layout --- */
 .decks-container {
   display: flex;

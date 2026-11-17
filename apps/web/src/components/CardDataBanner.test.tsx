@@ -34,6 +34,7 @@ describe('CardDataBanner', () => {
           cardDataDate: null,
           lastCheckTime: null,
           progress: {
+            phase: 'downloading',
             bytesDone: 32925286n, // ~31.4 MB
             bytesTotal: 85144371n, // ~81.2 MB
             fileIndex: 2,
@@ -49,6 +50,34 @@ describe('CardDataBanner', () => {
 
     expect(screen.getByText(/Downloading card data/)).toBeInTheDocument();
     expect(screen.getByText(/31.4 of 81.2 MB - file 2 of 3/)).toBeInTheDocument();
+  });
+
+  it('renders the import with a moving bar instead of the last download numbers', () => {
+    const { container } = render(
+      <CardDataBanner
+        cardStatus={{
+          state: 'updating',
+          cardDataDate: '2026-11-16',
+          lastCheckTime: null,
+          progress: {
+            phase: 'importing',
+            bytesDone: 0n,
+            bytesTotal: null,
+            fileIndex: 3,
+            fileCount: 3,
+            currentFile: null,
+          },
+          lastError: null,
+        }}
+        isChecking={false}
+        onTriggerUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Importing card data')).toBeInTheDocument();
+    expect(screen.queryByText(/Downloading/)).toBeNull();
+    expect(screen.queryByText(/MB/)).toBeNull();
+    expect(container.querySelector('.track.indeterminate')).not.toBeNull();
   });
 
   it('renders error banner with reason and retry button', () => {

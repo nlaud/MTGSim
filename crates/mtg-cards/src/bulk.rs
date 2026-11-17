@@ -1,7 +1,7 @@
 //! Scryfall bulk data downloader and streaming importer.
 
 use crate::db::{CardDatabase, SCHEMA_VERSION};
-use crate::scryfall::{BulkDataItem, DownloadProgress, ScryfallClient};
+use crate::scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 use flate2::read::GzDecoder;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -142,6 +142,13 @@ impl<'a> BulkImporter<'a> {
         let now_str = chrono_like_now();
 
         if need_db_rebuild {
+            on_progress(DownloadProgress {
+                phase: UpdatePhase::Importing,
+                bytes_done: 0,
+                bytes_total: None,
+                file_index: total_downloads,
+                file_count: total_downloads,
+            });
             // Rebuild database from bulk files in a single transaction
             self.import_files_into_db(
                 &oracle_file,
