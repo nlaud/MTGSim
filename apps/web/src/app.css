@@ -559,11 +559,6 @@ button .spinner:first-child {
   object-fit: cover;
 }
 
-.tile.on .stack-front img {
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-}
-
 .tile .ph {
   aspect-ratio: 488 / 680;
   border: 1px dashed var(--t-danger);
@@ -577,13 +572,16 @@ button .spinner:first-child {
   word-break: break-word;
 }
 
-.tile.on .stack-front .ph {
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-}
-
 .tile .stack {
   position: relative;
+  /* About the corner radius of a card at grid size, so the outline follows the card corners. */
+  border-radius: 6px;
+}
+
+/* The selection outline goes around the whole pile, from the top copy to the front card. */
+.tile.on .stack {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
 }
 
 .tile .stack-back {
