@@ -21,7 +21,7 @@ import type { ZoneId } from '../generated/ZoneId';
 import { CardZoom } from './table/CardZoom';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
-import { MoveObjectsModal } from './table/MoveObjectsModal';
+import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
 import { PassPriorityControl } from './table/PassPriorityControl';
 import { SandboxPanel } from './table/SandboxPanel';
@@ -29,7 +29,7 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { sumQty } from './cardStackUtils';
-import type { MoveModalState, PointOfView, ZoomState } from './table/types';
+import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
 interface ActiveGameScreenProps {
@@ -56,7 +56,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
-  const [moveModal, setMoveObjectsModal] = useState<MoveModalState | null>(null);
+  const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
   // Sockets container
@@ -254,7 +254,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   const handleMoveConfirm = (fromZone: ZoneId, toZone: ZoneId, groupId: number, qty: string) => {
     sendDecision({ action: 'moveObjects', fromZone, toZone, groupId, qty }, true);
-    setMoveObjectsModal(null);
+    setMovePopover(null);
   };
 
   const handleRewind = async (upto: number) => {
@@ -352,7 +352,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         onSetLife={handleSetLife}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
-          setMoveObjectsModal({
+          setMovePopover({
             groupId: group.id,
             fromZone: { kind: 'battlefield' },
             maxQty: group.qty,
@@ -448,14 +448,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       </div>
 
       {/* Sandbox move form, anchored to the clicked pile */}
-      {moveModal && (
-        <MoveObjectsModal
-          modalState={moveModal}
+      {movePopover && (
+        <MovePopover
+          popoverState={movePopover}
           playerCount={playerCount}
           playerNames={playerNames}
           onConfirm={handleMoveConfirm}
           onCancel={() => {
-            setMoveObjectsModal(null);
+            setMovePopover(null);
           }}
         />
       )}

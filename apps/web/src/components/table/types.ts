@@ -87,7 +87,7 @@ export interface ZoomState {
 /** Called when the pointer is on a card that can be zoomed. */
 export type CardZoomHandler = (displayUrl: string | null, targetRect: DOMRect | null) => void;
 
-export interface MoveModalState {
+export interface MovePopoverState {
   groupId: GroupId;
   fromZone: { kind: string; seat?: number };
   maxQty: Qty;

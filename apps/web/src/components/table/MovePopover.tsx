@@ -1,29 +1,29 @@
 import { useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
-import type { MoveModalState } from './types';
+import type { MovePopoverState } from './types';
 import type { ZoneId } from '../../generated/ZoneId';
 import { formatQty } from '../cardStackUtils';
 
-interface MoveObjectsModalProps {
-  modalState: MoveModalState;
+interface MovePopoverProps {
+  popoverState: MovePopoverState;
   playerCount: number;
   playerNames: string[];
   onConfirm: (fromZone: ZoneId, toZone: ZoneId, groupId: number, qty: string) => void;
   onCancel: () => void;
 }
 
-export function MoveObjectsModal({
-  modalState,
+export function MovePopover({
+  popoverState,
   playerCount,
   playerNames,
   onConfirm,
   onCancel,
-}: MoveObjectsModalProps) {
+}: MovePopoverProps) {
   const [qtyInput, setQtyInput] = useState('1');
   const [targetZoneKind, setTargetZoneKind] = useState<
     'battlefield' | 'hand' | 'graveyard' | 'library' | 'exile'
   >('graveyard');
-  const [targetSeat, setTargetSeat] = useState<number>(modalState.fromZone.seat ?? 0);
+  const [targetSeat, setTargetSeat] = useState<number>(popoverState.fromZone.seat ?? 0);
 
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -40,32 +40,32 @@ export function MoveObjectsModal({
     }
 
     let fromZone: ZoneId;
-    if (modalState.fromZone.kind === 'battlefield') {
+    if (popoverState.fromZone.kind === 'battlefield') {
       fromZone = { kind: 'battlefield' };
-    } else if (modalState.fromZone.kind === 'exile') {
+    } else if (popoverState.fromZone.kind === 'exile') {
       fromZone = { kind: 'exile' };
     } else {
       fromZone = {
-        kind: modalState.fromZone.kind as 'hand' | 'graveyard' | 'library',
-        seat: modalState.fromZone.seat ?? 0,
+        kind: popoverState.fromZone.kind as 'hand' | 'graveyard' | 'library',
+        seat: popoverState.fromZone.seat ?? 0,
       };
     }
 
-    onConfirm(fromZone, toZone, modalState.groupId, cleanQty);
+    onConfirm(fromZone, toZone, popoverState.groupId, cleanQty);
   };
 
   const needsSeat =
     targetZoneKind === 'hand' || targetZoneKind === 'graveyard' || targetZoneKind === 'library';
 
   let popoverStyle: CSSProperties = {};
-  if (modalState.anchorRect) {
+  if (popoverState.anchorRect) {
     const popoverWidth = 240;
     const popoverHeight = 220;
-    let top = modalState.anchorRect.bottom + 6;
+    let top = popoverState.anchorRect.bottom + 6;
     if (top + popoverHeight > window.innerHeight - 10) {
-      top = Math.max(10, modalState.anchorRect.top - popoverHeight - 6);
+      top = Math.max(10, popoverState.anchorRect.top - popoverHeight - 6);
     }
-    let left = modalState.anchorRect.left;
+    let left = popoverState.anchorRect.left;
     if (left + popoverWidth > window.innerWidth - 10) {
       left = Math.max(10, window.innerWidth - popoverWidth - 10);
     }
@@ -89,7 +89,7 @@ export function MoveObjectsModal({
         aria-label="Move card"
       >
         <div className="modal-header">
-          <b>Move {modalState.cardName}</b>
+          <b>Move {popoverState.cardName}</b>
           <button type="button" className="close-btn" onClick={onCancel} aria-label="Close">
             &times;
           </button>
@@ -97,7 +97,7 @@ export function MoveObjectsModal({
 
         <form onSubmit={handleSubmit} className="move-form">
           <div className="form-row">
-            <label htmlFor="move-qty">Quantity (max {formatQty(modalState.maxQty)})</label>
+            <label htmlFor="move-qty">Quantity (max {formatQty(popoverState.maxQty)})</label>
             <input
               id="move-qty"
               type="text"
