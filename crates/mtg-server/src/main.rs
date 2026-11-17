@@ -1,6 +1,7 @@
 //! MTGSim server binary.
 
 use clap::Parser;
+use mtg_server::ServerOptions;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -16,6 +17,15 @@ struct Args {
 
     #[arg(long, default_value = "apps/web/dist")]
     web_dir: PathBuf,
+
+    #[arg(long, default_value = ".cache")]
+    cache_dir: PathBuf,
+
+    #[arg(long, default_value = "data")]
+    data_dir: PathBuf,
+
+    #[arg(long)]
+    scryfall_api_base: Option<String>,
 }
 
 #[tokio::main]
@@ -42,7 +52,14 @@ async fn main() {
 
     println!("MTGSim server listening on http://127.0.0.1:{}", args.port);
 
-    let app = mtg_server::app(&args.web_dir);
+    let opts = ServerOptions {
+        web_dir: args.web_dir,
+        cache_dir: args.cache_dir,
+        data_dir: args.data_dir,
+        scryfall_api_base: args.scryfall_api_base,
+    };
+
+    let app = mtg_server::app_with_options(opts);
     if let Err(err) = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await

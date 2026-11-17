@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -36,6 +39,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          cargo test -p mtg-cards -p mtg-server
+          if [ -n "$(git status --porcelain apps/web/src/generated)" ]; then
+            echo "Generated TypeScript types drift detected:"
+            git status --porcelain apps/web/src/generated
+            exit 1
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -60,6 +71,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps chromium
-      # Compile the server first, so that the Playwright readiness wait only covers start-up.
-      - run: cargo build -p mtg-server
+      # Compile both fake-scryfall and mtg-server first, so that the Playwright readiness wait only covers start-up.
+      - run: cargo build -p fake-scryfall -p mtg-server
       - run: pnpm e2e
+
+  real-data:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: .cache
+          key: mtgsim-cards-cache-${{ hashFiles('**/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            mtgsim-cards-cache-${{ hashFiles('**/Cargo.lock') }}-
+            mtgsim-cards-cache-
+      - run: cargo xtask cards-update
+      - run: cargo test --workspace -- --ignored

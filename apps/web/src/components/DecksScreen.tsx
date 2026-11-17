@@ -1,0 +1,717 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  cardImageUrl,
+  createDeck,
+  deleteDeck,
+  duplicateDeck,
+  fetchCardDetail,
+  getDeck,
+  listDecks,
+  lookupCard,
+  saveDeck,
+  validateDeck,
+} from '../api';
+import type { CardDetail } from '../generated/CardDetail';
+import type { DeckSummary } from '../generated/DeckSummary';
+import type { FormatKey } from '../generated/FormatKey';
+import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
+import type { ValidationProblem } from '../generated/ValidationProblem';
+import type { ValidationReport } from '../generated/ValidationReport';
+import { CardDataBanner } from './CardDataBanner';
+import { CardViewer } from './CardViewer';
+import type { CardDataContextValue } from '../hooks/useCardData';
+
+const ALL_FORMATS: FormatKey[] = [
+  'standard',
+  'pioneer',
+  'modern',
+  'legacy',
+  'vintage',
+  'pauper',
+  'commander',
+  'freeform',
+];
+
+const FORMAT_LABELS: Record<FormatKey, string> = {
+  standard: 'Standard',
+  pioneer: 'Pioneer',
+  modern: 'Modern',
+  legacy: 'Legacy',
+  vintage: 'Vintage',
+  pauper: 'Pauper',
+  commander: 'Commander',
+  freeform: 'Freeform',
+};
+
+interface DecksScreenProps {
+  cardData: CardDataContextValue;
+}
+
+export function DecksScreen({ cardData }: DecksScreenProps) {
+  const { slug } = useParams<{ slug?: string }>();
+  const navigate = useNavigate();
+
+  const [decks, setDecks] = useState<DeckSummary[]>([]);
+  const [currentDeckName, setCurrentDeckName] = useState<string>('');
+  const [currentFormat, setCurrentFormat] = useState<FormatKey>('modern');
+  const [deckText, setDeckText] = useState<string>('');
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const [validationReport, setValidationReport] = useState<ValidationReport | null>(null);
+  const [selectedEntry, setSelectedEntry] = useState<ResolvedDeckEntry | null>(null);
+  const [cardDetail, setCardDetail] = useState<CardDetail | null>(null);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
+  const loadedSlugRef = useRef<string | null>(null);
+
+  const refreshDeckList = useCallback(async () => {
+    try {
+      const list = await listDecks();
+      setDecks(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  // Initial load: fetch deck list
+  useEffect(() => {
+    let ignore = false;
+    listDecks()
+      .then((list) => {
+        if (!ignore) {
+          setDecks(list);
+          const first = list[0];
+          if (!slug && first) {
+            void navigate(`/decks/${first.slug}`, { replace: true });
+          }
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      ignore = true;
+    };
+  }, [slug, navigate]);
+
+  // Load specific deck when slug changes
+  useEffect(() => {
+    if (!slug) {
+      loadedSlugRef.current = null;
+      return;
+    }
+
+    if (loadedSlugRef.current === slug) {
+      return;
+    }
+    loadedSlugRef.current = slug;
+
+    let ignore = false;
+    getDeck(slug)
+      .then((deck) => {
+        if (!ignore && deck) {
+          setCurrentDeckName(deck.name);
+          setCurrentFormat(deck.format);
+          setDeckText(deck.text);
+        }
+      })
+      .catch(() => {
+        // Deck not found or server error
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [slug]);
+
+  // Debounced validation (300 ms after typing stops)
+  useEffect(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+
+    debounceTimerRef.current = window.setTimeout(() => {
+      validateDeck({ text: deckText, format: currentFormat })
+        .then((report) => {
+          setValidationReport(report);
+          // If no entry is currently selected or current selection is gone, select first
+          setSelectedEntry((prev) => {
+            if (!prev) {
+              return report.entries[0] ?? null;
+            }
+            const match = report.entries.find(
+              (e: ResolvedDeckEntry) =>
+                e.typedName === prev.typedName && e.lineNumber === prev.lineNumber,
+            );
+            return match ?? report.entries[0] ?? null;
+          });
+        })
+        .catch(() => {
+          // ignore validation fetch error while typing
+        });
+    }, 300);
+
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [deckText, currentFormat]);
+
+  // Fetch card detail for selected entry if it has an oracle_id
+  useEffect(() => {
+    const oracleId = selectedEntry?.oracleId;
+    if (!oracleId) {
+      return;
+    }
+
+    let ignore = false;
+    fetchCardDetail(oracleId)
+      .then((detail) => {
+        if (!ignore) {
+          setCardDetail(detail);
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setCardDetail(null);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [selectedEntry?.oracleId]);
+
+  const displayedCardDetail = selectedEntry?.oracleId ? cardDetail : null;
+  const isLoadingDetail = Boolean(
+    selectedEntry?.oracleId && cardDetail?.oracleId !== selectedEntry.oracleId,
+  );
+
+  // Actions
+  const handleNewDeck = async () => {
+    try {
+      const newDeck = await createDeck({
+        name: 'New Deck',
+        format: 'modern',
+        text: '',
+      });
+      loadedSlugRef.current = newDeck.slug;
+      setCurrentDeckName(newDeck.name);
+      setCurrentFormat(newDeck.format);
+      setDeckText(newDeck.text);
+      void navigate(`/decks/${newDeck.slug}`);
+      await refreshDeckList();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to create deck';
+      alert(msg);
+    }
+  };
+
+  const handleSaveDeck = async () => {
+    if (!slug) {
+      return;
+    }
+    setIsSaving(true);
+    setSaveMessage(null);
+    try {
+      const saved = await saveDeck(slug, {
+        name: currentDeckName.trim() || 'Untitled Deck',
+        format: currentFormat,
+        text: deckText,
+      });
+      setSaveMessage('Saved');
+      setTimeout(() => {
+        setSaveMessage(null);
+      }, 2000);
+      await refreshDeckList();
+      if (saved.slug !== slug) {
+        loadedSlugRef.current = saved.slug;
+        void navigate(`/decks/${saved.slug}`, { replace: true });
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save deck';
+      alert(msg);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDuplicateDeck = async () => {
+    if (!slug) {
+      return;
+    }
+    try {
+      const duplicated = await duplicateDeck(slug);
+      loadedSlugRef.current = duplicated.slug;
+      setCurrentDeckName(duplicated.name);
+      setCurrentFormat(duplicated.format);
+      setDeckText(duplicated.text);
+      await refreshDeckList();
+      void navigate(`/decks/${duplicated.slug}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to duplicate deck';
+      alert(msg);
+    }
+  };
+
+  const handleDeleteDeck = async () => {
+    if (!slug) {
+      return;
+    }
+    const confirmed = window.confirm(`Are you sure you want to delete "${currentDeckName}"?`);
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await deleteDeck(slug);
+      const remaining = await refreshDeckList();
+      const firstRemaining = remaining[0];
+      if (firstRemaining) {
+        void navigate(`/decks/${firstRemaining.slug}`);
+      } else {
+        void navigate('/decks');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete deck';
+      alert(msg);
+    }
+  };
+
+  const handleSelectLine = (problem: ValidationProblem) => {
+    if (problem.lineNumber === null || !textareaRef.current) {
+      return;
+    }
+    const lineNum = problem.lineNumber;
+    const lines = deckText.split('\n');
+    let start = 0;
+    for (let i = 0; i < lineNum - 1 && i < lines.length; i++) {
+      const l = lines[i];
+      start += (l ? l.length : 0) + 1;
+    }
+    const currentLine = lines[lineNum - 1];
+    const end = start + (currentLine ? currentLine.length : 0);
+    textareaRef.current.focus();
+    textareaRef.current.setSelectionRange(start, end);
+  };
+
+  const handleScryfallLookup = async (cardName: string) => {
+    try {
+      const result = await lookupCard({ name: cardName, set: null, number: null });
+      if (result) {
+        // Revalidate deck immediately
+        const report = await validateDeck({ text: deckText, format: currentFormat });
+        setValidationReport(report);
+      } else {
+        alert(`"${cardName}" was not found on Scryfall.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Lookup failed';
+      alert(msg);
+    }
+  };
+
+  // Group resolved entries by section for grid
+  const groupedEntries = useMemo(() => {
+    if (!validationReport) {
+      return { commander: [], deck: [], sideboard: [] };
+    }
+    const commander: ResolvedDeckEntry[] = [];
+    const deck: ResolvedDeckEntry[] = [];
+    const sideboard: ResolvedDeckEntry[] = [];
+
+    for (const entry of validationReport.entries) {
+      if (entry.section === 'commander') {
+        commander.push(entry);
+      } else if (entry.section === 'sideboard' || entry.section === 'companion') {
+        sideboard.push(entry);
+      } else {
+        deck.push(entry);
+      }
+    }
+
+    return { commander, deck, sideboard };
+  }, [validationReport]);
+
+  return (
+    <div className="decks-container">
+      <CardDataBanner
+        cardStatus={cardData.cardStatus}
+        isChecking={cardData.isChecking}
+        onTriggerUpdate={() => {
+          void cardData.startUpdate();
+        }}
+      />
+
+      <div className="decks-layout">
+        {/* Left Column: Deck Rail */}
+        <nav className="rail" aria-label="Deck collection">
+          <div className="rail-head">
+            <h4 className="rail-title">Decks</h4>
+            <button
+              type="button"
+              className="rail-new"
+              onClick={() => {
+                void handleNewDeck();
+              }}
+              aria-label="Create new deck"
+            >
+              New deck
+            </button>
+          </div>
+          <div className="rail-list" role="list">
+            {decks.map((d) => {
+              const isSelected = d.slug === slug;
+              const hasProblems = d.problemCount > 0;
+              return (
+                <div
+                  key={d.slug}
+                  role="listitem"
+                  className={isSelected ? 'deck-item on' : 'deck-item'}
+                  onClick={() => {
+                    void navigate(`/decks/${d.slug}`);
+                  }}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      void navigate(`/decks/${d.slug}`);
+                    }
+                  }}
+                  aria-current={isSelected ? 'true' : undefined}
+                >
+                  <b>{d.name}</b>
+                  <small>
+                    <span style={{ textTransform: 'capitalize' }}>{d.format}</span> - {d.cardCount}{' '}
+                    cards -{' '}
+                    {hasProblems ? (
+                      <i className="problems">
+                        {d.problemCount} {d.problemCount === 1 ? 'problem' : 'problems'}
+                      </i>
+                    ) : (
+                      'legal'
+                    )}
+                  </small>
+                </div>
+              );
+            })}
+            {decks.length === 0 && (
+              <div style={{ padding: '16px', color: 'var(--t-muted)', fontSize: '12px' }}>
+                No decks saved yet. Click &quot;New deck&quot; to begin.
+              </div>
+            )}
+          </div>
+        </nav>
+
+        {/* Middle Column: Deck Editor */}
+        <main className="ed">
+          <div className="fields">
+            <input
+              type="text"
+              className="inp grow"
+              value={currentDeckName}
+              onChange={(e) => {
+                setCurrentDeckName(e.target.value);
+              }}
+              placeholder="Deck name"
+              aria-label="Deck name"
+            />
+
+            <select
+              className="inp"
+              value={currentFormat}
+              onChange={(e) => {
+                setCurrentFormat(e.target.value as FormatKey);
+              }}
+              aria-label="Format selection"
+            >
+              {ALL_FORMATS.map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {FORMAT_LABELS[fmt]}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              className="btn2 pri"
+              onClick={() => {
+                void handleSaveDeck();
+              }}
+              disabled={isSaving || !slug}
+              aria-label="Save deck"
+            >
+              {isSaving ? 'Saving...' : (saveMessage ?? 'Save')}
+            </button>
+
+            <button
+              type="button"
+              className="btn2"
+              onClick={() => {
+                void handleDuplicateDeck();
+              }}
+              disabled={!slug}
+              aria-label="Duplicate deck"
+            >
+              Duplicate
+            </button>
+
+            <button
+              type="button"
+              className="btn2 quiet danger"
+              onClick={() => {
+                void handleDeleteDeck();
+              }}
+              disabled={!slug}
+              aria-label="Delete deck"
+            >
+              Delete
+            </button>
+          </div>
+
+          <div className="two">
+            <div>
+              <p className="lab" style={{ marginBottom: '6px' }}>
+                Decklist
+              </p>
+              <textarea
+                ref={textareaRef}
+                className="paste-textarea"
+                value={deckText}
+                onChange={(e) => {
+                  setDeckText(e.target.value);
+                }}
+                placeholder="Paste decklist here (e.g. 4 Card name)&#10;Sideboard&#10;2 Card name"
+                aria-label="Decklist input"
+                spellCheck={false}
+              />
+            </div>
+
+            <div>
+              <p className="lab" style={{ marginBottom: '6px' }}>
+                Validation - {FORMAT_LABELS[currentFormat]}
+              </p>
+              <div className="rep" role="region" aria-label="Deck validation report">
+                {validationReport && (
+                  <>
+                    <div
+                      className={
+                        validationReport.problems.length > 0 ? 'sum has-problems' : 'sum legal'
+                      }
+                    >
+                      {validationReport.problems.length > 0
+                        ? `${validationReport.problems.length.toString()} ${
+                            validationReport.problems.length === 1 ? 'problem' : 'problems'
+                          }`
+                        : 'Deck is legal'}
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {validationReport.problems.map((prob, idx) => (
+                        <div
+                          key={idx}
+                          className="iss"
+                          onClick={() => {
+                            handleSelectLine(prob);
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="iss-target"
+                            aria-label={`Select ${prob.target} in the decklist`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectLine(prob);
+                            }}
+                          >
+                            {prob.target}
+                          </button>
+                          <div className="iss-msg">
+                            <span>{prob.message}</span>
+                            {prob.isUnknown && prob.unknownName && (
+                              <button
+                                type="button"
+                                className="action-link"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const name = prob.unknownName;
+                                  if (name) {
+                                    void handleScryfallLookup(name);
+                                  }
+                                }}
+                              >
+                                Look up on Scryfall
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="tot">
+                      <span>
+                        Deck <b>{validationReport.totals.deckCount}</b>
+                      </span>
+                      <span>
+                        Sideboard <b>{validationReport.totals.sideboardCount}</b>
+                      </span>
+                      {validationReport.totals.commanderCount > 0 && (
+                        <span>
+                          Commander <b>{validationReport.totals.commanderCount}</b>
+                        </span>
+                      )}
+                      <span>
+                        Unknown <b>{validationReport.totals.unknownCount}</b>
+                      </span>
+                      <span>
+                        Illegal <b>{validationReport.totals.illegalCount}</b>
+                      </span>
+                      <span>
+                        Not implemented{' '}
+                        <b>
+                          {validationReport.totals.notImplementedDistinct} of{' '}
+                          {validationReport.totals.totalDistinctCards}
+                        </b>
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Card Grid Sections */}
+          <div>
+            {groupedEntries.commander.length > 0 && (
+              <div style={{ marginBottom: '16px' }}>
+                <p className="lab" style={{ marginBottom: '8px' }}>
+                  Commander - {groupedEntries.commander.reduce((acc, c) => acc + c.quantity, 0)}{' '}
+                  cards
+                </p>
+                <div className="grid6">
+                  {groupedEntries.commander.map((entry, idx) => (
+                    <CardTile
+                      key={`cmd-${idx.toString()}`}
+                      entry={entry}
+                      isSelected={
+                        selectedEntry?.typedName === entry.typedName &&
+                        selectedEntry.lineNumber === entry.lineNumber
+                      }
+                      onSelect={() => {
+                        setSelectedEntry(entry);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <p className="lab" style={{ marginBottom: '8px' }}>
+                Deck - {groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0)} cards
+              </p>
+              <div className="grid6">
+                {groupedEntries.deck.map((entry, idx) => (
+                  <CardTile
+                    key={`deck-${idx.toString()}`}
+                    entry={entry}
+                    isSelected={
+                      selectedEntry?.typedName === entry.typedName &&
+                      selectedEntry.lineNumber === entry.lineNumber
+                    }
+                    onSelect={() => {
+                      setSelectedEntry(entry);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {groupedEntries.sideboard.length > 0 && (
+              <div style={{ marginTop: '16px' }}>
+                <p className="lab" style={{ marginBottom: '8px' }}>
+                  Sideboard - {groupedEntries.sideboard.reduce((acc, c) => acc + c.quantity, 0)}{' '}
+                  cards
+                </p>
+                <div className="grid6">
+                  {groupedEntries.sideboard.map((entry, idx) => (
+                    <CardTile
+                      key={`sb-${idx.toString()}`}
+                      entry={entry}
+                      isSelected={
+                        selectedEntry?.typedName === entry.typedName &&
+                        selectedEntry.lineNumber === entry.lineNumber
+                      }
+                      onSelect={() => {
+                        setSelectedEntry(entry);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* Right Column: Card Inspector */}
+        <CardViewer
+          key={
+            selectedEntry
+              ? `${selectedEntry.typedName}-${selectedEntry.lineNumber.toString()}`
+              : 'none'
+          }
+          entry={selectedEntry}
+          cardDetail={displayedCardDetail}
+          currentFormat={currentFormat}
+          isLoading={isLoadingDetail}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface CardTileProps {
+  entry: ResolvedDeckEntry;
+  isSelected: boolean;
+  onSelect: () => void;
+}
+
+function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
+  const isIllegal = entry.flags.some((f) => f.toLowerCase() === 'illegal');
+  const isUnknown = entry.flags.some((f) => f.toLowerCase() === 'unknown');
+
+  return (
+    <div
+      className={isSelected ? 'tile on' : 'tile'}
+      onClick={onSelect}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          onSelect();
+        }
+      }}
+      aria-label={`${entry.quantity.toString()}x ${entry.resolvedName ?? entry.typedName}`}
+    >
+      {entry.printingId ? (
+        <img
+          src={cardImageUrl(entry.printingId, 0, 'grid')}
+          alt={entry.resolvedName ?? entry.typedName}
+        />
+      ) : (
+        <div className="ph">{entry.typedName}</div>
+      )}
+
+      <div className="capn">
+        <span className="qty">{entry.quantity}</span>
+        <div className="flags">
+          {isUnknown && <span className="flag bad">Unknown</span>}
+          {isIllegal && <span className="flag bad">Illegal</span>}
+          <span className="flag">Not impl.</span>
+        </div>
+      </div>
+    </div>
+  );
+}

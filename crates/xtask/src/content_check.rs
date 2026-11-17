@@ -163,6 +163,29 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
+    // 4. Database checks
+    if file_name_lower.ends_with(".sqlite")
+        || file_name_lower.ends_with(".sqlite3")
+        || file_name_lower.ends_with(".db")
+        || file_name_lower.ends_with("-wal")
+        || file_name_lower.ends_with("-shm")
+    {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Database".to_string(),
+            reason: "Forbidden database file extension or suffix (.sqlite / .sqlite3 / .db / -wal / -shm)"
+                .to_string(),
+        });
+    }
+
+    if bytes.starts_with(b"SQLite format 3\0") {
+        return Some(Violation {
+            path: path.to_string(),
+            kind: "Database".to_string(),
+            reason: "File matches SQLite format 3 signature".to_string(),
+        });
+    }
+
     None
 }
 
@@ -333,5 +356,26 @@ mod tests {
             ok_lines.push_str(&format!("100.{i} Synthetic rule text line.\n"));
         }
         assert_eq!(check_file("synthetic.txt", ok_lines.as_bytes()), None);
+    }
+
+    #[test]
+    fn test_database_violations() {
+        for name in [
+            "cards.sqlite",
+            "cards.sqlite3",
+            "cards.db",
+            "cards.sqlite-wal",
+            "cards.sqlite-shm",
+            "test-wal",
+            "test-shm",
+        ] {
+            let v = check_file(name, b"clean").expect("expected database violation");
+            assert_eq!(v.kind, "Database");
+        }
+
+        // Magic bytes
+        let sqlite_bytes = b"SQLite format 3\0\x04\x00\x01\x01";
+        let v_magic = check_file("doc.txt", sqlite_bytes).expect("expected SQLite magic violation");
+        assert_eq!(v_magic.kind, "Database");
     }
 }

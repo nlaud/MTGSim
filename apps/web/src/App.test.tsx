@@ -6,6 +6,13 @@ import * as api from './api';
 describe('App', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(api, 'fetchCardStatus').mockResolvedValue({
+      state: 'ready',
+      cardDataDate: '2026-11-16',
+      lastCheckTime: null,
+      progress: null,
+      lastError: null,
+    });
   });
 
   it('renders loading state initially', () => {
@@ -33,7 +40,8 @@ describe('App', () => {
   });
 
   it('renders server unreachable state when request fails', async () => {
-    vi.spyOn(api, 'fetchEngineVersion').mockRejectedValue(new Error('Network error'));
+    vi.spyOn(api, 'fetchEngineVersion').mockRejectedValue(new Error('Cannot reach the server'));
+    vi.spyOn(api, 'fetchCardStatus').mockRejectedValue(new Error('Cannot reach the server'));
 
     render(<App />);
 

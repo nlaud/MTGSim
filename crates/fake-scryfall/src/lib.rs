@@ -1,0 +1,1048 @@
+//! Fake Scryfall server for testing card downloads, caching, and lookups.
+
+use axum::Router;
+use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+
+pub const DEFAULT_UPDATED_AT: &str = "2026-11-16T12:00:00Z";
+
+#[derive(Clone)]
+pub struct AppState {
+    pub inner: Arc<Mutex<ServerState>>,
+}
+
+pub struct ServerState {
+    pub base_url: String,
+    pub updated_at: String,
+    pub bulk_downloads_count: usize,
+    pub image_downloads_count: usize,
+    pub named_lookups_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NamedQuery {
+    pub exact: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BumpRequest {
+    pub updated_at: String,
+}
+
+pub fn create_png(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {
+    let mut buf = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut buf, width, height);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("png header write failed");
+        let mut row = Vec::with_capacity((width * 3) as usize);
+        for _ in 0..width {
+            row.extend_from_slice(&[r, g, b]);
+        }
+        let full_data = row.repeat(height as usize);
+        writer
+            .write_image_data(&full_data)
+            .expect("png write failed");
+    }
+    buf
+}
+
+pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
+    vec![
+        // 1. Normal creature
+        serde_json::json!({
+            "id": "11111111-1111-1111-1111-111111111111",
+            "oracle_id": "00000000-0000-0000-0000-000000000001",
+            "name": "Synthetic Bear",
+            "layout": "normal",
+            "mana_cost": "{1}{G}",
+            "cmc": 2.0,
+            "type_line": "Creature - Synthetic Bear",
+            "oracle_text": "When Synthetic Bear enters the battlefield, target player smiles.",
+            "colors": ["G"],
+            "color_identity": ["G"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "1",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/11111111-1111-1111-1111-111111111111/0/large.png?t=1700000000")
+            },
+            "power": "2",
+            "toughness": "2",
+            "artist": "Synthetic Artist 1"
+        }),
+        // 2. Basic land
+        serde_json::json!({
+            "id": "22222222-2222-2222-2222-222222222222",
+            "oracle_id": "00000000-0000-0000-0000-000000000002",
+            "name": "Synthetic Plains",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Basic Land - Synthetic Plains",
+            "oracle_text": "({T}: Add {W}.)",
+            "colors": [],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "2",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/22222222-2222-2222-2222-222222222222/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 2"
+        }),
+        // 3. Split card
+        serde_json::json!({
+            "id": "33333333-3333-3333-3333-333333333333",
+            "oracle_id": "00000000-0000-0000-0000-000000000003",
+            "name": "Synthetic Fire // Synthetic Ice",
+            "layout": "split",
+            "mana_cost": "{1}{R} // {1}{U}",
+            "cmc": 4.0,
+            "type_line": "Instant // Instant",
+            "oracle_text": "Synthetic Fire deals 2 synthetic damage to any synthetic target.\n//\nTap target permanent.",
+            "colors": ["R", "U"],
+            "color_identity": ["R", "U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "3",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000")
+            },
+            "card_faces": [
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Fire",
+                    "mana_cost": "{1}{R}",
+                    "type_line": "Instant",
+                    "oracle_text": "Synthetic Fire deals 2 synthetic damage to any synthetic target."
+                },
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Ice",
+                    "mana_cost": "{1}{U}",
+                    "type_line": "Instant",
+                    "oracle_text": "Tap target permanent."
+                }
+            ],
+            "artist": "Synthetic Artist 3"
+        }),
+        // 4. Two-sided transform card
+        serde_json::json!({
+            "id": "44444444-4444-4444-4444-444444444444",
+            "oracle_id": "00000000-0000-0000-0000-000000000004",
+            "name": "Synthetic Day // Synthetic Night",
+            "layout": "transform",
+            "cmc": 2.0,
+            "type_line": "Creature - Human // Creature - Werewolf",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": ["Transform"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "4",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "card_faces": [
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Day",
+                    "mana_cost": "{1}{W}",
+                    "type_line": "Creature - Human",
+                    "oracle_text": "At the beginning of upkeep, transform Synthetic Day.",
+                    "power": "2",
+                    "toughness": "2",
+                    "image_uris": {
+                        "grid": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/grid.png?t=1700000000"),
+                        "display": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/display.png?t=1700000000"),
+                        "normal": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/normal.png?t=1700000000"),
+                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/0/large.png?t=1700000000")
+                    }
+                },
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Night",
+                    "mana_cost": "",
+                    "type_line": "Creature - Werewolf",
+                    "oracle_text": "Synthetic Night has trample.",
+                    "power": "4",
+                    "toughness": "4",
+                    "image_uris": {
+                        "grid": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/grid.png?t=1700000000"),
+                        "display": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/display.png?t=1700000000"),
+                        "normal": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/normal.png?t=1700000000"),
+                        "large": format!("{base_url}/images/44444444-4444-4444-4444-444444444444/1/large.png?t=1700000000")
+                    }
+                }
+            ],
+            "artist": "Synthetic Artist 4"
+        }),
+        // 5. Adventure card
+        serde_json::json!({
+            "id": "55555555-5555-5555-5555-555555555555",
+            "oracle_id": "00000000-0000-0000-0000-000000000005",
+            "name": "Synthetic Knight // Synthetic Quest",
+            "layout": "adventure",
+            "mana_cost": "{2}{W}",
+            "cmc": 3.0,
+            "type_line": "Creature - Knight // Sorcery - Adventure",
+            "oracle_text": "First strike.\n//\nSearch your library for a synthetic card.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": ["First strike"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "5",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/55555555-5555-5555-5555-555555555555/0/large.png?t=1700000000")
+            },
+            "card_faces": [
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Knight",
+                    "mana_cost": "{2}{W}",
+                    "type_line": "Creature - Knight",
+                    "oracle_text": "First strike.",
+                    "power": "2",
+                    "toughness": "2"
+                },
+                {
+                    "object": "card_face",
+                    "name": "Synthetic Quest",
+                    "mana_cost": "{W}",
+                    "type_line": "Sorcery - Adventure",
+                    "oracle_text": "Search your library for a synthetic card."
+                }
+            ],
+            "artist": "Synthetic Artist 5"
+        }),
+        // 6. Banned in Modern card
+        serde_json::json!({
+            "id": "66666666-6666-6666-6666-666666666666",
+            "oracle_id": "00000000-0000-0000-0000-000000000006",
+            "name": "Synthetic Banned Artifact",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Artifact",
+            "oracle_text": "{T}: Draw three synthetic cards.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "not_legal",
+                "pioneer": "not_legal",
+                "modern": "banned",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "not_legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "6",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/66666666-6666-6666-6666-666666666666/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 6"
+        }),
+        // 7. Restricted in Vintage card
+        serde_json::json!({
+            "id": "77777777-7777-7777-7777-777777777777",
+            "oracle_id": "00000000-0000-0000-0000-000000000007",
+            "name": "Synthetic Restricted Lotus",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Artifact",
+            "oracle_text": "{T}, Sacrifice Synthetic Restricted Lotus: Add three mana of any one synthetic color.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "not_legal",
+                "pioneer": "not_legal",
+                "modern": "not_legal",
+                "legacy": "banned",
+                "vintage": "restricted",
+                "pauper": "not_legal",
+                "commander": "banned"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "7",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/77777777-7777-7777-7777-777777777777/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 7"
+        }),
+        // 8. Not legal in Modern card
+        serde_json::json!({
+            "id": "88888888-8888-8888-8888-888888888888",
+            "oracle_id": "00000000-0000-0000-0000-000000000008",
+            "name": "Synthetic Vintage Sorcery",
+            "layout": "normal",
+            "mana_cost": "{1}{U}",
+            "cmc": 2.0,
+            "type_line": "Sorcery",
+            "oracle_text": "Take an extra synthetic turn after this one.",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "not_legal",
+                "pioneer": "not_legal",
+                "modern": "not_legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "not_legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "8",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/88888888-8888-8888-8888-888888888888/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 8"
+        }),
+        // 9. Card whose text says a deck can have any number of copies
+        serde_json::json!({
+            "id": "99999999-9999-9999-9999-999999999999",
+            "oracle_id": "00000000-0000-0000-0000-000000000009",
+            "name": "Synthetic Relentless Rat",
+            "layout": "normal",
+            "mana_cost": "{1}{B}{B}",
+            "cmc": 3.0,
+            "type_line": "Creature - Rat",
+            "oracle_text": "A deck can have any number of cards named Synthetic Relentless Rat.",
+            "colors": ["B"],
+            "color_identity": ["B"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "9",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/99999999-9999-9999-9999-999999999999/0/large.png?t=1700000000")
+            },
+            "power": "2",
+            "toughness": "2",
+            "artist": "Synthetic Artist 9"
+        }),
+        // 10. Token with a name that also exists as a card (token version)
+        serde_json::json!({
+            "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "oracle_id": "00000000-0000-0000-0000-00000000000a",
+            "name": "Synthetic Goblin",
+            "layout": "token",
+            "type_line": "Token Creature - Goblin",
+            "oracle_text": "Haste",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": ["Haste"],
+            "legalities": {},
+            "games": ["paper"],
+            "set": "tsyn",
+            "collector_number": "1",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/0/large.png?t=1700000000")
+            },
+            "power": "1",
+            "toughness": "1",
+            "artist": "Synthetic Artist Token"
+        }),
+        // 10b. Real card version of Synthetic Goblin
+        serde_json::json!({
+            "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "oracle_id": "00000000-0000-0000-0000-00000000000b",
+            "name": "Synthetic Goblin",
+            "layout": "normal",
+            "mana_cost": "{R}",
+            "cmc": 1.0,
+            "type_line": "Creature - Goblin",
+            "oracle_text": "Haste",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": ["Haste"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "10",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/0/large.png?t=1700000000")
+            },
+            "power": "1",
+            "toughness": "1",
+            "artist": "Synthetic Artist 10"
+        }),
+        // 12a. Card A for ambiguous folding: Synthetic Café
+        serde_json::json!({
+            "id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "oracle_id": "00000000-0000-0000-0000-00000000000c",
+            "name": "Synthetic Café",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Land",
+            "oracle_text": "{T}: Add {C}.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "12",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/cccccccc-cccc-cccc-cccc-cccccccccccc/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 12"
+        }),
+        // 12b. Card B for ambiguous folding: Synthetic Cafe
+        serde_json::json!({
+            "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+            "oracle_id": "00000000-0000-0000-0000-00000000000d",
+            "name": "Synthetic Cafe",
+            "layout": "normal",
+            "mana_cost": "{1}",
+            "cmc": 1.0,
+            "type_line": "Artifact",
+            "oracle_text": "{1}, {T}: Gain 1 life.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "13",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/dddddddd-dddd-dddd-dddd-dddddddddddd/0/large.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 13"
+        }),
+        // 13. Card with "up to seven" in rules text
+        serde_json::json!({
+            "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            "oracle_id": "00000000-0000-0000-0000-00000000000e",
+            "name": "Synthetic Seven Apostles",
+            "layout": "normal",
+            "mana_cost": "{B}",
+            "cmc": 1.0,
+            "type_line": "Creature - Cleric",
+            "oracle_text": "A deck can have up to seven cards named Synthetic Seven Apostles.",
+            "colors": ["B"],
+            "color_identity": ["B"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "14",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee/0/large.png?t=1700000000")
+            },
+            "power": "1",
+            "toughness": "1",
+            "artist": "Synthetic Artist 14"
+        }),
+        // 14. Reversible card with oracle_id only on faces
+        serde_json::json!({
+            "id": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+            "name": "Synthetic Reversible Face // Synthetic Reversible Invert",
+            "layout": "reversible_card",
+            "cmc": 1.0,
+            "type_line": "Artifact // Artifact",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "15",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "card_faces": [
+                {
+                    "object": "card_face",
+                    "oracle_id": "00000000-0000-0000-0000-00000000000f",
+                    "name": "Synthetic Reversible Face",
+                    "mana_cost": "{1}",
+                    "type_line": "Artifact",
+                    "oracle_text": "{T}: Add {C}.",
+                    "image_uris": {
+                        "grid": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/grid.png?t=1700000000"),
+                        "display": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/display.png?t=1700000000"),
+                        "normal": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/normal.png?t=1700000000"),
+                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/0/large.png?t=1700000000")
+                    }
+                },
+                {
+                    "object": "card_face",
+                    "oracle_id": "00000000-0000-0000-0000-00000000000f",
+                    "name": "Synthetic Reversible Invert",
+                    "mana_cost": "{1}",
+                    "type_line": "Artifact",
+                    "oracle_text": "{T}: Gain 1 life.",
+                    "image_uris": {
+                        "grid": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/grid.png?t=1700000000"),
+                        "display": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/display.png?t=1700000000"),
+                        "normal": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/normal.png?t=1700000000"),
+                        "large": format!("{base_url}/images/ffffffff-ffff-ffff-ffff-ffffffffffff/1/large.png?t=1700000000")
+                    }
+                }
+            ],
+            "artist": "Synthetic Artist 15"
+        }),
+    ]
+}
+
+// 11. Secret single card (only through single card route)
+pub fn build_secret_single(base_url: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": "10101010-1010-1010-1010-101010101010",
+        "oracle_id": "00000000-0000-0000-0000-000000000010",
+        "name": "Synthetic Secret Single",
+        "layout": "normal",
+        "mana_cost": "{U}",
+        "cmc": 1.0,
+        "type_line": "Instant",
+        "oracle_text": "Counter target synthetic spell.",
+        "colors": ["U"],
+        "color_identity": ["U"],
+        "keywords": [],
+        "legalities": {
+            "standard": "legal",
+            "pioneer": "legal",
+            "modern": "legal",
+            "legacy": "legal",
+            "vintage": "legal",
+            "pauper": "legal",
+            "commander": "legal"
+        },
+        "games": ["paper"],
+        "set": "sng",
+        "collector_number": "1",
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "image_uris": {
+            "grid": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/grid.png?t=1700000000"),
+            "display": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/display.png?t=1700000000"),
+            "normal": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/normal.png?t=1700000000"),
+            "large": format!("{base_url}/images/10101010-1010-1010-1010-101010101010/0/large.png?t=1700000000")
+        },
+        "artist": "Synthetic Artist Single"
+    })
+}
+
+pub fn build_rulings() -> Vec<serde_json::Value> {
+    vec![
+        serde_json::json!({
+            "object": "ruling",
+            "oracle_id": "00000000-0000-0000-0000-000000000001",
+            "source": "wotc",
+            "published_at": "2026-01-01",
+            "comment": "Smiling is a free action that does not use the stack."
+        }),
+        serde_json::json!({
+            "object": "ruling",
+            "oracle_id": "00000000-0000-0000-0000-000000000009",
+            "source": "wotc",
+            "published_at": "2026-01-01",
+            "comment": "The last sentence of this card overrides normal copy limit rules."
+        }),
+    ]
+}
+
+pub fn build_gzipped_jsonl(items: &[serde_json::Value]) -> Vec<u8> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    for item in items {
+        let json_line = serde_json::to_string(item).expect("serialize item to json");
+        encoder
+            .write_all(json_line.as_bytes())
+            .expect("write json bytes");
+        encoder.write_all(b"\n").expect("write newline");
+    }
+    encoder.finish().expect("finish gzip")
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/bulk-data", get(handle_bulk_data))
+        .route("/bulk/{file}", get(handle_bulk_file))
+        .route("/cards/named", get(handle_card_named))
+        .route("/cards/{set}/{number}", get(handle_card_set_number))
+        .route("/images/{id}/{face}/{size}", get(handle_card_image))
+        .route("/admin/bump-updated-at", post(handle_bump_updated_at))
+        .with_state(state)
+}
+
+async fn handle_bulk_data(State(state): State<AppState>) -> impl IntoResponse {
+    let (base_url, updated_at) = {
+        let guard = state.inner.lock().expect("lock state");
+        (guard.base_url.clone(), guard.updated_at.clone())
+    };
+
+    let body = serde_json::json!({
+        "object": "list",
+        "has_more": false,
+        "data": [
+            {
+                "object": "bulk_data",
+                "id": "bulk-oracle-id",
+                "type": "oracle_cards",
+                "updated_at": updated_at,
+                "name": "Oracle Cards",
+                "description": "One object per Oracle ID.",
+                "uri": format!("{base_url}/bulk-data/bulk-oracle-id"),
+                "jsonl_download_uri": format!("{base_url}/bulk/oracle_cards.jsonl.gz"),
+                "compressed_size": 1024
+            },
+            {
+                "object": "bulk_data",
+                "id": "bulk-default-id",
+                "type": "default_cards",
+                "updated_at": updated_at,
+                "name": "Default Cards",
+                "description": "Every card on Scryfall.",
+                "uri": format!("{base_url}/bulk-data/bulk-default-id"),
+                "jsonl_download_uri": format!("{base_url}/bulk/default_cards.jsonl.gz"),
+                "compressed_size": 2048
+            },
+            {
+                "object": "bulk_data",
+                "id": "bulk-rulings-id",
+                "type": "rulings",
+                "updated_at": updated_at,
+                "name": "Rulings",
+                "description": "Official rulings.",
+                "uri": format!("{base_url}/bulk-data/bulk-rulings-id"),
+                "jsonl_download_uri": format!("{base_url}/bulk/rulings.jsonl.gz"),
+                "compressed_size": 512
+            }
+        ]
+    });
+
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+}
+
+async fn handle_bulk_file(
+    State(state): State<AppState>,
+    AxumPath(file): AxumPath<String>,
+) -> Response {
+    let base_url = {
+        let mut guard = state.inner.lock().expect("lock state");
+        guard.bulk_downloads_count += 1;
+        guard.base_url.clone()
+    };
+
+    let all_cards = build_synthetic_cards(&base_url);
+    let bytes = match file.as_str() {
+        "oracle_cards.jsonl.gz" => {
+            // Distinct cards by oracle_id, omitting layout "token"
+            let mut seen = std::collections::HashSet::new();
+            let mut list = Vec::new();
+            for c in all_cards {
+                let layout = c.get("layout").and_then(|v| v.as_str()).unwrap_or("");
+                if layout == "token" {
+                    continue;
+                }
+                let oid = c.get("oracle_id").and_then(|v| v.as_str()).unwrap_or("");
+                if seen.insert(oid.to_string()) {
+                    list.push(c);
+                }
+            }
+            build_gzipped_jsonl(&list)
+        }
+        "default_cards.jsonl.gz" => build_gzipped_jsonl(&all_cards),
+        "rulings.jsonl.gz" => build_gzipped_jsonl(&build_rulings()),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/gzip")],
+        bytes,
+    )
+        .into_response()
+}
+
+async fn handle_card_named(
+    State(state): State<AppState>,
+    Query(query): Query<NamedQuery>,
+) -> Response {
+    let base_url = {
+        let mut guard = state.inner.lock().expect("lock state");
+        guard.named_lookups_count += 1;
+        guard.base_url.clone()
+    };
+
+    let exact = match query.exact {
+        Some(name) => name,
+        None => {
+            return (
+                StatusCode::BAD_REQUEST,
+                [(header::CONTENT_TYPE, "application/json")],
+                serde_json::json!({"object":"error","code":"bad_request","status":400,"details":"Missing exact parameter."}).to_string(),
+            ).into_response();
+        }
+    };
+
+    let mut all_cards = build_synthetic_cards(&base_url);
+    all_cards.push(build_secret_single(&base_url));
+
+    for card in all_cards {
+        let name = card.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        if name.eq_ignore_ascii_case(&exact) {
+            return (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "application/json")],
+                card.to_string(),
+            )
+                .into_response();
+        }
+    }
+
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "application/json")],
+        serde_json::json!({
+            "object": "error",
+            "code": "not_found",
+            "status": 404,
+            "details": format!("No cards found matching exact name '{exact}'.")
+        })
+        .to_string(),
+    )
+        .into_response()
+}
+
+async fn handle_card_set_number(
+    State(state): State<AppState>,
+    AxumPath((set, number)): AxumPath<(String, String)>,
+) -> Response {
+    let base_url = {
+        let guard = state.inner.lock().expect("lock state");
+        guard.base_url.clone()
+    };
+
+    let mut all_cards = build_synthetic_cards(&base_url);
+    all_cards.push(build_secret_single(&base_url));
+
+    for card in all_cards {
+        let c_set = card.get("set").and_then(|v| v.as_str()).unwrap_or("");
+        let c_num = card
+            .get("collector_number")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if c_set.eq_ignore_ascii_case(&set) && c_num.eq_ignore_ascii_case(&number) {
+            return (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "application/json")],
+                card.to_string(),
+            )
+                .into_response();
+        }
+    }
+
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "application/json")],
+        serde_json::json!({
+            "object": "error",
+            "code": "not_found",
+            "status": 404,
+            "details": format!("Card not found: {set}/{number}")
+        })
+        .to_string(),
+    )
+        .into_response()
+}
+
+async fn handle_card_image(
+    State(state): State<AppState>,
+    AxumPath((_id, _face, size_str)): AxumPath<(String, String, String)>,
+) -> Response {
+    {
+        let mut guard = state.inner.lock().expect("lock state");
+        guard.image_downloads_count += 1;
+    }
+
+    let is_display = size_str.starts_with("display") || size_str.starts_with("large");
+    let (w, h) = if is_display { (672, 936) } else { (488, 680) };
+
+    let png_bytes = create_png(w, h, 0x2c, 0x3e, 0x50);
+    (
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        png_bytes,
+    )
+        .into_response()
+}
+
+async fn handle_bump_updated_at(
+    State(state): State<AppState>,
+    axum::Json(payload): axum::Json<BumpRequest>,
+) -> StatusCode {
+    let mut guard = state.inner.lock().expect("lock state");
+    guard.updated_at = payload.updated_at;
+    StatusCode::OK
+}
+
+pub struct FakeScryfallServer {
+    addr: SocketAddr,
+    shutdown: Option<oneshot::Sender<()>>,
+    pub state: Arc<Mutex<ServerState>>,
+}
+
+impl FakeScryfallServer {
+    pub async fn start(port: u16) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).await?;
+        let addr = listener.local_addr()?;
+        let base_url = format!("http://127.0.0.1:{}", addr.port());
+
+        let state = Arc::new(Mutex::new(ServerState {
+            base_url,
+            updated_at: DEFAULT_UPDATED_AT.to_string(),
+            bulk_downloads_count: 0,
+            image_downloads_count: 0,
+            named_lookups_count: 0,
+        }));
+
+        let app_state = AppState {
+            inner: Arc::clone(&state),
+        };
+        let app = router(app_state);
+
+        let (tx, rx) = oneshot::channel();
+        tokio::spawn(async move {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async {
+                    let _ = rx.await;
+                })
+                .await
+                .ok();
+        });
+
+        Ok(Self {
+            addr,
+            shutdown: Some(tx),
+            state,
+        })
+    }
+
+    pub fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}", self.addr.port())
+    }
+
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    pub fn set_updated_at(&self, new_ts: &str) {
+        let mut guard = self.state.lock().expect("lock state");
+        guard.updated_at = new_ts.to_string();
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+impl Drop for FakeScryfallServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

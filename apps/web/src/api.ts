@@ -1,23 +1,143 @@
-interface VersionResponse {
-  engineVersion: string;
-}
-
-function isVersionResponse(data: unknown): data is VersionResponse {
-  if (typeof data !== 'object' || data === null) {
-    return false;
-  }
-  const obj = data as Record<string, unknown>;
-  return typeof obj.engineVersion === 'string';
-}
+import type { CardDetail } from './generated/CardDetail';
+import type { CardStatusResponse } from './generated/CardStatusResponse';
+import type { CreateDeckRequest } from './generated/CreateDeckRequest';
+import type { DeckDetail } from './generated/DeckDetail';
+import type { DeckSummary } from './generated/DeckSummary';
+import type { LookupCardRequest } from './generated/LookupCardRequest';
+import type { SaveDeckRequest } from './generated/SaveDeckRequest';
+import type { ValidateDeckRequest } from './generated/ValidateDeckRequest';
+import type { ValidationReport } from './generated/ValidationReport';
+import type { VersionResponse } from './generated/VersionResponse';
 
 export async function fetchEngineVersion(): Promise<string> {
   const response = await fetch('/api/version');
   if (!response.ok) {
     throw new Error(`Failed to fetch engine version: HTTP ${response.status.toString()}`);
   }
-  const data: unknown = await response.json();
-  if (!isVersionResponse(data)) {
-    throw new Error('Invalid engine version response shape');
-  }
+  const data = (await response.json()) as VersionResponse;
   return data.engineVersion;
+}
+
+export async function fetchCardStatus(): Promise<CardStatusResponse> {
+  const response = await fetch('/api/cards/status');
+  if (!response.ok) {
+    throw new Error(`Failed to fetch card status: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as CardStatusResponse;
+}
+
+export async function triggerCardUpdate(): Promise<void> {
+  const response = await fetch('/api/cards/update', { method: 'POST' });
+  if (!response.ok && response.status !== 202) {
+    throw new Error(`Failed to trigger card update: HTTP ${response.status.toString()}`);
+  }
+}
+
+export async function lookupCard(req: LookupCardRequest): Promise<CardDetail | null> {
+  const response = await fetch('/api/cards/lookup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`Failed to lookup card: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as CardDetail;
+}
+
+export async function fetchCardDetail(oracleId: string): Promise<CardDetail> {
+  const response = await fetch(`/api/cards/${encodeURIComponent(oracleId)}`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch card detail: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as CardDetail;
+}
+
+export async function validateDeck(req: ValidateDeckRequest): Promise<ValidationReport> {
+  const response = await fetch('/api/decks/validate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to validate deck: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as ValidationReport;
+}
+
+export async function listDecks(): Promise<DeckSummary[]> {
+  const response = await fetch('/api/decks');
+  if (!response.ok) {
+    throw new Error(`Failed to list decks: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as DeckSummary[];
+}
+
+export async function createDeck(req: CreateDeckRequest): Promise<DeckDetail> {
+  const response = await fetch('/api/decks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Failed to create deck: HTTP ${response.status.toString()} ${errorBody}`);
+  }
+  return (await response.json()) as DeckDetail;
+}
+
+export async function getDeck(slug: string): Promise<DeckDetail | null> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(slug)}`);
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`Failed to get deck: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as DeckDetail;
+}
+
+export async function saveDeck(slug: string, req: SaveDeckRequest): Promise<DeckDetail> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(slug)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Failed to save deck: HTTP ${response.status.toString()} ${errorBody}`);
+  }
+  return (await response.json()) as DeckDetail;
+}
+
+export async function duplicateDeck(slug: string): Promise<DeckDetail> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(slug)}/duplicate`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Failed to duplicate deck: HTTP ${response.status.toString()} ${errorBody}`);
+  }
+  return (await response.json()) as DeckDetail;
+}
+
+export async function deleteDeck(slug: string): Promise<void> {
+  const response = await fetch(`/api/decks/${encodeURIComponent(slug)}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Failed to delete deck: HTTP ${response.status.toString()} ${errorBody}`);
+  }
+}
+
+export function cardImageUrl(
+  printingId: string,
+  face: number,
+  size: 'grid' | 'display' | 'full',
+): string {
+  return `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
 }

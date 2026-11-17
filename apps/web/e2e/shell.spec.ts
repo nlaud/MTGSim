@@ -20,7 +20,9 @@ test('app shell loads and displays engine version', async ({ page, request }) =>
 
   await page.goto('/');
 
-  await expect(page.locator('.top-bar')).toHaveText('MTGSim');
+  await expect(page.locator('.top-bar .brand')).toHaveText('MTGSim');
+  await expect(page.getByRole('link', { name: 'Table' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Decks' })).toBeVisible();
   await expect(page.getByText('No game in progress')).toBeVisible();
 
   const footer = page.getByRole('status');
