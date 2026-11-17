@@ -40,9 +40,11 @@ export function Footer({
       {isUpdating ? (
         <div>
           Updating card data
-          {cardStatus.progress
-            ? `, file ${cardStatus.progress.fileIndex.toString()} of ${cardStatus.progress.fileCount.toString()}`
-            : '...'}
+          {cardStatus.progress?.phase === 'importing'
+            ? ', importing'
+            : cardStatus.progress
+              ? `, file ${cardStatus.progress.fileIndex.toString()} of ${cardStatus.progress.fileCount.toString()}`
+              : '...'}
         </div>
       ) : hasCardData ? (
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
