@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
 import type { DeckDetail } from '../generated/DeckDetail';
+import type { DeckSummary } from '../generated/DeckSummary';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { DecksScreen } from './DecksScreen';
 
@@ -235,5 +236,56 @@ describe('DecksScreen', () => {
     expect(screen.getByRole('button', { name: 'Duplicate deck' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete deck' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Create new deck' })).toBeDisabled();
+  });
+
+  it('groups the deck list by format under subheadings, in format order and by name', async () => {
+    const summary = (slug: string, name: string, format: DeckSummary['format']): DeckSummary => ({
+      slug,
+      name,
+      format,
+      cardCount: 60,
+      problemCount: 0,
+      isLegal: true,
+    });
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      summary('zeta-cmd', 'Zeta Commander', 'commander'),
+      summary('beta-modern', 'beta modern', 'modern'),
+      summary('alpha-cmd', 'Alpha Commander', 'commander'),
+      summary('alpha-modern', 'Alpha Modern', 'modern'),
+      summary('scratch', 'Scratch', 'freeform'),
+    ]);
+    vi.spyOn(api, 'getDeck').mockReturnValue(new Promise<DeckDetail | null>(() => undefined));
+    vi.spyOn(api, 'validateDeck').mockReturnValue(new Promise<ValidationReport>(() => undefined));
+
+    render(
+      <MemoryRouter initialEntries={['/decks/alpha-modern']}>
+        <Routes>
+          <Route path="/decks/:slug" element={<DecksScreen cardData={dummyCardData} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const rail = screen.getByRole('navigation', { name: 'Deck collection' });
+    await within(rail).findByText('Zeta Commander');
+
+    const groups = within(rail).getAllByRole('region');
+    expect(groups.map((g) => g.getAttribute('aria-labelledby'))).toEqual([
+      'deck-group-modern',
+      'deck-group-commander',
+      'deck-group-freeform',
+    ]);
+    const namesIn = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('b')?.textContent);
+    expect(namesIn(within(rail).getByRole('region', { name: 'Modern' }))).toEqual([
+      'Alpha Modern',
+      'beta modern',
+    ]);
+    expect(namesIn(within(rail).getByRole('region', { name: 'Commander' }))).toEqual([
+      'Alpha Commander',
+      'Zeta Commander',
+    ]);
+    expect(namesIn(within(rail).getByRole('region', { name: 'Freeform' }))).toEqual(['Scratch']);
   });
 });

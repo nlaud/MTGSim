@@ -288,6 +288,28 @@ button .spinner:first-child {
   flex-direction: column;
 }
 
+/* A format subheading in the deck list. */
+.rail-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  padding: 14px 14px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--t-muted);
+  border-bottom: 1px solid rgba(44, 53, 64, 0.4);
+}
+
+.rail-group-count {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  letter-spacing: 0;
+}
+
 .deck-item {
   padding: 9px 14px;
   border-left: 2px solid transparent;

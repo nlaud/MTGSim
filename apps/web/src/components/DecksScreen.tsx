@@ -51,6 +51,26 @@ const FORMAT_LABELS: Record<FormatKey, string> = {
   freeform: 'Freeform',
 };
 
+interface DeckGroup {
+  format: FormatKey;
+  decks: DeckSummary[];
+}
+
+/** Groups decks by format, in the order of the format list, and sorts each group by name. */
+function groupDecksByFormat(decks: DeckSummary[]): DeckGroup[] {
+  return ALL_FORMATS.map((format) => ({
+    format,
+    decks: decks
+      .filter((d) => d.format === format)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+  })).filter((group) => group.decks.length > 0);
+}
+
+/** The deck at the top of the deck list. */
+function firstDeckInList(decks: DeckSummary[]): DeckSummary | undefined {
+  return groupDecksByFormat(decks)[0]?.decks[0];
+}
+
 interface DecksScreenProps {
   cardData: CardDataContextValue;
 }
@@ -97,7 +117,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
       .then((list) => {
         if (!ignore) {
           setDecks(list);
-          const first = list[0];
+          const first = firstDeckInList(list);
           if (!slug && first) {
             void navigate(`/decks/${first.slug}`, { replace: true });
           }
@@ -212,6 +232,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     selectedEntry?.oracleId && cardDetail?.oracleId !== selectedEntry.oracleId,
   );
 
+  const deckGroups = useMemo(() => groupDecksByFormat(decks), [decks]);
   const isLoadingDeck = Boolean(slug) && loadedDeckSlug !== slug;
   const isReportStale =
     validatedInput !== validationInputKey(deckText, currentFormat) || isLoadingDeck;
@@ -309,7 +330,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     try {
       await deleteDeck(slug);
       const remaining = await refreshDeckList();
-      const firstRemaining = remaining[0];
+      const firstRemaining = firstDeckInList(remaining);
       if (firstRemaining) {
         void navigate(`/decks/${firstRemaining.slug}`);
       } else {
@@ -423,50 +444,60 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
               New deck
             </button>
           </div>
-          <div className="rail-list" role="list">
-            {decks.map((d) => {
-              const isSelected = d.slug === slug;
-              const hasProblems = d.problemCount > 0;
-              return (
-                <div
-                  key={d.slug}
-                  role="listitem"
-                  className={isSelected ? 'deck-item on' : 'deck-item'}
-                  onClick={() => {
-                    void navigate(`/decks/${d.slug}`);
-                  }}
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      void navigate(`/decks/${d.slug}`);
-                    }
-                  }}
-                  aria-current={isSelected ? 'true' : undefined}
-                >
-                  <b>
-                    {d.name}
-                    {isSelected && isLoadingDeck && <Spinner />}
-                  </b>
-                  <small>
-                    <span style={{ textTransform: 'capitalize' }}>{d.format}</span> - {d.cardCount}{' '}
-                    cards -{' '}
-                    {hasProblems ? (
-                      <i className="problems">
-                        {d.problemCount} {d.problemCount === 1 ? 'problem' : 'problems'}
-                      </i>
-                    ) : (
-                      'legal'
-                    )}
-                  </small>
+          {deckGroups.map((group) => {
+            const headingId = `deck-group-${group.format}`;
+            return (
+              <section key={group.format} className="rail-group" aria-labelledby={headingId}>
+                <h5 className="rail-group-head">
+                  <span id={headingId}>{FORMAT_LABELS[group.format]}</span>
+                  <span className="rail-group-count">{group.decks.length}</span>
+                </h5>
+                <div className="rail-list" role="list">
+                  {group.decks.map((d) => {
+                    const isSelected = d.slug === slug;
+                    const hasProblems = d.problemCount > 0;
+                    return (
+                      <div
+                        key={d.slug}
+                        role="listitem"
+                        className={isSelected ? 'deck-item on' : 'deck-item'}
+                        onClick={() => {
+                          void navigate(`/decks/${d.slug}`);
+                        }}
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            void navigate(`/decks/${d.slug}`);
+                          }
+                        }}
+                        aria-current={isSelected ? 'true' : undefined}
+                      >
+                        <b>
+                          {d.name}
+                          {isSelected && isLoadingDeck && <Spinner />}
+                        </b>
+                        <small>
+                          {d.cardCount} cards -{' '}
+                          {hasProblems ? (
+                            <i className="problems">
+                              {d.problemCount} {d.problemCount === 1 ? 'problem' : 'problems'}
+                            </i>
+                          ) : (
+                            'legal'
+                          )}
+                        </small>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-            {decks.length === 0 && (
-              <div style={{ padding: '16px', color: 'var(--t-muted)', fontSize: '12px' }}>
-                No decks saved yet. Click &quot;New deck&quot; to begin.
-              </div>
-            )}
-          </div>
+              </section>
+            );
+          })}
+          {decks.length === 0 && (
+            <div style={{ padding: '16px', color: 'var(--t-muted)', fontSize: '12px' }}>
+              No decks saved yet. Click &quot;New deck&quot; to begin.
+            </div>
+          )}
         </nav>
 
         {/* Middle Column: Deck Editor */}
