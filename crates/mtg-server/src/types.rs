@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[ts(export, rename_all = "camelCase")]
 pub struct CreateGameRequest {
     pub deck_slugs: Vec<String>,
+    /// Kept below 2^53 by the client, so JavaScript sends it exactly.
+    #[ts(type = "number | null")]
     pub seed: Option<u64>,
     pub config: Option<FormatConfig>,
 }

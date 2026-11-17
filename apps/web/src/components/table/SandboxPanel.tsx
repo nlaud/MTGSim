@@ -125,7 +125,6 @@ export function SandboxPanel({
                 onChange={(e) => {
                   setPower(e.target.value);
                 }}
-                style={{ width: '45px' }}
               />
             </div>
             <span>/</span>
@@ -138,7 +137,6 @@ export function SandboxPanel({
                 onChange={(e) => {
                   setToughness(e.target.value);
                 }}
-                style={{ width: '45px' }}
               />
             </div>
           </div>

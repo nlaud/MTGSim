@@ -56,7 +56,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
-  const [moveModal, setMoveModal] = useState<MoveModalState | null>(null);
+  const [moveModal, setMoveObjectsModal] = useState<MoveModalState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
   // Sockets container
@@ -254,7 +254,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   const handleMoveConfirm = (fromZone: ZoneId, toZone: ZoneId, groupId: number, qty: string) => {
     sendDecision({ action: 'moveObjects', fromZone, toZone, groupId, qty }, true);
-    setMoveModal(null);
+    setMoveObjectsModal(null);
   };
 
   const handleRewind = async (upto: number) => {
@@ -292,17 +292,22 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     );
   }
 
-  // Determine viewer seat for battlefield arrangement
-  const viewerSeat = pov === 'sandbox' ? 0 : pov;
+  // The seat that must make the pending decision, if any.
+  const activeDeciderSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
 
-  // Bottom seat hand
-  let viewerHand: (GroupView | Group)[] | null = null;
-  const bottomPlayer = currentView.players[viewerSeat];
-  if (bottomPlayer) {
-    if ('hand' in bottomPlayer && Array.isArray(bottomPlayer.hand)) {
-      viewerHand = bottomPlayer.hand;
-    }
-  }
+  // The seat at the bottom of the table. Sandbox keeps the active player there.
+  const viewerSeat = pov === 'sandbox' ? currentView.activePlayer : pov;
+
+  // The hand shown under the table. A choice made from a hand (mulligan, bottom, discard)
+  // shows the hand of the seat that must choose. Sandbox can answer for any seat this way.
+  const choiceNeedsHand =
+    activeRequest?.kind === 'mulligan' ||
+    activeRequest?.kind === 'londonMulliganBottom' ||
+    activeRequest?.kind === 'discardToHandSize';
+  const handSeat = pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : viewerSeat;
+  const handPlayer = currentView.players[handSeat];
+  const viewerHand: (GroupView | Group)[] | null =
+    handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
 
   // Other seats above the viewer
   const otherSeats: number[] = [];
@@ -316,12 +321,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const priorityPlayerIndex = currentView.priorityPlayer;
   const priorityPlayerName =
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
-  const canPassPriority =
-    activeRequest?.kind === 'priority' || (priorityPlayerIndex !== null && activeRequest === null);
-
-  const activeDeciderSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
   const canViewerAct =
-    pov === 'sandbox' || activeDeciderSeat === viewerSeat || activeDeciderSeat === null;
+    pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
+  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct;
+  const waitingForSeat =
+    activeDeciderSeat !== null && !canViewerAct
+      ? { index: activeDeciderSeat, name: playerNames[activeDeciderSeat] ?? '' }
+      : null;
 
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
@@ -346,7 +352,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         onSetLife={handleSetLife}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
-          setMoveModal({
+          setMoveObjectsModal({
             groupId: group.id,
             fromZone: { kind: 'battlefield' },
             maxQty: group.qty,
@@ -412,7 +418,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
           <HandArea
-            seatName={playerNames[viewerSeat] ?? `Seat ${(viewerSeat + 1).toString()}`}
+            seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
             hand={viewerHand}
             cardCache={cardCache}
             decisionRequest={activeRequest}
@@ -422,17 +428,26 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             onMulligan={handleMulligan}
             onConfirmBottom={handleConfirmBottom}
             onConfirmDiscard={handleConfirmDiscard}
-            {...makeZoomHandlers(viewerSeat)}
+            {...makeZoomHandlers(handSeat)}
           />
           <PassPriorityControl
             priorityPlayerName={priorityPlayerName}
             canPass={canPassPriority}
             onPass={handlePassPriority}
+            gameOver={activeRequest?.kind === 'gameOver'}
+            waitingFor={waitingForSeat?.name ?? null}
+            onViewWaitingSeat={
+              waitingForSeat
+                ? () => {
+                    setPov(waitingForSeat.index);
+                  }
+                : undefined
+            }
           />
         </div>
       </div>
 
-      {/* Sandbox Move Modal */}
+      {/* Sandbox move form, anchored to the clicked pile */}
       {moveModal && (
         <MoveObjectsModal
           modalState={moveModal}
@@ -440,7 +455,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           playerNames={playerNames}
           onConfirm={handleMoveConfirm}
           onCancel={() => {
-            setMoveModal(null);
+            setMoveObjectsModal(null);
           }}
         />
       )}

@@ -956,7 +956,7 @@
   color: var(--t-muted);
 }
 
-.pass button {
+.pass > button {
   background: var(--t-accent);
   color: #06141c;
   font-weight: 700;
@@ -970,9 +970,31 @@
   white-space: nowrap;
 }
 
-.pass button:disabled {
+.pass > button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.pass-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+
+.pass-switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pass-switch:hover,
+.pass-switch:focus-visible {
+  text-decoration: underline;
 }
 
 /* Sandbox Panel */
@@ -1017,6 +1039,8 @@
   color: var(--t-text);
   padding: 4px 6px;
   font-size: 11px;
+  font-family: inherit;
+  min-width: 0;
 }
 
 .form-row.checkbox-row {
@@ -1042,6 +1066,12 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+}
+
+.form-row.pt-row input {
+  flex: none;
+  width: 52px;
 }
 
 .sandbox-btn {
@@ -1131,11 +1161,13 @@
 
 /* New Game Setup Form */
 .new-game-container {
+  flex: 1;
+  width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 40px 16px;
-  min-height: 70vh;
+  overflow-y: auto;
 }
 
 .new-game-card {
@@ -1144,7 +1176,7 @@
   border-radius: 12px;
   padding: 24px;
   width: 100%;
-  max-width: 500px;
+  max-width: 420px;
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
 }
 
@@ -1199,8 +1231,13 @@
   padding: 8px;
   font-size: 12px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.seat-btn:hover:not(.active) {
+  border-color: var(--t-accent);
 }
 
 .seat-btn.active {
@@ -1224,6 +1261,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   font-size: 13px;
+  font-family: inherit;
 }
 
 .btn-start-game {
@@ -1234,6 +1272,7 @@
   border-radius: 8px;
   padding: 12px;
   border: none;
+  font-family: inherit;
   cursor: pointer;
   margin-top: 8px;
   transition: opacity 0.15s ease;

@@ -151,8 +151,10 @@ async function startGame(page: Page, seats: 2 | 3 | 4) {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
   if (seats > 2) {
-    await page.getByRole('button', { name: `${seats.toString()} Players` }).click();
+    await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
   }
+  // A fixed seed keeps the deal and the decision order the same on every run.
+  await page.getByLabel('Seed (optional)').fill('42');
   await page.getByRole('button', { name: 'Start Game' }).click();
   await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
   await expect(page).toHaveURL(/game=/);

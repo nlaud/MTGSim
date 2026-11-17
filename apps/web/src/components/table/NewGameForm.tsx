@@ -12,7 +12,7 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
   const [seatCount, setSeatCount] = useState<number>(2);
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const [selectedDecks, setSelectedDecks] = useState<string[]>(['', '', '', '']);
-  const [seed, setSeed] = useState<string>('42');
+  const [seed, setSeed] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -61,14 +61,20 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
       }
     }
 
-    const parsedSeed = seed.trim() !== '' ? parseInt(seed, 10) : undefined;
-    const cleanSeed =
-      parsedSeed !== undefined && !isNaN(parsedSeed) ? (parsedSeed as unknown as bigint) : null;
+    const trimmedSeed = seed.trim();
+    const parsedSeed = trimmedSeed === '' ? null : Number(trimmedSeed);
+    if (parsedSeed !== null && !(Number.isSafeInteger(parsedSeed) && parsedSeed >= 0)) {
+      setFormError(
+        `The seed must be a whole number from 0 to ${Number.MAX_SAFE_INTEGER.toString()}`,
+      );
+      setSubmitting(false);
+      return;
+    }
 
     try {
       const gameId = await createGame({
         deckSlugs: chosenSlugs,
-        seed: cleanSeed,
+        seed: parsedSeed,
         config: null,
       });
       onGameStarted(gameId);
@@ -115,7 +121,7 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
                       handleSeatCountChange(count);
                     }}
                   >
-                    {count.toString()} Players
+                    {count.toString()} seats
                   </button>
                 ))}
               </div>
@@ -149,12 +155,13 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
               <label htmlFor="game-seed">Seed (optional)</label>
               <input
                 id="game-seed"
-                type="number"
+                type="text"
                 value={seed}
                 onChange={(e) => {
                   setSeed(e.target.value);
                 }}
-                placeholder="42"
+                placeholder="Random"
+                inputMode="numeric"
               />
             </div>
 
