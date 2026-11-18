@@ -148,7 +148,7 @@ export async function deleteDeck(slug: string): Promise<void> {
 export function cardImageUrl(
   printingId: string,
   face: number,
-  size: 'grid' | 'display' | 'full',
+  size: 'grid' | 'display' | 'full' | 'art',
 ): string {
   return `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
 }

@@ -4,8 +4,7 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 2a: card data, deck management and deck validation are in place, and the Rust engine skeleton plays turns (counted state, decisions, views, replay) behind a game server.
-The table UI arrives in Phase 2b.
+The project is at Phase 2b: card data, deck management and deck validation are in place, the Rust engine skeleton plays turns behind a game server, and the web table UI lets you drive 2 to 4 player games with hotseat play, counted permanents, and sandbox tools.
 The plan for the next phases is in [TODO.md](TODO.md).
 
 ## Prerequisites
@@ -69,6 +68,17 @@ Each game is reachable by id, and all messages are JSON.
 - `GET /api/games/{id}/replay` returns the replay file, and `POST /api/games/replay` with `{"replay": ..., "upto": 12}` starts a new game from it.
 
 The TypeScript types for these messages are generated into `apps/web/src/generated` by `cargo test`.
+
+## Table UI
+
+The web table runs 2 to 4 seat games driven from any point of view:
+
+- **Turn and phases:** A second bar displays the active player, turn number, and expandable turn phases (Beginning with Untap, Upkeep, Draw; Combat with its combat steps).
+- **Two-row battlefield:** Creatures sit nearest the center line; lands and other permanents sit nearest the player's edge.
+- **Piles with counts:** Identical permanents share a pile with up to 4 visual layers, with arbitrary-precision counts (even 10^12 tokens render with zero slowdown).
+- **Interactive hand and zones:** Play lands by clicking legal cards, mulligan or bottom cards, pass priority, and inspect graveyard piles in place.
+- **Card zoom:** Hovering or right-clicking a card displays a large card view positioned dynamically without obstructing the card being inspected.
+- **Sandbox tools:** In the Sandbox view, create arbitrary token piles, move objects between zones, edit life totals in place, and rewind game state with the decision slider.
 
 ## Fake Scryfall server
 

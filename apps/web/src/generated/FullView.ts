@@ -7,4 +7,4 @@ import type { Step } from "./Step";
 /**
  * Full game view exposing all information (omniscient / server / debug view).
  */
-export type FullView = { turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerFullView>, battlefield: Array<Group>, stack: Array<Group>, exile: Array<Group>, command: Array<Group>, };
+export type FullView = { turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerFullView>, battlefield: Array<Group>, stack: Array<Group>, exile: Array<Group>, command: Array<Group>, log: Array<string>, decisionIndex: number, };

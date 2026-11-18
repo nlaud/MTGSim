@@ -1,0 +1,265 @@
+import { useState } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
+import { cardImageUrl } from '../../api';
+import type { CardDetail } from '../../generated/CardDetail';
+import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { GroupId } from '../../generated/GroupId';
+import type { GroupView } from '../../generated/GroupView';
+import type { Group } from '../../generated/Group';
+import { formatQty } from '../cardStackUtils';
+import { groupIdOfKey } from './handOrder';
+import { playableLandIds } from './priority';
+import { useHandDrag } from './useHandDrag';
+import { getGroupCardInfo } from './types';
+
+interface HandAreaProps {
+  seatName?: string;
+  hand: (GroupView | Group)[] | null;
+  /**
+   * The order of the cards, one key per card (see handOrder.ts). Null when the hand is
+   * too big to show card by card: then each group shows once with its count.
+   */
+  order: string[] | null;
+  /** The player dragged the cards into a new order. */
+  onReorder: (order: string[]) => void;
+  /** These cards are about to leave the hand (played, put on the bottom, discarded). */
+  onCardsLeaving: (keys: string[]) => void;
+  cardCache: Record<string, CardDetail>;
+  decisionRequest: DecisionRequest | null;
+  canAct: boolean;
+  /** Plays a land. `cardKey` names the clicked card, so it can glide to the battlefield. */
+  onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
+  onKeep: () => void;
+  onMulligan: () => void;
+  onConfirmBottom: (cardIds: GroupId[]) => void;
+  onConfirmDiscard: (cardIds: GroupId[]) => void;
+  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onLeaveCard?: (() => void) | undefined;
+  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+}
+
+export function HandArea({
+  seatName = 'Seat 1',
+  hand,
+  order,
+  onReorder,
+  onCardsLeaving,
+  cardCache,
+  decisionRequest,
+  canAct,
+  onPlayLand,
+  onKeep,
+  onMulligan,
+  onConfirmBottom,
+  onConfirmDiscard,
+  onHoverCard,
+  onLeaveCard,
+  onContextMenuCard,
+}: HandAreaProps) {
+  // The cards picked for the bottom or the discard, one key per card.
+  const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+
+  const isMulligan = canAct && decisionRequest?.kind === 'mulligan';
+  const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
+  const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
+  const isPriority = canAct && decisionRequest?.kind === 'priority';
+
+  const neededPickCount = isLondon ? decisionRequest.count : isDiscard ? decisionRequest.count : 0;
+  const totalSelectedCount = pickedKeys.length;
+
+  const togglePick = (key: string) => {
+    if (pickedKeys.includes(key)) {
+      setPickedKeys(pickedKeys.filter((k) => k !== key));
+    } else if (pickedKeys.length < neededPickCount) {
+      setPickedKeys([...pickedKeys, key]);
+    }
+  };
+
+  const handleConfirmPicks = () => {
+    const ids: GroupId[] = pickedKeys.map(groupIdOfKey);
+    onCardsLeaving(pickedKeys);
+    if (isLondon) {
+      onConfirmBottom(ids);
+    } else if (isDiscard) {
+      onConfirmDiscard(ids);
+    }
+    setPickedKeys([]);
+  };
+
+  const { shown, draggingKey, cardProps } = useHandDrag(order, onReorder, () => {
+    onLeaveCard?.();
+  });
+
+  const legalLands = isPriority ? playableLandIds(decisionRequest) : [];
+
+  const groupsById = new Map((hand ?? []).map((group) => [group.id, group]));
+
+  /**
+   * One card of the hand. `key` is null only for a hand too big to show card by card:
+   * then the tile stands for its whole group and shows the count.
+   */
+  const renderCard = (
+    key: string | null,
+    group: GroupView | Group,
+    index: number,
+    total: number,
+  ) => {
+    const info = getGroupCardInfo(group, cardCache);
+    const isPlayableLand = legalLands.includes(group.id);
+    const isPickable =
+      key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
+    const isPicked = key !== null && pickedKeys.includes(key);
+
+    const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
+    const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
+
+    const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
+      if (displayUrl && onHoverCard && !draggingKey) {
+        onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      }
+    };
+
+    const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      if (displayUrl && onContextMenuCard) {
+        onContextMenuCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      }
+    };
+
+    const handleCardClick = () => {
+      if (isPlayableLand) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        onPlayLand(group.id, key);
+      } else if (isPickable) {
+        togglePick(key);
+      }
+    };
+
+    const cardClasses = [
+      'hand-card',
+      isPlayableLand ? 'playable' : '',
+      isPicked ? 'selected-pick' : '',
+      isPickable ? 'pickable' : '',
+      key !== null && key === draggingKey ? 'dragging' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const label =
+      key === null
+        ? `${formatQty(group.qty)} ${info.name}`
+        : `${info.name}, card ${(index + 1).toString()} of ${total.toString()}`;
+
+    return (
+      <div
+        key={key ?? `group-${group.id.toString()}`}
+        {...(key !== null ? cardProps(key) : {})}
+        className={cardClasses}
+        data-group-id={group.id.toString()}
+        data-card-key={key ?? undefined}
+        style={
+          key !== null
+            ? ({ '--vt-card': `hand-${key.replace(':', '-')}` } as CSSProperties)
+            : undefined
+        }
+        data-zoom={displayUrl ?? undefined}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={onLeaveCard}
+        onContextMenu={handleContextMenu}
+        onClick={handleCardClick}
+        role={isPlayableLand || isPickable ? 'button' : 'listitem'}
+        tabIndex={key !== null || isPlayableLand ? 0 : undefined}
+        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isPicked ? ' (selected)' : ''}`}
+      >
+        {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
+        <div className="hand-card-face">
+          {gridUrl ? (
+            <img src={gridUrl} alt={info.name} className="hand-img" draggable={false} />
+          ) : (
+            <div className="hand-card-fallback">{info.name}</div>
+          )}
+          {key === null && <span className="count">x{formatQty(group.qty)}</span>}
+          {isPicked && <span className="pick-badge">✓</span>}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="hand-wrapper">
+      {/* Action controls next to hand if mulligan/bottom/discard */}
+      {(isMulligan || isLondon || isDiscard) && (
+        <div className="hand-controls" aria-label="Decision controls">
+          {isMulligan && (
+            <div className="mulligan-controls">
+              <span className="mulligan-info">
+                {seatName}: Keep opening hand?
+                {decisionRequest.mulliganCount > 0
+                  ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
+                  : ''}
+              </span>
+              <button type="button" className="btn-keep" onClick={onKeep}>
+                Keep
+              </button>
+              <button type="button" className="btn-mulligan" onClick={onMulligan}>
+                Mulligan
+              </button>
+            </div>
+          )}
+
+          {isLondon && (
+            <div className="bottom-controls">
+              <span className="pick-info">
+                Put {decisionRequest.count.toString()} card
+                {decisionRequest.count > 1 ? 's' : ''} on bottom ({totalSelectedCount.toString()}/
+                {decisionRequest.count.toString()})
+              </span>
+              <button
+                type="button"
+                className="btn-confirm"
+                disabled={totalSelectedCount !== neededPickCount}
+                onClick={handleConfirmPicks}
+              >
+                Confirm
+              </button>
+            </div>
+          )}
+
+          {isDiscard && (
+            <div className="discard-controls">
+              <span className="pick-info">
+                Discard {decisionRequest.count.toString()} card
+                {decisionRequest.count > 1 ? 's' : ''} ({totalSelectedCount.toString()}/
+                {decisionRequest.count.toString()})
+              </span>
+              <button
+                type="button"
+                className="btn-confirm"
+                disabled={totalSelectedCount !== neededPickCount}
+                onClick={handleConfirmPicks}
+              >
+                Confirm
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Hand Cards */}
+      <div className="hand" role="list" aria-label="Your hand">
+        {!hand || hand.length === 0 ? (
+          <div className="empty-hand">Empty hand</div>
+        ) : shown ? (
+          shown.map((key, index) => {
+            const group = groupsById.get(groupIdOfKey(key));
+            return group ? renderCard(key, group, index, shown.length) : null;
+          })
+        ) : (
+          hand.map((group) => renderCard(null, group, 0, hand.length))
+        )}
+      </div>
+    </div>
+  );
+}

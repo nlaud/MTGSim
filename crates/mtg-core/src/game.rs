@@ -1,5 +1,5 @@
 use crate::catalog::CardCatalog;
-use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
+use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replay::{FormatConfig, ReplayFile};
@@ -16,6 +16,59 @@ pub enum GameStage {
     Over(GameOver),
 }
 
+/// Events recorded in the game event log.
+#[derive(Clone, Debug)]
+pub enum LogEvent {
+    TurnStart {
+        turn_number: u32,
+        active_player: usize,
+    },
+    Draw {
+        seat: usize,
+        count: usize,
+        card_ids: Vec<String>,
+    },
+    PlayLand {
+        seat: usize,
+        card_id: String,
+    },
+    Mulligan {
+        seat: usize,
+        count: u32,
+    },
+    Keep {
+        seat: usize,
+    },
+    BottomCards {
+        seat: usize,
+        count: usize,
+        card_ids: Vec<String>,
+    },
+    Discard {
+        seat: usize,
+        card_ids: Vec<String>,
+    },
+    CreateTokens {
+        seat: usize,
+        name: String,
+        qty: Qty,
+    },
+    MoveObjects {
+        from_zone: ZoneId,
+        to_zone: ZoneId,
+        card_name: String,
+        qty: Qty,
+    },
+    SetLife {
+        seat: usize,
+        life: Qty,
+    },
+    PlayerLoss {
+        seat: usize,
+        reason: String,
+    },
+}
+
 /// A player's state in the game.
 #[derive(Clone, Debug)]
 pub struct PlayerState {
@@ -28,6 +81,8 @@ pub struct PlayerState {
     pub lost: bool,
     pub mulligan_count: u32,
     pub declared_keep: bool,
+    /// Chose to mulligan in the current round and draws a new hand when the round ends.
+    pub mulligan_pending: bool,
     pub bottom_done: bool,
 }
 
@@ -43,6 +98,7 @@ impl PlayerState {
             lost: false,
             mulligan_count: 0,
             declared_keep: false,
+            mulligan_pending: false,
             bottom_done: false,
         }
     }
@@ -78,6 +134,34 @@ pub struct Game {
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
     pub pending_request: Option<DecisionRequest>,
+    pub log_events: Vec<LogEvent>,
+}
+
+fn zone_name(zone: &ZoneId) -> String {
+    match zone {
+        ZoneId::Library(seat) => format!("Seat {}'s library", seat + 1),
+        ZoneId::Hand(seat) => format!("Seat {}'s hand", seat + 1),
+        ZoneId::Graveyard(seat) => format!("Seat {}'s graveyard", seat + 1),
+        ZoneId::Battlefield => "the battlefield".to_string(),
+        ZoneId::Stack => "the stack".to_string(),
+        ZoneId::Exile => "exile".to_string(),
+        ZoneId::Command => "the command zone".to_string(),
+    }
+}
+
+fn is_zone_visible_to(zone: &ZoneId, viewer: Option<usize>) -> bool {
+    let Some(viewer_seat) = viewer else {
+        return true;
+    };
+    match zone {
+        ZoneId::Library(_) => false,
+        ZoneId::Hand(seat) => *seat == viewer_seat,
+        ZoneId::Graveyard(_)
+        | ZoneId::Battlefield
+        | ZoneId::Stack
+        | ZoneId::Exile
+        | ZoneId::Command => true,
+    }
 }
 
 impl Game {
@@ -148,6 +232,7 @@ impl Game {
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
+            log_events: Vec::new(),
         };
 
         // Draw opening hands
@@ -180,11 +265,29 @@ impl Game {
             self.players[seat].drew_from_empty = true;
         }
 
+        let mut card_ids = Vec::new();
         for group in drawn {
+            let card_id = match &group.state.kind {
+                ObjectKind::Card(cid) => cid.clone(),
+                ObjectKind::Token(tok) => tok.name.clone(),
+            };
+            let qty_n = group.qty.to_usize().unwrap_or(1);
+            for _ in 0..qty_n {
+                card_ids.push(card_id.clone());
+            }
             let gid = self.gen_group_id();
             self.players[seat]
                 .hand
                 .insert(group.state, group.qty, false, gid);
+        }
+
+        let total = card_ids.len();
+        if total > 0 {
+            self.log_events.push(LogEvent::Draw {
+                seat,
+                count: total,
+                card_ids,
+            });
         }
     }
 
@@ -203,7 +306,14 @@ impl Game {
         }
 
         // Rule 800.4a: a player who left the game takes their objects with them.
-        for seat in newly_lost {
+        for &seat in &newly_lost {
+            let reason = if self.players[seat].drew_from_empty {
+                "Drew from empty library".to_string()
+            } else {
+                "Life total reached 0 or less".to_string()
+            };
+            self.log_events.push(LogEvent::PlayerLoss { seat, reason });
+
             let player = &mut self.players[seat];
             player.hand.groups.clear();
             player.library.runs.clear();
@@ -285,16 +395,34 @@ impl Game {
 
         // 1. Mulligan phase handling (rule 103.5)
         if self.stage == GameStage::Mulligan {
-            // First check if any player needs to declare Keep or Mulligan
-            for i in 0..player_count {
-                let seat = (self.starting_player + i) % player_count;
-                if !self.players[seat].lost && !self.players[seat].declared_keep {
-                    let req = DecisionRequest::Mulligan {
-                        seat,
-                        mulligan_count: self.players[seat].mulligan_count,
-                    };
-                    self.pending_request = Some(req.clone());
-                    return req;
+            // Rule 103.5: mulligans go in rounds. In turn order from the starting player,
+            // each player who has not kept decides. When everyone has decided, every
+            // player who chose to mulligan draws a new hand at the same time, and those
+            // players decide again in the next round.
+            loop {
+                for i in 0..player_count {
+                    let seat = (self.starting_player + i) % player_count;
+                    let player = &self.players[seat];
+                    if !player.lost && !player.declared_keep && !player.mulligan_pending {
+                        let req = DecisionRequest::Mulligan {
+                            seat,
+                            mulligan_count: player.mulligan_count,
+                        };
+                        self.pending_request = Some(req.clone());
+                        return req;
+                    }
+                }
+
+                let redraw: Vec<usize> = (0..player_count)
+                    .map(|i| (self.starting_player + i) % player_count)
+                    .filter(|&seat| self.players[seat].mulligan_pending)
+                    .collect();
+                if redraw.is_empty() {
+                    break;
+                }
+                for seat in redraw {
+                    self.redraw_opening_hand(seat);
+                    self.players[seat].mulligan_pending = false;
                 }
             }
 
@@ -331,6 +459,10 @@ impl Game {
             self.has_discarded_in_cleanup = false;
             self.consecutive_passes = 0;
             self.priority_player = None;
+            self.log_events.push(LogEvent::TurnStart {
+                turn_number: 1,
+                active_player: self.starting_player,
+            });
         }
 
         // 2. Turn structure and Priority loop (rules 500-514, 117)
@@ -366,11 +498,7 @@ impl Game {
                 }
                 Step::Upkeep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -393,44 +521,13 @@ impl Game {
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
                 Step::PreCombatMain | Step::PostCombatMain => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let is_active = seat == self.active_player;
-                    let stack_empty = self.stack.runs.is_empty();
-                    let lands_left = self.lands_played_this_turn < 1;
-
-                    let legal_lands: Vec<GroupId> = if is_active && stack_empty && lands_left {
-                        self.players[seat]
-                            .hand
-                            .groups
-                            .iter()
-                            .filter(|g| {
-                                if let ObjectKind::Card(ref cid) = g.state.kind {
-                                    self.catalog.get(cid).map(|d| d.is_land()).unwrap_or(false)
-                                } else {
-                                    false
-                                }
-                            })
-                            .map(|g| g.id)
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
-
-                    let can_play_land = !legal_lands.is_empty();
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land,
-                        legal_lands,
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -441,11 +538,7 @@ impl Game {
                 | Step::EndOfCombat
                 | Step::EndStep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -488,6 +581,10 @@ impl Game {
                     }
                     self.step = Step::Untap;
                     self.phase = Phase::Beginning;
+                    self.log_events.push(LogEvent::TurnStart {
+                        turn_number: self.turn_number,
+                        active_player: self.active_player,
+                    });
                     continue;
                 }
             }
@@ -495,6 +592,72 @@ impl Game {
     }
 
     /// The next seat after `seat` in turn order that has not lost.
+    /// Builds the priority request for `seat`, with every action it can legally take now.
+    fn priority_request(&self, seat: usize) -> DecisionRequest {
+        DecisionRequest::Priority {
+            seat,
+            actions: self.legal_priority_actions(seat),
+        }
+    }
+
+    /// Every action other than passing that `seat` can legally take while it holds
+    /// priority. An empty list means the seat can only pass.
+    ///
+    /// This is the one place that decides what a player can do. When spells and
+    /// abilities arrive, each one is listed here only if its timing allows it, its
+    /// costs can be paid and each target has at least one legal choice.
+    pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
+        let mut actions = Vec::new();
+
+        // Rules 305.1 and 305.2: the active player may play one land during a main
+        // phase of their own turn while the stack is empty.
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let can_play_land = main_phase
+            && seat == self.active_player
+            && self.stack.runs.is_empty()
+            && self.lands_played_this_turn < 1;
+        if can_play_land {
+            for group in &self.players[seat].hand.groups {
+                if let ObjectKind::Card(ref card_id) = group.state.kind
+                    && self.catalog.get(card_id).is_some_and(|d| d.is_land())
+                {
+                    actions.push(PriorityAction::PlayLand { group_id: group.id });
+                }
+            }
+        }
+
+        actions
+    }
+
+    /// Rule 103.5: shuffles the hand of `seat` into its library and draws a new opening hand.
+    fn redraw_opening_hand(&mut self, seat: usize) {
+        // Shuffle hand back into library
+        let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
+        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
+        let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
+        let all = hand_groups
+            .into_iter()
+            .map(|g| (g.state, g.qty))
+            .chain(library_runs.into_iter().map(|g| (g.state, g.qty)));
+        for (state, qty) in all {
+            if let Some(entry) = counted.iter_mut().find(|(s, _)| *s == state) {
+                entry.1 += &qty;
+            } else {
+                counted.push((state, qty));
+            }
+        }
+
+        for (state, qty) in self.rng.shuffle_multiset(counted) {
+            let gid = self.gen_group_id();
+            self.players[seat]
+                .library
+                .push_bottom(Group::new(gid, state, qty));
+        }
+
+        // Draw fresh hand
+        self.draw_cards(seat, self.config.starting_hand_size);
+    }
+
     pub fn next_alive(&self, seat: usize) -> usize {
         let n = self.players.len();
         (1..=n)
@@ -578,11 +741,15 @@ impl Game {
     /// decision log and invalidates the pending request, so call `advance` before the next one.
     pub fn submit(&mut self, decision: Decision) -> Result<(), DecisionError> {
         let saved_ids = self.next_group_id;
+        let saved_log_len = self.log_events.len();
         let result = self.apply(decision);
         match result {
             Ok(()) => self.pending_request = None,
             // Failed decisions are not logged, so they must not consume ids either.
-            Err(_) => self.next_group_id = saved_ids,
+            Err(_) => {
+                self.next_group_id = saved_ids;
+                self.log_events.truncate(saved_log_len);
+            }
         }
         result
     }
@@ -599,8 +766,10 @@ impl Game {
                 })?;
                 match req {
                     DecisionRequest::Mulligan { seat, .. } => {
-                        self.players[*seat].declared_keep = true;
+                        let seat = *seat;
+                        self.players[seat].declared_keep = true;
                         self.decision_log.push(Decision::Keep);
+                        self.log_events.push(LogEvent::Keep { seat });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -623,34 +792,14 @@ impl Game {
                             ));
                         }
                         self.players[seat].mulligan_count += 1;
-
-                        // Shuffle hand back into library
-                        let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
-                        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
-                        let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
-                        let all = hand_groups
-                            .into_iter()
-                            .map(|g| (g.state, g.qty))
-                            .chain(library_runs.into_iter().map(|g| (g.state, g.qty)));
-                        for (state, qty) in all {
-                            if let Some(entry) = counted.iter_mut().find(|(s, _)| *s == state) {
-                                entry.1 += &qty;
-                            } else {
-                                counted.push((state, qty));
-                            }
-                        }
-
-                        for (state, qty) in self.rng.shuffle_multiset(counted) {
-                            let gid = self.gen_group_id();
-                            self.players[seat]
-                                .library
-                                .push_bottom(Group::new(gid, state, qty));
-                        }
-
-                        // Draw fresh hand
-                        self.draw_cards(seat, self.config.starting_hand_size);
+                        // The new hand comes when every player has decided this round.
+                        self.players[seat].mulligan_pending = true;
 
                         self.decision_log.push(Decision::Mulligan);
+                        self.log_events.push(LogEvent::Mulligan {
+                            seat,
+                            count: self.players[seat].mulligan_count,
+                        });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -668,6 +817,19 @@ impl Game {
                         let count = *count;
                         let cards = cards.clone();
                         self.validate_hand_picks(seat, &card_ids, &cards, count)?;
+
+                        let mut card_identifiers = Vec::new();
+                        for &gid in &card_ids {
+                            let g = self.players[seat]
+                                .hand
+                                .find(gid)
+                                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                            let cid = match &g.state.kind {
+                                ObjectKind::Card(id) => id.clone(),
+                                ObjectKind::Token(t) => t.name.clone(),
+                            };
+                            card_identifiers.push(cid);
+                        }
 
                         for &gid in &card_ids {
                             let new_split_id = self.gen_group_id();
@@ -690,6 +852,11 @@ impl Game {
                         self.players[seat].bottom_done = true;
                         self.decision_log
                             .push(Decision::LondonMulliganBottom { card_ids });
+                        self.log_events.push(LogEvent::BottomCards {
+                            seat,
+                            count,
+                            card_ids: card_identifiers,
+                        });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -741,12 +908,8 @@ impl Game {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
                 match req {
-                    DecisionRequest::Priority {
-                        seat,
-                        can_play_land,
-                        legal_lands,
-                    } => {
-                        if !can_play_land || !legal_lands.contains(&group_id) {
+                    DecisionRequest::Priority { seat, actions } => {
+                        if !actions.contains(&PriorityAction::PlayLand { group_id }) {
                             return Err(DecisionError::InvalidDecision(
                                 "Cannot play land right now or illegal land choice".to_string(),
                             ));
@@ -757,6 +920,11 @@ impl Game {
                             .hand
                             .split_off(group_id, &Qty::ONE, new_split_id)
                             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+                        let card_id = match &split_group.state.kind {
+                            ObjectKind::Card(id) => id.clone(),
+                            ObjectKind::Token(t) => t.name.clone(),
+                        };
 
                         // Rule 400.7: Object changes zones, gets new id, snapshot to LKI
                         self.lki
@@ -774,6 +942,7 @@ impl Game {
                         self.priority_player = Some(self.active_player);
 
                         self.decision_log.push(Decision::PlayLand { group_id });
+                        self.log_events.push(LogEvent::PlayLand { seat, card_id });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -791,6 +960,19 @@ impl Game {
                         let count = *count;
                         let cards = cards.clone();
                         self.validate_hand_picks(seat, &card_ids, &cards, count)?;
+
+                        let mut card_identifiers = Vec::new();
+                        for &gid in &card_ids {
+                            let g = self.players[seat]
+                                .hand
+                                .find(gid)
+                                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                            let cid = match &g.state.kind {
+                                ObjectKind::Card(id) => id.clone(),
+                                ObjectKind::Token(t) => t.name.clone(),
+                            };
+                            card_identifiers.push(cid);
+                        }
 
                         for &gid in &card_ids {
                             let new_split_id = self.gen_group_id();
@@ -811,6 +993,10 @@ impl Game {
 
                         self.has_discarded_in_cleanup = true;
                         self.decision_log.push(Decision::Discard { card_ids });
+                        self.log_events.push(LogEvent::Discard {
+                            seat,
+                            card_ids: card_identifiers,
+                        });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -834,7 +1020,12 @@ impl Game {
                 self.battlefield.insert(state, qty.clone(), false, gid);
                 self.decision_log.push(Decision::CreateTokens {
                     seat,
-                    definition,
+                    definition: definition.clone(),
+                    qty: qty.clone(),
+                });
+                self.log_events.push(LogEvent::CreateTokens {
+                    seat,
+                    name: definition.name,
                     qty,
                 });
                 Ok(())
@@ -873,6 +1064,11 @@ impl Game {
 
                 let group = split.ok_or(DecisionError::ObjectNotFound(group_id.0))?;
                 self.lki.record(group_id, group.state.clone(), from_zone);
+
+                let card_name = match &group.state.kind {
+                    ObjectKind::Card(id) => self.card_name(id),
+                    ObjectKind::Token(t) => t.name.clone(),
+                };
 
                 // Insert into target zone
                 let new_gid = self.gen_group_id();
@@ -926,6 +1122,12 @@ impl Game {
                     from_zone,
                     to_zone,
                     group_id,
+                    qty: qty.clone(),
+                });
+                self.log_events.push(LogEvent::MoveObjects {
+                    from_zone,
+                    to_zone,
+                    card_name,
                     qty,
                 });
                 Ok(())
@@ -935,7 +1137,11 @@ impl Game {
                     return Err(DecisionError::WrongSeat);
                 }
                 self.players[seat].life = life.clone();
-                self.decision_log.push(Decision::SetLife { seat, life });
+                self.decision_log.push(Decision::SetLife {
+                    seat,
+                    life: life.clone(),
+                });
+                self.log_events.push(LogEvent::SetLife { seat, life });
                 Ok(())
             }
         }
@@ -991,6 +1197,8 @@ impl Game {
                 .iter()
                 .map(GroupView::from_group)
                 .collect(),
+            log: self.seat_log(viewer_seat),
+            decision_index: self.decision_log.len(),
         }
     }
 
@@ -1019,7 +1227,120 @@ impl Game {
             stack: self.stack.runs.clone(),
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
+            log: self.full_log(),
+            decision_index: self.decision_log.len(),
         }
+    }
+
+    pub fn card_name(&self, card_id: &str) -> String {
+        self.catalog
+            .get(card_id)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| card_id.to_string())
+    }
+
+    pub fn format_event(&self, event: &LogEvent, viewer: Option<usize>) -> String {
+        match event {
+            LogEvent::TurnStart {
+                turn_number,
+                active_player,
+            } => {
+                format!("Turn {turn_number} - Seat {}", active_player + 1)
+            }
+            LogEvent::Draw {
+                seat,
+                count,
+                card_ids: _,
+            } => {
+                let s = seat + 1;
+                if *count == 1 {
+                    format!("Seat {s} draws a card")
+                } else {
+                    format!("Seat {s} draws {count} cards")
+                }
+            }
+            LogEvent::PlayLand { seat, card_id } => {
+                format!("Seat {} plays {}", seat + 1, self.card_name(card_id))
+            }
+            LogEvent::Mulligan { seat, count } => {
+                if *count <= 1 {
+                    format!("Seat {} mulligans", seat + 1)
+                } else {
+                    format!("Seat {} mulligans again ({count} in all)", seat + 1)
+                }
+            }
+            LogEvent::Keep { seat } => {
+                format!("Seat {} keeps", seat + 1)
+            }
+            LogEvent::BottomCards {
+                seat,
+                count,
+                card_ids,
+            } => {
+                let s = seat + 1;
+                if viewer.is_none() || viewer == Some(*seat) {
+                    let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
+                    format!("Seat {s} puts {} on the bottom", names.join(", "))
+                } else {
+                    format!(
+                        "Seat {s} puts {count} card{} on the bottom",
+                        if *count == 1 { "" } else { "s" }
+                    )
+                }
+            }
+            LogEvent::Discard { seat, card_ids } => {
+                let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
+                format!("Seat {} discards {}", seat + 1, names.join(", "))
+            }
+            LogEvent::CreateTokens { seat, name, qty } => {
+                format!(
+                    "Seat {} creates {qty} {name} token{}",
+                    seat + 1,
+                    if *qty == Qty::ONE { "" } else { "s" }
+                )
+            }
+            LogEvent::MoveObjects {
+                from_zone,
+                to_zone,
+                card_name,
+                qty,
+            } => {
+                let from_str = zone_name(from_zone);
+                let to_str = zone_name(to_zone);
+                let both_visible =
+                    is_zone_visible_to(from_zone, viewer) && is_zone_visible_to(to_zone, viewer);
+                if both_visible {
+                    format!("Moved {qty} {card_name} from {from_str} to {to_str}")
+                } else {
+                    let card_desc = if qty == &Qty::ONE {
+                        "1 card".to_string()
+                    } else {
+                        format!("{qty} cards")
+                    };
+                    format!("Moved {card_desc} from {from_str} to {to_str}")
+                }
+            }
+            LogEvent::SetLife { seat, life } => {
+                format!("Seat {} life set to {life}", seat + 1)
+            }
+            LogEvent::PlayerLoss { seat, reason } => {
+                format!("Seat {} lost: {reason}", seat + 1)
+            }
+        }
+    }
+
+    pub fn seat_log(&self, viewer_seat: usize) -> Vec<String> {
+        self.log_events
+            .iter()
+            .map(|e| self.format_event(e, Some(viewer_seat)))
+            .collect()
+    }
+
+    pub fn full_log(&self) -> Vec<String> {
+        self.log_events
+            .iter()
+            .map(|e| self.format_event(e, None))
+            .collect()
     }
 
     /// Serializes game history to a `ReplayFile`.

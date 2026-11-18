@@ -13,6 +13,24 @@ pub struct GameOver {
     pub reason: String,
 }
 
+/// An action other than passing that the player with priority can legally take now.
+///
+/// The engine lists an action only when every check passes: timing, costs, and,
+/// once spells exist, at least one legal choice for each target. New kinds of
+/// actions (casting a spell, activating an ability) become new variants here and
+/// are built in `Game::legal_priority_actions`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum PriorityAction {
+    /// Play this land from the hand (rule 305.1).
+    PlayLand { group_id: GroupId },
+}
+
 /// A request from the engine for a player to make a choice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
@@ -31,10 +49,11 @@ pub enum DecisionRequest {
         count: usize,
         cards: Vec<GroupId>,
     },
+    /// The seat may take one of `actions` or pass. An empty list means passing is the
+    /// only legal choice, which is what lets a client pass automatically.
     Priority {
         seat: usize,
-        can_play_land: bool,
-        legal_lands: Vec<GroupId>,
+        actions: Vec<PriorityAction>,
     },
     DiscardToHandSize {
         seat: usize,

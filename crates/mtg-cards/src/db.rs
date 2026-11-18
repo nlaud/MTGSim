@@ -397,6 +397,8 @@ impl CardDatabase {
                         obj.get("normal")
                     } else if size == "display" {
                         obj.get("large")
+                    } else if size == "art" {
+                        obj.get("art_crop")
                     } else {
                         None
                     }

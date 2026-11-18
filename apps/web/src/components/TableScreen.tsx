@@ -1,7 +1,857 @@
-export function TableScreen() {
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  encodeClientMessage,
+  fetchCardDetail,
+  fetchGameReplay,
+  openGameSocket,
+  parseServerMessage,
+  startReplayGame,
+} from '../api';
+import type { CardDetail } from '../generated/CardDetail';
+import type { Decision } from '../generated/Decision';
+import type { DecisionRequest } from '../generated/DecisionRequest';
+import type { FullView } from '../generated/FullView';
+import type { Group } from '../generated/Group';
+import type { GroupId } from '../generated/GroupId';
+import type { GroupView } from '../generated/GroupView';
+import type { SeatView } from '../generated/SeatView';
+import type { ServerMessage } from '../generated/ServerMessage';
+import type { TokenDef } from '../generated/TokenDef';
+import type { ZoneId } from '../generated/ZoneId';
+import { CardZoom } from './table/CardZoom';
+import { GameLogPanel } from './table/GameLogPanel';
+import { HandArea } from './table/HandArea';
+import { MovePopover } from './table/MovePopover';
+import { NewGameForm } from './table/NewGameForm';
+import { PassPriorityControl } from './table/PassPriorityControl';
+import { SandboxPanel } from './table/SandboxPanel';
+import { SeatBattlefield } from './table/SeatBattlefield';
+import { SecondBar } from './table/SecondBar';
+import { StackPanel } from './table/StackPanel';
+import { shouldAutoPass, useFullControl } from './table/priority';
+import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
+import { runTableTransition } from './table/viewTransition';
+import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
+import { flushSync } from 'react-dom';
+import { sumQty } from './cardStackUtils';
+import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
+import './table/table.css';
+
+/** How long a decision waits for the messages of every socket before it shows anyway. */
+const BATCH_WAIT_MS = 120;
+/** How long a new phase or step stays on screen before auto pass moves on. */
+const PHASE_HOLD_MS = 220;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+type FullMessage = Extract<ServerMessage, { type: 'fullView' }>;
+type SeatMessage = Extract<ServerMessage, { type: 'seatView' }>;
+
+/** The messages of one decision, from the full socket and each seat socket. */
+interface Batch {
+  index: number;
+  full: FullMessage | null;
+  seats: Map<number, SeatMessage>;
+  timer: number | null;
+}
+
+/** A land the player clicked to play, waiting for the view that shows it on the battlefield. */
+interface PendingMove {
+  /** The hand card key of the clicked card. */
+  key: string;
+  seat: number;
+  /** The card id of the land, to find its battlefield tile. */
+  cardId: string;
+  /** The decision index when the land was clicked. */
+  afterIndex: number;
+}
+
+/**
+ * Applies `apply` while the clicked hand card glides to its battlefield tile, and the
+ * rest of the hand closes the gap.
+ */
+async function glideCardToBattlefield(move: PendingMove, apply: () => void): Promise<void> {
+  const source = document.querySelector<HTMLElement>(
+    `.hand [data-card-key="${CSS.escape(move.key)}"]`,
+  );
+  let target: HTMLElement | null = null;
+  await runTableTransition('move', apply, {
+    before: () => {
+      source?.style.setProperty('view-transition-name', 'moving-card');
+    },
+    after: () => {
+      target = document.querySelector<HTMLElement>(
+        `.seat[data-seat="${move.seat.toString()}"] .bf-tile[data-card-id="${CSS.escape(move.cardId)}"]`,
+      );
+      target?.style.setProperty('view-transition-name', 'moving-card');
+    },
+    cleanup: () => {
+      source?.style.removeProperty('view-transition-name');
+      target?.style.removeProperty('view-transition-name');
+    },
+  });
+}
+
+/** Says which choice the table waits for when nobody holds priority. */
+function choiceText(request: DecisionRequest | null, names: string[]): string | null {
+  const name = request && 'seat' in request ? (names[request.seat] ?? '') : '';
+  switch (request?.kind) {
+    case 'mulligan':
+      return 'Choosing opening hands';
+    case 'londonMulliganBottom':
+      return `${name} puts cards on the bottom`;
+    case 'discardToHandSize':
+      return `${name} discards to hand size`;
+    default:
+      return null;
+  }
+}
+
+/** Serial numbers for card keys that only live for one render. */
+function serialFrom(start: number): () => number {
+  let next = start;
+  return () => next++;
+}
+
+interface ActiveGameScreenProps {
+  gameId: string;
+  onError: (msg: string) => void;
+  onSwitchGame: (newGameId: string) => void;
+}
+
+function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenProps) {
+  const [pov, setPov] = useState<PointOfView>(0);
+
+  // Game Views
+  const [fullView, setFullView] = useState<FullView | null>(null);
+  const [fullRequest, setFullRequest] = useState<DecisionRequest | null>(null);
+  const [seatViews, setSeatViews] = useState<Record<number, SeatView>>({});
+  const [seatRequests, setSeatRequests] = useState<Record<number, DecisionRequest | null>>({});
+
+  // Full control (Control+Shift) stops auto pass, so a player gets every priority.
+  // Each player has their own. The toggle belongs to the seat on view, and in Sandbox
+  // to the seat that must decide (or the active player). The socket handler reads the
+  // settings through a ref.
+  const controlSeat =
+    pov === 'sandbox'
+      ? fullRequest && 'seat' in fullRequest
+        ? fullRequest.seat
+        : (fullView?.activePlayer ?? null)
+      : pov;
+  const [fullControl, toggleFullControl] = useFullControl(controlSeat);
+  const fullControlRef = useRef(fullControl);
+  useEffect(() => {
+    fullControlRef.current = fullControl;
+  }, [fullControl]);
+
+  // The order of each seat's hand, one key per card. The engine keeps hands unordered,
+  // so the order lives here and survives point-of-view changes. The ref mirrors the
+  // state so socket handlers can update it in place.
+  const [handOrders, setHandOrders] = useState<Record<number, string[]>>({});
+  const handOrdersRef = useRef<Record<number, string[]>>({});
+  const leavingKeysRef = useRef<Record<number, Set<string>>>({});
+  const nextCardSerialRef = useRef(0);
+
+  /** Brings every known hand order up to date with the hands in a view. */
+  const syncHandOrders = useCallback((view: FullView | SeatView) => {
+    let changed = false;
+    const orders = { ...handOrdersRef.current };
+    for (const player of view.players) {
+      if (!('hand' in player) || !Array.isArray(player.hand)) {
+        continue;
+      }
+      const groups = player.hand.map((g) => ({ id: g.id, qty: g.qty }));
+      const previous = orders[player.seat] ?? [];
+      if (orderMatchesHand(previous, groups)) {
+        continue;
+      }
+      const leaving = leavingKeysRef.current[player.seat] ?? new Set<string>();
+      const next = reconcileHandOrder(previous, groups, leaving, () => nextCardSerialRef.current++);
+      if (next) {
+        orders[player.seat] = next;
+        // Keys that left the hand are done; drop them from the leaving list.
+        leavingKeysRef.current[player.seat] = new Set([...leaving].filter((k) => next.includes(k)));
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete orders[player.seat];
+      }
+      changed = true;
+    }
+    if (changed) {
+      handOrdersRef.current = orders;
+      setHandOrders(orders);
+    }
+  }, []);
+
+  const reorderHand = (seat: number, order: string[]) => {
+    handOrdersRef.current = { ...handOrdersRef.current, [seat]: order };
+    setHandOrders(handOrdersRef.current);
+  };
+
+  const markCardsLeaving = (seat: number, keys: string[]) => {
+    leavingKeysRef.current[seat] = new Set([...(leavingKeysRef.current[seat] ?? []), ...keys]);
+  };
+
+  // Card cache
+  const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
+  const fetchedCardsRef = useRef<Set<string>>(new Set());
+
+  // Interactive UI state
+  const [zoomState, setZoomState] = useState<ZoomState | null>(null);
+  const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
+  const fieldRef = useRef<HTMLDivElement | null>(null);
+
+  // Sockets container
+  const socketsRef = useRef<{
+    full: WebSocket | null;
+    seats: Map<number, WebSocket>;
+  }>({
+    full: null,
+    seats: new Map(),
+  });
+
+  // Extract oracle IDs from a group and trigger fetch
+  const extractOracleId = useCallback((g: GroupView | Group) => {
+    const kind = g.state.kind;
+    if (kind?.kind === 'card') {
+      const oracleId = kind.value;
+      if (!fetchedCardsRef.current.has(oracleId)) {
+        fetchedCardsRef.current.add(oracleId);
+        fetchCardDetail(oracleId)
+          .then((detail) => {
+            setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
+          })
+          .catch(() => {
+            // Non-critical if fetch fails
+          });
+      }
+    }
+  }, []);
+
+  // Inspect views for any new oracle IDs
+  const inspectCardIds = useCallback(
+    (view: FullView | SeatView) => {
+      view.battlefield.forEach(extractOracleId);
+      view.stack.forEach(extractOracleId);
+      view.exile.forEach(extractOracleId);
+      for (const p of view.players) {
+        p.graveyard.forEach(extractOracleId);
+        if ('hand' in p && Array.isArray(p.hand)) {
+          p.hand.forEach(extractOracleId);
+        }
+        if ('library' in p && Array.isArray(p.library)) {
+          p.library.forEach(extractOracleId);
+        }
+      }
+    },
+    [extractOracleId],
+  );
+
+  // The point of view, mirrored in a ref for the presentation queue below.
+  const povRef = useRef<PointOfView>(pov);
+
+  /**
+   * Presentation queue. Every change to what the table shows runs here, one step at a
+   * time: a step that animates (a card moving, the point of view changing) finishes
+   * before the next step starts. So a land glides to the battlefield before the view
+   * follows priority to the next seat.
+   */
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueStep = useCallback((step: () => void | Promise<void>) => {
+    chainRef.current = chainRef.current.then(step).catch(() => {
+      // A failed step must not stop the steps after it.
+    });
+  }, []);
+
+  /** A land the player clicked, which glides to the battlefield when its view arrives. */
+  const pendingMoveRef = useRef<PendingMove | null>(null);
+
+  const switchPov = useCallback(async (next: PointOfView) => {
+    if (povRef.current === next) {
+      return;
+    }
+    await runTableTransition('pov', () => {
+      povRef.current = next;
+      setPov(next);
+    });
+  }, []);
+
+  /** Changes the point of view after anything already queued has played. */
+  const requestPov = useCallback(
+    (next: PointOfView) => {
+      enqueueStep(() => switchPov(next));
+    },
+    [enqueueStep, switchPov],
+  );
+
+  useEffect(() => {
+    const sockets = socketsRef.current;
+    let disposed = false;
+    const batches = new Map<number, Batch>();
+    let appliedIndex = -1;
+    // The full view on screen, to see what each new decision changed.
+    let shownFull: FullView | null = null;
+
+    const applyFull = (msg: FullMessage) => {
+      setFullView(msg.view);
+      setFullRequest(msg.decisionRequest);
+      inspectCardIds(msg.view);
+      syncHandOrders(msg.view);
+    };
+    const applySeat = (seat: number, msg: SeatMessage) => {
+      setSeatViews((prev) => ({ ...prev, [seat]: msg.view }));
+      setSeatRequests((prev) => ({ ...prev, [seat]: msg.decisionRequest }));
+      inspectCardIds(msg.view);
+      syncHandOrders(msg.view);
+    };
+
+    /** Shows one decision: the card glide first if the player played a land, then the view follows. */
+    const presentBatch = async (batch: Batch) => {
+      const apply = () => {
+        if (batch.full) {
+          applyFull(batch.full);
+        }
+        for (const [seat, msg] of batch.seats) {
+          applySeat(seat, msg);
+        }
+      };
+
+      const before = shownFull;
+      const ordersBefore = handOrdersRef.current;
+      const move = pendingMoveRef.current;
+      if (move && batch.index > move.afterIndex) {
+        pendingMoveRef.current = null;
+        await glideCardToBattlefield(move, apply);
+      } else {
+        // Commit now, so the animations below can measure the new layout.
+        const handBefore = measureHand();
+        flushSync(apply);
+        slideHand(handBefore);
+      }
+      const after = batch.full?.view ?? null;
+      if (after) {
+        shownFull = after;
+      }
+
+      if (before && after) {
+        // Drawn cards fly from the library to the hand.
+        const draws = findDraws(before, after);
+        if (draws.length > 0) {
+          const newKeys: Record<number, string[]> = {};
+          for (const draw of draws) {
+            const old = new Set(ordersBefore[draw.seat] ?? []);
+            newKeys[draw.seat] = (handOrdersRef.current[draw.seat] ?? []).filter(
+              (k) => !old.has(k),
+            );
+          }
+          await flyDraws(draws, newKeys);
+        }
+        // A new phase or step stays on screen a moment, so passing through shows.
+        if (
+          before.step !== after.step ||
+          before.turnNumber !== after.turnNumber ||
+          before.activePlayer !== after.activePlayer
+        ) {
+          await sleep(PHASE_HOLD_MS);
+        }
+      }
+
+      // Follow the decision: a seat view switches to the seat that must decide next,
+      // unless auto pass is about to pass for that seat. Sandbox keeps its view.
+      const request = batch.full?.decisionRequest;
+      if (
+        request &&
+        'seat' in request &&
+        povRef.current !== 'sandbox' &&
+        !shouldAutoPass(request, fullControlRef.current)
+      ) {
+        await switchPov(request.seat);
+      }
+    };
+
+    const flush = (index: number) => {
+      const batch = batches.get(index);
+      if (!batch) {
+        return;
+      }
+      // Older decisions go first, so the table never skips back.
+      for (const older of [...batches.keys()].filter((i) => i < index).sort((a, b) => a - b)) {
+        flush(older);
+      }
+      batches.delete(index);
+      if (batch.timer !== null) {
+        window.clearTimeout(batch.timer);
+      }
+      appliedIndex = Math.max(appliedIndex, batch.index);
+      enqueueStep(() => (disposed ? undefined : presentBatch(batch)));
+    };
+
+    /** Collects a message, and flushes its decision once every open socket has reported. */
+    const receive = (seat: number | 'full', msg: FullMessage | SeatMessage) => {
+      const index = msg.view.decisionIndex;
+      if (index < appliedIndex) {
+        return; // Stale
+      }
+      if (index === appliedIndex) {
+        // A late message for a decision already shown, such as a socket that just opened.
+        enqueueStep(() => {
+          if (msg.type === 'fullView') {
+            applyFull(msg);
+          } else if (seat !== 'full') {
+            applySeat(seat, msg);
+          }
+        });
+        return;
+      }
+      let batch = batches.get(index);
+      if (!batch) {
+        const created: Batch = { index, full: null, seats: new Map(), timer: null };
+        // A socket that never reports must not hold the table up.
+        created.timer = window.setTimeout(() => {
+          flush(index);
+        }, BATCH_WAIT_MS);
+        batches.set(index, created);
+        batch = created;
+      }
+      if (msg.type === 'fullView') {
+        batch.full = msg;
+      } else if (seat !== 'full') {
+        batch.seats.set(seat, msg);
+      }
+      const openSeats = [...sockets.seats.entries()]
+        .filter(([, ws]) => ws.readyState === WebSocket.OPEN)
+        .map(([s]) => s);
+      const complete = batch.full !== null && openSeats.every((s) => batch.seats.has(s));
+      if (complete) {
+        flush(index);
+      }
+    };
+
+    const fullWs = openGameSocket(gameId, 'full');
+    sockets.full = fullWs;
+
+    fullWs.onmessage = (e) => {
+      try {
+        const msg = parseServerMessage(e.data as string);
+        if (msg.type === 'error') {
+          onError(msg.message);
+          return;
+        }
+        if (msg.type !== 'fullView') {
+          return;
+        }
+        receive('full', msg);
+
+        // Open a seat socket for each player
+        for (let s = 0; s < msg.view.players.length; s++) {
+          if (sockets.seats.has(s)) {
+            continue;
+          }
+          const seatWs = openGameSocket(gameId, s);
+          sockets.seats.set(s, seatWs);
+          seatWs.onmessage = (event) => {
+            try {
+              const sMsg = parseServerMessage(event.data as string);
+              if (sMsg.type === 'seatView') {
+                receive(s, sMsg);
+              }
+            } catch {
+              // Ignore parse errors
+            }
+          };
+        }
+      } catch {
+        // Ignore parse errors
+      }
+    };
+
+    fullWs.onerror = () => {
+      onError('Connection error. Server may not know this game.');
+    };
+
+    return () => {
+      disposed = true;
+      for (const batch of batches.values()) {
+        if (batch.timer !== null) {
+          window.clearTimeout(batch.timer);
+        }
+      }
+      if (sockets.full) {
+        sockets.full.close();
+        sockets.full = null;
+      }
+      for (const ws of sockets.seats.values()) {
+        ws.close();
+      }
+      sockets.seats.clear();
+    };
+  }, [gameId, inspectCardIds, onError, syncHandOrders, enqueueStep, switchPov]);
+
+  // Determine active decision request across views
+  const activeRequest: DecisionRequest | null =
+    fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null;
+
+  // Active view based on point of view
+  const currentView: FullView | SeatView | null =
+    pov === 'sandbox' ? fullView : (seatViews[pov] ?? fullView);
+
+  // Player names
+  const playerCount = currentView ? currentView.players.length : 2;
+  const playerNames = Array.from({ length: playerCount }, (_, i) => `Seat ${(i + 1).toString()}`);
+
+  // Send a decision through the appropriate socket
+  const sendDecision = useCallback(
+    (decision: Decision, isSandbox = false) => {
+      if (isSandbox) {
+        if (socketsRef.current.full?.readyState === WebSocket.OPEN) {
+          socketsRef.current.full.send(encodeClientMessage({ type: 'decision', decision }));
+        }
+        return;
+      }
+
+      // Normal player decision: route to the seat that must decide
+      let targetSeat = currentView?.priorityPlayer ?? currentView?.activePlayer ?? 0;
+      if (activeRequest && 'seat' in activeRequest) {
+        targetSeat = activeRequest.seat;
+      }
+
+      const seatWs = socketsRef.current.seats.get(targetSeat);
+      if (seatWs?.readyState === WebSocket.OPEN) {
+        seatWs.send(encodeClientMessage({ type: 'decision', decision }));
+      } else if (socketsRef.current.full?.readyState === WebSocket.OPEN) {
+        socketsRef.current.full.send(encodeClientMessage({ type: 'decision', decision }));
+      }
+    },
+    [activeRequest, currentView],
+  );
+
+  // Auto pass: when the seat with priority can do nothing but pass, pass for it.
+  // The full socket carries every request, so its decision index keys each pass once.
+  const autoPassedIndexRef = useRef<number | null>(null);
+  const fullDecisionIndex = fullView?.decisionIndex ?? null;
+  useEffect(() => {
+    if (fullDecisionIndex === null || !shouldAutoPass(fullRequest, fullControl)) {
+      return;
+    }
+    if (autoPassedIndexRef.current === fullDecisionIndex) {
+      return;
+    }
+    autoPassedIndexRef.current = fullDecisionIndex;
+    sendDecision({ action: 'passPriority' });
+  }, [fullDecisionIndex, fullRequest, fullControl, sendDecision]);
+
+  // UI Handlers
+  const handlePassPriority = () => {
+    sendDecision({ action: 'passPriority' });
+  };
+
+  const handlePlayLand = (groupId: GroupId, cardKey: string | null) => {
+    const kind = viewerHand?.find((g) => g.id === groupId)?.state.kind;
+    if (cardKey !== null && kind?.kind === 'card' && fullView) {
+      pendingMoveRef.current = {
+        key: cardKey,
+        seat: handSeat,
+        cardId: kind.value,
+        afterIndex: fullView.decisionIndex,
+      };
+    }
+    sendDecision({ action: 'playLand', groupId });
+  };
+
+  const handleKeep = () => {
+    sendDecision({ action: 'keep' });
+  };
+
+  const handleMulligan = () => {
+    sendDecision({ action: 'mulligan' });
+  };
+
+  const handleConfirmBottom = (cardIds: GroupId[]) => {
+    sendDecision({ action: 'londonMulliganBottom', cardIds });
+  };
+
+  const handleConfirmDiscard = (cardIds: GroupId[]) => {
+    sendDecision({ action: 'discard', cardIds });
+  };
+
+  // Sandbox tools handlers
+  const handleCreateTokens = (seat: number, definition: TokenDef, qty: string) => {
+    sendDecision({ action: 'createTokens', seat, definition, qty }, true);
+  };
+
+  const handleSetLife = (seat: number, newLife: string) => {
+    sendDecision({ action: 'setLife', seat, life: newLife }, true);
+  };
+
+  const handleMoveConfirm = (fromZone: ZoneId, toZone: ZoneId, groupId: number, qty: string) => {
+    sendDecision({ action: 'moveObjects', fromZone, toZone, groupId, qty }, true);
+    setMovePopover(null);
+  };
+
+  const handleRewind = async (upto: number) => {
+    try {
+      const replay = await fetchGameReplay(gameId);
+      const newGameId = await startReplayGame({ replay, upto });
+      onSwitchGame(newGameId);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : 'Rewind failed');
+    }
+  };
+
+  // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
+  const makeZoomHandlers = (seat: number) => ({
+    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
+      if (displayUrl) {
+        setZoomState({ src: displayUrl, targetRect, seat, pinned: false });
+      }
+    },
+    onLeaveCard: () => {
+      setZoomState((prev) => (prev?.pinned ? prev : null));
+    },
+    onContextMenuCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
+      if (displayUrl) {
+        setZoomState({ src: displayUrl, targetRect, seat, pinned: true });
+      }
+    },
+  });
+
+  if (!currentView) {
+    return (
+      <div className="table-placeholder" role="region" aria-label="Connecting to game">
+        Connecting to game...
+      </div>
+    );
+  }
+
+  // The seat that must make the pending decision, if any.
+  const activeDeciderSeat = activeRequest && 'seat' in activeRequest ? activeRequest.seat : null;
+
+  // The seat at the bottom of the table. Sandbox keeps the active player there.
+  const viewerSeat = pov === 'sandbox' ? currentView.activePlayer : pov;
+
+  // The hand shown under the table. A choice made from a hand (mulligan, bottom, discard)
+  // shows the hand of the seat that must choose. Sandbox can answer for any seat this way.
+  const choiceNeedsHand =
+    activeRequest?.kind === 'mulligan' ||
+    activeRequest?.kind === 'londonMulliganBottom' ||
+    activeRequest?.kind === 'discardToHandSize';
+  const handSeat = pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : viewerSeat;
+  const handPlayer = currentView.players[handSeat];
+  const viewerHand: (GroupView | Group)[] | null =
+    handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
+  const handGroups = (viewerHand ?? []).map((g) => ({ id: g.id, qty: g.qty }));
+  const storedOrder = handOrders[handSeat];
+  const viewerHandOrder =
+    storedOrder && orderMatchesHand(storedOrder, handGroups)
+      ? storedOrder
+      : canShowEachCard(handGroups)
+        ? reconcileHandOrder([], handGroups, new Set(), serialFrom(0))
+        : null;
+
+  // Other seats above the viewer
+  const otherSeats: number[] = [];
+  for (let s = 0; s < playerCount; s++) {
+    if (s !== viewerSeat) {
+      otherSeats.push(s);
+    }
+  }
+
+  // Priority and decision active flags
+  const priorityPlayerIndex = currentView.priorityPlayer;
+  const priorityPlayerName =
+    priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
+  const canViewerAct =
+    pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
+  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct;
+  const waitingForSeat =
+    activeDeciderSeat !== null && !canViewerAct
+      ? { index: activeDeciderSeat, name: playerNames[activeDeciderSeat] ?? '' }
+      : null;
+
+  const renderSeat = (seatIdx: number, isViewer: boolean) => {
+    const player = currentView.players[seatIdx];
+    if (!player) {
+      return null;
+    }
+    const libraryCount = 'libraryCount' in player ? player.libraryCount : sumQty(player.library);
+    const handCount = 'handCount' in player ? player.handCount : sumQty(player.hand);
+    return (
+      <SeatBattlefield
+        key={seatIdx}
+        seatIndex={seatIdx}
+        seatName={playerNames[seatIdx] ?? `Seat ${(seatIdx + 1).toString()}`}
+        life={player.life}
+        handCount={handCount}
+        isViewer={isViewer}
+        isSandbox={pov === 'sandbox'}
+        battlefield={currentView.battlefield}
+        libraryCount={libraryCount}
+        graveyard={player.graveyard}
+        cardCache={cardCache}
+        onSetLife={handleSetLife}
+        {...makeZoomHandlers(seatIdx)}
+        onMoveClick={(group, name, rect) => {
+          setMovePopover({
+            groupId: group.id,
+            fromZone: { kind: 'battlefield' },
+            maxQty: group.qty,
+            cardName: name,
+            anchorRect: rect ?? null,
+          });
+        }}
+      />
+    );
+  };
+
   return (
-    <div className="table-placeholder" role="region" aria-label="Table screen">
-      No game in progress
+    <div className="table-screen" role="region" aria-label="Table screen" data-seats={playerCount}>
+      {/* Second bar directly under TopBar */}
+      <SecondBar
+        turnNumber={currentView.turnNumber}
+        activePlayer={currentView.activePlayer}
+        phase={currentView.phase}
+        step={currentView.step}
+        playerCount={playerCount}
+        playerNames={playerNames}
+        pov={pov}
+        onPovChange={requestPov}
+      />
+
+      <div className="table-main">
+        <div className="table-body">
+          {/* Main Battlefield Field */}
+          <div ref={fieldRef} className="table-field field">
+            <CardZoom
+              zoomState={zoomState}
+              fieldRef={fieldRef}
+              onDismiss={() => {
+                setZoomState(null);
+              }}
+            />
+
+            {/* Other seats stacked above, the viewer's seat at the bottom */}
+            <div className="other-seats">
+              {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
+            </div>
+            <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
+          </div>
+
+          {/* Side Column */}
+          <aside className="table-side side">
+            <StackPanel stack={currentView.stack} cardCache={cardCache} playerNames={playerNames} />
+            <GameLogPanel log={currentView.log} />
+            {pov === 'sandbox' && (
+              <SandboxPanel
+                playerCount={playerCount}
+                playerNames={playerNames}
+                decisionIndex={currentView.decisionIndex}
+                onCreateTokens={handleCreateTokens}
+                onRewind={(upto) => {
+                  void handleRewind(upto);
+                }}
+              />
+            )}
+          </aside>
+        </div>
+
+        {/* Footer: Hand and Pass Priority */}
+        <div className="table-foot foot">
+          <HandArea
+            seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+            hand={viewerHand}
+            order={viewerHandOrder}
+            onReorder={(order) => {
+              reorderHand(handSeat, order);
+            }}
+            onCardsLeaving={(keys) => {
+              markCardsLeaving(handSeat, keys);
+            }}
+            cardCache={cardCache}
+            decisionRequest={activeRequest}
+            canAct={canViewerAct}
+            onPlayLand={handlePlayLand}
+            onKeep={handleKeep}
+            onMulligan={handleMulligan}
+            onConfirmBottom={handleConfirmBottom}
+            onConfirmDiscard={handleConfirmDiscard}
+            {...makeZoomHandlers(handSeat)}
+          />
+          <PassPriorityControl
+            priorityPlayerName={priorityPlayerName}
+            canPass={canPassPriority}
+            onPass={handlePassPriority}
+            gameOver={activeRequest?.kind === 'gameOver'}
+            choiceText={choiceText(activeRequest, playerNames)}
+            fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+            controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+            onToggleFullControl={
+              controlSeat !== null
+                ? () => {
+                    toggleFullControl(controlSeat);
+                  }
+                : undefined
+            }
+            waitingFor={waitingForSeat?.name ?? null}
+            onViewWaitingSeat={
+              waitingForSeat
+                ? () => {
+                    requestPov(waitingForSeat.index);
+                  }
+                : undefined
+            }
+          />
+        </div>
+      </div>
+
+      {/* Sandbox move form, anchored to the clicked pile */}
+      {movePopover && (
+        <MovePopover
+          popoverState={movePopover}
+          playerCount={playerCount}
+          playerNames={playerNames}
+          onConfirm={handleMoveConfirm}
+          onCancel={() => {
+            setMovePopover(null);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+export function TableScreen() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const gameId = searchParams.get('game');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleGameStarted = (newId: string) => {
+    setErrorMessage(null);
+    setSearchParams({ game: newId });
+  };
+
+  const handleError = (msg: string) => {
+    setErrorMessage(msg);
+    setSearchParams({});
+  };
+
+  const handleSwitchGame = (newId: string) => {
+    setErrorMessage(null);
+    setSearchParams({ game: newId });
+  };
+
+  if (!gameId) {
+    return <NewGameForm onGameStarted={handleGameStarted} errorMessage={errorMessage} />;
+  }
+
+  return (
+    <ActiveGameScreen
+      key={gameId}
+      gameId={gameId}
+      onError={handleError}
+      onSwitchGame={handleSwitchGame}
+    />
   );
 }

@@ -7,4 +7,4 @@ import type { Step } from "./Step";
 /**
  * Complete game view visible to a single seat (with hidden info masked).
  */
-export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, stack: Array<GroupView>, exile: Array<GroupView>, command: Array<GroupView>, };
+export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, stack: Array<GroupView>, exile: Array<GroupView>, command: Array<GroupView>, log: Array<string>, decisionIndex: number, };

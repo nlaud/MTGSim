@@ -19,6 +19,8 @@ import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
 import { CardImage, Spinner } from './CardImage';
+import { CardStack } from './CardStack';
+import { MAX_STACKED_COPIES, STACK_STEP_PX } from './cardStackUtils';
 import { CardViewer } from './CardViewer';
 import { DecklistEditor } from './DecklistEditor';
 import { DeckTitle } from './DeckTitle';
@@ -836,14 +838,8 @@ interface CardTileProps {
   onSelect: () => void;
 }
 
-/** The most copies a tile draws. A pile with more copies shows its count in a corner. */
-const MAX_STACKED_COPIES = 4;
-/** How far each copy behind the front card shows above it, in pixels. */
-const STACK_STEP_PX = 13;
-
 function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
   const name = entry.resolvedName ?? entry.typedName;
-  const layers = Math.max(1, Math.min(entry.quantity, MAX_STACKED_COPIES));
   const isIllegal = entry.flags.some((f) => f.toLowerCase() === 'illegal');
   const isUnknown = entry.flags.some((f) => f.toLowerCase() === 'unknown');
 
@@ -860,41 +856,31 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
       }}
       aria-label={`${entry.quantity.toString()} ${entry.quantity === 1 ? 'copy' : 'copies'} of ${name}`}
     >
-      <div
-        className="stack"
-        style={{ paddingTop: `${((layers - 1) * STACK_STEP_PX).toString()}px` }}
-      >
-        {Array.from({ length: layers - 1 }, (_, i) =>
+      <CardStack
+        count={entry.quantity}
+        maxStackedCopies={MAX_STACKED_COPIES}
+        stepPx={STACK_STEP_PX}
+        backClassName={() => (entry.printingId ? 'stack-back' : 'ph stack-back')}
+        renderBack={() =>
           entry.printingId ? (
-            <div
-              key={i}
-              className="stack-back"
-              style={{ top: `${(i * STACK_STEP_PX).toString()}px` }}
-            >
-              <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt="" ariaHidden />
-            </div>
-          ) : (
-            <div
-              key={i}
-              className="ph stack-back"
-              style={{ top: `${(i * STACK_STEP_PX).toString()}px` }}
-              aria-hidden="true"
-            />
-          ),
-        )}
-        <div className="stack-front">
-          {entry.printingId ? (
+            <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt="" ariaHidden />
+          ) : null
+        }
+        front={
+          entry.printingId ? (
             <CardImage src={cardImageUrl(entry.printingId, 0, 'grid')} alt={name} />
           ) : (
             <div className="ph">{entry.typedName}</div>
-          )}
-          {entry.quantity > MAX_STACKED_COPIES && (
+          )
+        }
+        countBadge={
+          entry.quantity > MAX_STACKED_COPIES ? (
             <span className="stack-count" aria-hidden="true">
               {entry.quantity}
             </span>
-          )}
-        </div>
-      </div>
+          ) : null
+        }
+      />
 
       <div className="capn">
         <div className="flags">

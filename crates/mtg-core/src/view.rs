@@ -81,6 +81,8 @@ pub struct SeatView {
     pub stack: Vec<GroupView>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
+    pub log: Vec<String>,
+    pub decision_index: usize,
 }
 
 /// A player's full state in a full-information view.
@@ -110,4 +112,6 @@ pub struct FullView {
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
+    pub log: Vec<String>,
+    pub decision_index: usize,
 }

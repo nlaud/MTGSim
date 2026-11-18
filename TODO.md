@@ -65,79 +65,21 @@ tests/         Rules scenario scripts and golden replays
 
 ## Table UI spec (from review on 2026-11-16)
 
-Palette:
-
-- [ ] Neutral dark slate surfaces with a single blue accent, `#5aa8e3`.
-      The accent marks the current phase, pile counts, the Pass priority button and card backs.
-- [ ] Card art supplies all other color.
-
-Top bar:
-
-- [ ] Plain text only, with no pills or boxes: the app name at the top left, then the turn count, then the phases.
-- [ ] No format label in the top bar.
-- [ ] Phases shown as plain words: Beginning, Main 1, Combat, Main 2, Ending.
-- [ ] The current phase is highlighted.
-- [ ] A phase that has steps opens in place while it is the current phase and shows its steps.
-      Beginning opens to Untap, Upkeep, Draw.
-      Combat opens to Beginning of combat, Attackers, Blockers, Damage, End of combat.
-      Ending opens to End step, Cleanup.
-      Main phases never open.
-- [ ] Point of view is a dropdown listing every seat plus Sandbox.
-
-Battlefield:
-
-- [ ] Each player's battlefield has two rows.
-      The row nearest the middle of the table holds creatures.
-      The row nearest the player's edge holds lands aligned left and noncreature permanents aligned right.
-- [ ] The rows carry no text labels, because the card types make each area obvious.
-- [ ] Identical permanents render as one pile with a count.
-- [ ] A permanent that something refers to (a target, an attachment) leaves its pile and sits alone.
-
 Stack:
 
-- [ ] Identical stack objects render as one entry with a count.
-- [ ] No text labels mark targets on the battlefield.
 - [ ] Hovering a stack entry draws an arrow from its source to the entry, when the source is still on the battlefield.
 - [ ] Hovering a stack entry draws an arrow from the entry to its target, or one arrow to each target when there are several.
 - [ ] Source arrows use the accent blue and target arrows use red, and the source and targets are outlined while the arrows show.
-- [ ] Stack entries never show the card zoom, on hover or on right-click.
-
-Library and graveyard:
-
-- [ ] Both are piles on the table that react to hover.
-- [ ] The library shows card backs only.
-- [ ] The graveyard shows its top card face up.
-- [ ] Clicking the graveyard opens a view of every card in it.
-
-Card zoom:
-
-- [ ] Hovering or right-clicking a card in a hand, in a graveyard or on the battlefield shows a large version of it.
-- [ ] The large version sits just to the left of the library and graveyard piles, with a small gap between them.
-- [ ] When that spot would cover the card being looked at, the large version slides just to the left of that card instead.
-      This fallback is a proposal and was not part of the review notes.
-- [ ] The large version goes away when the pointer leaves the card or on a click anywhere else.
-- [ ] Only actual cards in those three places zoom, never stack entries.
 
 Hand and actions:
 
-- [ ] The hand spans the same width as the battlefield.
-- [ ] The only fixed action control is a Pass priority button at the bottom right of the page.
-- [ ] Everything else is done by acting on cards directly: click a card in hand to cast it, click a permanent to use it.
-- [ ] Choices that are not a card (how many from a pile, modes, trigger order) appear next to the thing they concern.
-      This last point is a proposal and was not part of the review notes.
+- [ ] Act on cards directly: click a card in hand to cast it, click a permanent to use it.
 
 Motion:
 
 - [ ] Tap is a quarter turn, draw slides from library to hand, attack pushes toward the defender.
 - [ ] Cards moving between zones glide from the old place to the new one.
 - [ ] A pile that grows keeps its place while the count ticks.
-
-## Phase 2 - Engine skeleton and counted state
-
-- [ ] UI: table per the Table UI spec, with top bar, two-row battlefields, library and graveyard piles, hand, card zoom and game log.
-- [ ] UI: sandbox tools to create N tokens, move cards between zones, set life and rewind via replay.
-
-Verify in the UI: run a 2 to 4 player game of draw, land and pass, switch point of view from the dropdown, and spawn 10^12 tokens with no slowdown.
 
 ## Phase 3 - Playable core
 

@@ -1,0 +1,1540 @@
+/* Table UI styling matching .lavish/project-plan.html (#table-ui) and design tokens */
+
+.table-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--t-bg);
+  color: var(--t-text);
+}
+
+/* Second bar directly under TopBar */
+.second-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  align-items: center;
+  padding: 8px 14px;
+  background: var(--t-bg);
+  border-bottom: 1px solid var(--t-line);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.second-bar .brand {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--t-text);
+}
+
+.second-bar .turn {
+  color: var(--t-muted);
+}
+
+.second-bar .phase {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: baseline;
+  color: var(--t-muted);
+}
+
+.second-bar .phase .on {
+  color: var(--t-accent);
+  font-weight: 700;
+  animation: phase-on 260ms ease-out;
+}
+
+.second-bar .phase .steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--t-line);
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--t-muted);
+  animation: steps-open 240ms ease-out;
+}
+
+.second-bar .phase .steps .now {
+  color: var(--t-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--t-accent);
+  animation: step-now 260ms ease-out;
+}
+
+/* A new phase, step or turn: each animation starts when its class or element appears. */
+.second-bar .turn-label {
+  animation: phase-on 260ms ease-out;
+}
+
+@keyframes phase-on {
+  from {
+    opacity: 0.4;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes steps-open {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes step-now {
+  from {
+    color: var(--t-accent);
+    text-decoration-color: transparent;
+    text-shadow: 0 0 8px rgb(90 168 227 / 0.9);
+  }
+}
+
+.second-bar .bar-spacer {
+  flex: 1;
+}
+
+.second-bar .pov-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.second-bar select {
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+}
+
+/* Main Table Layout */
+.table-screen {
+  --side-w: 232px;
+  --hand-w: 76px;
+  --who-w: 84px;
+}
+
+@media (max-height: 859px) {
+  .table-screen[data-seats='4'] {
+    --hand-w: 68px;
+  }
+}
+
+@media (min-height: 860px) {
+  .table-screen {
+    --side-w: 300px;
+    --hand-w: 116px;
+  }
+}
+
+.table-main {
+  position: relative;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 14px;
+  overflow: hidden;
+  font-size: 12px;
+  margin: 6px 12px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.table-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-w);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.table-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-w);
+  border-top: 1px solid var(--t-line);
+  flex-shrink: 0;
+}
+
+/* The field is a size container, so tile and pile sizes follow the height each seat gets. */
+.table-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: size;
+  --seats: 2;
+  /* Chrome of one seat that does not scale: header, padding, name bars and row padding. */
+  --seat-fixed: 104px;
+  --tile-w: clamp(32px, calc((100cqh / var(--seats) - var(--seat-fixed)) / 1.5), 124px);
+  --tile-h: calc(var(--tile-w) * 0.75 + 20px);
+  --pile-w: clamp(30px, calc(var(--tile-w) * 0.55), 56px);
+}
+
+.table-screen[data-seats='3'] .table-field {
+  --seats: 3;
+}
+
+.table-screen[data-seats='4'] .table-field {
+  --seats: 4;
+}
+
+.table-screen[data-seats='3'] .table-field,
+.table-screen[data-seats='4'] .table-field {
+  /* Compact: the header moves to a rail at the left of the seat. */
+  --seat-fixed: 54px;
+}
+
+.other-seats {
+  display: flex;
+  flex-direction: column;
+  flex: var(--other-count, 1) 1 0;
+  min-height: 0;
+}
+
+.table-screen[data-seats='3'] .other-seats {
+  --other-count: 2;
+}
+
+.table-screen[data-seats='4'] .other-seats {
+  --other-count: 3;
+}
+
+.viewer-seat-area {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px dashed var(--t-line);
+}
+
+.other-seats > .seat,
+.viewer-seat-area > .seat {
+  flex: 1 1 0;
+}
+
+/* Side Column */
+.table-side {
+  border-left: 1px solid var(--t-line);
+  background: var(--t-surface);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.table-side h4 {
+  font:
+    600 10px/1 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--t-muted);
+  margin: 0 0 6px;
+}
+
+/* Seats & Battlefields */
+.seat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'who who'
+    'lanes zones';
+  gap: 2px 10px;
+  padding: 6px 14px;
+  position: relative;
+  min-height: 0;
+}
+
+.viewer-seat {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'lanes zones'
+    'who who';
+}
+
+.other-seats > .seat + .seat {
+  border-top: 1px dashed var(--t-line);
+}
+
+.table-screen[data-seats='3'] .seat,
+.table-screen[data-seats='4'] .seat {
+  grid-template-columns: var(--who-w) minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'who lanes zones';
+  padding: 4px 12px;
+  gap: 0 10px;
+}
+
+.table-screen[data-seats='3'] .who,
+.table-screen[data-seats='4'] .who {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+}
+
+.who {
+  grid-area: who;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  color: var(--t-muted);
+  min-width: 0;
+}
+
+.who b {
+  color: var(--t-text);
+  font-size: 13px;
+}
+
+.life {
+  font:
+    700 16px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--t-text);
+}
+
+.life.editable {
+  cursor: pointer;
+  border-bottom: 1px dotted var(--t-accent);
+}
+
+.life-form {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.life-input {
+  width: 70px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-accent);
+  border-radius: 4px;
+  color: var(--t-text);
+  font:
+    700 14px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  padding: 1px 4px;
+}
+
+.life-btn {
+  background: var(--t-accent);
+  color: #06141c;
+  border-radius: 4px;
+  border: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.lanes {
+  grid-area: lanes;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.lane {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.lane + .lane {
+  border-top: 1px solid rgb(44 53 64 / 0.55);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px calc(var(--tile-w) * 0.22);
+  align-items: center;
+  /* Room above and at the sides for the pile layers and the count badge. */
+  padding: 12px 18px 6px;
+  min-width: 0;
+}
+
+.table-screen[data-seats='3'] .row,
+.table-screen[data-seats='4'] .row {
+  padding: 7px 12px 2px;
+  gap: 4px 12px;
+}
+
+.table-screen[data-seats='3'] .bf-tile .count,
+.table-screen[data-seats='4'] .bf-tile .count {
+  top: -7px;
+  font-size: 10px;
+  padding: 0 6px;
+}
+
+.row:empty {
+  padding: 0;
+}
+
+.creature-lane .row {
+  flex: 1 1 auto;
+}
+
+/* Lands sit at the left and other permanents at the right. */
+.edge-lane .lands-row {
+  flex: 1 1 0;
+  justify-content: flex-start;
+}
+
+.edge-lane .others-row {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 50%;
+  justify-content: flex-end;
+}
+
+/* Zone Piles */
+.zones {
+  grid-area: zones;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: calc(var(--pile-w) + 22px);
+}
+
+.table-screen[data-seats='3'] .zones,
+.table-screen[data-seats='4'] .zones {
+  flex-direction: row;
+  width: auto;
+  gap: 6px;
+}
+
+.zone {
+  text-align: center;
+  color: var(--t-muted);
+  font-size: 10px;
+  position: relative;
+  white-space: nowrap;
+}
+
+.zone .pile {
+  position: relative;
+  width: var(--pile-w);
+  height: calc(var(--pile-w) * 1.39);
+  margin: 0 auto 3px;
+  transition: transform 0.15s ease;
+  cursor: pointer;
+}
+
+.zone:hover .pile {
+  transform: translateY(-2px);
+}
+
+.zone .pile > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+}
+
+.zone .pile i {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  transform: translate(3px, -3px);
+}
+
+.zone .back {
+  border: 1px solid var(--t-accent);
+  background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
+}
+
+.zone .empty-slot {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--t-line);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.zone img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.zone .art-ph {
+  display: grid;
+  place-items: center;
+  background: #232b35;
+  font-size: 9px;
+  overflow: hidden;
+}
+
+.gy-list {
+  position: fixed;
+  z-index: 25;
+  width: 210px;
+  max-height: 250px;
+  overflow-y: auto;
+  text-align: left;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--t-text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  line-height: 1.7;
+  font-size: 11px;
+  white-space: normal;
+}
+
+.gy-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--t-line);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+
+.gy-list-head h4 {
+  margin: 0;
+  font:
+    600 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--t-muted);
+}
+
+.gy-close {
+  background: transparent;
+  border: none;
+  color: var(--t-muted);
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.gy-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gy-item {
+  cursor: default;
+}
+
+.gy-item:hover {
+  color: var(--t-accent);
+}
+
+/* Battlefield Tiles. The size follows the height each seat gets. */
+.bf-tile {
+  position: relative;
+  width: var(--tile-w);
+  flex: none;
+  font-size: clamp(9px, calc(var(--tile-w) * 0.125), 13px);
+}
+
+.bf-tile.tapped {
+  /* A quarter turn is as wide as the tile is tall. */
+  margin-inline: max(0px, calc((var(--tile-h) - var(--tile-w)) / 2));
+}
+
+.bf-tile .rot {
+  position: relative;
+  transition: transform 0.25s ease;
+}
+
+.bf-tile.tapped .rot {
+  transform: rotate(90deg);
+}
+
+/* A copy behind the front card. --depth counts copies from the front (1 is right behind it). */
+.bf-tile .ly {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0d1014;
+  border: 1px solid var(--t-line);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+  transform: translate(calc(var(--depth) * 4px), calc(var(--depth) * -4px));
+}
+
+.bf-tile .ly img,
+.bf-tile .ly .art-ph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.75);
+}
+
+.bf-tile .face {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0d1014;
+  border: 1px solid var(--t-line);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+}
+
+.bf-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.bf-tile .art-ph {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(135deg, #2a3441, #1b2129);
+  display: grid;
+  place-items: center;
+  font-size: 1.9em;
+  font-weight: 700;
+  color: var(--t-muted);
+}
+
+.bf-tile .nm {
+  padding: 2px 5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bf-tile .pt {
+  position: absolute;
+  right: 3px;
+  bottom: 1.9em;
+  background: rgb(13 16 20 / 0.85);
+  border-radius: 4px;
+  padding: 0 4px;
+  font:
+    700 0.95em ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+/* The badge grows to the right, away from the left edge of the battlefield. */
+.bf-tile .count {
+  position: absolute;
+  top: -9px;
+  left: -4px;
+  z-index: 3;
+  background: var(--t-accent);
+  color: #06141c;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font:
+    700 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: nowrap;
+}
+
+/* In the right-aligned row it grows to the left, away from the piles. */
+.others-row .bf-tile .count {
+  left: auto;
+  right: -4px;
+}
+
+.bf-tile:hover {
+  z-index: 4;
+}
+
+/* Floating Card Zoom */
+.zoom {
+  position: absolute;
+  z-index: 30;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.8);
+  pointer-events: none;
+  background: var(--t-surface);
+  object-fit: cover;
+}
+
+/* Stack Panel */
+.stack-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.stack-empty {
+  color: var(--t-muted);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+.stack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stk {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: var(--t-bg);
+}
+
+.stk img {
+  width: 44px;
+  height: 33px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.stk-ph {
+  width: 44px;
+  height: 33px;
+  background: #232b35;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+}
+
+.stk b {
+  font-size: 11px;
+}
+
+.stk-count {
+  color: var(--t-accent);
+}
+
+.stk small {
+  color: var(--t-muted);
+  display: block;
+  font-size: 10px;
+}
+
+/* Log Panel. The list scrolls inside its own box. */
+.log-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 110px;
+}
+
+.log {
+  flex: 1 1 0;
+  min-height: 0;
+  color: var(--t-muted);
+  line-height: 1.5;
+  font-size: 11px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.log-entry {
+  flex: none;
+  padding: 2px 0;
+  border-bottom: 1px solid rgb(44 53 64 / 0.3);
+  overflow-wrap: anywhere;
+}
+
+.log-empty {
+  color: var(--t-muted);
+  font-style: italic;
+}
+
+.table-side .stack-panel {
+  flex: none;
+  max-height: 34%;
+  overflow-y: auto;
+}
+
+/* Hand & Footer */
+.hand-wrapper {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  width: 100%;
+}
+
+.hand-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 14px;
+  background: var(--t-surface);
+  border-bottom: 1px solid var(--t-line);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.mulligan-controls,
+.bottom-controls,
+.discard-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mulligan-info,
+.pick-info {
+  color: var(--t-text);
+  font-weight: 600;
+}
+
+.btn-keep,
+.btn-confirm {
+  background: var(--t-accent);
+  color: #06141c;
+  font-weight: 700;
+  border: none;
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.btn-mulligan,
+.btn-cancel {
+  background: transparent;
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.btn-confirm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hand {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  min-height: calc(var(--hand-w) * 1.4 + 38px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: linear-gradient(#12161b, #0c0f13);
+}
+
+.empty-hand {
+  align-self: center;
+  color: var(--t-muted);
+  font-style: italic;
+}
+
+.hand-card {
+  position: relative;
+  margin: 0;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The face carries the hover lift and the outlines. The card element only moves while
+   it is dragged, so hovering near its edge never pulls it out from under the pointer. */
+.hand-card-face {
+  position: relative;
+  border-radius: 5px;
+  transition: transform 0.18s ease;
+}
+
+.hand-card:focus-visible {
+  outline: none;
+}
+
+.hand-card:focus-visible .hand-card-face {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+}
+
+/* The card being dragged follows the pointer, above the others, with no lag. */
+.hand-card.dragging {
+  z-index: 20;
+  transition: none;
+  cursor: grabbing;
+  filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.6));
+}
+
+.hand-card .count {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 3;
+  background: var(--t-accent);
+  color: #06141c;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font:
+    700 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: nowrap;
+}
+
+.hand-card:hover {
+  z-index: 10;
+}
+
+.hand-card:hover:not(.dragging) .hand-card-face {
+  transform: translateY(-6px) scale(1.04);
+}
+
+.hand-card.playable {
+  cursor: pointer;
+}
+
+.hand-card.playable .hand-card-face,
+.hand-card.selected-pick .hand-card-face {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+}
+
+.hand-card.selected-pick .hand-card-face {
+  transform: translateY(-8px);
+}
+
+.hand-card.pickable {
+  cursor: pointer;
+}
+
+.hand-img,
+.hand-card-fallback {
+  width: var(--hand-w);
+  height: calc(var(--hand-w) * 1.4);
+  border-radius: 5px;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.5);
+  display: block;
+  object-fit: cover;
+}
+
+.hand-card-fallback {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  text-align: center;
+  font-size: 10px;
+}
+
+.pick-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: var(--t-accent);
+  color: #06141c;
+  font:
+    700 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  border-radius: 999px;
+  padding: 1px 6px;
+  z-index: 5;
+}
+
+/* Pass Priority Button */
+.pass {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px 14px;
+  background: var(--t-surface);
+  border-left: 1px solid var(--t-line);
+  color: var(--t-muted);
+}
+
+.pass-btn {
+  background: var(--t-accent);
+  color: #06141c;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  width: 100%;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.pass-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pass-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+
+.pass-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pass-mode:hover,
+.pass-mode:focus-visible {
+  color: var(--t-text);
+}
+
+.pass-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--t-muted);
+}
+
+.pass-mode.on {
+  color: var(--t-accent);
+}
+
+.pass-mode.on .pass-mode-dot {
+  border-color: var(--t-accent);
+  background: var(--t-accent);
+  box-shadow: 0 0 6px rgb(90 168 227 / 0.6);
+}
+
+.pass-mode kbd {
+  padding: 0 4px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 10px;
+}
+
+.pass-switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pass-switch:hover,
+.pass-switch:focus-visible {
+  text-decoration: underline;
+}
+
+/* Sandbox Panel */
+.sandbox-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--t-line);
+  padding-top: 10px;
+}
+
+.sandbox-section-title {
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--t-accent);
+  margin-bottom: 6px;
+}
+
+.sandbox-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.form-row label {
+  font-size: 10px;
+  color: var(--t-muted);
+}
+
+.form-row input[type='text'],
+.form-row input[type='number'],
+.form-row select {
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  color: var(--t-text);
+  padding: 4px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.form-row.checkbox-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.form-row.checkbox-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--t-text);
+}
+
+.form-row.pt-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-row.pt-row div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.form-row.pt-row input {
+  flex: none;
+  width: 52px;
+}
+
+.sandbox-btn {
+  background: var(--t-accent);
+  color: #06141c;
+  font-weight: 700;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 6px 10px;
+  border: none;
+  cursor: pointer;
+  margin-top: 4px;
+}
+
+.sandbox-rewind {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sandbox-rewind input[type='range'] {
+  width: 100%;
+}
+
+/* Popover for Move Objects */
+.popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: transparent;
+}
+
+.move-popover {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  padding: 12px;
+  width: 240px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.7);
+  z-index: 60;
+  font-size: 11px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.modal-header b {
+  font-size: 12px;
+}
+
+.close-btn {
+  background: transparent;
+  border: none;
+  color: var(--t-muted);
+  font-size: 16px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.move-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn-submit {
+  background: var(--t-accent);
+  color: #06141c;
+  font-weight: 700;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* New Game Setup Form */
+.new-game-container {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+}
+
+.new-game-card {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 12px;
+  padding: 24px;
+  width: 100%;
+  max-width: 420px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+.new-game-card h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  color: var(--t-text);
+}
+
+.notice-banner {
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+
+.notice-banner.error {
+  background: rgb(229 107 93 / 0.15);
+  border: 1px solid var(--t-danger);
+  color: var(--t-danger);
+}
+
+.new-game-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 12px;
+  color: var(--t-muted);
+}
+
+.seat-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.seat-btn {
+  flex: 1;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  color: var(--t-text);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.seat-btn:hover:not(.active) {
+  border-color: var(--t-accent);
+}
+
+.seat-btn.active {
+  background: var(--t-accent);
+  color: #06141c;
+  border-color: var(--t-accent);
+  font-weight: 700;
+}
+
+.seat-deck-selectors {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.new-game-form select,
+.new-game-form input {
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  color: var(--t-text);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.new-game-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
+.btn-start-game {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-accent);
+  color: #06141c;
+  font-weight: 700;
+  font-size: 14px;
+  border-radius: 8px;
+  padding: 12px;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  margin-top: 8px;
+  transition: opacity 0.15s ease;
+}
+
+.btn-start-game:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.empty-decks-notice {
+  color: var(--t-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .table-body,
+  .table-foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table-side,
+  .pass {
+    border-left: 0;
+    border-top: 1px solid var(--t-line);
+  }
+}
+
+/* A short window gets a tighter sandbox form, so the form and the rewind slider stay in reach. */
+@media (max-height: 859px) {
+  .sandbox-panel {
+    gap: 6px;
+    padding-top: 6px;
+  }
+
+  .sandbox-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+
+  .sandbox-form .form-row:has(#token-name),
+  .sandbox-form .sandbox-btn {
+    grid-column: 1 / -1;
+  }
+
+  .sandbox-form .form-row:has(#token-seat) {
+    order: 1;
+  }
+
+  .sandbox-form .form-row:has(#token-qty) {
+    order: 2;
+  }
+
+  .sandbox-form .checkbox-row {
+    order: 3;
+  }
+
+  .sandbox-form .pt-row {
+    order: 4;
+  }
+
+  .sandbox-form .sandbox-btn {
+    order: 5;
+  }
+
+  .sandbox-form .pt-row input {
+    width: 40px;
+  }
+
+  .sandbox-section-title {
+    margin-bottom: 2px;
+  }
+
+  .form-row {
+    gap: 1px;
+  }
+
+  .sandbox-btn {
+    margin-top: 0;
+    padding: 4px 10px;
+  }
+
+  .table-side {
+    gap: 8px;
+  }
+}
+
+/* View transitions (see viewTransition.ts). Names are given only while a transition of
+   that kind runs, so an unrelated element is never captured on its own. */
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* A played card glides from the hand to its battlefield tile, and the hand closes up. */
+html.vt-move .hand-card {
+  view-transition-name: var(--vt-card);
+}
+
+::view-transition-group(moving-card) {
+  z-index: 50;
+  animation-duration: 420ms;
+}
+
+/* A new point of view: each seat glides to its new place, the hand slides out and in. */
+html.vt-pov .seat {
+  view-transition-name: var(--vt-seat);
+}
+
+html.vt-pov .hand-wrapper {
+  view-transition-name: hand;
+}
+
+::view-transition-old(hand) {
+  animation: 200ms ease-in both hand-slide-out;
+}
+
+::view-transition-new(hand) {
+  animation: 260ms 120ms ease-out both hand-slide-in;
+}
+
+@keyframes hand-slide-out {
+  to {
+    opacity: 0;
+    transform: translateY(16%);
+  }
+}
+
+@keyframes hand-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(16%);
+  }
+}
+
+/* A drawn card on its way from the library to the hand (see drawAnimation.ts).
+   It hangs off the body, so it carries its own look. */
+.flying-card {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+
+.flying-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.flying-card.flying-back {
+  border: 1px solid #5aa8e3;
+  background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
+}
