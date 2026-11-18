@@ -5,7 +5,10 @@ use crate::decklist::{DeckSection, parse_decklist};
 use crate::format::FormatKey;
 use crate::validate::validate_deck;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -90,15 +93,37 @@ pub fn generate_base_slug(display_name: &str) -> String {
     }
 }
 
+/// A deck summary, kept until the deck's files or the card data change.
+struct CachedSummary {
+    /// The deck's text and metadata files, exactly as they were read.
+    text: String,
+    meta: String,
+    /// The card data the summary was checked against (see `CardDatabase::data_stamp`).
+    data_stamp: String,
+    summary: DeckSummary,
+}
+
 pub struct DeckStore {
     decks_dir: PathBuf,
+    /// Summaries by slug. Validating a deck is the costly part of listing decks, and the
+    /// list is asked for often, so each deck is checked again only when it changed.
+    summaries: Mutex<HashMap<String, CachedSummary>>,
+    /// How many decks the list has validated, for tests.
+    validations: AtomicUsize,
 }
 
 impl DeckStore {
     pub fn new(data_dir: &Path) -> Self {
         Self {
             decks_dir: data_dir.join("decks"),
+            summaries: Mutex::new(HashMap::new()),
+            validations: AtomicUsize::new(0),
         }
+    }
+
+    /// How many decks `list` has validated so far, for tests.
+    pub fn validation_count(&self) -> usize {
+        self.validations.load(Ordering::Relaxed)
     }
 
     pub fn decks_dir(&self) -> &Path {
@@ -129,7 +154,9 @@ impl DeckStore {
         self.decks_dir.join(format!("{slug}.txt")).exists()
     }
 
-    /// Lists all decks in data/decks/, computing card count, problems, and legality.
+    /// Lists all decks in data/decks/, with card count, problems, and legality.
+    /// A deck is validated again only when its files or the card data changed since the
+    /// last list.
     pub fn list(&self, db: Option<&CardDatabase>) -> Result<Vec<DeckSummary>, String> {
         self.ensure_dir()?;
         let mut summaries = Vec::new();
@@ -139,52 +166,82 @@ impl DeckStore {
             Err(_) => return Ok(summaries),
         };
 
+        let data_stamp = db.map(CardDatabase::data_stamp).unwrap_or_default();
+        let mut cache = self.summaries.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = Vec::new();
+
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) == Some("txt") {
-                let file_stem = match path.file_stem().and_then(|s| s.to_str()) {
-                    Some(s) => s,
-                    None => continue,
-                };
-                if !is_valid_slug(file_stem) {
-                    continue;
-                }
-                let slug = file_stem.to_string();
-                let txt_content = std::fs::read_to_string(&path).unwrap_or_default();
-
-                // Check corresponding JSON
-                let json_path = self.decks_dir.join(format!("{slug}.json"));
-                let (name, format) = if json_path.exists() {
-                    let json_str = std::fs::read_to_string(&json_path).unwrap_or_default();
-                    if let Ok(meta) = serde_json::from_str::<DeckMetadata>(&json_str) {
-                        (meta.name, meta.format)
-                    } else {
-                        (slug.clone(), FormatKey::Freeform)
-                    }
-                } else {
-                    (slug.clone(), FormatKey::Freeform)
-                };
-
-                let parsed = parse_decklist(&txt_content);
-                let report = validate_deck(&parsed, format, db);
-                let total_cards = report.totals.deck_count
-                    + report.totals.sideboard_count
-                    + report.totals.commander_count;
-                let problem_count = report.problems.len() as u32;
-
-                summaries.push(DeckSummary {
-                    slug,
-                    name,
-                    format,
-                    card_count: total_cards,
-                    problem_count,
-                    is_legal: problem_count == 0,
-                });
+            if path.extension().and_then(|s| s.to_str()) != Some("txt") {
+                continue;
             }
+            let Some(file_stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if !is_valid_slug(file_stem) {
+                continue;
+            }
+            let slug = file_stem.to_string();
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let json_path = self.decks_dir.join(format!("{slug}.json"));
+            let meta = std::fs::read_to_string(&json_path).unwrap_or_default();
+            seen.push(slug.clone());
+
+            if let Some(cached) = cache.get(&slug)
+                && cached.text == text
+                && cached.meta == meta
+                && cached.data_stamp == data_stamp
+            {
+                summaries.push(cached.summary.clone());
+                continue;
+            }
+
+            let summary = self.summarize(&slug, &text, &meta, db);
+            summaries.push(summary.clone());
+            cache.insert(
+                slug,
+                CachedSummary {
+                    text,
+                    meta,
+                    data_stamp: data_stamp.clone(),
+                    summary,
+                },
+            );
         }
+
+        // Forget decks that were deleted.
+        cache.retain(|slug, _| seen.contains(slug));
 
         summaries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         Ok(summaries)
+    }
+
+    /// Validates one deck for the list.
+    fn summarize(
+        &self,
+        slug: &str,
+        text: &str,
+        meta: &str,
+        db: Option<&CardDatabase>,
+    ) -> DeckSummary {
+        self.validations.fetch_add(1, Ordering::Relaxed);
+        let (name, format) = match serde_json::from_str::<DeckMetadata>(meta) {
+            Ok(meta) => (meta.name, meta.format),
+            Err(_) => (slug.to_string(), FormatKey::Freeform),
+        };
+        let report = validate_deck(&parse_decklist(text), format, db);
+        let card_count = report.totals.deck_count
+            + report.totals.sideboard_count
+            + report.totals.commander_count;
+        let problem_count = report.problems.len() as u32;
+        DeckSummary {
+            slug: slug.to_string(),
+            name,
+            format,
+            card_count,
+            problem_count,
+            is_legal: problem_count == 0,
+        }
     }
 
     /// Fetches a deck by slug.
@@ -410,6 +467,53 @@ fn write_atomic(dest: &Path, content: &[u8]) -> Result<(), String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn the_deck_list_validates_a_deck_again_only_when_it_changed() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let store = DeckStore::new(tmp.path());
+        store
+            .create("Alpha", FormatKey::Freeform, "4 Test Bear\n", Some(&db))
+            .expect("create alpha");
+        store
+            .create("Beta", FormatKey::Freeform, "2 Test Forest\n", Some(&db))
+            .expect("create beta");
+
+        let first = store.list(Some(&db)).expect("list");
+        assert_eq!(store.validation_count(), 2);
+        assert_eq!(first[0].card_count, 4);
+
+        // Nothing changed, so nothing is validated again.
+        assert_eq!(store.list(Some(&db)).expect("list"), first);
+        assert_eq!(store.validation_count(), 2);
+
+        // A changed deck is validated again, and only that deck.
+        store
+            .save(
+                "alpha",
+                None,
+                FormatKey::Freeform,
+                "3 Test Bear\n",
+                Some(&db),
+            )
+            .expect("save");
+        let changed = store.list(Some(&db)).expect("list");
+        assert_eq!(store.validation_count(), 3);
+        assert_eq!(changed[0].card_count, 3);
+
+        // New card data can change any deck's problems, so every deck is validated again.
+        db.set_meta("updated_at:oracle_cards", "2026-11-18T00:00:00Z")
+            .expect("set");
+        store.list(Some(&db)).expect("list");
+        assert_eq!(store.validation_count(), 5);
+
+        // A deleted deck leaves the list.
+        store.delete("beta").expect("delete");
+        let remaining = store.list(Some(&db)).expect("list");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(store.validation_count(), 5);
+    }
 
     #[test]
     fn test_slug_validation() {

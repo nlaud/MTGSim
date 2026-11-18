@@ -13,6 +13,7 @@ import {
   validateDeck,
 } from '../api';
 import type { CardDetail } from '../generated/CardDetail';
+import type { DeckDetail } from '../generated/DeckDetail';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
@@ -127,6 +128,9 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   const loadedSlugRef = useRef<string | null>(null);
   // What the server holds for the open deck, so that a save only runs when something changed.
   const savedContentRef = useRef<DeckContent | null>(null);
+  // The last validation and the exact input it checked, so a save can update its deck's
+  // list entry without loading the whole list again.
+  const lastValidationRef = useRef<{ input: string; report: ValidationReport } | null>(null);
   // Saves run one after another, so that a later save never finishes before an earlier one.
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const savedNoteTimerRef = useRef<number | null>(null);
@@ -211,6 +215,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
           }
           setValidationReport(report);
           setValidatedInput(input);
+          lastValidationRef.current = { input, report };
           // If no entry is currently selected or current selection is gone, select first
           setSelectedEntry((prev) => {
             if (!prev) {
@@ -332,7 +337,18 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         savedNoteTimerRef.current = window.setTimeout(() => {
           setSaveState({ status: 'idle' });
         }, SAVED_NOTE_MS);
-        await refreshDeckList();
+        // The list entry of the saved deck comes from the validation of the text it saved,
+        // which is what the server computes too. Without one, the list reloads.
+        const validated = lastValidationRef.current;
+        if (validated?.input === validationInputKey(content.text, content.format)) {
+          const summary = deckSummaryFromReport(result, validated.report);
+          setDecks((list) => [
+            ...list.filter((d) => d.slug !== deckSlug && d.slug !== summary.slug),
+            summary,
+          ]);
+        } else {
+          await refreshDeckList();
+        }
         if (result.slug !== deckSlug) {
           loadedSlugRef.current = result.slug;
           setLoadedDeckSlug(result.slug);
@@ -894,6 +910,19 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
 }
 
 /** The deck text and format that a validation report belongs to. */
+/** The deck list entry for a saved deck, from the validation of the text it saved. */
+function deckSummaryFromReport(deck: DeckDetail, report: ValidationReport): DeckSummary {
+  const { deckCount, sideboardCount, commanderCount } = report.totals;
+  return {
+    slug: deck.slug,
+    name: deck.name,
+    format: deck.format,
+    cardCount: deckCount + sideboardCount + commanderCount,
+    problemCount: report.problems.length,
+    isLegal: report.problems.length === 0,
+  };
+}
+
 function validationInputKey(text: string, format: FormatKey): string {
   return `${format}\n${text}`;
 }

@@ -118,6 +118,61 @@ mod tests {
     }
 
     #[test]
+    fn a_set_and_number_lookup_uses_the_index_in_any_letter_case() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let card = synthetic_card("Ab12", "Synthetic Twin", "normal", None);
+        {
+            let conn = db.conn.lock().expect("lock");
+            db::insert_card(&conn, &card).expect("insert card");
+            db::insert_printing(&conn, &card).expect("insert printing");
+            let plan: Vec<String> = conn
+                .prepare(&format!("EXPLAIN QUERY PLAN {}", db::SET_NUMBER_QUERY))
+                .expect("plan")
+                .query_map(["tst", "ab12"], |row| row.get(3))
+                .expect("rows")
+                .collect::<Result<_, _>>()
+                .expect("plan rows");
+            assert!(
+                plan.iter()
+                    .any(|step| step.contains("USING INDEX idx_printings_set_num_folded")),
+                "the lookup must use the index, not scan every printing: {plan:?}"
+            );
+        }
+        let found = db.find_by_set_number("TST", "aB12").expect("lookup");
+        assert_eq!(found, Some(("oracle-twin".to_string(), "Ab12".to_string())));
+    }
+
+    #[test]
+    fn a_checkpoint_empties_the_write_ahead_log() {
+        let tmp = tempdir().expect("temp dir");
+        let path = tmp.path().join("cards.sqlite");
+        let db = CardDatabase::open(&path).expect("open db");
+        let card = synthetic_card("p1", "Synthetic Twin", "normal", None);
+        {
+            let conn = db.conn.lock().expect("lock");
+            db::insert_card(&conn, &card).expect("insert card");
+        }
+        let wal = tmp.path().join("cards.sqlite-wal");
+        assert!(std::fs::metadata(&wal).expect("wal").len() > 0);
+        db.checkpoint();
+        assert_eq!(std::fs::metadata(&wal).expect("wal").len(), 0);
+        // The data is still there.
+        assert!(db.get_card("oracle-twin").expect("get").is_some());
+    }
+
+    #[test]
+    fn the_data_stamp_changes_when_the_card_data_changes() {
+        let tmp = tempdir().expect("temp dir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let before = db.data_stamp();
+        assert_eq!(db.data_stamp(), before);
+        db.set_meta("updated_at:oracle_cards", "2026-11-18T00:00:00Z")
+            .expect("set");
+        assert_ne!(db.data_stamp(), before);
+    }
+
+    #[test]
     fn a_reversible_printing_does_not_change_the_card() {
         let tmp = tempdir().expect("temp dir");
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
