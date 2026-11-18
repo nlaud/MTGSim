@@ -287,7 +287,9 @@ describe('DecksScreen', () => {
       format: 'modern',
       text: '4 Synthetic Bear',
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
   });
 
   it('updates the saved deck in the list from its validation, without loading the list again', async () => {
@@ -306,7 +308,9 @@ describe('DecksScreen', () => {
     fireEvent.change(input, { target: { value: 'Renamed Deck' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
     const list = screen.getByRole('navigation', { name: 'Deck collection' });
     expect(within(list).getByText('Renamed Deck')).toBeInTheDocument();
     expect(within(list).queryByText('Test Deck')).toBeNull();
