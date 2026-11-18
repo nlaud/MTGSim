@@ -1,0 +1,23 @@
+# 611 - Mass pump with trample locked in on resolution
+card "Test Forest" Land - Forest
+card "Test Overrun" {2}{G}{G}{G} Sorcery: Creatures you control get +3/+3 and gain trample until end of turn.
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Giant" {4}{G} Creature - Giant 4/4
+seat 1 battlefield: Test Forest x5, Test Elf x10
+seat 1 hand: Test Overrun x1
+seat 2 battlefield: Test Giant x2
+seat 2 life: 40
+turn 1 main1 seat 1
+cast "Test Overrun"
+auto pay
+pass all
+turn 1 declareattackers seat 1
+attack "Test Elf" x10 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Giant" "Test Elf" x2
+pass all
+expect seat 2 life: 8
+expect seat 2 graveyard: Test Giant x2
+expect seat 1 battlefield: Test Forest x5 tapped, Test Elf x8
+expect seat 1 graveyard: Test Overrun x1, Test Elf x2
+turn 1 cleanup seat 1

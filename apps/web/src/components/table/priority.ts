@@ -10,7 +10,7 @@ import type { PriorityAction } from '../../generated/PriorityAction';
  * only choice. New action kinds need no change here.
  */
 export function priorityHasActions(request: DecisionRequest): boolean {
-  return request.kind === 'priority' && request.actions.length > 0;
+  return request.kind === 'priority' && request.actions.some((a) => a.kind !== 'activateAbility');
 }
 
 /** The actions of one kind from a list of priority actions. */
@@ -19,8 +19,6 @@ export function actionsOfKind<K extends PriorityAction['kind']>(
   kind: K,
 ): Extract<PriorityAction, { kind: K }>[] {
   return actions.filter((action): action is Extract<PriorityAction, { kind: K }> => {
-    // While playLand is the only action kind, the linter sees this test as always true.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     return action.kind === kind;
   });
 }

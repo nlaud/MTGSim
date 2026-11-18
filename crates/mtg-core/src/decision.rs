@@ -1,7 +1,9 @@
 use crate::catalog::TokenDef;
-use crate::object::GroupId;
+use crate::mana_pool::ManaPool;
+use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
-use crate::zone::ZoneId;
+use mtg_ir::mana::{ManaColor, ManaCost};
+use mtg_ir::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
 /// Indicates game termination details.
@@ -14,11 +16,6 @@ pub struct GameOver {
 }
 
 /// An action other than passing that the player with priority can legally take now.
-///
-/// The engine lists an action only when every check passes: timing, costs, and,
-/// once spells exist, at least one legal choice for each target. New kinds of
-/// actions (casting a spell, activating an ability) become new variants here and
-/// are built in `Game::legal_priority_actions`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -29,6 +26,14 @@ pub struct GameOver {
 pub enum PriorityAction {
     /// Play this land from the hand (rule 305.1).
     PlayLand { group_id: GroupId },
+    /// Cast this spell from the hand (rule 601.2).
+    CastSpell { group_id: GroupId },
+    /// Activate an ability on a permanent (rules 602, 605).
+    ActivateAbility {
+        group_id: GroupId,
+        ability_index: usize,
+        qty: Qty,
+    },
 }
 
 /// A request from the engine for a player to make a choice.
@@ -60,6 +65,33 @@ pub enum DecisionRequest {
         count: usize,
         cards: Vec<GroupId>,
     },
+    ChooseTargets {
+        seat: usize,
+        spell_group_id: GroupId,
+        targets: Vec<TargetSpec>,
+        legal_choices: Vec<Vec<TargetChoice>>,
+    },
+    PayMana {
+        seat: usize,
+        cost: ManaCost,
+        mana_pool: ManaPool,
+        can_auto_pay: bool,
+    },
+    ChooseColorChoice {
+        seat: usize,
+        options: Vec<ManaColor>,
+        amount: Qty,
+    },
+    DeclareAttackers {
+        seat: usize,
+        legal_attackers: Vec<GroupId>,
+        defenders: Vec<usize>,
+    },
+    DeclareBlockers {
+        seat: usize,
+        legal_blockers: Vec<GroupId>,
+        attackers: Vec<GroupId>,
+    },
     GameOver(GameOver),
 }
 
@@ -70,6 +102,11 @@ impl DecisionRequest {
             DecisionRequest::LondonMulliganBottom { seat, .. } => Some(*seat),
             DecisionRequest::Priority { seat, .. } => Some(*seat),
             DecisionRequest::DiscardToHandSize { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseTargets { seat, .. } => Some(*seat),
+            DecisionRequest::PayMana { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseColorChoice { seat, .. } => Some(*seat),
+            DecisionRequest::DeclareAttackers { seat, .. } => Some(*seat),
+            DecisionRequest::DeclareBlockers { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -93,6 +130,30 @@ pub enum Decision {
     PlayLand {
         group_id: GroupId,
     },
+    CastSpell {
+        group_id: GroupId,
+    },
+    ActivateAbility {
+        group_id: GroupId,
+        ability_index: usize,
+        qty: Qty,
+        color_choices: Option<Vec<(ManaColor, Qty)>>,
+    },
+    ChooseTargets {
+        targets: Vec<TargetChoice>,
+    },
+    PayMana {
+        auto: bool,
+    },
+    ChooseColorChoice {
+        choices: Vec<(ManaColor, Qty)>,
+    },
+    DeclareAttackers {
+        attacks: Vec<(GroupId, Qty, usize)>,
+    },
+    DeclareBlockers {
+        blocks: Vec<(GroupId, Qty, GroupId)>,
+    },
     Discard {
         card_ids: Vec<GroupId>,
     },
@@ -102,8 +163,8 @@ pub enum Decision {
         qty: Qty,
     },
     MoveObjects {
-        from_zone: ZoneId,
-        to_zone: ZoneId,
+        from_zone: crate::zone::ZoneId,
+        to_zone: crate::zone::ZoneId,
         group_id: GroupId,
         qty: Qty,
     },
@@ -113,21 +174,21 @@ pub enum Decision {
     },
 }
 
-/// Errors when an invalid decision is submitted.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
 #[ts(export, rename_all = "camelCase")]
 pub enum DecisionError {
-    #[error("Not this seat's turn to decide")]
-    WrongSeat,
-    #[error("Invalid decision for current state: {0}")]
+    #[error("Invalid decision: {0}")]
     InvalidDecision(String),
-    #[error("Game is already over")]
-    GameAlreadyOver,
+    #[error("Wrong player acted: expected {expected}, got {got}")]
+    WrongPlayer { expected: usize, got: usize },
     #[error("Object not found: {0}")]
     ObjectNotFound(u64),
     #[error("Insufficient quantity")]
     InsufficientQuantity,
+    #[error("Wrong seat")]
+    WrongSeat,
     #[error("Zone error: {0}")]
     ZoneError(String),
+    #[error("Game is already over")]
+    GameAlreadyOver,
 }

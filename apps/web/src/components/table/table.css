@@ -1469,6 +1469,10 @@
 
 /* View transitions (see viewTransition.ts). Names are given only while a transition of
    that kind runs, so an unrelated element is never captured on its own. */
+::view-transition {
+  pointer-events: none;
+}
+
 ::view-transition-group(*) {
   animation-duration: 320ms;
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -1533,4 +1537,321 @@ html.vt-pov .hand-wrapper {
 .flying-card.flying-back {
   border: 1px solid #5aa8e3;
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
+}
+
+/* Attacking motion push */
+.viewer-seat-area .bf-tile.attacking {
+  transform: translateY(-18px);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.25s ease;
+}
+
+.other-seats .bf-tile.attacking {
+  transform: translateY(18px);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.65);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.25s ease;
+}
+
+/* Targeting and action outlines */
+.bf-tile.target-legal,
+.who.target-legal,
+.stk.target-legal {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 2px;
+  cursor: crosshair !important;
+  animation: pulse-target 1s infinite alternate;
+}
+
+@keyframes pulse-target {
+  from {
+    outline-color: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+  }
+  to {
+    outline-color: #ef4444;
+    box-shadow: 0 0 16px rgba(239, 68, 68, 0.8);
+  }
+}
+
+.bf-tile.legal-attacker {
+  outline: 2px solid #ef4444;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+
+.bf-tile.legal-blocker {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+
+.bf-tile.selected-blocker {
+  outline: 3px solid #60a5fa !important;
+  box-shadow: 0 0 12px rgba(96, 165, 250, 0.85);
+}
+
+.bf-tile.mana-clickable {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+  cursor: pointer;
+}
+
+.hand-card.castable {
+  outline: 2px solid #10b981;
+  cursor: pointer;
+}
+
+.hand-card.castable:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.5);
+}
+
+/* Stack hover arrow outlines */
+.stack-source-outline {
+  outline: 3px solid #3b82f6 !important;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.85) !important;
+}
+
+.stack-target-outline {
+  outline: 3px solid #ef4444 !important;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.85) !important;
+}
+
+/* Mana pool chips beside life */
+.mana-pool-display {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  align-items: center;
+}
+
+.mana-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #111;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.mana-chip.mana-w {
+  background: #f9fafb;
+  color: #111827;
+}
+.mana-chip.mana-u {
+  background: #60a5fa;
+  color: #ffffff;
+}
+.mana-chip.mana-b {
+  background: #374151;
+  color: #ffffff;
+}
+.mana-chip.mana-r {
+  background: #ef4444;
+  color: #ffffff;
+}
+.mana-chip.mana-g {
+  background: #10b981;
+  color: #ffffff;
+}
+.mana-chip.mana-c {
+  background: #9ca3af;
+  color: #111827;
+}
+
+/* Pay panel group in PassPriorityControl */
+.pay-panel-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pay-cost-badge {
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  font-size: 13px;
+  color: var(--t-text);
+}
+
+.auto-pay-btn,
+.combat-btn {
+  background: var(--t-accent);
+  color: #06141c;
+  border: none;
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.auto-pay-btn:hover:not(:disabled),
+.combat-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.auto-pay-btn:disabled,
+.combat-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Modal backdrop & styles for combat and color choices */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: var(--t-surface, #1e242c);
+  border: 1px solid var(--t-line, #333d4a);
+  border-radius: 8px;
+  padding: 20px;
+  min-width: 320px;
+  max-width: 90vw;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  color: var(--t-text, #e2e8f0);
+}
+
+.modal-content h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.modal-actions button {
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.modal-actions .cancel-btn {
+  background: transparent;
+  border: 1px solid var(--t-line, #4b5563);
+  color: var(--t-text, #e2e8f0);
+}
+
+.modal-actions .confirm-btn {
+  background: var(--t-accent, #5aa8e3);
+  border: none;
+  color: #06141c;
+}
+
+.attack-pile-modal .qty-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.attack-pile-modal .qty-field {
+  flex: 1;
+  background: var(--t-bg, #11151a);
+  border: 1px solid var(--t-line, #333d4a);
+  border-radius: 4px;
+  padding: 6px 10px;
+  color: var(--t-text, #e2e8f0);
+}
+
+.attack-pile-modal .max-btn {
+  background: var(--t-line, #333d4a);
+  border: none;
+  border-radius: 4px;
+  padding: 6px 12px;
+  color: var(--t-text, #e2e8f0);
+  cursor: pointer;
+}
+
+.color-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.color-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mana-color-btn {
+  padding: 6px 16px;
+  border-radius: 4px;
+  font-weight: 700;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+.mana-color-btn.color-white {
+  background: #f9fafb;
+  color: #111;
+}
+.mana-color-btn.color-blue {
+  background: #60a5fa;
+  color: #fff;
+}
+.mana-color-btn.color-black {
+  background: #374151;
+  color: #fff;
+}
+.mana-color-btn.color-red {
+  background: #ef4444;
+  color: #fff;
+}
+.mana-color-btn.color-green {
+  background: #10b981;
+  color: #fff;
+}
+.mana-color-btn.color-colorless {
+  background: #9ca3af;
+  color: #111;
+}
+
+.counter-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.counter-controls button {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  background: var(--t-line, #333d4a);
+  border: none;
+  color: var(--t-text, #e2e8f0);
+  cursor: pointer;
+}
+
+.counter-controls .count-val {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
 }

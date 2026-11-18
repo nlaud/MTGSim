@@ -29,6 +29,8 @@ interface HandAreaProps {
   canAct: boolean;
   /** Plays a land. `cardKey` names the clicked card, so it can glide to the battlefield. */
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
+  /** Casts a spell from hand. */
+  onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onKeep: () => void;
   onMulligan: () => void;
   onConfirmBottom: (cardIds: GroupId[]) => void;
@@ -48,6 +50,7 @@ export function HandArea({
   decisionRequest,
   canAct,
   onPlayLand,
+  onCastSpell,
   onKeep,
   onMulligan,
   onConfirmBottom,
@@ -63,6 +66,9 @@ export function HandArea({
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  const castableSpellIds = isPriority
+    ? decisionRequest.actions.filter((a) => a.kind === 'castSpell').map((a) => a.groupId)
+    : [];
 
   const neededPickCount = isLondon ? decisionRequest.count : isDiscard ? decisionRequest.count : 0;
   const totalSelectedCount = pickedKeys.length;
@@ -106,6 +112,7 @@ export function HandArea({
   ) => {
     const info = getGroupCardInfo(group, cardCache);
     const isPlayableLand = legalLands.includes(group.id);
+    const isCastableSpell = castableSpellIds.includes(group.id);
     const isPickable =
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
     const isPicked = key !== null && pickedKeys.includes(key);
@@ -132,6 +139,11 @@ export function HandArea({
           onCardsLeaving([key]);
         }
         onPlayLand(group.id, key);
+      } else if (isCastableSpell && onCastSpell) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        onCastSpell(group.id);
       } else if (isPickable) {
         togglePick(key);
       }
@@ -140,6 +152,7 @@ export function HandArea({
     const cardClasses = [
       'hand-card',
       isPlayableLand ? 'playable' : '',
+      isCastableSpell ? 'castable' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
       key !== null && key === draggingKey ? 'dragging' : '',
@@ -164,9 +177,9 @@ export function HandArea({
         onMouseLeave={onLeaveCard}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
-        role={isPlayableLand || isPickable ? 'button' : 'listitem'}
-        tabIndex={key !== null || isPlayableLand ? 0 : undefined}
-        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isPicked ? ' (selected)' : ''}`}
+        role={isPlayableLand || isCastableSpell || isPickable ? 'button' : 'listitem'}
+        tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
+        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isCastableSpell ? ' (click to cast spell)' : ''}${isPicked ? ' (selected)' : ''}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">

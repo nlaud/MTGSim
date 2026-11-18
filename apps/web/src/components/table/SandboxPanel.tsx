@@ -46,8 +46,12 @@ export function SandboxPanel({
     const def: TokenDef = {
       name: trimmedName !== '' ? trimmedName : 'Token',
       cardTypes,
+      supertypes: [],
+      subtypes: [],
+      colors: [],
       power: p !== null && !isNaN(p) ? p : null,
       toughness: t !== null && !isNaN(t) ? t : null,
+      keywords: [],
     };
 
     const trimmedQty = qty.replace(/,/g, '').trim();

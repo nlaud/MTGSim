@@ -4,6 +4,8 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
+import type { GroupId } from '../../generated/GroupId';
+import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
@@ -14,12 +16,22 @@ interface SeatBattlefieldProps {
   seatName: string;
   life: Qty;
   handCount: Qty;
+  manaPool?: ManaPool | undefined;
   isViewer: boolean;
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
   libraryCount: Qty;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
+  legalTargetIds?: GroupId[] | undefined;
+  isSeatTargetCandidate?: boolean | undefined;
+  legalAttackerIds?: GroupId[] | undefined;
+  declaredAttackerIds?: GroupId[] | undefined;
+  legalBlockerIds?: GroupId[] | undefined;
+  selectedBlockerId?: GroupId | null | undefined;
+  clickableManaSourceIds?: GroupId[] | undefined;
+  onTileClick?: ((group: GroupView | Group) => void) | undefined;
+  onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
@@ -32,12 +44,22 @@ export function SeatBattlefield({
   seatName,
   life,
   handCount,
+  manaPool,
   isViewer,
   isSandbox,
   battlefield,
   libraryCount,
   graveyard,
   cardCache,
+  legalTargetIds,
+  isSeatTargetCandidate = false,
+  legalAttackerIds,
+  declaredAttackerIds,
+  legalBlockerIds,
+  selectedBlockerId,
+  clickableManaSourceIds,
+  onTileClick,
+  onPlayerTargetClick,
   onSetLife,
   onHoverCard,
   onLeaveCard,
@@ -74,8 +96,27 @@ export function SeatBattlefield({
     setEditingLife(false);
   };
 
+  const hasMana =
+    manaPool &&
+    (manaPool.white !== '0' ||
+      manaPool.blue !== '0' ||
+      manaPool.black !== '0' ||
+      manaPool.red !== '0' ||
+      manaPool.green !== '0' ||
+      manaPool.colorless !== '0');
+
   const whoHeader = (
-    <div className="who" aria-label={`${seatName} information`}>
+    <div
+      className={isSeatTargetCandidate ? 'who target-legal' : 'who'}
+      aria-label={`${seatName} information`}
+      onClick={() => {
+        if (isSeatTargetCandidate && onPlayerTargetClick) {
+          onPlayerTargetClick(seatIndex);
+        }
+      }}
+      role={isSeatTargetCandidate ? 'button' : undefined}
+      tabIndex={isSeatTargetCandidate ? 0 : undefined}
+    >
       <b>{seatName}</b>
       {isSandbox && editingLife ? (
         <form onSubmit={handleLifeSubmit} className="life-form">
@@ -108,25 +149,68 @@ export function SeatBattlefield({
           {formatQty(life)}
         </span>
       )}
+      {hasMana && (
+        <div className="mana-pool-display" aria-label={`Mana pool for ${seatName}`}>
+          {manaPool.white !== '0' && (
+            <span className="mana-chip mana-w" title="White mana">
+              {formatQty(manaPool.white)}W
+            </span>
+          )}
+          {manaPool.blue !== '0' && (
+            <span className="mana-chip mana-u" title="Blue mana">
+              {formatQty(manaPool.blue)}U
+            </span>
+          )}
+          {manaPool.black !== '0' && (
+            <span className="mana-chip mana-b" title="Black mana">
+              {formatQty(manaPool.black)}B
+            </span>
+          )}
+          {manaPool.red !== '0' && (
+            <span className="mana-chip mana-r" title="Red mana">
+              {formatQty(manaPool.red)}R
+            </span>
+          )}
+          {manaPool.green !== '0' && (
+            <span className="mana-chip mana-g" title="Green mana">
+              {formatQty(manaPool.green)}G
+            </span>
+          )}
+          {manaPool.colorless !== '0' && (
+            <span className="mana-chip mana-c" title="Colorless mana">
+              {formatQty(manaPool.colorless)}C
+            </span>
+          )}
+        </div>
+      )}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
     </div>
+  );
+
+  const renderTile = (g: GroupView | Group) => (
+    <BattlefieldTile
+      key={g.id.toString()}
+      group={g}
+      cardCache={cardCache}
+      isSandbox={isSandbox}
+      isTargetCandidate={legalTargetIds?.includes(g.id)}
+      isAttacking={declaredAttackerIds?.includes(g.id) ?? g.state.attacking !== null}
+      isLegalAttacker={legalAttackerIds?.includes(g.id)}
+      isLegalBlocker={legalBlockerIds?.includes(g.id)}
+      isSelectedBlocker={selectedBlockerId === g.id}
+      isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      onTileClick={onTileClick}
+      onHoverCard={onHoverCard}
+      onLeaveCard={onLeaveCard}
+      onContextMenuCard={onContextMenuCard}
+      onMoveClick={onMoveClick}
+    />
   );
 
   const creaturesLane = (
     <div className="lane creature-lane">
       <div className="row" data-row="creatures">
-        {creatures.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {creatures.map(renderTile)}
       </div>
     </div>
   );
@@ -134,32 +218,10 @@ export function SeatBattlefield({
   const edgeLane = (
     <div className="lane edge-lane">
       <div className="row lands-row" data-row="lands">
-        {lands.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {lands.map(renderTile)}
       </div>
       <div className="row end others-row" data-row="others">
-        {others.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {others.map(renderTile)}
       </div>
     </div>
   );

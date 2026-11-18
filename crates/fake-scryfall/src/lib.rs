@@ -766,6 +766,343 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             ],
             "artist": "Synthetic Artist 15"
         }),
+        // 16. Invented Burn: Synthetic Bolt
+        serde_json::json!({
+            "id": "16161616-1616-1616-1616-161616161616",
+            "oracle_id": "00000000-0000-0000-0000-000000000016",
+            "name": "Synthetic Bolt",
+            "layout": "normal",
+            "mana_cost": "{R}",
+            "cmc": 1.0,
+            "type_line": "Instant",
+            "oracle_text": "~ deals 3 damage to any target.",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "16",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/16161616-1616-1616-1616-161616161616/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/16161616-1616-1616-1616-161616161616/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/16161616-1616-1616-1616-161616161616/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/16161616-1616-1616-1616-161616161616/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/16161616-1616-1616-1616-161616161616/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 16"
+        }),
+        // 17. Basic land: Synthetic Mountain
+        serde_json::json!({
+            "id": "17171717-1717-1717-1717-171717171717",
+            "oracle_id": "00000000-0000-0000-0000-000000000017",
+            "name": "Synthetic Mountain",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Basic Land - Mountain",
+            "oracle_text": "({T}: Add {R}.)",
+            "colors": [],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "17",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/17171717-1717-1717-1717-171717171717/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/17171717-1717-1717-1717-171717171717/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/17171717-1717-1717-1717-171717171717/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/17171717-1717-1717-1717-171717171717/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/17171717-1717-1717-1717-171717171717/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 17"
+        }),
+        // 18. Basic land: Synthetic Forest
+        serde_json::json!({
+            "id": "18181818-1818-1818-1818-181818181818",
+            "oracle_id": "00000000-0000-0000-0000-000000000018",
+            "name": "Synthetic Forest",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Basic Land - Forest",
+            "oracle_text": "({T}: Add {G}.)",
+            "colors": [],
+            "color_identity": ["G"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "18",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/18181818-1818-1818-1818-181818181818/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/18181818-1818-1818-1818-181818181818/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/18181818-1818-1818-1818-181818181818/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/18181818-1818-1818-1818-181818181818/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/18181818-1818-1818-1818-181818181818/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 18"
+        }),
+        // 19. Invented Exile spell: Synthetic Swords
+        serde_json::json!({
+            "id": "19191919-1919-1919-1919-191919191919",
+            "oracle_id": "00000000-0000-0000-0000-000000000019",
+            "name": "Synthetic Swords",
+            "layout": "normal",
+            "mana_cost": "{W}",
+            "cmc": 1.0,
+            "type_line": "Instant",
+            "oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "19",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/19191919-1919-1919-1919-191919191919/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/19191919-1919-1919-1919-191919191919/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/19191919-1919-1919-1919-191919191919/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/19191919-1919-1919-1919-191919191919/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/19191919-1919-1919-1919-191919191919/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 19"
+        }),
+        // 20. Invented Destroy/Token spell: Synthetic Beast
+        serde_json::json!({
+            "id": "20202020-2020-2020-2020-202020202020",
+            "oracle_id": "00000000-0000-0000-0000-000000000020",
+            "name": "Synthetic Beast",
+            "layout": "normal",
+            "mana_cost": "{2}{G}",
+            "cmc": 3.0,
+            "type_line": "Instant",
+            "oracle_text": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token.",
+            "colors": ["G"],
+            "color_identity": ["G"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "20",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/20202020-2020-2020-2020-202020202020/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/20202020-2020-2020-2020-202020202020/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/20202020-2020-2020-2020-202020202020/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/20202020-2020-2020-2020-202020202020/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/20202020-2020-2020-2020-202020202020/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 20"
+        }),
+        // 21. Invented Mana Petal: Synthetic Petal
+        serde_json::json!({
+            "id": "21212121-2121-2121-2121-212121212121",
+            "oracle_id": "00000000-0000-0000-0000-000000000021",
+            "name": "Synthetic Petal",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Artifact",
+            "oracle_text": "{T}, Sacrifice this artifact: Add one mana of any color.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "21",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/21212121-2121-2121-2121-212121212121/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/21212121-2121-2121-2121-212121212121/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/21212121-2121-2121-2121-212121212121/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/21212121-2121-2121-2121-212121212121/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/21212121-2121-2121-2121-212121212121/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 21"
+        }),
+        // 22. Invented Creature: Synthetic Giant
+        serde_json::json!({
+            "id": "22222222-2222-2222-2222-222222222223",
+            "oracle_id": "00000000-0000-0000-0000-000000000022",
+            "name": "Synthetic Giant",
+            "layout": "normal",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "type_line": "Creature - Giant",
+            "oracle_text": "First strike",
+            "power": "3",
+            "toughness": "2",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": ["First strike"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "22",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/22222222-2222-2222-2222-222222222223/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/22222222-2222-2222-2222-222222222223/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/22222222-2222-2222-2222-222222222223/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/22222222-2222-2222-2222-222222222223/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/22222222-2222-2222-2222-222222222223/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 22"
+        }),
+        // 23. Invented Creature: Synthetic Trampler
+        serde_json::json!({
+            "id": "23232323-2323-2323-2323-232323232323",
+            "oracle_id": "00000000-0000-0000-0000-000000000023",
+            "name": "Synthetic Trampler",
+            "layout": "normal",
+            "mana_cost": "{1}{G}",
+            "cmc": 2.0,
+            "type_line": "Creature - Beast",
+            "oracle_text": "Trample",
+            "power": "4",
+            "toughness": "3",
+            "colors": ["G"],
+            "color_identity": ["G"],
+            "keywords": ["Trample"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "23",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/23232323-2323-2323-2323-232323232323/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/23232323-2323-2323-2323-232323232323/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/23232323-2323-2323-2323-232323232323/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/23232323-2323-2323-2323-232323232323/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/23232323-2323-2323-2323-232323232323/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 23"
+        }),
+        // 24. Invented Counterspell: Synthetic Counter
+        serde_json::json!({
+            "id": "24242424-2424-2424-2424-242424242424",
+            "oracle_id": "00000000-0000-0000-0000-000000000024",
+            "name": "Synthetic Counter",
+            "layout": "normal",
+            "mana_cost": "{U}{U}",
+            "cmc": 2.0,
+            "type_line": "Instant",
+            "oracle_text": "Counter target spell.",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "24",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/24242424-2424-2424-2424-242424242424/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/24242424-2424-2424-2424-242424242424/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/24242424-2424-2424-2424-242424242424/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/24242424-2424-2424-2424-242424242424/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/24242424-2424-2424-2424-242424242424/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 24"
+        }),
     ]
 }
 

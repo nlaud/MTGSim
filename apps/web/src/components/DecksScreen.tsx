@@ -902,7 +902,19 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
         <div className="flags">
           {isUnknown && <span className="flag bad">Unknown</span>}
           {isIllegal && <span className="flag bad">Illegal</span>}
-          <span className="flag">Not impl.</span>
+          {entry.supportStatus.status === 'unimplemented' && (
+            <span className="flag" title={entry.supportStatus.reason}>
+              Not impl.
+            </span>
+          )}
+          {entry.supportStatus.status === 'partial' && (
+            <span className="flag warn" title={entry.supportStatus.reason}>
+              Partial
+            </span>
+          )}
+          {entry.supportStatus.status === 'implemented' && (
+            <span className="flag ok">Implemented</span>
+          )}
         </div>
       </div>
     </div>

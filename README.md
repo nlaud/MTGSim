@@ -4,7 +4,9 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 2b: card data, deck management and deck validation are in place, the Rust engine skeleton plays turns behind a game server, and the web table UI lets you drive 2 to 4 player games with hotseat play, counted permanents, and sandbox tools.
+The project is at Phase 3: the rules engine implements a playable core with spells, activated and mana abilities, targets, the stack, priority passing, evergreen combat keywords, and combat with arbitrary token piles.
+A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
+The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, and visual combat damage smashing.
 The plan for the next phases is in [TODO.md](TODO.md).
 
 ## Prerequisites
@@ -77,6 +79,9 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Two-row battlefield:** Creatures sit nearest the center line; lands and other permanents sit nearest the player's edge.
 - **Piles with counts:** Identical permanents share a pile with up to 4 visual layers, with arbitrary-precision counts (even 10^12 tokens render with zero slowdown).
 - **Interactive hand and zones:** Play lands by clicking legal cards, mulligan or bottom cards, pass priority, and inspect graveyard piles in place.
+- **Spells and the stack:** Cast spells and activate abilities with visual target arrows, automated or manual mana payment, and stack inspection with response windows.
+- **Combat declarations:** Attack or block with individual creatures or partial counts from token piles using an interactive quantity picker.
+- **Combat damage:** Watch combat damage resolve with an animated smash sequence that reduces defending creature toughness and player life totals.
 - **Card zoom:** Hovering or right-clicking a card displays a large card view positioned dynamically without obstructing the card being inspected.
 - **Sandbox tools:** In the Sandbox view, create arbitrary token piles, move objects between zones, edit life totals in place, and rewind game state with the decision slider.
 

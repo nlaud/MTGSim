@@ -1,1 +1,27 @@
 //! Typed ability intermediate representation (IR) for Magic: The Gathering.
+
+pub mod ability;
+pub mod card_face;
+pub mod card_type;
+pub mod cost;
+pub mod effect;
+pub mod filter;
+pub mod keyword;
+pub mod mana;
+pub mod mana_production;
+pub mod obj_ref;
+pub mod qty;
+pub mod target;
+
+pub use ability::Ability;
+pub use card_face::CardFace;
+pub use card_type::{CardType, OUTLAW_SUBTYPES, SuperType, is_outlaw};
+pub use cost::Cost;
+pub use effect::{Affected, Effect};
+pub use filter::{Filter, SubtypeBatchKind, TargetController};
+pub use keyword::KeywordId;
+pub use mana::{Color, ManaColor, ManaCost};
+pub use mana_production::ManaProduction;
+pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+pub use qty::Qty;
+pub use target::{TargetFilter, TargetSpec};

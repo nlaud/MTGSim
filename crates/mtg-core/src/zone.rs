@@ -300,6 +300,25 @@ impl OrderedZone {
         self.runs.push(group);
     }
 
+    /// Returns a reference to the group with the given id, if present.
+    pub fn find(&self, id: GroupId) -> Option<&Group> {
+        self.runs.iter().find(|g| g.id == id)
+    }
+
+    /// Returns a mutable reference to the group with the given id, if present.
+    pub fn find_mut(&mut self, id: GroupId) -> Option<&mut Group> {
+        self.runs.iter_mut().find(|g| g.id == id)
+    }
+
+    /// Pops the entire top group from the zone, if any.
+    pub fn pop_top_group(&mut self) -> Option<Group> {
+        if self.runs.is_empty() {
+            None
+        } else {
+            Some(self.runs.remove(0))
+        }
+    }
+
     /// Takes up to `count` items from the top of the zone.
     pub fn pop_top(
         &mut self,

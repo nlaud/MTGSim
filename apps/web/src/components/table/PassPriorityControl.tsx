@@ -1,3 +1,18 @@
+import type { ManaCost } from '../../generated/ManaCost';
+import type { ManaPool } from '../../generated/ManaPool';
+
+function formatManaCost(cost: ManaCost): string {
+  const parts: string[] = [];
+  if (cost.generic > 0) parts.push(`{${cost.generic.toString()}}`);
+  if (cost.white > 0) parts.push(`{W}`.repeat(cost.white));
+  if (cost.blue > 0) parts.push(`{U}`.repeat(cost.blue));
+  if (cost.black > 0) parts.push(`{B}`.repeat(cost.black));
+  if (cost.red > 0) parts.push(`{R}`.repeat(cost.red));
+  if (cost.green > 0) parts.push(`{G}`.repeat(cost.green));
+  if (cost.colorless > 0) parts.push(`{C}`.repeat(cost.colorless));
+  return parts.join('') || '{0}';
+}
+
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
   canPass: boolean;
@@ -16,6 +31,20 @@ interface PassPriorityControlProps {
   controlSeatName?: string | null;
   /** Turns full control on or off. Control+Shift does the same. */
   onToggleFullControl?: (() => void) | undefined;
+  isPayMana?: boolean | undefined;
+  payCost?: ManaCost | undefined;
+  payPool?: ManaPool | undefined;
+  canAutoPay?: boolean | undefined;
+  onAutoPay?: (() => void) | undefined;
+  isDeclareAttackers?: boolean | undefined;
+  attackCount?: number | undefined;
+  onConfirmAttackers?: (() => void) | undefined;
+  isDeclareBlockers?: boolean | undefined;
+  blockCount?: number | undefined;
+  onConfirmBlockers?: (() => void) | undefined;
+  isTargeting?: boolean | undefined;
+  targetCount?: number | undefined;
+  totalTargets?: number | undefined;
 }
 
 export function PassPriorityControl({
@@ -29,12 +58,33 @@ export function PassPriorityControl({
   fullControl = false,
   controlSeatName = null,
   onToggleFullControl,
+  isPayMana = false,
+  payCost,
+  canAutoPay = false,
+  onAutoPay,
+  isDeclareAttackers = false,
+  attackCount = 0,
+  onConfirmAttackers,
+  isDeclareBlockers = false,
+  blockCount = 0,
+  onConfirmBlockers,
+  isTargeting = false,
+  targetCount = 0,
+  totalTargets = 1,
 }: PassPriorityControlProps) {
   let status: string;
   if (gameOver) {
     status = 'Game over';
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
+  } else if (isPayMana) {
+    status = `Pay mana cost ${payCost ? formatManaCost(payCost) : ''}`;
+  } else if (isDeclareAttackers) {
+    status = 'Declare attackers';
+  } else if (isDeclareBlockers) {
+    status = 'Declare blockers';
+  } else if (isTargeting) {
+    status = `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
   } else if (priorityPlayerName) {
     status = `${priorityPlayerName} has priority`;
   } else {
@@ -65,15 +115,55 @@ export function PassPriorityControl({
           </button>
         )}
       </span>
-      <button
-        type="button"
-        className="pass-btn"
-        disabled={!canPass}
-        onClick={onPass}
-        aria-label="Pass priority"
-      >
-        Pass priority
-      </button>
+
+      {isPayMana && (
+        <div className="pay-panel-group">
+          {payCost && <span className="pay-cost-badge">{formatManaCost(payCost)}</span>}
+          <button
+            type="button"
+            className="auto-pay-btn"
+            disabled={!canAutoPay}
+            onClick={onAutoPay}
+            aria-label="Auto pay"
+          >
+            Auto pay
+          </button>
+        </div>
+      )}
+
+      {isDeclareAttackers && (
+        <button
+          type="button"
+          className="pass-btn combat-btn"
+          onClick={onConfirmAttackers}
+          aria-label={attackCount > 0 ? `Attack (${attackCount.toString()})` : 'No attackers'}
+        >
+          {attackCount > 0 ? `Attack (${attackCount.toString()})` : 'No Attackers'}
+        </button>
+      )}
+
+      {isDeclareBlockers && (
+        <button
+          type="button"
+          className="pass-btn combat-btn"
+          onClick={onConfirmBlockers}
+          aria-label={blockCount > 0 ? `Confirm Blocks (${blockCount.toString()})` : 'No blockers'}
+        >
+          {blockCount > 0 ? `Confirm Blocks (${blockCount.toString()})` : 'No Blockers'}
+        </button>
+      )}
+
+      {!isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
+        <button
+          type="button"
+          className="pass-btn"
+          disabled={!canPass}
+          onClick={onPass}
+          aria-label="Pass priority"
+        >
+          Pass priority
+        </button>
+      )}
     </div>
   );
 }

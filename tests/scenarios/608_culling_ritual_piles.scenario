@@ -1,0 +1,19 @@
+# 608 - Mass destroy with mana value filter and per-color choice
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Cull Ritual" {1}{B}{G} Sorcery: Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way.
+card "Test Cheap Token" {0} Artifact - Token
+seat 1 battlefield: Test Forest x2, Test Swamp x2, Test Cheap Token x1000
+seat 2 battlefield: Test Cheap Token x2000
+seat 1 hand: Test Cull Ritual x1
+turn 1 main1 seat 1
+cast "Test Cull Ritual"
+auto pay
+pass all
+choose colors black:1500 green:1500
+expect seat 1 battlefield: Test Forest x2 tapped, Test Swamp x2 tapped
+expect seat 2 battlefield empty
+expect seat 1 graveyard: Test Cull Ritual x1, Test Cheap Token x1000
+expect seat 2 graveyard: Test Cheap Token x2000
+expect seat 1 mana black: 1500
+expect seat 1 mana green: 1500

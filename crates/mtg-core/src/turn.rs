@@ -28,6 +28,7 @@ pub enum Step {
     BeginningOfCombat,
     DeclareAttackers,
     DeclareBlockers,
+    FirstStrikeCombatDamage,
     CombatDamage,
     EndOfCombat,
     PostCombatMain,
@@ -40,16 +41,17 @@ impl Step {
     pub fn receives_priority(&self) -> bool {
         match self {
             Step::Untap => false,
-            Step::Upkeep => true,
-            Step::Draw => true,
-            Step::PreCombatMain => true,
-            Step::BeginningOfCombat => true,
-            Step::DeclareAttackers => true,
-            Step::DeclareBlockers => true,
-            Step::CombatDamage => true,
-            Step::EndOfCombat => true,
-            Step::PostCombatMain => true,
-            Step::EndStep => true,
+            Step::Upkeep
+            | Step::Draw
+            | Step::PreCombatMain
+            | Step::BeginningOfCombat
+            | Step::DeclareAttackers
+            | Step::DeclareBlockers
+            | Step::FirstStrikeCombatDamage
+            | Step::CombatDamage
+            | Step::EndOfCombat
+            | Step::PostCombatMain
+            | Step::EndStep => true,
             Step::Cleanup => false,
         }
     }
@@ -62,6 +64,7 @@ impl Step {
             Step::BeginningOfCombat
             | Step::DeclareAttackers
             | Step::DeclareBlockers
+            | Step::FirstStrikeCombatDamage
             | Step::CombatDamage
             | Step::EndOfCombat => Phase::Combat,
             Step::PostCombatMain => Phase::PostCombatMain,
@@ -78,7 +81,8 @@ impl Step {
             Step::PreCombatMain => Some(Step::BeginningOfCombat),
             Step::BeginningOfCombat => Some(Step::DeclareAttackers),
             Step::DeclareAttackers => Some(Step::DeclareBlockers),
-            Step::DeclareBlockers => Some(Step::CombatDamage),
+            Step::DeclareBlockers => Some(Step::CombatDamage), // or FirstStrikeDamage if applicable
+            Step::FirstStrikeCombatDamage => Some(Step::CombatDamage),
             Step::CombatDamage => Some(Step::EndOfCombat),
             Step::EndOfCombat => Some(Step::PostCombatMain),
             Step::PostCombatMain => Some(Step::EndStep),

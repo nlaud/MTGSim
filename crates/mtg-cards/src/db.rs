@@ -1,8 +1,10 @@
 //! SQLite card database storage, schema management, and queries.
 
 use crate::names::{fold_name, is_ignored_layout};
+use crate::support::SupportStatus;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -12,10 +14,26 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// database from the bulk files in the cache.
 pub const SCHEMA_VERSION: i32 = 2;
 
+/// The version of the oracle text parser. Bumping this invalidates cached parse results.
+pub const PARSER_VERSION: i32 = 1;
+
+/// Computes the SHA-256 hex digest of oracle text.
+pub fn hash_oracle_text(text: &str) -> String {
+    use std::fmt::Write;
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    let result = hasher.finalize();
+    let mut s = String::with_capacity(64);
+    for byte in result {
+        let _ = write!(s, "{:02x}", byte);
+    }
+    s
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
-pub struct CardFace {
+pub struct CardFaceRecord {
     pub face_index: u32,
     pub name: String,
     pub mana_cost: String,
@@ -24,6 +42,8 @@ pub struct CardFace {
     pub power: Option<String>,
     pub toughness: Option<String>,
 }
+
+pub type CardFace = CardFaceRecord;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +74,7 @@ pub struct CardDetail {
     pub loyalty: Option<String>,
     pub defense: Option<String>,
     pub default_printing_id: String,
-    pub faces: Vec<CardFace>,
+    pub faces: Vec<CardFaceRecord>,
     pub rulings: Vec<CardRuling>,
 }
 
@@ -223,7 +243,18 @@ impl CardDatabase {
             CREATE TABLE IF NOT EXISTS misses (
                 query_key TEXT PRIMARY KEY,
                 checked_at INTEGER NOT NULL
-            );",
+            );
+
+            CREATE TABLE IF NOT EXISTS parse_cache (
+                oracle_id TEXT NOT NULL,
+                oracle_hash TEXT NOT NULL,
+                parser_version INTEGER NOT NULL,
+                card_face_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                PRIMARY KEY (oracle_id, parser_version)
+            );
+            CREATE INDEX IF NOT EXISTS idx_parse_cache_hash ON parse_cache(oracle_hash);",
         )?;
 
         Ok(())
@@ -279,6 +310,26 @@ impl CardDatabase {
             results.push(r?);
         }
 
+        // Filter out placeholder rows with type line 'Card // Card' and empty oracle text
+        if results.len() > 1 {
+            let mut non_placeholders = Vec::new();
+            let mut check_stmt =
+                conn.prepare("SELECT type_line, oracle_text FROM cards WHERE oracle_id = ?1")?;
+            for oid in &results {
+                if let Ok((tl, ot)) = check_stmt.query_row(params![oid], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                }) && tl == "Card // Card"
+                    && ot.trim().is_empty()
+                {
+                    continue;
+                }
+                non_placeholders.push(oid.clone());
+            }
+            if !non_placeholders.is_empty() {
+                results = non_placeholders;
+            }
+        }
+
         if results.len() > 1 {
             // Check if exactly one card has its primary name matching the folded query
             let mut primary_matches = Vec::new();
@@ -308,10 +359,39 @@ impl CardDatabase {
         let conn = self.reader.lock().unwrap();
         let set_lower = set.to_lowercase();
         let num_lower = number.to_lowercase();
-        conn.query_row(SET_NUMBER_QUERY, params![set_lower, num_lower], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()
+        let res = conn
+            .query_row(SET_NUMBER_QUERY, params![set_lower, num_lower], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()?;
+
+        if let Some((oracle_id, printing_id)) = res {
+            // Check if placeholder row
+            let placeholder_check: Option<(String, bool)> = conn.query_row(
+                "SELECT name, (type_line = 'Card // Card' AND (oracle_text IS NULL OR trim(oracle_text) = '')) FROM cards WHERE oracle_id = ?1",
+                params![oracle_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+
+            if let Some((name, true)) = placeholder_check {
+                let real_id_opt: Option<String> = conn.query_row(
+                    "SELECT c.oracle_id FROM cards c
+                     JOIN names n ON n.oracle_id = c.oracle_id
+                     WHERE n.folded_name = ?1 AND (c.type_line != 'Card // Card' OR length(c.oracle_text) > 0)
+                     LIMIT 1",
+                    params![fold_name(&name)],
+                    |row| row.get(0),
+                ).optional()?;
+
+                if let Some(real_id) = real_id_opt {
+                    return Ok(Some((real_id, printing_id)));
+                }
+            }
+
+            return Ok(Some((oracle_id, printing_id)));
+        }
+
+        Ok(None)
     }
 
     /// Fetches a full card detail with faces and rulings by oracle_id.
@@ -359,6 +439,25 @@ impl CardDatabase {
             None => return Ok(None),
         };
 
+        if card.type_line == "Card // Card" && card.oracle_text.trim().is_empty() {
+            let real_id_opt: Option<String> = conn
+                .query_row(
+                    "SELECT c.oracle_id FROM cards c
+                 JOIN names n ON n.oracle_id = c.oracle_id
+                 WHERE n.folded_name = ?1 AND c.oracle_id != ?2
+                   AND (c.type_line != 'Card // Card' OR length(c.oracle_text) > 0)
+                 LIMIT 1",
+                    params![fold_name(&card.name), oracle_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(real_id) = real_id_opt {
+                drop(card_stmt);
+                drop(conn);
+                return self.get_card(&real_id);
+            }
+        }
+
         // Query faces
         let mut faces_stmt = conn.prepare(
             "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness
@@ -398,6 +497,135 @@ impl CardDatabase {
         }
 
         Ok(Some(card))
+    }
+
+    /// Looks up a card in the parse cache or parses it with mtg-text and stores the result.
+    pub fn get_or_parse_card(
+        &self,
+        oracle_id: &str,
+    ) -> Result<(mtg_ir::CardFace, SupportStatus), rusqlite::Error> {
+        // 1. Query the parse cache using reader
+        {
+            let conn = self.reader.lock().unwrap();
+            let mut stmt = conn.prepare(
+                "SELECT oracle_hash, card_face_json, status, reason FROM parse_cache WHERE oracle_id = ?1 AND parser_version = ?2"
+            )?;
+            let cache_opt = stmt
+                .query_row(params![oracle_id, PARSER_VERSION], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                    ))
+                })
+                .optional()?;
+
+            if let Some((cached_hash, face_json, status_str, reason)) = cache_opt {
+                let current_oracle_text: Option<String> = conn
+                    .query_row(
+                        "SELECT oracle_text FROM cards WHERE oracle_id = ?1",
+                        params![oracle_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+
+                if let Some(ot) = current_oracle_text {
+                    let current_hash = hash_oracle_text(&ot);
+                    if current_hash == cached_hash {
+                        if status_str == "implemented" {
+                            if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
+                                return Ok((face, SupportStatus::Implemented));
+                            }
+                        } else if status_str == "partial" {
+                            if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
+                                return Ok((
+                                    face,
+                                    SupportStatus::Partial(reason.unwrap_or_default()),
+                                ));
+                            }
+                        } else {
+                            let name: String = conn
+                                .query_row(
+                                    "SELECT name FROM cards WHERE oracle_id = ?1",
+                                    params![oracle_id],
+                                    |row| row.get(0),
+                                )
+                                .unwrap_or_else(|_| oracle_id.to_string());
+                            return Ok((
+                                mtg_ir::CardFace::inert(&name),
+                                SupportStatus::Unimplemented(reason.unwrap_or_default()),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Not cached: fetch card detail and parse
+        let detail = match self.get_card(oracle_id)? {
+            Some(d) => d,
+            None => {
+                return Ok((
+                    mtg_ir::CardFace::inert(oracle_id),
+                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                ));
+            }
+        };
+
+        if is_ignored_layout(&detail.layout) {
+            return Ok((
+                mtg_ir::CardFace::inert(&detail.name),
+                SupportStatus::Unimplemented(format!("Ignored layout: {}", detail.layout)),
+            ));
+        }
+
+        let oracle_hash = hash_oracle_text(&detail.oracle_text);
+
+        // Attempt parsing with mtg_text
+        let parse_result = mtg_text::parse_card(
+            &detail.name,
+            if detail.mana_cost.is_empty() {
+                None
+            } else {
+                Some(&detail.mana_cost)
+            },
+            &detail.type_line,
+            if detail.oracle_text.is_empty() {
+                None
+            } else {
+                Some(&detail.oracle_text)
+            },
+            detail.power.as_deref(),
+            detail.toughness.as_deref(),
+        );
+
+        let (face, status, status_str, reason) = match parse_result {
+            Ok(face) => (face, SupportStatus::Implemented, "implemented", None),
+            Err(e) => {
+                let reason = e.to_string();
+                let inert = mtg_ir::CardFace::inert(&detail.name);
+                (
+                    inert,
+                    SupportStatus::Unimplemented(reason.clone()),
+                    "unimplemented",
+                    Some(reason),
+                )
+            }
+        };
+
+        // Cache the result in SQLite
+        let face_json = serde_json::to_string(&face).unwrap_or_default();
+        {
+            let conn = self.conn.lock().unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO parse_cache (oracle_id, oracle_hash, parser_version, card_face_json, status, reason)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![oracle_id, oracle_hash, PARSER_VERSION, face_json, status_str, reason],
+            )?;
+        }
+
+        Ok((face, status))
     }
 
     /// Fetches the remote image URL for a printing, face index, and size.

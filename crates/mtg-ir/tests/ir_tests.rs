@@ -1,0 +1,185 @@
+use mtg_ir::card_type::CardType;
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::filter::{Filter, SubtypeBatchKind};
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::mana::{Color, ManaCost};
+use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::qty::Qty;
+use mtg_ir::target::{TargetFilter, TargetSpec};
+use mtg_ir::{Ability, CardFace};
+
+#[test]
+fn test_filter_outlaw_and_non_outlaw() {
+    let non_outlaw_creature_filter = Filter::And(vec![
+        Filter::HasType(CardType::Creature),
+        Filter::Not(Box::new(Filter::SubtypeBatch(SubtypeBatchKind::Outlaw))),
+    ]);
+
+    // Bear is a non-outlaw creature
+    assert!(non_outlaw_creature_filter.matches_static(
+        &[CardType::Creature],
+        &[],
+        &["Bear".to_string()],
+        &[Color::Green],
+        false,
+        true
+    ));
+
+    // Rogue is an outlaw creature (rule 700.12)
+    assert!(!non_outlaw_creature_filter.matches_static(
+        &[CardType::Creature],
+        &[],
+        &["Rogue".to_string()],
+        &[Color::Black],
+        false,
+        true
+    ));
+}
+
+#[test]
+fn test_mana_cost_and_colors() {
+    let cost = ManaCost {
+        generic: 2,
+        white: 1,
+        blue: 0,
+        black: 0,
+        red: 2,
+        green: 0,
+        colorless: 0,
+    };
+    assert_eq!(cost.mana_value(), 5);
+    assert_eq!(cost.colors(), vec![Color::White, Color::Red]);
+    assert_eq!(cost.to_string(), "{2}{W}{R}{R}");
+}
+
+#[test]
+fn test_keywords_and_rules() {
+    assert_eq!(KeywordId::FirstStrike.rule_number(), "702.7");
+    assert_eq!(KeywordId::Trample.rule_number(), "702.19");
+    assert_eq!(
+        KeywordId::from_name("first strike"),
+        Some(KeywordId::FirstStrike)
+    );
+    assert_eq!(KeywordId::from_name("Trample"), Some(KeywordId::Trample));
+}
+
+#[test]
+fn test_swords_shape_ir() {
+    // Swords to Plowshares shape: Exile target creature. Its controller gains life equal to its power.
+    let effects = [
+        Effect::Exile {
+            target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                Filter::HasType(CardType::Creature),
+            ))),
+        },
+        Effect::GainLife {
+            amount: Value::Property {
+                of: ObjRef::Target(0),
+                prop: ObjProperty::Power,
+            },
+            player: PlayerRef::Controller(ObjRef::Target(0)),
+        },
+    ];
+    assert_eq!(effects.len(), 2);
+}
+
+#[test]
+fn test_beast_within_shape_ir() {
+    // Beast Within shape: Destroy target permanent. Its controller creates a 3/3 green Beast creature token.
+    let effects = [
+        Effect::Destroy {
+            target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
+                vec![],
+            )))),
+        },
+        Effect::CreateToken {
+            count: Value::Fixed(Qty::ONE),
+            power: 3,
+            toughness: 3,
+            colors: vec![Color::Green],
+            subtypes: vec!["Beast".to_string()],
+            player: PlayerRef::Controller(ObjRef::Target(0)),
+        },
+    ];
+    assert_eq!(effects.len(), 2);
+}
+
+#[test]
+fn test_bane_of_progress_shape_ir() {
+    // Bane of Progress shape: Destroy all artifacts and enchantments. Put a +1/+1 counter on this creature for each permanent destroyed this way.
+    let effects = [
+        Effect::Destroy {
+            target: Affected::Filtered(Filter::Or(vec![
+                Filter::HasType(CardType::Artifact),
+                Filter::HasType(CardType::Enchantment),
+            ])),
+        },
+        Effect::PutCounters {
+            target: TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![]))),
+            counter: CounterKind::P1P1,
+            count: Value::Count(ObjRef::Result(0)),
+        },
+    ];
+    assert_eq!(effects.len(), 2);
+}
+
+#[test]
+fn test_non_power_property_ir() {
+    // Non-power property shape: draw cards equal to its mana value
+    let draw_eff = Effect::Draw {
+        count: Value::Property {
+            of: ObjRef::Result(0),
+            prop: ObjProperty::ManaValue,
+        },
+        player: PlayerRef::You,
+    };
+    assert!(matches!(draw_eff, Effect::Draw { .. }));
+
+    // Non-power property shape: deal damage equal to its toughness
+    let damage_eff = Effect::DealDamage {
+        target: TargetSpec::single(TargetFilter::AnyTarget),
+        amount: Value::Property {
+            of: ObjRef::Target(0),
+            prop: ObjProperty::Toughness,
+        },
+    };
+    assert!(matches!(damage_eff, Effect::DealDamage { .. }));
+}
+
+#[test]
+fn test_mana_production_and_cost_ir() {
+    // Dark ritual
+    let ritual_eff = Effect::AddMana {
+        player: PlayerRef::You,
+        mana: ManaProduction::Fixed(ManaCost {
+            black: 3,
+            ..Default::default()
+        }),
+    };
+
+    // Lotus petal activated mana ability: {T}, Sacrifice this artifact: Add one mana of any color.
+    let petal_ab = Ability::Activated {
+        costs: vec![Cost::Tap, Cost::SacrificeSelf],
+        effects: vec![Effect::AddMana {
+            player: PlayerRef::You,
+            mana: ManaProduction::AnyColor {
+                amount: Value::Fixed(Qty::ONE),
+            },
+        }],
+        is_mana_ability: true,
+    };
+
+    let face = CardFace {
+        name: "Test Petal".to_string(),
+        card_types: vec![CardType::Artifact],
+        abilities: vec![petal_ab],
+        ..Default::default()
+    };
+
+    let json = serde_json::to_string(&face).expect("serialize");
+    let deserialized: CardFace = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(face, deserialized);
+    assert!(matches!(ritual_eff, Effect::AddMana { .. }));
+}

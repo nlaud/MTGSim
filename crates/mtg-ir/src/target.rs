@@ -1,0 +1,36 @@
+use crate::filter::Filter;
+use serde::{Deserialize, Serialize};
+
+/// What kind of object or entity can be targeted (rule 115).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TargetFilter {
+    /// Any target (creature or player, rule 115.4).
+    AnyTarget,
+    /// Target player.
+    Player,
+    /// Target permanent on the battlefield matching filter.
+    Permanent(Filter),
+    /// Target spell on the stack.
+    Spell,
+}
+
+/// A target specification for a spell or ability.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TargetSpec {
+    pub filter: TargetFilter,
+    pub count: u32,
+}
+
+impl TargetSpec {
+    pub fn new(filter: TargetFilter, count: u32) -> Self {
+        Self { filter, count }
+    }
+
+    pub fn single(filter: TargetFilter) -> Self {
+        Self { filter, count: 1 }
+    }
+}

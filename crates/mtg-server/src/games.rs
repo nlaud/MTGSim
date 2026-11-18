@@ -9,9 +9,7 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use mtg_cards::{CardDatabase, DeckSection, parse_decklist, validate_deck};
-use mtg_core::{
-    CardCatalog, CardDef, CardType, Decision, DecisionRequest, Game, SimpleCatalog, replay,
-};
+use mtg_core::{CardCatalog, CardDef, Decision, DecisionRequest, Game, SimpleCatalog, replay};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -81,43 +79,14 @@ fn now_nanos() -> u128 {
         .unwrap_or(0)
 }
 
-/// Parses the card types out of a type line, ignoring the subtype part after the dash.
-fn card_types_from_type_line(type_line: &str) -> Vec<CardType> {
-    let mut types = Vec::new();
-    // Only the front face's types before its subtypes count.
-    for word in type_line.split_whitespace() {
-        let ty = match word {
-            "\u{2014}" | "-" | "//" => break,
-            "Land" => CardType::Land,
-            "Creature" => CardType::Creature,
-            "Artifact" => CardType::Artifact,
-            "Enchantment" => CardType::Enchantment,
-            "Planeswalker" => CardType::Planeswalker,
-            "Instant" => CardType::Instant,
-            "Sorcery" => CardType::Sorcery,
-            "Battle" => CardType::Battle,
-            _ => continue,
-        };
-        if !types.contains(&ty) {
-            types.push(ty);
-        }
-    }
-    types
-}
-
 /// Builds a catalog of the given card ids (oracle ids) from the card database.
 fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<SimpleCatalog, String> {
     let mut catalog = SimpleCatalog::new();
     for id in card_ids {
-        let detail = db
-            .get_card(id)
-            .map_err(|e| format!("Card lookup failed: {e}"))?
-            .ok_or_else(|| format!("Unknown card id {id}"))?;
-        catalog.add(CardDef::new(
-            id.clone(),
-            detail.name,
-            card_types_from_type_line(&detail.type_line),
-        ));
+        let (face, _status) = db
+            .get_or_parse_card(id)
+            .map_err(|e| format!("Card lookup failed: {e}"))?;
+        catalog.add(CardDef::from_face(id.clone(), face));
     }
     Ok(catalog)
 }
@@ -350,20 +319,5 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
                 Err(broadcast::error::RecvError::Closed) => return,
             },
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn type_line_parsing_ignores_subtypes() {
-        let types = card_types_from_type_line("Legendary Creature \u{2014} Land Bear");
-        assert_eq!(types, vec![CardType::Creature]);
-        let land = card_types_from_type_line("Basic Land \u{2014} Forest");
-        assert_eq!(land, vec![CardType::Land]);
-        let ascii = card_types_from_type_line("Creature - Test Bear");
-        assert_eq!(ascii, vec![CardType::Creature]);
     }
 }

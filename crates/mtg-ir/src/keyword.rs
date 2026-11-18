@@ -1,0 +1,101 @@
+use serde::{Deserialize, Serialize};
+
+/// Evergreen keyword abilities (rule 702).
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum KeywordId {
+    Deathtouch,
+    Defender,
+    DoubleStrike,
+    FirstStrike,
+    Flash,
+    Flying,
+    Haste,
+    Hexproof,
+    Indestructible,
+    Lifelink,
+    Menace,
+    Reach,
+    Trample,
+    Vigilance,
+}
+
+impl KeywordId {
+    /// Comprehensive rules reference number for this keyword.
+    pub const fn rule_number(self) -> &'static str {
+        match self {
+            Self::Deathtouch => "702.2",
+            Self::Defender => "702.3",
+            Self::DoubleStrike => "702.4",
+            Self::FirstStrike => "702.7",
+            Self::Flash => "702.8",
+            Self::Flying => "702.9",
+            Self::Haste => "702.10",
+            Self::Hexproof => "702.11",
+            Self::Indestructible => "702.12",
+            Self::Lifelink => "702.15",
+            Self::Menace => "702.111",
+            Self::Reach => "702.17",
+            Self::Trample => "702.19",
+            Self::Vigilance => "702.20",
+        }
+    }
+
+    /// Canonical lowercase name for parsing and display.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Deathtouch => "deathtouch",
+            Self::Defender => "defender",
+            Self::DoubleStrike => "double strike",
+            Self::FirstStrike => "first strike",
+            Self::Flash => "flash",
+            Self::Flying => "flying",
+            Self::Haste => "haste",
+            Self::Hexproof => "hexproof",
+            Self::Indestructible => "indestructible",
+            Self::Lifelink => "lifelink",
+            Self::Menace => "menace",
+            Self::Reach => "reach",
+            Self::Trample => "trample",
+            Self::Vigilance => "vigilance",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Option<Self> {
+        let trimmed = s.trim();
+        if trimmed.eq_ignore_ascii_case("deathtouch") {
+            Some(Self::Deathtouch)
+        } else if trimmed.eq_ignore_ascii_case("defender") {
+            Some(Self::Defender)
+        } else if trimmed.eq_ignore_ascii_case("double strike") {
+            Some(Self::DoubleStrike)
+        } else if trimmed.eq_ignore_ascii_case("first strike") {
+            Some(Self::FirstStrike)
+        } else if trimmed.eq_ignore_ascii_case("flash") {
+            Some(Self::Flash)
+        } else if trimmed.eq_ignore_ascii_case("flying") {
+            Some(Self::Flying)
+        } else if trimmed.eq_ignore_ascii_case("haste") {
+            Some(Self::Haste)
+        } else if trimmed.eq_ignore_ascii_case("hexproof") {
+            Some(Self::Hexproof)
+        } else if trimmed.eq_ignore_ascii_case("indestructible") {
+            Some(Self::Indestructible)
+        } else if trimmed.eq_ignore_ascii_case("lifelink") {
+            Some(Self::Lifelink)
+        } else if trimmed.eq_ignore_ascii_case("menace") {
+            Some(Self::Menace)
+        } else if trimmed.eq_ignore_ascii_case("reach") {
+            Some(Self::Reach)
+        } else if trimmed.eq_ignore_ascii_case("trample") {
+            Some(Self::Trample)
+        } else if trimmed.eq_ignore_ascii_case("vigilance") {
+            Some(Self::Vigilance)
+        } else {
+            None
+        }
+    }
+}

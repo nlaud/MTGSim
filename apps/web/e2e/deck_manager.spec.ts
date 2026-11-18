@@ -147,7 +147,7 @@ test.describe('Deck Manager E2E', () => {
       page.getByRole('button', { name: '1 copy of Synthetic Banned Artifact' }),
     ).toContainText('Illegal');
     await expect(page.getByRole('button', { name: '4 copies of Synthetic Plains' })).toContainText(
-      'Not impl.',
+      'Implemented',
     );
 
     // Piles: one image per copy up to four, and a count in the corner above four

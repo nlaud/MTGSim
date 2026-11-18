@@ -1,0 +1,13 @@
+# 106 - Mana and payment
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+seat 1 battlefield: Test Mountain x1
+seat 1 hand: Test Zap x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Zap" target seat 2
+auto pay
+pass all
+expect seat 2 life: 18
+expect seat 1 battlefield: Test Mountain x1 tapped
+expect seat 1 graveyard: Test Zap x1

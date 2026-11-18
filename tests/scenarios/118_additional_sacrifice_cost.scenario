@@ -1,0 +1,13 @@
+# 118 - Additional sacrifice cost
+card "Test Swamp" Land - Swamp
+card "Test Weak Drain" {B} Instant: As an additional cost to cast this spell, sacrifice a creature. Add {B}{B}{B}{B}.
+card "Test Thrull" {B} Creature - Thrull 1/1
+seat 1 battlefield: Test Swamp x1, Test Thrull x3
+seat 1 hand: Test Weak Drain x1
+turn 1 main1 seat 1
+cast "Test Weak Drain" sacrifice "Test Thrull"
+auto pay
+pass all
+expect seat 1 battlefield: Test Thrull x2
+expect seat 1 graveyard: Test Thrull x1, Test Weak Drain x1
+expect seat 1 mana black: 4

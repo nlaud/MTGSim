@@ -84,6 +84,9 @@ fn choose(request: &Value) -> Value {
             let first = request["cards"][0].clone();
             json!({"action": "discard", "cardIds": vec![first; count]})
         }
+        "declareAttackers" => json!({"action": "declareAttackers", "attacks": []}),
+        "declareBlockers" => json!({"action": "declareBlockers", "blocks": []}),
+        "payMana" => json!({"action": "payMana", "auto": true}),
         other => panic!("unexpected request {other}"),
     }
 }

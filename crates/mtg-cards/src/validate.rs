@@ -273,10 +273,8 @@ pub fn validate_deck(
 
         // Support status
         let support = match &resolved_oracle_id {
-            Some(oid) => evaluate_support_status(oid),
-            None => {
-                SupportStatus::Unimplemented("The rules engine does not exist yet.".to_string())
-            }
+            Some(oid) => evaluate_support_status(oid, db),
+            None => SupportStatus::Unimplemented("The card is unknown.".to_string()),
         };
 
         if matches!(support, SupportStatus::Unimplemented(_)) {
@@ -395,7 +393,12 @@ pub fn validate_deck(
         .count() as u32;
 
     let total_distinct = (distinct_oracle_ids.len() + distinct_unknown_names.len()) as u32;
-    let not_implemented_distinct = total_distinct; // Phase 1: all cards are unimplemented
+    let not_implemented_distinct = resolved_entries
+        .iter()
+        .filter(|e| !matches!(e.support_status, SupportStatus::Implemented))
+        .map(|e| e.oracle_id.as_deref().unwrap_or(&e.typed_name))
+        .collect::<HashSet<_>>()
+        .len() as u32;
 
     let totals = ValidationTotals {
         deck_count,

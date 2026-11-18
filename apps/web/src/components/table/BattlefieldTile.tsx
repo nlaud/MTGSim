@@ -15,6 +15,13 @@ interface BattlefieldTileProps {
   group: GroupView | Group;
   cardCache: Record<string, CardDetail>;
   isSandbox: boolean;
+  isAttacking?: boolean | undefined;
+  isTargetCandidate?: boolean | undefined;
+  isLegalAttacker?: boolean | undefined;
+  isLegalBlocker?: boolean | undefined;
+  isSelectedBlocker?: boolean | undefined;
+  isManaClickable?: boolean | undefined;
+  onTileClick?: ((group: GroupView | Group) => void) | undefined;
   onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
@@ -25,6 +32,13 @@ export function BattlefieldTile({
   group,
   cardCache,
   isSandbox,
+  isAttacking = false,
+  isTargetCandidate = false,
+  isLegalAttacker = false,
+  isLegalBlocker = false,
+  isSelectedBlocker = false,
+  isManaClickable = false,
+  onTileClick,
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
@@ -55,17 +69,48 @@ export function BattlefieldTile({
   };
 
   const handleClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (isSandbox && onMoveClick) {
-      onMoveClick(group, info.name, e.currentTarget.getBoundingClientRect());
+    if (isSandbox) {
+      if (onMoveClick) {
+        onMoveClick(group, info.name, e.currentTarget.getBoundingClientRect());
+      }
+      return;
+    }
+    if (
+      onTileClick &&
+      (isTargetCandidate || isLegalAttacker || isLegalBlocker || isManaClickable || isAttacking)
+    ) {
+      onTileClick(group);
+      return;
     }
   };
 
   // Like the deck view, a pile shows its count only when it holds more copies than it draws.
   const showCount = isCountGreaterThan(group.qty, MAX_STACKED_COPIES);
 
+  const isClickable =
+    isSandbox ||
+    isTargetCandidate ||
+    isLegalAttacker ||
+    isLegalBlocker ||
+    isManaClickable ||
+    isAttacking;
+
+  const classes = [
+    'bf-tile',
+    group.state.tapped ? 'tapped' : '',
+    isAttacking || group.state.attacking !== null ? 'attacking' : '',
+    isTargetCandidate ? 'target-legal' : '',
+    isLegalAttacker ? 'legal-attacker' : '',
+    isLegalBlocker ? 'legal-blocker' : '',
+    isSelectedBlocker ? 'selected-blocker' : '',
+    isManaClickable ? 'mana-clickable' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
-      className={group.state.tapped ? 'bf-tile tapped' : 'bf-tile'}
+      className={classes}
       data-group-id={group.id.toString()}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
@@ -73,10 +118,10 @@ export function BattlefieldTile({
       onMouseLeave={handleMouseLeave}
       onContextMenu={handleContextMenu}
       onClick={handleClick}
-      role={isSandbox ? 'button' : undefined}
-      tabIndex={isSandbox ? 0 : undefined}
-      aria-label={`${formatQty(group.qty)} ${info.name}${group.state.tapped ? ', tapped' : ''}`}
-      style={{ cursor: isSandbox ? 'pointer' : 'default' }}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      aria-label={`${formatQty(group.qty)} ${info.name}${group.state.tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
+      style={{ cursor: isClickable ? 'pointer' : 'default' }}
     >
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">

@@ -1,5 +1,7 @@
 use crate::catalog::TokenDef;
 use crate::qty::Qty;
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -53,6 +55,17 @@ pub enum ObjectKind {
     Token(TokenDef),
 }
 
+/// A target chosen when casting a spell or activating an ability.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TargetChoice {
+    Object(GroupId),
+    Player(PlayerId),
+}
+
 /// The full state that decides whether two objects are identical.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +77,15 @@ pub struct ObjectState {
     pub tapped: bool,
     pub face_down: bool,
     pub summoning_sick: bool,
-    pub counters: BTreeMap<String, u32>,
+    pub counters: BTreeMap<CounterKind, Qty>,
+    pub marked_damage: i32,
+    pub deathtouch_damage: bool,
+    pub power_modifier: i32,
+    pub toughness_modifier: i32,
+    pub granted_keywords: Vec<KeywordId>,
+    pub targets: Vec<TargetChoice>,
+    pub attacking: Option<usize>,
+    pub blocking: Option<GroupId>,
 }
 
 impl ObjectState {
@@ -77,6 +98,14 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             counters: BTreeMap::new(),
+            marked_damage: 0,
+            deathtouch_damage: false,
+            power_modifier: 0,
+            toughness_modifier: 0,
+            granted_keywords: Vec::new(),
+            targets: Vec::new(),
+            attacking: None,
+            blocking: None,
         }
     }
 
@@ -89,7 +118,43 @@ impl ObjectState {
             face_down: false,
             summoning_sick: true,
             counters: BTreeMap::new(),
+            marked_damage: 0,
+            deathtouch_damage: false,
+            power_modifier: 0,
+            toughness_modifier: 0,
+            granted_keywords: Vec::new(),
+            targets: Vec::new(),
+            attacking: None,
+            blocking: None,
         }
+    }
+
+    pub fn effective_power(&self, base_power: i32) -> i32 {
+        let p1 = self
+            .counters
+            .get(&CounterKind::P1P1)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0) as i32;
+        let m1 = self
+            .counters
+            .get(&CounterKind::M1M1)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0) as i32;
+        base_power + self.power_modifier + p1 - m1
+    }
+
+    pub fn effective_toughness(&self, base_toughness: i32) -> i32 {
+        let p1 = self
+            .counters
+            .get(&CounterKind::P1P1)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0) as i32;
+        let m1 = self
+            .counters
+            .get(&CounterKind::M1M1)
+            .and_then(|q| q.to_i64())
+            .unwrap_or(0) as i32;
+        base_toughness + self.toughness_modifier + p1 - m1
     }
 }
 
@@ -99,27 +164,27 @@ impl ObjectState {
 #[ts(export, rename_all = "camelCase")]
 pub struct Group {
     pub id: GroupId,
-    pub state: ObjectState,
     pub qty: Qty,
     pub pinned: bool,
+    pub state: ObjectState,
 }
 
 impl Group {
-    pub fn new(id: GroupId, state: ObjectState, qty: Qty) -> Self {
+    pub fn new(id: GroupId, qty: Qty, state: ObjectState) -> Self {
         Self {
             id,
-            state,
             qty,
             pinned: false,
+            state,
         }
     }
 
-    pub fn new_pinned(id: GroupId, state: ObjectState) -> Self {
+    pub fn pinned(id: GroupId, state: ObjectState) -> Self {
         Self {
             id,
-            state,
             qty: Qty::ONE,
             pinned: true,
+            state,
         }
     }
 }

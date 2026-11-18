@@ -1,0 +1,94 @@
+use crate::filter::Filter;
+use crate::keyword::KeywordId;
+use crate::mana::Color;
+use crate::mana_production::ManaProduction;
+use crate::obj_ref::{CounterKind, PlayerRef, Value};
+use crate::target::TargetSpec;
+use serde::{Deserialize, Serialize};
+
+/// The set of objects affected by an effect (rule 611.2c).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Affected {
+    /// Chosen targets.
+    Target(TargetSpec),
+    /// All objects matching filter with no targeting (locked in on resolution).
+    Filtered(Filter),
+}
+
+/// An atomic effect performed by a spell or ability (rules 608, 609).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Effect {
+    DealDamage {
+        target: TargetSpec,
+        amount: Value,
+    },
+    Draw {
+        count: Value,
+        player: PlayerRef,
+    },
+    GainLife {
+        amount: Value,
+        player: PlayerRef,
+    },
+    LoseLife {
+        amount: Value,
+        player: PlayerRef,
+    },
+    Destroy {
+        target: Affected,
+    },
+    Exile {
+        target: Affected,
+    },
+    CreateToken {
+        count: Value,
+        power: i32,
+        toughness: i32,
+        colors: Vec<Color>,
+        subtypes: Vec<String>,
+        player: PlayerRef,
+    },
+    PutCounters {
+        target: TargetSpec,
+        counter: CounterKind,
+        count: Value,
+    },
+    CounterSpell {
+        target: TargetSpec,
+    },
+    ContinuousMod {
+        affected: Affected,
+        power_mod: i32,
+        toughness_mod: i32,
+        keywords: Vec<KeywordId>,
+    },
+    AddMana {
+        player: PlayerRef,
+        mana: ManaProduction,
+    },
+}
+
+impl Effect {
+    pub fn target_spec(&self) -> Option<&TargetSpec> {
+        match self {
+            Self::DealDamage { target, .. }
+            | Self::PutCounters { target, .. }
+            | Self::CounterSpell { target } => Some(target),
+            Self::Destroy {
+                target: Affected::Target(target),
+            }
+            | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::ContinuousMod {
+                affected: Affected::Target(target),
+                ..
+            } => Some(target),
+            _ => None,
+        }
+    }
+}

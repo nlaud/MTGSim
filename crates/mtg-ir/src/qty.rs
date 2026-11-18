@@ -368,6 +368,14 @@ impl Sub<&Qty> for Qty {
     }
 }
 
+impl Sub<Qty> for &Qty {
+    type Output = Qty;
+    #[inline]
+    fn sub(self, rhs: Qty) -> Self::Output {
+        self - &rhs
+    }
+}
+
 impl Sub<i64> for &Qty {
     type Output = Qty;
     #[inline]

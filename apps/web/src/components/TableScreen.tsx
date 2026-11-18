@@ -17,9 +17,16 @@ import type { GroupId } from '../generated/GroupId';
 import type { GroupView } from '../generated/GroupView';
 import type { SeatView } from '../generated/SeatView';
 import type { ServerMessage } from '../generated/ServerMessage';
+import type { ManaColor } from '../generated/ManaColor';
+import type { Qty } from '../generated/Qty';
+import type { TargetChoice } from '../generated/TargetChoice';
 import type { TokenDef } from '../generated/TokenDef';
 import type { ZoneId } from '../generated/ZoneId';
+import { ArrowsOverlay } from './table/ArrowsOverlay';
+import { AttackPileModal } from './table/AttackPileModal';
 import { CardZoom } from './table/CardZoom';
+import { ColorChoiceModal } from './table/ColorChoiceModal';
+import { playCombatDamageSmash } from './table/combatAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
@@ -36,6 +43,7 @@ import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimati
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
+import { getGroupCardInfo } from './table/types';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
@@ -178,6 +186,31 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
+
+  // Hovered stack item for arrows
+  const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
+
+  // Targeting state
+  const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+
+  // Combat declarations state
+  const [pendingAttacks, setPendingAttacks] = useState<
+    Map<GroupId, { qty: Qty; defender: number }>
+  >(new Map());
+  const [attackPileModal, setAttackPileModal] = useState<{
+    groupId: GroupId;
+    groupName: string;
+    maxQty: Qty;
+    defenders: number[];
+  } | null>(null);
+  const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
+  const [pendingBlocks, setPendingBlocks] = useState<[GroupId, Qty, GroupId][]>([]);
+
+  // Color choice modal state
+  const [colorChoiceModal, setColorChoiceModal] = useState<{
+    options: ManaColor[];
+    amount: Qty;
+  } | null>(null);
 
   // Sockets container
   const socketsRef = useRef<{
@@ -337,6 +370,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         ) {
           await sleep(PHASE_HOLD_MS);
         }
+      }
+
+      if (after?.combatDamageEvents && after.combatDamageEvents.length > 0) {
+        await playCombatDamageSmash(after.combatDamageEvents);
       }
 
       // Follow the decision: a seat view switches to the seat that must decide next,
@@ -557,6 +594,155 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     sendDecision({ action: 'discard', cardIds });
   };
 
+  const [prevRequest, setPrevRequest] = useState<DecisionRequest | null>(null);
+  if (activeRequest !== prevRequest) {
+    setPrevRequest(activeRequest);
+    if (activeRequest?.kind !== 'chooseTargets') {
+      setChosenTargets([]);
+    }
+    if (activeRequest?.kind !== 'declareAttackers') {
+      setPendingAttacks(new Map());
+      setAttackPileModal(null);
+    }
+    if (activeRequest?.kind !== 'declareBlockers') {
+      setSelectedBlockerId(null);
+      setPendingBlocks([]);
+    }
+    if (activeRequest?.kind === 'chooseColorChoice') {
+      setColorChoiceModal({ options: activeRequest.options, amount: activeRequest.amount });
+    } else {
+      setColorChoiceModal(null);
+    }
+  }
+
+  // Compute current legal targets
+  const currentTargetChoices =
+    activeRequest?.kind === 'chooseTargets'
+      ? (activeRequest.legalChoices[chosenTargets.length] ?? [])
+      : [];
+  const legalTargetGroupIds = currentTargetChoices
+    .filter((c) => c.kind === 'object')
+    .map((c) => c.value);
+  const legalTargetSeats = currentTargetChoices
+    .filter((c) => c.kind === 'player')
+    .map((c) => c.value);
+
+  const activeSeat =
+    activeRequest && 'seat' in activeRequest ? activeRequest.seat : currentView?.activePlayer;
+  const clickableManaSourceIds =
+    activeRequest?.kind === 'payMana' || activeRequest?.kind === 'priority'
+      ? (currentView?.battlefield
+          .filter((g) => g.state.controller === activeSeat && !g.state.tapped)
+          .map((g) => g.id) ?? [])
+      : [];
+
+  const handleSelectTargetChoice = (choice: TargetChoice) => {
+    if (activeRequest?.kind !== 'chooseTargets') {
+      return;
+    }
+    const nextTargets = [...chosenTargets, choice];
+    if (nextTargets.length >= activeRequest.targets.length) {
+      sendDecision({ action: 'chooseTargets', targets: nextTargets });
+      setChosenTargets([]);
+    } else {
+      setChosenTargets(nextTargets);
+    }
+  };
+
+  const handleTargetPlayer = (seat: number) => {
+    handleSelectTargetChoice({ kind: 'player', value: seat });
+  };
+
+  const handleCastSpell = (groupId: GroupId) => {
+    sendDecision({ action: 'castSpell', groupId });
+  };
+
+  const handleTileClick = (group: GroupView | Group) => {
+    if (activeRequest?.kind === 'chooseTargets') {
+      if (legalTargetGroupIds.includes(group.id)) {
+        handleSelectTargetChoice({ kind: 'object', value: group.id });
+      }
+      return;
+    }
+
+    if (activeRequest?.kind === 'payMana' || activeRequest?.kind === 'priority') {
+      if (group.state.controller === activeSeat && !group.state.tapped) {
+        sendDecision({
+          action: 'activateAbility',
+          groupId: group.id,
+          abilityIndex: 0,
+          qty: '1',
+          colorChoices: null,
+        });
+        return;
+      }
+    }
+
+    if (activeRequest?.kind === 'declareAttackers') {
+      if (activeRequest.legalAttackers.includes(group.id)) {
+        if (pendingAttacks.has(group.id)) {
+          const next = new Map(pendingAttacks);
+          next.delete(group.id);
+          setPendingAttacks(next);
+        } else {
+          if (group.qty !== '1') {
+            const info = getGroupCardInfo(group, cardCache);
+            setAttackPileModal({
+              groupId: group.id,
+              groupName: info.name,
+              maxQty: group.qty,
+              defenders: activeRequest.defenders,
+            });
+          } else {
+            const next = new Map(pendingAttacks);
+            next.set(group.id, { qty: '1', defender: activeRequest.defenders[0] ?? 0 });
+            setPendingAttacks(next);
+          }
+        }
+      }
+      return;
+    }
+
+    if (activeRequest?.kind === 'declareBlockers') {
+      if (selectedBlockerId === null) {
+        if (activeRequest.legalBlockers.includes(group.id)) {
+          setSelectedBlockerId(group.id);
+        }
+      } else {
+        if (activeRequest.attackers.includes(group.id)) {
+          setPendingBlocks((prev) => [...prev, [selectedBlockerId, '1', group.id]]);
+          setSelectedBlockerId(null);
+        } else if (activeRequest.legalBlockers.includes(group.id)) {
+          setSelectedBlockerId(group.id);
+        }
+      }
+      return;
+    }
+  };
+
+  const handleAutoPay = () => {
+    sendDecision({ action: 'payMana', auto: true });
+  };
+
+  const handleConfirmAttackers = () => {
+    const attacks = Array.from(pendingAttacks.entries()).map(
+      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, number],
+    );
+    sendDecision({ action: 'declareAttackers', attacks });
+    setPendingAttacks(new Map());
+  };
+
+  const handleConfirmBlockers = () => {
+    sendDecision({ action: 'declareBlockers', blocks: pendingBlocks });
+    setSelectedBlockerId(null);
+    setPendingBlocks([]);
+  };
+
+  const handleConfirmColorChoice = (choices: [ManaColor, Qty][]) => {
+    sendDecision({ action: 'chooseColorChoice', choices });
+    setColorChoiceModal(null);
+  };
+
   // Sandbox tools handlers
   const handleCreateTokens = (seat: number, definition: TokenDef, qty: string) => {
     sendDecision({ action: 'createTokens', seat, definition, qty }, true);
@@ -665,12 +851,26 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         seatName={playerNames[seatIdx] ?? `Seat ${(seatIdx + 1).toString()}`}
         life={player.life}
         handCount={handCount}
+        manaPool={player.manaPool}
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
         battlefield={currentView.battlefield}
         libraryCount={libraryCount}
         graveyard={player.graveyard}
         cardCache={cardCache}
+        legalTargetIds={legalTargetGroupIds}
+        isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
+        legalAttackerIds={
+          activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
+        }
+        declaredAttackerIds={Array.from(pendingAttacks.keys())}
+        legalBlockerIds={
+          activeRequest?.kind === 'declareBlockers' ? activeRequest.legalBlockers : undefined
+        }
+        selectedBlockerId={selectedBlockerId}
+        clickableManaSourceIds={clickableManaSourceIds}
+        onTileClick={handleTileClick}
+        onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
@@ -721,7 +921,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
           {/* Side Column */}
           <aside className="table-side side">
-            <StackPanel stack={currentView.stack} cardCache={cardCache} playerNames={playerNames} />
+            <StackPanel
+              stack={currentView.stack}
+              cardCache={cardCache}
+              playerNames={playerNames}
+              onHoverEntry={setHoveredStackGroup}
+            />
             <GameLogPanel log={currentView.log} />
             {pov === 'sandbox' && (
               <SandboxPanel
@@ -736,6 +941,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             )}
           </aside>
         </div>
+
+        {/* Hover arrows between stack and source/targets */}
+        <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
 
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
@@ -753,6 +961,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             decisionRequest={activeRequest}
             canAct={canViewerAct}
             onPlayLand={handlePlayLand}
+            onCastSpell={handleCastSpell}
             onKeep={handleKeep}
             onMulligan={handleMulligan}
             onConfirmBottom={handleConfirmBottom}
@@ -782,6 +991,25 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
                   }
                 : undefined
             }
+            isPayMana={activeRequest?.kind === 'payMana'}
+            payCost={activeRequest?.kind === 'payMana' ? activeRequest.cost : undefined}
+            payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+            canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
+            onAutoPay={handleAutoPay}
+            isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+            attackCount={Array.from(pendingAttacks.values()).reduce((sum, a) => {
+              const n = parseInt(a.qty.replace(/,/g, ''), 10);
+              return sum + (Number.isFinite(n) && n > 0 ? n : 1);
+            }, 0)}
+            onConfirmAttackers={handleConfirmAttackers}
+            isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+            blockCount={pendingBlocks.length}
+            onConfirmBlockers={handleConfirmBlockers}
+            isTargeting={activeRequest?.kind === 'chooseTargets'}
+            targetCount={chosenTargets.length}
+            totalTargets={
+              activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+            }
           />
         </div>
       </div>
@@ -795,6 +1023,38 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           onConfirm={handleMoveConfirm}
           onCancel={() => {
             setMovePopover(null);
+          }}
+        />
+      )}
+
+      {/* Attack Pile Modal */}
+      {attackPileModal && (
+        <AttackPileModal
+          groupId={attackPileModal.groupId}
+          groupName={attackPileModal.groupName}
+          maxQty={attackPileModal.maxQty}
+          defenders={attackPileModal.defenders}
+          playerNames={playerNames}
+          onConfirm={(gId, q, d) => {
+            const next = new Map(pendingAttacks);
+            next.set(gId, { qty: q, defender: d });
+            setPendingAttacks(next);
+            setAttackPileModal(null);
+          }}
+          onCancel={() => {
+            setAttackPileModal(null);
+          }}
+        />
+      )}
+
+      {/* Color Choice Modal */}
+      {colorChoiceModal && (
+        <ColorChoiceModal
+          options={colorChoiceModal.options}
+          amount={colorChoiceModal.amount}
+          onConfirm={handleConfirmColorChoice}
+          onCancel={() => {
+            setColorChoiceModal(null);
           }}
         />
       )}

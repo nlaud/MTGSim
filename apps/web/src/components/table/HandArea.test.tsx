@@ -33,6 +33,13 @@ function forestGroup(id: number, qty: string): GroupView {
       faceDown: false,
       summoningSick: false,
       counters: {},
+      markedDamage: 0,
+      powerModifier: 0,
+      toughnessModifier: 0,
+      grantedKeywords: [],
+      targets: [],
+      attacking: null,
+      blocking: null,
     },
   };
 }

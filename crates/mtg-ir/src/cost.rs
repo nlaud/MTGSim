@@ -1,0 +1,21 @@
+use crate::filter::Filter;
+use crate::mana::ManaCost;
+use crate::obj_ref::Value;
+use serde::{Deserialize, Serialize};
+
+/// Cost to cast a spell or activate an ability (rules 118, 601.2h).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Cost {
+    /// Pay a mana cost.
+    Mana(ManaCost),
+    /// Tap the source permanent ({T}).
+    Tap,
+    /// Sacrifice the source permanent ("Sacrifice CARDNAME" / "Sacrifice this permanent").
+    SacrificeSelf,
+    /// Sacrifice one or more permanents matching a filter ("Sacrifice a creature").
+    Sacrifice { filter: Filter, count: Value },
+    /// Pay an amount of life.
+    PayLife(Value),
+}

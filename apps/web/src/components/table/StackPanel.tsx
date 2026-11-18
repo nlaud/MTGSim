@@ -9,9 +9,12 @@ interface StackPanelProps {
   stack: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
   playerNames: string[];
+  onHoverEntry?: ((group: (GroupView | Group) | null) => void) | undefined;
 }
 
-export function StackPanel({ stack, cardCache, playerNames }: StackPanelProps) {
+export function StackPanel({ stack, cardCache, playerNames, onHoverEntry }: StackPanelProps) {
+  const topFirst = [...stack].reverse();
+
   return (
     <div className="stack-panel">
       <h4>Stack - top first</h4>
@@ -19,7 +22,7 @@ export function StackPanel({ stack, cardCache, playerNames }: StackPanelProps) {
         <div className="stack-empty">Empty</div>
       ) : (
         <div className="stack-list">
-          {stack.map((group) => {
+          {topFirst.map((group) => {
             const info = getGroupCardInfo(group, cardCache);
             const controllerName =
               playerNames[group.state.controller] ??
@@ -28,7 +31,13 @@ export function StackPanel({ stack, cardCache, playerNames }: StackPanelProps) {
             const hasMultiple = group.qty !== '1';
 
             return (
-              <div key={group.id} className="stk">
+              <div
+                key={group.id}
+                className="stk"
+                data-stack-group-id={group.id.toString()}
+                onMouseEnter={() => onHoverEntry?.(group)}
+                onMouseLeave={() => onHoverEntry?.(null)}
+              >
                 {artUrl ? (
                   <img src={artUrl} alt={info.name} />
                 ) : (

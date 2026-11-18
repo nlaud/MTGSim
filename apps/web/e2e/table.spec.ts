@@ -167,6 +167,7 @@ async function startGame(page: Page, seats: 2 | 3 | 4) {
 async function keepAndReachMain1(page: Page, seats: number) {
   for (let s = 0; s < seats; s++) {
     await povSelect(page).selectOption(String(s));
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     const keep = page.getByRole('button', { name: 'Keep', exact: true });
     await expect(keep).toBeVisible();
     await keep.click();

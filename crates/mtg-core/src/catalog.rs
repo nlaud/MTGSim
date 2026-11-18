@@ -1,22 +1,9 @@
+use mtg_ir::CardFace;
+pub use mtg_ir::card_type::{CardType, SuperType};
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::mana::Color;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-/// Core card types in Magic.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename_all = "camelCase")]
-pub enum CardType {
-    Land,
-    Creature,
-    Artifact,
-    Enchantment,
-    Planeswalker,
-    Instant,
-    Sorcery,
-    Battle,
-}
 
 /// Minimal definition of a card needed by the engine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -26,6 +13,7 @@ pub struct CardDef {
     pub card_id: String,
     pub name: String,
     pub card_types: Vec<CardType>,
+    pub face: CardFace,
 }
 
 impl CardDef {
@@ -34,19 +22,50 @@ impl CardDef {
         name: impl Into<String>,
         card_types: Vec<CardType>,
     ) -> Self {
+        let name_str = name.into();
         Self {
             card_id: card_id.into(),
-            name: name.into(),
-            card_types,
+            name: name_str.clone(),
+            card_types: card_types.clone(),
+            face: CardFace {
+                name: name_str,
+                card_types,
+                ..Default::default()
+            },
+        }
+    }
+
+    pub fn from_face(card_id: impl Into<String>, face: CardFace) -> Self {
+        Self {
+            card_id: card_id.into(),
+            name: face.name.clone(),
+            card_types: face.card_types.clone(),
+            face,
         }
     }
 
     pub fn is_land(&self) -> bool {
-        self.card_types.contains(&CardType::Land)
+        self.face.is_land()
     }
 
     pub fn is_creature(&self) -> bool {
-        self.card_types.contains(&CardType::Creature)
+        self.face.is_creature()
+    }
+
+    pub fn is_instant(&self) -> bool {
+        self.face.is_instant()
+    }
+
+    pub fn is_sorcery(&self) -> bool {
+        self.face.is_sorcery()
+    }
+
+    pub fn is_permanent(&self) -> bool {
+        self.face.is_permanent()
+    }
+
+    pub fn has_flash(&self) -> bool {
+        self.face.has_flash()
     }
 }
 
@@ -57,8 +76,12 @@ impl CardDef {
 pub struct TokenDef {
     pub name: String,
     pub card_types: Vec<CardType>,
+    pub supertypes: Vec<SuperType>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<Color>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    pub keywords: Vec<KeywordId>,
 }
 
 impl TokenDef {
@@ -71,9 +94,17 @@ impl TokenDef {
         Self {
             name: name.into(),
             card_types,
+            supertypes: Vec::new(),
+            subtypes: Vec::new(),
+            colors: Vec::new(),
             power,
             toughness,
+            keywords: Vec::new(),
         }
+    }
+
+    pub fn is_creature(&self) -> bool {
+        self.card_types.contains(&CardType::Creature)
     }
 }
 

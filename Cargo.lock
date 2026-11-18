@@ -707,9 +707,12 @@ dependencies = [
  "fake-scryfall",
  "flate2",
  "mtg-core",
+ "mtg-ir",
+ "mtg-text",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "ts-rs",
@@ -721,6 +724,7 @@ dependencies = [
 name = "mtg-core"
 version = "0.1.0"
 dependencies = [
+ "mtg-ir",
  "num-bigint",
  "num-traits",
  "serde",
@@ -732,10 +736,28 @@ dependencies = [
 [[package]]
 name = "mtg-ir"
 version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "num-traits",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
 
 [[package]]
 name = "mtg-py"
 version = "0.1.0"
+
+[[package]]
+name = "mtg-scenario"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mtg-core",
+ "mtg-ir",
+ "mtg-text",
+ "regex",
+]
 
 [[package]]
 name = "mtg-server"
@@ -769,6 +791,13 @@ dependencies = [
 [[package]]
 name = "mtg-text"
 version = "0.1.0"
+dependencies = [
+ "mtg-ir",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
 
 [[package]]
 name = "num-bigint"

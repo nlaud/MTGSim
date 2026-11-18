@@ -69,6 +69,7 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
             DecisionRequest::DiscardToHandSize { .. } => {
                 panic!("Discard during mulligans");
             }
+            _ => panic!("Unexpected request during mulligans: {req:?}"),
         }
     }
 
@@ -83,10 +84,20 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
                     })
                     .expect("play land");
                 }
-                None => {
+                _ => {
                     game.submit(Decision::PassPriority).expect("pass priority");
                 }
             },
+            DecisionRequest::DeclareAttackers { .. } => {
+                game.submit(Decision::DeclareAttackers {
+                    attacks: Vec::new(),
+                })
+                .expect("declare attackers");
+            }
+            DecisionRequest::DeclareBlockers { .. } => {
+                game.submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                    .expect("declare blockers");
+            }
             DecisionRequest::DiscardToHandSize { cards, count, .. } => {
                 let to_discard: Vec<_> = cards.into_iter().take(count).collect();
                 game.submit(Decision::Discard {

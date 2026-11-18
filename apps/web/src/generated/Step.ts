@@ -3,4 +3,4 @@
 /**
  * Individual steps and phases within a turn (rules 501-514).
  */
-export type Step = "untap" | "upkeep" | "draw" | "preCombatMain" | "beginningOfCombat" | "declareAttackers" | "declareBlockers" | "combatDamage" | "endOfCombat" | "postCombatMain" | "endStep" | "cleanup";
+export type Step = "untap" | "upkeep" | "draw" | "preCombatMain" | "beginningOfCombat" | "declareAttackers" | "declareBlockers" | "firstStrikeCombatDamage" | "combatDamage" | "endOfCombat" | "postCombatMain" | "endStep" | "cleanup";
