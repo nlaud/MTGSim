@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { PriorityAction } from '../../generated/PriorityAction';
@@ -33,22 +33,40 @@ export function playableLandIds(request: DecisionRequest | null): GroupId[] {
   return actionsOfKind(request.actions, 'playLand').map((action) => action.groupId);
 }
 
+/** Full control per seat. A seat missing from the map has auto pass on. */
+export type FullControlBySeat = Readonly<Record<number, boolean>>;
+
 /**
  * True when the client passes this request for the player: the request is priority,
- * the player has no other action, and full control is off.
+ * the player has no other action, and that player's full control is off.
  */
-export function shouldAutoPass(request: DecisionRequest | null, fullControl: boolean): boolean {
-  return (
-    !fullControl && request !== null && request.kind === 'priority' && !priorityHasActions(request)
-  );
+export function shouldAutoPass(
+  request: DecisionRequest | null,
+  fullControl: FullControlBySeat,
+): boolean {
+  if (request?.kind !== 'priority') {
+    return false;
+  }
+  return fullControl[request.seat] !== true && !priorityHasActions(request);
 }
 
 /**
- * Full control, toggled by pressing Control and Shift together with no other key.
- * A chord such as Control+Shift+I does not toggle it.
+ * Full control for each seat. Pressing Control and Shift together, with no other key,
+ * toggles it for the seat `controlSeat` names at that moment. A chord such as
+ * Control+Shift+I does not toggle it.
  */
-export function useFullControlToggle(): [boolean, () => void] {
-  const [fullControl, setFullControl] = useState(false);
+export function useFullControl(
+  controlSeat: number | null,
+): [FullControlBySeat, (seat: number) => void] {
+  const [fullControl, setFullControl] = useState<FullControlBySeat>({});
+  const seatRef = useRef(controlSeat);
+  useEffect(() => {
+    seatRef.current = controlSeat;
+  }, [controlSeat]);
+
+  const toggle = useCallback((seat: number) => {
+    setFullControl((current) => ({ ...current, [seat]: current[seat] !== true }));
+  }, []);
 
   useEffect(() => {
     let armed = false;
@@ -59,8 +77,9 @@ export function useFullControlToggle(): [boolean, () => void] {
       armed = isChord;
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (armed && (e.key === 'Control' || e.key === 'Shift')) {
-        setFullControl((on) => !on);
+      const seat = seatRef.current;
+      if (armed && seat !== null && (e.key === 'Control' || e.key === 'Shift')) {
+        toggle(seat);
       }
       armed = false;
     };
@@ -75,12 +94,7 @@ export function useFullControlToggle(): [boolean, () => void] {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', disarm);
     };
-  }, []);
+  }, [toggle]);
 
-  return [
-    fullControl,
-    () => {
-      setFullControl((on) => !on);
-    },
-  ];
+  return [fullControl, toggle];
 }

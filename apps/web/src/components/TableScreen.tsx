@@ -29,7 +29,7 @@ import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
-import { shouldAutoPass, useFullControlToggle } from './table/priority';
+import { shouldAutoPass, useFullControl } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
@@ -131,9 +131,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const [seatViews, setSeatViews] = useState<Record<number, SeatView>>({});
   const [seatRequests, setSeatRequests] = useState<Record<number, DecisionRequest | null>>({});
 
-  // Full control (Control+Shift) stops auto pass, so the player gets every priority.
-  // The socket handler reads it through a ref.
-  const [fullControl, toggleFullControl] = useFullControlToggle();
+  // Full control (Control+Shift) stops auto pass, so a player gets every priority.
+  // Each player has their own. The toggle belongs to the seat on view, and in Sandbox
+  // to the seat that must decide (or the active player). The socket handler reads the
+  // settings through a ref.
+  const controlSeat =
+    pov === 'sandbox'
+      ? fullRequest && 'seat' in fullRequest
+        ? fullRequest.seat
+        : (fullView?.activePlayer ?? null)
+      : pov;
+  const [fullControl, toggleFullControl] = useFullControl(controlSeat);
   const fullControlRef = useRef(fullControl);
   useEffect(() => {
     fullControlRef.current = fullControl;
@@ -777,8 +785,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             onPass={handlePassPriority}
             gameOver={activeRequest?.kind === 'gameOver'}
             choiceText={choiceText(activeRequest, playerNames)}
-            fullControl={fullControl}
-            onToggleFullControl={toggleFullControl}
+            fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+            controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+            onToggleFullControl={
+              controlSeat !== null
+                ? () => {
+                    toggleFullControl(controlSeat);
+                  }
+                : undefined
+            }
             waitingFor={waitingForSeat?.name ?? null}
             onViewWaitingSeat={
               waitingForSeat

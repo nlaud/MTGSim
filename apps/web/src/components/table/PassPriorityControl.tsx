@@ -12,6 +12,8 @@ interface PassPriorityControlProps {
   onViewWaitingSeat?: (() => void) | undefined;
   /** True when auto pass is off, so every priority stops for the player. */
   fullControl?: boolean;
+  /** The player the full control toggle belongs to. */
+  controlSeatName?: string | null;
   /** Turns full control on or off. Control+Shift does the same. */
   onToggleFullControl?: (() => void) | undefined;
 }
@@ -25,6 +27,7 @@ export function PassPriorityControl({
   waitingFor = null,
   onViewWaitingSeat,
   fullControl = false,
+  controlSeatName = null,
   onToggleFullControl,
 }: PassPriorityControlProps) {
   let status: string;
@@ -45,10 +48,11 @@ export function PassPriorityControl({
           type="button"
           className={fullControl ? 'pass-mode on' : 'pass-mode'}
           aria-pressed={fullControl}
-          title="Full control gives you every priority, even with nothing to do. Toggle it with Control+Shift."
+          title={`Full control gives ${controlSeatName ?? 'this player'} every priority, even with nothing to do. Each player has their own. Toggle it with Control+Shift.`}
           onClick={onToggleFullControl}
         >
           <span className="pass-mode-dot" aria-hidden="true" />
+          {controlSeatName ? `${controlSeatName}: ` : ''}
           {fullControl ? 'Full control' : 'Auto pass'}
           <kbd>Ctrl+Shift</kbd>
         </button>

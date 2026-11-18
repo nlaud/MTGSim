@@ -179,7 +179,7 @@ async function keepAndReachMain1(page: Page, seats: number) {
 async function holdPriority(page: Page) {
   const mode = page.locator('.pass-mode');
   await mode.click();
-  await expect(mode).toContainText('Full control');
+  await expect(mode).toContainText('Seat 1: Full control');
 }
 
 async function playLand(page: Page) {
@@ -288,44 +288,62 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await screenshotAt(page, 'table-2seat', 2);
   });
 
-  test('full control: Control+Shift stops at every priority, auto pass skips them', async ({
+  test('full control is per player: Control+Shift stops that player at every priority', async ({
     page,
   }) => {
     await startGame(page, 2);
     const mode = page.locator('.pass-mode');
     const pass = page.getByRole('button', { name: 'Pass priority' });
+    const status = page.locator('.pass-status');
+    const viewer = page.locator('.viewer-seat-area .who');
+    const step = page.locator('.second-bar .steps .now');
 
-    // Control and Shift together turn full control on. Control+Shift+I does not.
+    // Control and Shift together turn full control on for the seat on view. Control+Shift+I does not.
+    await expect(mode).toContainText('Seat 1: Auto pass');
     await page.keyboard.down('Control');
     await page.keyboard.down('Shift');
     await page.keyboard.press('I');
     await page.keyboard.up('Shift');
     await page.keyboard.up('Control');
-    await expect(mode).toContainText('Auto pass');
+    await expect(mode).toContainText('Seat 1: Auto pass');
     await page.keyboard.down('Control');
     await page.keyboard.down('Shift');
     await page.keyboard.up('Shift');
     await page.keyboard.up('Control');
-    await expect(mode).toContainText('Full control');
+    await expect(mode).toContainText('Seat 1: Full control');
     await expect(mode).toHaveAttribute('aria-pressed', 'true');
 
-    // With full control, priority stops in the upkeep step even with nothing to do,
-    // and the Beginning phase shows its steps.
+    // Seat 1 stops in the upkeep step even with nothing to do.
     for (let s = 0; s < 2; s++) {
       await page.getByRole('button', { name: 'Keep', exact: true }).click();
     }
-    await expect(page.locator('.second-bar .phase > .on')).toContainText('Beginning');
-    await expect(page.locator('.second-bar .steps .now')).toContainText('Upkeep');
+    await expect(step).toContainText('Upkeep');
+    await expect(viewer).toContainText('Seat 1');
     await expect(pass).toBeEnabled();
-    await pass.click();
-    await expect(page.locator('.pass-status')).toContainText('Seat 2 has priority');
-    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2');
 
-    // A click on the mode turns auto pass back on, and play runs on to Main 1.
+    // Seat 2 still has auto pass, so its upkeep priority passes by itself and the next
+    // stop is Seat 1 again, in the draw step.
+    await pass.click();
+    await expect(step).toContainText('Draw');
+    await expect(status).toContainText('Seat 1 has priority');
+    await expect(viewer).toContainText('Seat 1');
+
+    // Seat 2 has its own setting. Turning it on makes Seat 2 stop as well.
+    await povSelect(page).selectOption('1');
+    await expect(mode).toContainText('Seat 2: Auto pass');
     await mode.click();
-    await expect(mode).toContainText('Auto pass');
+    await expect(mode).toContainText('Seat 2: Full control');
+    await povSelect(page).selectOption('0');
+    await expect(mode).toContainText('Seat 1: Full control');
+    await pass.click();
+    await expect(status).toContainText('Seat 2 has priority');
+    await expect(viewer).toContainText('Seat 2');
+
+    // Seat 2 turns auto pass back on, and play runs on to Seat 1's Main 1.
+    await mode.click();
+    await expect(mode).toContainText('Seat 2: Auto pass');
     await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
-    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
+    await expect(viewer).toContainText('Seat 1');
   });
 
   test('auto pass shows each phase it passes and flies the drawn card', async ({ page }) => {

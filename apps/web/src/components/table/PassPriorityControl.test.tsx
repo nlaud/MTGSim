@@ -43,10 +43,11 @@ describe('PassPriorityControl', () => {
         canPass
         onPass={vi.fn()}
         fullControl={false}
+        controlSeatName="Seat 1"
         onToggleFullControl={onToggle}
       />,
     );
-    const mode = screen.getByRole('button', { name: /Auto pass/ });
+    const mode = screen.getByRole('button', { name: /Seat 1: Auto pass/ });
     expect(mode).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(mode);
     expect(onToggle).toHaveBeenCalledOnce();
@@ -57,10 +58,11 @@ describe('PassPriorityControl', () => {
         canPass
         onPass={vi.fn()}
         fullControl
+        controlSeatName="Seat 1"
         onToggleFullControl={onToggle}
       />,
     );
-    expect(screen.getByRole('button', { name: /Full control/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Seat 1: Full control/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
