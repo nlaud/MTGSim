@@ -3,9 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import * as api from './api';
 
+/** The footer status. The table can show a status of its own, such as loading decks. */
+function footer(): HTMLElement {
+  const el = document.querySelector<HTMLElement>('footer.footer');
+  if (!el) {
+    throw new Error('No footer');
+  }
+  return el;
+}
+
 describe('App', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(api, 'listDecks').mockResolvedValue([]);
     vi.spyOn(api, 'fetchCardStatus').mockResolvedValue({
       state: 'ready',
       cardDataDate: '2026-11-16',
@@ -22,8 +32,7 @@ describe('App', () => {
 
     render(<App />);
 
-    const footer = screen.getByRole('status');
-    expect(footer).toHaveTextContent('Engine ...');
+    expect(footer()).toHaveTextContent('Engine ...');
     expect(screen.getByText('MTGSim')).toBeInTheDocument();
     expect(screen.getByText('Start a New Game')).toBeInTheDocument();
   });
@@ -36,7 +45,7 @@ describe('App', () => {
     const versionElement = await screen.findByText('0.1.0');
     expect(versionElement).toBeInTheDocument();
     expect(versionElement).toHaveClass('version-accent');
-    expect(screen.getByRole('status')).toHaveTextContent('Engine 0.1.0');
+    expect(footer()).toHaveTextContent('Engine 0.1.0');
   });
 
   it('renders server unreachable state when request fails', async () => {
@@ -48,6 +57,6 @@ describe('App', () => {
     const errorElement = await screen.findByText('Cannot reach the server');
     expect(errorElement).toBeInTheDocument();
     expect(errorElement).toHaveClass('error-danger');
-    expect(screen.getByRole('status')).toHaveTextContent('Cannot reach the server');
+    expect(footer()).toHaveTextContent('Cannot reach the server');
   });
 });

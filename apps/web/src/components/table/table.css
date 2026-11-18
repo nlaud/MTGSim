@@ -1358,7 +1358,19 @@
   font-family: inherit;
 }
 
+.new-game-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
 .btn-start-game {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--t-accent);
   color: #06141c;
   font-weight: 700;

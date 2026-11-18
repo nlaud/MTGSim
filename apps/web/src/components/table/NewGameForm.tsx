@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { createGame, listDecks } from '../../api';
+import { Spinner } from '../CardImage';
 import type { DeckSummary } from '../../generated/DeckSummary';
 
 interface NewGameFormProps {
@@ -94,7 +95,10 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
         {formError && <div className="notice-banner error">{formError}</div>}
 
         {loading ? (
-          <div>Loading decks...</div>
+          <div className="new-game-loading" role="status">
+            <Spinner />
+            Loading decks
+          </div>
         ) : decks.length === 0 ? (
           <div className="empty-decks-notice">
             <p>No saved decks found.</p>
@@ -166,7 +170,14 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
             </div>
 
             <button type="submit" className="btn-start-game" disabled={submitting}>
-              {submitting ? 'Starting...' : 'Start Game'}
+              {submitting ? (
+                <>
+                  <Spinner />
+                  Starting game
+                </>
+              ) : (
+                'Start Game'
+              )}
             </button>
           </form>
         )}
