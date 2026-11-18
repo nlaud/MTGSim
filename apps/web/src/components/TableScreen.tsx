@@ -29,9 +29,16 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { shouldAutoPass, useFullControlToggle } from './table/priority';
+import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { sumQty } from './cardStackUtils';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
+
+/** Serial numbers for card keys that only live for one render. */
+function serialFrom(start: number): () => number {
+  let next = start;
+  return () => next++;
+}
 
 interface ActiveGameScreenProps {
   gameId: string;
@@ -58,6 +65,54 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   useEffect(() => {
     fullControlRef.current = fullControl;
   }, [fullControl]);
+
+  // The order of each seat's hand, one key per card. The engine keeps hands unordered,
+  // so the order lives here and survives point-of-view changes. The ref mirrors the
+  // state so socket handlers can update it in place.
+  const [handOrders, setHandOrders] = useState<Record<number, string[]>>({});
+  const handOrdersRef = useRef<Record<number, string[]>>({});
+  const leavingKeysRef = useRef<Record<number, Set<string>>>({});
+  const nextCardSerialRef = useRef(0);
+
+  /** Brings every known hand order up to date with the hands in a view. */
+  const syncHandOrders = useCallback((view: FullView | SeatView) => {
+    let changed = false;
+    const orders = { ...handOrdersRef.current };
+    for (const player of view.players) {
+      if (!('hand' in player) || !Array.isArray(player.hand)) {
+        continue;
+      }
+      const groups = player.hand.map((g) => ({ id: g.id, qty: g.qty }));
+      const previous = orders[player.seat] ?? [];
+      if (orderMatchesHand(previous, groups)) {
+        continue;
+      }
+      const leaving = leavingKeysRef.current[player.seat] ?? new Set<string>();
+      const next = reconcileHandOrder(previous, groups, leaving, () => nextCardSerialRef.current++);
+      if (next) {
+        orders[player.seat] = next;
+        // Keys that left the hand are done; drop them from the leaving list.
+        leavingKeysRef.current[player.seat] = new Set([...leaving].filter((k) => next.includes(k)));
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete orders[player.seat];
+      }
+      changed = true;
+    }
+    if (changed) {
+      handOrdersRef.current = orders;
+      setHandOrders(orders);
+    }
+  }, []);
+
+  const reorderHand = (seat: number, order: string[]) => {
+    handOrdersRef.current = { ...handOrdersRef.current, [seat]: order };
+    setHandOrders(handOrdersRef.current);
+  };
+
+  const markCardsLeaving = (seat: number, keys: string[]) => {
+    leavingKeysRef.current[seat] = new Set([...(leavingKeysRef.current[seat] ?? []), ...keys]);
+  };
 
   // Card cache
   const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
@@ -138,6 +193,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           setFullView(msg.view);
           setFullRequest(msg.decisionRequest);
           inspectCardIds(msg.view);
+          syncHandOrders(msg.view);
 
           // Follow the decision: a seat view switches to the seat that must decide next,
           // unless auto pass is about to pass for that seat. Sandbox keeps its view.
@@ -167,6 +223,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
                     setSeatViews((prev) => ({ ...prev, [s]: sMsg.view }));
                     setSeatRequests((prev) => ({ ...prev, [s]: sMsg.decisionRequest }));
                     inspectCardIds(sMsg.view);
+                    syncHandOrders(sMsg.view);
                   }
                 } catch {
                   // Ignore parse errors
@@ -194,7 +251,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       sockets.seats.clear();
     };
-  }, [gameId, inspectCardIds, onError]);
+  }, [gameId, inspectCardIds, onError, syncHandOrders]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
@@ -339,6 +396,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const handPlayer = currentView.players[handSeat];
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
+  const handGroups = (viewerHand ?? []).map((g) => ({ id: g.id, qty: g.qty }));
+  const storedOrder = handOrders[handSeat];
+  const viewerHandOrder =
+    storedOrder && orderMatchesHand(storedOrder, handGroups)
+      ? storedOrder
+      : canShowEachCard(handGroups)
+        ? reconcileHandOrder([], handGroups, new Set(), serialFrom(0))
+        : null;
 
   // Other seats above the viewer
   const otherSeats: number[] = [];
@@ -451,6 +516,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           <HandArea
             seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
             hand={viewerHand}
+            order={viewerHandOrder}
+            onReorder={(order) => {
+              reorderHand(handSeat, order);
+            }}
+            onCardsLeaving={(keys) => {
+              markCardsLeaving(handSeat, keys);
+            }}
             cardCache={cardCache}
             decisionRequest={activeRequest}
             canAct={canViewerAct}

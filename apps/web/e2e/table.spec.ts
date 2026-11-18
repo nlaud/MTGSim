@@ -328,6 +328,52 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
   });
 
+  test('hand: every card shows on its own and can be dragged into a new order', async ({
+    page,
+  }) => {
+    await startGame(page, 2);
+    await keepAndReachMain1(page, 2);
+    await holdPriority(page);
+
+    const cards = page.locator('.hand .hand-card');
+    const keys = () =>
+      cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-card-key')));
+    await expect(cards).toHaveCount(7);
+    await expect(page.locator('.hand .count')).toHaveCount(0);
+    const before = await keys();
+
+    // Drag the first card past the last one. A drag is not a click, so no land is played.
+    const first = await cards.first().boundingBox();
+    const last = await cards.last().boundingBox();
+    if (!first || !last) {
+      throw new Error('hand cards have no layout');
+    }
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      const x = first.x + first.width / 2 + ((last.x + last.width + 20 - first.x) * i) / 12;
+      await page.mouse.move(x, first.y + first.height / 2);
+    }
+    await page.mouse.up();
+    await expect.poll(keys).toEqual([...before.slice(1), before[0]]);
+    await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(0);
+
+    // Playing a land removes exactly the clicked card and keeps the others in place.
+    const playable = page.locator('.hand .hand-card.playable').last();
+    const playedKey = await playable.getAttribute('data-card-key');
+    const arranged = await keys();
+    await playable.click();
+    await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
+    await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
+
+    // Alt and an arrow key move the focused card.
+    const order = await keys();
+    await cards.first().focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(keys).toEqual([order[1], order[0], ...order.slice(2)]);
+    await expect(cards.nth(1)).toBeFocused();
+  });
+
   test('4-seat game: every seat shows and the layout fits both viewports', async ({ page }) => {
     await startGame(page, 4);
     await keepAndReachMain1(page, 4);

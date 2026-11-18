@@ -1,119 +1,138 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import { HandArea } from './HandArea';
 
-const mockForestDetail = {
-  oracleId: 'forest-id',
-  name: 'Forest',
+const testForest = {
+  oracleId: 'test-forest-id',
+  name: 'Test Forest',
   manaCost: '',
-  typeLine: 'Basic Land - Forest',
-  oracleText: '{T}: Add {G}.',
+  typeLine: 'Land',
+  oracleText: '',
   power: null,
   toughness: null,
   loyalty: null,
   defense: null,
-  defaultPrintingId: 'forest-printing',
+  defaultPrintingId: 'test-forest-printing',
 } as unknown as CardDetail;
 
-const mockCardCache: Record<string, CardDetail> = {
-  'forest-id': mockForestDetail,
-};
+const cardCache: Record<string, CardDetail> = { 'test-forest-id': testForest };
+
+function forestGroup(id: number, qty: string): GroupView {
+  return {
+    id,
+    qty,
+    pinned: false,
+    state: {
+      kind: { kind: 'card', value: 'test-forest-id' },
+      owner: 0,
+      controller: 0,
+      tapped: false,
+      faceDown: false,
+      summoningSick: false,
+      counters: {},
+    },
+  };
+}
+
+type Props = ComponentProps<typeof HandArea>;
+
+function nth(elements: HTMLElement[], index: number): HTMLElement {
+  const element = elements[index];
+  if (!element) {
+    throw new Error(`No element at index ${index.toString()}`);
+  }
+  return element;
+}
+
+function renderHand(overrides: Partial<Props>) {
+  const props: Props = {
+    hand: [],
+    order: [],
+    onReorder: vi.fn(),
+    onCardsLeaving: vi.fn(),
+    cardCache,
+    decisionRequest: null,
+    canAct: true,
+    onPlayLand: vi.fn(),
+    onKeep: vi.fn(),
+    onMulligan: vi.fn(),
+    onConfirmBottom: vi.fn(),
+    onConfirmDiscard: vi.fn(),
+    ...overrides,
+  };
+  render(<HandArea {...props} />);
+  return props;
+}
 
 describe('HandArea', () => {
-  it('renders empty hand placeholder when hand is empty', () => {
-    render(
-      <HandArea
-        hand={[]}
-        cardCache={{}}
-        decisionRequest={null}
-        canAct={false}
-        onPlayLand={vi.fn()}
-        onKeep={vi.fn()}
-        onMulligan={vi.fn()}
-        onConfirmBottom={vi.fn()}
-        onConfirmDiscard={vi.fn()}
-      />,
-    );
-
+  it('renders the empty hand placeholder', () => {
+    renderHand({ canAct: false });
     expect(screen.getByText('Empty hand')).toBeInTheDocument();
   });
 
-  it('renders hand cards and plays legal land on click', () => {
-    const handlePlayLand = vi.fn();
-    const hand: GroupView[] = [
-      {
-        id: 101,
-        qty: '1',
-        pinned: false,
-        state: {
-          kind: { kind: 'card', value: 'forest-id' },
-          tapped: false,
-          controller: 0,
-          owner: 0,
-        } as unknown as GroupView['state'],
-      },
-    ];
-
-    render(
-      <HandArea
-        hand={hand}
-        cardCache={mockCardCache}
-        decisionRequest={{
-          kind: 'priority',
-          seat: 0,
-          actions: [{ kind: 'playLand', groupId: 101 }],
-        }}
-        canAct={true}
-        onPlayLand={handlePlayLand}
-        onKeep={vi.fn()}
-        onMulligan={vi.fn()}
-        onConfirmBottom={vi.fn()}
-        onConfirmDiscard={vi.fn()}
-      />,
-    );
-
-    const landCard = screen.getByRole('button', { name: /Forest/i });
-    expect(landCard).toBeInTheDocument();
-    expect(landCard).toHaveClass('playable');
-
-    fireEvent.click(landCard);
-    expect(handlePlayLand).toHaveBeenCalledWith(101);
+  it('shows every card on its own, with no stack and no count', () => {
+    renderHand({ hand: [forestGroup(101, '3')], order: ['101:0', '101:1', '101:2'] });
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByLabelText('Test Forest, card 2 of 3')).toBeInTheDocument();
+    expect(document.querySelector('.hand .count')).toBeNull();
   });
 
-  it('renders mulligan and keep controls', () => {
-    const handleKeep = vi.fn();
-    const handleMulligan = vi.fn();
+  it('plays the clicked land and reports that card as leaving', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '2')],
+      order: ['101:0', '101:1'],
+      decisionRequest: { kind: 'priority', seat: 0, actions: [{ kind: 'playLand', groupId: 101 }] },
+    });
+    const cards = screen.getAllByRole('button', { name: /Test Forest/ });
+    expect(cards[1]).toHaveClass('playable');
+    fireEvent.click(nth(cards, 1));
+    expect(props.onCardsLeaving).toHaveBeenCalledWith(['101:1']);
+    expect(props.onPlayLand).toHaveBeenCalledWith(101);
+  });
 
-    render(
-      <HandArea
-        hand={[]}
-        cardCache={{}}
-        decisionRequest={{
-          kind: 'mulligan',
-          seat: 0,
-          mulliganCount: 1,
-        }}
-        canAct={true}
-        onPlayLand={vi.fn()}
-        onKeep={handleKeep}
-        onMulligan={handleMulligan}
-        onConfirmBottom={vi.fn()}
-        onConfirmDiscard={vi.fn()}
-      />,
-    );
+  it('discards the exact cards picked', () => {
+    const props = renderHand({
+      hand: [forestGroup(5, '3')],
+      order: ['5:0', '5:1', '5:2'],
+      decisionRequest: { kind: 'discardToHandSize', seat: 0, count: 2, cards: [5] },
+    });
+    const cards = screen.getAllByRole('button', { name: /Test Forest/ });
+    fireEvent.click(nth(cards, 2));
+    fireEvent.click(nth(cards, 0));
+    // A third pick is refused: only two cards are owed.
+    fireEvent.click(nth(cards, 1));
+    expect(screen.getByText(/Discard 2 cards \(2\/2\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(props.onCardsLeaving).toHaveBeenCalledWith(['5:2', '5:0']);
+    expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5]);
+  });
 
-    const keepBtn = screen.getByRole('button', { name: /keep/i });
-    const mulliganBtn = screen.getByRole('button', { name: /mulligan/i });
+  it('moves a focused card with Alt and the arrow keys', () => {
+    const props = renderHand({
+      hand: [forestGroup(1, '1'), forestGroup(2, '1')],
+      order: ['1:0', '2:1'],
+    });
+    const first = screen.getByLabelText('Test Forest, card 1 of 2');
+    fireEvent.keyDown(first, { key: 'ArrowRight', altKey: true });
+    expect(props.onReorder).toHaveBeenCalledWith(['2:1', '1:0']);
+    fireEvent.keyDown(first, { key: 'ArrowLeft', altKey: true });
+    expect(props.onReorder).toHaveBeenCalledTimes(1);
+  });
 
-    expect(keepBtn).toBeInTheDocument();
-    expect(mulliganBtn).toBeInTheDocument();
+  it('shows a hand too big to show card by card as one tile per group with a count', () => {
+    renderHand({ hand: [forestGroup(9, '1000000000000')], order: null });
+    expect(screen.getByLabelText('1,000,000,000,000 Test Forest')).toBeInTheDocument();
+    expect(screen.getByText('x1,000,000,000,000')).toBeInTheDocument();
+  });
 
-    fireEvent.click(keepBtn);
-    expect(handleKeep).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(mulliganBtn);
-    expect(handleMulligan).toHaveBeenCalledTimes(1);
+  it('renders the keep and mulligan controls', () => {
+    const props = renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: /keep/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mulligan/i }));
+    expect(props.onKeep).toHaveBeenCalledTimes(1);
+    expect(props.onMulligan).toHaveBeenCalledTimes(1);
   });
 });

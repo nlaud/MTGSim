@@ -844,20 +844,22 @@
   flex-shrink: 0;
   transition: transform 0.18s ease;
   user-select: none;
+  touch-action: none;
+  cursor: grab;
 }
 
-.hand-card .stack {
-  position: relative;
+.hand-card:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+  border-radius: 5px;
 }
 
-.hand-card .stack-back {
-  position: absolute;
-  left: 0;
-  right: 0;
-}
-
-.hand-card .stack-front {
-  position: relative;
+/* The card being dragged follows the pointer, above the others, with no lag. */
+.hand-card.dragging {
+  z-index: 20;
+  transition: none;
+  cursor: grabbing;
+  filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.6));
 }
 
 .hand-card .count {
@@ -877,7 +879,7 @@
   white-space: nowrap;
 }
 
-.hand-card:hover {
+.hand-card:hover:not(.dragging) {
   transform: translateY(-6px) scale(1.04);
   z-index: 10;
 }
@@ -901,8 +903,7 @@
 }
 
 .hand-img,
-.hand-card-fallback,
-.hand-img-back {
+.hand-card-fallback {
   width: var(--hand-w);
   height: calc(var(--hand-w) * 1.4);
   border-radius: 5px;
@@ -920,11 +921,6 @@
   padding: 4px;
   text-align: center;
   font-size: 10px;
-}
-
-.hand-img-back {
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
 }
 
 .pick-badge {
