@@ -47,6 +47,7 @@
 .second-bar .phase .on {
   color: var(--t-accent);
   font-weight: 700;
+  animation: phase-on 260ms ease-out;
 }
 
 .second-bar .phase .steps {
@@ -59,6 +60,7 @@
   font-weight: 400;
   font-size: 11px;
   color: var(--t-muted);
+  animation: steps-open 240ms ease-out;
 }
 
 .second-bar .phase .steps .now {
@@ -66,6 +68,38 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--t-accent);
+  animation: step-now 260ms ease-out;
+}
+
+/* A new phase, step or turn: each animation starts when its class or element appears. */
+.second-bar .turn-label {
+  animation: phase-on 260ms ease-out;
+}
+
+@keyframes phase-on {
+  from {
+    opacity: 0.4;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes steps-open {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes step-now {
+  from {
+    color: var(--t-accent);
+    text-decoration-color: transparent;
+    text-shadow: 0 0 8px rgb(90 168 227 / 0.9);
+  }
 }
 
 .second-bar .bar-spacer {
@@ -1467,4 +1501,28 @@ html.vt-pov .hand-wrapper {
     opacity: 0;
     transform: translateY(16%);
   }
+}
+
+/* A drawn card on its way from the library to the hand (see drawAnimation.ts).
+   It hangs off the body, so it carries its own look. */
+.flying-card {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.55);
+  pointer-events: none;
+}
+
+.flying-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.flying-card.flying-back {
+  border: 1px solid #5aa8e3;
+  background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }

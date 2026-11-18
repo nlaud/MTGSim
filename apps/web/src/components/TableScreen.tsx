@@ -32,12 +32,20 @@ import { StackPanel } from './table/StackPanel';
 import { shouldAutoPass, useFullControlToggle } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
+import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
+import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
 const BATCH_WAIT_MS = 120;
+/** How long a new phase or step stays on screen before auto pass moves on. */
+const PHASE_HOLD_MS = 220;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 type FullMessage = Extract<ServerMessage, { type: 'fullView' }>;
 type SeatMessage = Extract<ServerMessage, { type: 'seatView' }>;
@@ -276,6 +284,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     let disposed = false;
     const batches = new Map<number, Batch>();
     let appliedIndex = -1;
+    // The full view on screen, to see what each new decision changed.
+    let shownFull: FullView | null = null;
 
     const applyFull = (msg: FullMessage) => {
       setFullView(msg.view);
@@ -301,12 +311,44 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         }
       };
 
+      const before = shownFull;
+      const ordersBefore = handOrdersRef.current;
       const move = pendingMoveRef.current;
       if (move && batch.index > move.afterIndex) {
         pendingMoveRef.current = null;
         await glideCardToBattlefield(move, apply);
       } else {
-        apply();
+        // Commit now, so the animations below can measure the new layout.
+        const handBefore = measureHand();
+        flushSync(apply);
+        slideHand(handBefore);
+      }
+      const after = batch.full?.view ?? null;
+      if (after) {
+        shownFull = after;
+      }
+
+      if (before && after) {
+        // Drawn cards fly from the library to the hand.
+        const draws = findDraws(before, after);
+        if (draws.length > 0) {
+          const newKeys: Record<number, string[]> = {};
+          for (const draw of draws) {
+            const old = new Set(ordersBefore[draw.seat] ?? []);
+            newKeys[draw.seat] = (handOrdersRef.current[draw.seat] ?? []).filter(
+              (k) => !old.has(k),
+            );
+          }
+          await flyDraws(draws, newKeys);
+        }
+        // A new phase or step stays on screen a moment, so passing through shows.
+        if (
+          before.step !== after.step ||
+          before.turnNumber !== after.turnNumber ||
+          before.activePlayer !== after.activePlayer
+        ) {
+          await sleep(PHASE_HOLD_MS);
+        }
       }
 
       // Follow the decision: a seat view switches to the seat that must decide next,

@@ -328,6 +328,39 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
   });
 
+  test('auto pass shows each phase it passes and flies the drawn card', async ({ page }) => {
+    await startGame(page, 2);
+    await keepAndReachMain1(page, 2);
+
+    // Record every phase the bar shows and whether a drawn card flies.
+    await page.evaluate(() => {
+      const seen = { phases: [] as string[], flew: false };
+      (window as unknown as { seen: typeof seen }).seen = seen;
+      new MutationObserver(() => {
+        const phase = document.querySelector('.second-bar .phase > .on')?.firstChild?.textContent;
+        if (phase && seen.phases.at(-1) !== phase) {
+          seen.phases.push(phase);
+        }
+        if (document.querySelector('.flying-card')) {
+          seen.flew = true;
+        }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+
+    // Seat 1 plays its land. Auto pass then runs to Seat 2's Main 1, where the view follows.
+    await page.locator('.hand .hand-card.playable').first().click();
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2', {
+      timeout: 10000,
+    });
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+
+    const seen = await page.evaluate(
+      () => (window as unknown as { seen: { phases: string[]; flew: boolean } }).seen,
+    );
+    expect(seen.phases).toEqual(['Main 1', 'Combat', 'Main 2', 'Ending', 'Beginning', 'Main 1']);
+    expect(seen.flew).toBe(true);
+  });
+
   test('hand: every card shows on its own and can be dragged into a new order', async ({
     page,
   }) => {

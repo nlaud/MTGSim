@@ -108,7 +108,7 @@ export function SeatBattlefield({
           {formatQty(life)}
         </span>
       )}
-      {!isViewer && <span>Hand {formatQty(handCount)}</span>}
+      {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
     </div>
   );
 

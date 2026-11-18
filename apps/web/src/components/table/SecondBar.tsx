@@ -37,7 +37,11 @@ export function SecondBar({
 
   return (
     <div className="second-bar" role="toolbar" aria-label="Turn and phase controls">
-      <span className="turn" aria-label={`Turn ${turnNumber.toString()}, ${activeName}`}>
+      <span
+        key={`${turnNumber.toString()}-${activePlayer.toString()}`}
+        className="turn turn-label"
+        aria-label={`Turn ${turnNumber.toString()}, ${activeName}`}
+      >
         Turn {turnNumber.toString()} - {activeName}
       </span>
 
