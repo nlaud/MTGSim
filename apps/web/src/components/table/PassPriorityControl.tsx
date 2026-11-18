@@ -4,6 +4,8 @@ interface PassPriorityControlProps {
   onPass: () => void;
   /** True once the game has ended. */
   gameOver?: boolean;
+  /** What the table waits for when nobody holds priority, such as a discard. */
+  choiceText?: string | null;
   /** The name of another seat that must decide before play goes on. */
   waitingFor?: string | null;
   /** Switches the point of view to the seat in `waitingFor`. */
@@ -19,6 +21,7 @@ export function PassPriorityControl({
   canPass,
   onPass,
   gameOver = false,
+  choiceText = null,
   waitingFor = null,
   onViewWaitingSeat,
   fullControl = false,
@@ -32,7 +35,7 @@ export function PassPriorityControl({
   } else if (priorityPlayerName) {
     status = `${priorityPlayerName} has priority`;
   } else {
-    status = 'Choosing opening hands';
+    status = choiceText ?? '';
   }
 
   return (

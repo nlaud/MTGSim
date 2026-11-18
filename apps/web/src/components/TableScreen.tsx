@@ -16,6 +16,7 @@ import type { Group } from '../generated/Group';
 import type { GroupId } from '../generated/GroupId';
 import type { GroupView } from '../generated/GroupView';
 import type { SeatView } from '../generated/SeatView';
+import type { ServerMessage } from '../generated/ServerMessage';
 import type { TokenDef } from '../generated/TokenDef';
 import type { ZoneId } from '../generated/ZoneId';
 import { CardZoom } from './table/CardZoom';
@@ -30,9 +31,76 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { shouldAutoPass, useFullControlToggle } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
+import { runTableTransition } from './table/viewTransition';
 import { sumQty } from './cardStackUtils';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
+
+/** How long a decision waits for the messages of every socket before it shows anyway. */
+const BATCH_WAIT_MS = 120;
+
+type FullMessage = Extract<ServerMessage, { type: 'fullView' }>;
+type SeatMessage = Extract<ServerMessage, { type: 'seatView' }>;
+
+/** The messages of one decision, from the full socket and each seat socket. */
+interface Batch {
+  index: number;
+  full: FullMessage | null;
+  seats: Map<number, SeatMessage>;
+  timer: number | null;
+}
+
+/** A land the player clicked to play, waiting for the view that shows it on the battlefield. */
+interface PendingMove {
+  /** The hand card key of the clicked card. */
+  key: string;
+  seat: number;
+  /** The card id of the land, to find its battlefield tile. */
+  cardId: string;
+  /** The decision index when the land was clicked. */
+  afterIndex: number;
+}
+
+/**
+ * Applies `apply` while the clicked hand card glides to its battlefield tile, and the
+ * rest of the hand closes the gap.
+ */
+async function glideCardToBattlefield(move: PendingMove, apply: () => void): Promise<void> {
+  const source = document.querySelector<HTMLElement>(
+    `.hand [data-card-key="${CSS.escape(move.key)}"]`,
+  );
+  let target: HTMLElement | null = null;
+  await runTableTransition('move', apply, {
+    before: () => {
+      source?.style.setProperty('view-transition-name', 'moving-card');
+    },
+    after: () => {
+      target = document.querySelector<HTMLElement>(
+        `.seat[data-seat="${move.seat.toString()}"] .bf-tile[data-card-id="${CSS.escape(move.cardId)}"]`,
+      );
+      target?.style.setProperty('view-transition-name', 'moving-card');
+    },
+    cleanup: () => {
+      source?.style.removeProperty('view-transition-name');
+      target?.style.removeProperty('view-transition-name');
+    },
+  });
+}
+
+/** Says which choice the table waits for when nobody holds priority. */
+function choiceText(request: DecisionRequest | null, names: string[]): string | null {
+  const name = request && 'seat' in request ? (names[request.seat] ?? '') : '';
+  switch (request?.kind) {
+    case 'mulligan':
+      return 'Choosing opening hands';
+    case 'londonMulliganBottom':
+      return `${name} puts cards on the bottom`;
+    case 'discardToHandSize':
+      return `${name} discards to hand size`;
+    default:
+      return null;
+  }
+}
 
 /** Serial numbers for card keys that only live for one render. */
 function serialFrom(start: number): () => number {
@@ -54,9 +122,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const [fullRequest, setFullRequest] = useState<DecisionRequest | null>(null);
   const [seatViews, setSeatViews] = useState<Record<number, SeatView>>({});
   const [seatRequests, setSeatRequests] = useState<Record<number, DecisionRequest | null>>({});
-
-  // Decision index tracking to ignore stale messages
-  const latestDecisionIndexRef = useRef<number>(0);
 
   // Full control (Control+Shift) stops auto pass, so the player gets every priority.
   // The socket handler reads it through a ref.
@@ -169,8 +234,152 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     [extractOracleId],
   );
 
+  // The point of view, mirrored in a ref for the presentation queue below.
+  const povRef = useRef<PointOfView>(pov);
+
+  /**
+   * Presentation queue. Every change to what the table shows runs here, one step at a
+   * time: a step that animates (a card moving, the point of view changing) finishes
+   * before the next step starts. So a land glides to the battlefield before the view
+   * follows priority to the next seat.
+   */
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueStep = useCallback((step: () => void | Promise<void>) => {
+    chainRef.current = chainRef.current.then(step).catch(() => {
+      // A failed step must not stop the steps after it.
+    });
+  }, []);
+
+  /** A land the player clicked, which glides to the battlefield when its view arrives. */
+  const pendingMoveRef = useRef<PendingMove | null>(null);
+
+  const switchPov = useCallback(async (next: PointOfView) => {
+    if (povRef.current === next) {
+      return;
+    }
+    await runTableTransition('pov', () => {
+      povRef.current = next;
+      setPov(next);
+    });
+  }, []);
+
+  /** Changes the point of view after anything already queued has played. */
+  const requestPov = useCallback(
+    (next: PointOfView) => {
+      enqueueStep(() => switchPov(next));
+    },
+    [enqueueStep, switchPov],
+  );
+
   useEffect(() => {
     const sockets = socketsRef.current;
+    let disposed = false;
+    const batches = new Map<number, Batch>();
+    let appliedIndex = -1;
+
+    const applyFull = (msg: FullMessage) => {
+      setFullView(msg.view);
+      setFullRequest(msg.decisionRequest);
+      inspectCardIds(msg.view);
+      syncHandOrders(msg.view);
+    };
+    const applySeat = (seat: number, msg: SeatMessage) => {
+      setSeatViews((prev) => ({ ...prev, [seat]: msg.view }));
+      setSeatRequests((prev) => ({ ...prev, [seat]: msg.decisionRequest }));
+      inspectCardIds(msg.view);
+      syncHandOrders(msg.view);
+    };
+
+    /** Shows one decision: the card glide first if the player played a land, then the view follows. */
+    const presentBatch = async (batch: Batch) => {
+      const apply = () => {
+        if (batch.full) {
+          applyFull(batch.full);
+        }
+        for (const [seat, msg] of batch.seats) {
+          applySeat(seat, msg);
+        }
+      };
+
+      const move = pendingMoveRef.current;
+      if (move && batch.index > move.afterIndex) {
+        pendingMoveRef.current = null;
+        await glideCardToBattlefield(move, apply);
+      } else {
+        apply();
+      }
+
+      // Follow the decision: a seat view switches to the seat that must decide next,
+      // unless auto pass is about to pass for that seat. Sandbox keeps its view.
+      const request = batch.full?.decisionRequest;
+      if (
+        request &&
+        'seat' in request &&
+        povRef.current !== 'sandbox' &&
+        !shouldAutoPass(request, fullControlRef.current)
+      ) {
+        await switchPov(request.seat);
+      }
+    };
+
+    const flush = (index: number) => {
+      const batch = batches.get(index);
+      if (!batch) {
+        return;
+      }
+      // Older decisions go first, so the table never skips back.
+      for (const older of [...batches.keys()].filter((i) => i < index).sort((a, b) => a - b)) {
+        flush(older);
+      }
+      batches.delete(index);
+      if (batch.timer !== null) {
+        window.clearTimeout(batch.timer);
+      }
+      appliedIndex = Math.max(appliedIndex, batch.index);
+      enqueueStep(() => (disposed ? undefined : presentBatch(batch)));
+    };
+
+    /** Collects a message, and flushes its decision once every open socket has reported. */
+    const receive = (seat: number | 'full', msg: FullMessage | SeatMessage) => {
+      const index = msg.view.decisionIndex;
+      if (index < appliedIndex) {
+        return; // Stale
+      }
+      if (index === appliedIndex) {
+        // A late message for a decision already shown, such as a socket that just opened.
+        enqueueStep(() => {
+          if (msg.type === 'fullView') {
+            applyFull(msg);
+          } else if (seat !== 'full') {
+            applySeat(seat, msg);
+          }
+        });
+        return;
+      }
+      let batch = batches.get(index);
+      if (!batch) {
+        const created: Batch = { index, full: null, seats: new Map(), timer: null };
+        // A socket that never reports must not hold the table up.
+        created.timer = window.setTimeout(() => {
+          flush(index);
+        }, BATCH_WAIT_MS);
+        batches.set(index, created);
+        batch = created;
+      }
+      if (msg.type === 'fullView') {
+        batch.full = msg;
+      } else if (seat !== 'full') {
+        batch.seats.set(seat, msg);
+      }
+      const openSeats = [...sockets.seats.entries()]
+        .filter(([, ws]) => ws.readyState === WebSocket.OPEN)
+        .map(([s]) => s);
+      const complete = batch.full !== null && openSeats.every((s) => batch.seats.has(s));
+      if (complete) {
+        flush(index);
+      }
+    };
+
     const fullWs = openGameSocket(gameId, 'full');
     sockets.full = fullWs;
 
@@ -181,56 +390,28 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           onError(msg.message);
           return;
         }
-        if (msg.type === 'fullView') {
-          if (msg.view.decisionIndex < latestDecisionIndexRef.current) {
-            return; // Ignore stale message
+        if (msg.type !== 'fullView') {
+          return;
+        }
+        receive('full', msg);
+
+        // Open a seat socket for each player
+        for (let s = 0; s < msg.view.players.length; s++) {
+          if (sockets.seats.has(s)) {
+            continue;
           }
-          latestDecisionIndexRef.current = Math.max(
-            latestDecisionIndexRef.current,
-            msg.view.decisionIndex,
-          );
-
-          setFullView(msg.view);
-          setFullRequest(msg.decisionRequest);
-          inspectCardIds(msg.view);
-          syncHandOrders(msg.view);
-
-          // Follow the decision: a seat view switches to the seat that must decide next,
-          // unless auto pass is about to pass for that seat. Sandbox keeps its view.
-          const request = msg.decisionRequest;
-          if (request && 'seat' in request && !shouldAutoPass(request, fullControlRef.current)) {
-            setPov((current) => (current === 'sandbox' ? current : request.seat));
-          }
-
-          // Ensure seat sockets are opened for each player
-          const playerCount = msg.view.players.length;
-          for (let s = 0; s < playerCount; s++) {
-            if (!sockets.seats.has(s)) {
-              const seatWs = openGameSocket(gameId, s);
-              sockets.seats.set(s, seatWs);
-
-              seatWs.onmessage = (event) => {
-                try {
-                  const sMsg = parseServerMessage(event.data as string);
-                  if (sMsg.type === 'seatView') {
-                    if (sMsg.view.decisionIndex < latestDecisionIndexRef.current) {
-                      return; // Stale message
-                    }
-                    latestDecisionIndexRef.current = Math.max(
-                      latestDecisionIndexRef.current,
-                      sMsg.view.decisionIndex,
-                    );
-                    setSeatViews((prev) => ({ ...prev, [s]: sMsg.view }));
-                    setSeatRequests((prev) => ({ ...prev, [s]: sMsg.decisionRequest }));
-                    inspectCardIds(sMsg.view);
-                    syncHandOrders(sMsg.view);
-                  }
-                } catch {
-                  // Ignore parse errors
-                }
-              };
+          const seatWs = openGameSocket(gameId, s);
+          sockets.seats.set(s, seatWs);
+          seatWs.onmessage = (event) => {
+            try {
+              const sMsg = parseServerMessage(event.data as string);
+              if (sMsg.type === 'seatView') {
+                receive(s, sMsg);
+              }
+            } catch {
+              // Ignore parse errors
             }
-          }
+          };
         }
       } catch {
         // Ignore parse errors
@@ -242,6 +423,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     };
 
     return () => {
+      disposed = true;
+      for (const batch of batches.values()) {
+        if (batch.timer !== null) {
+          window.clearTimeout(batch.timer);
+        }
+      }
       if (sockets.full) {
         sockets.full.close();
         sockets.full = null;
@@ -251,7 +438,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       sockets.seats.clear();
     };
-  }, [gameId, inspectCardIds, onError, syncHandOrders]);
+  }, [gameId, inspectCardIds, onError, syncHandOrders, enqueueStep, switchPov]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
@@ -311,7 +498,16 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     sendDecision({ action: 'passPriority' });
   };
 
-  const handlePlayLand = (groupId: GroupId) => {
+  const handlePlayLand = (groupId: GroupId, cardKey: string | null) => {
+    const kind = viewerHand?.find((g) => g.id === groupId)?.state.kind;
+    if (cardKey !== null && kind?.kind === 'card' && fullView) {
+      pendingMoveRef.current = {
+        key: cardKey,
+        seat: handSeat,
+        cardId: kind.value,
+        afterIndex: fullView.decisionIndex,
+      };
+    }
     sendDecision({ action: 'playLand', groupId });
   };
 
@@ -471,7 +667,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         playerCount={playerCount}
         playerNames={playerNames}
         pov={pov}
-        onPovChange={setPov}
+        onPovChange={requestPov}
       />
 
       <div className="table-main">
@@ -538,13 +734,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             canPass={canPassPriority}
             onPass={handlePassPriority}
             gameOver={activeRequest?.kind === 'gameOver'}
+            choiceText={choiceText(activeRequest, playerNames)}
             fullControl={fullControl}
             onToggleFullControl={toggleFullControl}
             waitingFor={waitingForSeat?.name ?? null}
             onViewWaitingSeat={
               waitingForSeat
                 ? () => {
-                    setPov(waitingForSeat.index);
+                    requestPov(waitingForSeat.index);
                   }
                 : undefined
             }

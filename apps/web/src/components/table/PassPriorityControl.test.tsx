@@ -65,4 +65,16 @@ describe('PassPriorityControl', () => {
       'true',
     );
   });
+
+  it('names the choice the table waits for when nobody holds priority', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        choiceText="Seat 1 discards to hand size"
+      />,
+    );
+    expect(screen.getByText('Seat 1 discards to hand size')).toBeInTheDocument();
+  });
 });

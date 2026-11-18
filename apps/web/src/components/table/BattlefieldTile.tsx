@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -67,6 +67,7 @@ export function BattlefieldTile({
     <div
       className={group.state.tapped ? 'bf-tile tapped' : 'bf-tile'}
       data-group-id={group.id.toString()}
+      data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -79,9 +80,17 @@ export function BattlefieldTile({
     >
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">
-        {layers > 1 && <i className="ly" aria-hidden="true" />}
-        {layers > 2 && <i className="ly" aria-hidden="true" />}
-        {layers > 3 && <i className="ly" aria-hidden="true" />}
+        {/* The copies behind the front card, deepest first. Each shows the art too. */}
+        {Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i).map((depth) => (
+          <i
+            key={depth}
+            className="ly"
+            aria-hidden="true"
+            style={{ '--depth': depth } as CSSProperties}
+          >
+            {artUrl ? <img src={artUrl} alt="" /> : <span className="art-ph" />}
+          </i>
+        ))}
         <div className="face">
           {artUrl ? (
             <img src={artUrl} alt={info.name} />

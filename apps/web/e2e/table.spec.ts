@@ -366,6 +366,46 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
     await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
 
+    // Let the land finish gliding to the battlefield first.
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+
+    // Hovering at the bottom edge of a card keeps it hovered: the lift moves only the
+    // face, so the card never slides out from under the pointer.
+    const edgeCard = cards.nth(2);
+    const edge = await edgeCard.boundingBox();
+    if (!edge) {
+      throw new Error('hand card has no layout');
+    }
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height - 2);
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(120);
+      expect(await edgeCard.evaluate((el) => el.matches(':hover'))).toBe(true);
+    }
+
+    // A fast drag back and forth over several cards ends in a clean order, with no
+    // card left offset and no slide still running.
+    const sweep = await keys();
+    const a = await cards.nth(1).boundingBox();
+    const z = await cards.last().boundingBox();
+    if (!a || !z) {
+      throw new Error('hand cards have no layout');
+    }
+    const y = a.y + a.height / 2;
+    await page.mouse.move(a.x + a.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(z.x + z.width + 10, y, { steps: 3 });
+    await page.mouse.move(a.x - 30, y, { steps: 3 });
+    await page.mouse.move(z.x + z.width / 2 + 4, y, { steps: 2 });
+    await page.mouse.up();
+    const moved = sweep[1] ?? '';
+    await expect.poll(keys).toEqual([...sweep.filter((k) => k !== moved), moved]);
+    await page.waitForTimeout(400);
+    expect(
+      await cards.evaluateAll((els) =>
+        els.every((el) => el.style.transform === '' && el.getAnimations().length === 0),
+      ),
+    ).toBe(true);
+
     // Alt and an arrow key move the focused card.
     const order = await keys();
     await cards.first().focus();

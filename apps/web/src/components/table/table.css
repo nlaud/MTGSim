@@ -555,20 +555,25 @@
   transform: rotate(90deg);
 }
 
+/* A copy behind the front card. --depth counts copies from the front (1 is right behind it). */
 .bf-tile .ly {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   border-radius: 6px;
-  background: var(--t-surface);
+  background: #0d1014;
   border: 1px solid var(--t-line);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+  transform: translate(calc(var(--depth) * 4px), calc(var(--depth) * -4px));
 }
 
-.bf-tile .ly:nth-child(1) {
-  transform: translate(8px, -8px);
-}
-
-.bf-tile .ly:nth-child(2) {
-  transform: translate(4px, -4px);
+.bf-tile .ly img,
+.bf-tile .ly .art-ph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.75);
 }
 
 .bf-tile .face {
@@ -848,10 +853,21 @@
   cursor: grab;
 }
 
+/* The face carries the hover lift and the outlines. The card element only moves while
+   it is dragged, so hovering near its edge never pulls it out from under the pointer. */
+.hand-card-face {
+  position: relative;
+  border-radius: 5px;
+  transition: transform 0.18s ease;
+}
+
 .hand-card:focus-visible {
+  outline: none;
+}
+
+.hand-card:focus-visible .hand-card-face {
   outline: 2px solid var(--t-accent);
   outline-offset: 2px;
-  border-radius: 5px;
 }
 
 /* The card being dragged follows the pointer, above the others, with no lag. */
@@ -879,23 +895,26 @@
   white-space: nowrap;
 }
 
-.hand-card:hover:not(.dragging) {
-  transform: translateY(-6px) scale(1.04);
+.hand-card:hover {
   z-index: 10;
+}
+
+.hand-card:hover:not(.dragging) .hand-card-face {
+  transform: translateY(-6px) scale(1.04);
 }
 
 .hand-card.playable {
   cursor: pointer;
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-  border-radius: 5px;
 }
 
-.hand-card.selected-pick {
-  transform: translateY(-8px);
+.hand-card.playable .hand-card-face,
+.hand-card.selected-pick .hand-card-face {
   outline: 2px solid var(--t-accent);
   outline-offset: 2px;
-  border-radius: 5px;
+}
+
+.hand-card.selected-pick .hand-card-face {
+  transform: translateY(-8px);
 }
 
 .hand-card.pickable {
@@ -1399,5 +1418,53 @@
 
   .table-side {
     gap: 8px;
+  }
+}
+
+/* View transitions (see viewTransition.ts). Names are given only while a transition of
+   that kind runs, so an unrelated element is never captured on its own. */
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* A played card glides from the hand to its battlefield tile, and the hand closes up. */
+html.vt-move .hand-card {
+  view-transition-name: var(--vt-card);
+}
+
+::view-transition-group(moving-card) {
+  z-index: 50;
+  animation-duration: 420ms;
+}
+
+/* A new point of view: each seat glides to its new place, the hand slides out and in. */
+html.vt-pov .seat {
+  view-transition-name: var(--vt-seat);
+}
+
+html.vt-pov .hand-wrapper {
+  view-transition-name: hand;
+}
+
+::view-transition-old(hand) {
+  animation: 200ms ease-in both hand-slide-out;
+}
+
+::view-transition-new(hand) {
+  animation: 260ms 120ms ease-out both hand-slide-in;
+}
+
+@keyframes hand-slide-out {
+  to {
+    opacity: 0;
+    transform: translateY(16%);
+  }
+}
+
+@keyframes hand-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(16%);
   }
 }

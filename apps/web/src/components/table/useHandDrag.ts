@@ -46,9 +46,28 @@ export function useHandDrag(
   const press = useRef<PressState | null>(null);
   const pointerX = useRef(0);
   const suppressClick = useRef(false);
-  const lastLefts = useRef(new Map<string, number>());
+  // Where each card showed on screen just before a reorder, mid-slide included.
+  const firstLefts = useRef<Map<string, number> | null>(null);
+  const slides = useRef(new Map<string, Animation>());
   const focusKey = useRef<string | null>(null);
   const stopListening = useRef<(() => void) | null>(null);
+
+  /** Records where every card shows now, so the next layout can slide from there. */
+  const snapshotPositions = () => {
+    const lefts = new Map<string, number>();
+    for (const [key, el] of cardRefs.current) {
+      lefts.set(key, el.getBoundingClientRect().left);
+    }
+    firstLefts.current = lefts;
+  };
+
+  /** Where a card sits in the layout, ignoring any slide or drag transform. */
+  const layoutLeft = (el: HTMLElement) => {
+    const container = el.offsetParent;
+    return container instanceof HTMLElement
+      ? container.getBoundingClientRect().left - container.scrollLeft + el.offsetLeft
+      : el.offsetLeft;
+  };
 
   const setDrag = (next: DragState | null) => {
     dragRef.current = next;
@@ -58,12 +77,10 @@ export function useHandDrag(
   /** Keeps the dragged card under the pointer, wherever its slot is now. */
   const placeDragged = (key: string) => {
     const el = cardRefs.current.get(key);
-    const container = el?.offsetParent;
-    if (!el || !(container instanceof HTMLElement) || !press.current) {
+    if (!el || !press.current) {
       return;
     }
-    const slotLeft = container.getBoundingClientRect().left - container.scrollLeft + el.offsetLeft;
-    const dx = pointerX.current - press.current.grabX - slotLeft;
+    const dx = pointerX.current - press.current.grabX - layoutLeft(el);
     el.style.transform = `translate(${dx.toString()}px, -10px) scale(1.06)`;
   };
 
@@ -122,6 +139,7 @@ export function useHandDrag(
       onDragStartRef.current();
     }
     if (!current || next.some((k, i) => k !== draft[i])) {
+      snapshotPositions();
       setDrag({ key: p.key, draft: next });
     } else {
       placeDragged(p.key);
@@ -137,19 +155,27 @@ export function useHandDrag(
     if (drag) {
       placeDragged(drag.key);
     }
-    const lefts = new Map<string, number>();
-    for (const [key, el] of cardRefs.current) {
-      const left = el.getBoundingClientRect().left;
-      lefts.set(key, left);
-      const before = lastLefts.current.get(key);
-      if (before !== undefined && key !== drag?.key && Math.abs(before - left) > 1) {
-        el.animate([{ translate: `${(before - left).toString()}px 0` }, { translate: '0 0' }], {
-          duration: SLIDE_MS,
-          easing: 'ease-out',
-        });
+    // Slide each card from where it showed before the reorder to its new slot. A slide
+    // still running is replaced, starting from where the card is on screen right now.
+    const first = firstLefts.current;
+    firstLefts.current = null;
+    if (first) {
+      for (const [key, el] of cardRefs.current) {
+        const before = first.get(key);
+        if (before === undefined || key === drag?.key) {
+          continue;
+        }
+        slides.current.get(key)?.cancel();
+        const delta = before - layoutLeft(el);
+        if (Math.abs(delta) > 1) {
+          const slide = el.animate(
+            [{ translate: `${delta.toString()}px 0` }, { translate: '0 0' }],
+            { duration: SLIDE_MS, easing: 'ease-out' },
+          );
+          slides.current.set(key, slide);
+        }
       }
     }
-    lastLefts.current = lefts;
     if (focusKey.current) {
       cardRefs.current.get(focusKey.current)?.focus();
       focusKey.current = null;
@@ -221,6 +247,7 @@ export function useHandDrag(
       const to = from + (e.key === 'ArrowLeft' ? -1 : 1);
       if (from >= 0 && to >= 0 && to < order.length) {
         focusKey.current = key;
+        snapshotPositions();
         onReorder(moveKey(order, from, to));
       }
     },

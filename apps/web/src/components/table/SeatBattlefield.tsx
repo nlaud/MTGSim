@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SyntheticEvent } from 'react';
+import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
@@ -169,6 +169,7 @@ export function SeatBattlefield({
       className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}
+      style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
       aria-label={`${seatName} battlefield`}
     >
       {/* For opponent seats, who is at top */}

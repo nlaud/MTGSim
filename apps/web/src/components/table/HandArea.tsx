@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
@@ -27,7 +27,8 @@ interface HandAreaProps {
   cardCache: Record<string, CardDetail>;
   decisionRequest: DecisionRequest | null;
   canAct: boolean;
-  onPlayLand: (groupId: GroupId) => void;
+  /** Plays a land. `cardKey` names the clicked card, so it can glide to the battlefield. */
+  onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   onKeep: () => void;
   onMulligan: () => void;
   onConfirmBottom: (cardIds: GroupId[]) => void;
@@ -130,7 +131,7 @@ export function HandArea({
         if (key !== null) {
           onCardsLeaving([key]);
         }
-        onPlayLand(group.id);
+        onPlayLand(group.id, key);
       } else if (isPickable) {
         togglePick(key);
       }
@@ -158,6 +159,11 @@ export function HandArea({
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
+        style={
+          key !== null
+            ? ({ '--vt-card': `hand-${key.replace(':', '-')}` } as CSSProperties)
+            : undefined
+        }
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={onLeaveCard}
@@ -167,13 +173,16 @@ export function HandArea({
         tabIndex={key !== null || isPlayableLand ? 0 : undefined}
         aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isPicked ? ' (selected)' : ''}`}
       >
-        {gridUrl ? (
-          <img src={gridUrl} alt={info.name} className="hand-img" draggable={false} />
-        ) : (
-          <div className="hand-card-fallback">{info.name}</div>
-        )}
-        {key === null && <span className="count">x{formatQty(group.qty)}</span>}
-        {isPicked && <span className="pick-badge">✓</span>}
+        {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
+        <div className="hand-card-face">
+          {gridUrl ? (
+            <img src={gridUrl} alt={info.name} className="hand-img" draggable={false} />
+          ) : (
+            <div className="hand-card-fallback">{info.name}</div>
+          )}
+          {key === null && <span className="count">x{formatQty(group.qty)}</span>}
+          {isPicked && <span className="pick-badge">✓</span>}
+        </div>
       </div>
     );
   };

@@ -90,7 +90,7 @@ describe('HandArea', () => {
     expect(cards[1]).toHaveClass('playable');
     fireEvent.click(nth(cards, 1));
     expect(props.onCardsLeaving).toHaveBeenCalledWith(['101:1']);
-    expect(props.onPlayLand).toHaveBeenCalledWith(101);
+    expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
   });
 
   it('discards the exact cards picked', () => {
