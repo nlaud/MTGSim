@@ -96,6 +96,7 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
               alt={faceIndex === 0 ? `${displayName}, large view` : ''}
               ariaHidden={faceIndex !== 0}
               className="viewer-face front"
+              priority
             />
             {isTwoSided && (
               <CardImage
@@ -103,6 +104,7 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
                 alt={faceIndex === 1 ? `${displayName}, large view` : ''}
                 ariaHidden={faceIndex !== 1}
                 className="viewer-face back"
+                priority
               />
             )}
           </div>

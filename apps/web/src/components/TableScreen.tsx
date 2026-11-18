@@ -33,6 +33,7 @@ import { shouldAutoPass, useFullControl } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
+import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
@@ -67,32 +68,6 @@ interface PendingMove {
   cardId: string;
   /** The decision index when the land was clicked. */
   afterIndex: number;
-}
-
-/**
- * Applies `apply` while the clicked hand card glides to its battlefield tile, and the
- * rest of the hand closes the gap.
- */
-async function glideCardToBattlefield(move: PendingMove, apply: () => void): Promise<void> {
-  const source = document.querySelector<HTMLElement>(
-    `.hand [data-card-key="${CSS.escape(move.key)}"]`,
-  );
-  let target: HTMLElement | null = null;
-  await runTableTransition('move', apply, {
-    before: () => {
-      source?.style.setProperty('view-transition-name', 'moving-card');
-    },
-    after: () => {
-      target = document.querySelector<HTMLElement>(
-        `.seat[data-seat="${move.seat.toString()}"] .bf-tile[data-card-id="${CSS.escape(move.cardId)}"]`,
-      );
-      target?.style.setProperty('view-transition-name', 'moving-card');
-    },
-    cleanup: () => {
-      source?.style.removeProperty('view-transition-name');
-      target?.style.removeProperty('view-transition-name');
-    },
-  });
 }
 
 /** Says which choice the table waits for when nobody holds priority. */
@@ -321,15 +296,20 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
       const before = shownFull;
       const ordersBefore = handOrdersRef.current;
+      // A land the player clicked flies to the battlefield once this decision shows it.
       const move = pendingMoveRef.current;
-      if (move && batch.index > move.afterIndex) {
+      const playing = move !== null && batch.index > move.afterIndex;
+      if (playing) {
         pendingMoveRef.current = null;
-        await glideCardToBattlefield(move, apply);
-      } else {
-        // Commit now, so the animations below can measure the new layout.
-        const handBefore = measureHand();
-        flushSync(apply);
-        slideHand(handBefore);
+      }
+      const origin = playing ? capturePlayOrigin(move.key, move.seat, move.cardId) : null;
+
+      // Commit now, so the animations below can measure the new layout.
+      const handBefore = measureHand();
+      flushSync(apply);
+      slideHand(handBefore);
+      if (playing && origin) {
+        await flyPlayedCard(origin, move.seat, move.cardId);
       }
       const after = batch.full?.view ?? null;
       if (after) {

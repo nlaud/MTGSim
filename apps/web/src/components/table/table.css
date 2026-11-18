@@ -1474,16 +1474,6 @@
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* A played card glides from the hand to its battlefield tile, and the hand closes up. */
-html.vt-move .hand-card {
-  view-transition-name: var(--vt-card);
-}
-
-::view-transition-group(moving-card) {
-  z-index: 50;
-  animation-duration: 420ms;
-}
-
 /* A new point of view: each seat glides to its new place, the hand slides out and in. */
 html.vt-pov .seat {
   view-transition-name: var(--vt-seat);
@@ -1532,6 +1522,12 @@ html.vt-pov .hand-wrapper {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* A played card fades from the full card into the art its battlefield tile shows. */
+.flying-card.flying-play img {
+  position: absolute;
+  inset: 0;
 }
 
 .flying-card.flying-back {

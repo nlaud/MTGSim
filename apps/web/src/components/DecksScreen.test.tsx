@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api';
@@ -287,7 +287,34 @@ describe('DecksScreen', () => {
       format: 'modern',
       text: '4 Synthetic Bear',
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
+  });
+
+  it('updates the saved deck in the list from its validation, without loading the list again', async () => {
+    await renderDeck();
+    // Let the validation of the open deck finish first.
+    await waitFor(() => {
+      expect(api.validateDeck).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(api.listDecks).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test Deck' }));
+    const input = screen.getByRole('textbox', { name: 'Deck name' });
+    fireEvent.change(input, { target: { value: 'Renamed Deck' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    });
+    const list = screen.getByRole('navigation', { name: 'Deck collection' });
+    expect(within(list).getByText('Renamed Deck')).toBeInTheDocument();
+    expect(within(list).queryByText('Test Deck')).toBeNull();
+    expect(api.listDecks).toHaveBeenCalledTimes(1);
   });
 
   it('saves the decklist when the editor closes, by Save, Escape or a click outside', async () => {

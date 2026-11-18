@@ -68,6 +68,14 @@ pub struct CardDatabase {
     reader: Arc<Mutex<Connection>>,
 }
 
+/// Finds a printing by set code and collector number in any letter case. The
+/// `idx_printings_set_num_folded` index serves it, so it never scans every printing.
+pub(crate) const SET_NUMBER_QUERY: &str = "SELECT oracle_id, printing_id FROM printings
+     WHERE lower(set_code) = ?1 AND lower(collector_number) = ?2 LIMIT 1";
+
+/// The size, in bytes, that the write-ahead log returns to after a checkpoint.
+const WAL_SIZE_LIMIT: i64 = 64 * 1024 * 1024;
+
 /// How long a connection waits for a lock that another connection holds.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -84,9 +92,13 @@ impl CardDatabase {
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;",
         )?;
+        // The write-ahead log shrinks back to this size after a checkpoint.
+        conn.pragma_update(None, "journal_size_limit", WAL_SIZE_LIMIT)?;
 
         let writer = Arc::new(Mutex::new(conn));
         Self::create_tables_on(&writer)?;
+        // Fold in a log that an earlier run left behind. No reader is open yet.
+        Self::checkpoint_on(&writer.lock().unwrap());
 
         // The reader opens after the tables exist, because a read-only connection cannot create them.
         let reader = Connection::open_with_flags(
@@ -104,6 +116,32 @@ impl CardDatabase {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Copies the write-ahead log into the database and truncates the log. A reader that is
+    /// in the middle of a query can make it stop early; the next checkpoint finishes the job.
+    pub fn checkpoint(&self) {
+        Self::checkpoint_on(&self.conn.lock().unwrap());
+    }
+
+    pub(crate) fn checkpoint_on(conn: &Connection) {
+        // The result row reports whether a reader got in the way. Either way the data is safe.
+        let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+    }
+
+    /// A value that changes whenever the card data changes: the import version and the date of
+    /// each imported file. Anything computed from card data can be kept until this changes.
+    pub fn data_stamp(&self) -> String {
+        [
+            "schema_version",
+            "updated_at:oracle_cards",
+            "updated_at:default_cards",
+            "updated_at:rulings",
+        ]
+        .iter()
+        .map(|key| self.get_meta(key).ok().flatten().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("|")
     }
 
     pub fn create_tables(&self) -> Result<(), rusqlite::Error> {
@@ -162,6 +200,9 @@ impl CardDatabase {
             );
             CREATE INDEX IF NOT EXISTS idx_printings_oracle_id ON printings(oracle_id);
             CREATE INDEX IF NOT EXISTS idx_printings_set_num ON printings(set_code, collector_number);
+            -- Finds a printing by set code and collector number in any letter case.
+            CREATE INDEX IF NOT EXISTS idx_printings_set_num_folded
+                ON printings(lower(set_code), lower(collector_number));
 
             CREATE TABLE IF NOT EXISTS names (
                 folded_name TEXT NOT NULL,
@@ -267,11 +308,9 @@ impl CardDatabase {
         let conn = self.reader.lock().unwrap();
         let set_lower = set.to_lowercase();
         let num_lower = number.to_lowercase();
-        conn.query_row(
-            "SELECT oracle_id, printing_id FROM printings WHERE lower(set_code) = ?1 AND lower(collector_number) = ?2 LIMIT 1",
-            params![set_lower, num_lower],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
+        conn.query_row(SET_NUMBER_QUERY, params![set_lower, num_lower], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
         .optional()
     }
 

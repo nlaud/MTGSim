@@ -376,6 +376,8 @@ impl<'a> BulkImporter<'a> {
 
         tx.commit()
             .map_err(|e| format!("Failed to commit import transaction: {e}"))?;
+        // An import rewrites every table, so it leaves a log as big as the database behind.
+        CardDatabase::checkpoint_on(&conn);
 
         Ok(())
     }
