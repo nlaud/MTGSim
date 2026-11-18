@@ -63,8 +63,7 @@ describe('HandArea', () => {
         decisionRequest={{
           kind: 'priority',
           seat: 0,
-          canPlayLand: true,
-          legalLands: [101],
+          actions: [{ kind: 'playLand', groupId: 101 }],
         }}
         canAct={true}
         onPlayLand={handlePlayLand}

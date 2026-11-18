@@ -1,5 +1,5 @@
 use crate::catalog::CardCatalog;
-use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
+use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 use crate::qty::Qty;
 use crate::replay::{FormatConfig, ReplayFile};
@@ -81,6 +81,8 @@ pub struct PlayerState {
     pub lost: bool,
     pub mulligan_count: u32,
     pub declared_keep: bool,
+    /// Chose to mulligan in the current round and draws a new hand when the round ends.
+    pub mulligan_pending: bool,
     pub bottom_done: bool,
 }
 
@@ -96,6 +98,7 @@ impl PlayerState {
             lost: false,
             mulligan_count: 0,
             declared_keep: false,
+            mulligan_pending: false,
             bottom_done: false,
         }
     }
@@ -392,16 +395,34 @@ impl Game {
 
         // 1. Mulligan phase handling (rule 103.5)
         if self.stage == GameStage::Mulligan {
-            // First check if any player needs to declare Keep or Mulligan
-            for i in 0..player_count {
-                let seat = (self.starting_player + i) % player_count;
-                if !self.players[seat].lost && !self.players[seat].declared_keep {
-                    let req = DecisionRequest::Mulligan {
-                        seat,
-                        mulligan_count: self.players[seat].mulligan_count,
-                    };
-                    self.pending_request = Some(req.clone());
-                    return req;
+            // Rule 103.5: mulligans go in rounds. In turn order from the starting player,
+            // each player who has not kept decides. When everyone has decided, every
+            // player who chose to mulligan draws a new hand at the same time, and those
+            // players decide again in the next round.
+            loop {
+                for i in 0..player_count {
+                    let seat = (self.starting_player + i) % player_count;
+                    let player = &self.players[seat];
+                    if !player.lost && !player.declared_keep && !player.mulligan_pending {
+                        let req = DecisionRequest::Mulligan {
+                            seat,
+                            mulligan_count: player.mulligan_count,
+                        };
+                        self.pending_request = Some(req.clone());
+                        return req;
+                    }
+                }
+
+                let redraw: Vec<usize> = (0..player_count)
+                    .map(|i| (self.starting_player + i) % player_count)
+                    .filter(|&seat| self.players[seat].mulligan_pending)
+                    .collect();
+                if redraw.is_empty() {
+                    break;
+                }
+                for seat in redraw {
+                    self.redraw_opening_hand(seat);
+                    self.players[seat].mulligan_pending = false;
                 }
             }
 
@@ -477,11 +498,7 @@ impl Game {
                 }
                 Step::Upkeep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -504,44 +521,13 @@ impl Game {
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
                 Step::PreCombatMain | Step::PostCombatMain => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let is_active = seat == self.active_player;
-                    let stack_empty = self.stack.runs.is_empty();
-                    let lands_left = self.lands_played_this_turn < 1;
-
-                    let legal_lands: Vec<GroupId> = if is_active && stack_empty && lands_left {
-                        self.players[seat]
-                            .hand
-                            .groups
-                            .iter()
-                            .filter(|g| {
-                                if let ObjectKind::Card(ref cid) = g.state.kind {
-                                    self.catalog.get(cid).map(|d| d.is_land()).unwrap_or(false)
-                                } else {
-                                    false
-                                }
-                            })
-                            .map(|g| g.id)
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
-
-                    let can_play_land = !legal_lands.is_empty();
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land,
-                        legal_lands,
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -552,11 +538,7 @@ impl Game {
                 | Step::EndOfCombat
                 | Step::EndStep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = DecisionRequest::Priority {
-                        seat,
-                        can_play_land: false,
-                        legal_lands: Vec::new(),
-                    };
+                    let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
                     return req;
                 }
@@ -610,6 +592,72 @@ impl Game {
     }
 
     /// The next seat after `seat` in turn order that has not lost.
+    /// Builds the priority request for `seat`, with every action it can legally take now.
+    fn priority_request(&self, seat: usize) -> DecisionRequest {
+        DecisionRequest::Priority {
+            seat,
+            actions: self.legal_priority_actions(seat),
+        }
+    }
+
+    /// Every action other than passing that `seat` can legally take while it holds
+    /// priority. An empty list means the seat can only pass.
+    ///
+    /// This is the one place that decides what a player can do. When spells and
+    /// abilities arrive, each one is listed here only if its timing allows it, its
+    /// costs can be paid and each target has at least one legal choice.
+    pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
+        let mut actions = Vec::new();
+
+        // Rules 305.1 and 305.2: the active player may play one land during a main
+        // phase of their own turn while the stack is empty.
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let can_play_land = main_phase
+            && seat == self.active_player
+            && self.stack.runs.is_empty()
+            && self.lands_played_this_turn < 1;
+        if can_play_land {
+            for group in &self.players[seat].hand.groups {
+                if let ObjectKind::Card(ref card_id) = group.state.kind
+                    && self.catalog.get(card_id).is_some_and(|d| d.is_land())
+                {
+                    actions.push(PriorityAction::PlayLand { group_id: group.id });
+                }
+            }
+        }
+
+        actions
+    }
+
+    /// Rule 103.5: shuffles the hand of `seat` into its library and draws a new opening hand.
+    fn redraw_opening_hand(&mut self, seat: usize) {
+        // Shuffle hand back into library
+        let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
+        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
+        let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
+        let all = hand_groups
+            .into_iter()
+            .map(|g| (g.state, g.qty))
+            .chain(library_runs.into_iter().map(|g| (g.state, g.qty)));
+        for (state, qty) in all {
+            if let Some(entry) = counted.iter_mut().find(|(s, _)| *s == state) {
+                entry.1 += &qty;
+            } else {
+                counted.push((state, qty));
+            }
+        }
+
+        for (state, qty) in self.rng.shuffle_multiset(counted) {
+            let gid = self.gen_group_id();
+            self.players[seat]
+                .library
+                .push_bottom(Group::new(gid, state, qty));
+        }
+
+        // Draw fresh hand
+        self.draw_cards(seat, self.config.starting_hand_size);
+    }
+
     pub fn next_alive(&self, seat: usize) -> usize {
         let n = self.players.len();
         (1..=n)
@@ -744,32 +792,8 @@ impl Game {
                             ));
                         }
                         self.players[seat].mulligan_count += 1;
-
-                        // Shuffle hand back into library
-                        let hand_groups = std::mem::take(&mut self.players[seat].hand.groups);
-                        let library_runs = std::mem::take(&mut self.players[seat].library.runs);
-                        let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
-                        let all = hand_groups
-                            .into_iter()
-                            .map(|g| (g.state, g.qty))
-                            .chain(library_runs.into_iter().map(|g| (g.state, g.qty)));
-                        for (state, qty) in all {
-                            if let Some(entry) = counted.iter_mut().find(|(s, _)| *s == state) {
-                                entry.1 += &qty;
-                            } else {
-                                counted.push((state, qty));
-                            }
-                        }
-
-                        for (state, qty) in self.rng.shuffle_multiset(counted) {
-                            let gid = self.gen_group_id();
-                            self.players[seat]
-                                .library
-                                .push_bottom(Group::new(gid, state, qty));
-                        }
-
-                        // Draw fresh hand
-                        self.draw_cards(seat, self.config.starting_hand_size);
+                        // The new hand comes when every player has decided this round.
+                        self.players[seat].mulligan_pending = true;
 
                         self.decision_log.push(Decision::Mulligan);
                         self.log_events.push(LogEvent::Mulligan {
@@ -884,12 +908,8 @@ impl Game {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
                 match req {
-                    DecisionRequest::Priority {
-                        seat,
-                        can_play_land,
-                        legal_lands,
-                    } => {
-                        if !can_play_land || !legal_lands.contains(&group_id) {
+                    DecisionRequest::Priority { seat, actions } => {
+                        if !actions.contains(&PriorityAction::PlayLand { group_id }) {
                             return Err(DecisionError::InvalidDecision(
                                 "Cannot play land right now or illegal land choice".to_string(),
                             ));
@@ -1243,7 +1263,11 @@ impl Game {
                 format!("Seat {} plays {}", seat + 1, self.card_name(card_id))
             }
             LogEvent::Mulligan { seat, count } => {
-                format!("Seat {} mulligans to {count}", seat + 1)
+                if *count <= 1 {
+                    format!("Seat {} mulligans", seat + 1)
+                } else {
+                    format!("Seat {} mulligans again ({count} in all)", seat + 1)
+                }
             }
             LogEvent::Keep { seat } => {
                 format!("Seat {} keeps", seat + 1)

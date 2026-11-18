@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Qty, SimpleCatalog, ZoneId,
-    replay,
+    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, PriorityAction, Qty,
+    SimpleCatalog, ZoneId, replay,
 };
 use std::sync::Arc;
 
@@ -76,20 +76,17 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
     while game.turn_number <= target_turns {
         let req = game.advance();
         match req {
-            DecisionRequest::Priority {
-                can_play_land,
-                legal_lands,
-                ..
-            } => {
-                if can_play_land && !legal_lands.is_empty() {
+            DecisionRequest::Priority { actions, .. } => match actions.first() {
+                Some(PriorityAction::PlayLand { group_id }) => {
                     game.submit(Decision::PlayLand {
-                        group_id: legal_lands[0],
+                        group_id: *group_id,
                     })
                     .expect("play land");
-                } else {
+                }
+                None => {
                     game.submit(Decision::PassPriority).expect("pass priority");
                 }
-            }
+            },
             DecisionRequest::DiscardToHandSize { cards, count, .. } => {
                 let to_discard: Vec<_> = cards.into_iter().take(count).collect();
                 game.submit(Decision::Discard {

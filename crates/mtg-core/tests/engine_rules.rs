@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, Decision, DecisionError, DecisionRequest, FormatConfig, Game, GroupId, Qty,
-    SimpleCatalog, TokenDef, ZoneId, replay,
+    CardDef, CardType, Decision, DecisionError, DecisionRequest, FormatConfig, Game, GroupId,
+    PriorityAction, Qty, SimpleCatalog, Step, TokenDef, ZoneId, replay,
 };
 use std::sync::Arc;
 
@@ -289,4 +289,114 @@ fn drawing_from_an_empty_library_loses() {
         }
     }
     panic!("the short-library player never lost");
+}
+
+/// Rules 117 and 305: a priority request lists only the actions the seat can take now.
+/// The list is empty outside the active player's main phase and after the land drop,
+/// which is what lets a client pass automatically.
+#[test]
+fn priority_lists_only_legal_actions() {
+    let mut game = new_game(2, 5);
+    let mut request = keep_all(&mut game);
+    let mut saw_land_play = false;
+    let mut saw_empty_main = false;
+
+    for _ in 0..400 {
+        let DecisionRequest::Priority { seat, actions } = request.clone() else {
+            if let DecisionRequest::DiscardToHandSize { cards, count, .. } = request {
+                game.submit(Decision::Discard {
+                    card_ids: cards.into_iter().take(count).collect(),
+                })
+                .unwrap();
+                request = game.advance();
+                continue;
+            }
+            break;
+        };
+        assert_eq!(actions, game.legal_priority_actions(seat));
+
+        let main = matches!(game.step, Step::PreCombatMain | Step::PostCombatMain);
+        if !main || seat != game.active_player {
+            assert!(
+                actions.is_empty(),
+                "no actions outside the active main phase"
+            );
+        }
+
+        match actions.first() {
+            Some(PriorityAction::PlayLand { group_id }) => {
+                saw_land_play = true;
+                game.submit(Decision::PlayLand {
+                    group_id: *group_id,
+                })
+                .unwrap();
+                // The land drop is used, so the same seat can now only pass.
+                let next = game.advance();
+                let DecisionRequest::Priority { actions, .. } = &next else {
+                    panic!("priority returns to the player after a land play");
+                };
+                assert!(actions.is_empty());
+                saw_empty_main = true;
+                request = next;
+            }
+            None => {
+                game.submit(Decision::PassPriority).unwrap();
+                request = game.advance();
+            }
+        }
+    }
+
+    assert!(saw_land_play && saw_empty_main);
+}
+
+/// Rule 103.5: mulligans go in rounds. Each player decides in turn order, and the
+/// players who mulliganed draw new hands only when everyone has decided.
+#[test]
+fn mulligans_alternate_between_players_in_rounds() {
+    let mut game = new_game(2, 11);
+    let first = game.starting_player;
+    let second = (first + 1) % 2;
+    let hand = |game: &Game, seat: usize| game.players[seat].hand.groups.clone();
+
+    let expect_mulligan = |req: DecisionRequest, seat: usize, count: u32| match req {
+        DecisionRequest::Mulligan {
+            seat: s,
+            mulligan_count,
+        } => {
+            assert_eq!((s, mulligan_count), (seat, count));
+        }
+        other => panic!("expected a mulligan choice for seat {seat}, got {other:?}"),
+    };
+
+    // Round 1: the first player mulligans, then the second player decides.
+    expect_mulligan(game.advance(), first, 0);
+    let first_hand = hand(&game, first);
+    game.submit(Decision::Mulligan).unwrap();
+    expect_mulligan(game.advance(), second, 0);
+    assert_eq!(
+        hand(&game, first),
+        first_hand,
+        "the new hand waits for the round to end"
+    );
+    game.submit(Decision::Mulligan).unwrap();
+
+    // Round 2: both drew new hands, and the first player decides again.
+    expect_mulligan(game.advance(), first, 1);
+    assert_ne!(hand(&game, first), first_hand);
+    assert_eq!(game.players[first].hand.total_count(), Qty::from(7));
+    game.submit(Decision::Keep).unwrap();
+    expect_mulligan(game.advance(), second, 1);
+    game.submit(Decision::Mulligan).unwrap();
+
+    // Round 3: only the second player is still deciding.
+    expect_mulligan(game.advance(), second, 2);
+    game.submit(Decision::Keep).unwrap();
+
+    // Then the London mulligan bottoms, starting player first.
+    match game.advance() {
+        DecisionRequest::LondonMulliganBottom { seat, count, .. } => {
+            assert_eq!((seat, count), (first, 1));
+        }
+        other => panic!("expected the bottom choice, got {other:?}"),
+    }
 }

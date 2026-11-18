@@ -28,6 +28,7 @@ import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
+import { shouldAutoPass, useFullControlToggle } from './table/priority';
 import { sumQty } from './cardStackUtils';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
@@ -49,6 +50,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   // Decision index tracking to ignore stale messages
   const latestDecisionIndexRef = useRef<number>(0);
+
+  // Full control (Control+Shift) stops auto pass, so the player gets every priority.
+  // The socket handler reads it through a ref.
+  const [fullControl, toggleFullControl] = useFullControlToggle();
+  const fullControlRef = useRef(fullControl);
+  useEffect(() => {
+    fullControlRef.current = fullControl;
+  }, [fullControl]);
 
   // Card cache
   const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
@@ -129,6 +138,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           setFullView(msg.view);
           setFullRequest(msg.decisionRequest);
           inspectCardIds(msg.view);
+
+          // Follow the decision: a seat view switches to the seat that must decide next,
+          // unless auto pass is about to pass for that seat. Sandbox keeps its view.
+          const request = msg.decisionRequest;
+          if (request && 'seat' in request && !shouldAutoPass(request, fullControlRef.current)) {
+            setPov((current) => (current === 'sandbox' ? current : request.seat));
+          }
 
           // Ensure seat sockets are opened for each player
           const playerCount = msg.view.players.length;
@@ -217,6 +233,21 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     },
     [activeRequest, currentView],
   );
+
+  // Auto pass: when the seat with priority can do nothing but pass, pass for it.
+  // The full socket carries every request, so its decision index keys each pass once.
+  const autoPassedIndexRef = useRef<number | null>(null);
+  const fullDecisionIndex = fullView?.decisionIndex ?? null;
+  useEffect(() => {
+    if (fullDecisionIndex === null || !shouldAutoPass(fullRequest, fullControl)) {
+      return;
+    }
+    if (autoPassedIndexRef.current === fullDecisionIndex) {
+      return;
+    }
+    autoPassedIndexRef.current = fullDecisionIndex;
+    sendDecision({ action: 'passPriority' });
+  }, [fullDecisionIndex, fullRequest, fullControl, sendDecision]);
 
   // UI Handlers
   const handlePassPriority = () => {
@@ -435,6 +466,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             canPass={canPassPriority}
             onPass={handlePassPriority}
             gameOver={activeRequest?.kind === 'gameOver'}
+            fullControl={fullControl}
+            onToggleFullControl={toggleFullControl}
             waitingFor={waitingForSeat?.name ?? null}
             onViewWaitingSeat={
               waitingForSeat

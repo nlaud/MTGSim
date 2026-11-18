@@ -72,8 +72,9 @@ fn choose(request: &Value) -> Value {
             json!({"action": "londonMulliganBottom", "cardIds": vec![first; count]})
         }
         "priority" => {
-            if request["canPlayLand"].as_bool().unwrap() {
-                json!({"action": "playLand", "groupId": request["legalLands"][0]})
+            let actions = request["actions"].as_array().unwrap();
+            if let Some(action) = actions.iter().find(|a| a["kind"] == "playLand") {
+                json!({"action": "playLand", "groupId": action["groupId"]})
             } else {
                 json!({"action": "passPriority"})
             }

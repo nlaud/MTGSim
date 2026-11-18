@@ -12,7 +12,7 @@ pub mod view;
 pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
-pub use decision::{Decision, DecisionError, DecisionRequest, GameOver};
+pub use decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
 pub use game::{Game, GameStage, PlayerState};
 pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
 pub use qty::Qty;

@@ -160,31 +160,26 @@ async function startGame(page: Page, seats: 2 | 3 | 4) {
   await expect(page).toHaveURL(/game=/);
 }
 
-/** Every seat keeps its opening hand through the Keep button, then play goes on to Main 1. */
-async function keepAndReachMain1(page: Page, seats: number, alreadyKept = false) {
-  for (let s = 0; s < (alreadyKept ? 0 : seats); s++) {
+/**
+ * Every seat keeps its opening hand through the Keep button. Auto pass then carries play
+ * to the first priority with an action: Seat 1's Main 1, where it can play a land.
+ */
+async function keepAndReachMain1(page: Page, seats: number) {
+  for (let s = 0; s < seats; s++) {
     await povSelect(page).selectOption(String(s));
     const keep = page.getByRole('button', { name: 'Keep', exact: true });
     await expect(keep).toBeVisible();
     await keep.click();
   }
-  const pass = page.getByRole('button', { name: 'Pass priority' });
-  for (let i = 0; i < 60; i++) {
-    const phase = (await page.locator('.second-bar .phase > .on').first().textContent()) ?? '';
-    if (phase.includes('Main 1')) {
-      break;
-    }
-    for (let s = 0; s < seats; s++) {
-      await povSelect(page).selectOption(String(s));
-      if (await pass.isEnabled()) {
-        await pass.click();
-        break;
-      }
-    }
-    await page.waitForTimeout(60);
-  }
   await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1');
-  await povSelect(page).selectOption('0');
+  await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
+}
+
+/** Full control keeps the board still: auto pass would move play on after a land. */
+async function holdPriority(page: Page) {
+  const mode = page.locator('.pass-mode');
+  await mode.click();
+  await expect(mode).toContainText('Full control');
 }
 
 async function playLand(page: Page) {
@@ -261,15 +256,14 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.other-seats .hand-card')).toHaveCount(0);
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
-    // The second bar opens Beginning to its steps while it is current.
-    await povSelect(page).selectOption('0');
+    // Auto pass carries the game past every priority with nothing to do,
+    // and the view follows the seat that stops: here Seat 1 with a land in Main 1.
     const pass = page.getByRole('button', { name: 'Pass priority' });
-    await expect(page.locator('.second-bar .phase > .on')).toContainText('Beginning');
-    await expect(page.locator('.second-bar .steps .now')).toBeVisible();
-    await expect(page.locator('.second-bar .steps')).toContainText('Upkeep');
+    const mode = page.locator('.pass-mode');
+    await expect(mode).toContainText('Auto pass');
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
     await expect(pass).toBeEnabled();
-
-    await keepAndReachMain1(page, 2, true);
     await expect(page.locator('.second-bar .steps')).toHaveCount(0);
 
     // Seat 1 plays a land by clicking it. Lands sit at the left of their row.
@@ -294,9 +288,50 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await screenshotAt(page, 'table-2seat', 2);
   });
 
+  test('full control: Control+Shift stops at every priority, auto pass skips them', async ({
+    page,
+  }) => {
+    await startGame(page, 2);
+    const mode = page.locator('.pass-mode');
+    const pass = page.getByRole('button', { name: 'Pass priority' });
+
+    // Control and Shift together turn full control on. Control+Shift+I does not.
+    await page.keyboard.down('Control');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('I');
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('Control');
+    await expect(mode).toContainText('Auto pass');
+    await page.keyboard.down('Control');
+    await page.keyboard.down('Shift');
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('Control');
+    await expect(mode).toContainText('Full control');
+    await expect(mode).toHaveAttribute('aria-pressed', 'true');
+
+    // With full control, priority stops in the upkeep step even with nothing to do,
+    // and the Beginning phase shows its steps.
+    for (let s = 0; s < 2; s++) {
+      await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    }
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Beginning');
+    await expect(page.locator('.second-bar .steps .now')).toContainText('Upkeep');
+    await expect(pass).toBeEnabled();
+    await pass.click();
+    await expect(page.locator('.pass-status')).toContainText('Seat 2 has priority');
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2');
+
+    // A click on the mode turns auto pass back on, and play runs on to Main 1.
+    await mode.click();
+    await expect(mode).toContainText('Auto pass');
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
+  });
+
   test('4-seat game: every seat shows and the layout fits both viewports', async ({ page }) => {
     await startGame(page, 4);
     await keepAndReachMain1(page, 4);
+    await holdPriority(page);
     await playLand(page);
 
     await povSelect(page).selectOption('sandbox');
@@ -326,6 +361,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
   test('Sandbox: tokens, move, life, graveyard, zoom, and rewind', async ({ page }) => {
     await startGame(page, 2);
     await keepAndReachMain1(page, 2);
+    await holdPriority(page);
     await playLand(page);
     const decisionsBefore = await page.evaluate(
       () => document.querySelector('.log')?.children.length ?? 0,

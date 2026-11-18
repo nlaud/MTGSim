@@ -956,7 +956,7 @@
   color: var(--t-muted);
 }
 
-.pass > button {
+.pass-btn {
   background: var(--t-accent);
   color: #06141c;
   font-weight: 700;
@@ -970,7 +970,7 @@
   white-space: nowrap;
 }
 
-.pass > button:disabled {
+.pass-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -981,6 +981,51 @@
   align-items: baseline;
   gap: 4px 8px;
   font-size: 12px;
+}
+
+.pass-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pass-mode:hover,
+.pass-mode:focus-visible {
+  color: var(--t-text);
+}
+
+.pass-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--t-muted);
+}
+
+.pass-mode.on {
+  color: var(--t-accent);
+}
+
+.pass-mode.on .pass-mode-dot {
+  border-color: var(--t-accent);
+  background: var(--t-accent);
+  box-shadow: 0 0 6px rgb(90 168 227 / 0.6);
+}
+
+.pass-mode kbd {
+  padding: 0 4px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 10px;
 }
 
 .pass-switch {

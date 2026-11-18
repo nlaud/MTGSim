@@ -34,4 +34,35 @@ describe('PassPriorityControl', () => {
     );
     expect(screen.getByText('Game over')).toBeInTheDocument();
   });
+
+  it('shows the pass mode and toggles full control on click', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName="Seat 1"
+        canPass
+        onPass={vi.fn()}
+        fullControl={false}
+        onToggleFullControl={onToggle}
+      />,
+    );
+    const mode = screen.getByRole('button', { name: /Auto pass/ });
+    expect(mode).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(mode);
+    expect(onToggle).toHaveBeenCalledOnce();
+
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName="Seat 1"
+        canPass
+        onPass={vi.fn()}
+        fullControl
+        onToggleFullControl={onToggle}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Full control/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
 });

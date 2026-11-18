@@ -8,6 +8,7 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import { CardStack } from '../CardStack';
 import { formatQty, isCountGreaterThan, MAX_STACKED_COPIES } from '../cardStackUtils';
+import { playableLandIds } from './priority';
 import { getGroupCardInfo } from './types';
 
 interface HandAreaProps {
@@ -98,7 +99,7 @@ export function HandArea({
     }
   };
 
-  const legalLands = isPriority && decisionRequest.canPlayLand ? decisionRequest.legalLands : [];
+  const legalLands = isPriority ? playableLandIds(decisionRequest) : [];
 
   return (
     <div className="hand-wrapper">
