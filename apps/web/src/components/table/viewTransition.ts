@@ -4,11 +4,10 @@ import { flushSync } from 'react-dom';
  * The kinds of animated table changes. While one runs, the root element carries the
  * class `vt-<kind>`, and table.css gives the elements that should move a
  * view-transition-name for that kind only.
- * - `move`: a card goes from the hand to the battlefield, and the hand closes the gap.
  * - `pov`: the point of view changes, the seats glide to their new places and the
  *   hand slides out and in.
  */
-export type TableTransitionKind = 'move' | 'pov';
+export type TableTransitionKind = 'pov';
 
 interface TransitionHooks {
   /** Runs before the old state is captured, for example to name the card that leaves. */

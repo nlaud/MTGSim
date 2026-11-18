@@ -379,6 +379,53 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     expect(seen.flew).toBe(true);
   });
 
+  test('a land that joins a pile flies onto it, and the pile stays in place', async ({ page }) => {
+    await startGame(page, 2);
+    await keepAndReachMain1(page, 2);
+    const viewer = page.locator('.viewer-seat-area .who');
+
+    // Seat 1 and Seat 2 each play a land. With this seed Seat 1 has no land on its second
+    // turn, so the next stop is Seat 2's second turn, with a land to play.
+    await page.locator('.hand .hand-card.playable').first().click();
+    await expect(viewer).toContainText('Seat 2', { timeout: 10000 });
+    await page.locator('.hand .hand-card.playable').first().click();
+    await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 2 - Seat 2', {
+      timeout: 15000,
+    });
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+    await expect(page.locator('.hand .hand-card.playable').first()).toBeVisible();
+
+    // Seat 2's second land joins its pile. While it flies, the pile is the same element,
+    // still shown, and no transition replaces the table.
+    const result = await page.evaluate(async () => {
+      const pile = document.querySelector('.viewer-seat-area .bf-tile');
+      const land = document.querySelector<HTMLElement>('.hand .hand-card.playable');
+      if (!pile || !land) {
+        return 'missing';
+      }
+      land.click();
+      for (let i = 0; i < 300; i++) {
+        if (document.querySelector('.flying-play')) {
+          const now = document.querySelector('.viewer-seat-area .bf-tile');
+          return JSON.stringify({
+            same: now === pile,
+            visible: now ? getComputedStyle(now).visibility : 'none',
+            label: now?.getAttribute('aria-label'),
+            transition: document.documentElement.className,
+          });
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return 'no flight';
+    });
+    expect(JSON.parse(result)).toEqual({
+      same: true,
+      visible: 'visible',
+      label: '2 Synthetic Plains',
+      transition: '',
+    });
+  });
+
   test('hand: every card shows on its own and can be dragged into a new order', async ({
     page,
   }) => {
@@ -417,8 +464,10 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
     await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
 
-    // Let the land finish gliding to the battlefield first.
-    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    // Let the land finish flying to the battlefield, and the hand finish closing up.
+    await page.waitForFunction(
+      () => !document.querySelector('.flying-card') && document.getAnimations().length === 0,
+    );
 
     // Hovering at the bottom edge of a card keeps it hovered: the lift moves only the
     // face, so the card never slides out from under the pointer.

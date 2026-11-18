@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CSSProperties, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
@@ -159,11 +159,6 @@ export function HandArea({
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
-        style={
-          key !== null
-            ? ({ '--vt-card': `hand-${key.replace(':', '-')}` } as CSSProperties)
-            : undefined
-        }
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={onLeaveCard}
