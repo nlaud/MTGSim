@@ -14,6 +14,8 @@ import { getGroupCardInfo } from './types';
 interface BattlefieldTileProps {
   group: GroupView | Group;
   cardCache: Record<string, CardDetail>;
+  /** Token art printings, by `tokenArtKey`. */
+  tokenArt?: Record<string, string | null> | undefined;
   isSandbox: boolean;
   isAttacking?: boolean | undefined;
   /** Picked as an attacker in the declaration that is not sent yet. */
@@ -33,6 +35,7 @@ interface BattlefieldTileProps {
 export function BattlefieldTile({
   group,
   cardCache,
+  tokenArt,
   isSandbox,
   isAttacking = false,
   isDeclaredAttacker = false,
@@ -47,7 +50,7 @@ export function BattlefieldTile({
   onContextMenuCard,
   onMoveClick,
 }: BattlefieldTileProps) {
-  const info = getGroupCardInfo(group, cardCache);
+  const info = getGroupCardInfo(group, cardCache, tokenArt);
   // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
   const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);

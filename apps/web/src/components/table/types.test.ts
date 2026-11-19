@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Group } from '../../generated/Group';
-import { getGroupCardInfo } from './types';
+import { getGroupCardInfo, tokenArtKey } from './types';
 
 function tokenGroup(overrides: Partial<Group['state']>): Group {
   return {
@@ -19,6 +19,7 @@ function tokenGroup(overrides: Partial<Group['state']>): Group {
           power: 3,
           toughness: 3,
           keywords: [],
+          source: 'maker-oracle-id',
         },
       },
       owner: 0,
@@ -47,5 +48,19 @@ describe('getGroupCardInfo power and toughness', () => {
   it('adds until end of turn changes and counters', () => {
     const group = tokenGroup({ powerModifier: 3, toughnessModifier: 3, counters: { p1P1: '2' } });
     expect(getGroupCardInfo(group, {}).powerToughness).toBe('8/8');
+  });
+});
+
+describe('getGroupCardInfo token art', () => {
+  it('uses the printing found for the token definition', () => {
+    const group = tokenGroup({});
+    const kind = group.state.kind;
+    if (kind.kind !== 'token') throw new Error('expected a token');
+    const art = { [tokenArtKey(kind.value)]: 'elephant-printing' };
+    expect(getGroupCardInfo(group, {}, art).printingId).toBe('elephant-printing');
+  });
+
+  it('has no printing before the art is found, or when none fits', () => {
+    expect(getGroupCardInfo(tokenGroup({}), {}).printingId).toBeNull();
   });
 });

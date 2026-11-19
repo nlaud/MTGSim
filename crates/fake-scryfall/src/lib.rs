@@ -924,6 +924,9 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "cmc": 3.0,
             "type_line": "Instant",
             "oracle_text": "Destroy target permanent. Its controller creates a 4/4 green Beast creature token.",
+            "all_parts": [
+                { "object": "related_card", "id": "25252525-2525-2525-2525-252525252525", "component": "token", "name": "Beast", "type_line": "Token Creature - Beast" }
+            ],
             "colors": ["G"],
             "color_identity": ["G"],
             "keywords": [],
@@ -1103,6 +1106,37 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 24"
         }),
+        // 25. Invented token card: the Beast that Synthetic Beast makes
+        serde_json::json!({
+            "id": "25252525-2525-2525-2525-252525252525",
+            "oracle_id": "00000000-0000-0000-0000-000000000025",
+            "name": "Beast",
+            "layout": "token",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Token Creature - Beast",
+            "oracle_text": "",
+            "power": "4",
+            "toughness": "4",
+            "colors": ["G"],
+            "color_identity": ["G"],
+            "keywords": [],
+            "legalities": {},
+            "games": ["paper"],
+            "set": "tsyn",
+            "collector_number": "25",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/25252525-2525-2525-2525-252525252525/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/25252525-2525-2525-2525-252525252525/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/25252525-2525-2525-2525-252525252525/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/25252525-2525-2525-2525-252525252525/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/25252525-2525-2525-2525-252525252525/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 25"
+        }),
     ]
 }
 
@@ -1272,14 +1306,10 @@ async fn handle_bulk_file(
     let all_cards = build_synthetic_cards(&base_url);
     let bytes = match file.as_str() {
         "oracle_cards.jsonl.gz" => {
-            // Distinct cards by oracle_id, omitting layout "token"
+            // Distinct cards by oracle_id. Like the real file, it includes token cards.
             let mut seen = std::collections::HashSet::new();
             let mut list = Vec::new();
             for c in all_cards {
-                let layout = c.get("layout").and_then(|v| v.as_str()).unwrap_or("");
-                if layout == "token" {
-                    continue;
-                }
                 let oid = c.get("oracle_id").and_then(|v| v.as_str()).unwrap_or("");
                 if seen.insert(oid.to_string()) {
                     list.push(c);

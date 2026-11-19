@@ -3,6 +3,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
+import type { TokenDef } from '../../generated/TokenDef';
 
 export type PointOfView = number | 'sandbox';
 
@@ -38,12 +39,19 @@ function currentPowerToughness(
   return `${nextPower.toString()}/${nextToughness.toString()}`;
 }
 
+/** The key of a token definition in the token art cache. */
+export function tokenArtKey(token: TokenDef): string {
+  return JSON.stringify(token);
+}
+
 /**
  * Extracts display information and classification from a group's state and the card catalog cache.
+ * `tokenArt` maps a token definition (by `tokenArtKey`) to the printing whose art shows it.
  */
 export function getGroupCardInfo(
   group: GroupView | Group,
   cardCache: Record<string, CardDetail>,
+  tokenArt: Record<string, string | null> = {},
 ): CardInfo {
   const kind = group.state.kind;
   const granted = group.state.grantedKeywords.includes('vigilance');
@@ -71,7 +79,7 @@ export function getGroupCardInfo(
       isCreature,
       isLand,
       powerToughness: pt,
-      printingId: null,
+      printingId: tokenArt[tokenArtKey(token)] ?? null,
       vigilance: token.keywords.includes('vigilance') || granted,
     };
   }

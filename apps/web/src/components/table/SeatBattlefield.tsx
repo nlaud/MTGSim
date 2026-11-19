@@ -23,6 +23,8 @@ interface SeatBattlefieldProps {
   libraryCount: Qty;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
+  /** Token art printings, by `tokenArtKey`. */
+  tokenArt?: Record<string, string | null> | undefined;
   legalTargetIds?: GroupId[] | undefined;
   isSeatTargetCandidate?: boolean | undefined;
   legalAttackerIds?: GroupId[] | undefined;
@@ -51,6 +53,7 @@ export function SeatBattlefield({
   libraryCount,
   graveyard,
   cardCache,
+  tokenArt,
   legalTargetIds,
   isSeatTargetCandidate = false,
   legalAttackerIds,
@@ -78,7 +81,7 @@ export function SeatBattlefield({
   const others: (GroupView | Group)[] = [];
 
   for (const group of seatPermanents) {
-    const info = getGroupCardInfo(group, cardCache);
+    const info = getGroupCardInfo(group, cardCache, tokenArt);
     if (info.isCreature) {
       creatures.push(group);
     } else if (info.isLand) {
@@ -192,6 +195,7 @@ export function SeatBattlefield({
       key={g.id.toString()}
       group={g}
       cardCache={cardCache}
+      tokenArt={tokenArt}
       isSandbox={isSandbox}
       isTargetCandidate={legalTargetIds?.includes(g.id)}
       isAttacking={(declaredAttackerIds?.includes(g.id) ?? false) || g.state.attacking !== null}

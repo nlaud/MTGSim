@@ -4,6 +4,7 @@ import {
   encodeClientMessage,
   fetchCardDetail,
   fetchGameReplay,
+  fetchTokenArt,
   openGameSocket,
   parseServerMessage,
   startReplayGame,
@@ -46,7 +47,7 @@ import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimati
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
-import { getGroupCardInfo } from './table/types';
+import { getGroupCardInfo, tokenArtKey } from './table/types';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
@@ -109,6 +110,12 @@ interface ActiveGameScreenProps {
 }
 
 function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenProps) {
+  // The sockets live as long as the game screen. A new error callback from the parent must
+  // not close and reopen them, so the socket effect reads the callback through a ref.
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
   const [pov, setPov] = useState<PointOfView>(0);
 
   // Game Views
@@ -184,6 +191,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   // Card cache
   const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
   const fetchedCardsRef = useRef<Set<string>>(new Set());
+  // Token art printings by token definition, fetched once per definition.
+  const [tokenArt, setTokenArt] = useState<Record<string, string | null>>({});
+  const fetchedTokensRef = useRef<Set<string>>(new Set());
 
   // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
@@ -245,6 +255,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           })
           .catch(() => {
             // Non-critical if fetch fails
+          });
+      }
+    } else if (kind?.kind === 'token') {
+      const key = tokenArtKey(kind.value);
+      if (!fetchedTokensRef.current.has(key)) {
+        fetchedTokensRef.current.add(key);
+        fetchTokenArt(kind.value)
+          .then((printingId) => {
+            setTokenArt((prev) => ({ ...prev, [key]: printingId }));
+          })
+          .catch(() => {
+            // A token without art shows its initial, as before.
           });
       }
     }
@@ -471,7 +493,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       try {
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
-          onError(msg.message);
+          onErrorRef.current(msg.message);
           return;
         }
         if (msg.type !== 'fullView') {
@@ -503,7 +525,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     };
 
     fullWs.onerror = () => {
-      onError('Connection error. Server may not know this game.');
+      onErrorRef.current('Connection error. Server may not know this game.');
     };
 
     return () => {
@@ -522,7 +544,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       sockets.seats.clear();
     };
-  }, [gameId, inspectCardIds, onError, syncHandOrders, enqueueStep, switchPov]);
+  }, [gameId, inspectCardIds, syncHandOrders, enqueueStep, switchPov]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
@@ -900,6 +922,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         libraryCount={libraryCount}
         graveyard={player.graveyard}
         cardCache={cardCache}
+        tokenArt={tokenArt}
         legalTargetIds={legalTargetGroupIds}
         isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
         legalAttackerIds={
@@ -979,6 +1002,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
               cardCache={cardCache}
               playerNames={playerNames}
               onHoverEntry={setHoveredStackGroup}
+              legalTargetIds={canViewerAct ? legalTargetGroupIds : []}
+              onTargetEntry={(group) => {
+                handleSelectTargetChoice({ kind: 'object', value: group.id });
+              }}
             />
             <GameLogPanel log={currentView.log} />
             {pov === 'sandbox' && (
@@ -1139,15 +1166,21 @@ export function TableScreen() {
     setSearchParams({ game: newId });
   };
 
-  const handleError = (msg: string) => {
-    setErrorMessage(msg);
-    setSearchParams({});
-  };
+  const handleError = useCallback(
+    (msg: string) => {
+      setErrorMessage(msg);
+      setSearchParams({});
+    },
+    [setSearchParams],
+  );
 
-  const handleSwitchGame = (newId: string) => {
-    setErrorMessage(null);
-    setSearchParams({ game: newId });
-  };
+  const handleSwitchGame = useCallback(
+    (newId: string) => {
+      setErrorMessage(null);
+      setSearchParams({ game: newId });
+    },
+    [setSearchParams],
+  );
 
   if (!gameId) {
     return <NewGameForm onGameStarted={handleGameStarted} errorMessage={errorMessage} />;

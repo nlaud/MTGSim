@@ -292,3 +292,56 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
 
     server.abort();
 }
+
+#[tokio::test]
+async fn token_art_comes_from_the_card_that_makes_the_token() {
+    let fake = FakeScryfallServer::start(0).await.expect("fake server");
+    let web = tempfile::tempdir().unwrap();
+    std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let app = app_with_options(ServerOptions {
+        web_dir: web.path().to_path_buf(),
+        cache_dir: cache.path().to_path_buf(),
+        data_dir: data.path().to_path_buf(),
+        scryfall_api_base: Some(fake.base_url()),
+    });
+    let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (_, status) = call(&app, "GET", "/api/cards/status", None).await;
+        if status["state"] == "ready" {
+            break;
+        }
+    }
+
+    let beast = |source: Value, power: i32| {
+        json!({
+            "name": "Beast token",
+            "cardTypes": ["creature"],
+            "supertypes": [],
+            "subtypes": ["Beast"],
+            "colors": ["green"],
+            "power": power,
+            "toughness": 4,
+            "keywords": [],
+            "source": source,
+        })
+    };
+    let (status, found) = call(
+        &app,
+        "POST",
+        "/api/tokens/art",
+        Some(beast(json!("00000000-0000-0000-0000-000000000020"), 4)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["printingId"], "25252525-2525-2525-2525-252525252525");
+
+    // Without a source, the same characteristics still find it. A different token finds nothing.
+    let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 4))).await;
+    assert_eq!(found["printingId"], "25252525-2525-2525-2525-252525252525");
+    let (_, found) = call(&app, "POST", "/api/tokens/art", Some(beast(Value::Null, 9))).await;
+    assert_eq!(found["printingId"], Value::Null);
+}
