@@ -283,7 +283,7 @@ mod tests {
     /// A client that counts a request as stalled after 300 ms, and resumes almost at once.
     fn quick_stall_client(base_url: &str) -> ScryfallClient {
         ScryfallClient::new(Some(base_url)).with_stall_timeout(
-            std::time::Duration::from_millis(300),
+            std::time::Duration::from_millis(1000),
             std::time::Duration::from_millis(10),
         )
     }

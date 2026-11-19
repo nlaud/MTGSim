@@ -1802,6 +1802,7 @@ html.vt-pov .hand-wrapper {
 }
 
 .mana-color-btn {
+  text-transform: capitalize;
   padding: 6px 16px;
   border-radius: 4px;
   font-weight: 700;

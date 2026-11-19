@@ -376,6 +376,8 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         _ => break,
                     }
                 }
+                // Let the game run its state-based actions, as it does before any real decision.
+                let _ = game.advance();
             }
             ScenarioCmd::ChooseColor(color) => {
                 while !matches!(

@@ -10,5 +10,5 @@ cast "Test Generous Gift" target seat 2 "Test Obelisk"
 auto pay
 pass all
 expect seat 2 graveyard: Test Obelisk x1
-expect seat 2 battlefield: 3/3 token x1
+expect seat 2 battlefield: Elephant token x1
 expect seat 1 graveyard: Test Generous Gift x1

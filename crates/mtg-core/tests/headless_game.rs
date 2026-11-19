@@ -115,6 +115,23 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
         }
     }
 
+    // Every turn has its own number, counted from 1 (rule 500.1).
+    let turn_numbers: Vec<u32> = game
+        .log_events
+        .iter()
+        .filter_map(|e| match e {
+            mtg_core::game::LogEvent::TurnStart { turn_number, .. } => Some(*turn_number),
+            _ => None,
+        })
+        .collect();
+    for (i, number) in turn_numbers.iter().enumerate() {
+        assert_eq!(
+            *number as usize,
+            i + 1,
+            "turn numbers must count every turn"
+        );
+    }
+
     // Test byte-identical full replay
     let replay_file = game.to_replay_file();
     let replayed = replay(&replay_file, catalog, None).expect("replay");
@@ -356,4 +373,31 @@ fn test_headless_game_3_player() {
 #[test]
 fn test_headless_game_4_player() {
     play_headless_game(4, 3);
+}
+
+#[test]
+fn test_log_counts_every_card_of_a_counted_group_after_a_mulligan() {
+    let config = FormatConfig {
+        starting_life: Qty::from(20),
+        starting_hand_size: 7,
+        max_hand_size: 7,
+        player_count: 2,
+    };
+    let decks = vec![make_test_deck(), make_test_deck()];
+    let mut game = Game::new(config, decks, 7, make_synthetic_catalog()).expect("create game");
+
+    let req = game.advance();
+    let DecisionRequest::Mulligan { seat, .. } = req else {
+        panic!("expected a mulligan decision, got {req:?}");
+    };
+    game.submit(Decision::Mulligan).expect("mulligan");
+
+    // The new hand is seven cards, though a deck of two card names draws only two groups.
+    let log = game.seat_view(seat).log;
+    let mine = format!("Seat {} draws", seat + 1);
+    let draws: Vec<&String> = log.iter().filter(|l| l.starts_with(&mine)).collect();
+    assert_eq!(
+        draws.last().map(|s| s.as_str()),
+        Some(format!("{mine} 7 cards").as_str())
+    );
 }

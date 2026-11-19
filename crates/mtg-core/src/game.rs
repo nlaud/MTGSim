@@ -358,7 +358,8 @@ impl Game {
                 .insert(group.state, group.qty, false, gid);
         }
 
-        let total = card_ids.len();
+        // A counted group of equal cards still counts every card in it.
+        let total = total_drawn.to_usize().unwrap_or(card_ids.len());
         if total > 0 {
             self.log_events.push(LogEvent::Draw {
                 seat,
@@ -860,11 +861,9 @@ impl Game {
                     }
 
                     // Turn transition
-                    let previous = self.active_player;
-                    self.active_player = self.next_alive(previous);
-                    if self.active_player <= previous {
-                        self.turn_number += 1;
-                    }
+                    self.active_player = self.next_alive(self.active_player);
+                    // Every turn has its own number (rule 500.1), not every round.
+                    self.turn_number += 1;
                     self.step = Step::Untap;
                     self.phase = Phase::Beginning;
                     self.lands_played_this_turn = 0;
@@ -2490,8 +2489,19 @@ impl Game {
                 if let Some(first_target) = context.targets.first() {
                     match first_target {
                         TargetChoice::Object(gid) => {
-                            if let Some(g) = self.battlefield.find_mut(*gid) {
-                                g.state.marked_damage += amt.to_i64().unwrap_or(0) as i32;
+                            // Damage goes to one object, even from within a counted pile.
+                            let dmg = amt.to_i64().unwrap_or(0) as i32;
+                            let moved = self.gen_group_id();
+                            if self
+                                .battlefield
+                                .modify_state(
+                                    *gid,
+                                    &Qty::ONE,
+                                    |state| state.marked_damage += dmg,
+                                    moved,
+                                )
+                                .is_some()
+                            {
                                 self.game_events.push(GameEvent {
                                     kind: GameEventKind::Damage {
                                         source: context.source,
@@ -2569,7 +2579,8 @@ impl Game {
                         snapshot,
                     });
 
-                    self.battlefield.groups.retain(|g| g.id != gid);
+                    let detached = self.gen_group_id();
+                    self.battlefield.split_off(gid, &qty, detached);
                     let owner = state.owner.0;
                     let new_gid = self.gen_group_id();
                     self.players[owner]
@@ -2597,7 +2608,8 @@ impl Game {
                         snapshot,
                     });
 
-                    self.battlefield.groups.retain(|g| g.id != gid);
+                    let detached = self.gen_group_id();
+                    self.battlefield.split_off(gid, &qty, detached);
                     let new_gid = self.gen_group_id();
                     self.exile.insert(state, qty, false, new_gid);
                 }
@@ -2616,9 +2628,17 @@ impl Game {
                         qty,
                         snapshot,
                     });
-                    if let Some(g) = self.battlefield.find_mut(gid) {
-                        g.state.tapped = tapped;
-                    }
+                    let moved = self.gen_group_id();
+                    let _ = self.battlefield.modify_state(
+                        gid,
+                        &step_res
+                            .objects
+                            .last()
+                            .map(|o| o.qty.clone())
+                            .unwrap_or(Qty::ONE),
+                        |state| state.tapped = tapped,
+                        moved,
+                    );
                 }
             }
             Effect::CreateToken {
@@ -2635,7 +2655,11 @@ impl Game {
                 let recipients = self.eval_context_player(player, controller, context);
                 for p in recipients {
                     let token_def = crate::catalog::TokenDef {
-                        name: format!("{power}/{toughness} token"),
+                        name: if subtypes.is_empty() {
+                            format!("{power}/{toughness} token")
+                        } else {
+                            format!("{} token", subtypes.join(" "))
+                        },
                         card_types: if card_types.is_empty() {
                             vec![CardType::Creature]
                         } else {
@@ -2664,9 +2688,20 @@ impl Game {
             } => {
                 let cnt = self.eval_context_value(count, context);
                 if let Some(TargetChoice::Object(gid)) = context.targets.first()
-                    && let Some(g) = self.battlefield.find_mut(*gid)
+                    && {
+                        let moved = self.gen_group_id();
+                        self.battlefield
+                            .modify_state(
+                                *gid,
+                                &Qty::ONE,
+                                |state| {
+                                    *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
+                                },
+                                moved,
+                            )
+                            .is_some()
+                    }
                 {
-                    *g.state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::Counters {
                             object: *gid,
@@ -2698,16 +2733,22 @@ impl Game {
                 keywords,
             } => {
                 let target_groups = self.get_affected_groups(affected, controller, context);
-                for (gid, _, _) in target_groups {
-                    if let Some(g) = self.battlefield.find_mut(gid) {
-                        g.state.power_modifier += power_mod;
-                        g.state.toughness_modifier += toughness_mod;
-                        for kw in keywords {
-                            if !g.state.granted_keywords.contains(kw) {
-                                g.state.granted_keywords.push(*kw);
+                for (gid, qty, _) in target_groups {
+                    let moved = self.gen_group_id();
+                    let _ = self.battlefield.modify_state(
+                        gid,
+                        &qty,
+                        |state| {
+                            state.power_modifier += power_mod;
+                            state.toughness_modifier += toughness_mod;
+                            for kw in keywords {
+                                if !state.granted_keywords.contains(kw) {
+                                    state.granted_keywords.push(*kw);
+                                }
                             }
-                        }
-                    }
+                        },
+                        moved,
+                    );
                 }
             }
             Effect::AddMana { player, mana } => {
@@ -2887,10 +2928,11 @@ impl Game {
     ) -> Vec<(GroupId, Qty, ObjectState)> {
         match affected {
             Affected::Target(_) => {
+                // A target is one object, even when it sits in a counted pile of equal objects.
                 if let Some(TargetChoice::Object(gid)) = context.targets.first()
                     && let Some(g) = self.battlefield.find(*gid)
                 {
-                    return vec![(g.id, g.qty.clone(), g.state.clone())];
+                    return vec![(g.id, Qty::ONE, g.state.clone())];
                 }
                 vec![]
             }
