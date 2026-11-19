@@ -1,0 +1,15 @@
+# 107.4e - Auto pay pays a hybrid symbol with a land of either of its colors
+card "Test Swamp" Land - Swamp
+card "Test Forest" Land - Forest
+card "Test Twin Shift" {1}{R/G} Instant: Draw a card.
+card "Test Filler" {0} Artifact - Token
+seat 1 battlefield: Test Swamp x1, Test Forest x1
+seat 1 hand: Test Twin Shift x1
+seat 1 library: Test Filler x3
+turn 1 main1 seat 1
+cast "Test Twin Shift"
+auto pay
+pass all
+expect seat 1 battlefield: Test Swamp x1 tapped, Test Forest x1 tapped
+expect seat 1 hand: Test Filler x1
+expect seat 1 graveyard: Test Twin Shift x1

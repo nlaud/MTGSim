@@ -6,6 +6,7 @@ use crate::combat::{
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
 use crate::events::{GameEvent, GameEventKind};
 use crate::keywords::*;
+use crate::mana_payment::{ManaSource, SourceMana, plan_payment};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
@@ -925,7 +926,7 @@ impl Game {
                     // Rule 118.6: A card without a mana cost cannot be cast.
                     continue;
                 };
-                if !self.can_auto_pay(seat, cost) {
+                if !self.can_afford(seat, cost) {
                     continue;
                 }
                 // Timing check
@@ -2229,153 +2230,116 @@ impl Game {
         Ok(())
     }
 
-    fn can_auto_pay(&self, seat: usize, cost: &ManaCost) -> bool {
-        let pool = &self.players[seat].mana_pool;
-        if pool.can_pay(cost) {
-            return true;
-        }
-
-        let mut available = pool.clone();
-        for g in &self.battlefield.groups {
-            if g.state.controller.0 == seat
-                && !g.state.tapped
-                && let Some(def) = self.get_card_def(&g.state.kind)
-            {
-                for ab in &def.face.abilities {
-                    if let Ability::Activated {
-                        costs,
-                        effects,
-                        is_mana_ability: true,
-                    } = ab
-                    {
-                        let tap_or_sac = costs
-                            .iter()
-                            .all(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
-                        if tap_or_sac {
-                            let count = g.qty.to_usize().unwrap_or(1);
-                            for eff in effects {
-                                match eff {
-                                    Effect::AddMana {
-                                        mana: ManaProduction::Fixed(mc),
-                                        ..
-                                    } => {
-                                        for _ in 0..count {
-                                            available.add_cost(mc);
-                                        }
-                                    }
-                                    Effect::AddMana {
-                                        mana: ManaProduction::Flexible { .. },
-                                        ..
-                                    } => {
-                                        for _ in 0..count {
-                                            if available.white < Qty::from(cost.white) {
-                                                available.white += &Qty::ONE;
-                                            } else if available.blue < Qty::from(cost.blue) {
-                                                available.blue += &Qty::ONE;
-                                            } else if available.black < Qty::from(cost.black) {
-                                                available.black += &Qty::ONE;
-                                            } else if available.red < Qty::from(cost.red) {
-                                                available.red += &Qty::ONE;
-                                            } else if available.green < Qty::from(cost.green) {
-                                                available.green += &Qty::ONE;
-                                            } else {
-                                                available.colorless += &Qty::ONE;
-                                            }
-                                        }
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        available.can_pay(cost)
+    /// Whether the player can pay `cost` from the pool and mana abilities, including ones that
+    /// sacrifice their source. This decides whether a spell is castable.
+    fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
+        let sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[]);
+        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
     }
 
-    /// Taps the player's mana sources to pay `cost`. A permanent that the spell targets is
-    /// tapped last, because tapping it moves it to a new group and the target would be lost.
+    /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
+    fn can_auto_pay(&self, seat: usize, cost: &ManaCost) -> bool {
+        let sources = self.mana_sources(seat, SourceUse::TapOnly, &[]);
+        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
+    }
+
+    /// The player's untapped mana sources whose only costs fit `usage` and whose effects only add
+    /// mana. A source that `targeted` names is marked to be tapped last, because tapping it moves
+    /// it to a new group and the target would be lost.
+    fn mana_sources(
+        &self,
+        seat: usize,
+        usage: SourceUse,
+        targeted: &[TargetChoice],
+    ) -> Vec<ManaSource> {
+        let mut sources = Vec::new();
+        for g in &self.battlefield.groups {
+            if g.state.controller.0 != seat || g.state.tapped {
+                continue;
+            }
+            let Some(def) = self.get_card_def(&g.state.kind) else {
+                continue;
+            };
+            for ab in &def.face.abilities {
+                let Ability::Activated {
+                    costs,
+                    effects,
+                    is_mana_ability: true,
+                } = ab
+                else {
+                    continue;
+                };
+                let costs_fit = costs.iter().all(|c| match usage {
+                    SourceUse::TapOnly => matches!(c, Cost::Tap),
+                    SourceUse::AnyManaAbility => matches!(c, Cost::Tap | Cost::SacrificeSelf),
+                });
+                if !costs_fit || !costs.contains(&Cost::Tap) {
+                    continue;
+                }
+                let [Effect::AddMana { mana, .. }] = effects.as_slice() else {
+                    continue;
+                };
+                let mana = match mana {
+                    ManaProduction::Fixed(cost) => SourceMana::Fixed(cost.clone()),
+                    ManaProduction::Flexible {
+                        amount,
+                        options,
+                        mode,
+                    } => {
+                        let context = self.ability_context(g.id, &g.state);
+                        let amount = self.eval_context_value(amount, &context);
+                        let Some(amount) = amount.to_usize().and_then(|n| u32::try_from(n).ok())
+                        else {
+                            continue;
+                        };
+                        // All the mana must be one color: the plan could mix colors, so leave
+                        // such a source to the player.
+                        if *mode == ChoiceMode::Same && amount > 1 && options.len() > 1 {
+                            continue;
+                        }
+                        SourceMana::Choice {
+                            amount,
+                            options: options.clone(),
+                        }
+                    }
+                };
+                sources.push(ManaSource {
+                    group: g.id,
+                    qty: g.qty.clone(),
+                    mana,
+                    keep_untapped: targeted.contains(&TargetChoice::Object(g.id)),
+                });
+                break;
+            }
+        }
+        sources
+    }
+
+    /// Taps the player's mana sources to pay `cost`, then pays it from the pool.
     fn auto_pay_mana(
         &mut self,
         seat: usize,
         cost: &ManaCost,
         targeted: &[TargetChoice],
     ) -> Result<(), DecisionError> {
-        if self.players[seat].mana_pool.pay(cost) {
-            return Ok(());
-        }
-
-        while !self.players[seat].mana_pool.can_pay(cost) {
-            let sources: Vec<(GroupId, ManaCost)> = self
-                .battlefield
-                .groups
-                .iter()
-                .filter_map(|g| {
-                    if g.state.controller.0 != seat || g.state.tapped {
-                        return None;
-                    }
-                    let def = self.get_card_def(&g.state.kind)?;
-                    for ab in &def.face.abilities {
-                        if let Ability::Activated {
-                            costs,
-                            effects,
-                            is_mana_ability: true,
-                        } = ab
-                            && costs.iter().all(|c| matches!(c, Cost::Tap))
-                        {
-                            for eff in effects {
-                                if let Effect::AddMana {
-                                    mana: ManaProduction::Fixed(mc),
-                                    ..
-                                } = eff
-                                {
-                                    return Some((g.id, mc.clone()));
-                                }
-                            }
-                        }
-                    }
-                    None
-                })
-                .collect();
-
-            let untargeted: Vec<(GroupId, ManaCost)> = sources
-                .iter()
-                .filter(|(gid, _)| !targeted.contains(&TargetChoice::Object(*gid)))
-                .cloned()
-                .collect();
-            let sources = if untargeted.is_empty() {
-                sources
-            } else {
-                untargeted
-            };
-
-            // Tap a source that supplies a color the cost still lacks before any other source,
-            // so that a Mountain is not tapped to pay for black mana.
-            let pool = &self.players[seat].mana_pool;
-            let found = sources
-                .iter()
-                .find(|(_, mc)| mana_fills_a_shortage(mc, cost, pool))
-                .or_else(|| sources.first())
-                .cloned();
-
-            let Some((gid, mc)) = found else {
-                break;
-            };
-
+        let sources = self.mana_sources(seat, SourceUse::TapOnly, targeted);
+        let plan = plan_payment(&self.players[seat].mana_pool, &sources, cost)
+            .ok_or_else(|| DecisionError::InvalidDecision("Could not pay mana cost".to_string()))?;
+        for tap in plan.taps {
             let new_split_id = self.gen_group_id();
             let mut split = self
                 .battlefield
-                .split_off(gid, &Qty::ONE, new_split_id)
-                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                .split_off(tap.group, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
             // Keep the group's id when the whole group was taken, so it can still be a target.
             let keep_id = split.id;
             self.battlefield
                 .insert(split.state, Qty::ONE, true, keep_id);
-            self.players[seat].mana_pool.add_cost(&mc);
+            for color in tap.mana {
+                self.players[seat].mana_pool.add(color, &Qty::ONE);
+            }
         }
-
         if !self.players[seat].mana_pool.pay(cost) {
             return Err(DecisionError::InvalidDecision(
                 "Could not pay mana cost".to_string(),
@@ -3430,23 +3394,11 @@ fn validate_color_choices(
     Ok(())
 }
 
-/// Whether the mana from one source supplies a colored part of `cost` that `pool` still lacks.
-fn mana_fills_a_shortage(mana: &ManaCost, cost: &ManaCost, pool: &ManaPool) -> bool {
-    let lacks = |have: &Qty, need: u32| have < &Qty::from(need);
-    (mana.white > 0 && lacks(&pool.white, cost.white))
-        || (mana.blue > 0 && lacks(&pool.blue, cost.blue))
-        || (mana.black > 0 && lacks(&pool.black, cost.black))
-        || (mana.red > 0 && lacks(&pool.red, cost.red))
-        || (mana.green > 0 && lacks(&pool.green, cost.green))
-        || (mana.colorless > 0 && lacks(&pool.colorless, cost.colorless))
-        || cost.hybrid.iter().any(|(a, b)| {
-            [a, b].iter().any(|c| match c {
-                ManaColor::White => mana.white > 0 && pool.white.is_zero(),
-                ManaColor::Blue => mana.blue > 0 && pool.blue.is_zero(),
-                ManaColor::Black => mana.black > 0 && pool.black.is_zero(),
-                ManaColor::Red => mana.red > 0 && pool.red.is_zero(),
-                ManaColor::Green => mana.green > 0 && pool.green.is_zero(),
-                ManaColor::Colorless => mana.colorless > 0 && pool.colorless.is_zero(),
-            })
-        })
+/// Which mana abilities may pay a cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SourceUse {
+    /// Abilities whose only cost is tapping the source, which auto pay may activate.
+    TapOnly,
+    /// Also abilities that sacrifice the source, which the player may activate by hand.
+    AnyManaAbility,
 }

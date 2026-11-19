@@ -1,3 +1,4 @@
+use crate::mana_payment::plan_payment;
 use crate::qty::Qty;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use serde::{Deserialize, Serialize};
@@ -67,75 +68,42 @@ impl ManaPool {
         &self.white + &self.blue + &self.black + &self.red + &self.green + &self.colorless
     }
 
-    /// Checks if this mana pool alone can pay the given cost.
+    /// The amount of one kind of mana in the pool.
+    pub fn get(&self, color: ManaColor) -> &Qty {
+        match color {
+            ManaColor::White => &self.white,
+            ManaColor::Blue => &self.blue,
+            ManaColor::Black => &self.black,
+            ManaColor::Red => &self.red,
+            ManaColor::Green => &self.green,
+            ManaColor::Colorless => &self.colorless,
+        }
+    }
+
+    fn get_mut(&mut self, color: ManaColor) -> &mut Qty {
+        match color {
+            ManaColor::White => &mut self.white,
+            ManaColor::Blue => &mut self.blue,
+            ManaColor::Black => &mut self.black,
+            ManaColor::Red => &mut self.red,
+            ManaColor::Green => &mut self.green,
+            ManaColor::Colorless => &mut self.colorless,
+        }
+    }
+
+    /// Checks if this mana pool alone can pay the given cost, hybrid symbols included.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
-        if self.white < Qty::from(cost.white) {
-            return false;
-        }
-        if self.blue < Qty::from(cost.blue) {
-            return false;
-        }
-        if self.black < Qty::from(cost.black) {
-            return false;
-        }
-        if self.red < Qty::from(cost.red) {
-            return false;
-        }
-        if self.green < Qty::from(cost.green) {
-            return false;
-        }
-        if self.colorless < Qty::from(cost.colorless) {
-            return false;
-        }
-
-        let remaining_colored = (&self.white - Qty::from(cost.white))
-            + (&self.blue - Qty::from(cost.blue))
-            + (&self.black - Qty::from(cost.black))
-            + (&self.red - Qty::from(cost.red))
-            + (&self.green - Qty::from(cost.green))
-            + (&self.colorless - Qty::from(cost.colorless));
-
-        remaining_colored >= Qty::from(cost.generic)
+        plan_payment(self, &[], cost).is_some()
     }
 
     /// Deducts the given cost from this mana pool. Returns true if successful.
     pub fn pay(&mut self, cost: &ManaCost) -> bool {
-        if !self.can_pay(cost) {
+        let Some(plan) = plan_payment(self, &[], cost) else {
             return false;
+        };
+        for (color, amount) in plan.pool_spend() {
+            *self.get_mut(color) -= Qty::from(amount);
         }
-
-        self.white -= Qty::from(cost.white);
-        self.blue -= Qty::from(cost.blue);
-        self.black -= Qty::from(cost.black);
-        self.red -= Qty::from(cost.red);
-        self.green -= Qty::from(cost.green);
-        self.colorless -= Qty::from(cost.colorless);
-
-        let mut generic_needed = cost.generic as i64;
-        if generic_needed > 0 {
-            // Spend colorless first
-            let c_avail = self.colorless.to_i64().unwrap_or(0);
-            let spend_c = generic_needed.min(c_avail);
-            self.colorless -= Qty::from(spend_c);
-            generic_needed -= spend_c;
-        }
-
-        for pool_color in [
-            &mut self.white,
-            &mut self.blue,
-            &mut self.black,
-            &mut self.red,
-            &mut self.green,
-        ] {
-            if generic_needed <= 0 {
-                break;
-            }
-            let avail = pool_color.to_i64().unwrap_or(0);
-            let spend = generic_needed.min(avail);
-            *pool_color -= Qty::from(spend);
-            generic_needed -= spend;
-        }
-
         true
     }
 }

@@ -6,6 +6,7 @@ pub mod decision;
 pub mod events;
 pub mod game;
 pub mod keywords;
+pub mod mana_payment;
 pub mod mana_pool;
 pub mod object;
 pub mod qty {

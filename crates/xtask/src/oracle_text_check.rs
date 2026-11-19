@@ -73,8 +73,10 @@ impl OracleIndex {
             .lines()
             .map(|line| line.trim_start().trim_start_matches(['/', '!', '#', '*']))
             .collect::<Vec<_>>()
-            .join("
-");
+            .join(
+                "
+",
+            );
         let haystack = normalize(&uncommented);
         self.matcher.find(&haystack).map(|m| {
             let (sentence, card) = &self.sentences[m.pattern().as_usize()];

@@ -2,7 +2,7 @@ use crate::parser::{ScenarioCmd, TargetArg};
 use anyhow::{Result, anyhow};
 use mtg_core::{
     CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectKind,
-    ObjectState, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
+    ObjectState, Phase, PlayerId, PriorityAction, Qty, SimpleCatalog, Step, TargetChoice,
 };
 use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
@@ -38,6 +38,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             | ScenarioCmd::TurnSetup { seat, .. }
             | ScenarioCmd::Activate { seat, .. }
             | ScenarioCmd::ExpectLife { seat, .. }
+            | ScenarioCmd::ExpectCannotCast { seat, .. }
             | ScenarioCmd::ExpectMana { seat, .. }
             | ScenarioCmd::ExpectZone { seat, .. }
             | ScenarioCmd::ExpectZoneEmpty { seat, .. } => {
@@ -419,6 +420,17 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     choices.push((c, Qty::from(count)));
                 }
                 game.submit(Decision::ChooseColorChoice { choices })?;
+            }
+            ScenarioCmd::ExpectCannotCast { seat, name } => {
+                let s = seat - 1;
+                let gid = find_card_in_hand(&game, s, &name)
+                    .ok_or_else(|| anyhow!("Spell '{name}' not found in seat {seat} hand"))?;
+                if game
+                    .legal_priority_actions(s)
+                    .contains(&PriorityAction::CastSpell { group_id: gid })
+                {
+                    return Err(anyhow!("Seat {seat} can cast '{name}', expected it cannot"));
+                }
             }
             ScenarioCmd::ExpectLife { seat, life } => {
                 let s = seat - 1;
