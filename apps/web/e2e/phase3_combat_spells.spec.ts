@@ -143,9 +143,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'stack-hover-arrows.png');
   });
 
-  test('Attack with pile through picker, block, combat damage smash, and lethal game over', async ({
-    page,
-  }) => {
+  test('Attack and block with part of a pile, and win with combat damage', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
     await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
@@ -153,12 +151,11 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
-    // Keep hands
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
     await povSelect(page).selectOption('1');
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
-    // Go to Sandbox to create attacking and blocking tokens
+    // Set up the board in the sandbox: five attackers, two blockers and a defender at 6 life.
     await povSelect(page).selectOption('sandbox');
     await createTokens(page, {
       name: 'Synthetic Giant',
@@ -176,102 +173,64 @@ test.describe('Phase 3 Playable Core E2E', () => {
       power: '4',
       toughness: '3',
     });
+    const seat2Life = page.locator('.who', { hasText: 'Seat 2' }).locator('.life.editable');
+    await seat2Life.click();
+    await page.getByRole('textbox', { name: 'Set life for Seat 2' }).fill('6');
+    await page.getByRole('button', { name: 'Set', exact: true }).click();
+    await expect(seat2Life).toHaveText('6');
 
-    // Switch to Seat 1
+    // Seat 1 passes until it declares attackers.
     await povSelect(page).selectOption('0');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
-
-    // Pass priority until Declare Attackers step
-    const passBtn = page.getByRole('button', { name: 'Pass priority' });
-    for (let i = 0; i < 20; i++) {
-      const step = await page.locator('.second-bar .phase').textContent();
-      if (
-        step?.includes('Attackers') ||
-        (await page.getByRole('button', { name: /Attack/i }).count()) > 0
-      ) {
-        break;
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await expect(async () => {
+      if (!(await noAttackers.isVisible())) {
+        await page.getByRole('button', { name: 'Pass priority' }).click();
       }
-      if (await passBtn.isEnabled()) {
-        await passBtn.click();
-      }
-      await page.waitForTimeout(100);
-    }
+      await expect(noAttackers).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
 
-    // Click creature pile to open AttackPileModal
-    const giantPile = page.locator('.viewer-seat-area .bf-tile.legal-attacker', {
-      hasText: 'Synthetic Giant',
-    });
-    await expect(giantPile).toBeVisible();
-    await giantPile.click();
-
-    const pileModal = page.getByRole('dialog', { name: /attack with pile/i });
-    await expect(pileModal).toBeVisible();
-    await pileModal.locator('#attack-qty-input').fill('2');
+    // A pile asks how many of its creatures attack.
+    await page
+      .locator('.viewer-seat-area .bf-tile.legal-attacker', { hasText: 'Synthetic Giant' })
+      .click();
+    const attackDialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
+    const attackCount = attackDialog.getByLabel('How many Synthetic Giant');
+    await expect(attackCount).toHaveValue('5');
+    await attackCount.fill('6');
+    await expect(attackDialog.getByText('Enter a whole number from 1 to 5.')).toBeVisible();
+    await expect(attackDialog.getByRole('button', { name: 'Attack', exact: true })).toBeDisabled();
+    await attackCount.fill('3');
     await takeScreenshot(page, 'attack-pile-picker.png');
-    await pileModal.locator('.confirm-btn').click();
+    await attackDialog.getByRole('button', { name: 'Attack with 3' }).click();
+    await expect(attackDialog).toBeHidden();
+    await page.getByRole('button', { name: 'Attack (3)' }).click();
 
-    // Check attacking push animation
-    await expect(page.locator('.viewer-seat-area .bf-tile.attacking')).toBeVisible();
-    await takeScreenshot(page, 'attack-push.png');
-
-    // Confirm attackers
-    const confirmAttack = page.locator('.pass-btn.combat-btn');
-    await expect(confirmAttack).toBeVisible();
-    await confirmAttack.click();
-
-    // Pass priority until Declare Blockers step
-    for (let i = 0; i < 15; i++) {
-      const step = await page.locator('.second-bar .phase').textContent();
-      if (
-        step?.includes('Blockers') ||
-        (await page.locator('.bf-tile.legal-blocker').count()) > 0
-      ) {
-        break;
-      }
-      const pass = page.getByRole('button', { name: 'Pass priority' });
-      if (await pass.isEnabled()) {
-        await pass.click();
-      }
-      await page.waitForTimeout(100);
-    }
-
-    // Advance to Declare Blockers for Seat 2
+    // Seat 2 blocks one of the three attackers with one of its two blockers.
     await povSelect(page).selectOption('1');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const noBlockers = page.getByRole('button', { name: 'No blockers' });
+    await expect(noBlockers).toBeVisible({ timeout: 10000 });
+    await page
+      .locator('.viewer-seat-area .bf-tile.legal-blocker', { hasText: 'Synthetic Trampler' })
+      .click();
+    await page.locator('.other-seats .bf-tile.attacking').first().click();
+    const blockDialog = page.getByRole('dialog', { name: 'Block Synthetic Giant' });
+    await expect(blockDialog.getByLabel('How many Synthetic Trampler')).toHaveValue('2');
+    await blockDialog.getByLabel('How many Synthetic Trampler').fill('1');
+    await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
+    await takeScreenshot(page, 'block-declaration.png');
+    await page.getByRole('button', { name: 'Block (1)' }).click();
 
-    const blockerTile = page.locator('.viewer-seat-area .bf-tile.legal-blocker', {
-      hasText: 'Synthetic Trampler',
-    });
-    if ((await blockerTile.count()) > 0) {
-      await blockerTile.first().click();
-      const attackerTarget = page.locator('.other-seats .bf-tile.attacking');
-      if ((await attackerTarget.count()) > 0) {
-        await attackerTarget.first().click();
-        await takeScreenshot(page, 'block-declaration.png');
-      }
-      const confirmBlock = page.locator('.pass-btn.combat-btn');
-      if (await confirmBlock.isVisible()) {
-        await confirmBlock.click();
-      }
-    }
-
-    // Combat damage animation screenshot
-    await takeScreenshot(page, 'combat-damage.png');
-
-    // Set Seat 2 life to 0 via Sandbox to verify lethal game over
-    await povSelect(page).selectOption('sandbox');
-    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
-
-    const s2Life = page.locator('.life.editable').last();
-    await expect(s2Life).toBeVisible();
-    await s2Life.click();
-    const lifeInput = page.getByRole('textbox', { name: /set life/i });
-    await expect(lifeInput).toBeVisible();
-    await lifeInput.fill('0');
-    await page.getByRole('button', { name: 'Set', exact: true }).click();
-
-    // Verify game over
+    // Auto pass moves through combat damage: two unblocked attackers deal 6 and win the game.
+    const banner = page.getByRole('status').filter({ hasText: 'Game over' });
+    await expect(banner).toBeVisible({ timeout: 10000 });
+    await expect(banner).toContainText('Seat 1 wins');
+    await expect(banner).toContainText('Seat 2 lost');
     await expect(page.locator('.pass-status')).toContainText('Game over');
+    await expect(page.getByLabel('Life: 0')).toBeVisible();
+    // The loser's board stays on the table when the game ends.
+    await expect(page.getByLabel('Seat 2 battlefield')).toContainText('Synthetic Trampler');
     await takeScreenshot(page, 'game-over-lethal.png');
   });
 });

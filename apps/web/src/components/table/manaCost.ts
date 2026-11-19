@@ -1,0 +1,26 @@
+import type { ManaColor } from '../../generated/ManaColor';
+import type { ManaCost } from '../../generated/ManaCost';
+
+const LETTER: Record<ManaColor, string> = {
+  white: 'W',
+  blue: 'U',
+  black: 'B',
+  red: 'R',
+  green: 'G',
+  colorless: 'C',
+};
+
+/** Writes a mana cost in the usual symbol order: X, generic, hybrid, then W, U, B, R, G and C. */
+export function formatManaCost(cost: ManaCost): string {
+  const parts: string[] = [];
+  parts.push('{X}'.repeat(cost.x));
+  if (cost.generic > 0) parts.push(`{${cost.generic.toString()}}`);
+  for (const [a, b] of cost.hybrid) parts.push(`{${LETTER[a]}/${LETTER[b]}}`);
+  parts.push('{W}'.repeat(cost.white));
+  parts.push('{U}'.repeat(cost.blue));
+  parts.push('{B}'.repeat(cost.black));
+  parts.push('{R}'.repeat(cost.red));
+  parts.push('{G}'.repeat(cost.green));
+  parts.push('{C}'.repeat(cost.colorless));
+  return parts.join('') || '{0}';
+}

@@ -1,17 +1,7 @@
 import type { ManaCost } from '../../generated/ManaCost';
 import type { ManaPool } from '../../generated/ManaPool';
-
-function formatManaCost(cost: ManaCost): string {
-  const parts: string[] = [];
-  if (cost.generic > 0) parts.push(`{${cost.generic.toString()}}`);
-  if (cost.white > 0) parts.push(`{W}`.repeat(cost.white));
-  if (cost.blue > 0) parts.push(`{U}`.repeat(cost.blue));
-  if (cost.black > 0) parts.push(`{B}`.repeat(cost.black));
-  if (cost.red > 0) parts.push(`{R}`.repeat(cost.red));
-  if (cost.green > 0) parts.push(`{G}`.repeat(cost.green));
-  if (cost.colorless > 0) parts.push(`{C}`.repeat(cost.colorless));
-  return parts.join('') || '{0}';
-}
+import { formatQty } from '../cardStackUtils';
+import { formatManaCost } from './manaCost';
 
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
@@ -37,10 +27,12 @@ interface PassPriorityControlProps {
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
   isDeclareAttackers?: boolean | undefined;
-  attackCount?: number | undefined;
+  /** How many creatures are declared to attack, as an exact count. */
+  attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
-  blockCount?: number | undefined;
+  /** How many creatures are declared to block, as an exact count. */
+  blockCount?: string | undefined;
   onConfirmBlockers?: (() => void) | undefined;
   isTargeting?: boolean | undefined;
   targetCount?: number | undefined;
@@ -63,10 +55,10 @@ export function PassPriorityControl({
   canAutoPay = false,
   onAutoPay,
   isDeclareAttackers = false,
-  attackCount = 0,
+  attackCount = '0',
   onConfirmAttackers,
   isDeclareBlockers = false,
-  blockCount = 0,
+  blockCount = '0',
   onConfirmBlockers,
   isTargeting = false,
   targetCount = 0,
@@ -78,7 +70,7 @@ export function PassPriorityControl({
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
-    status = `Pay mana cost ${payCost ? formatManaCost(payCost) : ''}`;
+    status = 'Pay mana cost';
   } else if (isDeclareAttackers) {
     status = 'Declare attackers';
   } else if (isDeclareBlockers) {
@@ -118,7 +110,11 @@ export function PassPriorityControl({
 
       {isPayMana && (
         <div className="pay-panel-group">
-          {payCost && <span className="pay-cost-badge">{formatManaCost(payCost)}</span>}
+          {payCost && (
+            <span className="pay-cost-badge" aria-label="Cost">
+              {formatManaCost(payCost)}
+            </span>
+          )}
           <button
             type="button"
             className="auto-pay-btn"
@@ -136,9 +132,9 @@ export function PassPriorityControl({
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmAttackers}
-          aria-label={attackCount > 0 ? `Attack (${attackCount.toString()})` : 'No attackers'}
+          aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
         >
-          {attackCount > 0 ? `Attack (${attackCount.toString()})` : 'No Attackers'}
+          {attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
         </button>
       )}
 
@@ -147,9 +143,9 @@ export function PassPriorityControl({
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmBlockers}
-          aria-label={blockCount > 0 ? `Confirm Blocks (${blockCount.toString()})` : 'No blockers'}
+          aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
         >
-          {blockCount > 0 ? `Confirm Blocks (${blockCount.toString()})` : 'No Blockers'}
+          {blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
         </button>
       )}
 

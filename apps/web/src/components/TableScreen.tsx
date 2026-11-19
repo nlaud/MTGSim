@@ -23,9 +23,10 @@ import type { TargetChoice } from '../generated/TargetChoice';
 import type { TokenDef } from '../generated/TokenDef';
 import type { ZoneId } from '../generated/ZoneId';
 import { ArrowsOverlay } from './table/ArrowsOverlay';
-import { AttackPileModal } from './table/AttackPileModal';
+import { PileQuantityDialog } from './table/PileQuantityDialog';
 import { CardZoom } from './table/CardZoom';
-import { ColorChoiceModal } from './table/ColorChoiceModal';
+import { ColorChoiceDialog } from './table/ColorChoiceDialog';
+import { GameOverBanner } from './table/GameOverBanner';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { playCombatDamageSmash } from './table/combatAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
@@ -198,12 +199,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const [pendingAttacks, setPendingAttacks] = useState<
     Map<GroupId, { qty: Qty; defender: number }>
   >(new Map());
-  const [attackPileModal, setAttackPileModal] = useState<{
-    groupId: GroupId;
-    groupName: string;
-    maxQty: Qty;
-    defenders: number[];
-  } | null>(null);
+  // The pile that is choosing how many of its objects attack or block.
+  const [pileDialog, setPileDialog] = useState<
+    | { kind: 'attack'; groupId: GroupId; groupName: string; maxQty: Qty; defenders: number[] }
+    | {
+        kind: 'block';
+        blockerId: GroupId;
+        groupName: string;
+        attackerId: GroupId;
+        attackerName: string;
+        maxQty: Qty;
+      }
+    | null
+  >(null);
   const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<[GroupId, Qty, GroupId][]>([]);
 
@@ -604,11 +612,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     }
     if (activeRequest?.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
-      setAttackPileModal(null);
     }
     if (activeRequest?.kind !== 'declareBlockers') {
       setSelectedBlockerId(null);
       setPendingBlocks([]);
+    }
+    if (activeRequest?.kind !== 'declareAttackers' && activeRequest?.kind !== 'declareBlockers') {
+      setPileDialog(null);
     }
     if (activeRequest?.kind === 'chooseColorChoice') {
       setColorChoiceModal({
@@ -663,6 +673,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     sendDecision({ action: 'castSpell', groupId });
   };
 
+  const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
+
   const handleTileClick = (group: GroupView | Group) => {
     if (activeRequest?.kind === 'chooseTargets') {
       if (legalTargetGroupIds.includes(group.id)) {
@@ -693,7 +705,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         } else {
           if (group.qty !== '1') {
             const info = getGroupCardInfo(group, cardCache);
-            setAttackPileModal({
+            setPileDialog({
+              kind: 'attack',
               groupId: group.id,
               groupName: info.name,
               maxQty: group.qty,
@@ -716,7 +729,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         }
       } else {
         if (activeRequest.attackers.includes(group.id)) {
-          setPendingBlocks((prev) => [...prev, [selectedBlockerId, '1', group.id]]);
+          const blocker = findBattlefieldGroup(selectedBlockerId);
+          const assigned = pendingBlocks
+            .filter(([b]) => b === selectedBlockerId)
+            .reduce((sum, [, q]) => sum + BigInt(q), 0n);
+          const free = blocker ? BigInt(blocker.qty) - assigned : 0n;
+          if (blocker && free > 1n) {
+            setPileDialog({
+              kind: 'block',
+              blockerId: selectedBlockerId,
+              groupName: getGroupCardInfo(blocker, cardCache).name,
+              attackerId: group.id,
+              attackerName: getGroupCardInfo(group, cardCache).name,
+              maxQty: free.toString(),
+            });
+          } else if (free > 0n) {
+            setPendingBlocks((prev) => [...prev, [selectedBlockerId, '1', group.id]]);
+          }
           setSelectedBlockerId(null);
         } else if (activeRequest.legalBlockers.includes(group.id)) {
           setSelectedBlockerId(group.id);
@@ -923,6 +952,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
               {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
             </div>
             <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
+            {activeRequest?.kind === 'gameOver' && (
+              <GameOverBanner
+                winnerName={
+                  activeRequest.winner === null
+                    ? null
+                    : (playerNames[activeRequest.winner] ??
+                      `Seat ${(activeRequest.winner + 1).toString()}`)
+                }
+                details={currentView.log.filter((line) => line.includes(' lost: '))}
+              />
+            )}
           </div>
 
           {/* Side Column */}
@@ -1003,13 +1043,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
             onAutoPay={handleAutoPay}
             isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
-            attackCount={Array.from(pendingAttacks.values()).reduce((sum, a) => {
-              const n = parseInt(a.qty.replace(/,/g, ''), 10);
-              return sum + (Number.isFinite(n) && n > 0 ? n : 1);
-            }, 0)}
+            attackCount={Array.from(pendingAttacks.values())
+              .reduce((sum, a) => sum + BigInt(a.qty), 0n)
+              .toString()}
             onConfirmAttackers={handleConfirmAttackers}
             isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
-            blockCount={pendingBlocks.length}
+            blockCount={pendingBlocks.reduce((sum, [, q]) => sum + BigInt(q), 0n).toString()}
             onConfirmBlockers={handleConfirmBlockers}
             isTargeting={activeRequest?.kind === 'chooseTargets'}
             targetCount={chosenTargets.length}
@@ -1033,36 +1072,50 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         />
       )}
 
-      {/* Attack Pile Modal */}
-      {attackPileModal && (
-        <AttackPileModal
-          groupId={attackPileModal.groupId}
-          groupName={attackPileModal.groupName}
-          maxQty={attackPileModal.maxQty}
-          defenders={attackPileModal.defenders}
+      {pileDialog?.kind === 'attack' && (
+        <PileQuantityDialog
+          verb="Attack"
+          groupName={pileDialog.groupName}
+          maxQty={pileDialog.maxQty}
+          defenders={pileDialog.defenders}
           playerNames={playerNames}
-          onConfirm={(gId, q, d) => {
+          onConfirm={(qty, defender) => {
             const next = new Map(pendingAttacks);
-            next.set(gId, { qty: q, defender: d });
+            next.set(pileDialog.groupId, { qty, defender });
             setPendingAttacks(next);
-            setAttackPileModal(null);
+            setPileDialog(null);
           }}
           onCancel={() => {
-            setAttackPileModal(null);
+            setPileDialog(null);
           }}
         />
       )}
 
-      {/* Color Choice Modal */}
+      {pileDialog?.kind === 'block' && (
+        <PileQuantityDialog
+          verb="Block"
+          groupName={pileDialog.groupName}
+          objectName={pileDialog.attackerName}
+          maxQty={pileDialog.maxQty}
+          onConfirm={(qty) => {
+            setPendingBlocks((prev) => [
+              ...prev,
+              [pileDialog.blockerId, qty, pileDialog.attackerId],
+            ]);
+            setPileDialog(null);
+          }}
+          onCancel={() => {
+            setPileDialog(null);
+          }}
+        />
+      )}
+
       {colorChoiceModal && (
-        <ColorChoiceModal
+        <ColorChoiceDialog
           options={colorChoiceModal.options}
           amount={colorChoiceModal.amount}
           mode={colorChoiceModal.mode}
           onConfirm={handleConfirmColorChoice}
-          onCancel={() => {
-            setColorChoiceModal(null);
-          }}
         />
       )}
     </div>

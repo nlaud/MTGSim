@@ -194,7 +194,7 @@ export function SeatBattlefield({
       cardCache={cardCache}
       isSandbox={isSandbox}
       isTargetCandidate={legalTargetIds?.includes(g.id)}
-      isAttacking={declaredAttackerIds?.includes(g.id) ?? g.state.attacking !== null}
+      isAttacking={(declaredAttackerIds?.includes(g.id) ?? false) || g.state.attacking !== null}
       isLegalAttacker={legalAttackerIds?.includes(g.id)}
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id}

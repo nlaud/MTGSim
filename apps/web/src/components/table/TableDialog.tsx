@@ -1,0 +1,82 @@
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+interface TableDialogProps {
+  title: string;
+  /** One line under the title that says what the choice does. */
+  subtitle?: string;
+  className?: string;
+  /**
+   * Closes the dialog on Escape and on a click outside it.
+   * Leave it out for a choice that the game waits for.
+   */
+  onCancel?: (() => void) | undefined;
+  children: ReactNode;
+}
+
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled)';
+
+/**
+ * A small window over the table, for a choice that needs more than a click on a card.
+ * It uses the same window style as the decklist editor.
+ */
+export function TableDialog({ title, subtitle, className, onCancel, children }: TableDialogProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pressedOutsideRef = useRef(false);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    const first =
+      panel?.querySelector<HTMLElement>('[data-autofocus]') ??
+      panel?.querySelector<HTMLElement>(FOCUSABLE);
+    first?.focus();
+  }, []);
+
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        pressedOutsideRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (pressedOutsideRef.current && e.target === e.currentTarget) onCancel?.();
+      }}
+    >
+      <div
+        ref={panelRef}
+        className={className ? `modal table-dialog ${className}` : 'modal table-dialog'}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && onCancel) {
+            e.preventDefault();
+            onCancel();
+            return;
+          }
+          // Keep keyboard focus inside the window.
+          if (e.key === 'Tab' && panelRef.current) {
+            const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last?.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first?.focus();
+            }
+          }
+        }}
+      >
+        <div className="modal-head">
+          <h3>{title}</h3>
+        </div>
+        {subtitle && <p className="table-dialog-sub">{subtitle}</p>}
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
