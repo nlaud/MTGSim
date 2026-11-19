@@ -378,6 +378,7 @@ impl Game {
             let mut changed = false;
 
             // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
+            let mut newly_lost = Vec::new();
             for player in &mut self.players {
                 if !player.lost && (player.life <= Qty::ZERO || player.drew_from_empty) {
                     player.lost = true;
@@ -389,15 +390,15 @@ impl Game {
                         "Life total reached 0 or less".to_string()
                     };
                     self.log_events.push(LogEvent::PlayerLoss { seat, reason });
-
-                    player.hand.groups.clear();
-                    player.library.runs.clear();
-                    player.graveyard.runs.clear();
-                    let owner = PlayerId(seat);
-                    self.battlefield.groups.retain(|g| g.state.owner != owner);
-                    self.exile.groups.retain(|g| g.state.owner != owner);
-                    self.command.groups.retain(|g| g.state.owner != owner);
-                    self.stack.runs.retain(|g| g.state.owner != owner);
+                    newly_lost.push(seat);
+                }
+            }
+            // Rule 800.4a: a player who loses leaves the game with everything they own, but only
+            // when the game goes on. When it ends (rule 104.2a), the table stays as it was.
+            let still_playing = self.players.iter().filter(|p| !p.lost).count();
+            if still_playing >= 2 {
+                for seat in newly_lost {
+                    self.remove_player_objects(seat);
                 }
             }
 
@@ -515,7 +516,7 @@ impl Game {
             let winner = alive[0];
             Some(GameOver {
                 winner: Some(winner),
-                reason: format!("Seat {winner} won: all other players lost."),
+                reason: format!("Seat {} won: all other players lost.", winner + 1),
             })
         } else if alive.is_empty() {
             Some(GameOver {
@@ -525,6 +526,19 @@ impl Game {
         } else {
             None
         }
+    }
+
+    /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).
+    fn remove_player_objects(&mut self, seat: usize) {
+        let player = &mut self.players[seat];
+        player.hand.groups.clear();
+        player.library.runs.clear();
+        player.graveyard.runs.clear();
+        let owner = PlayerId(seat);
+        self.battlefield.groups.retain(|g| g.state.owner != owner);
+        self.exile.groups.retain(|g| g.state.owner != owner);
+        self.command.groups.retain(|g| g.state.owner != owner);
+        self.stack.runs.retain(|g| g.state.owner != owner);
     }
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
