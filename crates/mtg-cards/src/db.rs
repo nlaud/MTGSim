@@ -14,8 +14,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// database from the bulk files in the cache.
 pub const SCHEMA_VERSION: i32 = 2;
 
-/// The version of the oracle text parser. Bumping this invalidates cached parse results.
-pub const PARSER_VERSION: i32 = 2;
+/// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
+/// source. Any change to either one gives a new value, so cached parses are never stale.
+pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
+    Ok(v) => v,
+    Err(_) => panic!("MTG_PARSER_FINGERPRINT must be an integer"),
+};
 
 /// Computes the SHA-256 hex digest of oracle text.
 pub fn hash_oracle_text(text: &str) -> String {
@@ -272,6 +276,11 @@ impl CardDatabase {
                 PRIMARY KEY (oracle_id, parser_version)
             );
             CREATE INDEX IF NOT EXISTS idx_parse_cache_hash ON parse_cache(oracle_hash);",
+        )?;
+        // Parses from any other parser build are stale.
+        conn.execute(
+            "DELETE FROM parse_cache WHERE parser_version != ?1",
+            params![PARSER_VERSION],
         )?;
 
         Ok(())
