@@ -30,4 +30,10 @@ describe('combatLinks', () => {
     const all = combatLinks([pile], new Map(), [[4, '3', 1]]);
     expect(all.filter((l) => l.role === 'attack')).toHaveLength(0);
   });
+
+  it('drops the arrow of a blocker whose attacker has left the battlefield', () => {
+    // The attacker died to first strike damage, and its blocker still names it.
+    const links = combatLinks([creature(2, null, 9)], new Map(), []);
+    expect(links).toEqual([]);
+  });
 });

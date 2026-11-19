@@ -21,6 +21,7 @@ export function combatLinks(
   pendingBlocks: readonly (readonly [GroupId, string, GroupId])[],
 ): CombatLink[] {
   const links: CombatLink[] = [];
+  const present = new Set<GroupId>(battlefield.map((g) => g.id));
   // Each blocker blocks one attacker of a pile. An attacker group that is blocked all the way
   // points only at its blockers; one with attackers left still points at the player.
   const blocked = new Map<GroupId, bigint>();
@@ -40,7 +41,8 @@ export function combatLinks(
         pending: false,
       });
     }
-    if (g.state.blocking !== null) {
+    // A blocker whose attacker has left the battlefield points at nothing.
+    if (g.state.blocking !== null && present.has(g.state.blocking)) {
       links.push({
         from: g.id,
         to: { kind: 'group', id: g.state.blocking },

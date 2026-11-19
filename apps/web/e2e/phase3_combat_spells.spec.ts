@@ -139,13 +139,22 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // Click opponent to target Seat 2
     await opponentSeat.click();
 
-    // 5. Pay panel appears
+    // 5. Pay panel appears. Cancel puts the spell back, with nothing tapped.
     const autoPayBtn = page.getByRole('button', { name: 'Auto pay' });
     await expect(autoPayBtn).toBeVisible();
-    await takeScreenshot(page, 'auto-pay.png');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(autoPayBtn).toBeHidden();
+    await expect(page.locator('.hand-card.castable').first()).toBeVisible();
+    await expect(
+      page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' }),
+    ).not.toHaveAttribute('aria-label', /tapped/);
 
-    // Click Auto Pay
-    await autoPayBtn.click();
+    // Cast it again, and pay with Space.
+    await page.locator('.hand-card.castable').first().click();
+    await page.locator('.other-seats .who.target-legal').click();
+    await expect(autoPayBtn).toBeVisible();
+    await takeScreenshot(page, 'auto-pay.png');
+    await page.keyboard.press('Space');
 
     // 6. Spell moves to stack
     const stackEntry = page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' });
@@ -219,7 +228,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'attack-pile-picker.png');
     await attackDialog.getByRole('button', { name: 'Attack with 3' }).click();
     await expect(attackDialog).toBeHidden();
-    await page.getByRole('button', { name: 'Attack (3)' }).click();
+    // Before the declaration, the pile already shows as the 3 that attack and the 2 that stay.
+    await expect(
+      page.getByRole('button', { name: '3 Synthetic Giant, tapped, attacking' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: '2 Synthetic Giant' })).toBeVisible();
+    // Space declares the attackers, even though the click left focus on the pile.
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Attack (3)' })).toBeHidden();
 
     // Seat 2 blocks one of the three attackers with one of its two blockers.
     await povSelect(page).selectOption('1');
@@ -250,6 +266,10 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // The loser's board stays on the table when the game ends.
     await expect(page.getByLabel('Seat 2 battlefield')).toContainText('Synthetic Trampler');
     await takeScreenshot(page, 'game-over-lethal.png');
+
+    // New game goes back to the start screen.
+    await page.getByRole('button', { name: 'New game' }).click();
+    await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
   });
 
   test('Highlights only mana sources for the deciding seat, taps picked attackers, and smashes once', async ({

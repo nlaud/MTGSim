@@ -9,7 +9,8 @@ import {
   isCountGreaterThan,
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
-import { getGroupCardInfo } from './types';
+import { activeEffects, getGroupCardInfo } from './types';
+import type { CardZoomHandler } from './types';
 
 interface BattlefieldTileProps {
   group: GroupView | Group;
@@ -20,13 +21,15 @@ interface BattlefieldTileProps {
   isAttacking?: boolean | undefined;
   /** Picked as an attacker in the declaration that is not sent yet. */
   isDeclaredAttacker?: boolean | undefined;
+  /** This tile is the picked part of a pile, which attacks or blocks once declared. */
+  part?: 'attack' | 'block' | undefined;
   isTargetCandidate?: boolean | undefined;
   isLegalAttacker?: boolean | undefined;
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
   isManaClickable?: boolean | undefined;
   onTileClick?: ((group: GroupView | Group) => void) | undefined;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
@@ -56,6 +59,7 @@ export function BattlefieldTile({
   isSandbox,
   isAttacking = false,
   isDeclaredAttacker = false,
+  part,
   isTargetCandidate = false,
   isLegalAttacker = false,
   isLegalBlocker = false,
@@ -76,7 +80,7 @@ export function BattlefieldTile({
 
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     if (onHoverCard) {
-      onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect(), activeEffects(group, info));
     }
   };
 
@@ -128,6 +132,7 @@ export function BattlefieldTile({
     isLegalAttacker ? 'legal-attacker' : '',
     isLegalBlocker ? 'legal-blocker' : '',
     isSelectedBlocker ? 'selected-blocker' : '',
+    part === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
   ]
     .filter(Boolean)
@@ -137,6 +142,7 @@ export function BattlefieldTile({
     <div
       className={classes}
       data-group-id={group.id.toString()}
+      data-part={part}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}

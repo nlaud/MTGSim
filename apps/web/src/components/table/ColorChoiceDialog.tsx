@@ -187,7 +187,7 @@ function CombinationChoice({
               ? `${formatQty((-remaining).toString())} too many`
               : `${formatQty(remaining.toString())} left`}
           </span>
-          <button type="submit" className="btn2 pri" disabled={!ready}>
+          <button type="submit" className="btn2 pri" data-space-primary="" disabled={!ready}>
             Add mana
           </button>
         </div>

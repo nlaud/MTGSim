@@ -419,17 +419,23 @@
   flex: 1 1 auto;
 }
 
-/* Lands sit at the left and other permanents at the right. */
+/* The battlefield is centered: each lane centers its rows, and each row centers its cards.
+   Lands come first and other permanents after them. */
+.lane {
+  justify-content: center;
+}
+
+.row {
+  justify-content: center;
+}
+
 .edge-lane .lands-row {
-  flex: 1 1 0;
-  justify-content: flex-start;
+  flex: 0 1 auto;
 }
 
 .edge-lane .others-row {
   flex: 0 1 auto;
-  margin-left: auto;
   max-width: 50%;
-  justify-content: flex-end;
 }
 
 /* Zone Piles */
@@ -587,11 +593,23 @@
 
 .bf-tile .rot {
   position: relative;
-  transition: transform 0.25s ease;
+  transition:
+    rotate 0.25s ease,
+    translate 0.25s ease;
 }
 
 .bf-tile.tapped .rot {
-  transform: rotate(90deg);
+  rotate: 90deg;
+}
+
+/* A turned card is as tall as the tile is wide. In the lane at the edge of the board the
+   extra height goes inward, so a tapped land never covers the life total. */
+.viewer-seat-area .edge-lane .bf-tile.tapped .rot {
+  translate: 0 min(0px, calc((var(--tile-h) - var(--tile-w)) / 2));
+}
+
+.other-seats .edge-lane .bf-tile.tapped .rot {
+  translate: 0 max(0px, calc((var(--tile-w) - var(--tile-h)) / 2));
 }
 
 /* A copy behind the front card. --depth counts copies from the front (1 is right behind it). */
@@ -1034,7 +1052,8 @@
 }
 
 /* The key that presses the button, as a quiet hint beside the label. */
-.pass-btn kbd {
+.pass-btn kbd,
+.auto-pay-btn kbd {
   margin-left: 8px;
   padding: 0 4px;
   border: 1px solid rgb(6 20 28 / 0.35);
@@ -2042,4 +2061,49 @@ html.vt-pov .hand-wrapper {
 .mulligan-info .turn-order {
   color: var(--t-muted);
   font-weight: 400;
+}
+
+/* The zoom and what is in effect on the permanent, over the bottom of the card */
+.zoom-wrap {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.zoom-wrap .zoom {
+  position: static;
+  width: 100%;
+  height: 100%;
+}
+
+.zoom-notes {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: rgb(18 22 27 / 0.92);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  color: var(--t-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.zoom-wrap:not(:has(.zoom)) .zoom-notes {
+  top: 0;
+  bottom: auto;
+}
+
+/* The part of a pile picked to block, before blockers are declared */
+.bf-tile.pending-block {
+  --hl: var(--t-accent);
+}
+
+.game-over-new {
+  margin-top: 8px;
+  pointer-events: auto;
 }

@@ -93,18 +93,22 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     };
   }, [pinned, onDismiss]);
 
-  if (!zoomState?.src || !style) {
+  if (!zoomState || (!zoomState.src && zoomState.notes.length === 0) || !style) {
     return null;
   }
 
   return (
-    <img
-      ref={zoomRef}
-      className="zoom show"
-      src={zoomState.src}
-      alt="Card zoom"
-      style={style}
-      data-seat={zoomState.seat}
-    />
+    <div className="zoom-wrap" style={style} data-seat={zoomState.seat}>
+      {zoomState.src && (
+        <img ref={zoomRef} className="zoom show" src={zoomState.src} alt="Card zoom" />
+      )}
+      {zoomState.notes.length > 0 && (
+        <ul className="zoom-notes" aria-label="In effect">
+          {zoomState.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

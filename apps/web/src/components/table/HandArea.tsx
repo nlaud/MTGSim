@@ -212,7 +212,7 @@ export function HandArea({
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}
               </span>
-              <button type="button" className="btn-keep" onClick={onKeep}>
+              <button type="button" className="btn-keep" data-space-primary="" onClick={onKeep}>
                 Keep
               </button>
               <button type="button" className="btn-mulligan" onClick={onMulligan}>
@@ -231,6 +231,7 @@ export function HandArea({
               <button
                 type="button"
                 className="btn-confirm"
+                data-space-primary=""
                 disabled={totalSelectedCount !== neededPickCount}
                 onClick={handleConfirmPicks}
               >
@@ -249,6 +250,7 @@ export function HandArea({
               <button
                 type="button"
                 className="btn-confirm"
+                data-space-primary=""
                 disabled={totalSelectedCount !== neededPickCount}
                 onClick={handleConfirmPicks}
               >

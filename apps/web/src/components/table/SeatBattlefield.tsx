@@ -10,6 +10,7 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { getGroupCardInfo } from './types';
+import type { CardZoomHandler, PendingPart } from './types';
 
 interface SeatBattlefieldProps {
   seatIndex: number;
@@ -28,14 +29,15 @@ interface SeatBattlefieldProps {
   legalTargetIds?: GroupId[] | undefined;
   isSeatTargetCandidate?: boolean | undefined;
   legalAttackerIds?: GroupId[] | undefined;
-  declaredAttackerIds?: GroupId[] | undefined;
+  /** Parts of piles picked to attack or block but not declared yet. */
+  pendingParts?: ReadonlyMap<GroupId, PendingPart> | undefined;
   legalBlockerIds?: GroupId[] | undefined;
   selectedBlockerId?: GroupId | null | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
@@ -57,7 +59,7 @@ export function SeatBattlefield({
   legalTargetIds,
   isSeatTargetCandidate = false,
   legalAttackerIds,
-  declaredAttackerIds,
+  pendingParts,
   legalBlockerIds,
   selectedBlockerId,
   clickableManaSourceIds,
@@ -190,16 +192,17 @@ export function SeatBattlefield({
     </div>
   );
 
-  const renderTile = (g: GroupView | Group) => (
+  const tile = (g: GroupView | Group, part: PendingPart | null, key: string) => (
     <BattlefieldTile
-      key={g.id.toString()}
+      key={key}
       group={g}
+      part={part?.role}
       cardCache={cardCache}
       tokenArt={tokenArt}
       isSandbox={isSandbox}
       isTargetCandidate={legalTargetIds?.includes(g.id)}
-      isAttacking={(declaredAttackerIds?.includes(g.id) ?? false) || g.state.attacking !== null}
-      isDeclaredAttacker={declaredAttackerIds?.includes(g.id) ?? false}
+      isAttacking={part?.role === 'attack' || g.state.attacking !== null}
+      isDeclaredAttacker={part?.role === 'attack'}
       isLegalAttacker={legalAttackerIds?.includes(g.id)}
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id}
@@ -211,6 +214,20 @@ export function SeatBattlefield({
       onMoveClick={onMoveClick}
     />
   );
+
+  // A pile with part of it picked shows as two tiles: the part that stays, and the part that
+  // attacks or blocks, so the counts are clear before the declaration goes out.
+  const renderTile = (g: GroupView | Group) => {
+    const part = pendingParts?.get(g.id) ?? null;
+    if (!part) return tile(g, null, g.id.toString());
+    const picked = BigInt(part.qty);
+    const all = BigInt(g.qty);
+    if (picked >= all) return tile(g, part, g.id.toString());
+    return [
+      tile({ ...g, qty: (all - picked).toString() }, null, g.id.toString()),
+      tile({ ...g, qty: part.qty }, part, `${g.id.toString()}-part`),
+    ];
+  };
 
   const creaturesLane = (
     <div className="lane creature-lane">

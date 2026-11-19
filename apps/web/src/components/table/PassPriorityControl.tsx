@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
+import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
@@ -27,6 +27,8 @@ interface PassPriorityControlProps {
   payPool?: ManaPool | undefined;
   canAutoPay?: boolean | undefined;
   onAutoPay?: (() => void) | undefined;
+  /** Stops casting the spell, while it waits for targets or payment. */
+  onCancelCast?: (() => void) | undefined;
   isDeclareAttackers?: boolean | undefined;
   /** How many creatures are declared to attack, as an exact count. */
   attackCount?: string | undefined;
@@ -55,6 +57,7 @@ export function PassPriorityControl({
   payCost,
   canAutoPay = false,
   onAutoPay,
+  onCancelCast,
   isDeclareAttackers = false,
   attackCount = '0',
   onConfirmAttackers,
@@ -65,35 +68,7 @@ export function PassPriorityControl({
   targetCount = 0,
   totalTargets = 1,
 }: PassPriorityControlProps) {
-  // Space presses the main button: pass priority, or confirm attackers or blockers.
-  const primaryRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
-        return;
-      }
-      // A focused control or an open dialog keeps Space for itself.
-      const target = e.target instanceof Element ? e.target : null;
-      if (
-        target?.closest(
-          'input, textarea, select, button, [role="button"], [contenteditable="true"], [role="dialog"]',
-        ) ||
-        document.querySelector('[role="dialog"]')
-      ) {
-        return;
-      }
-      const button = primaryRef.current;
-      if (!button || button.disabled) {
-        return;
-      }
-      e.preventDefault();
-      button.click();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, []);
+  useSpaceConfirms();
 
   let status: string;
   if (gameOver) {
@@ -142,11 +117,12 @@ export function PassPriorityControl({
       {isPayMana && (
         <div className="pay-panel-group">
           {payCost && (
-            <span className="pay-cost-badge" aria-label="Cost">
+            <span className="pay-cost-badge" aria-label="Cost left to pay">
               {formatManaCost(payCost)}
             </span>
           )}
           <button
+            {...{ [SPACE_PRIMARY]: '' }}
             type="button"
             className="auto-pay-btn"
             disabled={!canAutoPay}
@@ -154,13 +130,20 @@ export function PassPriorityControl({
             aria-label="Auto pay"
           >
             Auto pay
+            <kbd>Space</kbd>
           </button>
         </div>
       )}
 
+      {(isPayMana || isTargeting) && onCancelCast && (
+        <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
+          Cancel
+        </button>
+      )}
+
       {isDeclareAttackers && (
         <button
-          ref={primaryRef}
+          {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmAttackers}
@@ -173,7 +156,7 @@ export function PassPriorityControl({
 
       {isDeclareBlockers && (
         <button
-          ref={primaryRef}
+          {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmBlockers}
@@ -186,7 +169,7 @@ export function PassPriorityControl({
 
       {!isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
         <button
-          ref={primaryRef}
+          {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
           disabled={!canPass}

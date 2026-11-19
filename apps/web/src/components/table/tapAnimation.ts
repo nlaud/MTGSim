@@ -51,12 +51,13 @@ export function playTapChanges(changes: TapChange[]): void {
       `.bf-tile[data-group-id="${change.groupId.toString()}"] .rot`,
     );
     if (!rot) continue;
-    const upright = 'rotate(0deg)';
-    const turned = 'rotate(90deg)';
+    // The turn alone animates: the tapped tile's inward shift comes from its style.
+    const upright = '0deg';
+    const turned = '90deg';
     rot.animate(
       [
-        { transform: change.toTapped ? upright : turned },
-        { transform: change.toTapped ? turned : upright },
+        { rotate: change.toTapped ? upright : turned },
+        { rotate: change.toTapped ? turned : upright },
       ],
       { duration: TAP_DURATION_MS, easing: 'ease' },
     );

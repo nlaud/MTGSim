@@ -50,7 +50,7 @@ import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
-import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
+import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -106,12 +106,14 @@ function serialFrom(start: number): () => number {
 }
 
 interface ActiveGameScreenProps {
+  /** Leaves the game for the new game screen. */
+  onLeaveGame: () => void;
   gameId: string;
   onError: (msg: string) => void;
   onSwitchGame: (newGameId: string) => void;
 }
 
-function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenProps) {
+function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: ActiveGameScreenProps) {
   // The sockets live as long as the game screen. A new error callback from the parent must
   // not close and reopen them, so the socket effect reads the callback through a ref.
   const onErrorRef = useRef(onError);
@@ -682,6 +684,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     .filter((c) => c.kind === 'player')
     .map((c) => c.value);
 
+  const pendingParts = useMemo(() => {
+    const parts = new Map<GroupId, PendingPart>();
+    for (const [id, attack] of pendingAttacks) parts.set(id, { qty: attack.qty, role: 'attack' });
+    for (const [blocker, qty] of pendingBlocks) {
+      const before = parts.get(blocker);
+      const total = (before ? BigInt(before.qty) : 0n) + BigInt(qty);
+      parts.set(blocker, { qty: total.toString(), role: 'block' });
+    }
+    return parts;
+  }, [pendingAttacks, pendingBlocks]);
+
   const battlefieldNow = currentView?.battlefield;
   const combatArrowLinks = useMemo(
     () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks),
@@ -850,9 +863,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
   // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
   const makeZoomHandlers = (seat: number) => ({
-    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
-      if (displayUrl) {
-        setZoomState({ src: displayUrl, targetRect, seat, pinned: false });
+    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null, notes: string[] = []) => {
+      if (displayUrl || notes.length > 0) {
+        setZoomState({ src: displayUrl, notes, targetRect, seat, pinned: false });
       }
     },
     onLeaveCard: () => {
@@ -860,7 +873,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     },
     onContextMenuCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
       if (displayUrl) {
-        setZoomState({ src: displayUrl, targetRect, seat, pinned: true });
+        setZoomState({ src: displayUrl, notes: [], targetRect, seat, pinned: true });
       }
     },
   });
@@ -945,7 +958,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
         }
-        declaredAttackerIds={Array.from(pendingAttacks.keys())}
+        pendingParts={pendingParts}
         legalBlockerIds={
           activeRequest?.kind === 'declareBlockers' ? activeRequest.legalBlockers : undefined
         }
@@ -1008,6 +1021,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
                       `Seat ${(activeRequest.winner + 1).toString()}`)
                 }
                 details={currentView.log.filter((line) => line.includes(' lost: '))}
+                onNewGame={onLeaveGame}
               />
             )}
           </div>
@@ -1095,10 +1109,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
                 : undefined
             }
             isPayMana={activeRequest?.kind === 'payMana'}
-            payCost={activeRequest?.kind === 'payMana' ? activeRequest.cost : undefined}
+            payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
             payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
             canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
             onAutoPay={handleAutoPay}
+            onCancelCast={
+              canViewerAct
+                ? () => {
+                    setChosenTargets([]);
+                    sendDecision({ action: 'cancelCast' });
+                  }
+                : undefined
+            }
             isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
             attackCount={Array.from(pendingAttacks.values())
               .reduce((sum, a) => sum + BigInt(a.qty), 0n)
@@ -1197,6 +1219,11 @@ export function TableScreen() {
     [setSearchParams],
   );
 
+  const handleLeaveGame = useCallback(() => {
+    setErrorMessage(null);
+    setSearchParams({});
+  }, [setSearchParams]);
+
   const handleSwitchGame = useCallback(
     (newId: string) => {
       setErrorMessage(null);
@@ -1215,6 +1242,7 @@ export function TableScreen() {
       gameId={gameId}
       onError={handleError}
       onSwitchGame={handleSwitchGame}
+      onLeaveGame={handleLeaveGame}
     />
   );
 }

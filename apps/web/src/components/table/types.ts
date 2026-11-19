@@ -3,7 +3,9 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
+import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
+import { formatQty } from '../cardStackUtils';
 
 export type PointOfView = number | 'sandbox';
 
@@ -51,6 +53,15 @@ export function turnOrderLabel(seat: number, firstSeat: number, playerCount: num
   const ordinal = `${place.toString()}${suffix}`;
   if (playerCount !== 2) return ordinal;
   return place === 1 ? `${ordinal}, on the play` : `${ordinal}, on the draw`;
+}
+
+/**
+ * The part of a pile that the deciding player has picked to attack or block, before the
+ * declaration goes to the game. The table shows that part as a tile of its own.
+ */
+export interface PendingPart {
+  qty: Qty;
+  role: 'attack' | 'block';
 }
 
 /** The key of a token definition in the token art cache. */
@@ -134,7 +145,10 @@ export function getGroupCardInfo(
 }
 
 export interface ZoomState {
-  src: string;
+  /** The card image, or null for a permanent with no art. */
+  src: string | null;
+  /** What is in effect on the permanent: boosts, counters, granted keywords, damage. */
+  notes: string[];
   /** The box of the card the pointer is on. */
   targetRect: DOMRect | null;
   /** The seat whose library and graveyard piles the zoom sits beside. */
@@ -143,7 +157,60 @@ export interface ZoomState {
 }
 
 /** Called when the pointer is on a card that can be zoomed. */
-export type CardZoomHandler = (displayUrl: string | null, targetRect: DOMRect | null) => void;
+export type CardZoomHandler = (
+  displayUrl: string | null,
+  targetRect: DOMRect | null,
+  notes?: string[],
+) => void;
+
+const KEYWORD_NAMES: Record<KeywordId, string> = {
+  deathtouch: 'Deathtouch',
+  defender: 'Defender',
+  doubleStrike: 'Double strike',
+  firstStrike: 'First strike',
+  flash: 'Flash',
+  flying: 'Flying',
+  haste: 'Haste',
+  hexproof: 'Hexproof',
+  indestructible: 'Indestructible',
+  lifelink: 'Lifelink',
+  menace: 'Menace',
+  reach: 'Reach',
+  trample: 'Trample',
+  vigilance: 'Vigilance',
+};
+
+const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
+
+/**
+ * What is in effect on a permanent right now, one line each: boosts and keywords until end
+ * of turn, counters, damage marked this turn, and summoning sickness.
+ */
+export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
+  const s = group.state;
+  const notes: string[] = [];
+  if (s.powerModifier !== 0 || s.toughnessModifier !== 0) {
+    notes.push(`${signed(s.powerModifier)}/${signed(s.toughnessModifier)} until end of turn`);
+  }
+  for (const keyword of s.grantedKeywords) {
+    notes.push(`${KEYWORD_NAMES[keyword]} until end of turn`);
+  }
+  const plus = s.counters.p1P1;
+  if (plus !== undefined && plus !== '0') {
+    notes.push(`${formatQty(plus)} +1/+1 ${plus === '1' ? 'counter' : 'counters'}`);
+  }
+  const minus = s.counters.m1M1;
+  if (minus !== undefined && minus !== '0') {
+    notes.push(`${formatQty(minus)} -1/-1 ${minus === '1' ? 'counter' : 'counters'}`);
+  }
+  if (s.markedDamage > 0) {
+    notes.push(`${s.markedDamage.toString()} damage marked`);
+  }
+  if (info.isCreature && s.summoningSick && !info.vigilance) {
+    notes.push('Summoning sick');
+  }
+  return notes;
+}
 
 export interface MovePopoverState {
   groupId: GroupId;

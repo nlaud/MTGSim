@@ -267,13 +267,16 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(pass).toBeEnabled();
     await expect(page.locator('.second-bar .steps')).toHaveCount(0);
 
-    // Seat 1 plays a land by clicking it. Lands sit at the left of their row.
+    // Seat 1 plays a land by clicking it. The battlefield is centered, so the land sits in
+    // the middle of its lane.
     const handBefore = await page.locator('.hand-card').count();
     await playLand(page);
     const landTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' });
     const landBox = await landTile.first().boundingBox();
     const laneBox = await page.locator('.viewer-seat-area .edge-lane').boundingBox();
-    expect(landBox?.x ?? 9999).toBeLessThan((laneBox?.x ?? 0) + 60);
+    const landCenter = (landBox?.x ?? 0) + (landBox?.width ?? 0) / 2;
+    const laneCenter = (laneBox?.x ?? 0) + (laneBox?.width ?? 0) / 2;
+    expect(Math.abs(landCenter - laneCenter)).toBeLessThan(30);
     expect(await page.locator('.hand-card').count()).toBeLessThanOrEqual(handBefore);
 
     // Pass priority through a few more steps and keep the log scrolled to the end.

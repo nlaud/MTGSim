@@ -14,7 +14,12 @@ interface DrawnArrow {
 
 function element(to: CombatLink['to'] | { kind: 'group'; id: GroupId }): Element | null {
   if (to.kind === 'group') {
-    return document.querySelector(`.bf-tile[data-group-id="${to.id.toString()}"] .face`);
+    // A pile with a picked part points from that part.
+    const id = to.id.toString();
+    return (
+      document.querySelector(`.bf-tile[data-group-id="${id}"][data-part] .face`) ??
+      document.querySelector(`.bf-tile[data-group-id="${id}"] .face`)
+    );
   }
   return document.querySelector(`.seat[data-seat="${to.seat.toString()}"] .who .life`);
 }
