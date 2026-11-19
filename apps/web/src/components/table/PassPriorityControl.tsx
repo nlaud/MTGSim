@@ -29,6 +29,10 @@ interface PassPriorityControlProps {
   onAutoPay?: (() => void) | undefined;
   /** Stops casting the spell, while it waits for targets or payment. */
   onCancelCast?: (() => void) | undefined;
+  /** A choice of cards in hand: the main button confirms it instead of passing priority. */
+  confirmPick?: { ready: boolean; confirm: () => void } | undefined;
+  /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
+  mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
   /** How many creatures are declared to attack, as an exact count. */
   attackCount?: string | undefined;
@@ -58,6 +62,8 @@ export function PassPriorityControl({
   canAutoPay = false,
   onAutoPay,
   onCancelCast,
+  confirmPick,
+  mulligan,
   isDeclareAttackers = false,
   attackCount = '0',
   onConfirmAttackers,
@@ -167,7 +173,39 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {!isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
+      {mulligan && (
+        <div className="pass-choice">
+          <button
+            {...{ [SPACE_PRIMARY]: '' }}
+            type="button"
+            className="pass-btn"
+            onClick={mulligan.onKeep}
+            aria-label="Keep"
+          >
+            Keep
+            <kbd>Space</kbd>
+          </button>
+          <button type="button" className="btn2 pass-alt" onClick={mulligan.onMulligan}>
+            Mulligan
+          </button>
+        </div>
+      )}
+
+      {confirmPick && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          disabled={!confirmPick.ready}
+          onClick={confirmPick.confirm}
+          aria-label="Confirm"
+        >
+          Confirm
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {!mulligan && !confirmPick && !isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"

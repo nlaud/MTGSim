@@ -32,9 +32,10 @@ import { combatLinks } from './table/combatLinks';
 import { GameOverBanner } from './table/GameOverBanner';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
-import { findTapChanges, playTapChanges } from './table/tapAnimation';
+import { findTapChanges, measureTiles, playTapChanges } from './table/tapAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
+import type { HandPick } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
 import { PassPriorityControl } from './table/PassPriorityControl';
@@ -228,6 +229,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     | null
   >(null);
   const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
+  // The priority line and the seat that must decide, as last shown outside of auto pass.
+  const [heldStatus, setHeldStatus] = useState<{ priority: string | null; waiting: number | null }>(
+    { priority: null, waiting: null },
+  );
+  // A choice of cards in hand, confirmed from the pass control.
+  const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<[GroupId, Qty, GroupId][]>([]);
 
   // Color choice modal state
@@ -391,10 +398,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
       // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
+      const tilesBefore = measureTiles();
       flushSync(apply);
       slideHand(handBefore);
       if (before && batch.full) {
-        playTapChanges(findTapChanges(before, batch.full.view));
+        playTapChanges(findTapChanges(before, batch.full.view), tilesBefore);
       }
       if (playing && origin) {
         await flyPlayedCard(origin, move.seat, move.cardId);
@@ -925,11 +933,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
   const canViewerAct =
     pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
-  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct;
+  // Auto pass passes a priority right after it arrives. Showing each of those would make the
+  // pass button and the priority line blink, so both keep their last value until play stops
+  // for someone.
+  const autoPassing =
+    activeRequest !== null && shouldAutoPass(activeRequest, fullControl, currentView);
+  const decidingSeat = activeDeciderSeat !== null && !canViewerAct ? activeDeciderSeat : null;
+  if (
+    !autoPassing &&
+    (heldStatus.priority !== priorityPlayerName || heldStatus.waiting !== decidingSeat)
+  ) {
+    setHeldStatus({ priority: priorityPlayerName, waiting: decidingSeat });
+  }
+  const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
+  const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
+  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
   const waitingForSeat =
-    activeDeciderSeat !== null && !canViewerAct
-      ? { index: activeDeciderSeat, name: playerNames[activeDeciderSeat] ?? '' }
-      : null;
+    shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
 
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
@@ -1060,6 +1080,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
           <HandArea
+            onPickChange={setHandPick}
             seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
             turnOrder={
               activeRequest?.kind === 'mulligan'
@@ -1079,14 +1100,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             canAct={canViewerAct}
             onPlayLand={handlePlayLand}
             onCastSpell={handleCastSpell}
-            onKeep={handleKeep}
-            onMulligan={handleMulligan}
             onConfirmBottom={handleConfirmBottom}
             onConfirmDiscard={handleConfirmDiscard}
             {...makeZoomHandlers(handSeat)}
           />
           <PassPriorityControl
-            priorityPlayerName={priorityPlayerName}
+            priorityPlayerName={shownPriorityName}
             canPass={canPassPriority}
             onPass={handlePassPriority}
             gameOver={activeRequest?.kind === 'gameOver'}
@@ -1113,6 +1132,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
             canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
             onAutoPay={handleAutoPay}
+            confirmPick={handPick ?? undefined}
+            mulligan={
+              activeRequest?.kind === 'mulligan' && canViewerAct
+                ? { onKeep: handleKeep, onMulligan: handleMulligan }
+                : undefined
+            }
             onCancelCast={
               canViewerAct
                 ? () => {

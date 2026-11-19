@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
@@ -12,7 +12,19 @@ import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo } from './types';
 
+/** Cards picked in hand for a choice, and the confirm that the pass control shows for it. */
+export interface HandPick {
+  /** The right number of cards is picked. */
+  ready: boolean;
+  confirm: () => void;
+}
+
 interface HandAreaProps {
+  /**
+   * Called when a choice of cards in hand starts, changes or ends (null), so the pass control
+   * can show its Confirm button where Pass priority usually is.
+   */
+  onPickChange?: ((pick: HandPick | null) => void) | undefined;
   seatName?: string;
   /** Where the seat plays in turn order, such as "1st, on the play", shown with the mulligan choice. */
   turnOrder?: string | undefined;
@@ -33,8 +45,6 @@ interface HandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   /** Casts a spell from hand. */
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
-  onKeep: () => void;
-  onMulligan: () => void;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
   onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
@@ -43,6 +53,7 @@ interface HandAreaProps {
 }
 
 export function HandArea({
+  onPickChange,
   seatName = 'Seat 1',
   turnOrder,
   hand,
@@ -54,8 +65,6 @@ export function HandArea({
   canAct,
   onPlayLand,
   onCastSpell,
-  onKeep,
-  onMulligan,
   onConfirmBottom,
   onConfirmDiscard,
   onHoverCard,
@@ -94,6 +103,33 @@ export function HandArea({
     }
     setPickedKeys([]);
   };
+
+  // The pass control shows Confirm for a choice of cards. It confirms through a ref, so a new
+  // pick does not hand it a new callback each time.
+  const confirmRef = useRef(handleConfirmPicks);
+  useLayoutEffect(() => {
+    confirmRef.current = handleConfirmPicks;
+  });
+  const picking = isLondon || isDiscard;
+  const ready = picking && totalSelectedCount === neededPickCount;
+  useEffect(() => {
+    onPickChange?.(
+      picking
+        ? {
+            ready,
+            confirm: () => {
+              confirmRef.current();
+            },
+          }
+        : null,
+    );
+  }, [picking, ready, onPickChange]);
+  useEffect(
+    () => () => {
+      onPickChange?.(null);
+    },
+    [onPickChange],
+  );
 
   const { shown, draggingKey, cardProps } = useHandDrag(order, onReorder, () => {
     onLeaveCard?.();
@@ -212,12 +248,6 @@ export function HandArea({
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}
               </span>
-              <button type="button" className="btn-keep" data-space-primary="" onClick={onKeep}>
-                Keep
-              </button>
-              <button type="button" className="btn-mulligan" onClick={onMulligan}>
-                Mulligan
-              </button>
             </div>
           )}
 
@@ -228,15 +258,6 @@ export function HandArea({
                 {decisionRequest.count > 1 ? 's' : ''} on bottom ({totalSelectedCount.toString()}/
                 {decisionRequest.count.toString()})
               </span>
-              <button
-                type="button"
-                className="btn-confirm"
-                data-space-primary=""
-                disabled={totalSelectedCount !== neededPickCount}
-                onClick={handleConfirmPicks}
-              >
-                Confirm
-              </button>
             </div>
           )}
 
@@ -247,15 +268,6 @@ export function HandArea({
                 {decisionRequest.count > 1 ? 's' : ''} ({totalSelectedCount.toString()}/
                 {decisionRequest.count.toString()})
               </span>
-              <button
-                type="button"
-                className="btn-confirm"
-                data-space-primary=""
-                disabled={totalSelectedCount !== neededPickCount}
-                onClick={handleConfirmPicks}
-              >
-                Confirm
-              </button>
             </div>
           )}
         </div>

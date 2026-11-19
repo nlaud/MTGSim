@@ -137,4 +137,45 @@ describe('PassPriorityControl', () => {
     fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
     expect(onConfirm).toHaveBeenCalledOnce();
   });
+
+  it('shows Keep and Mulligan in place of Pass priority, and keeps on Space', () => {
+    const onKeep = vi.fn();
+    const onMulligan = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        mulligan={{ onKeep, onMulligan }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mulligan' }));
+    expect(onMulligan).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('confirms a choice of cards in place of Pass priority', () => {
+    const confirm = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        confirmPick={{ ready: false, confirm }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        confirmPick={{ ready: true, confirm }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(confirm).toHaveBeenCalledOnce();
+  });
 });

@@ -2107,3 +2107,27 @@ html.vt-pov .hand-wrapper {
   margin-top: 8px;
   pointer-events: auto;
 }
+
+/* Two choices side by side in the pass control, the main one first */
+.pass-choice {
+  display: flex;
+  gap: 8px;
+}
+
+.pass-choice .pass-btn {
+  flex: 1;
+}
+
+.btn2.pass-alt {
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* A card that taps or untaps onto an existing pile flies there while it turns */
+.bf-tile.tap-ghost {
+  position: fixed;
+  z-index: 60;
+  margin: 0;
+  pointer-events: none;
+}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
-import { center, edgePoint } from './arrowGeometry';
+import { edgePoint } from './arrowGeometry';
 import type { Point } from './arrowGeometry';
 
 interface ArrowsOverlayProps {
@@ -60,9 +60,12 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
             targetEl.classList.add('stack-target-outline');
             outlinedEls.push(targetEl);
             const tRect = targetEl.getBoundingClientRect();
+            // The stack sits in the side column, so arrows leave from the middle of the
+            // entry's side that faces the battlefield.
+            const from = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
             newArrows.push({
-              from: edgePoint(stackRect, center(tRect), 0),
-              to: edgePoint(tRect, center(stackRect)),
+              from,
+              to: edgePoint(tRect, from),
             });
           }
         }

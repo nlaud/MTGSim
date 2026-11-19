@@ -48,4 +48,16 @@ describe('findTapChanges', () => {
     const after = view([land(1, '1', false), land(4, '1', true, 'swamp')]);
     expect(findTapChanges(before, after)).toEqual([]);
   });
+
+  it('flies a land that taps onto the tapped pile it joins', () => {
+    const before = view([land(1, '1', false), land(2, '2', true)]);
+    const after = view([land(2, '3', true)]);
+    expect(findTapChanges(before, after)).toEqual([{ groupId: 2, toTapped: true, from: 1 }]);
+  });
+
+  it('shows nothing when a pile only shrinks', () => {
+    const before = view([land(1, '3', true)]);
+    const after = view([land(1, '2', true)]);
+    expect(findTapChanges(before, after)).toEqual([]);
+  });
 });
