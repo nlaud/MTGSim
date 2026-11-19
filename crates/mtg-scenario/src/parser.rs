@@ -32,8 +32,9 @@ static RE_ATTACK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^attack\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
 });
 
-static RE_BLOCK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^block\s+"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?$"#).unwrap());
+static RE_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^(expect\s+refused\s+)?block\s+"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?$"#).unwrap()
+});
 
 static RE_EXPECT_ZONE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^expect\s+seat\s+(\d+)\s+([a-zA-Z]+)(?::\s*|\s+)(.+)$"#).unwrap()
@@ -119,6 +120,8 @@ pub enum ScenarioCmd {
         blocker: String,
         attacker: String,
         qty: i64,
+        /// The engine must refuse this block, and the game waits for another declaration.
+        refused: bool,
     },
     AutoPay,
     Pass,
@@ -273,10 +276,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         }
 
         if let Some(caps) = RE_BLOCK.captures(line) {
-            let blocker = caps.get(1).unwrap().as_str().to_string();
-            let attacker = caps.get(2).unwrap().as_str().to_string();
+            let refused = caps.get(1).is_some();
+            let blocker = caps.get(2).unwrap().as_str().to_string();
+            let attacker = caps.get(3).unwrap().as_str().to_string();
             let qty = caps
-                .get(3)
+                .get(4)
                 .map(|m| m.as_str().parse::<i64>())
                 .transpose()?
                 .unwrap_or(1);
@@ -284,6 +288,7 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 blocker,
                 attacker,
                 qty,
+                refused,
             });
             continue;
         }

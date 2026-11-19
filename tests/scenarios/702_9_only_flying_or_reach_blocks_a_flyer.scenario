@@ -1,0 +1,16 @@
+# 702.9b - A creature with flying can be blocked only by creatures with flying or reach
+card "Test Kite" {1}{U} Creature - Bird 2/2: Flying.
+card "Test Wall" {1}{W} Creature - Wall 0/5
+card "Test Archer" {1}{G} Creature - Elf 1/2: Reach.
+seat 1 battlefield: Test Kite x1
+seat 2 battlefield: Test Wall x1, Test Archer x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Kite" defender seat 2
+turn 1 declareblockers seat 2
+expect refused block "Test Wall" "Test Kite"
+block "Test Archer" "Test Kite"
+pass all
+expect seat 2 life: 20
+expect seat 2 graveyard: Test Archer x1
+expect seat 1 battlefield: Test Kite x1

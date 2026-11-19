@@ -282,6 +282,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 blocker,
                 attacker,
                 qty,
+                refused,
             } => {
                 if game.pending_request.is_none() {
                     let _ = game.advance();
@@ -322,8 +323,16 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     })?;
 
                 let blocks = vec![(b_gid, Qty::from(qty), a_gid)];
-                game.submit(Decision::DeclareBlockers { blocks })
-                    .map_err(|e| anyhow!("Failed to declare blockers: {e}"))?;
+                let result = game.submit(Decision::DeclareBlockers { blocks });
+                match (refused, result) {
+                    (false, Err(e)) => return Err(anyhow!("Failed to declare blockers: {e}")),
+                    (true, Ok(())) => {
+                        return Err(anyhow!(
+                            "Block of '{attacker}' by '{blocker}' was accepted, expected a refusal"
+                        ));
+                    }
+                    _ => {}
+                }
             }
             ScenarioCmd::AutoPay => {
                 if let Some(DecisionRequest::PayMana { .. }) = game.pending_request {

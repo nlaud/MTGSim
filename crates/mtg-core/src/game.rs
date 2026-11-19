@@ -23,7 +23,7 @@ use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::target::TargetFilter;
-use mtg_ir::{Ability, Filter};
+use mtg_ir::{Ability, Filter, KeywordId};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -464,11 +464,7 @@ impl Game {
                     let eff_toughness = group
                         .state
                         .effective_toughness(def.face.toughness.unwrap_or(0));
-                    let indestructible = is_indestructible(&group.state.granted_keywords)
-                        || def
-                            .face
-                            .keywords
-                            .contains(&mtg_ir::KeywordId::Indestructible);
+                    let indestructible = is_indestructible(&self.keywords_of(&group.state));
 
                     let dies_zero_toughness = eff_toughness <= 0;
                     let dies_damage = !indestructible
@@ -539,6 +535,28 @@ impl Game {
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.runs.retain(|g| g.state.owner != owner);
+    }
+
+    /// The keywords an object has: printed on its card or token, and granted by effects.
+    pub fn keywords_of(&self, state: &ObjectState) -> Vec<KeywordId> {
+        let mut keywords = self
+            .get_card_def(&state.kind)
+            .map(|d| d.face.keywords)
+            .unwrap_or_default();
+        for kw in &state.granted_keywords {
+            if !keywords.contains(kw) {
+                keywords.push(*kw);
+            }
+        }
+        keywords
+    }
+
+    /// Whether an object has a keyword, printed or granted.
+    pub fn has_keyword(&self, state: &ObjectState, keyword: KeywordId) -> bool {
+        state.granted_keywords.contains(&keyword)
+            || self
+                .get_card_def(&state.kind)
+                .is_some_and(|d| d.face.keywords.contains(&keyword))
     }
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
@@ -730,12 +748,9 @@ impl Game {
                                 && !g.state.tapped
                                 && let Some(def) = self.get_card_def(&g.state.kind)
                                 && def.is_creature()
+                                && can_attack(g.state.summoning_sick, &self.keywords_of(&g.state))
                             {
-                                let mut all_kws = def.face.keywords.clone();
-                                all_kws.extend(g.state.granted_keywords.iter().cloned());
-                                if can_attack(g.state.summoning_sick, &all_kws) {
-                                    legal_attackers.push(g.id);
-                                }
+                                legal_attackers.push(g.id);
                             }
                         }
 
@@ -768,6 +783,12 @@ impl Game {
                 }
                 Step::DeclareBlockers => {
                     if !self.declared_blockers_this_step {
+                        let attacker_keywords: Vec<Vec<KeywordId>> = self
+                            .attacks
+                            .iter()
+                            .filter_map(|a| self.battlefield.find(a.attacker_group))
+                            .map(|g| self.keywords_of(&g.state))
+                            .collect();
                         let mut legal_blockers = Vec::new();
                         for g in &self.battlefield.groups {
                             if g.state.controller.0 != self.active_player
@@ -775,7 +796,13 @@ impl Game {
                                 && let Some(def) = self.get_card_def(&g.state.kind)
                                 && def.is_creature()
                             {
-                                legal_blockers.push(g.id);
+                                let blocker_keywords = self.keywords_of(&g.state);
+                                if attacker_keywords
+                                    .iter()
+                                    .any(|a| can_block(a, &blocker_keywords))
+                                {
+                                    legal_blockers.push(g.id);
+                                }
                             }
                         }
 
@@ -1114,7 +1141,7 @@ impl Game {
                         && def.is_creature()
                     {
                         let is_opp = g.state.controller.0 != seat;
-                        if !is_hexproof_against(&g.state.granted_keywords, is_opp) {
+                        if !is_hexproof_against(&self.keywords_of(&g.state), is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }
@@ -1143,7 +1170,7 @@ impl Game {
                 for g in &self.battlefield.groups {
                     if self.matches_filter_static(g, f, seat) {
                         let is_opp = g.state.controller.0 != seat;
-                        if !is_hexproof_against(&g.state.granted_keywords, is_opp) {
+                        if !is_hexproof_against(&self.keywords_of(&g.state), is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }
@@ -1870,10 +1897,7 @@ impl Game {
                         .battlefield
                         .split_off(*gid, qty, new_split_id)
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-                    if let Some(def) = self.get_card_def(&split.state.kind)
-                        && taps_on_attack(&split.state.granted_keywords)
-                        && !def.face.keywords.contains(&mtg_ir::KeywordId::Vigilance)
-                    {
+                    if taps_on_attack(&self.keywords_of(&split.state)) {
                         split.state.tapped = true;
                     }
                     split.state.attacking = Some(*def_seat);
@@ -1924,6 +1948,38 @@ impl Game {
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
                     if group.qty < *qty {
                         return Err(DecisionError::InsufficientQuantity);
+                    }
+                    let attacker = self
+                        .battlefield
+                        .find(*att_gid)
+                        .ok_or(DecisionError::ObjectNotFound(att_gid.0))?;
+                    if !can_block(
+                        &self.keywords_of(&attacker.state),
+                        &self.keywords_of(&group.state),
+                    ) {
+                        return Err(DecisionError::InvalidDecision(
+                            "That creature cannot block that attacker".to_string(),
+                        ));
+                    }
+                }
+                // Rule 702.111b: an attacker with menace is blocked by two or more creatures,
+                // or not at all. One block of a pile of attackers blocks that many attackers.
+                for att_gid in attackers {
+                    let Some(attacker) = self.battlefield.find(*att_gid) else {
+                        continue;
+                    };
+                    let needed = min_blockers(&self.keywords_of(&attacker.state));
+                    if needed <= 1 {
+                        continue;
+                    }
+                    let blockers: Qty = blocks
+                        .iter()
+                        .filter(|(_, _, a)| a == att_gid)
+                        .fold(Qty::ZERO, |sum, (_, q, _)| &sum + q);
+                    if !blockers.is_zero() && blockers < Qty::from(needed as u64) {
+                        return Err(DecisionError::InvalidDecision(
+                            "A creature with menace needs two or more blockers".to_string(),
+                        ));
                     }
                 }
 
@@ -3009,37 +3065,13 @@ impl Game {
     }
 
     fn has_first_strike_combatants(&self) -> bool {
-        for att in &self.attacks {
-            if let Some(g) = self.battlefield.find(att.attacker_group)
-                && let Some(def) = self.get_card_def(&g.state.kind)
-                && (def.face.keywords.contains(&mtg_ir::KeywordId::FirstStrike)
-                    || def.face.keywords.contains(&mtg_ir::KeywordId::DoubleStrike)
-                    || g.state
-                        .granted_keywords
-                        .contains(&mtg_ir::KeywordId::FirstStrike)
-                    || g.state
-                        .granted_keywords
-                        .contains(&mtg_ir::KeywordId::DoubleStrike))
-            {
-                return true;
-            }
-        }
-        for block in &self.blocks {
-            if let Some(g) = self.battlefield.find(block.blocker_group)
-                && let Some(def) = self.get_card_def(&g.state.kind)
-                && (def.face.keywords.contains(&mtg_ir::KeywordId::FirstStrike)
-                    || def.face.keywords.contains(&mtg_ir::KeywordId::DoubleStrike)
-                    || g.state
-                        .granted_keywords
-                        .contains(&mtg_ir::KeywordId::FirstStrike)
-                    || g.state
-                        .granted_keywords
-                        .contains(&mtg_ir::KeywordId::DoubleStrike))
-            {
-                return true;
-            }
-        }
-        false
+        let attackers = self.attacks.iter().map(|a| a.attacker_group);
+        let blockers = self.blocks.iter().map(|b| b.blocker_group);
+        attackers.chain(blockers).any(|id| {
+            self.battlefield
+                .find(id)
+                .is_some_and(|g| has_first_strike_damage(&self.keywords_of(&g.state)))
+        })
     }
 
     fn perform_combat_damage(&mut self, is_first_strike: bool) {
@@ -3050,12 +3082,7 @@ impl Game {
             if let Some(g) = self.battlefield.find(att.attacker_group)
                 && let Some(def) = self.get_card_def(&g.state.kind)
             {
-                let mut kws = g.state.granted_keywords.clone();
-                for kw in &def.face.keywords {
-                    if !kws.contains(kw) {
-                        kws.push(*kw);
-                    }
-                }
+                let kws = self.keywords_of(&g.state);
 
                 let participates = if is_first_strike {
                     has_first_strike_damage(&kws)
@@ -3085,12 +3112,7 @@ impl Game {
                     && let Some(bg) = self.battlefield.find(block.blocker_group)
                     && let Some(bdef) = self.get_card_def(&bg.state.kind)
                 {
-                    let mut bkws = bg.state.granted_keywords.clone();
-                    for kw in &bdef.face.keywords {
-                        if !bkws.contains(kw) {
-                            bkws.push(*kw);
-                        }
-                    }
+                    let bkws = self.keywords_of(&bg.state);
 
                     blocker_list.push(CombatantInfo {
                         group_id: bg.id,
@@ -3115,19 +3137,10 @@ impl Game {
         );
 
         for evt in &damage_events {
-            let has_dt = if let Some(src_group) = self.battlefield.find(evt.source) {
-                if let Some(def) = self.get_card_def(&src_group.state.kind) {
-                    def.face.keywords.contains(&mtg_ir::KeywordId::Deathtouch)
-                        || src_group
-                            .state
-                            .granted_keywords
-                            .contains(&mtg_ir::KeywordId::Deathtouch)
-                } else {
-                    false
-                }
-            } else {
-                false
-            };
+            let has_dt = self
+                .battlefield
+                .find(evt.source)
+                .is_some_and(|g| self.has_keyword(&g.state, KeywordId::Deathtouch));
 
             match evt.target {
                 CombatDamageTarget::Group(gid) => {
@@ -3145,12 +3158,7 @@ impl Game {
 
             // Lifelink
             if let Some(src_group) = self.battlefield.find(evt.source)
-                && let Some(def) = self.get_card_def(&src_group.state.kind)
-                && (def.face.keywords.contains(&mtg_ir::KeywordId::Lifelink)
-                    || src_group
-                        .state
-                        .granted_keywords
-                        .contains(&mtg_ir::KeywordId::Lifelink))
+                && self.has_keyword(&src_group.state, KeywordId::Lifelink)
             {
                 let ctrl = src_group.state.controller.0;
                 self.players[ctrl].life += &evt.amount;
