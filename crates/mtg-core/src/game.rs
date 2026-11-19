@@ -764,6 +764,13 @@ impl Game {
                             }
                         }
 
+                        // With nothing able to block there is nothing to decide.
+                        if legal_blockers.is_empty() {
+                            self.declared_blockers_this_step = true;
+                            self.priority_player = Some(self.active_player);
+                            continue;
+                        }
+
                         let attackers: Vec<GroupId> =
                             self.attacks.iter().map(|a| a.attacker_group).collect();
 
