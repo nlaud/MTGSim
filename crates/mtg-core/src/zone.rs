@@ -122,6 +122,26 @@ impl UnorderedZone {
         self.groups.iter_mut().find(|g| g.id == id)
     }
 
+    /// Merges unpinned groups whose states became equal, for example after an untap step or
+    /// the end of turn changed many groups at once. The first group of each kind keeps its id.
+    pub fn merge_equal_unpinned(&mut self) {
+        let mut i = 0;
+        while i < self.groups.len() {
+            if !self.groups[i].pinned {
+                let mut j = i + 1;
+                while j < self.groups.len() {
+                    if !self.groups[j].pinned && self.groups[j].state == self.groups[i].state {
+                        let moved = self.groups.remove(j);
+                        self.groups[i].qty += &moved.qty;
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+            i += 1;
+        }
+    }
+
     /// Inserts objects into this zone.
     ///
     /// If `pinned` is false and an unpinned group with identical state exists,

@@ -655,6 +655,7 @@ impl Game {
                             group.state.summoning_sick = false;
                         }
                     }
+                    self.battlefield.merge_equal_unpinned();
                     self.step = Step::Upkeep;
                     self.phase = Phase::Beginning;
                     self.priority_player = Some(self.active_player);
@@ -852,6 +853,7 @@ impl Game {
                         g.state.attacking = None;
                         g.state.blocking = None;
                     }
+                    self.battlefield.merge_equal_unpinned();
                     self.attacks.clear();
                     self.blocks.clear();
 

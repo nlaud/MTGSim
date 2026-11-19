@@ -207,3 +207,33 @@ fn test_keyword_helpers() {
     assert!(can_attack(true, &[KeywordId::Haste]));
     assert!(can_attack(false, &[]));
 }
+
+#[test]
+fn test_equal_groups_merge_after_a_step_changes_their_state() {
+    use mtg_core::{Group, ObjectState, PlayerId, UnorderedZone};
+
+    let mut zone = UnorderedZone::new();
+    let mut tapped = ObjectState::new_card("test-bear", PlayerId(0));
+    tapped.tapped = true;
+    let untapped = ObjectState::new_card("test-bear", PlayerId(0));
+
+    // Two groups of the same kind that differ only by being tapped, plus one pinned object.
+    zone.groups
+        .push(Group::new(GroupId(1), Qty::from(2), tapped.clone()));
+    zone.groups
+        .push(Group::new(GroupId(2), Qty::from(3), untapped.clone()));
+    zone.insert(untapped.clone(), Qty::ONE, true, GroupId(3));
+
+    // The untap step untaps the first group, so it now equals the second.
+    zone.groups[0].state.tapped = false;
+    zone.merge_equal_unpinned();
+
+    assert_eq!(zone.groups.len(), 2, "the two equal groups merge");
+    assert_eq!(
+        zone.groups[0].id,
+        GroupId(1),
+        "the first group keeps its id"
+    );
+    assert_eq!(zone.groups[0].qty, Qty::from(5));
+    assert!(zone.groups[1].pinned, "a pinned object never merges");
+}
