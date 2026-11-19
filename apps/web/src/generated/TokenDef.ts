@@ -7,4 +7,10 @@ import type { SuperType } from "./SuperType";
 /**
  * Definition of a token.
  */
-export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, };
+export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, 
+/**
+ * The card whose ability created the token, so the table can show the token art that
+ * card uses. It is not a characteristic (rule 111.4): tokens from different cards play
+ * the same, but each card's tokens stay in a pile of their own.
+ */
+source: string | null, };

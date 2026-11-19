@@ -82,6 +82,11 @@ pub struct TokenDef {
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub keywords: Vec<KeywordId>,
+    /// The card whose ability created the token, so the table can show the token art that
+    /// card uses. It is not a characteristic (rule 111.4): tokens from different cards play
+    /// the same, but each card's tokens stay in a pile of their own.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 impl TokenDef {
@@ -100,6 +105,7 @@ impl TokenDef {
             power,
             toughness,
             keywords: Vec::new(),
+            source: None,
         }
     }
 

@@ -113,6 +113,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         .route("/cards/update", post(handle_cards_update))
         .route("/cards/lookup", post(handle_cards_lookup))
         .route("/cards/{oracle_id}", get(handle_card_detail))
+        .route("/tokens/art", post(handle_token_art))
         .route("/decks/validate", post(handle_decks_validate))
         .route("/decks", get(handle_decks_list).post(handle_deck_create))
         .route(
@@ -317,6 +318,21 @@ async fn handle_card_detail(
     match card_opt {
         Some(card) => Json(card).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Finds the printing whose art shows a token, from the token's definition.
+async fn handle_token_art(
+    State(state): State<AppState>,
+    Json(token): Json<mtg_core::TokenDef>,
+) -> Response {
+    let db = state.db.clone();
+    let found = tokio::task::spawn_blocking(move || db.find_token_printing(&token))
+        .await
+        .expect("token art task failed");
+    match found {
+        Ok(printing_id) => Json(TokenArtResponse { printing_id }).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
 

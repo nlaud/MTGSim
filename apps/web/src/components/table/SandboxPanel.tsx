@@ -52,6 +52,7 @@ export function SandboxPanel({
       power: p !== null && !isNaN(p) ? p : null,
       toughness: t !== null && !isNaN(t) ? t : null,
       keywords: [],
+      source: null,
     };
 
     const trimmedQty = qty.replace(/,/g, '').trim();

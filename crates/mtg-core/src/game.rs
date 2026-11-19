@@ -2754,6 +2754,12 @@ impl Game {
                         power: Some(*power),
                         toughness: Some(*toughness),
                         keywords: keywords.clone(),
+                        source: context.source_snapshot.as_ref().and_then(|snap| {
+                            match &snap.state.kind {
+                                ObjectKind::Card(card_id) => Some(card_id.clone()),
+                                ObjectKind::Token(_) => None,
+                            }
+                        }),
                     };
                     let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
                     let new_gid = self.gen_group_id();

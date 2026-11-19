@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The version of the database layout and of how the import fills it. A change rebuilds the
 /// database from the bulk files in the cache.
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 /// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
 /// source. Any change to either one gives a new value, so cached parses are never stale.
@@ -275,7 +275,14 @@ impl CardDatabase {
                 reason TEXT,
                 PRIMARY KEY (oracle_id, parser_version)
             );
-            CREATE INDEX IF NOT EXISTS idx_parse_cache_hash ON parse_cache(oracle_hash);",
+            CREATE INDEX IF NOT EXISTS idx_parse_cache_hash ON parse_cache(oracle_hash);
+
+            -- The tokens a card makes, from its Scryfall all_parts list.
+            CREATE TABLE IF NOT EXISTS token_parts (
+                oracle_id TEXT NOT NULL,
+                token_printing_id TEXT NOT NULL,
+                PRIMARY KEY (oracle_id, token_printing_id)
+            );",
         )?;
         // Parses from any other parser build are stale.
         conn.execute(
@@ -753,6 +760,63 @@ impl CardDatabase {
         Ok(())
     }
 
+    /// Finds the Scryfall printing whose art fits a token.
+    ///
+    /// When the card that created the token lists a matching token in its `all_parts`, that
+    /// printing wins. Otherwise the default printing of any token card with the same name,
+    /// power, toughness, colors, types and keywords is used. Returns `None` when nothing fits,
+    /// for example for an invented token.
+    pub fn find_token_printing(
+        &self,
+        token: &mtg_core::TokenDef,
+    ) -> Result<Option<String>, rusqlite::Error> {
+        let conn = self.reader.lock().unwrap();
+        let read = |row: &rusqlite::Row<'_>| -> rusqlite::Result<TokenCandidate> {
+            Ok(TokenCandidate {
+                printing_id: row.get(0)?,
+                name: row.get(1)?,
+                type_line: row.get(2)?,
+                oracle_text: row.get(3)?,
+                power: row.get(4)?,
+                toughness: row.get(5)?,
+                colors: row.get(6)?,
+            })
+        };
+
+        if let Some(source) = &token.source {
+            let mut stmt = conn.prepare_cached(
+                "SELECT p.printing_id, c.name, c.type_line, c.oracle_text, c.power, c.toughness,
+                        c.colors
+                 FROM token_parts t
+                 JOIN printings p ON p.printing_id = t.token_printing_id
+                 JOIN cards c ON c.oracle_id = p.oracle_id
+                 WHERE t.oracle_id = ?1
+                 ORDER BY p.released_at DESC, p.printing_id",
+            )?;
+            for candidate in stmt.query_map(params![source], read)? {
+                let candidate = candidate?;
+                if candidate.fits(token) {
+                    return Ok(Some(candidate.printing_id));
+                }
+            }
+        }
+
+        let mut stmt = conn.prepare_cached(
+            "SELECT c.default_printing_id, c.name, c.type_line, c.oracle_text, c.power,
+                    c.toughness, c.colors
+             FROM cards c
+             WHERE c.layout = 'token' AND c.name = ?1
+             ORDER BY c.oracle_id",
+        )?;
+        for candidate in stmt.query_map(params![token_card_name(token)], read)? {
+            let candidate = candidate?;
+            if candidate.fits(token) {
+                return Ok(Some(candidate.printing_id));
+            }
+        }
+        Ok(None)
+    }
+
     /// Inserts a single card object returned from Scryfall API.
     pub fn insert_card_json(&self, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
         let mut conn = self.conn.lock().unwrap();
@@ -762,6 +826,103 @@ impl CardDatabase {
         insert_printing(&tx, card)?;
         tx.commit()?;
         Ok(())
+    }
+}
+
+/// The name a token card has on Scryfall: its subtypes, or the name the token was given.
+fn token_card_name(token: &mtg_core::TokenDef) -> String {
+    if token.subtypes.is_empty() {
+        token
+            .name
+            .trim_end_matches(" token")
+            .trim_end_matches(" Token")
+            .to_string()
+    } else {
+        token.subtypes.join(" ")
+    }
+}
+
+/// A token card from the database that may show a token's art.
+struct TokenCandidate {
+    printing_id: String,
+    name: String,
+    type_line: String,
+    oracle_text: String,
+    power: Option<String>,
+    toughness: Option<String>,
+    colors: String,
+}
+
+impl TokenCandidate {
+    /// Whether this token card has the same characteristics as the token.
+    fn fits(&self, token: &mtg_core::TokenDef) -> bool {
+        let same_number = |text: &Option<String>, value: Option<i32>| {
+            text.as_deref() == value.map(|v| v.to_string()).as_deref()
+        };
+        if self.name != token_card_name(token)
+            || !same_number(&self.power, token.power)
+            || !same_number(&self.toughness, token.toughness)
+        {
+            return false;
+        }
+
+        let mut colors: Vec<String> = serde_json::from_str(&self.colors).unwrap_or_default();
+        colors.sort();
+        let mut wanted: Vec<String> = token
+            .colors
+            .iter()
+            .map(|c| color_letter(*c).to_string())
+            .collect();
+        wanted.sort();
+        if colors != wanted {
+            return false;
+        }
+
+        let type_words: Vec<String> = self
+            .type_line
+            .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '\'')
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let has_word = |w: &str| type_words.iter().any(|t| t == &w.to_lowercase());
+        let types_fit = token.card_types.iter().all(|t| has_word(&format!("{t:?}")))
+            && token.subtypes.iter().all(|s| has_word(s));
+        if !types_fit {
+            return false;
+        }
+
+        // The rules text must be the token's keywords and nothing else.
+        let squash = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        let mut printed: Vec<String> = self
+            .oracle_text
+            .lines()
+            .flat_map(|line| line.split(','))
+            .map(squash)
+            .filter(|s| !s.is_empty())
+            .collect();
+        printed.sort();
+        let mut keywords: Vec<String> = token
+            .keywords
+            .iter()
+            .map(|k| squash(&format!("{k:?}")))
+            .collect();
+        keywords.sort();
+        printed == keywords
+    }
+}
+
+fn color_letter(color: mtg_ir::mana::Color) -> &'static str {
+    match color {
+        mtg_ir::mana::Color::White => "W",
+        mtg_ir::mana::Color::Blue => "U",
+        mtg_ir::mana::Color::Black => "B",
+        mtg_ir::mana::Color::Red => "R",
+        mtg_ir::mana::Color::Green => "G",
     }
 }
 
@@ -889,9 +1050,31 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         ],
     )?;
 
-    // Replace the faces and names, so that an earlier copy of this card leaves nothing behind.
+    // Replace the faces, names and token parts, so that an earlier copy of this card leaves
+    // nothing behind.
     conn.execute("DELETE FROM faces WHERE oracle_id = ?1", params![oracle_id])?;
     conn.execute("DELETE FROM names WHERE oracle_id = ?1", params![oracle_id])?;
+    conn.execute(
+        "DELETE FROM token_parts WHERE oracle_id = ?1",
+        params![oracle_id],
+    )?;
+
+    let mut insert_part = conn.prepare_cached(
+        "INSERT OR IGNORE INTO token_parts (oracle_id, token_printing_id) VALUES (?1, ?2)",
+    )?;
+    for part in card
+        .get("all_parts")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        if str_field(part, "component") == Some("token")
+            && let Some(part_id) = str_field(part, "id")
+            && part_id != printing_id
+        {
+            insert_part.execute(params![oracle_id, part_id])?;
+        }
+    }
 
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (
