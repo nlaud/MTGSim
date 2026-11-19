@@ -20,8 +20,9 @@ pub enum ChoiceMode {
 pub enum ManaProduction {
     /// Fixed concrete symbols, e.g. {B}{B}{B} or {G}.
     Fixed(ManaCost),
-    /// General production: an amount, the symbols the player may choose from (empty means any
-    /// of the five colors), and whether each mana is chosen on its own or all must match.
+    /// General production: an amount, the symbols the player may choose from, and whether each
+    /// mana is chosen on its own or all must match.
+    /// Build it with [`ManaProduction::flexible`], which keeps `options` sorted and unique.
     Flexible {
         amount: Value,
         options: Vec<ManaColor>,
@@ -30,36 +31,25 @@ pub enum ManaProduction {
 }
 
 impl ManaProduction {
-    /// Convenience constructor for any combination of colors.
+    /// General production with the options in canonical order, so that "{G} or {B}" and
+    /// "{B} or {G}" give equal values.
+    pub fn flexible(amount: Value, mut options: Vec<ManaColor>, mode: ChoiceMode) -> Self {
+        options.sort();
+        options.dedup();
+        Self::Flexible {
+            amount,
+            options,
+            mode,
+        }
+    }
+
+    /// Each mana is chosen on its own from the options.
     pub fn any_combination(amount: Value, options: Vec<ManaColor>) -> Self {
-        Self::Flexible {
-            amount,
-            options,
-            mode: ChoiceMode::AnyCombination,
-        }
+        Self::flexible(amount, options, ChoiceMode::AnyCombination)
     }
 
-    /// Convenience constructor for mana of any one color.
+    /// All the mana is one color chosen from the options.
     pub fn same_color(amount: Value, options: Vec<ManaColor>) -> Self {
-        Self::Flexible {
-            amount,
-            options,
-            mode: ChoiceMode::Same,
-        }
-    }
-
-    /// The colors a player may choose from, with an empty list meaning any of the five colors.
-    pub fn choosable(options: &[ManaColor]) -> Vec<ManaColor> {
-        if options.is_empty() {
-            vec![
-                ManaColor::White,
-                ManaColor::Blue,
-                ManaColor::Black,
-                ManaColor::Red,
-                ManaColor::Green,
-            ]
-        } else {
-            options.to_vec()
-        }
+        Self::flexible(amount, options, ChoiceMode::Same)
     }
 }

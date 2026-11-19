@@ -1,5 +1,5 @@
 # 605 - Petal pile activation
-card "Test Petal" {0} Artifact: {T}, Sacrifice this artifact: Add one mana of any color.
+card "Test Petal" {0} Artifact: {T}, Sacrifice Test Petal: Add one mana of any color.
 seat 1 battlefield: Test Petal x3
 turn 1 main1 seat 1
 activate seat 1 "Test Petal" x3 colors black:2 green:1

@@ -66,7 +66,7 @@ fn test_invented_pump_and_keyword_grant() {
         "Test Strike",
         Some("{1}{R}"),
         "Instant",
-        Some("Target creature gets +3/+0 and gains first strike until end of turn."),
+        Some("Target creature gets +4/+0 and gains first strike until end of turn."),
         None,
         None,
     )
@@ -78,7 +78,7 @@ fn test_invented_pump_and_keyword_grant() {
             affected: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
                 Filter::HasType(CardType::Creature,)
             ))),
-            power_mod: 3,
+            power_mod: 4,
             toughness_mod: 0,
             keywords: vec![KeywordId::FirstStrike],
         }])]
@@ -91,7 +91,7 @@ fn test_invented_mass_pump_and_trample() {
         "Test Charge",
         Some("{2}{G}{G}"),
         "Sorcery",
-        Some("Creatures you control get +3/+3 and gain trample until end of turn."),
+        Some("Creatures you control get +3/+2 and gain trample until end of turn."),
         None,
         None,
     )
@@ -105,7 +105,7 @@ fn test_invented_mass_pump_and_trample() {
                 Filter::Controller(TargetController::You),
             ])),
             power_mod: 3,
-            toughness_mod: 3,
+            toughness_mod: 2,
             keywords: vec![KeywordId::Trample],
         }])]
     );
@@ -138,12 +138,11 @@ fn test_invented_destroy_non_outlaw() {
 
 #[test]
 fn test_invented_exile_with_lki_power_life() {
-    // Swords to Plowshares shape
     let face = parse_card(
         "Test Peaceful Banish",
         Some("{W}"),
         "Instant",
-        Some("Exile target creature. Its controller gains life equal to its power."),
+        Some("Exile target creature. Its controller gains life equal to that creature's power."),
         None,
         None,
     )
@@ -171,12 +170,11 @@ fn test_invented_exile_with_lki_power_life() {
 #[test]
 fn test_invented_destroy_with_replacement_token() {
     mtg_text::registry::register_subtype("Beast");
-    // Beast Within shape
     let face = parse_card(
         "Test Beast Replacement",
         Some("{2}{G}"),
         "Instant",
-        Some("Destroy target permanent. Its controller creates a 3/3 green Beast creature token."),
+        Some("Destroy target permanent. Its controller creates a 4/4 green Beast creature token."),
         None,
         None,
     )
@@ -192,8 +190,8 @@ fn test_invented_destroy_with_replacement_token() {
             },
             Effect::CreateToken {
                 count: Value::Fixed(Qty::ONE),
-                power: 3,
-                toughness: 3,
+                power: 4,
+                toughness: 4,
                 colors: vec![Color::Green],
                 subtypes: vec!["Beast".to_string()],
                 card_types: vec![CardType::Creature],
@@ -206,7 +204,6 @@ fn test_invented_destroy_with_replacement_token() {
 
 #[test]
 fn test_invented_bane_of_progress_shape() {
-    // Bane of Progress shape on sorcery
     let face = parse_card(
         "Test Purge Artifacts",
         Some("{4}{G}{G}"),
@@ -239,12 +236,11 @@ fn test_invented_bane_of_progress_shape() {
 
 #[test]
 fn test_invented_culling_ritual_shape() {
-    // Culling Ritual shape
     let face = parse_card(
         "Test Culling Wave",
         Some("{2}{B}{G}"),
         "Sorcery",
-        Some("Destroy each nonland permanent with mana value 2 or less. Add {B} or {G} for each permanent destroyed this way."),
+        Some("Destroy each nonland permanent with mana value 3 or less. Add {G} or {B} for each permanent destroyed this way."),
         None,
         None,
     )
@@ -259,7 +255,7 @@ fn test_invented_culling_ritual_shape() {
                     Filter::PropertyCompare {
                         prop: ObjProperty::ManaValue,
                         cmp: Cmp::LessOrEqual,
-                        value: Box::new(Value::Fixed(Qty::from(2))),
+                        value: Box::new(Value::Fixed(Qty::from(3))),
                     },
                 ])),
             },
@@ -276,7 +272,6 @@ fn test_invented_culling_ritual_shape() {
 
 #[test]
 fn test_invented_dark_ritual_shape() {
-    // Dark ritual shape
     let face = parse_card(
         "Test Dark Surge",
         Some("{B}"),
@@ -301,12 +296,11 @@ fn test_invented_dark_ritual_shape() {
 
 #[test]
 fn test_invented_additional_cost_ritual_shape() {
-    // Culling the Weak shape
     let face = parse_card(
         "Test Blood Harvest",
         Some("{B}"),
         "Instant",
-        Some("As an additional cost to cast this spell, sacrifice a creature.\nAdd {B}{B}{B}{B}."),
+        Some("As an additional cost to cast this spell, sacrifice a creature you control.\nAdd {B}{B}{B}{B}."),
         None,
         None,
     )
@@ -315,7 +309,10 @@ fn test_invented_additional_cost_ritual_shape() {
     assert_eq!(
         face.additional_costs,
         vec![Cost::Sacrifice {
-            filter: Filter::HasType(CardType::Creature),
+            filter: Filter::And(vec![
+                Filter::HasType(CardType::Creature),
+                Filter::Controller(TargetController::You),
+            ]),
             count: Value::Fixed(Qty::ONE),
         }]
     );
@@ -333,12 +330,11 @@ fn test_invented_additional_cost_ritual_shape() {
 
 #[test]
 fn test_invented_lotus_petal_shape() {
-    // Lotus Petal shape
     let face = parse_card(
         "Test Mana Gem",
         Some("{0}"),
         "Artifact",
-        Some("{T}, Sacrifice this artifact: Add one mana of any color."),
+        Some("{T}, Sacrifice Test Mana Gem: Add one mana of any color."),
         None,
         None,
     )
@@ -350,7 +346,10 @@ fn test_invented_lotus_petal_shape() {
             costs: vec![Cost::Tap, Cost::SacrificeSelf],
             effects: vec![Effect::AddMana {
                 player: PlayerRef::You,
-                mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), vec![]),
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::ONE),
+                    ManaColor::FIVE.to_vec()
+                ),
             }],
             is_mana_ability: true,
         }]
@@ -456,7 +455,10 @@ fn test_invented_manamorphose_shape() {
         vec![
             Ability::Spell(vec![Effect::AddMana {
                 player: PlayerRef::You,
-                mana: ManaProduction::any_combination(Value::Fixed(Qty::from(2)), vec![]),
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::from(2)),
+                    ManaColor::FIVE.to_vec()
+                ),
             },]),
             Ability::Spell(vec![Effect::Draw {
                 player: PlayerRef::You,
@@ -514,7 +516,7 @@ fn test_invented_counter_spell_mv_shape() {
         "Test Quench Small",
         Some("{U}{U}"),
         "Instant",
-        Some("Counter target spell with mana value 2 or less."),
+        Some("Counter target spell with mana value 5 or less."),
         None,
         None,
     )
@@ -526,7 +528,7 @@ fn test_invented_counter_spell_mv_shape() {
             target: TargetSpec::single(TargetFilter::Spell(Filter::PropertyCompare {
                 prop: ObjProperty::ManaValue,
                 cmp: Cmp::LessOrEqual,
-                value: Box::new(Value::Fixed(Qty::from(2))),
+                value: Box::new(Value::Fixed(Qty::from(5))),
             })),
         }])]
     );
@@ -580,7 +582,10 @@ fn test_invented_activated_ability_names_self() {
             costs: vec![Cost::Tap, Cost::SacrificeSelf],
             effects: vec![Effect::AddMana {
                 player: PlayerRef::You,
-                mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), vec![]),
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::ONE),
+                    ManaColor::FIVE.to_vec()
+                ),
             }],
             is_mana_ability: true,
         }]
@@ -598,7 +603,6 @@ fn first_spell(text: &str, type_line: &str) -> Result<Vec<Effect>, ParseError> {
 #[test]
 fn test_invented_mana_shapes() {
     use mtg_ir::mana::ManaColor::{Green, Red};
-    use mtg_ir::mana_production::ChoiceMode;
 
     let mana = |text: &str| match first_spell(text, "Instant").expect("parse mana").remove(0) {
         Effect::AddMana { mana, .. } => mana,
@@ -611,11 +615,7 @@ fn test_invented_mana_shapes() {
     );
     assert_eq!(
         mana("Add three mana of any one color."),
-        ManaProduction::Flexible {
-            amount: Value::Fixed(Qty::from(3)),
-            options: vec![],
-            mode: ChoiceMode::Same,
-        }
+        ManaProduction::same_color(Value::Fixed(Qty::from(3)), ManaColor::FIVE.to_vec())
     );
     assert_eq!(
         mana("Add two mana in any combination of {R} and/or {G}."),

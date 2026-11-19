@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 mod cards_update;
 mod content_check;
+mod oracle_text_check;
 mod parse_coverage;
 mod rules;
 

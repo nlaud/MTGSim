@@ -1,5 +1,6 @@
 //! Content check rule engine and file validation.
 
+use crate::oracle_text_check::OracleIndex;
 use regex::Regex;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -200,6 +201,15 @@ pub fn run_content_check(root: &Path) -> anyhow::Result<()> {
         anyhow::bail!("Failed to run git ls-files in {}", root.display());
     }
 
+    let oracle_db = root.join(".cache").join("cards.sqlite");
+    let oracle = OracleIndex::load(&oracle_db)?;
+    if oracle.is_none() {
+        println!(
+            "Card text check skipped: no local card data at {}.",
+            oracle_db.display()
+        );
+    }
+
     let mut violations = Vec::new();
     let entries = output.stdout;
     for path_bytes in entries.split(|&b| b == 0) {
@@ -224,6 +234,17 @@ pub fn run_content_check(root: &Path) -> anyhow::Result<()> {
 
         if let Some(v) = check_file(&path, &bytes) {
             violations.push(v);
+        } else if let (Some(index), Ok(text)) = (&oracle, std::str::from_utf8(&bytes))
+            && let Some(found) = index.find(text)
+        {
+            violations.push(Violation {
+                path: path.clone(),
+                kind: "Card text".to_string(),
+                reason: format!(
+                    "Contains Oracle text of the real card \"{}\": \"{}\"",
+                    found.card, found.sentence
+                ),
+            });
         }
     }
 

@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn test_normalize_reminder_and_self() {
         let text = "Sacrifice this artifact (It's an artifact): Add one mana of any color.";
-        let norm = normalize_oracle_text(text, "Lotus Petal");
+        let norm = normalize_oracle_text(text, "Test Petal");
         assert!(norm.contains("Sacrifice ~"));
         assert!(!norm.contains("artifact)"));
     }

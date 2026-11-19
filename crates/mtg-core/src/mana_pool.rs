@@ -52,6 +52,16 @@ impl ManaPool {
         self.colorless += Qty::from(cost.colorless + cost.generic);
     }
 
+    /// Adds the mana of a concrete ManaCost `times` times, for a counted group of sources.
+    pub fn add_cost_times(&mut self, cost: &ManaCost, times: &Qty) {
+        self.white += &(&Qty::from(cost.white) * times);
+        self.blue += &(&Qty::from(cost.blue) * times);
+        self.black += &(&Qty::from(cost.black) * times);
+        self.red += &(&Qty::from(cost.red) * times);
+        self.green += &(&Qty::from(cost.green) * times);
+        self.colorless += &(&Qty::from(cost.colorless + cost.generic) * times);
+    }
+
     /// Total amount of mana in the pool.
     pub fn total(&self) -> Qty {
         &self.white + &self.blue + &self.black + &self.red + &self.green + &self.colorless

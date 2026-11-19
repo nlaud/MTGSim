@@ -43,6 +43,15 @@ pub enum ManaColor {
 }
 
 impl ManaColor {
+    /// The five colors, in the order White, Blue, Black, Red, Green.
+    pub const FIVE: [ManaColor; 5] = [
+        ManaColor::White,
+        ManaColor::Blue,
+        ManaColor::Black,
+        ManaColor::Red,
+        ManaColor::Green,
+    ];
+
     pub fn to_symbol(self) -> &'static str {
         match self {
             Self::White => "{W}",

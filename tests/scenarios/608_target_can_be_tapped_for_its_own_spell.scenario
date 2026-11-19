@@ -2,7 +2,7 @@
 card "Test Plains" Land - Plains
 card "Test Forest" Land - Forest
 card "Test Swamp" Land - Swamp
-card "Test Gift" {2}{W} Instant: Destroy target permanent. Its controller creates a 3/3 green Elephant creature token.
+card "Test Gift" {2}{W} Instant: Destroy target permanent. Its controller creates a 4/4 green Elephant creature token.
 seat 1 battlefield: Test Plains x1, Test Forest x1, Test Swamp x1
 seat 1 hand: Test Gift x1
 turn 1 main1 seat 1

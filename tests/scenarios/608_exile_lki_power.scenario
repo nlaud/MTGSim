@@ -1,6 +1,6 @@
 # 608 - Exile with LKI power life gain
 card "Test Plains" Land - Plains
-card "Test Divine Exile" {W} Instant: Exile target creature. Its controller gains life equal to its power.
+card "Test Divine Exile" {W} Instant: Exile target creature. Its controller gains life equal to that creature's power.
 card "Test Titan" {4}{G}{G} Creature - Giant 6/6
 seat 1 battlefield: Test Plains x1
 seat 1 hand: Test Divine Exile x1

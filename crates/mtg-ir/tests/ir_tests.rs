@@ -3,7 +3,7 @@ use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, SubtypeBatchKind};
 use mtg_ir::keyword::KeywordId;
-use mtg_ir::mana::{Color, ManaCost};
+use mtg_ir::mana::{Color, ManaColor, ManaCost};
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::qty::Qty;
@@ -68,7 +68,7 @@ fn test_keywords_and_rules() {
 
 #[test]
 fn test_swords_shape_ir() {
-    // Swords to Plowshares shape: Exile target creature. Its controller gains life equal to its power.
+    // Exile a target, then give its controller life from its power.
     let effects = [
         Effect::Exile {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
@@ -88,7 +88,7 @@ fn test_swords_shape_ir() {
 
 #[test]
 fn test_beast_within_shape_ir() {
-    // Beast Within shape: Destroy target permanent. Its controller creates a 3/3 green Beast creature token.
+    // Destroy a target, then its controller creates a token.
     let effects = [
         Effect::Destroy {
             target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
@@ -111,7 +111,7 @@ fn test_beast_within_shape_ir() {
 
 #[test]
 fn test_bane_of_progress_shape_ir() {
-    // Bane of Progress shape: Destroy all artifacts and enchantments. Put a +1/+1 counter on this creature for each permanent destroyed this way.
+    // Mass destroy, then put a counter on this creature for each permanent destroyed this way.
     let effects = [
         Effect::Destroy {
             target: Affected::Filtered(Filter::Or(vec![
@@ -162,12 +162,12 @@ fn test_mana_production_and_cost_ir() {
         }),
     };
 
-    // Lotus petal activated mana ability: {T}, Sacrifice this artifact: Add one mana of any color.
+    // Tap and sacrifice this artifact to add one mana of any color.
     let petal_ab = Ability::Activated {
         costs: vec![Cost::Tap, Cost::SacrificeSelf],
         effects: vec![Effect::AddMana {
             player: PlayerRef::You,
-            mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), vec![]),
+            mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), ManaColor::FIVE.to_vec()),
         }],
         is_mana_ability: true,
     };

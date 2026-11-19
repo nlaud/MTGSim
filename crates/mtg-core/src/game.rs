@@ -1688,13 +1688,9 @@ impl Game {
                             ..
                         } = eff
                         {
-                            let per = match amount {
-                                Value::Fixed(q) => q.clone(),
-                                _ => Qty::ONE,
-                            };
-                            let total = &per * &qty;
-                            let opts = ManaProduction::choosable(options);
-                            validate_color_choices(choices, &opts, &total, *mode)?;
+                            let context = self.ability_context(group_id, &group.state);
+                            let total = &self.eval_context_value(amount, &context) * &qty;
+                            validate_color_choices(choices, options, &total, *mode)?;
                         }
                     }
                 }
@@ -1705,6 +1701,7 @@ impl Game {
                     .battlefield
                     .split_off(group_id, &qty, new_split_id)
                     .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+                let source_state = split_group.state.clone();
 
                 // Pay costs
                 let mut sacrificed = false;
@@ -1779,37 +1776,30 @@ impl Game {
                 // If mana ability: resolve immediately
                 let mut color_request = None;
                 if is_mana_ability {
+                    let context = self.ability_context(group_id, &source_state);
                     for eff in &effects {
                         if let Effect::AddMana { mana, .. } = eff {
                             match mana {
                                 ManaProduction::Fixed(cost) => {
-                                    let n = qty.to_i64().unwrap_or(1);
-                                    for _ in 0..n {
-                                        self.players[seat].mana_pool.add_cost(cost);
-                                    }
+                                    self.players[seat].mana_pool.add_cost_times(cost, &qty);
                                 }
                                 ManaProduction::Flexible {
                                     amount,
                                     options,
                                     mode,
                                 } => {
-                                    let opts = ManaProduction::choosable(options);
-                                    let per = match amount {
-                                        Value::Fixed(q) => q.clone(),
-                                        _ => Qty::ONE,
-                                    };
-                                    let total = &per * &qty;
+                                    let total = &self.eval_context_value(amount, &context) * &qty;
                                     if let Some(ref choices) = color_choices {
                                         for (col, q) in choices {
                                             self.players[seat].mana_pool.add(*col, q);
                                         }
-                                    } else if let [only] = opts.as_slice() {
+                                    } else if let [only] = options.as_slice() {
                                         self.players[seat].mana_pool.add(*only, &total);
                                     } else {
                                         // Several colors to choose from: ask the player next.
                                         color_request = Some(DecisionRequest::ChooseColorChoice {
                                             seat,
-                                            options: opts,
+                                            options: options.clone(),
                                             amount: total,
                                             mode: *mode,
                                         });
@@ -2787,7 +2777,7 @@ impl Game {
                             if amt > Qty::ZERO {
                                 self.pending_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat: p,
-                                    options: ManaProduction::choosable(options),
+                                    options: options.clone(),
                                     amount: amt,
                                     mode: *mode,
                                 });
@@ -2799,6 +2789,17 @@ impl Game {
         }
 
         context.steps.push(step_res);
+    }
+
+    /// The context for an ability of a permanent that resolves at once, such as a mana ability.
+    fn ability_context(&self, source: GroupId, state: &ObjectState) -> ResolutionContext {
+        let mut context = ResolutionContext::new(source, Vec::new());
+        context.source_snapshot = Some(ObjectSnapshot {
+            old_group_id: source,
+            state: state.clone(),
+            zone: ZoneId::Battlefield,
+        });
+        context
     }
 
     fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {

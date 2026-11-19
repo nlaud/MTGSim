@@ -1,6 +1,6 @@
 # 608 - A targeted effect hits one object of a counted pile, never the whole pile
 card "Test Plains" Land - Plains
-card "Test Gift" {2}{W} Instant: Destroy target permanent. Its controller creates a 3/3 green Elephant creature token.
+card "Test Gift" {2}{W} Instant: Destroy target permanent. Its controller creates a 4/4 green Elephant creature token.
 card "Test Obelisk" {3} Artifact
 seat 1 battlefield: Test Plains x3
 seat 1 hand: Test Gift x1

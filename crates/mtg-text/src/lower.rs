@@ -371,17 +371,7 @@ fn lower_mana(
             mode,
         } => {
             let amount = amount_with_for_each(amount, sentence, ctx)?;
-            // All five colors are stored as the empty list: "any color".
-            let options = if options.len() == 5 {
-                Vec::new()
-            } else {
-                options.clone()
-            };
-            Ok(ManaProduction::Flexible {
-                amount,
-                options,
-                mode: *mode,
-            })
+            Ok(ManaProduction::flexible(amount, options.clone(), *mode))
         }
     }
 }

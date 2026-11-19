@@ -1,6 +1,6 @@
 # 611 - Pumping one attacker of an attacking pile keeps both attackers in combat
 card "Test Mountain" Land - Mountain
-card "Test Strike" {1}{R} Instant: Target creature gets +3/+0 until end of turn.
+card "Test Strike" {1}{R} Instant: Target creature gets +5/+0 until end of turn.
 card "Test Bear" {1}{G} Creature - Bear 2/2
 seat 1 battlefield: Test Mountain x2, Test Bear x2
 seat 1 hand: Test Strike x1
@@ -11,5 +11,5 @@ turn 1 declareblockers seat 2
 cast "Test Strike" target seat 1 "Test Bear"
 auto pay
 pass all
-expect seat 2 life: 13
+expect seat 2 life: 11
 expect seat 1 battlefield: Test Mountain x2 tapped, Test Bear x2

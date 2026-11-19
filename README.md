@@ -54,6 +54,17 @@ cargo xtask cards-update
 
 Once card data is downloaded, the application works completely offline.
 
+To see how much of the local card data the Oracle text parser understands, run:
+
+```sh
+cargo xtask parse-coverage
+cargo xtask parse-coverage --sample "<unparsed span>"
+```
+
+The first command prints the share of fully parsed cards and the 30 most common unparsed spans.
+The second prints example cards for one span.
+The report reads local data only and is never committed.
+
 ## Game server
 
 The server runs games in memory.
@@ -161,5 +172,7 @@ See the [rules README](docs/rules/README.md) for details.
 MTGSim is an unofficial fan project, and Wizards of the Coast does not approve or endorse it.
 Rules text, card text, card images and data from Scryfall are owned by Wizards of the Coast and are never committed to this repository.
 `cargo xtask content-check` enforces this in CI, and code and tests refer to rules by number only.
+When the local card data exists in `.cache/cards.sqlite`, the check also fails on any sentence of 45 characters or more that matches real Oracle text.
+Tests and fixtures use invented cards with invented wording.
 See the [Fan Content Policy notes](docs/fan-content-policy.md) for what a public release requires.
 See the [Scryfall integration notes](docs/scryfall.md) for data and API policies.

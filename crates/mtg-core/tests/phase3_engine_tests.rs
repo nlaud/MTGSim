@@ -89,7 +89,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 costs: vec![Cost::Tap, Cost::SacrificeSelf],
                 effects: vec![Effect::AddMana {
                     player: PlayerRef::You,
-                    mana: ManaProduction::same_color(Value::Fixed(Qty::ONE), vec![]),
+                    mana: ManaProduction::same_color(
+                        Value::Fixed(Qty::ONE),
+                        ManaColor::FIVE.to_vec(),
+                    ),
                 }],
                 is_mana_ability: true,
             }],
