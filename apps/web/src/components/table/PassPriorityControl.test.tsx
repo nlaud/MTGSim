@@ -100,7 +100,7 @@ describe('PassPriorityControl', () => {
     const onConfirm = vi.fn();
     render(
       <>
-        <div role="dialog">
+        <div role="dialog" aria-modal="true">
           <input aria-label="How many" inputMode="numeric" />
           <button type="button" data-space-primary="" onClick={onConfirm}>
             Attack with 3
@@ -113,6 +113,43 @@ describe('PassPriorityControl', () => {
     fireEvent.keyDown(screen.getByLabelText('How many'), { code: 'Space', key: ' ' });
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onPass).not.toHaveBeenCalled();
+  });
+
+  it('passes on Space with focus left on a clicked button, and leaves a tabbed one alone', () => {
+    const onPass = vi.fn();
+    const onOther = vi.fn();
+    render(
+      <>
+        <button type="button" onClick={onOther}>
+          Other
+        </button>
+        <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
+      </>,
+    );
+    const other = screen.getByRole('button', { name: 'Other' });
+    // A click leaves focus on the button. Space passes and does not press it again.
+    fireEvent.pointerDown(other);
+    other.focus();
+    const down = new KeyboardEvent('keydown', {
+      code: 'Space',
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    other.dispatchEvent(down);
+    expect(onPass).toHaveBeenCalledOnce();
+    expect(down.defaultPrevented).toBe(true);
+    // Reached with Tab, the button keeps Space for itself.
+    fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' });
+    const tabbed = new KeyboardEvent('keydown', {
+      code: 'Space',
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    other.dispatchEvent(tabbed);
+    expect(onPass).toHaveBeenCalledOnce();
+    expect(tabbed.defaultPrevented).toBe(false);
   });
 
   it('does nothing on Space when passing is not allowed', () => {

@@ -11,6 +11,7 @@ import { groupIdOfKey } from './handOrder';
 import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo } from './types';
+import { kindKey } from './zoneAnimation';
 
 /** Cards picked in hand for a choice, and the confirm that the pass control shows for it. */
 export interface HandPick {
@@ -20,6 +21,8 @@ export interface HandPick {
 }
 
 interface HandAreaProps {
+  /** The seat whose hand this is, so cards can fly in and out of it. */
+  seat?: number | undefined;
   /**
    * Called when a choice of cards in hand starts, changes or ends (null), so the pass control
    * can show its Confirm button where Pass priority usually is.
@@ -53,6 +56,7 @@ interface HandAreaProps {
 }
 
 export function HandArea({
+  seat,
   onPickChange,
   seatName = 'Seat 1',
   turnOrder,
@@ -211,6 +215,7 @@ export function HandArea({
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
+        data-kind={kindKey(group.state.kind)}
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={onLeaveCard}
@@ -235,7 +240,7 @@ export function HandArea({
   };
 
   return (
-    <div className="hand-wrapper">
+    <div className="hand-wrapper" data-seat={seat}>
       {/* Action controls next to hand if mulligan/bottom/discard */}
       {(isMulligan || isLondon || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">

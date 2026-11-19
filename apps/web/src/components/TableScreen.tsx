@@ -35,6 +35,7 @@ import type { BlockAssignment } from '../generated/BlockAssignment';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
 import { findTapChanges, measureTiles, playTapChanges } from './table/tapAnimation';
+import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
 import type { HandPick } from './table/HandArea';
@@ -399,6 +400,26 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
       }
 
+      // Cards that change zones fly from where they are now. The viewer's played permanent
+      // has its own flight from the hand.
+      const zonePlan =
+        before && batch.full
+          ? planZoneFlights(
+              findZoneMoves(before, batch.full.view).filter(
+                (m) =>
+                  !(
+                    playing &&
+                    origin &&
+                    m.from?.zone === 'hand' &&
+                    m.from.seat === move.seat &&
+                    m.to?.zone === 'battlefield' &&
+                    m.kind === `card:${move.cardId}`
+                  ),
+              ),
+              batch.full.view,
+            )
+          : null;
+
       // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
       const tilesBefore = measureTiles();
@@ -407,9 +428,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       if (before && batch.full) {
         playTapChanges(findTapChanges(before, batch.full.view), tilesBefore);
       }
+      const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
       if (playing && origin) {
         await flyPlayedCard(origin, move.seat, move.cardId);
       }
+      await zoneFlights;
       const after = batch.full?.view ?? null;
       if (after) {
         shownFull = after;
@@ -1095,6 +1118,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
           <HandArea
+            seat={handSeat}
             onPickChange={setHandPick}
             seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
             turnOrder={

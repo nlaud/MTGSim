@@ -11,6 +11,7 @@ import {
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo } from './types';
+import { kindKey } from './zoneAnimation';
 import type { CardZoomHandler } from './types';
 
 /** How long the picked part of a pile takes to slide out of it. */
@@ -171,6 +172,7 @@ export function BattlefieldTile({
       className={classes}
       data-group-id={group.id.toString()}
       data-part={part}
+      data-kind={kindKey(group.state.kind)}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}

@@ -1,55 +1,70 @@
 import { useEffect } from 'react';
 
-/** Whether the element has focus from the keyboard rather than from a click. */
-function focusedByKeyboard(el: Element): boolean {
-  try {
-    return el.matches(':focus-visible');
-  } catch {
-    return false;
-  }
-}
-
 /** Marks the button that Space presses. A dialog's mark wins over the table's. */
 export const SPACE_PRIMARY = 'data-space-primary';
+
+/** Fields where Space types a space. Number fields are left out: Space confirms them. */
+const TYPING = 'textarea, select, [contenteditable="true"], input:not([inputmode="numeric"])';
+
+/** Controls that Space presses natively when the player reaches them with Tab. */
+const CONTROL = 'button, [role="button"], a[href], summary, input';
 
 /**
  * Space presses the main button of whatever is open: the confirm button of a dialog, or on
  * the table Keep, Confirm, Auto pay, Pass priority, or the attack and block buttons.
- * It leaves Space alone while the player types in a text field, and on a control the player
- * reached with the keyboard, where Space already presses that control. A mouse click that
- * leaves focus on a card or button does not take Space away.
+ *
+ * Focus left behind by a click never takes Space away: a clicked card, tile or button is not
+ * pressed again. Only a control the player moved to with Tab keeps Space for itself, as
+ * keyboard users expect. Browsers cannot tell the two apart reliably (Chromium reports a
+ * clicked element as focus-visible as soon as a key goes down), so the hook follows the last
+ * Tab and the last pointer press itself. Space is left alone while the player types in a text
+ * field.
  */
 export function useSpaceConfirms(): void {
   useEffect(() => {
+    // Whether focus last moved with the keyboard, not with a pointer or a script.
+    let tabbed = false;
+
+    const onPointer = () => {
+      tabbed = false;
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+      if (e.key === 'Tab') {
+        tabbed = true;
         return;
       }
-      if (e.defaultPrevented) return;
+      if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
       const target = e.target instanceof HTMLElement ? e.target : null;
-      if (
-        target?.matches(
-          'textarea, select, [contenteditable="true"], input:not([inputmode="numeric"])',
-        )
-      ) {
-        return;
-      }
-      if (target?.closest('button, [role="button"]') && focusedByKeyboard(target)) {
-        return;
-      }
-      const dialog = document.querySelector('[role="dialog"]');
-      const scope: ParentNode = dialog ?? document;
+      if (target?.matches(TYPING)) return;
+      const control = target?.closest(CONTROL) ?? null;
+      if (tabbed && control) return;
+
+      const modal = document.querySelector('[role="dialog"][aria-modal="true"]');
+      const scope: ParentNode = modal ?? document;
       // Main buttons render only while they apply, so the first enabled one is the one.
       const button = [...scope.querySelectorAll<HTMLButtonElement>(`[${SPACE_PRIMARY}]`)].find(
         (b) => !b.disabled,
       );
-      if (!button) return;
+      // Space never presses the clicked control again, and never scrolls the page.
       e.preventDefault();
-      button.click();
+      e.stopPropagation();
+      if (button && !e.repeat) button.click();
     };
-    window.addEventListener('keydown', onKey);
+    // A clicked button presses on keyup of Space, so that is held back as well.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || tabbed) return;
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target?.matches(TYPING)) return;
+      e.preventDefault();
+    };
+
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp, true);
     };
   }, []);
 }

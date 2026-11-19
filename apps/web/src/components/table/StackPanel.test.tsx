@@ -66,4 +66,34 @@ describe('StackPanel', () => {
     expect(onTarget).toHaveBeenCalledWith(stack[1]);
     expect(screen.queryByRole('button', { name: 'Target Test Counter' })).toBeNull();
   });
+
+  it('draws an arrow from a counterspell to the spell it targets', () => {
+    // jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      },
+    );
+    const bolt = spell(1, 'Bolt', 0);
+    const counter = spell(2, 'Counter', 1);
+    counter.state.targets = [{ kind: 'object', value: 1 }];
+    const { container } = render(
+      <StackPanel stack={[counter, bolt]} cardCache={{}} playerNames={['Seat 1', 'Seat 2']} />,
+    );
+    expect(container.querySelectorAll('.stack-link')).toHaveLength(1);
+    expect(container.querySelector('[data-stack-group-id="2"]')).toHaveAttribute(
+      'title',
+      'Targets Bolt',
+    );
+  });
+
+  it('draws no arrows when nothing on the stack targets another entry', () => {
+    const { container } = render(
+      <StackPanel stack={[spell(1, 'Bolt', 0)]} cardCache={{}} playerNames={['Seat 1']} />,
+    );
+    expect(container.querySelector('.stack-links')).toBeNull();
+  });
 });

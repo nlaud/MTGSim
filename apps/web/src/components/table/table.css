@@ -738,9 +738,34 @@
 }
 
 .stack-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Room on the right for the arrows between entries, such as a counterspell and its spell */
+.stack-list.has-links {
+  padding-right: 22px;
+}
+
+.stack-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.stack-link {
+  fill: none;
+  stroke: var(--t-danger);
+  stroke-width: 2;
+}
+
+.stack-links marker polygon {
+  fill: var(--t-danger);
 }
 
 .stk {
@@ -1566,6 +1591,12 @@ html.vt-pov .hand-wrapper {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* A card that changes zones flies between them, its picture filling the box */
+.flying-card.flying-zone img {
+  position: absolute;
+  inset: 0;
 }
 
 /* A played card fades from the full card into the art its battlefield tile shows. */

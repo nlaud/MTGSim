@@ -167,6 +167,82 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await takeScreenshot(page, 'stack-hover-arrows.png');
   });
 
+  test('Space pays and passes after a click leaves focus on the creature targeted', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
+    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
+    await page.getByLabel('Seed (optional)').fill('42');
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await povSelect(page).selectOption('1');
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+
+    await povSelect(page).selectOption('sandbox');
+    await createTokens(page, {
+      name: 'Synthetic Wall',
+      seat: '1',
+      qty: '1',
+      creature: true,
+      power: '0',
+      toughness: '5',
+    });
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+    await page.locator('.pass-mode').click();
+    await page.locator('.hand-card.playable').first().click();
+    await page.locator('.hand-card.castable').first().click();
+
+    // Every card that changes zones flies. Record the flights as they start.
+    await page.evaluate(() => {
+      const w = window as unknown as { flights: string[] };
+      w.flights = [];
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            if (n instanceof HTMLElement && n.classList.contains('flying-zone')) {
+              w.flights.push(n.querySelector('img') ? 'face' : 'back');
+            }
+          }
+        }
+      }).observe(document.body, { childList: true });
+    });
+    const flights = () =>
+      page.evaluate(() => (window as unknown as { flights: string[] }).flights.length);
+
+    // Space pays once the creature is picked as the target.
+    const wall = page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Wall' });
+    await wall.and(page.locator('.target-legal')).click();
+    await expect(page.getByRole('button', { name: 'Auto pay' })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' })).toBeVisible();
+    // The bolt flew from the hand to the stack.
+    await expect.poll(flights).toBe(1);
+
+    // A click on a card in hand leaves focus on it, and so do clicks on a button that stays,
+    // such as Full control turned off and on again. Space still passes priority instead of
+    // pressing that button, and the bolt resolves once Seat 2 passes too.
+    // A card that cannot be played now, so the click only moves focus.
+    const handCard = page.locator('.hand-card:not(.castable):not(.playable)').first();
+    await handCard.click();
+    await expect(handCard).toBeFocused();
+    const fullControl = page.locator('.pass-mode');
+    await fullControl.click();
+    await fullControl.click();
+    await expect(fullControl).toBeFocused();
+    await expect(fullControl).toContainText('Full control');
+    await expect(page.getByRole('button', { name: 'Pass priority' })).toBeEnabled();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' })).toBeHidden();
+    // It resolved and flew from the stack to the graveyard.
+    await expect.poll(flights).toBe(2);
+    await expect(page.getByLabel(/Seat 1's graveyard, 1 cards/)).toBeVisible();
+    await expect(fullControl).toContainText('Full control');
+  });
+
   test('Attack and block with part of a pile, and win with combat damage', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
