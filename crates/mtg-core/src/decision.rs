@@ -119,6 +119,18 @@ impl DecisionRequest {
     }
 }
 
+/// One block: `blockers` creatures of a blocking pile block `attackers` creatures of an
+/// attacking pile, spread evenly, so each of those attackers has `blockers / attackers` of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockAssignment {
+    pub blocker: GroupId,
+    pub blockers: Qty,
+    pub attacker: GroupId,
+    pub attackers: Qty,
+}
+
 /// A decision submitted by a player or sandbox tool.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
@@ -162,7 +174,7 @@ pub enum Decision {
         attacks: Vec<(GroupId, Qty, usize)>,
     },
     DeclareBlockers {
-        blocks: Vec<(GroupId, Qty, GroupId)>,
+        blocks: Vec<BlockAssignment>,
     },
     Discard {
         card_ids: Vec<GroupId>,

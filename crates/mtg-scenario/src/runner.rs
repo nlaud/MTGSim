@@ -1,5 +1,6 @@
 use crate::parser::{ScenarioCmd, TargetArg};
 use anyhow::{Result, anyhow};
+use mtg_core::decision::BlockAssignment;
 use mtg_core::{
     CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectKind,
     ObjectState, Phase, PlayerId, PriorityAction, Qty, SimpleCatalog, Step, TargetChoice,
@@ -284,6 +285,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 blocker,
                 attacker,
                 qty,
+                each,
                 refused,
             } => {
                 if game.pending_request.is_none() {
@@ -324,7 +326,21 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         anyhow!("Attacker '{attacker}' not found among attacking groups")
                     })?;
 
-                let blocks = vec![(b_gid, Qty::from(qty), a_gid)];
+                let blocks = vec![BlockAssignment {
+                    blocker: b_gid,
+                    blockers: Qty::from(qty),
+                    attacker: a_gid,
+                    attackers: match each {
+                        Some(each) => Qty::from((qty / each.max(1)).max(1)),
+                        None => {
+                            let pile = game
+                                .battlefield
+                                .find(a_gid)
+                                .map_or(Qty::ONE, |g| g.qty.clone());
+                            Qty::from(qty).min(pile)
+                        }
+                    },
+                }];
                 let result = game.submit(Decision::DeclareBlockers { blocks });
                 match (refused, result) {
                     (false, Err(e)) => return Err(anyhow!("Failed to declare blockers: {e}")),

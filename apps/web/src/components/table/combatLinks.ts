@@ -1,3 +1,4 @@
+import type { BlockAssignment } from '../../generated/BlockAssignment';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
@@ -18,17 +19,17 @@ export interface CombatLink {
 export function combatLinks(
   battlefield: readonly (GroupView | Group)[],
   pendingAttacks: ReadonlyMap<GroupId, { defender: number }>,
-  pendingBlocks: readonly (readonly [GroupId, string, GroupId])[],
+  pendingBlocks: readonly BlockAssignment[],
 ): CombatLink[] {
   const links: CombatLink[] = [];
   const present = new Set<GroupId>(battlefield.map((g) => g.id));
-  // Each blocker blocks one attacker of a pile. An attacker group that is blocked all the way
+  // A block covers some attackers of a pile. An attacker group that is blocked all the way
   // points only at its blockers; one with attackers left still points at the player.
   const blocked = new Map<GroupId, bigint>();
   const addBlock = (attacker: GroupId, qty: string) => {
     blocked.set(attacker, (blocked.get(attacker) ?? 0n) + BigInt(qty));
   };
-  for (const [, qty, attacker] of pendingBlocks) addBlock(attacker, qty);
+  for (const b of pendingBlocks) addBlock(b.attacker, b.attackers);
   for (const g of battlefield) {
     if (g.state.blocking !== null) addBlock(g.state.blocking, g.qty);
   }
@@ -59,7 +60,7 @@ export function combatLinks(
       pending: true,
     });
   }
-  for (const [blocker, , attacker] of pendingBlocks) {
+  for (const { blocker, attacker } of pendingBlocks) {
     links.push({
       from: blocker,
       to: { kind: 'group', id: attacker },

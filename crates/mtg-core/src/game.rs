@@ -2040,23 +2040,35 @@ impl Game {
                     ));
                 };
 
-                for (gid, qty, att_gid) in &blocks {
-                    if !legal_blockers.contains(gid) || !attackers.contains(att_gid) {
+                for block in &blocks {
+                    if !legal_blockers.contains(&block.blocker)
+                        || !attackers.contains(&block.attacker)
+                    {
                         return Err(DecisionError::InvalidDecision(
                             "Illegal blocker or attacker".to_string(),
                         ));
                     }
                     let group = self
                         .battlefield
-                        .find(*gid)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-                    if group.qty < *qty {
-                        return Err(DecisionError::InsufficientQuantity);
-                    }
+                        .find(block.blocker)
+                        .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
                     let attacker = self
                         .battlefield
-                        .find(*att_gid)
-                        .ok_or(DecisionError::ObjectNotFound(att_gid.0))?;
+                        .find(block.attacker)
+                        .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
+                    if group.qty < block.blockers || attacker.qty < block.attackers {
+                        return Err(DecisionError::InsufficientQuantity);
+                    }
+                    // Each blocked attacker gets the same number of blockers.
+                    let even = match (block.blockers.to_i64(), block.attackers.to_i64()) {
+                        (Some(b), Some(a)) => a > 0 && b >= a && b % a == 0,
+                        _ => block.blockers == block.attackers,
+                    };
+                    if !even {
+                        return Err(DecisionError::InvalidDecision(
+                            "Each blocked attacker needs the same number of blockers".to_string(),
+                        ));
+                    }
                     if !can_block(
                         &self.keywords_of(&attacker.state),
                         &self.keywords_of(&group.state),
@@ -2065,52 +2077,58 @@ impl Game {
                             "That creature cannot block that attacker".to_string(),
                         ));
                     }
-                }
-                // Rule 702.111b: an attacker with menace is blocked by two or more creatures,
-                // or not at all. One block of a pile of attackers blocks that many attackers.
-                for att_gid in attackers {
-                    let Some(attacker) = self.battlefield.find(*att_gid) else {
-                        continue;
+                    // Rule 702.111b: an attacker with menace is blocked by two or more creatures.
+                    // A single attacker can take blockers from several blocks; the attackers of a
+                    // pile each take their share of one block.
+                    let needed = min_blockers(&self.keywords_of(&attacker.state)) as i64;
+                    let per_attacker = if attacker.qty == Qty::ONE {
+                        blocks
+                            .iter()
+                            .filter(|b| b.attacker == block.attacker)
+                            .fold(0i64, |sum, b| sum + b.blockers.to_i64().unwrap_or(i64::MAX))
+                    } else {
+                        match (block.blockers.to_i64(), block.attackers.to_i64()) {
+                            (Some(b), Some(a)) if a > 0 => b / a,
+                            _ => i64::MAX,
+                        }
                     };
-                    let needed = min_blockers(&self.keywords_of(&attacker.state));
-                    if needed <= 1 {
-                        continue;
-                    }
-                    let blockers: Qty = blocks
-                        .iter()
-                        .filter(|(_, _, a)| a == att_gid)
-                        .fold(Qty::ZERO, |sum, (_, q, _)| &sum + q);
-                    if !blockers.is_zero() && blockers < Qty::from(needed as u64) {
+                    if per_attacker < needed {
                         return Err(DecisionError::InvalidDecision(
                             "A creature with menace needs two or more blockers".to_string(),
                         ));
                     }
                 }
 
-                for (gid, qty, att_gid) in &blocks {
-                    let mut target_att_gid = *att_gid;
-                    if let Some(att_group) = self.battlefield.find(*att_gid)
-                        && &att_group.qty > qty
+                for block in &blocks {
+                    // The blocked attackers leave their pile for a group of their own, unless
+                    // the pile is exactly those attackers.
+                    let mut target_att_gid = block.attacker;
+                    if let Some(att_group) = self.battlefield.find(block.attacker)
+                        && att_group.qty > block.attackers
                     {
                         let new_att_split_id = self.gen_group_id();
                         let split_att = self
                             .battlefield
-                            .split_off(*att_gid, qty, new_att_split_id)
-                            .ok_or(DecisionError::ObjectNotFound(att_gid.0))?;
+                            .split_off(block.attacker, &block.attackers, new_att_split_id)
+                            .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
                         let new_att_gid = self.gen_group_id();
-                        self.battlefield
-                            .insert(split_att.state, qty.clone(), true, new_att_gid);
+                        self.battlefield.insert(
+                            split_att.state,
+                            block.attackers.clone(),
+                            true,
+                            new_att_gid,
+                        );
 
                         if let Some(pos) = self
                             .attacks
                             .iter()
-                            .position(|a| a.attacker_group == *att_gid)
+                            .position(|a| a.attacker_group == block.attacker)
                         {
-                            self.attacks[pos].qty = &self.attacks[pos].qty - qty;
+                            self.attacks[pos].qty = &self.attacks[pos].qty - &block.attackers;
                             let def_seat = self.attacks[pos].defender_seat;
                             self.attacks.push(AttackDeclaration {
                                 attacker_group: new_att_gid,
-                                qty: qty.clone(),
+                                qty: block.attackers.clone(),
                                 defender_seat: def_seat,
                             });
                         }
@@ -2120,15 +2138,15 @@ impl Game {
                     let new_split_id = self.gen_group_id();
                     let mut split = self
                         .battlefield
-                        .split_off(*gid, qty, new_split_id)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+                        .split_off(block.blocker, &block.blockers, new_split_id)
+                        .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
                     split.state.blocking = Some(target_att_gid);
                     let new_gid = self.gen_group_id();
                     self.battlefield
-                        .insert(split.state, qty.clone(), true, new_gid);
+                        .insert(split.state, block.blockers.clone(), true, new_gid);
                     self.blocks.push(BlockDeclaration {
                         blocker_group: new_gid,
-                        qty: qty.clone(),
+                        qty: block.blockers.clone(),
                         attacker_group: target_att_gid,
                     });
                 }

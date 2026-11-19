@@ -247,8 +247,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
       .click();
     await page.locator('.other-seats .bf-tile.attacking').first().click();
     const blockDialog = page.getByRole('dialog', { name: 'Block Synthetic Giant' });
-    await expect(blockDialog.getByLabel('How many Synthetic Trampler')).toHaveValue('2');
-    await blockDialog.getByLabel('How many Synthetic Trampler').fill('1');
+    // The defender picks how many of the three attackers to block, and how many blockers go
+    // on each. It starts at one blocker on each of two attackers.
+    const blockCount = blockDialog.getByLabel('How many Synthetic Giant to block');
+    await expect(blockCount).toHaveValue('2');
+    await expect(blockDialog.getByLabel('Synthetic Trampler on each Synthetic Giant')).toHaveValue(
+      '1',
+    );
+    await blockCount.fill('1');
     await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
     // Arrows show the picked block and the declared attack.
     await expect(page.locator('.combat-arrow.block')).toHaveCount(1);
@@ -261,6 +267,8 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(banner).toBeVisible({ timeout: 10000 });
     await expect(banner).toContainText('Seat 1 wins');
     await expect(banner).toContainText('Seat 2 lost');
+    // Combat arrows do not cross the winner banner.
+    await expect(page.locator('.combat-arrow')).toHaveCount(0);
     await expect(page.locator('.pass-status')).toContainText('Game over');
     await expect(page.getByLabel('Life: 0')).toBeVisible();
     // The loser's board stays on the table when the game ends.

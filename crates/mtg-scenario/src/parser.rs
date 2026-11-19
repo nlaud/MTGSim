@@ -33,7 +33,7 @@ static RE_ATTACK: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static RE_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(expect\s+refused\s+)?block\s+"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?$"#).unwrap()
+    Regex::new(r#"^(expect\s+refused\s+)?block\s+"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?$"#).unwrap()
 });
 
 static RE_EXPECT_ZONE: LazyLock<Regex> = LazyLock::new(|| {
@@ -122,6 +122,9 @@ pub enum ScenarioCmd {
         blocker: String,
         attacker: String,
         qty: i64,
+        /// Blockers on each attacker: `qty` blockers block `qty / each` attackers. Without it,
+        /// the blockers each block one attacker, as many as the attacking pile holds.
+        each: Option<i64>,
         /// The engine must refuse this block, and the game waits for another declaration.
         refused: bool,
     },
@@ -296,10 +299,12 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 .map(|m| m.as_str().parse::<i64>())
                 .transpose()?
                 .unwrap_or(1);
+            let each = caps.get(5).map(|m| m.as_str().parse::<i64>()).transpose()?;
             cmds.push(ScenarioCmd::Block {
                 blocker,
                 attacker,
                 qty,
+                each,
                 refused,
             });
             continue;

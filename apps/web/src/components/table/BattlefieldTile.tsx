@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
@@ -11,6 +12,9 @@ import {
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo } from './types';
 import type { CardZoomHandler } from './types';
+
+/** How long the picked part of a pile takes to slide out of it. */
+export const SPLIT_DURATION_MS = 320;
 
 interface BattlefieldTileProps {
   group: GroupView | Group;
@@ -124,6 +128,29 @@ export function BattlefieldTile({
     isManaClickable ||
     isAttacking;
 
+  // The picked part of a pile slides out of the pile when it appears, so it is clear where
+  // it came from.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!part || !el) return;
+    const rest = el.parentElement?.querySelector<HTMLElement>(
+      `.bf-tile[data-group-id="${group.id.toString()}"]:not([data-part])`,
+    );
+    if (!rest) return;
+    const from = rest.getBoundingClientRect();
+    const to = el.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    el.animate([{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: '0 0' }], {
+      duration: SPLIT_DURATION_MS,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    });
+    // Only the part's first appearance slides; a new count keeps it in place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [part]);
+
   const classes = [
     'bf-tile',
     tapped ? 'tapped' : '',
@@ -140,6 +167,7 @@ export function BattlefieldTile({
 
   return (
     <div
+      ref={rootRef}
       className={classes}
       data-group-id={group.id.toString()}
       data-part={part}

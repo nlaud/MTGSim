@@ -30,6 +30,8 @@ import { ColorChoiceDialog } from './table/ColorChoiceDialog';
 import { CombatArrows } from './table/CombatArrows';
 import { combatLinks } from './table/combatLinks';
 import { GameOverBanner } from './table/GameOverBanner';
+import { BlockAssignDialog } from './table/BlockAssignDialog';
+import type { BlockAssignment } from '../generated/BlockAssignment';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
 import { findTapChanges, measureTiles, playTapChanges } from './table/tapAnimation';
@@ -221,10 +223,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     | {
         kind: 'block';
         blockerId: GroupId;
-        groupName: string;
+        blockerName: string;
         attackerId: GroupId;
         attackerName: string;
-        maxQty: Qty;
+        freeBlockers: Qty;
+        attackers: Qty;
       }
     | null
   >(null);
@@ -235,7 +238,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   );
   // A choice of cards in hand, confirmed from the pass control.
   const [handPick, setHandPick] = useState<HandPick | null>(null);
-  const [pendingBlocks, setPendingBlocks] = useState<[GroupId, Qty, GroupId][]>([]);
+  const [pendingBlocks, setPendingBlocks] = useState<BlockAssignment[]>([]);
 
   // Color choice modal state
   const [colorChoiceModal, setColorChoiceModal] = useState<{
@@ -695,9 +698,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const pendingParts = useMemo(() => {
     const parts = new Map<GroupId, PendingPart>();
     for (const [id, attack] of pendingAttacks) parts.set(id, { qty: attack.qty, role: 'attack' });
-    for (const [blocker, qty] of pendingBlocks) {
+    for (const { blocker, blockers } of pendingBlocks) {
       const before = parts.get(blocker);
-      const total = (before ? BigInt(before.qty) : 0n) + BigInt(qty);
+      const total = (before ? BigInt(before.qty) : 0n) + BigInt(blockers);
       parts.set(blocker, { qty: total.toString(), role: 'block' });
     }
     return parts;
@@ -798,20 +801,31 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         if (activeRequest.attackers.includes(group.id)) {
           const blocker = findBattlefieldGroup(selectedBlockerId);
           const assigned = pendingBlocks
-            .filter(([b]) => b === selectedBlockerId)
-            .reduce((sum, [, q]) => sum + BigInt(q), 0n);
+            .filter((b) => b.blocker === selectedBlockerId)
+            .reduce((sum, b) => sum + BigInt(b.blockers), 0n);
           const free = blocker ? BigInt(blocker.qty) - assigned : 0n;
-          if (blocker && free > 1n) {
+          // A pile of attackers can be blocked part by part. A single attacker can take
+          // blockers from several piles.
+          const pile = BigInt(group.qty);
+          const covered = pendingBlocks
+            .filter((b) => b.attacker === group.id)
+            .reduce((sum, b) => sum + BigInt(b.attackers), 0n);
+          const attackersLeft = pile <= 1n ? 1n : pile - covered;
+          if (blocker && free > 1n && attackersLeft > 0n) {
             setPileDialog({
               kind: 'block',
               blockerId: selectedBlockerId,
-              groupName: getGroupCardInfo(blocker, cardCache).name,
+              blockerName: getGroupCardInfo(blocker, cardCache).name,
               attackerId: group.id,
               attackerName: getGroupCardInfo(group, cardCache).name,
-              maxQty: free.toString(),
+              freeBlockers: free.toString(),
+              attackers: attackersLeft.toString(),
             });
-          } else if (free > 0n) {
-            setPendingBlocks((prev) => [...prev, [selectedBlockerId, '1', group.id]]);
+          } else if (free > 0n && attackersLeft > 0n) {
+            setPendingBlocks((prev) => [
+              ...prev,
+              { blocker: selectedBlockerId, blockers: '1', attacker: group.id, attackers: '1' },
+            ]);
           }
           setSelectedBlockerId(null);
         } else if (activeRequest.legalBlockers.includes(group.id)) {
@@ -1075,7 +1089,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
         {/* Hover arrows between stack and source/targets */}
         <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
-        <CombatArrows links={combatArrowLinks} />
+        {/* Combat is over once the game is: its arrows would cross the winner banner. */}
+        <CombatArrows links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks} />
 
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
@@ -1152,7 +1167,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               .toString()}
             onConfirmAttackers={handleConfirmAttackers}
             isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
-            blockCount={pendingBlocks.reduce((sum, [, q]) => sum + BigInt(q), 0n).toString()}
+            blockCount={pendingBlocks.reduce((sum, b) => sum + BigInt(b.blockers), 0n).toString()}
             onConfirmBlockers={handleConfirmBlockers}
             isTargeting={activeRequest?.kind === 'chooseTargets'}
             targetCount={chosenTargets.length}
@@ -1196,15 +1211,20 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       )}
 
       {pileDialog?.kind === 'block' && (
-        <PileQuantityDialog
-          verb="Block"
-          groupName={pileDialog.groupName}
-          objectName={pileDialog.attackerName}
-          maxQty={pileDialog.maxQty}
-          onConfirm={(qty) => {
+        <BlockAssignDialog
+          blockerName={pileDialog.blockerName}
+          attackerName={pileDialog.attackerName}
+          freeBlockers={pileDialog.freeBlockers}
+          attackers={pileDialog.attackers}
+          onConfirm={({ blockers, attackers }) => {
             setPendingBlocks((prev) => [
               ...prev,
-              [pileDialog.blockerId, qty, pileDialog.attackerId],
+              {
+                blocker: pileDialog.blockerId,
+                blockers,
+                attacker: pileDialog.attackerId,
+                attackers,
+              },
             ]);
             setPileDialog(null);
           }}

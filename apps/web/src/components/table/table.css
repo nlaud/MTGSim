@@ -1982,10 +1982,11 @@ html.vt-pov .hand-wrapper {
   }
 }
 
+/* Above everything drawn on the board: arrows, flying cards and dialogs left open */
 .game-over-banner {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  z-index: 70;
   display: grid;
   place-items: center;
   pointer-events: none;

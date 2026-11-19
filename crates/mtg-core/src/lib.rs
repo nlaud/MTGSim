@@ -21,7 +21,9 @@ pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
-pub use decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
+pub use decision::{
+    BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
+};
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
 pub use mana_pool::ManaPool;

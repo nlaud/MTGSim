@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseCount } from '../cardStackUtils';
 import { ColorChoiceDialog } from './ColorChoiceDialog';
 import { PileQuantityDialog } from './PileQuantityDialog';
+import { BlockAssignDialog } from './BlockAssignDialog';
 
 describe('parseCount', () => {
   it('reads digit grouping and rejects anything that is not a whole number', () => {
@@ -107,5 +108,50 @@ describe('PileQuantityDialog', () => {
     expect(screen.getByRole('button', { name: 'Block' })).toBeDisabled();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('BlockAssignDialog', () => {
+  it('puts the number of blockers asked for on each blocked attacker of a pile', () => {
+    const onConfirm = vi.fn();
+    render(
+      <BlockAssignDialog
+        blockerName="Squire"
+        attackerName="Ogre"
+        freeBlockers="4"
+        attackers="3"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    // It starts with one blocker on each of three attackers.
+    expect(screen.getByLabelText('How many Ogre to block')).toHaveValue('3');
+    expect(screen.getByLabelText('Squire on each Ogre')).toHaveValue('1');
+    expect(screen.getByRole('status')).toHaveTextContent('Uses 3 of 4 Squire.');
+    // Three attackers with two each needs six blockers, more than there are.
+    fireEvent.change(screen.getByLabelText('Squire on each Ogre'), { target: { value: '2' } });
+    expect(screen.getByRole('status')).toHaveTextContent('That needs 6 Squire, and 4 are free.');
+    expect(screen.getByRole('button', { name: 'Block' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('How many Ogre to block'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Block with 4' }));
+    expect(onConfirm).toHaveBeenCalledWith({ blockers: '4', attackers: '2' });
+  });
+
+  it('asks only for the blocker count against a single attacker, starting with all of them', () => {
+    const onConfirm = vi.fn();
+    render(
+      <BlockAssignDialog
+        blockerName="Squire"
+        attackerName="Ogre"
+        freeBlockers="3"
+        attackers="1"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText('How many Ogre to block')).toBeNull();
+    expect(screen.getByLabelText('How many Squire')).toHaveValue('3');
+    fireEvent.click(screen.getByRole('button', { name: 'Block with 3' }));
+    expect(onConfirm).toHaveBeenCalledWith({ blockers: '3', attackers: '1' });
   });
 });
