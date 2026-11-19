@@ -1,0 +1,13 @@
+# 702.19b - A trampler blocked by a pile assigns lethal damage to each blocker of the pile and the rest to the player
+card "Test Rhino" {3}{G} Creature - Rhino 4/4: Trample.
+card "Test Sapling" {G} Creature - Plant 0/1
+seat 1 battlefield: Test Rhino x1
+seat 2 battlefield: Test Sapling x3
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Rhino" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Sapling" "Test Rhino" x3
+pass all
+expect seat 2 life: 19
+expect seat 2 graveyard: Test Sapling x3

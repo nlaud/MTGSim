@@ -37,99 +37,197 @@ pub struct CombatantInfo {
     pub marked_damage: i32,
 }
 
-/// Assigns combat damage according to rule 510.
-pub fn assign_combat_damage(
-    attackers: &[CombatantInfo],
-    blockers: &[(GroupId, Vec<CombatantInfo>)], // (attacker_group_id, blockers of that attacker)
-    defenders: &[usize],                        // defender seat per attacker
-    is_first_strike: bool,
-) -> Vec<CombatDamageEvent> {
-    let mut events = Vec::new();
+/// One attacking group in a combat damage step.
+pub struct AttackerInCombat {
+    pub info: CombatantInfo,
+    pub defender_seat: usize,
+    /// Whether the attacker was blocked this combat. It stays blocked after its blockers leave
+    /// (rule 509.1h).
+    pub blocked: bool,
+    /// The creatures that block it and are still on the battlefield, in damage order.
+    pub blockers: Vec<CombatantInfo>,
+}
 
-    for (i, attacker) in attackers.iter().enumerate() {
-        if attacker.power <= 0 {
-            continue;
+/// Whether a creature deals damage in this combat damage step (rules 510.4, 702.4b, 702.7b).
+fn deals_damage_now(keywords: &[KeywordId], is_first_strike: bool) -> bool {
+    if is_first_strike {
+        has_first_strike_damage(keywords)
+    } else {
+        has_regular_combat_damage(keywords)
+    }
+}
+
+/// Adds damage to the event for this source and target, so each pair has one event.
+fn add_damage(
+    events: &mut Vec<CombatDamageEvent>,
+    source: GroupId,
+    target: CombatDamageTarget,
+    amount: Qty,
+) {
+    if amount.is_zero() {
+        return;
+    }
+    if let Some(event) = events
+        .iter_mut()
+        .find(|e| e.source == source && e.target == target)
+    {
+        event.amount += &amount;
+    } else {
+        events.push(CombatDamageEvent {
+            source,
+            target,
+            amount,
+        });
+    }
+}
+
+/// Damage marked on part of a group: `count` of its objects each take `each` damage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DamageMark {
+    pub target: GroupId,
+    pub count: Qty,
+    pub each: i32,
+    /// The source has deathtouch (rule 702.2b).
+    pub deathtouch: bool,
+}
+
+/// The result of one combat damage step: what each source dealt in total, and how that
+/// damage lands on the objects of each group.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CombatDamage {
+    /// One event per source and target, with the total amount.
+    pub events: Vec<CombatDamageEvent>,
+    /// Damage per object. A pile whose objects take different damage gets one mark per amount.
+    pub marks: Vec<DamageMark>,
+}
+
+fn add_mark(marks: &mut Vec<DamageMark>, target: GroupId, count: Qty, each: i32, deathtouch: bool) {
+    if each <= 0 || count.is_zero() {
+        return;
+    }
+    if let Some(mark) = marks
+        .iter_mut()
+        .find(|m| m.target == target && m.each == each && m.deathtouch == deathtouch)
+    {
+        mark.count += &count;
+    } else {
+        marks.push(DamageMark {
+            target,
+            count,
+            each,
+            deathtouch,
+        });
+    }
+}
+
+/// Assigns combat damage according to rule 510.
+///
+/// Each attacker and each blocker deals damage only in a step it takes part in, so a blocker
+/// with first strike hits an attacker without it in the first step. A pile of attackers
+/// blocked by a pile of blockers is that many identical pairs: each attacker faces its share of
+/// each blocker pile, assigns lethal damage to them in order (rule 510.1c), and with trample
+/// assigns the rest to the player (rule 702.19b). A blocked attacker whose blockers have all
+/// left deals no damage unless it has trample.
+pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: bool) -> CombatDamage {
+    let mut damage = CombatDamage::default();
+
+    for attacker in attackers {
+        let a = &attacker.info;
+        let units = a.qty.clone();
+        let units_i = units.to_i64().unwrap_or(1).max(1);
+        if deals_damage_now(&a.keywords, is_first_strike) && a.power > 0 {
+            let player = CombatDamageTarget::Player(attacker.defender_seat);
+            let trample = has_trample(&a.keywords);
+            let deathtouch = has_deathtouch(&a.keywords);
+            if !attacker.blocked || (attacker.blockers.is_empty() && trample) {
+                add_damage(
+                    &mut damage.events,
+                    a.group_id,
+                    player,
+                    &Qty::from(a.power) * &units,
+                );
+            } else if !attacker.blockers.is_empty() {
+                // One attacker of the pile against its share of each blocker pile: the damage
+                // each of those blocker objects takes, in damage assignment order.
+                let mut remaining = a.power;
+                let mut per_copy: Vec<Vec<i32>> = Vec::new();
+                for blocker in &attacker.blockers {
+                    let copies = blocker.qty.to_i64().map_or(1, |b| (b / units_i).max(1));
+                    let lethal = if deathtouch {
+                        1
+                    } else {
+                        (blocker.toughness - blocker.marked_damage).max(1)
+                    };
+                    let mut slot = Vec::new();
+                    for _ in 0..copies {
+                        if remaining <= 0 {
+                            break;
+                        }
+                        let give = remaining.min(lethal);
+                        slot.push(give);
+                        remaining -= give;
+                    }
+                    per_copy.push(slot);
+                }
+                if remaining > 0 {
+                    if trample {
+                        add_damage(
+                            &mut damage.events,
+                            a.group_id,
+                            player,
+                            &Qty::from(remaining) * &units,
+                        );
+                    } else if let Some(last) = per_copy.iter_mut().rev().find_map(|s| s.last_mut())
+                    {
+                        // Without trample the rest goes to the last blocker it hits.
+                        *last += remaining;
+                    }
+                }
+                for (blocker, slot) in attacker.blockers.iter().zip(per_copy) {
+                    let total: i32 = slot.iter().sum();
+                    add_damage(
+                        &mut damage.events,
+                        a.group_id,
+                        CombatDamageTarget::Group(blocker.group_id),
+                        &Qty::from(total) * &units,
+                    );
+                    for each in slot {
+                        add_mark(
+                            &mut damage.marks,
+                            blocker.group_id,
+                            units.clone(),
+                            each,
+                            deathtouch,
+                        );
+                    }
+                }
+            }
         }
 
-        let defender_seat = defenders.get(i).copied().unwrap_or(0);
-        let cur_blockers = blockers
-            .iter()
-            .find(|(att_id, _)| *att_id == attacker.group_id)
-            .map(|(_, b_list)| b_list.as_slice())
-            .unwrap_or(&[]);
-
-        let trample = has_trample(&attacker.keywords);
-        let deathtouch = has_deathtouch(&attacker.keywords);
-
-        if cur_blockers.is_empty() {
-            // Unblocked attacker
-            let total_damage = attacker.power as i64 * attacker.qty.to_i64().unwrap_or(1);
-            events.push(CombatDamageEvent {
-                source: attacker.group_id,
-                target: CombatDamageTarget::Player(defender_seat),
-                amount: Qty::from(total_damage),
-            });
-        } else {
-            // Blocked attacker
-            let mut remaining_power = attacker.power;
-            for blocker in cur_blockers {
-                if remaining_power <= 0 {
-                    break;
-                }
-                let lethal_needed = if deathtouch {
-                    1
-                } else {
-                    (blocker.toughness - blocker.marked_damage).max(1)
-                };
-
-                let assign = remaining_power.min(lethal_needed);
-                events.push(CombatDamageEvent {
-                    source: attacker.group_id,
-                    target: CombatDamageTarget::Group(blocker.group_id),
-                    amount: Qty::from(assign),
-                });
-                remaining_power -= assign;
-            }
-
-            // Excess damage
-            if remaining_power > 0 {
-                if trample {
-                    let trample_damage =
-                        remaining_power as i64 * attacker.qty.to_i64().unwrap_or(1);
-                    events.push(CombatDamageEvent {
-                        source: attacker.group_id,
-                        target: CombatDamageTarget::Player(defender_seat),
-                        amount: Qty::from(trample_damage),
-                    });
-                } else if !cur_blockers.is_empty() {
-                    // Assign to last blocker
-                    let last_blocker = &cur_blockers[cur_blockers.len() - 1];
-                    events.push(CombatDamageEvent {
-                        source: attacker.group_id,
-                        target: CombatDamageTarget::Group(last_blocker.group_id),
-                        amount: Qty::from(remaining_power),
-                    });
-                }
-            }
-
-            // Blockers assign damage to attacker
-            for blocker in cur_blockers {
-                let blocker_participates = if is_first_strike {
-                    has_first_strike_damage(&blocker.keywords)
-                } else {
-                    has_regular_combat_damage(&blocker.keywords)
-                };
-                if blocker_participates && blocker.power > 0 {
-                    let blocker_damage = blocker.power as i64 * blocker.qty.to_i64().unwrap_or(1);
-                    events.push(CombatDamageEvent {
-                        source: blocker.group_id,
-                        target: CombatDamageTarget::Group(attacker.group_id),
-                        amount: Qty::from(blocker_damage),
-                    });
-                }
+        // Blockers hit the attacker they block, in the steps they take part in. A blocker pile
+        // spreads evenly over the attackers it blocks, one share per attacker.
+        for blocker in &attacker.blockers {
+            if deals_damage_now(&blocker.keywords, is_first_strike) && blocker.power > 0 {
+                let total = &Qty::from(blocker.power) * &blocker.qty;
+                add_damage(
+                    &mut damage.events,
+                    blocker.group_id,
+                    CombatDamageTarget::Group(a.group_id),
+                    total.clone(),
+                );
+                let each = total
+                    .to_i64()
+                    .map_or(i64::from(blocker.power), |t| t / units_i);
+                add_mark(
+                    &mut damage.marks,
+                    a.group_id,
+                    units.clone(),
+                    i32::try_from(each).unwrap_or(i32::MAX),
+                    has_deathtouch(&blocker.keywords),
+                );
             }
         }
     }
 
-    events
+    damage
 }

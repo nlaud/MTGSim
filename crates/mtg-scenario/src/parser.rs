@@ -20,7 +20,7 @@ static RE_TURN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^turn\s+(\d+)\s+([a-zA-Z0-9_]+)\s+seat\s+(\d+)$"#).unwrap());
 
 static RE_CAST: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^cast\s+"([^"]+)"(?:\s+(.+))?$"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"^cast\s+(unpaid\s+)?"([^"]+)"(?:\s+(.+))?$"#).unwrap());
 
 static RE_PLAY_LAND: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^play\s+land\s+"([^"]+)"$"#).unwrap());
@@ -103,6 +103,8 @@ pub enum ScenarioCmd {
         name: String,
         targets: Vec<TargetArg>,
         sacrifice: Option<String>,
+        /// Auto pay the mana cost. `cast unpaid` leaves the payment to later commands.
+        auto_pay: bool,
     },
     Activate {
         seat: usize,
@@ -124,6 +126,8 @@ pub enum ScenarioCmd {
         refused: bool,
     },
     AutoPay,
+    /// Stops casting the spell that waits for targets or payment.
+    CancelCast,
     Pass,
     PassAll,
     ChooseColor(String),
@@ -235,13 +239,15 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         }
 
         if let Some(caps) = RE_CAST.captures(line) {
-            let name = caps.get(1).unwrap().as_str().to_string();
-            let rest = caps.get(2).map(|m| m.as_str()).unwrap_or("");
+            let auto_pay = caps.get(1).is_none();
+            let name = caps.get(2).unwrap().as_str().to_string();
+            let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
             let (targets, sacrifice) = parse_cast_args(rest)?;
             cmds.push(ScenarioCmd::Cast {
                 name,
                 targets,
                 sacrifice,
+                auto_pay,
             });
             continue;
         }
@@ -306,6 +312,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if line == "pass" {
             cmds.push(ScenarioCmd::Pass);
+            continue;
+        }
+
+        if line == "cancel cast" {
+            cmds.push(ScenarioCmd::CancelCast);
             continue;
         }
 

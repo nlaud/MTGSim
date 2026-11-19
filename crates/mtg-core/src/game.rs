@@ -1,12 +1,12 @@
 use crate::catalog::CardCatalog;
 use crate::combat::{
-    AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget, CombatantInfo,
-    assign_combat_damage,
+    AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
+    CombatantInfo, assign_combat_damage,
 };
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
 use crate::events::{GameEvent, GameEventKind};
 use crate::keywords::*;
-use crate::mana_payment::{ManaSource, SourceMana, plan_payment};
+use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
@@ -39,6 +39,8 @@ pub struct PendingCast {
     pub seat: usize,
     pub spell_group_id: GroupId,
     pub chosen_targets: Vec<TargetChoice>,
+    /// The mana cost to pay, known once targets are chosen.
+    pub cost: ManaCost,
 }
 
 /// Events recorded in the game event log.
@@ -102,6 +104,7 @@ pub enum LogEvent {
 }
 
 /// State of an individual seat / player in the game.
+#[derive(Clone)]
 pub struct PlayerState {
     pub seat: usize,
     pub life: Qty,
@@ -137,6 +140,7 @@ impl PlayerState {
 }
 
 /// Main game engine struct for rules, state, decisions and views.
+#[derive(Clone)]
 pub struct Game {
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
@@ -178,6 +182,8 @@ pub struct Game {
     pub decision_log: Vec<Decision>,
     pub pending_request: Option<DecisionRequest>,
     pub pending_cast: Option<PendingCast>,
+    /// The game as it was when the pending cast began, so the cast can be undone.
+    pub cast_checkpoint: Option<Box<Game>>,
     pub log_events: Vec<LogEvent>,
 }
 
@@ -300,6 +306,7 @@ impl Game {
             decision_log: Vec::new(),
             pending_request: None,
             pending_cast: None,
+            cast_checkpoint: None,
             log_events: Vec::new(),
         };
 
@@ -563,6 +570,20 @@ impl Game {
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.runs.retain(|g| g.state.owner != owner);
+    }
+
+    /// Whether a permanent can pay a {T} cost now: it is untapped, and a creature among them
+    /// has been under its controller's control since the turn began or has haste (rule 302.6).
+    pub fn can_pay_tap_cost(&self, group: &Group) -> bool {
+        if group.state.tapped {
+            return false;
+        }
+        let is_creature = self
+            .get_card_def(&group.state.kind)
+            .is_some_and(|d| d.is_creature());
+        !(is_creature
+            && group.state.summoning_sick
+            && !self.has_keyword(&group.state, KeywordId::Haste))
     }
 
     /// The keywords an object has: printed on its card or token, and granted by effects.
@@ -1064,7 +1085,7 @@ impl Game {
                         for cost in costs {
                             match cost {
                                 Cost::Tap => {
-                                    if group.state.tapped {
+                                    if !self.can_pay_tap_cost(group) {
                                         can_pay = false;
                                         break;
                                     }
@@ -1447,6 +1468,21 @@ impl Game {
                     )),
                 }
             }
+            Decision::CancelCast => {
+                if self.pending_cast.is_none() {
+                    return Err(DecisionError::InvalidDecision(
+                        "No spell is being cast".to_string(),
+                    ));
+                }
+                let checkpoint = self.cast_checkpoint.take().ok_or_else(|| {
+                    DecisionError::InvalidDecision("This cast cannot be undone".to_string())
+                })?;
+                let log = std::mem::take(&mut self.decision_log);
+                *self = *checkpoint;
+                self.decision_log = log;
+                self.decision_log.push(Decision::CancelCast);
+                Ok(())
+            }
             Decision::PassPriority => {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
@@ -1534,7 +1570,10 @@ impl Game {
                             .record(group_id, split_group.state.clone(), ZoneId::Hand(seat));
 
                         let mut battlefield_state = split_group.state;
-                        battlefield_state.summoning_sick = false;
+                        // A land that is also a creature, such as a land creature, has
+                        // summoning sickness like any creature (rule 302.6).
+                        battlefield_state.summoning_sick =
+                            self.catalog.get(&card_id).is_some_and(|d| d.is_creature());
 
                         let new_gid = self.gen_group_id();
                         self.battlefield
@@ -1586,6 +1625,13 @@ impl Game {
                     .get(&card_id)
                     .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
+                // The cast can be cancelled until the spell is on the stack: keep the game as
+                // it is now, without its own log, which stays with the game.
+                let mut checkpoint = self.clone();
+                checkpoint.cast_checkpoint = None;
+                checkpoint.decision_log = Vec::new();
+                self.cast_checkpoint = Some(Box::new(checkpoint));
+
                 let targets = def.face.spell_targets();
                 if !targets.is_empty() {
                     let mut legal_choices = Vec::new();
@@ -1596,6 +1642,7 @@ impl Game {
                         seat,
                         spell_group_id: group_id,
                         chosen_targets: Vec::new(),
+                        cost: ManaCost::default(),
                     });
                     self.pending_request = Some(DecisionRequest::ChooseTargets {
                         seat,
@@ -1612,6 +1659,7 @@ impl Game {
                     seat,
                     spell_group_id: group_id,
                     chosen_targets: Vec::new(),
+                    cost: ManaCost::default(),
                 });
                 self.finish_cast(seat, group_id, Vec::new())?;
                 self.decision_log.push(Decision::CastSpell { group_id });
@@ -1706,6 +1754,9 @@ impl Game {
                 self.decision_log
                     .push(Decision::ChooseColorChoice { choices });
                 self.pending_request = None;
+                if self.pending_cast.is_some() {
+                    self.continue_payment()?;
+                }
                 Ok(())
             }
             Decision::ActivateAbility {
@@ -1724,7 +1775,16 @@ impl Game {
                         }
                         *seat
                     }
-                    DecisionRequest::PayMana { seat, .. } => *seat,
+                    DecisionRequest::PayMana {
+                        seat,
+                        mana_abilities,
+                        ..
+                    } => {
+                        if !mana_abilities.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
+                            return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
+                        }
+                        *seat
+                    }
                     _ => {
                         return Err(DecisionError::InvalidDecision(
                             "Cannot activate ability now".to_string(),
@@ -1899,6 +1959,10 @@ impl Game {
                     color_choices,
                 });
                 self.pending_request = color_request;
+                // Mana added while paying counts toward the spell.
+                if self.pending_request.is_none() && self.pending_cast.is_some() {
+                    self.continue_payment()?;
+                }
                 Ok(())
             }
             Decision::DeclareAttackers { attacks } => {
@@ -2319,25 +2383,37 @@ impl Game {
             }
         }
 
-        // Pay mana cost
-        if let Some(ref cost) = def.face.mana_cost {
-            if self.players[seat].mana_pool.can_pay(cost) {
-                self.players[seat].mana_pool.pay(cost);
-            } else {
-                let can_auto = self.can_auto_pay(seat, cost);
-                self.pending_request = Some(DecisionRequest::PayMana {
-                    seat,
-                    cost: cost.clone(),
-                    mana_pool: Box::new(self.players[seat].mana_pool.clone()),
-                    can_auto_pay: can_auto,
-                    mana_abilities: self.mana_ability_actions(seat),
-                });
-                return Ok(());
-            }
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.cost = def.face.mana_cost.clone().unwrap_or_default();
         }
+        self.continue_payment()
+    }
 
-        self.put_spell_on_stack(seat, spell_group_id, targets)?;
-        self.pending_cast = None;
+    /// Pays the pending cast from the mana pool once the pool covers the cost, and puts the
+    /// spell on the stack. Until then it asks for payment, showing the part still unpaid, so
+    /// mana the player adds by hand counts toward the cost.
+    fn continue_payment(&mut self) -> Result<(), DecisionError> {
+        let pending = self
+            .pending_cast
+            .clone()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+        let seat = pending.seat;
+        let cost = pending.cost;
+        if self.players[seat].mana_pool.pay(&cost) {
+            self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+            self.pending_cast = None;
+            self.pending_request = None;
+            return Ok(());
+        }
+        let can_auto = self.can_auto_pay(seat, &cost);
+        self.pending_request = Some(DecisionRequest::PayMana {
+            seat,
+            remaining: unpaid_part(&self.players[seat].mana_pool, &cost),
+            cost,
+            mana_pool: Box::new(self.players[seat].mana_pool.clone()),
+            can_auto_pay: can_auto,
+            mana_abilities: self.mana_ability_actions(seat),
+        });
         Ok(())
     }
 
@@ -2365,7 +2441,7 @@ impl Game {
     ) -> Vec<ManaSource> {
         let mut sources = Vec::new();
         for g in &self.battlefield.groups {
-            if g.state.controller.0 != seat || g.state.tapped {
+            if g.state.controller.0 != seat || !self.can_pay_tap_cost(g) {
                 continue;
             }
             let Some(def) = self.get_card_def(&g.state.kind) else {
@@ -2467,6 +2543,7 @@ impl Game {
         spell_group_id: GroupId,
         targets: Vec<TargetChoice>,
     ) -> Result<(), DecisionError> {
+        self.cast_checkpoint = None;
         let new_split_id = self.gen_group_id();
         let split_group = self.players[seat]
             .hand
@@ -2686,7 +2763,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
-                    self.move_combat_members(gid, None, &qty);
+                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let owner = state.owner.0;
                     let new_gid = self.gen_group_id();
                     self.players[owner]
@@ -2716,7 +2793,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
-                    self.move_combat_members(gid, None, &qty);
+                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let new_gid = self.gen_group_id();
                     self.exile.insert(state, qty, false, new_gid);
                 }
@@ -3035,14 +3112,28 @@ impl Game {
         let spare_id = self.gen_group_id();
         let new_gid = self.battlefield.modify_state(gid, qty, mutate, spare_id)?;
         if new_gid != gid {
-            self.move_combat_members(gid, Some(new_gid), qty);
+            self.move_combat_members(gid, CombatMove::To(new_gid), qty);
         }
         Some(new_gid)
     }
 
-    /// Moves `qty` members of an attacking or blocking group to another group, or out of combat
-    /// when `to` is `None`, so that declarations never name more creatures than a group holds.
-    fn move_combat_members(&mut self, from: GroupId, to: Option<GroupId>, qty: &Qty) {
+    /// Moves `qty` members of an attacking or blocking group to another group, or out of the
+    /// game's combat when they leave the battlefield, so that declarations never name more
+    /// creatures than a group holds.
+    ///
+    /// Blockers follow the attackers they block: when attackers move to a new group, their share
+    /// of each blocking pile moves with them and blocks the new group, because a blocked creature
+    /// stays blocked (rule 509.1h). When attackers leave, their share of blockers keeps blocking
+    /// the creatures that left, so it deals no damage to the attackers that stay.
+    fn move_combat_members(&mut self, from: GroupId, to: CombatMove, qty: &Qty) {
+        // The attacker pile held this many before the move.
+        let before = &self
+            .battlefield
+            .find(from)
+            .map(|g| g.qty.clone())
+            .unwrap_or(Qty::ZERO)
+            + qty;
+
         if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
             let take = self.attacks[pos].qty.clone().min(qty.clone());
             let defender_seat = self.attacks[pos].defender_seat;
@@ -3050,7 +3141,7 @@ impl Game {
             if self.attacks[pos].qty.is_zero() {
                 self.attacks.remove(pos);
             }
-            if let Some(to) = to {
+            if let CombatMove::To(to) = to {
                 if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
                     other.qty += &take;
                 } else {
@@ -3061,7 +3152,12 @@ impl Game {
                     });
                 }
             }
+            let now = match to {
+                CombatMove::To(id) | CombatMove::Left(id) => id,
+            };
+            self.move_blockers_of(from, now, qty, &before);
         }
+
         if let Some(pos) = self.blocks.iter().position(|b| b.blocker_group == from) {
             let take = self.blocks[pos].qty.clone().min(qty.clone());
             let attacker_group = self.blocks[pos].attacker_group;
@@ -3069,21 +3165,65 @@ impl Game {
             if self.blocks[pos].qty.is_zero() {
                 self.blocks.remove(pos);
             }
-            if let Some(to) = to {
-                if let Some(other) = self
-                    .blocks
-                    .iter_mut()
-                    .find(|b| b.blocker_group == to && b.attacker_group == attacker_group)
-                {
-                    other.qty += &take;
-                } else {
-                    self.blocks.push(BlockDeclaration {
-                        blocker_group: to,
-                        qty: take,
-                        attacker_group,
-                    });
+            if let CombatMove::To(to) = to {
+                self.add_block(to, take, attacker_group);
+            }
+        }
+    }
+
+    /// Moves the share of blockers that blocks `moved` of the `before` attackers in `from` so
+    /// that they block `to` instead, splitting each blocking pile as needed.
+    fn move_blockers_of(&mut self, from: GroupId, to: GroupId, moved: &Qty, before: &Qty) {
+        let blocking: Vec<(GroupId, Qty)> = self
+            .blocks
+            .iter()
+            .filter(|b| b.attacker_group == from)
+            .map(|b| (b.blocker_group, b.qty.clone()))
+            .collect();
+        for (blocker, block_qty) in blocking {
+            let share = match (block_qty.to_i64(), moved.to_i64(), before.to_i64()) {
+                (Some(b), Some(m), Some(t)) if t > 0 => Qty::from(b * m / t),
+                _ => block_qty.clone(),
+            };
+            if share.is_zero() {
+                continue;
+            }
+            let spare = self.gen_group_id();
+            let Some(new_blocker) = self.battlefield.modify_state(
+                blocker,
+                &share,
+                |state| state.blocking = Some(to),
+                spare,
+            ) else {
+                continue;
+            };
+            if let Some(pos) = self
+                .blocks
+                .iter()
+                .position(|b| b.blocker_group == blocker && b.attacker_group == from)
+            {
+                self.blocks[pos].qty = &self.blocks[pos].qty - &share;
+                if self.blocks[pos].qty.is_zero() {
+                    self.blocks.remove(pos);
                 }
             }
+            self.add_block(new_blocker, share, to);
+        }
+    }
+
+    fn add_block(&mut self, blocker_group: GroupId, qty: Qty, attacker_group: GroupId) {
+        if let Some(other) = self
+            .blocks
+            .iter_mut()
+            .find(|b| b.blocker_group == blocker_group && b.attacker_group == attacker_group)
+        {
+            other.qty += &qty;
+        } else {
+            self.blocks.push(BlockDeclaration {
+                blocker_group,
+                qty,
+                attacker_group,
+            });
         }
     }
 
@@ -3126,88 +3266,67 @@ impl Game {
     }
 
     fn perform_combat_damage(&mut self, is_first_strike: bool) {
+        let combatant = |g: &Group| -> Option<CombatantInfo> {
+            let def = self.get_card_def(&g.state.kind)?;
+            Some(CombatantInfo {
+                group_id: g.id,
+                qty: g.qty.clone(),
+                power: g.state.effective_power(def.face.power.unwrap_or(0)),
+                toughness: g.state.effective_toughness(def.face.toughness.unwrap_or(0)),
+                keywords: self.keywords_of(&g.state),
+                marked_damage: g.state.marked_damage,
+            })
+        };
+
         let mut attackers = Vec::new();
-        let mut defenders = Vec::new();
-
         for att in &self.attacks {
-            if let Some(g) = self.battlefield.find(att.attacker_group)
-                && let Some(def) = self.get_card_def(&g.state.kind)
-            {
-                let kws = self.keywords_of(&g.state);
-
-                let participates = if is_first_strike {
-                    has_first_strike_damage(&kws)
-                } else {
-                    has_regular_combat_damage(&kws)
-                };
-
-                if participates {
-                    attackers.push(CombatantInfo {
-                        group_id: g.id,
-                        qty: g.qty.clone(),
-                        power: g.state.effective_power(def.face.power.unwrap_or(0)),
-                        toughness: g.state.effective_toughness(def.face.toughness.unwrap_or(0)),
-                        keywords: kws,
-                        marked_damage: g.state.marked_damage,
-                    });
-                    defenders.push(att.defender_seat);
-                }
-            }
-        }
-
-        let mut blockers_by_attacker = Vec::new();
-        for att in &self.attacks {
-            let mut blocker_list = Vec::new();
-            for block in &self.blocks {
-                if block.attacker_group == att.attacker_group
-                    && let Some(bg) = self.battlefield.find(block.blocker_group)
-                    && let Some(bdef) = self.get_card_def(&bg.state.kind)
-                {
-                    let bkws = self.keywords_of(&bg.state);
-
-                    blocker_list.push(CombatantInfo {
-                        group_id: bg.id,
-                        qty: bg.qty.clone(),
-                        power: bg.state.effective_power(bdef.face.power.unwrap_or(0)),
-                        toughness: bg
-                            .state
-                            .effective_toughness(bdef.face.toughness.unwrap_or(0)),
-                        keywords: bkws,
-                        marked_damage: bg.state.marked_damage,
-                    });
-                }
-            }
-            blockers_by_attacker.push((att.attacker_group, blocker_list));
-        }
-
-        let damage_events = assign_combat_damage(
-            &attackers,
-            &blockers_by_attacker,
-            &defenders,
-            is_first_strike,
-        );
-
-        for evt in &damage_events {
-            let has_dt = self
+            // An attacker that left the battlefield deals and takes no damage.
+            let Some(info) = self
                 .battlefield
-                .find(evt.source)
-                .is_some_and(|g| self.has_keyword(&g.state, KeywordId::Deathtouch));
+                .find(att.attacker_group)
+                .and_then(combatant)
+            else {
+                continue;
+            };
+            let blocks: Vec<&BlockDeclaration> = self
+                .blocks
+                .iter()
+                .filter(|b| b.attacker_group == att.attacker_group)
+                .collect();
+            let blockers = blocks
+                .iter()
+                .filter_map(|b| self.battlefield.find(b.blocker_group).and_then(combatant))
+                .collect();
+            attackers.push(AttackerInCombat {
+                info,
+                defender_seat: att.defender_seat,
+                blocked: !blocks.is_empty(),
+                blockers,
+            });
+        }
 
-            match evt.target {
-                CombatDamageTarget::Group(gid) => {
-                    if let Some(target_group) = self.battlefield.find_mut(gid) {
-                        target_group.state.marked_damage += evt.amount.to_i64().unwrap_or(0) as i32;
-                        if has_dt && evt.amount > Qty::ZERO {
-                            target_group.state.deathtouch_damage = true;
-                        }
-                    }
+        let damage = assign_combat_damage(&attackers, is_first_strike);
+
+        // Mark damage object by object: a pile whose objects take different damage splits.
+        for mark in &damage.marks {
+            let Some(group) = self.battlefield.find(mark.target) else {
+                continue;
+            };
+            let count = group.qty.clone().min(mark.count.clone());
+            let (each, deathtouch) = (mark.each, mark.deathtouch);
+            self.modify_battlefield_state(mark.target, &count, |state| {
+                state.marked_damage += each;
+                if deathtouch {
+                    state.deathtouch_damage = true;
                 }
-                CombatDamageTarget::Player(seat) => {
-                    self.players[seat].life -= &evt.amount;
-                }
+            });
+        }
+
+        for evt in &damage.events {
+            if let CombatDamageTarget::Player(seat) = evt.target {
+                self.players[seat].life -= &evt.amount;
             }
-
-            // Lifelink
+            // Lifelink (rule 702.15b): the source's controller gains the damage it dealt.
             if let Some(src_group) = self.battlefield.find(evt.source)
                 && self.has_keyword(&src_group.state, KeywordId::Lifelink)
             {
@@ -3216,7 +3335,7 @@ impl Game {
             }
         }
 
-        self.combat_damage_events.extend(damage_events);
+        self.combat_damage_events.extend(damage.events);
     }
 
     pub fn seat_view(&self, viewer_seat: usize) -> SeatView {
@@ -3476,4 +3595,13 @@ enum SourceUse {
     TapOnly,
     /// Also abilities that sacrifice the source, which the player may activate by hand.
     AnyManaAbility,
+}
+
+/// Where members of a combat group go when an effect splits or removes them.
+#[derive(Clone, Copy, Debug)]
+enum CombatMove {
+    /// Into another group on the battlefield.
+    To(GroupId),
+    /// Off the battlefield, under the id of the group that left.
+    Left(GroupId),
 }

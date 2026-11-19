@@ -1,0 +1,15 @@
+# 601.2g - Mana a player adds while paying goes toward the cost, and the spell is cast once it is paid
+card "Test Swamp" Land - Swamp
+card "Test Marsh" Land - Swamp
+card "Test Drain" {B}{B} Instant: You gain 1 life.
+seat 1 battlefield: Test Swamp x1, Test Marsh x1
+seat 1 hand: Test Drain x1
+seat 1 life: 20
+turn 1 main1 seat 1
+cast unpaid "Test Drain"
+activate seat 1 "Test Swamp"
+activate seat 1 "Test Marsh"
+pass all
+expect seat 1 life: 21
+expect seat 1 graveyard: Test Drain x1
+expect seat 1 mana black: 0

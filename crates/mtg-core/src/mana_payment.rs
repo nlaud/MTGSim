@@ -167,6 +167,39 @@ pub fn plan_payment(
     Some(plan)
 }
 
+/// The part of `cost` that the mana in `pool` cannot pay, as a cost of its own. Colored and
+/// hybrid symbols take pool mana first, so leftover mana goes to the generic part.
+pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
+    let pips = pips_of(cost);
+    let mut units = Vec::new();
+    for kind in [ManaColor::Colorless].iter().chain(ManaColor::FIVE.iter()) {
+        for _ in 0..pool_amount(pool, *kind).min(pips.len()) {
+            units.push(Unit {
+                kinds: vec![*kind],
+                origin: UnitOrigin::Pool,
+            });
+        }
+    }
+    let mut owner: Vec<Option<usize>> = vec![None; units.len()];
+    let mut unpaid = ManaCost::default();
+    for (index, pip) in pips.iter().enumerate() {
+        let mut visited = vec![false; units.len()];
+        if !augment(index, &pips, &units, &mut owner, &mut visited) {
+            match *pip {
+                Pip::Exact(ManaColor::White) => unpaid.white += 1,
+                Pip::Exact(ManaColor::Blue) => unpaid.blue += 1,
+                Pip::Exact(ManaColor::Black) => unpaid.black += 1,
+                Pip::Exact(ManaColor::Red) => unpaid.red += 1,
+                Pip::Exact(ManaColor::Green) => unpaid.green += 1,
+                Pip::Exact(ManaColor::Colorless) => unpaid.colorless += 1,
+                Pip::Hybrid(a, b) => unpaid.hybrid.push((a, b)),
+                Pip::Generic => unpaid.generic += 1,
+            }
+        }
+    }
+    unpaid
+}
+
 /// One mana symbol of a cost.
 #[derive(Clone, Copy, Debug)]
 enum Pip {

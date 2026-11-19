@@ -1,4 +1,4 @@
-use mtg_core::combat::{CombatantInfo, assign_combat_damage};
+use mtg_core::combat::{AttackerInCombat, CombatDamageTarget, CombatantInfo, assign_combat_damage};
 use mtg_core::keywords::{
     can_attack, can_block, has_deathtouch, has_first_strike_damage, has_lifelink,
     has_regular_combat_damage, has_trample, is_indestructible, min_blockers, taps_on_attack,
@@ -169,15 +169,91 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
         marked_damage: 0,
     };
 
-    let events = assign_combat_damage(&[attacker], &[(GroupId(1), vec![blocker])], &[1], false);
-    // Rule 702.2c (Deathtouch) + 702.19b (Trample) + 510.1c (Blocker damage):
-    // Event 0: Attacker deals 1 lethal damage to blocker (deathtouch makes 1 lethal)
-    // Event 1: Attacker tramples remaining 4 damage to player
-    // Event 2: Blocker deals 3 damage to attacker
+    let events = assign_combat_damage(
+        &[AttackerInCombat {
+            info: attacker,
+            defender_seat: 1,
+            blocked: true,
+            blockers: vec![blocker],
+        }],
+        false,
+    )
+    .events;
+    // Rules 702.2c (deathtouch), 702.19b (trample) and 510.1c (blocker damage):
+    // deathtouch makes 1 damage lethal, the other 4 trample over, and the blocker hits back.
+    let amount_to = |target: CombatDamageTarget| {
+        events
+            .iter()
+            .find(|e| e.target == target)
+            .map(|e| e.amount.clone())
+    };
     assert_eq!(events.len(), 3);
-    assert_eq!(events[0].amount, Qty::from(1));
-    assert_eq!(events[1].amount, Qty::from(4));
-    assert_eq!(events[2].amount, Qty::from(3));
+    assert_eq!(
+        amount_to(CombatDamageTarget::Group(GroupId(2))),
+        Some(Qty::from(1))
+    );
+    assert_eq!(amount_to(CombatDamageTarget::Player(1)), Some(Qty::from(4)));
+    assert_eq!(
+        amount_to(CombatDamageTarget::Group(GroupId(1))),
+        Some(Qty::from(3))
+    );
+}
+
+#[test]
+fn test_first_strike_blocker_hits_in_the_first_step_only() {
+    let combatant = |id: u64, power: i32, toughness: i32, keywords: Vec<KeywordId>| CombatantInfo {
+        group_id: GroupId(id),
+        qty: Qty::ONE,
+        power,
+        toughness,
+        keywords,
+        marked_damage: 0,
+    };
+    let fight = |is_first_strike: bool| {
+        assign_combat_damage(
+            &[AttackerInCombat {
+                info: combatant(1, 2, 2, vec![]),
+                defender_seat: 1,
+                blocked: true,
+                blockers: vec![combatant(2, 2, 1, vec![KeywordId::FirstStrike])],
+            }],
+            is_first_strike,
+        )
+        .events
+    };
+    let first = fight(true);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].source, GroupId(2));
+    assert_eq!(first[0].target, CombatDamageTarget::Group(GroupId(1)));
+    let regular = fight(false);
+    assert_eq!(regular.len(), 1);
+    assert_eq!(regular[0].source, GroupId(1));
+    assert_eq!(regular[0].amount, Qty::from(2));
+}
+
+#[test]
+fn test_blocked_attacker_without_blockers_deals_no_damage_without_trample() {
+    let attacker = |keywords: Vec<KeywordId>| AttackerInCombat {
+        info: CombatantInfo {
+            group_id: GroupId(1),
+            qty: Qty::from(3),
+            power: 2,
+            toughness: 2,
+            keywords,
+            marked_damage: 0,
+        },
+        defender_seat: 1,
+        blocked: true,
+        blockers: vec![],
+    };
+    assert!(
+        assign_combat_damage(&[attacker(vec![])], false)
+            .events
+            .is_empty()
+    );
+    let trample = assign_combat_damage(&[attacker(vec![KeywordId::Trample])], false).events;
+    assert_eq!(trample[0].target, CombatDamageTarget::Player(1));
+    assert_eq!(trample[0].amount, Qty::from(6));
 }
 
 #[test]

@@ -172,6 +172,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 name,
                 targets,
                 sacrifice,
+                auto_pay,
             } => {
                 if game.pending_request.is_none() {
                     let _ = game.advance();
@@ -208,13 +209,13 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
 
                         // May trigger PayMana next
                         let req2 = game.advance();
-                        if let DecisionRequest::PayMana { .. } = req2 {
+                        if auto_pay && let DecisionRequest::PayMana { .. } = req2 {
                             game.submit(Decision::PayMana { auto: true }).map_err(|e| {
                                 anyhow!("Failed to auto-pay mana for '{name}': {e}")
                             })?;
                         }
                     }
-                    DecisionRequest::PayMana { .. } => {
+                    DecisionRequest::PayMana { .. } if auto_pay => {
                         let _ = sacrifice;
                         game.submit(Decision::PayMana { auto: true })
                             .map_err(|e| anyhow!("Failed to auto-pay mana for '{name}': {e}"))?;
@@ -334,6 +335,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     }
                     _ => {}
                 }
+            }
+            ScenarioCmd::CancelCast => {
+                game.submit(Decision::CancelCast)
+                    .map_err(|e| anyhow!("Failed to cancel the cast: {e}"))?;
             }
             ScenarioCmd::AutoPay => {
                 if let Some(DecisionRequest::PayMana { .. }) = game.pending_request {

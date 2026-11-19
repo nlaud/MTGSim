@@ -1,0 +1,20 @@
+# 509.1h - Pumping one attacker of a blocked pile splits it, and the split creature stays blocked
+card "Test Mountain" Land - Mountain
+card "Test Strike" {R} Instant: Target creature gets +5/+0 until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+seat 1 battlefield: Test Mountain x1, Test Bear x2
+seat 1 hand: Test Strike x1
+seat 2 battlefield: Test Wall x2
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Bear" x2 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Wall" "Test Bear" x2
+turn 1 declareblockers seat 1
+cast "Test Strike" target seat 1 "Test Bear"
+auto pay
+pass all
+expect seat 2 life: 20
+expect seat 2 graveyard: Test Wall x1
+expect seat 2 battlefield: Test Wall x1

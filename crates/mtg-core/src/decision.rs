@@ -76,6 +76,8 @@ pub enum DecisionRequest {
         seat: usize,
         cost: ManaCost,
         mana_pool: Box<ManaPool>,
+        /// The part of `cost` that the mana pool does not cover yet.
+        remaining: ManaCost,
         can_auto_pay: bool,
         /// The mana abilities the player can activate to pay by hand.
         mana_abilities: Vec<PriorityAction>,
@@ -131,6 +133,9 @@ pub enum Decision {
     LondonMulliganBottom {
         card_ids: Vec<GroupId>,
     },
+    /// Stops casting the spell that is waiting for targets or payment, and undoes every mana
+    /// ability activated for it, as if the cast never started.
+    CancelCast,
     PassPriority,
     PlayLand {
         group_id: GroupId,
