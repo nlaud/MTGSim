@@ -12,6 +12,8 @@ export interface CardInfo {
   isLand: boolean;
   powerToughness: string | null;
   printingId: string | null;
+  /** Printed or granted vigilance: the creature does not tap to attack (rule 702.20). */
+  vigilance: boolean;
 }
 
 /**
@@ -44,6 +46,7 @@ export function getGroupCardInfo(
   cardCache: Record<string, CardDetail>,
 ): CardInfo {
   const kind = group.state.kind;
+  const granted = group.state.grantedKeywords.includes('vigilance');
   if (!kind) {
     return {
       name: 'Face-down card',
@@ -51,6 +54,7 @@ export function getGroupCardInfo(
       isLand: false,
       powerToughness: null,
       printingId: null,
+      vigilance: false,
     };
   }
 
@@ -68,6 +72,7 @@ export function getGroupCardInfo(
       isLand,
       powerToughness: pt,
       printingId: null,
+      vigilance: token.keywords.includes('vigilance') || granted,
     };
   }
 
@@ -80,6 +85,7 @@ export function getGroupCardInfo(
       isLand: false,
       powerToughness: null,
       printingId: null,
+      vigilance: false,
     };
   }
 
@@ -97,6 +103,7 @@ export function getGroupCardInfo(
     isLand,
     powerToughness: pt,
     printingId: detail.defaultPrintingId,
+    vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
   };
 }
 

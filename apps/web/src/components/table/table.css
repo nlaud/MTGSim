@@ -1539,30 +1539,123 @@ html.vt-pov .hand-wrapper {
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }
 
-/* Attacking motion push */
+/*
+ * An attacker moves toward the defender. The creature row keeps that much extra room on
+ * the side it moves to, so the lane never cuts the card off.
+ */
+.table-screen {
+  --attack-push: 12px;
+}
+
+.table-screen[data-seats='3'],
+.table-screen[data-seats='4'] {
+  --attack-push: 8px;
+}
+
+.bf-tile {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .viewer-seat-area .bf-tile.attacking {
-  transform: translateY(-18px);
-  box-shadow: 0 0 14px rgb(229 107 93 / 0.65);
-  transition:
-    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.25s ease;
+  transform: translateY(calc(-1 * var(--attack-push)));
 }
 
 .other-seats .bf-tile.attacking {
-  transform: translateY(18px);
-  box-shadow: 0 0 14px rgb(229 107 93 / 0.65);
-  transition:
-    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.25s ease;
+  transform: translateY(var(--attack-push));
 }
 
-/* Targeting and action outlines */
-.bf-tile.target-legal,
+.viewer-seat-area .creature-lane .row:not(:empty) {
+  padding-top: calc(12px + var(--attack-push));
+}
+
+.other-seats .creature-lane .row:not(:empty) {
+  padding-bottom: calc(6px + var(--attack-push));
+}
+
+.table-screen[data-seats='3'] .viewer-seat-area .creature-lane .row:not(:empty),
+.table-screen[data-seats='4'] .viewer-seat-area .creature-lane .row:not(:empty) {
+  padding-top: calc(7px + var(--attack-push));
+}
+
+.table-screen[data-seats='3'] .other-seats .creature-lane .row:not(:empty),
+.table-screen[data-seats='4'] .other-seats .creature-lane .row:not(:empty) {
+  padding-bottom: calc(2px + var(--attack-push));
+}
+
+/*
+ * Tile highlights. The outline and the glow go on the front card and on each copy behind it,
+ * so they follow the rounded corners and the shape of a pile, and turn with a tapped tile.
+ * --hl is the outline color and --glow the glow color.
+ */
+@property --hl {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+.bf-tile {
+  --glow: transparent;
+}
+
+.bf-tile.attacking {
+  --glow: rgb(229 107 93 / 0.65);
+}
+
+.bf-tile.mana-clickable {
+  --hl: #10b981;
+}
+
+.bf-tile.legal-attacker {
+  --hl: var(--t-danger);
+}
+
+.bf-tile.legal-blocker {
+  --hl: var(--t-accent);
+}
+
+.bf-tile.selected-blocker {
+  --hl: #60a5fa;
+  --glow: rgb(96 165 250 / 0.85);
+}
+
+.bf-tile.stack-target-outline {
+  --hl: var(--t-danger);
+  --glow: rgb(229 107 93 / 0.85);
+}
+
+.bf-tile.target-legal {
+  animation: pulse-tile-target 1s infinite alternate;
+}
+
+@keyframes pulse-tile-target {
+  from {
+    --hl: #f59e0b;
+  }
+  to {
+    --hl: var(--t-danger);
+  }
+}
+
+.bf-tile .face,
+.bf-tile .ly {
+  outline: 2px solid var(--hl);
+  outline-offset: 1px;
+}
+
+.bf-tile.attacking .face,
+.bf-tile.selected-blocker .face,
+.bf-tile.stack-target-outline .face {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.45),
+    0 0 14px var(--glow);
+}
+
+/* Targeting outlines on players and stack entries */
 .who.target-legal,
 .stk.target-legal {
-  outline: 3px solid #f59e0b !important;
+  outline: 3px solid #f59e0b;
   outline-offset: 2px;
-  cursor: crosshair !important;
+  cursor: crosshair;
   animation: pulse-target 1s infinite alternate;
 }
 
@@ -1577,29 +1670,6 @@ html.vt-pov .hand-wrapper {
   }
 }
 
-.bf-tile.legal-attacker {
-  outline: 2px solid var(--t-danger);
-  outline-offset: 2px;
-  cursor: pointer;
-}
-
-.bf-tile.legal-blocker {
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-  cursor: pointer;
-}
-
-.bf-tile.selected-blocker {
-  outline: 3px solid #60a5fa !important;
-  box-shadow: 0 0 12px rgba(96, 165, 250, 0.85);
-}
-
-.bf-tile.mana-clickable {
-  outline: 2px solid #10b981;
-  outline-offset: 2px;
-  cursor: pointer;
-}
-
 .hand-card.castable {
   outline: 2px solid #10b981;
   cursor: pointer;
@@ -1610,10 +1680,10 @@ html.vt-pov .hand-wrapper {
   box-shadow: 0 4px 16px rgba(16, 185, 129, 0.5);
 }
 
-/* Stack hover arrow outlines */
-.stack-target-outline {
-  outline: 3px solid var(--t-danger) !important;
-  box-shadow: 0 0 14px rgb(229 107 93 / 0.85) !important;
+/* Stack hover arrow outline on a player */
+.who.stack-target-outline {
+  outline: 3px solid var(--t-danger);
+  box-shadow: 0 0 14px rgb(229 107 93 / 0.85);
 }
 
 /* Mana pool chips beside life */

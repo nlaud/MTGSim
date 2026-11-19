@@ -96,3 +96,24 @@ export function useFullControl(
 
   return [fullControl, toggle];
 }
+
+/**
+ * The mana abilities that the request lets the player activate, one per source group.
+ * A priority request lists them with its other actions, and a pay request lists them too.
+ */
+export function manaAbilityActions(
+  request: DecisionRequest | null,
+): Extract<PriorityAction, { kind: 'activateAbility' }>[] {
+  const actions =
+    request?.kind === 'priority'
+      ? request.actions
+      : request?.kind === 'payMana'
+        ? request.manaAbilities
+        : [];
+  const seen = new Set<GroupId>();
+  return actionsOfKind(actions, 'activateAbility').filter((a) => {
+    if (seen.has(a.groupId)) return false;
+    seen.add(a.groupId);
+    return true;
+  });
+}

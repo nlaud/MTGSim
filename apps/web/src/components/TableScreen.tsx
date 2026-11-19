@@ -28,7 +28,8 @@ import { CardZoom } from './table/CardZoom';
 import { ColorChoiceDialog } from './table/ColorChoiceDialog';
 import { GameOverBanner } from './table/GameOverBanner';
 import type { ChoiceMode } from '../generated/ChoiceMode';
-import { playCombatDamageSmash } from './table/combatAnimation';
+import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
+import { findTapChanges, playTapChanges } from './table/tapAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
@@ -38,7 +39,7 @@ import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
-import { shouldAutoPass, useFullControl } from './table/priority';
+import { manaAbilityActions, shouldAutoPass, useFullControl } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
@@ -351,6 +352,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       const handBefore = measureHand();
       flushSync(apply);
       slideHand(handBefore);
+      if (before && batch.full) {
+        playTapChanges(findTapChanges(before, batch.full.view));
+      }
       if (playing && origin) {
         await flyPlayedCard(origin, move.seat, move.cardId);
       }
@@ -382,8 +386,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         }
       }
 
-      if (after?.combatDamageEvents && after.combatDamageEvents.length > 0) {
-        await playCombatDamageSmash(after.combatDamageEvents);
+      if (after) {
+        const damage = newCombatDamage(before?.combatDamageEvents ?? [], after.combatDamageEvents);
+        if (damage.length > 0) {
+          await playCombatDamageSmash(damage);
+        }
       }
 
       // Follow the decision: a seat view switches to the seat that must decide next,
@@ -643,14 +650,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     .filter((c) => c.kind === 'player')
     .map((c) => c.value);
 
-  const activeSeat =
-    activeRequest && 'seat' in activeRequest ? activeRequest.seat : currentView?.activePlayer;
-  const clickableManaSourceIds =
-    activeRequest?.kind === 'payMana' || activeRequest?.kind === 'priority'
-      ? (currentView?.battlefield
-          .filter((g) => g.state.controller === activeSeat && !g.state.tapped)
-          .map((g) => g.id) ?? [])
-      : [];
+  // Mana sources light up only for the seat on screen, and not while auto pass is about to
+  // pass, so the outlines do not blink on and off as play moves through the steps.
+  const viewerDecides =
+    activeRequest !== null &&
+    'seat' in activeRequest &&
+    (pov === 'sandbox' || pov === activeRequest.seat) &&
+    !shouldAutoPass(activeRequest, fullControl);
+  const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
+  const clickableManaSourceIds = manaActions.map((a) => a.groupId);
 
   const handleSelectTargetChoice = (choice: TargetChoice) => {
     if (activeRequest?.kind !== 'chooseTargets') {
@@ -683,17 +691,16 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       return;
     }
 
-    if (activeRequest?.kind === 'payMana' || activeRequest?.kind === 'priority') {
-      if (group.state.controller === activeSeat && !group.state.tapped) {
-        sendDecision({
-          action: 'activateAbility',
-          groupId: group.id,
-          abilityIndex: 0,
-          qty: '1',
-          colorChoices: null,
-        });
-        return;
-      }
+    const manaAction = manaActions.find((a) => a.groupId === group.id);
+    if (manaAction) {
+      sendDecision({
+        action: 'activateAbility',
+        groupId: group.id,
+        abilityIndex: manaAction.abilityIndex,
+        qty: '1',
+        colorChoices: null,
+      });
+      return;
     }
 
     if (activeRequest?.kind === 'declareAttackers') {

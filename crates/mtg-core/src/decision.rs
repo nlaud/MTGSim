@@ -75,8 +75,10 @@ pub enum DecisionRequest {
     PayMana {
         seat: usize,
         cost: ManaCost,
-        mana_pool: ManaPool,
+        mana_pool: Box<ManaPool>,
         can_auto_pay: bool,
+        /// The mana abilities the player can activate to pay by hand.
+        mana_abilities: Vec<PriorityAction>,
     },
     ChooseColorChoice {
         seat: usize,

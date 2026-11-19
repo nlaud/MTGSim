@@ -24,6 +24,21 @@ function findTargetElement(target: CombatDamageEvent['target']): HTMLElement | n
 }
 
 /**
+ * The combat damage that one view update adds. The game keeps the damage of the current
+ * combat in every view, so an update that changes something else must not replay it.
+ */
+export function newCombatDamage(
+  before: readonly CombatDamageEvent[],
+  after: readonly CombatDamageEvent[],
+): CombatDamageEvent[] {
+  const same = (a: CombatDamageEvent | undefined, b: CombatDamageEvent | undefined) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const keepsBefore = before.length <= after.length && before.every((e, i) => same(e, after[i]));
+  // A new combat started over with its own list.
+  return keepsBefore ? after.slice(before.length) : [...after];
+}
+
+/**
  * Plays the combat damage smash animation: each creature that deals damage lunges into
  * what it damages in assignment order, hits it, and returns to its place.
  */

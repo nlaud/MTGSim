@@ -13,7 +13,11 @@ import type { TargetSpec } from "./TargetSpec";
 /**
  * A request from the engine for a player to make a choice.
  */
-export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, canAutoPay: boolean, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, 
+export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, canAutoPay: boolean, 
+/**
+ * The mana abilities the player can activate to pay by hand.
+ */
+manaAbilities: Array<PriorityAction>, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, 
 /**
  * Whether each mana is chosen on its own or all of it must be one color.
  */

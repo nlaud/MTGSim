@@ -524,6 +524,19 @@ impl Game {
         }
     }
 
+    /// Rule 511.3: as the combat phase ends, creatures stop attacking and blocking, and the
+    /// combat damage of this combat is history.
+    fn end_combat(&mut self) {
+        for g in &mut self.battlefield.groups {
+            g.state.attacking = None;
+            g.state.blocking = None;
+        }
+        self.attacks.clear();
+        self.blocks.clear();
+        self.combat_damage_events.clear();
+        self.battlefield.merge_equal_unpinned();
+    }
+
     /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).
     fn remove_player_objects(&mut self, seat: usize) {
         let player = &mut self.players[seat];
@@ -1013,6 +1026,14 @@ impl Game {
         }
 
         // 3. Activate mana ability (rule 605)
+        actions.extend(self.mana_ability_actions(seat));
+
+        actions
+    }
+
+    /// The mana abilities the player can activate now (rule 605), also while paying a cost.
+    pub fn mana_ability_actions(&self, seat: usize) -> Vec<PriorityAction> {
+        let mut actions = Vec::new();
         for group in &self.battlefield.groups {
             if group.state.controller.0 == seat
                 && let Some(def) = self.get_card_def(&group.state.kind)
@@ -1444,6 +1465,9 @@ impl Game {
                                     self.phase = self.step.phase();
                                     self.priority_player = Some(self.active_player);
                                 } else if let Some(next_step) = self.step.next() {
+                                    if self.step == Step::EndOfCombat {
+                                        self.end_combat();
+                                    }
                                     self.step = next_step;
                                     self.phase = self.step.phase();
                                     if self.step.receives_priority() {
@@ -2288,8 +2312,9 @@ impl Game {
                 self.pending_request = Some(DecisionRequest::PayMana {
                     seat,
                     cost: cost.clone(),
-                    mana_pool: self.players[seat].mana_pool.clone(),
+                    mana_pool: Box::new(self.players[seat].mana_pool.clone()),
                     can_auto_pay: can_auto,
+                    mana_abilities: self.mana_ability_actions(seat),
                 });
                 return Ok(());
             }

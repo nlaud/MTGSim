@@ -233,4 +233,105 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.getByLabel('Seat 2 battlefield')).toContainText('Synthetic Trampler');
     await takeScreenshot(page, 'game-over-lethal.png');
   });
+
+  test('Highlights only mana sources for the deciding seat, taps picked attackers, and smashes once', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
+    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
+    await page.getByLabel('Seed (optional)').fill('42');
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await povSelect(page).selectOption('1');
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+
+    await povSelect(page).selectOption('sandbox');
+    await createTokens(page, {
+      name: 'Synthetic Giant',
+      seat: '0',
+      qty: '3',
+      creature: true,
+      power: '3',
+      toughness: '2',
+    });
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const land = page.locator('.hand .hand-card.playable').first();
+    await expect(async () => {
+      if (!(await land.isVisible())) {
+        await page.getByRole('button', { name: 'Pass priority' }).click();
+      }
+      await expect(land).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+    await page.locator('.pass-mode').click();
+
+    // Seat 1 plays a land. Only the land, a mana source, lights up, and only for Seat 1.
+    await land.click();
+    const mountain = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' });
+    await expect(mountain).toHaveClass(/mana-clickable/);
+    const giants = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Giant' });
+    await expect(giants).not.toHaveClass(/mana-clickable/);
+    await povSelect(page).selectOption('1');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    await expect(page.locator('.bf-tile.mana-clickable')).toHaveCount(0);
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+
+    // Count every combat smash from here on.
+    await page.evaluate(() => {
+      const w = window as unknown as { smashes: number };
+      w.smashes = 0;
+      // The original method is called with the right element below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if (JSON.stringify(frames).includes('scale(1.08)')) w.smashes += 1;
+        return animate.call(this, frames, options);
+      };
+    });
+
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await expect(async () => {
+      if (!(await noAttackers.isVisible())) {
+        await page.getByRole('button', { name: 'Pass priority' }).click();
+      }
+      await expect(noAttackers).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+
+    // A picked attacker taps at once and moves up without leaving its lane.
+    await giants.click();
+    const dialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
+    await dialog.getByRole('button', { name: 'Attack with 3' }).click();
+    await expect(giants).toHaveAttribute('aria-label', /tapped, attacking/);
+    await page.waitForTimeout(400);
+    const inLane = await giants.evaluate((tile) => {
+      const lane = tile.closest('.lane');
+      const face = tile.querySelector('.face');
+      if (!lane || !face) return false;
+      return face.getBoundingClientRect().top >= lane.getBoundingClientRect().top;
+    });
+    expect(inLane).toBe(true);
+    await takeScreenshot(page, 'attacker-picked.png');
+    await page.getByRole('button', { name: 'Attack (3)' }).click();
+
+    // Full control stops Seat 1 at each step, so it passes until combat damage is dealt.
+    // The smash plays once, and later updates do not play it again.
+    const damaged = page.getByLabel('Life: 11');
+    await expect(async () => {
+      if (!(await damaged.isVisible())) {
+        await page.getByRole('button', { name: 'Pass priority' }).click();
+      }
+      await expect(damaged).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { smashes: number }).smashes))
+      .toBe(1);
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole('button', { name: 'Pass priority' }).click();
+      await page.waitForTimeout(300);
+    }
+    expect(await page.evaluate(() => (window as unknown as { smashes: number }).smashes)).toBe(1);
+  });
 });

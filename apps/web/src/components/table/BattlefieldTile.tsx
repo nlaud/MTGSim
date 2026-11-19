@@ -16,6 +16,8 @@ interface BattlefieldTileProps {
   cardCache: Record<string, CardDetail>;
   isSandbox: boolean;
   isAttacking?: boolean | undefined;
+  /** Picked as an attacker in the declaration that is not sent yet. */
+  isDeclaredAttacker?: boolean | undefined;
   isTargetCandidate?: boolean | undefined;
   isLegalAttacker?: boolean | undefined;
   isLegalBlocker?: boolean | undefined;
@@ -33,6 +35,7 @@ export function BattlefieldTile({
   cardCache,
   isSandbox,
   isAttacking = false,
+  isDeclaredAttacker = false,
   isTargetCandidate = false,
   isLegalAttacker = false,
   isLegalBlocker = false,
@@ -45,6 +48,8 @@ export function BattlefieldTile({
   onMoveClick,
 }: BattlefieldTileProps) {
   const info = getGroupCardInfo(group, cardCache);
+  // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
+  const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);
   const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
   const artUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'art') : null;
@@ -97,7 +102,7 @@ export function BattlefieldTile({
 
   const classes = [
     'bf-tile',
-    group.state.tapped ? 'tapped' : '',
+    tapped ? 'tapped' : '',
     isAttacking || group.state.attacking !== null ? 'attacking' : '',
     isTargetCandidate ? 'target-legal' : '',
     isLegalAttacker ? 'legal-attacker' : '',
@@ -120,8 +125,8 @@ export function BattlefieldTile({
       onClick={handleClick}
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
-      aria-label={`${formatQty(group.qty)} ${info.name}${group.state.tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
-      style={{ cursor: isClickable ? 'pointer' : 'default' }}
+      aria-label={`${formatQty(group.qty)} ${info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
+      style={{ cursor: isClickable ? (isTargetCandidate ? 'crosshair' : 'pointer') : 'default' }}
     >
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">

@@ -11,6 +11,7 @@ const testForest = {
   manaCost: '',
   typeLine: 'Land',
   oracleText: '',
+  keywords: [],
   power: null,
   toughness: null,
   loyalty: null,
