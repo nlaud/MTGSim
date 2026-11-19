@@ -14,6 +14,8 @@ import { getGroupCardInfo } from './types';
 
 interface HandAreaProps {
   seatName?: string;
+  /** Where the seat plays in turn order, such as "1st, on the play", shown with the mulligan choice. */
+  turnOrder?: string | undefined;
   hand: (GroupView | Group)[] | null;
   /**
    * The order of the cards, one key per card (see handOrder.ts). Null when the hand is
@@ -42,6 +44,7 @@ interface HandAreaProps {
 
 export function HandArea({
   seatName = 'Seat 1',
+  turnOrder,
   hand,
   order,
   onReorder,
@@ -204,6 +207,7 @@ export function HandArea({
             <div className="mulligan-controls">
               <span className="mulligan-info">
                 {seatName}: Keep opening hand?
+                {turnOrder !== undefined && <span className="turn-order"> ({turnOrder})</span>}
                 {decisionRequest.mulliganCount > 0
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}

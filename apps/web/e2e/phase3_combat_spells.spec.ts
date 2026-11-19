@@ -95,12 +95,19 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.getByRole('button', { name: 'Start Game' }).click();
     await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 
-    // 2. Both seats keep opening hands
+    // 2. Both seats keep opening hands. Each prompt says where the seat plays in turn order.
     await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
+    await expect(page.locator('.mulligan-info')).toContainText(
+      'Seat 1: Keep opening hand? (1st, on the play)',
+    );
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
     await povSelect(page).selectOption('1');
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
+    await expect(page.locator('.mulligan-info')).toContainText(
+      'Seat 2: Keep opening hand? (2nd, on the draw)',
+    );
+    await takeScreenshot(page, 'mulligan-turn-order.png');
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
     // Reached Main 1

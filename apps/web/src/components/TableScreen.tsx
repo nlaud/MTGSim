@@ -49,7 +49,7 @@ import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimati
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
-import { getGroupCardInfo, tokenArtKey } from './table/types';
+import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
 import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
@@ -1047,6 +1047,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         <div className="table-foot foot">
           <HandArea
             seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+            turnOrder={
+              activeRequest?.kind === 'mulligan'
+                ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
+                : undefined
+            }
             hand={viewerHand}
             order={viewerHandOrder}
             onReorder={(order) => {

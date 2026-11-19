@@ -2037,3 +2037,9 @@ html.vt-pov .hand-wrapper {
 .combat-arrow.block {
   stroke: var(--t-accent);
 }
+
+/* The seat's place in turn order beside the mulligan choice */
+.mulligan-info .turn-order {
+  color: var(--t-muted);
+  font-weight: 400;
+}

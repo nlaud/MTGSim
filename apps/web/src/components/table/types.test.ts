@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Group } from '../../generated/Group';
-import { getGroupCardInfo, tokenArtKey } from './types';
+import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
 
 function tokenGroup(overrides: Partial<Group['state']>): Group {
   return {
@@ -68,5 +68,18 @@ describe('getGroupCardInfo token art', () => {
 describe('getGroupCardInfo damage', () => {
   it('reports the damage marked this turn', () => {
     expect(getGroupCardInfo(tokenGroup({ markedDamage: 2 }), {}).damage).toBe(2);
+  });
+});
+
+describe('turnOrderLabel', () => {
+  it('says who is on the play and on the draw in a two-player game', () => {
+    expect(turnOrderLabel(1, 1, 2)).toBe('1st, on the play');
+    expect(turnOrderLabel(0, 1, 2)).toBe('2nd, on the draw');
+  });
+
+  it('counts places from the first seat in a bigger game', () => {
+    expect(turnOrderLabel(2, 2, 4)).toBe('1st');
+    expect(turnOrderLabel(0, 2, 4)).toBe('3rd');
+    expect(turnOrderLabel(1, 2, 4)).toBe('4th');
   });
 });

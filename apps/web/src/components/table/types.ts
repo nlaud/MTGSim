@@ -41,6 +41,18 @@ function currentPowerToughness(
   return `${nextPower.toString()}/${nextToughness.toString()}`;
 }
 
+/**
+ * Where a seat plays in turn order, counted from the seat that takes the first turn.
+ * With two players it also says whether the seat is on the play or on the draw.
+ */
+export function turnOrderLabel(seat: number, firstSeat: number, playerCount: number): string {
+  const place = ((seat - firstSeat + playerCount) % playerCount) + 1;
+  const suffix = place === 1 ? 'st' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th';
+  const ordinal = `${place.toString()}${suffix}`;
+  if (playerCount !== 2) return ordinal;
+  return place === 1 ? `${ordinal}, on the play` : `${ordinal}, on the draw`;
+}
+
 /** The key of a token definition in the token art cache. */
 export function tokenArtKey(token: TokenDef): string {
   return JSON.stringify(token);
