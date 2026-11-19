@@ -39,6 +39,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             | ScenarioCmd::Activate { seat, .. }
             | ScenarioCmd::ExpectLife { seat, .. }
             | ScenarioCmd::ExpectCannotCast { seat, .. }
+            | ScenarioCmd::ExpectPiles { seat, .. }
             | ScenarioCmd::ExpectMana { seat, .. }
             | ScenarioCmd::ExpectZone { seat, .. }
             | ScenarioCmd::ExpectZoneEmpty { seat, .. } => {
@@ -430,6 +431,20 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 }
                 game.submit(Decision::ChooseColorChoice { choices })?;
             }
+            ScenarioCmd::ExpectPiles { seat, name, piles } => {
+                let s = seat - 1;
+                let actual = game
+                    .battlefield
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.controller.0 == s && group_has_name(&game, g, &name))
+                    .count();
+                if actual != piles {
+                    return Err(anyhow!(
+                        "Seat {seat} has {actual} piles of '{name}', expected {piles}"
+                    ));
+                }
+            }
             ScenarioCmd::ExpectCannotCast { seat, name } => {
                 let s = seat - 1;
                 let gid = find_card_in_hand(&game, s, &name)
@@ -598,6 +613,15 @@ fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
         }
     }
     None
+}
+
+fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool {
+    match &group.state.kind {
+        ObjectKind::Card(cid) => game.catalog.get(cid).is_some_and(|def| {
+            def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name)
+        }),
+        ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(name),
+    }
 }
 
 fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {

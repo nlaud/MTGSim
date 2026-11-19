@@ -132,6 +132,12 @@ pub enum ScenarioCmd {
         seat: usize,
         life: i64,
     },
+    /// The seat controls this many separate battlefield piles of the card, tapped or not.
+    ExpectPiles {
+        seat: usize,
+        name: String,
+        piles: usize,
+    },
     /// The seat holds the card in hand but has no legal action to cast it now.
     ExpectCannotCast {
         seat: usize,
@@ -317,6 +323,19 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         if let Some(rest) = line.strip_prefix("choose colors ") {
             let choices = parse_color_pairs(rest)?;
             cmds.push(ScenarioCmd::ChooseColors(choices));
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(" piles "))
+            && let Some((name, piles)) = rest.rsplit_once(':')
+        {
+            cmds.push(ScenarioCmd::ExpectPiles {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+                piles: piles.trim().parse::<usize>()?,
+            });
             continue;
         }
 

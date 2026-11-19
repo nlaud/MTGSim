@@ -537,6 +537,18 @@ impl Game {
         self.attacks.clear();
         self.blocks.clear();
         self.combat_damage_events.clear();
+        self.release_pins();
+    }
+
+    /// Pins keep a group's id while a spell on the stack or a combat refers to it. Once
+    /// nothing does, the pins go, and identical groups merge into piles again.
+    fn release_pins(&mut self) {
+        if !self.stack.runs.is_empty() || !self.attacks.is_empty() || !self.blocks.is_empty() {
+            return;
+        }
+        for g in &mut self.battlefield.groups {
+            g.pinned = false;
+        }
         self.battlefield.merge_equal_unpinned();
     }
 
@@ -1452,6 +1464,7 @@ impl Game {
                             // Rule 117.4: If the stack is not empty, the top object resolves!
                             if !self.stack.runs.is_empty() {
                                 self.resolve_top_of_stack();
+                                self.release_pins();
                                 self.priority_player = Some(self.active_player);
                             } else {
                                 // Stack is empty: advance to next step
@@ -2430,10 +2443,12 @@ impl Game {
                 .split_off(tap.group, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(tap.group.0))?;
             split.state.tapped = true;
-            // Keep the group's id when the whole group was taken, so it can still be a target.
+            // A land the spell targets keeps its group, pinned, so the target stays legal.
+            // Every other land joins the pile of its tapped copies.
+            let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
             let keep_id = split.id;
             self.battlefield
-                .insert(split.state, Qty::ONE, true, keep_id);
+                .insert(split.state, Qty::ONE, targeted_land, keep_id);
             for color in tap.mana {
                 self.players[seat].mana_pool.add(color, &Qty::ONE);
             }
