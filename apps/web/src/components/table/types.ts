@@ -15,6 +15,28 @@ export interface CardInfo {
 }
 
 /**
+ * Power and toughness as they stand now: the printed numbers plus "until end of turn" changes
+ * and +1/+1 and -1/-1 counters. A printed value that is not a number (such as *) is shown as is.
+ */
+function currentPowerToughness(
+  power: string,
+  toughness: string,
+  state: GroupView['state'] | Group['state'],
+): string {
+  const p = Number(power);
+  const t = Number(toughness);
+  if (!Number.isInteger(p) || !Number.isInteger(t)) {
+    return `${power}/${toughness}`;
+  }
+  const plus = Number(state.counters.p1P1 ?? '0');
+  const minus = Number(state.counters.m1M1 ?? '0');
+  const bonus = plus - minus;
+  const nextPower = p + state.powerModifier + bonus;
+  const nextToughness = t + state.toughnessModifier + bonus;
+  return `${nextPower.toString()}/${nextToughness.toString()}`;
+}
+
+/**
  * Extracts display information and classification from a group's state and the card catalog cache.
  */
 export function getGroupCardInfo(
@@ -38,7 +60,7 @@ export function getGroupCardInfo(
     const isLand = token.cardTypes.includes('land');
     const pt =
       token.power !== null && token.toughness !== null
-        ? `${token.power.toString()}/${token.toughness.toString()}`
+        ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
         : null;
     return {
       name: token.name,
@@ -64,7 +86,10 @@ export function getGroupCardInfo(
   const typeLine = detail.typeLine;
   const isCreature = typeLine.includes('Creature');
   const isLand = typeLine.includes('Land');
-  const pt = detail.power && detail.toughness ? `${detail.power}/${detail.toughness}` : null;
+  const pt =
+    detail.power && detail.toughness
+      ? currentPowerToughness(detail.power, detail.toughness, group.state)
+      : null;
 
   return {
     name: detail.name,
