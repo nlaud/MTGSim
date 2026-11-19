@@ -79,4 +79,44 @@ describe('PassPriorityControl', () => {
     );
     expect(screen.getByText('Seat 1 discards to hand size')).toBeInTheDocument();
   });
+
+  it('passes priority on Space, but not while typing or with another button focused', () => {
+    const onPass = vi.fn();
+    render(
+      <>
+        <input aria-label="Some field" />
+        <button type="button">Other</button>
+        <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
+      </>,
+    );
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onPass).toHaveBeenCalledOnce();
+    fireEvent.keyDown(screen.getByLabelText('Some field'), { code: 'Space', key: ' ' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Other' }), { code: 'Space', key: ' ' });
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ', repeat: true });
+    expect(onPass).toHaveBeenCalledOnce();
+  });
+
+  it('does nothing on Space when passing is not allowed', () => {
+    const onPass = vi.fn();
+    render(<PassPriorityControl priorityPlayerName={null} canPass={false} onPass={onPass} />);
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onPass).not.toHaveBeenCalled();
+  });
+
+  it('confirms attackers on Space during declare attackers', () => {
+    const onConfirm = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareAttackers
+        attackCount="2"
+        onConfirmAttackers={onConfirm}
+      />,
+    );
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
 });

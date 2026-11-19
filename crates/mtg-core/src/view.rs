@@ -101,6 +101,9 @@ pub struct SeatView {
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Whether the last change to the stack was an object resolving, rather than an object
+    /// going on it. A client that passes priority for a player holds it after a resolution.
+    pub stack_just_resolved: bool,
     pub log: Vec<String>,
     pub decision_index: usize,
 }
@@ -134,6 +137,9 @@ pub struct FullView {
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Whether the last change to the stack was an object resolving, rather than an object
+    /// going on it. A client that passes priority for a player holds it after a resolution.
+    pub stack_just_resolved: bool,
     pub log: Vec<String>,
     pub decision_index: usize,
 }

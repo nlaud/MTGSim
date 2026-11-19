@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
@@ -64,6 +65,36 @@ export function PassPriorityControl({
   targetCount = 0,
   totalTargets = 1,
 }: PassPriorityControlProps) {
+  // Space presses the main button: pass priority, or confirm attackers or blockers.
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+        return;
+      }
+      // A focused control or an open dialog keeps Space for itself.
+      const target = e.target instanceof Element ? e.target : null;
+      if (
+        target?.closest(
+          'input, textarea, select, button, [role="button"], [contenteditable="true"], [role="dialog"]',
+        ) ||
+        document.querySelector('[role="dialog"]')
+      ) {
+        return;
+      }
+      const button = primaryRef.current;
+      if (!button || button.disabled) {
+        return;
+      }
+      e.preventDefault();
+      button.click();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   let status: string;
   if (gameOver) {
     status = 'Game over';
@@ -129,28 +160,33 @@ export function PassPriorityControl({
 
       {isDeclareAttackers && (
         <button
+          ref={primaryRef}
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmAttackers}
           aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
         >
           {attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          <kbd>Space</kbd>
         </button>
       )}
 
       {isDeclareBlockers && (
         <button
+          ref={primaryRef}
           type="button"
           className="pass-btn combat-btn"
           onClick={onConfirmBlockers}
           aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
         >
           {blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          <kbd>Space</kbd>
         </button>
       )}
 
       {!isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
         <button
+          ref={primaryRef}
           type="button"
           className="pass-btn"
           disabled={!canPass}
@@ -158,6 +194,7 @@ export function PassPriorityControl({
           aria-label="Pass priority"
         >
           Pass priority
+          <kbd>Space</kbd>
         </button>
       )}
     </div>

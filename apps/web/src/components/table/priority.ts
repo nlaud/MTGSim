@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { PriorityAction } from '../../generated/PriorityAction';
+import type { Step } from '../../generated/Step';
 
 /**
  * True when the seat that holds priority can do something other than pass.
@@ -34,18 +35,61 @@ export function playableLandIds(request: DecisionRequest | null): GroupId[] {
 /** Full control per seat. A seat missing from the map has auto pass on. */
 export type FullControlBySeat = Readonly<Record<number, boolean>>;
 
+/** What the auto pass rules read from the game view. */
+export interface PriorityContext {
+  step: Step;
+  activePlayer: number;
+  /** The stack, top first. */
+  stack: readonly { state: { controller: number } }[];
+  /** Whether the last change to the stack was an object resolving. */
+  stackJustResolved: boolean;
+}
+
 /**
- * True when the client passes this request for the player: the request is priority,
- * the player has no other action, and that player's full control is off.
+ * The steps where a player keeps priority with an empty stack and something to do, on their
+ * own turn and on an opponent's turn. These are the default stops of MTG Arena.
+ */
+const OWN_TURN_STOPS: readonly Step[] = [
+  'preCombatMain',
+  'declareBlockers',
+  'firstStrikeCombatDamage',
+  'postCombatMain',
+];
+const OPPONENT_TURN_STOPS: readonly Step[] = [
+  'declareAttackers',
+  'declareBlockers',
+  'firstStrikeCombatDamage',
+  'endStep',
+];
+
+/**
+ * True when the client passes this priority for the player, as MTG Arena does:
+ * - Full control on: never.
+ * - Nothing to do but pass and mana abilities: always.
+ * - A non-empty stack: pass when the player put the top object there, and hold when an
+ *   opponent did or when an object just resolved.
+ * - An empty stack: hold only at the default stops above.
  */
 export function shouldAutoPass(
   request: DecisionRequest | null,
   fullControl: FullControlBySeat,
+  context: PriorityContext,
 ): boolean {
   if (request?.kind !== 'priority') {
     return false;
   }
-  return fullControl[request.seat] !== true && !priorityHasActions(request);
+  if (fullControl[request.seat] === true) {
+    return false;
+  }
+  if (!priorityHasActions(request)) {
+    return true;
+  }
+  const top = context.stack[0];
+  if (top) {
+    return top.state.controller === request.seat && !context.stackJustResolved;
+  }
+  const stops = request.seat === context.activePlayer ? OWN_TURN_STOPS : OPPONENT_TURN_STOPS;
+  return !stops.includes(context.step);
 }
 
 /**

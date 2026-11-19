@@ -91,6 +91,11 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Piles with counts:** Identical permanents share a pile with up to 4 visual layers, with arbitrary-precision counts (even 10^12 tokens render with zero slowdown).
 - **Interactive hand and zones:** Play lands by clicking legal cards, mulligan or bottom cards, pass priority, and inspect graveyard piles in place.
 - **Spells and the stack:** Cast spells and activate abilities with visual target arrows, automated or manual mana payment, and stack inspection with response windows.
+- **Priority:** Auto pass passes priority for each player the way MTG Arena does.
+  It passes when there is nothing to do but pass, passes over the player's own spell on top of the stack, and holds when an opponent's spell is on top or when something just resolved.
+  With an empty stack it holds only at the default stops: the player's own main phases, declare blockers and first strike damage steps, and the opponent's declare attackers, declare blockers, first strike damage and end steps.
+  Full control (Control+Shift) stops the player at every priority.
+  Space presses the main button: pass priority, or confirm attackers or blockers.
 - **Combat declarations:** Attack or block with individual creatures or partial counts from token piles using an interactive quantity picker.
 - **Combat damage:** Watch combat damage resolve with an animated smash sequence that reduces defending creature toughness and player life totals.
 - **Card zoom:** Hovering or right-clicking a card displays a large card view positioned dynamically without obstructing the card being inspected.

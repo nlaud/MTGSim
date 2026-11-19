@@ -166,6 +166,8 @@ pub struct Game {
     pub attacks: Vec<AttackDeclaration>,
     pub blocks: Vec<BlockDeclaration>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Whether the last change to the stack was an object resolving.
+    pub stack_just_resolved: bool,
     pub game_events: Vec<GameEvent>,
     pub declared_attackers_this_step: bool,
     pub declared_blockers_this_step: bool,
@@ -288,6 +290,7 @@ impl Game {
             attacks: Vec::new(),
             blocks: Vec::new(),
             combat_damage_events: Vec::new(),
+            stack_just_resolved: false,
             game_events: Vec::new(),
             declared_attackers_this_step: false,
             declared_blockers_this_step: false,
@@ -2476,6 +2479,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
+        self.stack_just_resolved = false;
 
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
@@ -2487,6 +2491,7 @@ impl Game {
         let Some(spell_group) = self.stack.pop_top_group() else {
             return;
         };
+        self.stack_just_resolved = true;
 
         let card_id = match &spell_group.state.kind {
             ObjectKind::Card(id) => id.clone(),
@@ -3246,6 +3251,7 @@ impl Game {
                 .map(GroupView::from_group)
                 .collect(),
             combat_damage_events: self.combat_damage_events.clone(),
+            stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
             decision_index: self.decision_log.len(),
         }
@@ -3277,6 +3283,7 @@ impl Game {
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
+            stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
             decision_index: self.decision_log.len(),
         }

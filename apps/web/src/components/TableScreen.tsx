@@ -419,10 +419,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       // unless auto pass is about to pass for that seat. Sandbox keeps its view.
       const request = batch.full?.decisionRequest;
       if (
+        batch.full &&
         request &&
         'seat' in request &&
         povRef.current !== 'sandbox' &&
-        !shouldAutoPass(request, fullControlRef.current)
+        !shouldAutoPass(request, fullControlRef.current, batch.full.view)
       ) {
         await switchPov(request.seat);
       }
@@ -584,20 +585,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     [activeRequest, currentView],
   );
 
-  // Auto pass: when the seat with priority can do nothing but pass, pass for it.
+  // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
   // The full socket carries every request, so its decision index keys each pass once.
   const autoPassedIndexRef = useRef<number | null>(null);
-  const fullDecisionIndex = fullView?.decisionIndex ?? null;
   useEffect(() => {
-    if (fullDecisionIndex === null || !shouldAutoPass(fullRequest, fullControl)) {
+    if (fullView === null || !shouldAutoPass(fullRequest, fullControl, fullView)) {
       return;
     }
-    if (autoPassedIndexRef.current === fullDecisionIndex) {
+    if (autoPassedIndexRef.current === fullView.decisionIndex) {
       return;
     }
-    autoPassedIndexRef.current = fullDecisionIndex;
+    autoPassedIndexRef.current = fullView.decisionIndex;
     sendDecision({ action: 'passPriority' });
-  }, [fullDecisionIndex, fullRequest, fullControl, sendDecision]);
+  }, [fullView, fullRequest, fullControl, sendDecision]);
 
   // UI Handlers
   const handlePassPriority = () => {
@@ -675,10 +675,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   // Mana sources light up only for the seat on screen, and not while auto pass is about to
   // pass, so the outlines do not blink on and off as play moves through the steps.
   const viewerDecides =
+    currentView !== null &&
     activeRequest !== null &&
     'seat' in activeRequest &&
     (pov === 'sandbox' || pov === activeRequest.seat) &&
-    !shouldAutoPass(activeRequest, fullControl);
+    !shouldAutoPass(activeRequest, fullControl, currentView);
   const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
 

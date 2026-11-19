@@ -1024,6 +1024,18 @@
   cursor: not-allowed;
 }
 
+/* The key that presses the button, as a quiet hint beside the label. */
+.pass-btn kbd {
+  margin-left: 8px;
+  padding: 0 4px;
+  border: 1px solid rgb(6 20 28 / 0.35);
+  border-radius: 3px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
 .pass-status {
   display: flex;
   flex-wrap: wrap;
