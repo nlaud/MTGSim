@@ -334,4 +334,117 @@ test.describe('Phase 3 Playable Core E2E', () => {
     }
     expect(await page.evaluate(() => (window as unknown as { smashes: number }).smashes)).toBe(1);
   });
+
+  test('Only creatures that attack move or smash, in every later combat too', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.goto('/');
+    await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
+    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
+    await page.getByLabel('Seed (optional)').fill('42');
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await povSelect(page).selectOption('1');
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+
+    await povSelect(page).selectOption('sandbox');
+    await createTokens(page, {
+      name: 'Synthetic Giant',
+      seat: '0',
+      qty: '3',
+      creature: true,
+      power: '3',
+      toughness: '2',
+    });
+    await createTokens(page, {
+      name: 'Synthetic Trampler',
+      seat: '1',
+      qty: '2',
+      creature: true,
+      power: '4',
+      toughness: '3',
+    });
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+
+    // Record each tile that starts to show as attacking, and each smash, with the turn.
+    await page.evaluate(() => {
+      const w = window as unknown as { motion: string[] };
+      w.motion = [];
+      const turn = () => document.querySelector('.second-bar .turn-label')?.textContent ?? '';
+      const seen = new WeakSet<Element>();
+      const scan = () => {
+        for (const tile of document.querySelectorAll('.bf-tile.attacking')) {
+          if (!seen.has(tile)) {
+            seen.add(tile);
+            w.motion.push(`${turn()} attacking ${tile.getAttribute('aria-label') ?? ''}`);
+          }
+        }
+        for (const tile of document.querySelectorAll('.bf-tile:not(.attacking)')) {
+          seen.delete(tile);
+        }
+      };
+      new MutationObserver(scan).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+      // The original method is called with the right element below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if (JSON.stringify(frames).includes('scale(1.08)')) {
+          w.motion.push(`${turn()} smash ${this.getAttribute('aria-label') ?? ''}`);
+        }
+        return animate.call(this, frames, options);
+      };
+    });
+
+    const passUntil = async (target: ReturnType<typeof page.getByRole>) => {
+      await expect(async () => {
+        if (!(await target.isVisible())) {
+          const pass = page.getByRole('button', { name: 'Pass priority' });
+          if ((await pass.isVisible()) && (await pass.isEnabled())) await pass.click();
+        }
+        await expect(target).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 30000 });
+    };
+
+    // Turn 1: Seat 1 attacks with its Giants, and Seat 2 does not block.
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await passUntil(noAttackers);
+    await page
+      .locator('.viewer-seat-area .bf-tile.legal-attacker', { hasText: 'Synthetic Giant' })
+      .click();
+    await page
+      .getByRole('dialog', { name: 'Attack with Synthetic Giant' })
+      .getByRole('button', { name: 'Attack with 3' })
+      .click();
+    await page.getByRole('button', { name: 'Attack (3)' }).click();
+    await passUntil(page.getByRole('button', { name: 'No blockers' }));
+    await page.getByRole('button', { name: 'No blockers' }).click();
+    await expect(page.getByLabel('Life: 11')).toBeVisible({ timeout: 10000 });
+
+    // Turns 2 and 3: nobody attacks. Play goes on until turn 4 starts.
+    await expect(async () => {
+      if (await noAttackers.isVisible()) {
+        await noAttackers.click();
+      } else if (await page.getByText(/^Discard \d+ card/).isVisible()) {
+        await page.locator('.hand .hand-card').first().click();
+        await page.getByRole('button', { name: 'Confirm' }).click();
+      } else {
+        const pass = page.getByRole('button', { name: 'Pass priority' });
+        if ((await pass.isVisible()) && (await pass.isEnabled())) await pass.click();
+      }
+      await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 4', {
+        timeout: 300,
+      });
+    }).toPass({ timeout: 90000 });
+
+    const motion = await page.evaluate(() => (window as unknown as { motion: string[] }).motion);
+    const later = motion.filter((m) => !m.startsWith('Turn 1 '));
+    expect(later, motion.join(' | ')).toEqual([]);
+    expect(motion.filter((m) => m.includes(' smash '))).toHaveLength(1);
+  });
 });
