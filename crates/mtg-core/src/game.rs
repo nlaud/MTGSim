@@ -1578,7 +1578,7 @@ impl Game {
                     .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
 
                 if auto {
-                    self.auto_pay_mana(seat, &cost)?;
+                    self.auto_pay_mana(seat, &cost, &pending.chosen_targets)?;
                 } else if !self.players[seat].mana_pool.pay(&cost) {
                     return Err(DecisionError::InvalidDecision(
                         "Insufficient mana in pool".to_string(),
@@ -1762,9 +1762,9 @@ impl Game {
                         split_group.state,
                     ));
                 } else {
-                    let new_gid = self.gen_group_id();
+                    let keep_id = split_group.id;
                     self.battlefield
-                        .insert(split_group.state, qty.clone(), false, new_gid);
+                        .insert(split_group.state, qty.clone(), false, keep_id);
                 }
 
                 // If mana ability: resolve immediately
@@ -2295,17 +2295,28 @@ impl Game {
         available.can_pay(cost)
     }
 
-    fn auto_pay_mana(&mut self, seat: usize, cost: &ManaCost) -> Result<(), DecisionError> {
+    /// Taps the player's mana sources to pay `cost`. A permanent that the spell targets is
+    /// tapped last, because tapping it moves it to a new group and the target would be lost.
+    fn auto_pay_mana(
+        &mut self,
+        seat: usize,
+        cost: &ManaCost,
+        targeted: &[TargetChoice],
+    ) -> Result<(), DecisionError> {
         if self.players[seat].mana_pool.pay(cost) {
             return Ok(());
         }
 
         while !self.players[seat].mana_pool.can_pay(cost) {
-            let found = self.battlefield.groups.iter().find_map(|g| {
-                if g.state.controller.0 == seat
-                    && !g.state.tapped
-                    && let Some(def) = self.get_card_def(&g.state.kind)
-                {
+            let sources: Vec<(GroupId, ManaCost)> = self
+                .battlefield
+                .groups
+                .iter()
+                .filter_map(|g| {
+                    if g.state.controller.0 != seat || g.state.tapped {
+                        return None;
+                    }
+                    let def = self.get_card_def(&g.state.kind)?;
                     for ab in &def.face.abilities {
                         if let Ability::Activated {
                             costs,
@@ -2325,9 +2336,29 @@ impl Game {
                             }
                         }
                     }
-                }
-                None
-            });
+                    None
+                })
+                .collect();
+
+            let untargeted: Vec<(GroupId, ManaCost)> = sources
+                .iter()
+                .filter(|(gid, _)| !targeted.contains(&TargetChoice::Object(*gid)))
+                .cloned()
+                .collect();
+            let sources = if untargeted.is_empty() {
+                sources
+            } else {
+                untargeted
+            };
+
+            // Tap a source that supplies a color the cost still lacks before any other source,
+            // so that a Mountain is not tapped to pay for black mana.
+            let pool = &self.players[seat].mana_pool;
+            let found = sources
+                .iter()
+                .find(|(_, mc)| mana_fills_a_shortage(mc, cost, pool))
+                .or_else(|| sources.first())
+                .cloned();
 
             let Some((gid, mc)) = found else {
                 break;
@@ -2339,9 +2370,10 @@ impl Game {
                 .split_off(gid, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(gid.0))?;
             split.state.tapped = true;
-            let new_gid = self.gen_group_id();
+            // Keep the group's id when the whole group was taken, so it can still be a target.
+            let keep_id = split.id;
             self.battlefield
-                .insert(split.state, Qty::ONE, true, new_gid);
+                .insert(split.state, Qty::ONE, true, keep_id);
             self.players[seat].mana_pool.add_cost(&mc);
         }
 
@@ -3346,4 +3378,25 @@ fn validate_color_choices(
         ));
     }
     Ok(())
+}
+
+/// Whether the mana from one source supplies a colored part of `cost` that `pool` still lacks.
+fn mana_fills_a_shortage(mana: &ManaCost, cost: &ManaCost, pool: &ManaPool) -> bool {
+    let lacks = |have: &Qty, need: u32| have < &Qty::from(need);
+    (mana.white > 0 && lacks(&pool.white, cost.white))
+        || (mana.blue > 0 && lacks(&pool.blue, cost.blue))
+        || (mana.black > 0 && lacks(&pool.black, cost.black))
+        || (mana.red > 0 && lacks(&pool.red, cost.red))
+        || (mana.green > 0 && lacks(&pool.green, cost.green))
+        || (mana.colorless > 0 && lacks(&pool.colorless, cost.colorless))
+        || cost.hybrid.iter().any(|(a, b)| {
+            [a, b].iter().any(|c| match c {
+                ManaColor::White => mana.white > 0 && pool.white.is_zero(),
+                ManaColor::Blue => mana.blue > 0 && pool.blue.is_zero(),
+                ManaColor::Black => mana.black > 0 && pool.black.is_zero(),
+                ManaColor::Red => mana.red > 0 && pool.red.is_zero(),
+                ManaColor::Green => mana.green > 0 && pool.green.is_zero(),
+                ManaColor::Colorless => mana.colorless > 0 && pool.colorless.is_zero(),
+            })
+        })
 }
