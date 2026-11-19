@@ -2532,15 +2532,10 @@ impl Game {
                         TargetChoice::Object(gid) => {
                             // Damage goes to one object, even from within a counted pile.
                             let dmg = amt.to_i64().unwrap_or(0) as i32;
-                            let moved = self.gen_group_id();
                             if self
-                                .battlefield
-                                .modify_state(
-                                    *gid,
-                                    &Qty::ONE,
-                                    |state| state.marked_damage += dmg,
-                                    moved,
-                                )
+                                .modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                                    state.marked_damage += dmg
+                                })
                                 .is_some()
                             {
                                 self.game_events.push(GameEvent {
@@ -2622,6 +2617,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
+                    self.move_combat_members(gid, None, &qty);
                     let owner = state.owner.0;
                     let new_gid = self.gen_group_id();
                     self.players[owner]
@@ -2651,6 +2647,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
+                    self.move_combat_members(gid, None, &qty);
                     let new_gid = self.gen_group_id();
                     self.exile.insert(state, qty, false, new_gid);
                 }
@@ -2669,17 +2666,13 @@ impl Game {
                         qty,
                         snapshot,
                     });
-                    let moved = self.gen_group_id();
-                    let _ = self.battlefield.modify_state(
-                        gid,
-                        &step_res
-                            .objects
-                            .last()
-                            .map(|o| o.qty.clone())
-                            .unwrap_or(Qty::ONE),
-                        |state| state.tapped = tapped,
-                        moved,
-                    );
+                    let tap_qty = step_res
+                        .objects
+                        .last()
+                        .map(|o| o.qty.clone())
+                        .unwrap_or(Qty::ONE);
+                    let _ =
+                        self.modify_battlefield_state(gid, &tap_qty, |state| state.tapped = tapped);
                 }
             }
             Effect::CreateToken {
@@ -2729,19 +2722,11 @@ impl Game {
             } => {
                 let cnt = self.eval_context_value(count, context);
                 if let Some(TargetChoice::Object(gid)) = context.targets.first()
-                    && {
-                        let moved = self.gen_group_id();
-                        self.battlefield
-                            .modify_state(
-                                *gid,
-                                &Qty::ONE,
-                                |state| {
-                                    *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
-                                },
-                                moved,
-                            )
-                            .is_some()
-                    }
+                    && self
+                        .modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                            *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
+                        })
+                        .is_some()
                 {
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::Counters {
@@ -2775,21 +2760,15 @@ impl Game {
             } => {
                 let target_groups = self.get_affected_groups(affected, controller, context);
                 for (gid, qty, _) in target_groups {
-                    let moved = self.gen_group_id();
-                    let _ = self.battlefield.modify_state(
-                        gid,
-                        &qty,
-                        |state| {
-                            state.power_modifier += power_mod;
-                            state.toughness_modifier += toughness_mod;
-                            for kw in keywords {
-                                if !state.granted_keywords.contains(kw) {
-                                    state.granted_keywords.push(*kw);
-                                }
+                    let _ = self.modify_battlefield_state(gid, &qty, |state| {
+                        state.power_modifier += power_mod;
+                        state.toughness_modifier += toughness_mod;
+                        for kw in keywords {
+                            if !state.granted_keywords.contains(kw) {
+                                state.granted_keywords.push(*kw);
                             }
-                        },
-                        moved,
-                    );
+                        }
+                    });
                 }
             }
             Effect::AddMana { player, mana } => {
@@ -2959,6 +2938,67 @@ impl Game {
         }
 
         context.eval_player(pref, controller, &controller_lookup)
+    }
+
+    /// Changes the state of `qty` members of a battlefield group, merges the result by state,
+    /// and keeps the combat declarations pointing at the groups the creatures are now in.
+    fn modify_battlefield_state<F>(&mut self, gid: GroupId, qty: &Qty, mutate: F) -> Option<GroupId>
+    where
+        F: FnOnce(&mut ObjectState),
+    {
+        let spare_id = self.gen_group_id();
+        let new_gid = self.battlefield.modify_state(gid, qty, mutate, spare_id)?;
+        if new_gid != gid {
+            self.move_combat_members(gid, Some(new_gid), qty);
+        }
+        Some(new_gid)
+    }
+
+    /// Moves `qty` members of an attacking or blocking group to another group, or out of combat
+    /// when `to` is `None`, so that declarations never name more creatures than a group holds.
+    fn move_combat_members(&mut self, from: GroupId, to: Option<GroupId>, qty: &Qty) {
+        if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
+            let take = self.attacks[pos].qty.clone().min(qty.clone());
+            let defender_seat = self.attacks[pos].defender_seat;
+            self.attacks[pos].qty = &self.attacks[pos].qty - &take;
+            if self.attacks[pos].qty.is_zero() {
+                self.attacks.remove(pos);
+            }
+            if let Some(to) = to {
+                if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
+                    other.qty += &take;
+                } else {
+                    self.attacks.push(AttackDeclaration {
+                        attacker_group: to,
+                        qty: take,
+                        defender_seat,
+                    });
+                }
+            }
+        }
+        if let Some(pos) = self.blocks.iter().position(|b| b.blocker_group == from) {
+            let take = self.blocks[pos].qty.clone().min(qty.clone());
+            let attacker_group = self.blocks[pos].attacker_group;
+            self.blocks[pos].qty = &self.blocks[pos].qty - &take;
+            if self.blocks[pos].qty.is_zero() {
+                self.blocks.remove(pos);
+            }
+            if let Some(to) = to {
+                if let Some(other) = self
+                    .blocks
+                    .iter_mut()
+                    .find(|b| b.blocker_group == to && b.attacker_group == attacker_group)
+                {
+                    other.qty += &take;
+                } else {
+                    self.blocks.push(BlockDeclaration {
+                        blocker_group: to,
+                        qty: take,
+                        attacker_group,
+                    });
+                }
+            }
+        }
     }
 
     fn get_affected_groups(
