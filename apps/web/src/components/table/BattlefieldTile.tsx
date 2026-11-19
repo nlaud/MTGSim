@@ -32,6 +32,23 @@ interface BattlefieldTileProps {
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
 }
 
+/**
+ * Power and toughness, with damage marked this turn taken off the toughness and shown in red,
+ * so a 3/3 with 2 damage reads 3/1 until the damage wears off (rule 514.2).
+ */
+function PowerToughness({ text, damage }: { text: string; damage: number }) {
+  const [power, toughness] = text.split('/');
+  const left = Number(toughness) - damage;
+  if (damage <= 0 || power === undefined || !Number.isInteger(left)) {
+    return <span className="pt">{text}</span>;
+  }
+  return (
+    <span className="pt" title={`${damage.toString()} damage marked`}>
+      {power}/<span className="pt-hurt">{left.toString()}</span>
+    </span>
+  );
+}
+
 export function BattlefieldTile({
   group,
   cardCache,
@@ -153,7 +170,9 @@ export function BattlefieldTile({
             </div>
           )}
           <div className="nm">{info.name}</div>
-          {info.powerToughness && <span className="pt">{info.powerToughness}</span>}
+          {info.powerToughness && (
+            <PowerToughness text={info.powerToughness} damage={info.damage} />
+          )}
         </div>
       </div>
     </div>

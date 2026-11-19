@@ -15,6 +15,8 @@ export interface CardInfo {
   printingId: string | null;
   /** Printed or granted vigilance: the creature does not tap to attack (rule 702.20). */
   vigilance: boolean;
+  /** Damage marked on the object this turn (rule 120.3). */
+  damage: number;
 }
 
 /**
@@ -63,6 +65,7 @@ export function getGroupCardInfo(
       powerToughness: null,
       printingId: null,
       vigilance: false,
+      damage: group.state.markedDamage,
     };
   }
 
@@ -81,6 +84,7 @@ export function getGroupCardInfo(
       powerToughness: pt,
       printingId: tokenArt[tokenArtKey(token)] ?? null,
       vigilance: token.keywords.includes('vigilance') || granted,
+      damage: group.state.markedDamage,
     };
   }
 
@@ -94,6 +98,7 @@ export function getGroupCardInfo(
       powerToughness: null,
       printingId: null,
       vigilance: false,
+      damage: group.state.markedDamage,
     };
   }
 
@@ -112,6 +117,7 @@ export function getGroupCardInfo(
     powerToughness: pt,
     printingId: detail.defaultPrintingId,
     vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
+    damage: group.state.markedDamage,
   };
 }
 

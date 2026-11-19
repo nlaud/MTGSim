@@ -369,14 +369,19 @@
 }
 
 .lane {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
   flex: 1 1 0;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
+  /* Cards may reach past their lane, in front of the rest of the board, rather than be cut. */
+  overflow: visible;
+}
+
+/* Creatures move and stack the most, so their lane draws in front of the lands and seats. */
+.creature-lane {
+  z-index: 2;
 }
 
 .lane + .lane {
@@ -643,6 +648,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.bf-tile .pt-hurt {
+  color: var(--t-danger);
 }
 
 .bf-tile .pt {
@@ -1551,12 +1560,9 @@ html.vt-pov .hand-wrapper {
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }
 
-/*
- * An attacker moves toward the defender. The creature row keeps that much extra room on
- * the side it moves to, so the lane never cuts the card off.
- */
+/* An attacker moves toward the defender, in front of the rest of the board. */
 .table-screen {
-  --attack-push: 12px;
+  --attack-push: 14px;
 }
 
 .table-screen[data-seats='3'],
@@ -1574,24 +1580,6 @@ html.vt-pov .hand-wrapper {
 
 .other-seats .bf-tile.attacking {
   transform: translateY(var(--attack-push));
-}
-
-.viewer-seat-area .creature-lane .row:not(:empty) {
-  padding-top: calc(12px + var(--attack-push));
-}
-
-.other-seats .creature-lane .row:not(:empty) {
-  padding-bottom: calc(6px + var(--attack-push));
-}
-
-.table-screen[data-seats='3'] .viewer-seat-area .creature-lane .row:not(:empty),
-.table-screen[data-seats='4'] .viewer-seat-area .creature-lane .row:not(:empty) {
-  padding-top: calc(7px + var(--attack-push));
-}
-
-.table-screen[data-seats='3'] .other-seats .creature-lane .row:not(:empty),
-.table-screen[data-seats='4'] .other-seats .creature-lane .row:not(:empty) {
-  padding-bottom: calc(2px + var(--attack-push));
 }
 
 /*
@@ -1669,6 +1657,11 @@ html.vt-pov .hand-wrapper {
   outline-offset: 2px;
   cursor: crosshair;
   animation: pulse-target 1s infinite alternate;
+}
+
+/* Inside the entry, because the side column cuts off anything past its edges. */
+.stk.target-legal {
+  outline-offset: -3px;
 }
 
 @keyframes pulse-target {
@@ -2004,4 +1997,43 @@ html.vt-pov .hand-wrapper {
 .game-over-detail {
   color: var(--t-muted);
   font-size: 13px;
+}
+
+/* The damage a creature or player takes, rising over it at the moment of the hit */
+.damage-float {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  color: #fff;
+  font:
+    800 20px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  text-shadow:
+    0 0 6px rgb(229 107 93 / 0.95),
+    0 2px 4px rgb(0 0 0 / 0.8);
+}
+
+/* Combat arrows: attackers to the players they attack, blockers to the attackers they block */
+.combat-arrows {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.combat-arrow {
+  stroke-width: 2.5;
+  opacity: 0.85;
+}
+
+.combat-arrow.attack {
+  stroke: var(--t-danger);
+}
+
+.combat-arrow.block {
+  stroke: var(--t-accent);
 }

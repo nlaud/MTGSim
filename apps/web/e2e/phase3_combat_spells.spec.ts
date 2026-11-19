@@ -1,12 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
 async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+}
+
+/**
+ * Clicks a button that may come and go as play moves on. A plain click waits for the button
+ * until the test times out, so a loop that polls the table would stall.
+ */
+async function tryClick(button: Locator): Promise<void> {
+  await button.click({ timeout: 500 }).catch(() => undefined);
 }
 
 function povSelect(page: Page) {
@@ -185,7 +193,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const noAttackers = page.getByRole('button', { name: 'No attackers' });
     await expect(async () => {
       if (!(await noAttackers.isVisible())) {
-        await page.getByRole('button', { name: 'Pass priority' }).click();
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       }
       await expect(noAttackers).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
@@ -219,6 +227,9 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(blockDialog.getByLabel('How many Synthetic Trampler')).toHaveValue('2');
     await blockDialog.getByLabel('How many Synthetic Trampler').fill('1');
     await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
+    // Arrows show the picked block and the declared attack.
+    await expect(page.locator('.combat-arrow.block')).toHaveCount(1);
+    await expect(page.locator('.combat-arrow.attack').first()).toBeVisible();
     await takeScreenshot(page, 'block-declaration.png');
     await page.getByRole('button', { name: 'Block (1)' }).click();
 
@@ -261,7 +272,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const land = page.locator('.hand .hand-card.playable').first();
     await expect(async () => {
       if (!(await land.isVisible())) {
-        await page.getByRole('button', { name: 'Pass priority' }).click();
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       }
       await expect(land).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
@@ -281,13 +292,19 @@ test.describe('Phase 3 Playable Core E2E', () => {
 
     // Count every combat smash from here on.
     await page.evaluate(() => {
-      const w = window as unknown as { smashes: number };
+      const w = window as unknown as { smashes: number; lifeAtSmash: string[] };
       w.smashes = 0;
+      w.lifeAtSmash = [];
       // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
-        if (JSON.stringify(frames).includes('scale(1.08)')) w.smashes += 1;
+        if (JSON.stringify(frames).includes('scale(1.08)')) {
+          w.smashes += 1;
+          for (const life of document.querySelectorAll('[aria-label^="Life: "]')) {
+            w.lifeAtSmash.push(life.textContent);
+          }
+        }
         return animate.call(this, frames, options);
       };
     });
@@ -295,24 +312,27 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const noAttackers = page.getByRole('button', { name: 'No attackers' });
     await expect(async () => {
       if (!(await noAttackers.isVisible())) {
-        await page.getByRole('button', { name: 'Pass priority' }).click();
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       }
       await expect(noAttackers).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
 
-    // A picked attacker taps at once and moves up without leaving its lane.
+    // A picked attacker taps at once and moves up. It may reach past its lane, in front of the
+    // board, but stays whole on the table.
     await giants.click();
     const dialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
     await dialog.getByRole('button', { name: 'Attack with 3' }).click();
     await expect(giants).toHaveAttribute('aria-label', /tapped, attacking/);
     await page.waitForTimeout(400);
-    const inLane = await giants.evaluate((tile) => {
-      const lane = tile.closest('.lane');
+    const onTable = await giants.evaluate((tile) => {
+      const field = tile.closest('.table-field');
       const face = tile.querySelector('.face');
-      if (!lane || !face) return false;
-      return face.getBoundingClientRect().top >= lane.getBoundingClientRect().top;
+      if (!field || !face) return false;
+      const box = face.getBoundingClientRect();
+      const area = field.getBoundingClientRect();
+      return box.top >= area.top && box.bottom <= area.bottom;
     });
-    expect(inLane).toBe(true);
+    expect(onTable).toBe(true);
     await takeScreenshot(page, 'attacker-picked.png');
     await page.getByRole('button', { name: 'Attack (3)' }).click();
 
@@ -321,15 +341,20 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const damaged = page.getByLabel('Life: 11');
     await expect(async () => {
       if (!(await damaged.isVisible())) {
-        await page.getByRole('button', { name: 'Pass priority' }).click();
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       }
       await expect(damaged).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 20000 });
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { smashes: number }).smashes))
       .toBe(1);
+    // Life totals change only after the smash: while it plays, both still read 20.
+    const lifeAtSmash = await page.evaluate(
+      () => (window as unknown as { lifeAtSmash: string[] }).lifeAtSmash,
+    );
+    expect(lifeAtSmash).toEqual(['20', '20']);
     for (let i = 0; i < 3; i++) {
-      await page.getByRole('button', { name: 'Pass priority' }).click();
+      await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       await page.waitForTimeout(300);
     }
     expect(await page.evaluate(() => (window as unknown as { smashes: number }).smashes)).toBe(1);
@@ -404,8 +429,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const passUntil = async (target: ReturnType<typeof page.getByRole>) => {
       await expect(async () => {
         if (!(await target.isVisible())) {
-          const pass = page.getByRole('button', { name: 'Pass priority' });
-          if ((await pass.isVisible()) && (await pass.isEnabled())) await pass.click();
+          await tryClick(page.getByRole('button', { name: 'Pass priority' }));
         }
         await expect(target).toBeVisible({ timeout: 1000 });
       }).toPass({ timeout: 30000 });
@@ -429,13 +453,12 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // Turns 2 and 3: nobody attacks. Play goes on until turn 4 starts.
     await expect(async () => {
       if (await noAttackers.isVisible()) {
-        await noAttackers.click();
+        await tryClick(noAttackers);
       } else if (await page.getByText(/^Discard \d+ card/).isVisible()) {
-        await page.locator('.hand .hand-card').first().click();
-        await page.getByRole('button', { name: 'Confirm' }).click();
+        await tryClick(page.locator('.hand .hand-card').first());
+        await tryClick(page.getByRole('button', { name: 'Confirm' }));
       } else {
-        const pass = page.getByRole('button', { name: 'Pass priority' });
-        if ((await pass.isVisible()) && (await pass.isEnabled())) await pass.click();
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
       }
       await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 4', {
         timeout: 300,

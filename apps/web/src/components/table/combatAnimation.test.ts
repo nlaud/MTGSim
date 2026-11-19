@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CombatDamageEvent } from '../../generated/CombatDamageEvent';
-import { newCombatDamage, playCombatDamageSmash } from './combatAnimation';
+import { combatBlows, newCombatDamage, playCombatDamageSmash } from './combatAnimation';
 
 const hit = (source: number, amount: string): CombatDamageEvent => ({
   source,
@@ -24,5 +24,26 @@ describe('combatAnimation', () => {
 
   it('plays all damage of a new combat', () => {
     expect(newCombatDamage([hit(1, '3')], [hit(5, '2')])).toEqual([hit(5, '2')]);
+  });
+
+  it('pairs an attacker and its blocker into one blow where both take damage', () => {
+    const events: CombatDamageEvent[] = [
+      { source: 1, target: { kind: 'group', value: 2 }, amount: '3' },
+      { source: 3, target: { kind: 'player', value: 1 }, amount: '2' },
+      { source: 2, target: { kind: 'group', value: 1 }, amount: '1' },
+    ];
+    expect(combatBlows(events, new Set([1, 3]))).toEqual([
+      { source: 1, target: { kind: 'group', value: 2 }, dealt: '3', taken: '1' },
+      { source: 3, target: { kind: 'player', value: 1 }, dealt: '2', taken: null },
+    ]);
+  });
+
+  it('lets a blocker strike on its own when its attacker dealt it nothing', () => {
+    const events: CombatDamageEvent[] = [
+      { source: 2, target: { kind: 'group', value: 1 }, amount: '4' },
+    ];
+    expect(combatBlows(events, new Set([1]))).toEqual([
+      { source: 2, target: { kind: 'group', value: 1 }, dealt: '4', taken: null },
+    ]);
   });
 });

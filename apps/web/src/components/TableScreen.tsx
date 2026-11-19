@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   encodeClientMessage,
@@ -27,6 +27,8 @@ import { ArrowsOverlay } from './table/ArrowsOverlay';
 import { PileQuantityDialog } from './table/PileQuantityDialog';
 import { CardZoom } from './table/CardZoom';
 import { ColorChoiceDialog } from './table/ColorChoiceDialog';
+import { CombatArrows } from './table/CombatArrows';
+import { combatLinks } from './table/combatLinks';
 import { GameOverBanner } from './table/GameOverBanner';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
@@ -370,6 +372,21 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       const origin = playing ? capturePlayOrigin(move.key, move.seat, move.cardId) : null;
 
+      // Combat damage plays on the board as it was, so creatures that die still slam and
+      // are hit. The new view, with damage marked and the dead gone, shows after it.
+      if (batch.full) {
+        const damage = newCombatDamage(
+          before?.combatDamageEvents ?? [],
+          batch.full.view.combatDamageEvents,
+        );
+        if (damage.length > 0) {
+          const attackers = new Set(
+            (before?.battlefield ?? []).filter((g) => g.state.attacking !== null).map((g) => g.id),
+          );
+          await playCombatDamageSmash(damage, attackers);
+        }
+      }
+
       // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
       flushSync(apply);
@@ -405,13 +422,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           before.activePlayer !== after.activePlayer
         ) {
           await sleep(PHASE_HOLD_MS);
-        }
-      }
-
-      if (after) {
-        const damage = newCombatDamage(before?.combatDamageEvents ?? [], after.combatDamageEvents);
-        if (damage.length > 0) {
-          await playCombatDamageSmash(damage);
         }
       }
 
@@ -671,6 +681,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const legalTargetSeats = currentTargetChoices
     .filter((c) => c.kind === 'player')
     .map((c) => c.value);
+
+  const battlefieldNow = currentView?.battlefield;
+  const combatArrowLinks = useMemo(
+    () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks),
+    [battlefieldNow, pendingAttacks, pendingBlocks],
+  );
 
   // Mana sources light up only for the seat on screen, and not while auto pass is about to
   // pass, so the outlines do not blink on and off as play moves through the steps.
@@ -1025,6 +1041,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
 
         {/* Hover arrows between stack and source/targets */}
         <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
+        <CombatArrows links={combatArrowLinks} />
 
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">

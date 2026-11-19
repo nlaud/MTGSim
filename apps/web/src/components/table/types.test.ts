@@ -64,3 +64,9 @@ describe('getGroupCardInfo token art', () => {
     expect(getGroupCardInfo(tokenGroup({}), {}).printingId).toBeNull();
   });
 });
+
+describe('getGroupCardInfo damage', () => {
+  it('reports the damage marked this turn', () => {
+    expect(getGroupCardInfo(tokenGroup({ markedDamage: 2 }), {}).damage).toBe(2);
+  });
+});
