@@ -386,11 +386,14 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const viewer = page.locator('.viewer-seat-area .who');
 
     // Seat 1 and Seat 2 each play a land. With this seed Seat 1 has no land on its second
-    // turn, so the next stop is Seat 2's second turn, with a land to play.
-    await page.locator('.hand .hand-card.playable').first().click();
-    await expect(viewer).toContainText('Seat 2', { timeout: 10000 });
+    // turn (turn 3), so the next stop is Seat 2's second turn (turn 4), with a land to play.
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 2 - Seat 2', {
+      timeout: 10000,
+    });
+    await expect(viewer).toContainText('Seat 2');
+    await page.locator('.hand .hand-card.playable').first().click();
+    await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 4 - Seat 2', {
       timeout: 15000,
     });
     await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
