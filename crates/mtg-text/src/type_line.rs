@@ -64,6 +64,7 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
         for word in sub_str.split_whitespace() {
             let clean = word.trim_matches(|c: char| !c.is_alphanumeric());
             if !clean.is_empty() {
+                crate::registry::register_subtype(clean);
                 subtypes.push(clean.to_string());
             }
         }

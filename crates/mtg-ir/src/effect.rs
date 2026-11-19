@@ -1,3 +1,4 @@
+use crate::card_type::CardType;
 use crate::filter::Filter;
 use crate::keyword::KeywordId;
 use crate::mana::Color;
@@ -50,6 +51,12 @@ pub enum Effect {
         toughness: i32,
         colors: Vec<Color>,
         subtypes: Vec<String>,
+        /// Card types of the token. Empty means a plain creature token.
+        #[serde(default)]
+        card_types: Vec<CardType>,
+        /// Keywords the token has.
+        #[serde(default)]
+        keywords: Vec<KeywordId>,
         player: PlayerRef,
     },
     PutCounters {
@@ -59,6 +66,12 @@ pub enum Effect {
     },
     CounterSpell {
         target: TargetSpec,
+    },
+    Tap {
+        target: Affected,
+    },
+    Untap {
+        target: Affected,
     },
     ContinuousMod {
         affected: Affected,
@@ -82,6 +95,12 @@ impl Effect {
                 target: Affected::Target(target),
             }
             | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::Tap {
+                target: Affected::Target(target),
+            }
+            | Self::Untap {
                 target: Affected::Target(target),
             }
             | Self::ContinuousMod {

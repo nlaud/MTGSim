@@ -3,6 +3,7 @@ use crate::mana_pool::ManaPool;
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
 use mtg_ir::mana::{ManaColor, ManaCost};
+use mtg_ir::mana_production::ChoiceMode;
 use mtg_ir::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,8 @@ pub enum DecisionRequest {
         seat: usize,
         options: Vec<ManaColor>,
         amount: Qty,
+        /// Whether each mana is chosen on its own or all of it must be one color.
+        mode: ChoiceMode,
     },
     DeclareAttackers {
         seat: usize,

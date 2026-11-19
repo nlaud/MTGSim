@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const SCHEMA_VERSION: i32 = 2;
 
 /// The version of the oracle text parser. Bumping this invalidates cached parse results.
-pub const PARSER_VERSION: i32 = 1;
+pub const PARSER_VERSION: i32 = 2;
 
 /// Computes the SHA-256 hex digest of oracle text.
 pub fn hash_oracle_text(text: &str) -> String {
@@ -127,11 +127,28 @@ impl CardDatabase {
         )?;
         reader.busy_timeout(BUSY_TIMEOUT)?;
 
-        Ok(Self {
+        let db = Self {
             path: path.to_path_buf(),
             conn: writer,
             reader: Arc::new(Mutex::new(reader)),
-        })
+        };
+        db.prime_subtype_registry();
+        Ok(db)
+    }
+
+    /// Teaches the text parser every subtype word that appears on a type line in the database.
+    /// The parser has no committed list of subtypes, so it must be primed before it parses.
+    pub fn prime_subtype_registry(&self) {
+        let conn = self.reader.lock().unwrap();
+        let Ok(mut stmt) = conn.prepare("SELECT DISTINCT type_line FROM cards") else {
+            return;
+        };
+        let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+            return;
+        };
+        for type_line in rows.flatten() {
+            mtg_text::registry::register_type_line(&type_line);
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -800,6 +817,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         str_field(card, key).or_else(|| single_face.and_then(|f| str_field(f, key)))
     };
     let type_line = field("type_line").unwrap_or("");
+    mtg_text::registry::register_type_line(type_line);
     let mut mana_cost = field("mana_cost").unwrap_or("").to_string();
     let mut oracle_text = field("oracle_text").unwrap_or("").to_string();
 

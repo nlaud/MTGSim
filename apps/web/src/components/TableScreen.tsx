@@ -26,6 +26,7 @@ import { ArrowsOverlay } from './table/ArrowsOverlay';
 import { AttackPileModal } from './table/AttackPileModal';
 import { CardZoom } from './table/CardZoom';
 import { ColorChoiceModal } from './table/ColorChoiceModal';
+import type { ChoiceMode } from '../generated/ChoiceMode';
 import { playCombatDamageSmash } from './table/combatAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
@@ -210,6 +211,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   const [colorChoiceModal, setColorChoiceModal] = useState<{
     options: ManaColor[];
     amount: Qty;
+    mode: ChoiceMode;
   } | null>(null);
 
   // Sockets container
@@ -609,7 +611,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       setPendingBlocks([]);
     }
     if (activeRequest?.kind === 'chooseColorChoice') {
-      setColorChoiceModal({ options: activeRequest.options, amount: activeRequest.amount });
+      setColorChoiceModal({
+        options: activeRequest.options,
+        amount: activeRequest.amount,
+        mode: activeRequest.mode,
+      });
     } else {
       setColorChoiceModal(null);
     }
@@ -1052,6 +1058,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         <ColorChoiceModal
           options={colorChoiceModal.options}
           amount={colorChoiceModal.amount}
+          mode={colorChoiceModal.mode}
           onConfirm={handleConfirmColorChoice}
           onCancel={() => {
             setColorChoiceModal(null);

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 mod cards_update;
 mod content_check;
+mod parse_coverage;
 mod rules;
 
 /// Returns the repository root, so that every task works from any directory.
@@ -27,6 +28,13 @@ struct Cli {
 enum Commands {
     /// Validates tracked repository files against content restrictions
     ContentCheck,
+
+    /// Evaluates parser coverage over all cards in the local SQLite database
+    ParseCoverage {
+        /// Print up to five example cards whose unparsed span equals this text
+        #[arg(long)]
+        sample: Option<String>,
+    },
 
     /// Downloads and imports Scryfall card data into local SQLite database
     CardsUpdate {
@@ -58,6 +66,9 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
+        }
+        Commands::ParseCoverage { sample } => {
+            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref())?;
         }
         Commands::CardsUpdate { api_base } => {
             cards_update::run_cards_update(&repo_root(), api_base.as_deref())?;

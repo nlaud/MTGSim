@@ -1,7 +1,9 @@
-use crate::error::ParseError;
-use mtg_ir::mana::ManaCost;
+//! Parser for mana cost strings.
 
-/// Parses a mana cost string such as "{2}{G}{G}{G}" into a `ManaCost`.
+use crate::error::ParseError;
+use mtg_ir::mana::{ManaColor, ManaCost};
+
+/// Parses a mana cost string such as "{2}{G}{G}{G}", "{1}{R/G}", "{X}{R}" into a `ManaCost`.
 pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -40,6 +42,22 @@ pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
         let sym_upper = sym.to_ascii_uppercase();
         if let Ok(generic) = sym_upper.parse::<u32>() {
             cost.generic += generic;
+        } else if sym_upper == "X" {
+            cost.x += 1;
+        } else if sym_upper.contains('/') {
+            let parts: Vec<&str> = sym_upper.split('/').collect();
+            if parts.len() == 2 {
+                if let (Some(c1), Some(c2)) = (
+                    parse_mana_symbol_color(parts[0]),
+                    parse_mana_symbol_color(parts[1]),
+                ) {
+                    cost.hybrid.push((c1, c2));
+                } else {
+                    return Err(ParseError::UnsupportedMana(sym_upper));
+                }
+            } else {
+                return Err(ParseError::UnsupportedMana(sym_upper));
+            }
         } else {
             match sym_upper.as_str() {
                 "W" => cost.white += 1,
@@ -54,4 +72,16 @@ pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
     }
 
     Ok(Some(cost))
+}
+
+fn parse_mana_symbol_color(s: &str) -> Option<ManaColor> {
+    match s {
+        "W" => Some(ManaColor::White),
+        "U" => Some(ManaColor::Blue),
+        "B" => Some(ManaColor::Black),
+        "R" => Some(ManaColor::Red),
+        "G" => Some(ManaColor::Green),
+        "C" => Some(ManaColor::Colorless),
+        _ => None,
+    }
 }

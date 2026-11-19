@@ -10,10 +10,12 @@ pub enum TargetFilter {
     AnyTarget,
     /// Target player.
     Player,
+    /// Target opponent.
+    Opponent,
     /// Target permanent on the battlefield matching filter.
     Permanent(Filter),
-    /// Target spell on the stack.
-    Spell,
+    /// Target spell on the stack matching filter.
+    Spell(Filter),
 }
 
 /// A target specification for a spell or ability.

@@ -18,8 +18,8 @@ use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
-use mtg_ir::mana::ManaCost;
-use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::mana::{ManaColor, ManaCost};
+use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::target::TargetFilter;
 use mtg_ir::{Ability, Filter};
@@ -1027,21 +1027,54 @@ impl Game {
     }
 
     pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
-        if let Some(def) = self.get_card_def(&group.state.kind) {
-            filter.matches_static(
-                &def.face.card_types,
-                &def.face.supertypes,
-                &def.face.subtypes,
-                &def.face
-                    .mana_cost
-                    .as_ref()
-                    .map(|c| c.colors())
-                    .unwrap_or_default(),
-                group.state.tapped,
-                group.state.controller.0 == viewer,
-            )
-        } else {
-            false
+        self.state_matches_filter(&group.state, filter, viewer)
+    }
+
+    /// Evaluates a filter against one object, including mana value, power and toughness
+    /// comparisons. `viewer` is the seat that "you control" refers to.
+    pub fn state_matches_filter(
+        &self,
+        state: &ObjectState,
+        filter: &Filter,
+        viewer: usize,
+    ) -> bool {
+        match filter {
+            Filter::And(filters) => filters
+                .iter()
+                .all(|f| self.state_matches_filter(state, f, viewer)),
+            Filter::Or(filters) => filters
+                .iter()
+                .any(|f| self.state_matches_filter(state, f, viewer)),
+            Filter::Not(inner) => !self.state_matches_filter(state, inner, viewer),
+            Filter::PropertyCompare { prop, cmp, value } => {
+                let Value::Fixed(wanted) = &**value else {
+                    return false;
+                };
+                let wanted = wanted.to_i64().unwrap_or(0);
+                cmp.compare_i64(self.get_object_property(state, *prop), wanted)
+            }
+            leaf => {
+                let Some(def) = self.get_card_def(&state.kind) else {
+                    return false;
+                };
+                let colors = match &state.kind {
+                    ObjectKind::Token(t) => t.colors.clone(),
+                    ObjectKind::Card(_) => def
+                        .face
+                        .mana_cost
+                        .as_ref()
+                        .map(|c| c.colors())
+                        .unwrap_or_default(),
+                };
+                leaf.matches_static(
+                    &def.face.card_types,
+                    &def.face.supertypes,
+                    &def.face.subtypes,
+                    &colors,
+                    state.tapped,
+                    state.controller.0 == viewer,
+                )
+            }
         }
     }
 
@@ -1076,6 +1109,13 @@ impl Game {
                     }
                 }
             }
+            TargetFilter::Opponent => {
+                for s in 0..self.players.len() {
+                    if s != seat && !self.players[s].lost {
+                        choices.push(TargetChoice::Player(PlayerId(s)));
+                    }
+                }
+            }
             TargetFilter::Permanent(f) => {
                 for g in &self.battlefield.groups {
                     if self.matches_filter_static(g, f, seat) {
@@ -1086,9 +1126,11 @@ impl Game {
                     }
                 }
             }
-            TargetFilter::Spell => {
+            TargetFilter::Spell(f) => {
                 for r in &self.stack.runs {
-                    choices.push(TargetChoice::Object(r.id));
+                    if self.state_matches_filter(&r.state, f, seat) {
+                        choices.push(TargetChoice::Object(r.id));
+                    }
                 }
             }
         }
@@ -1558,6 +1600,7 @@ impl Game {
                     seat,
                     options,
                     amount,
+                    mode,
                 } = req
                 else {
                     return Err(DecisionError::InvalidDecision(
@@ -1565,20 +1608,10 @@ impl Game {
                     ));
                 };
                 let seat = *seat;
-                let mut sum = Qty::ZERO;
+                let (options, amount, mode) = (options.clone(), amount.clone(), *mode);
+                validate_color_choices(&choices, &options, &amount, mode)?;
                 for (color, q) in &choices {
-                    if !options.contains(color) {
-                        return Err(DecisionError::InvalidDecision(
-                            "Option not available".to_string(),
-                        ));
-                    }
-                    sum += q;
                     self.players[seat].mana_pool.add(*color, q);
-                }
-                if sum != *amount {
-                    return Err(DecisionError::InvalidDecision(
-                        "Count does not match amount".to_string(),
-                    ));
                 }
                 self.decision_log
                     .push(Decision::ChooseColorChoice { choices });
@@ -1633,6 +1666,30 @@ impl Game {
                         "Not an activated ability".to_string(),
                     ));
                 };
+
+                // Check the player's color choices before anything is paid or moved.
+                if is_mana_ability && let Some(choices) = &color_choices {
+                    for eff in &effects {
+                        if let Effect::AddMana {
+                            mana:
+                                ManaProduction::Flexible {
+                                    amount,
+                                    options,
+                                    mode,
+                                },
+                            ..
+                        } = eff
+                        {
+                            let per = match amount {
+                                Value::Fixed(q) => q.clone(),
+                                _ => Qty::ONE,
+                            };
+                            let total = &per * &qty;
+                            let opts = ManaProduction::choosable(options);
+                            validate_color_choices(choices, &opts, &total, *mode)?;
+                        }
+                    }
+                }
 
                 // Split off qty
                 let new_split_id = self.gen_group_id();
@@ -1712,6 +1769,7 @@ impl Game {
                 }
 
                 // If mana ability: resolve immediately
+                let mut color_request = None;
                 if is_mana_ability {
                     for eff in &effects {
                         if let Effect::AddMana { mana, .. } = eff {
@@ -1722,31 +1780,31 @@ impl Game {
                                         self.players[seat].mana_pool.add_cost(cost);
                                     }
                                 }
-                                ManaProduction::AnyColor { .. } => {
+                                ManaProduction::Flexible {
+                                    amount,
+                                    options,
+                                    mode,
+                                } => {
+                                    let opts = ManaProduction::choosable(options);
+                                    let per = match amount {
+                                        Value::Fixed(q) => q.clone(),
+                                        _ => Qty::ONE,
+                                    };
+                                    let total = &per * &qty;
                                     if let Some(ref choices) = color_choices {
                                         for (col, q) in choices {
                                             self.players[seat].mana_pool.add(*col, q);
                                         }
+                                    } else if let [only] = opts.as_slice() {
+                                        self.players[seat].mana_pool.add(*only, &total);
                                     } else {
-                                        self.players[seat].mana_pool.colorless += &qty;
-                                    }
-                                }
-                                ManaProduction::Choice { options, .. } => {
-                                    if let Some(ref choices) = color_choices {
-                                        for (col, q) in choices {
-                                            self.players[seat].mana_pool.add(*col, q);
-                                        }
-                                    } else if let Some(&col) = options.first() {
-                                        self.players[seat].mana_pool.add(col, &qty);
-                                    }
-                                }
-                                ManaProduction::AnyOneColor { .. } => {
-                                    if let Some(ref choices) = color_choices {
-                                        for (col, q) in choices {
-                                            self.players[seat].mana_pool.add(*col, q);
-                                        }
-                                    } else {
-                                        self.players[seat].mana_pool.colorless += &qty;
+                                        // Several colors to choose from: ask the player next.
+                                        color_request = Some(DecisionRequest::ChooseColorChoice {
+                                            seat,
+                                            options: opts,
+                                            amount: total,
+                                            mode: *mode,
+                                        });
                                     }
                                 }
                             }
@@ -1760,7 +1818,7 @@ impl Game {
                     qty,
                     color_choices,
                 });
-                self.pending_request = None;
+                self.pending_request = color_request;
                 Ok(())
             }
             Decision::DeclareAttackers { attacks } => {
@@ -2208,10 +2266,7 @@ impl Game {
                                         }
                                     }
                                     Effect::AddMana {
-                                        mana:
-                                            ManaProduction::AnyColor { .. }
-                                            | ManaProduction::AnyOneColor { .. }
-                                            | ManaProduction::Choice { .. },
+                                        mana: ManaProduction::Flexible { .. },
                                         ..
                                     } => {
                                         for _ in 0..count {
@@ -2547,12 +2602,33 @@ impl Game {
                     self.exile.insert(state, qty, false, new_gid);
                 }
             }
+            Effect::Tap { target } | Effect::Untap { target } => {
+                let tapped = matches!(eff, Effect::Tap { .. });
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, qty, state) in affected {
+                    let snapshot = ObjectSnapshot {
+                        old_group_id: gid,
+                        state,
+                        zone: ZoneId::Battlefield,
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty,
+                        snapshot,
+                    });
+                    if let Some(g) = self.battlefield.find_mut(gid) {
+                        g.state.tapped = tapped;
+                    }
+                }
+            }
             Effect::CreateToken {
                 count,
                 power,
                 toughness,
                 colors,
                 subtypes,
+                card_types,
+                keywords,
                 player,
             } => {
                 let cnt = self.eval_context_value(count, context);
@@ -2560,13 +2636,17 @@ impl Game {
                 for p in recipients {
                     let token_def = crate::catalog::TokenDef {
                         name: format!("{power}/{toughness} token"),
-                        card_types: vec![CardType::Creature],
+                        card_types: if card_types.is_empty() {
+                            vec![CardType::Creature]
+                        } else {
+                            card_types.clone()
+                        },
                         supertypes: Vec::new(),
                         subtypes: subtypes.clone(),
                         colors: colors.clone(),
                         power: Some(*power),
                         toughness: Some(*toughness),
-                        keywords: Vec::new(),
+                        keywords: keywords.clone(),
                     };
                     let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
                     let new_gid = self.gen_group_id();
@@ -2637,20 +2717,20 @@ impl Game {
                         ManaProduction::Fixed(cost) => {
                             self.players[p].mana_pool.add_cost(cost);
                         }
-                        ManaProduction::Choice { options, amount } => {
+                        ManaProduction::Flexible {
+                            amount,
+                            options,
+                            mode,
+                        } => {
                             let amt = self.eval_context_value(amount, context);
                             if amt > Qty::ZERO {
                                 self.pending_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat: p,
-                                    options: options.clone(),
+                                    options: ManaProduction::choosable(options),
                                     amount: amt,
+                                    mode: *mode,
                                 });
                             }
-                        }
-                        ManaProduction::AnyColor { amount }
-                        | ManaProduction::AnyOneColor { amount } => {
-                            let amt = self.eval_context_value(amount, context);
-                            self.players[p].mana_pool.colorless += amt;
                         }
                     }
                 }
@@ -2693,7 +2773,38 @@ impl Game {
             }
         };
 
-        context.eval_value(val, &prop_lookup, 0)
+        match val {
+            Value::CountMatching(filter) => {
+                let controller = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|snap| snap.state.controller.0)
+                    .unwrap_or(0);
+                self.count_matching(filter, controller)
+            }
+            Value::Sum(a, b) => {
+                &self.eval_context_value(a, context) + &self.eval_context_value(b, context)
+            }
+            Value::Product(a, b) => {
+                &self.eval_context_value(a, context) * &self.eval_context_value(b, context)
+            }
+            Value::Difference(a, b) => {
+                &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
+            }
+            _ => context.eval_value(val, &prop_lookup, 0),
+        }
+    }
+
+    /// Counts the permanents on the battlefield matching a filter, with counted groups
+    /// contributing their whole quantity.
+    fn count_matching(&self, filter: &Filter, viewer: usize) -> Qty {
+        let mut total = Qty::ZERO;
+        for g in &self.battlefield.groups {
+            if self.matches_filter_static(g, filter, viewer) {
+                total += &g.qty;
+            }
+        }
+        total
     }
 
     fn get_object_property(&self, state: &ObjectState, prop: ObjProperty) -> i64 {
@@ -2751,6 +2862,19 @@ impl Game {
                 ObjRef::Source => vec![controller],
             }
         };
+
+        if let PlayerRef::Each(filter) = pref {
+            return (0..self.players.len())
+                .filter(|&seat| !self.players[seat].lost)
+                .filter(|&seat| match filter {
+                    Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
+                        seat != controller
+                    }
+                    Filter::Controller(mtg_ir::filter::TargetController::You) => seat == controller,
+                    _ => true,
+                })
+                .collect();
+        }
 
         context.eval_player(pref, controller, &controller_lookup)
     }
@@ -3147,4 +3271,37 @@ impl Game {
             decisions: self.decision_log.clone(),
         }
     }
+}
+
+/// Checks a player's mana color choices against the options, the amount and the choice mode.
+fn validate_color_choices(
+    choices: &[(ManaColor, Qty)],
+    options: &[ManaColor],
+    amount: &Qty,
+    mode: ChoiceMode,
+) -> Result<(), DecisionError> {
+    let mut sum = Qty::ZERO;
+    let mut used = 0;
+    for (color, q) in choices {
+        if !options.contains(color) {
+            return Err(DecisionError::InvalidDecision(
+                "Option not available".to_string(),
+            ));
+        }
+        if q.is_positive() {
+            used += 1;
+        }
+        sum += q;
+    }
+    if &sum != amount {
+        return Err(DecisionError::InvalidDecision(
+            "Count does not match amount".to_string(),
+        ));
+    }
+    if mode == ChoiceMode::Same && used > 1 {
+        return Err(DecisionError::InvalidDecision(
+            "All mana must be the same color".to_string(),
+        ));
+    }
+    Ok(())
 }

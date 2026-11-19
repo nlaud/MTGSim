@@ -1,0 +1,16 @@
+# 608 - A mana value filter destroys only matching permanents, and counts only what was destroyed
+card "Test Swamp" Land - Swamp
+card "Test Sweep" {1}{B} Sorcery: Destroy each nonland permanent with mana value 2 or less. Draw a card for each creature you control.
+card "Test Cheap Bear" {1}{G} Creature - Bear 2/2
+card "Test Big Bear" {4}{G}{G} Creature - Bear 6/6
+card "Test Cantrip Filler" {0} Artifact - Token
+seat 1 battlefield: Test Swamp x2, Test Cheap Bear x1, Test Big Bear x1
+seat 1 hand: Test Sweep x1
+seat 1 library: Test Cantrip Filler x5
+turn 1 main1 seat 1
+cast "Test Sweep"
+auto pay
+pass all
+expect seat 1 battlefield: Test Swamp x2 tapped, Test Big Bear x1
+expect seat 1 graveyard: Test Sweep x1, Test Cheap Bear x1
+expect seat 1 hand: Test Cantrip Filler x1

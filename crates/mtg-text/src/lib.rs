@@ -1,14 +1,27 @@
 //! Parser from card text and Oracle text to mtg-ir CardFace.
 
+#![allow(clippy::collapsible_if)]
+
+pub mod ast;
 pub mod error;
+pub mod grammar;
+pub mod lower;
 pub mod mana;
-pub mod spell;
+pub mod normalize;
+pub mod registry;
+pub mod tokenize;
 pub mod type_line;
 
 pub use error::ParseError;
 pub use mana::parse_mana_cost;
-pub use spell::{parse_cost, parse_filter, parse_keyword_line, parse_oracle_line, parse_sentence};
+pub use normalize::normalize_oracle_text;
 pub use type_line::{ParsedTypeLine, parse_type_line};
+
+// Backwards-compatible re-exports for existing tests and call sites
+pub use grammar::{
+    parse_costs as parse_cost, parse_line as parse_oracle_line, parse_noun_phrase, parse_sentence,
+    try_parse_keyword_line as parse_keyword_line,
+};
 
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
@@ -18,10 +31,6 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::{Ability, CardFace};
-use regex::Regex;
-use std::sync::LazyLock;
-
-static RE_REMINDER_TEXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\([^\)]*\)").unwrap());
 
 /// Parses card fields into a typed `CardFace`.
 pub fn parse_card(
@@ -32,6 +41,12 @@ pub fn parse_card(
     power: Option<&str>,
     toughness: Option<&str>,
 ) -> Result<CardFace, ParseError> {
+    if type_line.contains("//") || mana_cost.is_some_and(|c| c.contains("//")) {
+        return Err(ParseError::Unparsed(
+            "Multi-face card not supported".to_string(),
+        ));
+    }
+
     let parsed_cost = match mana_cost {
         Some(s) => parse_mana_cost(s)?,
         None => None,
@@ -111,15 +126,25 @@ pub fn parse_card(
 
     // Parse Oracle text if present
     if let Some(text) = oracle_text {
-        let stripped = RE_REMINDER_TEXT.replace_all(text, " ");
-        for raw_line in stripped.lines() {
+        // Step 1: Normalize (strip reminder text, replace card name and self references across ALL abilities)
+        let normalized = normalize_oracle_text(text, name);
+
+        for raw_line in normalized.lines() {
             let line = raw_line.trim();
             if line.is_empty() {
                 continue;
             }
 
-            // Keyword line check
-            if let Some(kws) = parse_keyword_line(line) {
+            // Step 2: Tokenize
+            let tokens = tokenize::tokenize(line);
+            if tokens.is_empty() {
+                continue;
+            }
+
+            let mut stream = grammar::TokenStream::new(&tokens, line);
+
+            // Check if entire line is a keyword line (e.g. "Flying, first strike, vigilance")
+            if let Some(kws) = grammar::try_parse_keyword_line(&mut stream) {
                 for kw in kws {
                     if !keywords.contains(&kw) {
                         keywords.push(kw);
@@ -129,7 +154,17 @@ pub fn parse_card(
                 continue;
             }
 
-            if let Some(ab) = parse_oracle_line(line, name, &mut additional_costs)? {
+            // Step 3: Parse to AST with grammar
+            let mut line_additional = Vec::new();
+            let parsed_ab = grammar::parse_line(&mut stream, &mut line_additional)?;
+            for c in line_additional {
+                let mut dummy_ctx = lower::LoweringContext::new();
+                additional_costs.push(lower::lower_cost(&c, &mut dummy_ctx)?);
+            }
+
+            if let Some(ast) = parsed_ab {
+                // Step 4: Lower AST to IR with reference resolver
+                let ab = lower::lower_ability(&ast, &mut additional_costs)?;
                 if let Ability::Keyword(kw) = ab
                     && !keywords.contains(&kw)
                 {

@@ -1,17 +1,26 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import type { ChoiceMode } from '../../generated/ChoiceMode';
 import type { ManaColor } from '../../generated/ManaColor';
 import type { Qty } from '../../generated/Qty';
 
 interface ColorChoiceModalProps {
   options: ManaColor[];
   amount: Qty;
+  mode?: ChoiceMode;
   onConfirm: (choices: [ManaColor, Qty][]) => void;
   onCancel?: () => void;
 }
 
-export function ColorChoiceModal({ options, amount, onConfirm }: ColorChoiceModalProps) {
+export function ColorChoiceModal({
+  options,
+  amount,
+  mode = 'anyCombination',
+  onConfirm,
+}: ColorChoiceModalProps) {
   const totalNeeded = parseInt(amount, 10) || 1;
+  // All the mana must be one color, so one click picks it for every mana.
+  const pickOne = mode === 'same' || totalNeeded === 1;
   const [counts, setCounts] = useState<Record<ManaColor, number>>(() => {
     const initial: Partial<Record<ManaColor, number>> = {};
     for (const opt of options) {
@@ -38,10 +47,8 @@ export function ColorChoiceModal({ options, amount, onConfirm }: ColorChoiceModa
     }
   };
 
-  const handleQuickSingle = (color: ManaColor) => {
-    if (totalNeeded === 1) {
-      onConfirm([[color, '1']]);
-    }
+  const handlePickOne = (color: ManaColor) => {
+    onConfirm([[color, totalNeeded.toString()]]);
   };
 
   const handleSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -59,7 +66,9 @@ export function ColorChoiceModal({ options, amount, onConfirm }: ColorChoiceModa
       <div className="modal-content color-choice-modal">
         <h3>Choose Mana Color</h3>
         <p className="color-choice-sub">
-          Choose {totalNeeded} mana ({currentTotal}/{totalNeeded} selected):
+          {pickOne
+            ? `Choose a color for ${totalNeeded.toString()} mana:`
+            : `Choose ${totalNeeded.toString()} mana (${currentTotal.toString()}/${totalNeeded.toString()} selected):`}
         </p>
         <form onSubmit={handleSubmit}>
           <div className="color-options-list">
@@ -71,17 +80,17 @@ export function ColorChoiceModal({ options, amount, onConfirm }: ColorChoiceModa
                     type="button"
                     className={`mana-color-btn color-${opt.toLowerCase()}`}
                     onClick={() => {
-                      if (totalNeeded === 1) {
-                        handleQuickSingle(opt);
+                      if (pickOne) {
+                        handlePickOne(opt);
                       } else {
                         handleIncrement(opt);
                       }
                     }}
-                    title={`Add 1 ${opt}`}
+                    title={pickOne ? `Add ${totalNeeded.toString()} ${opt}` : `Add 1 ${opt}`}
                   >
                     {opt}
                   </button>
-                  {totalNeeded > 1 && (
+                  {!pickOne && (
                     <div className="counter-controls">
                       <button
                         type="button"
@@ -110,7 +119,7 @@ export function ColorChoiceModal({ options, amount, onConfirm }: ColorChoiceModa
               );
             })}
           </div>
-          {totalNeeded > 1 && (
+          {!pickOne && (
             <div className="modal-actions">
               <button type="submit" className="confirm-btn" disabled={currentTotal !== totalNeeded}>
                 Confirm ({currentTotal}/{totalNeeded})

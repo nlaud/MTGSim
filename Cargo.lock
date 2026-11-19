@@ -793,7 +793,6 @@ name = "mtg-text"
 version = "0.1.0"
 dependencies = [
  "mtg-ir",
- "regex",
  "serde",
  "serde_json",
  "thiserror",
@@ -1672,7 +1671,9 @@ dependencies = [
  "anyhow",
  "clap",
  "mtg-cards",
+ "mtg-text",
  "regex",
+ "rusqlite",
  "sha2",
  "tempfile",
  "ureq",

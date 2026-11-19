@@ -1,0 +1,131 @@
+//! TokenStream helper for recursive-descent parsing.
+
+use crate::error::ParseError;
+use crate::tokenize::{SpannedToken, Token};
+
+pub struct TokenStream<'a> {
+    tokens: &'a [SpannedToken],
+    pos: usize,
+    source: &'a str,
+}
+
+impl<'a> TokenStream<'a> {
+    pub fn new(tokens: &'a [SpannedToken], source: &'a str) -> Self {
+        Self {
+            tokens,
+            pos: 0,
+            source,
+        }
+    }
+
+    pub fn pos(&self) -> usize {
+        self.pos
+    }
+
+    pub fn has_more(&self) -> bool {
+        self.pos < self.tokens.len()
+    }
+
+    pub fn peek(&self) -> Option<&SpannedToken> {
+        self.tokens.get(self.pos)
+    }
+
+    pub fn peek_token(&self) -> Option<&Token> {
+        self.tokens.get(self.pos).map(|st| &st.token)
+    }
+
+    pub fn peek_at(&self, offset: usize) -> Option<&SpannedToken> {
+        self.tokens.get(self.pos + offset)
+    }
+
+    #[allow(clippy::should_implement_trait)]
+    pub fn next(&mut self) -> Option<&SpannedToken> {
+        if self.pos < self.tokens.len() {
+            let tok = &self.tokens[self.pos];
+            self.pos += 1;
+            Some(tok)
+        } else {
+            None
+        }
+    }
+
+    pub fn checkpoint(&self) -> usize {
+        self.pos
+    }
+
+    pub fn restore(&mut self, pos: usize) {
+        self.pos = pos;
+    }
+
+    pub fn match_word(&mut self, expected: &str) -> bool {
+        if let Some(Token::Word(w)) = self.peek_token() {
+            if w.eq_ignore_ascii_case(expected) {
+                self.pos += 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn peek_word(&self) -> Option<&str> {
+        if let Some(Token::Word(w)) = self.peek_token() {
+            Some(w.as_str())
+        } else {
+            None
+        }
+    }
+
+    pub fn match_exact_token(&mut self, expected: &Token) -> bool {
+        if let Some(tok) = self.peek_token() {
+            if tok == expected {
+                self.pos += 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn expect_word(&mut self, expected: &str) -> Result<(), ParseError> {
+        if self.match_word(expected) {
+            Ok(())
+        } else {
+            Err(ParseError::Unparsed(self.remaining_span()))
+        }
+    }
+
+    /// The exact span where the grammar stopped: from the current token to the end of its
+    /// clause or at most `SPAN_WORDS` tokens, so that equal failures group together.
+    pub fn remaining_span(&self) -> String {
+        const SPAN_WORDS: usize = 6;
+        let Some(first) = self.peek() else {
+            return String::new();
+        };
+        let mut end = first.end;
+        for tok in self.tokens[self.pos..].iter().take(SPAN_WORDS) {
+            end = tok.end;
+            if matches!(tok.token, Token::Period | Token::Colon | Token::Semicolon) {
+                break;
+            }
+        }
+        self.source[first.start..end].trim().to_string()
+    }
+
+    /// Returns the source span for a given start and end token position.
+    pub fn slice_from(&self, start_pos: usize) -> String {
+        let start_byte = self
+            .tokens
+            .get(start_pos)
+            .map(|t| t.start)
+            .unwrap_or(self.source.len());
+        let end_byte = if self.pos > 0 && self.pos <= self.tokens.len() {
+            self.tokens[self.pos - 1].end
+        } else {
+            self.source.len()
+        };
+        if start_byte <= end_byte && end_byte <= self.source.len() {
+            self.source[start_byte..end_byte].trim().to_string()
+        } else {
+            String::new()
+        }
+    }
+}

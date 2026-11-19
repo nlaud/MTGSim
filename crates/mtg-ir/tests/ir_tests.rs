@@ -48,6 +48,7 @@ fn test_mana_cost_and_colors() {
         red: 2,
         green: 0,
         colorless: 0,
+        ..Default::default()
     };
     assert_eq!(cost.mana_value(), 5);
     assert_eq!(cost.colors(), vec![Color::White, Color::Red]);
@@ -100,6 +101,8 @@ fn test_beast_within_shape_ir() {
             toughness: 3,
             colors: vec![Color::Green],
             subtypes: vec!["Beast".to_string()],
+            card_types: vec![],
+            keywords: vec![],
             player: PlayerRef::Controller(ObjRef::Target(0)),
         },
     ];
@@ -164,9 +167,7 @@ fn test_mana_production_and_cost_ir() {
         costs: vec![Cost::Tap, Cost::SacrificeSelf],
         effects: vec![Effect::AddMana {
             player: PlayerRef::You,
-            mana: ManaProduction::AnyColor {
-                amount: Value::Fixed(Qty::ONE),
-            },
+            mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), vec![]),
         }],
         is_mana_ability: true,
     };
