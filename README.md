@@ -7,7 +7,7 @@ The second front end is a headless simulator that bots use to test decks against
 The project is at Phase 3: the rules engine implements a playable core with spells, activated and mana abilities, targets, the stack, priority passing, evergreen combat keywords, and combat with arbitrary token piles.
 A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
 The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, and visual combat damage smashing.
-The plan for the next phases is in [TODO.md](TODO.md).
+The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases are in [TODO.md](TODO.md).
 
 ## Prerequisites
 
