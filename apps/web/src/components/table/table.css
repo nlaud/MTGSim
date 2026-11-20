@@ -1641,6 +1641,11 @@ html.vt-pov .seat {
   view-transition-name: var(--vt-seat);
 }
 
+/* A window that opens with the new point of view draws over the seats while they glide. */
+html.vt-pov .modal-backdrop {
+  view-transition-name: table-dialog;
+}
+
 /* The dock clips the folded hand, so its snapshot never reaches past the battlefield. */
 html.vt-pov .hand-dock {
   view-transition-name: hand;
@@ -1743,8 +1748,11 @@ html.vt-pov .hand-dock {
   --attack-push: 8px;
 }
 
+/* An attacker moves up as it turns, and the room a turned card takes opens with the turn. */
 .bf-tile {
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition:
+    transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    margin-inline 0.25s ease;
 }
 
 .viewer-seat-area .bf-tile.attacking {

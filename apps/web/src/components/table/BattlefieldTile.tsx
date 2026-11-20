@@ -140,15 +140,28 @@ export function BattlefieldTile({
       `.bf-tile[data-group-id="${group.id.toString()}"]:not([data-part])`,
     );
     if (!rest) return;
+    const timing = { duration: SPLIT_DURATION_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    // A picked attacker turns as it leaves the untapped pile, rather than appear turned.
+    const rot = el.querySelector<HTMLElement>('.rot');
+    const restRot = rest.querySelector<HTMLElement>('.rot');
+    if (rot && restRot) {
+      const turn = (r: HTMLElement) => {
+        const value = getComputedStyle(r).rotate;
+        return value === 'none' ? '0deg' : value;
+      };
+      const start = turn(restRot);
+      const end = turn(rot);
+      if (start !== end) rot.animate([{ rotate: start }, { rotate: end }], timing);
+    }
     const from = rest.getBoundingClientRect();
     const to = el.getBoundingClientRect();
     const dx = from.left - to.left;
     const dy = from.top - to.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-    el.animate([{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: '0 0' }], {
-      duration: SPLIT_DURATION_MS,
-      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-    });
+    el.animate(
+      [{ translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px` }, { translate: '0 0' }],
+      timing,
+    );
     // Only the part's first appearance slides; a new count keeps it in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part?.key]);

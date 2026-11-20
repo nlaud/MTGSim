@@ -1099,6 +1099,20 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await dialog.getByLabel('Damage to Synthetic Wall').fill('4');
     await expect(dialog.getByRole('status')).toHaveText('All damage is assigned.');
     await takeScreenshot(page, 'damage-dialog.png');
+    // The window closes as the division goes out, before the damage plays on the board.
+    await page.evaluate(() => {
+      const w = window as unknown as { dialogAtSmash: boolean[] };
+      w.dialogAtSmash = [];
+      // The original method is called with the right element below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if (JSON.stringify(frames).includes('scale(1.08)')) {
+          w.dialogAtSmash.push(document.querySelector('.damage-dialog') !== null);
+        }
+        return animate.call(this, frames, options);
+      };
+    });
     await page.keyboard.press('Space');
     await expect(dialog).toBeHidden();
 
@@ -1111,5 +1125,93 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(onSeat(1, 'Synthetic Wall')).toHaveCount(0);
     expect(await creatureCount(onSeat(0, 'Synthetic Rhino'))).toBe(2);
     await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('20');
+    const atSmash = await page.evaluate(
+      () => (window as unknown as { dialogAtSmash: boolean[] }).dialogAtSmash,
+    );
+    expect(atSmash.length).toBeGreaterThan(0);
+    expect(atSmash.every((open) => !open)).toBe(true);
+  });
+
+  test('Picking and putting back attackers turns them, a single creature and part of a pile', async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await startSandboxGame(page);
+    const token = (name: string, qty: string) =>
+      createTokens(page, { name, seat: '0', qty, creature: true, power: '3', toughness: '3' });
+    await token('Synthetic Ogre', '1');
+    await token('Synthetic Giant', '3');
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await expect(async () => {
+      if (!(await noAttackers.isVisible())) {
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
+      }
+      await expect(noAttackers).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+
+    // The angles a tile's card shows over the next frames, and whether a copy flew back.
+    const angles = (label: string) =>
+      page.evaluate(async (want) => {
+        const seen: number[] = [];
+        for (let i = 0; i < 24; i++) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const tile = [...document.querySelectorAll('.viewer-seat-area .bf-tile')].find((t) =>
+            (t.getAttribute('aria-label') ?? '').startsWith(want),
+          );
+          const rotate = tile?.querySelector('.rot');
+          const value = rotate ? getComputedStyle(rotate).rotate : 'none';
+          seen.push(value === 'none' ? 0 : parseFloat(value));
+        }
+        return seen;
+      }, label);
+    const turnsBetween = (seen: number[]) => seen.some((a) => a > 5 && a < 85);
+
+    const ogre = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Ogre' });
+    await ogre.click();
+    const picked = await angles('1 Synthetic Ogre');
+    expect(turnsBetween(picked), picked.join()).toBe(true);
+    expect(picked.at(-1)).toBe(90);
+    await ogre.click();
+    const back = await angles('1 Synthetic Ogre');
+    expect(turnsBetween(back), back.join()).toBe(true);
+    expect(back.at(-1)).toBe(0);
+
+    // Two of the three Giants turn as they leave the pile.
+    await page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Giant' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Attack with Synthetic Giant' });
+    await dialog.getByLabel('How many Synthetic Giant').fill('2');
+    await dialog.getByRole('button', { name: 'Attack with 2' }).click();
+    const part = await angles('2 Synthetic Giant');
+    expect(turnsBetween(part), part.join()).toBe(true);
+    expect(part.at(-1)).toBe(90);
+
+    // Put back, they fly onto the pile and turn upright with it.
+    const ghostTurns = page.evaluate(
+      () =>
+        new Promise<number[]>((resolve) => {
+          const seen: number[] = [];
+          const tick = () => {
+            const card = document.querySelector('.tap-ghost .rot');
+            if (card) {
+              const value = getComputedStyle(card).rotate;
+              seen.push(value === 'none' ? 0 : parseFloat(value));
+            }
+            if (seen.length > 0 && !card) {
+              resolve(seen);
+              return;
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    await page.locator('.viewer-seat-area .bf-tile[data-part="attack"]').click();
+    const returned = await ghostTurns;
+    expect(turnsBetween(returned), returned.join()).toBe(true);
+    await expect(
+      page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Giant' }),
+    ).toHaveAttribute('aria-label', '3 Synthetic Giant');
   });
 });

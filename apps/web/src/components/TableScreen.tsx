@@ -260,6 +260,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   // A choice of cards in hand, confirmed from the pass control.
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
+  // The decision at which the damage division went out. Its window closes at once, before
+  // the game answers and the damage plays.
+  const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
   const nextBlockId = useRef(0);
   // Adds blocks of the selected blocker to the plan.
   const addBlocks = (
@@ -596,6 +599,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
           onErrorRef.current(msg.message);
+          // A refused division of damage asks again.
+          setDamageSentAt(null);
           return;
         }
         if (msg.type !== 'fullView') {
@@ -1332,20 +1337,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         />
       )}
 
-      {activeRequest?.kind === 'assignCombatDamage' && canViewerAct && (
-        <DamageAssignDialog
-          key={currentView.decisionIndex}
-          choices={activeRequest.choices}
-          nameOf={(id) => {
-            const group = currentView.battlefield.find((g) => g.id === id);
-            return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
-          }}
-          playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
-          onConfirm={(assignments) => {
-            sendDecision({ action: 'assignCombatDamage', assignments });
-          }}
-        />
-      )}
+      {activeRequest?.kind === 'assignCombatDamage' &&
+        canViewerAct &&
+        damageSentAt !== currentView.decisionIndex && (
+          <DamageAssignDialog
+            key={currentView.decisionIndex}
+            choices={activeRequest.choices}
+            nameOf={(id) => {
+              const group = currentView.battlefield.find((g) => g.id === id);
+              return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
+            }}
+            playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
+            onConfirm={(assignments) => {
+              setDamageSentAt(currentView.decisionIndex);
+              sendDecision({ action: 'assignCombatDamage', assignments });
+            }}
+          />
+        )}
 
       {pileDialog?.kind === 'block' && (
         <BlockAssignDialog

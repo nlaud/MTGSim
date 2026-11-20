@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -8,6 +8,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
+import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { getGroupCardInfo } from './types';
 import type { CardZoomHandler, PendingPart } from './types';
@@ -76,6 +77,8 @@ export function SeatBattlefield({
   const [lifeInput, setLifeInput] = useState(life);
 
   // Filter permanents controlled by this seat
+  const seatRef = useRef<HTMLDivElement>(null);
+  usePartReturn(seatRef);
   const seatPermanents = battlefield.filter((g) => g.state.controller === seatIndex);
 
   // Group permanents into Creatures, Lands, Others
@@ -220,7 +223,9 @@ export function SeatBattlefield({
   // attacks, blocks or is blocked, so the counts are clear before the declaration goes out.
   const renderTile = (g: GroupView | Group) => {
     const parts = pendingParts?.get(g.id) ?? [];
-    if (parts.length === 0) return tile(g, null, g.id.toString());
+    // Always a list, so a pile's tile stays the same element when a part is picked, and its
+    // turn shows instead of a new tile appearing turned.
+    if (parts.length === 0) return [tile(g, null, g.id.toString())];
     const id = g.id.toString();
     const rest = BigInt(g.qty) - parts.reduce((sum, p) => sum + BigInt(p.qty), 0n);
     // A pile picked whole keeps its tile, so the tile does not come and go.
@@ -235,7 +240,7 @@ export function SeatBattlefield({
   const creaturesLane = (
     <div className="lane creature-lane">
       <div className="row" data-row="creatures">
-        {creatures.map(renderTile)}
+        {creatures.flatMap(renderTile)}
       </div>
     </div>
   );
@@ -243,16 +248,17 @@ export function SeatBattlefield({
   const edgeLane = (
     <div className="lane edge-lane">
       <div className="row lands-row" data-row="lands">
-        {lands.map(renderTile)}
+        {lands.flatMap(renderTile)}
       </div>
       <div className="row end others-row" data-row="others">
-        {others.map(renderTile)}
+        {others.flatMap(renderTile)}
       </div>
     </div>
   );
 
   return (
     <div
+      ref={seatRef}
       className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}
