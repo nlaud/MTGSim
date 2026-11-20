@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { Step } from '../../generated/Step';
 import { playableLandIds, priorityHasActions, shouldAutoPass, useFullControl } from './priority';
+import type { PriorityContext } from './priority';
 
 const priority = (landIds: number[]): DecisionRequest => ({
   kind: 'priority',
@@ -28,17 +30,72 @@ describe('playableLandIds', () => {
 });
 
 describe('shouldAutoPass', () => {
+  const at = (
+    step: Step,
+    activePlayer = 0,
+    stack: { state: { controller: number } }[] = [],
+    stackJustResolved = false,
+  ): PriorityContext => ({ step, activePlayer, stack, stackJustResolved });
+  const spellBy = (controller: number) => ({ state: { controller } });
+
   it('passes a priority with nothing to do unless that seat has full control', () => {
-    expect(shouldAutoPass(priority([]), {})).toBe(true);
-    expect(shouldAutoPass(priority([]), { 0: true })).toBe(false);
+    expect(shouldAutoPass(priority([]), {}, at('preCombatMain'))).toBe(true);
+    expect(shouldAutoPass(priority([]), { 0: true }, at('upkeep'))).toBe(false);
     // Another seat's full control does not stop seat 0.
-    expect(shouldAutoPass(priority([]), { 1: true })).toBe(true);
+    expect(shouldAutoPass(priority([]), { 1: true }, at('upkeep'))).toBe(true);
   });
 
-  it('never passes when there is an action, another kind of choice, or no request', () => {
-    expect(shouldAutoPass(priority([7]), {})).toBe(false);
-    expect(shouldAutoPass(mulligan, {})).toBe(false);
-    expect(shouldAutoPass(null, {})).toBe(false);
+  it('never passes another kind of choice, or no request', () => {
+    expect(shouldAutoPass(mulligan, {}, at('upkeep'))).toBe(false);
+    expect(shouldAutoPass(null, {}, at('upkeep'))).toBe(false);
+  });
+
+  it('holds at the default stops of its own turn only', () => {
+    const own: Step[] = [
+      'preCombatMain',
+      'declareBlockers',
+      'firstStrikeCombatDamage',
+      'postCombatMain',
+    ];
+    for (const step of own) expect(shouldAutoPass(priority([7]), {}, at(step))).toBe(false);
+    const passed: Step[] = [
+      'upkeep',
+      'draw',
+      'beginningOfCombat',
+      'declareAttackers',
+      'combatDamage',
+      'endOfCombat',
+      'endStep',
+    ];
+    for (const step of passed) expect(shouldAutoPass(priority([7]), {}, at(step))).toBe(true);
+  });
+
+  it("holds at the default stops of an opponent's turn only", () => {
+    const stops: Step[] = [
+      'declareAttackers',
+      'declareBlockers',
+      'firstStrikeCombatDamage',
+      'endStep',
+    ];
+    for (const step of stops) expect(shouldAutoPass(priority([7]), {}, at(step, 1))).toBe(false);
+    const passed: Step[] = [
+      'upkeep',
+      'draw',
+      'preCombatMain',
+      'beginningOfCombat',
+      'combatDamage',
+      'endOfCombat',
+      'postCombatMain',
+    ];
+    for (const step of passed) expect(shouldAutoPass(priority([7]), {}, at(step, 1))).toBe(true);
+  });
+
+  it('passes over its own spell, and holds for an opponent spell or after a resolution', () => {
+    expect(shouldAutoPass(priority([7]), {}, at('preCombatMain', 0, [spellBy(0)]))).toBe(true);
+    expect(shouldAutoPass(priority([7]), {}, at('upkeep', 1, [spellBy(1)]))).toBe(false);
+    expect(shouldAutoPass(priority([7]), {}, at('upkeep', 0, [spellBy(0)], true))).toBe(false);
+    // With nothing to do, it passes whatever is on the stack.
+    expect(shouldAutoPass(priority([]), {}, at('upkeep', 1, [spellBy(1)]))).toBe(true);
   });
 });
 

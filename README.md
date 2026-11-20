@@ -4,8 +4,10 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 2b: card data, deck management and deck validation are in place, the Rust engine skeleton plays turns behind a game server, and the web table UI lets you drive 2 to 4 player games with hotseat play, counted permanents, and sandbox tools.
-The plan for the next phases is in [TODO.md](TODO.md).
+The project is at Phase 3: the rules engine implements a playable core with spells, activated and mana abilities, targets, the stack, priority passing, evergreen combat keywords, and combat with arbitrary token piles.
+A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
+The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, and visual combat damage smashing.
+The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases are in [TODO.md](TODO.md).
 
 ## Prerequisites
 
@@ -52,6 +54,17 @@ cargo xtask cards-update
 
 Once card data is downloaded, the application works completely offline.
 
+To see how much of the local card data the Oracle text parser understands, run:
+
+```sh
+cargo xtask parse-coverage
+cargo xtask parse-coverage --sample "<unparsed span>"
+```
+
+The first command prints the share of fully parsed cards and the 30 most common unparsed spans.
+The second prints example cards for one span.
+The report reads local data only and is never committed.
+
 ## Game server
 
 The server runs games in memory.
@@ -77,6 +90,14 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Two-row battlefield:** Creatures sit nearest the center line; lands and other permanents sit nearest the player's edge.
 - **Piles with counts:** Identical permanents share a pile with up to 4 visual layers, with arbitrary-precision counts (even 10^12 tokens render with zero slowdown).
 - **Interactive hand and zones:** Play lands by clicking legal cards, mulligan or bottom cards, pass priority, and inspect graveyard piles in place.
+- **Spells and the stack:** Cast spells and activate abilities with visual target arrows, automated or manual mana payment, and stack inspection with response windows.
+- **Priority:** Auto pass passes priority for each player the way MTG Arena does.
+  It passes when there is nothing to do but pass, passes over the player's own spell on top of the stack, and holds when an opponent's spell is on top or when something just resolved.
+  With an empty stack it holds only at the default stops: the player's own main phases, declare blockers and first strike damage steps, and the opponent's declare attackers, declare blockers, first strike damage and end steps.
+  Full control (Control+Shift) stops the player at every priority.
+  Space presses the main button: pass priority, or confirm attackers or blockers.
+- **Combat declarations:** Attack or block with individual creatures or partial counts from token piles using an interactive quantity picker.
+- **Combat damage:** Watch combat damage resolve with an animated smash sequence that reduces defending creature toughness and player life totals.
 - **Card zoom:** Hovering or right-clicking a card displays a large card view positioned dynamically without obstructing the card being inspected.
 - **Sandbox tools:** In the Sandbox view, create arbitrary token piles, move objects between zones, edit life totals in place, and rewind game state with the decision slider.
 
@@ -156,5 +177,7 @@ See the [rules README](docs/rules/README.md) for details.
 MTGSim is an unofficial fan project, and Wizards of the Coast does not approve or endorse it.
 Rules text, card text, card images and data from Scryfall are owned by Wizards of the Coast and are never committed to this repository.
 `cargo xtask content-check` enforces this in CI, and code and tests refer to rules by number only.
+When the local card data exists in `.cache/cards.sqlite`, the check also fails on any sentence of 45 characters or more that matches real Oracle text.
+Tests and fixtures use invented cards with invented wording.
 See the [Fan Content Policy notes](docs/fan-content-policy.md) for what a public release requires.
 See the [Scryfall integration notes](docs/scryfall.md) for data and API policies.

@@ -1,102 +1,10 @@
-# MTGSim - Plan and TODO
+# MTGSim TODO
 
-A Magic: The Gathering simulator with one Rust rules engine and two front ends.
-The first front end is a web table where one person drives every seat and switches point of view.
-The second front end is a fast headless simulator that bots call to test decks against each other.
+The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
-A visual version of this plan, with a mock of the table, lives in `.lavish/project-plan.html`.
-That page is local only and is not committed.
-The rules reference is downloaded locally into `docs/rules/` and is not committed either.
-See `docs/rules/README.md` for how to fetch it.
+## Table UI
 
-## Guiding principles
-
-- One engine, many consumers.
-  The UI, the bots, the network layer and the replay system all talk to the engine through the same decision protocol.
-- Everything is counted.
-  Permanents, stack objects, events, triggers, counters, mana and life all carry an exact quantity, so a billion identical tokens cost the same as one.
-- Card behavior comes from Oracle text.
-  The engine interprets a typed ability IR, and a parser compiles Oracle text into that IR.
-  No card has hand-written Rust.
-- New mechanics are additions, not rewrites.
-  A new keyword is a registry entry, a new effect is one new IR node plus its interpreter, and a new format is one config value.
-- The UI grows with the engine.
-  Every phase ends with something that can be clicked through and checked by eye.
-- Deterministic by construction.
-  A seed plus the list of decisions reproduces any game exactly.
-- Nothing owned by Wizards of the Coast goes into git.
-  See the content policy below.
-
-## Content policy
-
-Rules text, card text, card images and anything cached from Scryfall are owned by Wizards of the Coast.
-None of it is ever committed.
-
-- [ ] Code, tests and docs refer to rules by number only, never by quoted text.
-
-## Architecture
-
-```
-crates/
-  mtg-ir       Typed ability IR: abilities, effects, selectors, values, costs, durations
-  mtg-core     Game state, counted groups, zones, decision protocol, rules engine (no IO)
-  mtg-text     Oracle text tokenizer, grammar, AST, lowering to IR, coverage report
-  mtg-cards    Scryfall client and cache, card database, decklists, format legality
-  mtg-sim      Headless runner, Bot trait, built-in bots, statistics, replay files, CLI
-  mtg-server   HTTP and WebSocket session host, per-seat views, image proxy cache
-  mtg-py       Python bindings for bots (later phase)
-apps/web       TypeScript UI, types generated from the Rust protocol
-docs/rules     Local copy of the Comprehensive Rules (ignored by git)
-tests/         Rules scenario scripts and golden replays
-```
-
-## Decisions (confirmed in review on 2026-11-16)
-
-- App shell: web UI served by a local Rust server over WebSocket.
-  The server is authoritative and sends each seat only what that seat may see.
-  Hotseat play is one browser holding every seat, and online play later is the same seats on different connections.
-- Frontend stack: React, TypeScript, Vite and Motion for shared-layout card movement.
-- Number type: exact unbounded integers with an inline 64-bit fast path that promotes to a big integer on overflow.
-- Unsupported cards: the simulator refuses decks that contain them, and the table loads them as inert cards with a visible warning.
-- First card pool: a curated set of simple starter decks, then coverage-driven growth.
-- Bot API order: Rust trait first, then Python bindings, then a language-neutral JSON protocol.
-- Animations always run (decided on 2026-11-16).
-  They ignore the reduced-motion setting of the operating system and the browser, so no code checks `prefers-reduced-motion`.
-
-## Table UI spec (from review on 2026-11-16)
-
-Stack:
-
-- [ ] Hovering a stack entry draws an arrow from its source to the entry, when the source is still on the battlefield.
-- [ ] Hovering a stack entry draws an arrow from the entry to its target, or one arrow to each target when there are several.
-- [ ] Source arrows use the accent blue and target arrows use red, and the source and targets are outlined while the arrows show.
-
-Hand and actions:
-
-- [ ] Act on cards directly: click a card in hand to cast it, click a permanent to use it.
-
-Motion:
-
-- [ ] Tap is a quarter turn, draw slides from library to hand, attack pushes toward the defender.
-- [ ] Cards moving between zones glide from the old place to the new one.
-- [ ] A pile that grows keeps its place while the count ticks.
-
-## Phase 3 - Playable core
-
-- [ ] Mana, mana pool, costs and payment (rules 106, 118, 601.2, 605).
-- [ ] Casting spells, targets, the stack and resolution (rules 112, 115, 405, 601, 608).
-- [ ] State-based actions as counted batch operations (rule 704).
-- [ ] Counted events: every event carries a `Qty`, and triggers that fire per event become one counted trigger group.
-- [ ] Combat with quantity-based declarations: "attack player B with 2,000 of these" (rules 506-511).
-- [ ] Damage, life, counters and tokens (rules 111, 119, 120, 122).
-- [ ] Evergreen keywords through the keyword registry (rule 702).
-- [ ] Parser v0: type line, mana cost, keywords and the most common spell templates lowered to IR.
-- [ ] Parse cache keyed by `oracle_id`, text hash and parser version.
-- [ ] Support status now comes from the parser and the IR interpreter.
-- [ ] Rules scenario test harness: a small script format that sets up a board, applies decisions and asserts the result.
-- [ ] UI: cast, target, pay, attack and block by acting on cards, quantity picker for piles, and card movement animations.
-
-Verify in the UI: play a full game between two simple creature and burn decks, including combat with stacked tokens.
+- [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
 
 ## Phase 4 - Abilities and effects in depth
 
@@ -108,11 +16,14 @@ Verify in the UI: play a full game between two simple creature and burn decks, i
 - [ ] Copy effects and copiable values (rule 707).
 - [ ] Auras, Equipment, Vehicles, planeswalkers, Sagas and battles.
 - [ ] Modal spells, X costs, additional and alternative costs, cost reduction.
+- [ ] Sacrifice costs ask which permanent to sacrifice, and count sacrifices of more than one.
+- [ ] Gain control effects, and spells that make each opponent a separate target.
 - [ ] Multi-face cards: split, double-faced, adventure, flip, prototype.
 - [ ] Batch resolution: resolve K identical stack objects in one step when the result is provably the same as K single steps.
 - [ ] Shortcuts and loops (rule 733): repeat a recorded sequence N times, with mandatory-loop draw detection (rule 104.4b).
-- [ ] Coverage report: run the parser over every Oracle card and list coverage per format and the most common unparsed phrases.
+- [ ] Coverage report per format in `cargo xtask parse-coverage`.
 - [ ] Override file for cards whose text cannot be parsed yet, with a tracked count that must trend down.
+- [ ] UI: hovering an ability on the stack draws an accent arrow from its source permanent and outlines it.
 - [ ] UI: stack viewer with grouped triggers, trigger ordering, replacement choice prompts and a "why" inspector for computed characteristics.
 
 Verify in the UI: build an infinite token combo, name a number of iterations, and watch the board stay responsive.
@@ -178,26 +89,3 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 - [ ] End-to-end browser tests for every UI flow, including screenshots.
 - [ ] Keyboard control for every decision.
 - [ ] Zero warnings policy for clippy, lint and tests, and no flaky tests.
-
-## Risks
-
-- Oracle text coverage is the long pole.
-  Mitigation: coverage report, parser fallthrough diagnostics, visible support flags and a shrinking override file.
-- Batch resolution can change outcomes if applied where single steps would differ.
-  Mitigation: batch only effects proven order-independent, fall back to single steps, and fuzz batch against single-step results.
-- The layer system and replacement effects are easy to get subtly wrong.
-  Mitigation: scenario tests built from the rules examples and Scryfall rulings.
-- Pinning can explode group counts when a huge group is targeted member by member.
-  Mitigation: counted references, where one counted stack group refers to a counted set of members.
-- Scryfall terms and rate limits may change.
-  Mitigation: bulk files as the main source, strict caching and one client module.
-- Wizards-owned material could slip into git through a fixture, a snapshot or a cache file.
-  Mitigation: the content policy, `.gitignore` and the CI content check.
-
-## References
-
-- Scryfall API documentation: https://scryfall.com/docs/api
-- Scryfall bulk data listing: https://api.scryfall.com/bulk-data
-- Magic rules page: https://magic.wizards.com/en/rules
-- Wizards Fan Content Policy: https://company.wizards.com/en/legal/fancontentpolicy
-- Rules text source: https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt

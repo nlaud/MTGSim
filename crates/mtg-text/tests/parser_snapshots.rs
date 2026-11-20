@@ -1,0 +1,748 @@
+use mtg_ir::Ability;
+use mtg_ir::card_type::{CardType, SuperType};
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::mana::{Color, ManaColor, ManaCost};
+use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::qty::Qty;
+use mtg_ir::target::{TargetFilter, TargetSpec};
+use mtg_text::{ParseError, parse_card};
+
+#[test]
+fn test_invented_creature_with_keywords() {
+    let face = parse_card(
+        "Test Griffin",
+        Some("{2}{W}"),
+        "Creature - Griffin",
+        Some("Flying, vigilance"),
+        Some("2"),
+        Some("2"),
+    )
+    .expect("parse creature");
+
+    assert_eq!(face.name, "Test Griffin");
+    assert_eq!(
+        face.mana_cost,
+        Some(ManaCost {
+            generic: 2,
+            white: 1,
+            ..Default::default()
+        })
+    );
+    assert_eq!(face.card_types, vec![CardType::Creature]);
+    assert_eq!(face.subtypes, vec!["Griffin"]);
+    assert_eq!(face.power, Some(2));
+    assert_eq!(face.toughness, Some(2));
+    assert_eq!(face.keywords, vec![KeywordId::Flying, KeywordId::Vigilance]);
+}
+
+#[test]
+fn test_invented_damage_spell() {
+    let face = parse_card(
+        "Test Zap",
+        Some("{R}"),
+        "Instant",
+        Some("~ deals 2 damage to any target."),
+        None,
+        None,
+    )
+    .expect("parse zap");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::DealDamage {
+            target: TargetSpec::single(TargetFilter::AnyTarget),
+            amount: Value::Fixed(Qty::from(2)),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_pump_and_keyword_grant() {
+    let face = parse_card(
+        "Test Strike",
+        Some("{1}{R}"),
+        "Instant",
+        Some("Target creature gets +4/+0 and gains first strike until end of turn."),
+        None,
+        None,
+    )
+    .expect("parse strike");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::ContinuousMod {
+            affected: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                Filter::HasType(CardType::Creature,)
+            ))),
+            power_mod: 4,
+            toughness_mod: 0,
+            keywords: vec![KeywordId::FirstStrike],
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_mass_pump_and_trample() {
+    let face = parse_card(
+        "Test Charge",
+        Some("{2}{G}{G}"),
+        "Sorcery",
+        Some("Creatures you control get +3/+2 and gain trample until end of turn."),
+        None,
+        None,
+    )
+    .expect("parse charge");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::ContinuousMod {
+            affected: Affected::Filtered(Filter::And(vec![
+                Filter::HasType(CardType::Creature),
+                Filter::Controller(TargetController::You),
+            ])),
+            power_mod: 3,
+            toughness_mod: 2,
+            keywords: vec![KeywordId::Trample],
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_destroy_non_outlaw() {
+    let face = parse_card(
+        "Test Banish Evil",
+        Some("{1}{B}"),
+        "Instant",
+        Some("Destroy target non-outlaw creature."),
+        None,
+        None,
+    )
+    .expect("parse banish");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::Destroy {
+            target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
+                vec![
+                    Filter::HasType(CardType::Creature),
+                    Filter::Not(Box::new(Filter::SubtypeBatch(SubtypeBatchKind::Outlaw))),
+                ]
+            )))),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_exile_with_lki_power_life() {
+    let face = parse_card(
+        "Test Peaceful Banish",
+        Some("{W}"),
+        "Instant",
+        Some("Exile target creature. Its controller gains life equal to that creature's power."),
+        None,
+        None,
+    )
+    .expect("parse peaceful banish");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![
+            Effect::Exile {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                    Filter::HasType(CardType::Creature),
+                ))),
+            },
+            Effect::GainLife {
+                amount: Value::Property {
+                    of: ObjRef::Target(0),
+                    prop: ObjProperty::Power,
+                },
+                player: PlayerRef::Controller(ObjRef::Target(0)),
+            },
+        ])]
+    );
+}
+
+#[test]
+fn test_invented_destroy_with_replacement_token() {
+    mtg_text::registry::register_subtype("Beast");
+    let face = parse_card(
+        "Test Beast Replacement",
+        Some("{2}{G}"),
+        "Instant",
+        Some("Destroy target permanent. Its controller creates a 4/4 green Beast creature token."),
+        None,
+        None,
+    )
+    .expect("parse beast replacement");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![
+            Effect::Destroy {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(Filter::And(
+                    vec![],
+                )))),
+            },
+            Effect::CreateToken {
+                count: Value::Fixed(Qty::ONE),
+                power: 4,
+                toughness: 4,
+                colors: vec![Color::Green],
+                subtypes: vec!["Beast".to_string()],
+                card_types: vec![CardType::Creature],
+                keywords: vec![],
+                player: PlayerRef::Controller(ObjRef::Target(0)),
+            },
+        ])]
+    );
+}
+
+#[test]
+fn test_invented_bane_of_progress_shape() {
+    let face = parse_card(
+        "Test Purge Artifacts",
+        Some("{4}{G}{G}"),
+        "Sorcery",
+        Some("Destroy all artifacts and enchantments. Put a +1/+1 counter on target creature for each permanent destroyed this way."),
+        None,
+        None,
+    )
+    .expect("parse purge");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![
+            Effect::Destroy {
+                target: Affected::Filtered(Filter::Or(vec![
+                    Filter::HasType(CardType::Artifact),
+                    Filter::HasType(CardType::Enchantment),
+                ])),
+            },
+            Effect::PutCounters {
+                target: TargetSpec::single(TargetFilter::Permanent(Filter::HasType(
+                    CardType::Creature
+                ))),
+                counter: CounterKind::P1P1,
+                count: Value::Count(ObjRef::Result(0)),
+            },
+        ])]
+    );
+}
+
+#[test]
+fn test_invented_culling_ritual_shape() {
+    let face = parse_card(
+        "Test Culling Wave",
+        Some("{2}{B}{G}"),
+        "Sorcery",
+        Some("Destroy each nonland permanent with mana value 3 or less. Add {G} or {B} for each permanent destroyed this way."),
+        None,
+        None,
+    )
+    .expect("parse culling wave");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![
+            Effect::Destroy {
+                target: Affected::Filtered(Filter::And(vec![
+                    Filter::Not(Box::new(Filter::HasType(CardType::Land))),
+                    Filter::PropertyCompare {
+                        prop: ObjProperty::ManaValue,
+                        cmp: Cmp::LessOrEqual,
+                        value: Box::new(Value::Fixed(Qty::from(3))),
+                    },
+                ])),
+            },
+            Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::any_combination(
+                    Value::Count(ObjRef::Result(0)),
+                    vec![ManaColor::Black, ManaColor::Green]
+                ),
+            },
+        ])]
+    );
+}
+
+#[test]
+fn test_invented_dark_ritual_shape() {
+    let face = parse_card(
+        "Test Dark Surge",
+        Some("{B}"),
+        "Instant",
+        Some("Add {B}{B}{B}."),
+        None,
+        None,
+    )
+    .expect("parse dark surge");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::AddMana {
+            player: PlayerRef::You,
+            mana: ManaProduction::Fixed(ManaCost {
+                black: 3,
+                ..Default::default()
+            }),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_additional_cost_ritual_shape() {
+    let face = parse_card(
+        "Test Blood Harvest",
+        Some("{B}"),
+        "Instant",
+        Some("As an additional cost to cast this spell, sacrifice a creature you control.\nAdd {B}{B}{B}{B}."),
+        None,
+        None,
+    )
+    .expect("parse blood harvest");
+
+    assert_eq!(
+        face.additional_costs,
+        vec![Cost::Sacrifice {
+            filter: Filter::And(vec![
+                Filter::HasType(CardType::Creature),
+                Filter::Controller(TargetController::You),
+            ]),
+            count: Value::Fixed(Qty::ONE),
+        }]
+    );
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::AddMana {
+            player: PlayerRef::You,
+            mana: ManaProduction::Fixed(ManaCost {
+                black: 4,
+                ..Default::default()
+            }),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_lotus_petal_shape() {
+    let face = parse_card(
+        "Test Mana Gem",
+        Some("{0}"),
+        "Artifact",
+        Some("{T}, Sacrifice Test Mana Gem: Add one mana of any color."),
+        None,
+        None,
+    )
+    .expect("parse mana gem");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Activated {
+            costs: vec![Cost::Tap, Cost::SacrificeSelf],
+            effects: vec![Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::ONE),
+                    ManaColor::FIVE.to_vec()
+                ),
+            }],
+            is_mana_ability: true,
+        }]
+    );
+}
+
+#[test]
+fn test_invented_non_power_property() {
+    let face = parse_card(
+        "Test Knowledge",
+        Some("{1}{U}"),
+        "Instant",
+        Some("Exile target artifact. Draw cards equal to its mana value."),
+        None,
+        None,
+    )
+    .expect("parse knowledge");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![
+            Effect::Exile {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                    Filter::HasType(CardType::Artifact)
+                ))),
+            },
+            Effect::Draw {
+                count: Value::Property {
+                    of: ObjRef::Target(0),
+                    prop: ObjProperty::ManaValue,
+                },
+                player: PlayerRef::You,
+            },
+        ])]
+    );
+}
+
+#[test]
+fn test_invented_basic_land_intrinsic_mana() {
+    let face = parse_card(
+        "Test Mountain",
+        None,
+        "Basic Land - Mountain",
+        None,
+        None,
+        None,
+    )
+    .expect("parse mountain");
+
+    assert_eq!(face.supertypes, vec![SuperType::Basic]);
+    assert_eq!(face.card_types, vec![CardType::Land]);
+    assert_eq!(face.subtypes, vec!["Mountain"]);
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Activated {
+            costs: vec![Cost::Tap],
+            effects: vec![Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::Fixed(ManaCost {
+                    red: 1,
+                    ..Default::default()
+                }),
+            }],
+            is_mana_ability: true,
+        }]
+    );
+}
+
+#[test]
+fn test_unparsed_phrase_returns_error() {
+    let err = parse_card(
+        "Test Weird Card",
+        Some("{1}"),
+        "Artifact",
+        Some("Whenever a player breathes, sing a song."),
+        None,
+        None,
+    )
+    .unwrap_err();
+
+    match err {
+        ParseError::Unparsed(phrase) => {
+            assert!(phrase.contains("breathes") || phrase.contains("Whenever"));
+        }
+        other => panic!("Expected ParseError::Unparsed, got: {other:?}"),
+    }
+}
+
+#[test]
+fn test_invented_manamorphose_shape() {
+    let face = parse_card(
+        "Test Mana Shift",
+        Some("{1}{R/G}"),
+        "Instant",
+        Some("Add two mana in any combination of colors.\nDraw a card."),
+        None,
+        None,
+    )
+    .expect("parse mana shift");
+
+    assert_eq!(
+        face.abilities,
+        vec![
+            Ability::Spell(vec![Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::from(2)),
+                    ManaColor::FIVE.to_vec()
+                ),
+            },]),
+            Ability::Spell(vec![Effect::Draw {
+                player: PlayerRef::You,
+                count: Value::Fixed(Qty::ONE),
+            },]),
+        ]
+    );
+}
+
+#[test]
+fn test_invented_negate_shape() {
+    let face = parse_card(
+        "Test Denial",
+        Some("{1}{U}"),
+        "Instant",
+        Some("Counter target noncreature spell."),
+        None,
+        None,
+    )
+    .expect("parse denial");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::CounterSpell {
+            target: TargetSpec::single(TargetFilter::Spell(Filter::Not(Box::new(
+                Filter::HasType(CardType::Creature)
+            )))),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_essence_scatter_shape() {
+    let face = parse_card(
+        "Test Intercept",
+        Some("{1}{U}"),
+        "Instant",
+        Some("Counter target creature spell."),
+        None,
+        None,
+    )
+    .expect("parse intercept");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::CounterSpell {
+            target: TargetSpec::single(TargetFilter::Spell(Filter::HasType(CardType::Creature))),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_counter_spell_mv_shape() {
+    let face = parse_card(
+        "Test Quench Small",
+        Some("{U}{U}"),
+        "Instant",
+        Some("Counter target spell with mana value 5 or less."),
+        None,
+        None,
+    )
+    .expect("parse quench small");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Spell(vec![Effect::CounterSpell {
+            target: TargetSpec::single(TargetFilter::Spell(Filter::PropertyCompare {
+                prop: ObjProperty::ManaValue,
+                cmp: Cmp::LessOrEqual,
+                value: Box::new(Value::Fixed(Qty::from(5))),
+            })),
+        }])]
+    );
+}
+
+#[test]
+fn test_invented_multi_keyword_line() {
+    let face = parse_card(
+        "Test Angelic Sentinel",
+        Some("{3}{W}{W}"),
+        "Creature - Angel",
+        Some("Flying, first strike, vigilance"),
+        Some("4"),
+        Some("4"),
+    )
+    .expect("parse angelic sentinel");
+
+    assert_eq!(
+        face.keywords,
+        vec![
+            KeywordId::Flying,
+            KeywordId::FirstStrike,
+            KeywordId::Vigilance
+        ]
+    );
+    assert_eq!(
+        face.abilities,
+        vec![
+            Ability::Keyword(KeywordId::Flying),
+            Ability::Keyword(KeywordId::FirstStrike),
+            Ability::Keyword(KeywordId::Vigilance),
+        ]
+    );
+}
+
+#[test]
+fn test_invented_activated_ability_names_self() {
+    let face = parse_card(
+        "Synthetic Petal",
+        Some("{0}"),
+        "Artifact",
+        Some("{T}, Sacrifice Synthetic Petal: Add one mana of any color."),
+        None,
+        None,
+    )
+    .expect("parse synthetic petal");
+
+    assert_eq!(
+        face.abilities,
+        vec![Ability::Activated {
+            costs: vec![Cost::Tap, Cost::SacrificeSelf],
+            effects: vec![Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::ONE),
+                    ManaColor::FIVE.to_vec()
+                ),
+            }],
+            is_mana_ability: true,
+        }]
+    );
+}
+
+fn first_spell(text: &str, type_line: &str) -> Result<Vec<Effect>, ParseError> {
+    let face = parse_card("Test Card", Some("{1}"), type_line, Some(text), None, None)?;
+    match face.abilities.into_iter().next() {
+        Some(Ability::Spell(effects)) => Ok(effects),
+        other => panic!("expected a spell ability, got {other:?}"),
+    }
+}
+
+#[test]
+fn test_invented_mana_shapes() {
+    use mtg_ir::mana::ManaColor::{Green, Red};
+
+    let mana = |text: &str| match first_spell(text, "Instant").expect("parse mana").remove(0) {
+        Effect::AddMana { mana, .. } => mana,
+        other => panic!("expected mana, got {other:?}"),
+    };
+
+    assert_eq!(
+        mana("Add {R} or {G}."),
+        ManaProduction::any_combination(Value::Fixed(Qty::ONE), vec![Red, Green])
+    );
+    assert_eq!(
+        mana("Add three mana of any one color."),
+        ManaProduction::same_color(Value::Fixed(Qty::from(3)), ManaColor::FIVE.to_vec())
+    );
+    assert_eq!(
+        mana("Add two mana in any combination of {R} and/or {G}."),
+        ManaProduction::any_combination(Value::Fixed(Qty::from(2)), vec![Red, Green])
+    );
+}
+
+#[test]
+fn test_invented_filters_on_every_target() {
+    let counter = |text: &str| match first_spell(text, "Instant").expect("parse").remove(0) {
+        Effect::CounterSpell { target } => target,
+        other => panic!("expected counter, got {other:?}"),
+    };
+    assert_eq!(
+        counter("Counter target noncreature spell.").filter,
+        TargetFilter::Spell(Filter::Not(Box::new(Filter::HasType(CardType::Creature))))
+    );
+    assert_eq!(
+        counter("Counter target creature spell.").filter,
+        TargetFilter::Spell(Filter::HasType(CardType::Creature))
+    );
+    assert_eq!(
+        counter("Counter target instant or sorcery spell.").filter,
+        TargetFilter::Spell(Filter::Or(vec![
+            Filter::HasType(CardType::Instant),
+            Filter::HasType(CardType::Sorcery),
+        ]))
+    );
+}
+
+#[test]
+fn test_invented_for_each_and_where_x() {
+    let effects =
+        first_spell("Draw a card for each creature you control.", "Sorcery").expect("for each");
+    assert_eq!(
+        effects,
+        vec![Effect::Draw {
+            player: PlayerRef::You,
+            count: Value::CountMatching(Filter::And(vec![
+                Filter::HasType(CardType::Creature),
+                Filter::Controller(mtg_ir::filter::TargetController::You),
+            ])),
+        }]
+    );
+
+    let effects = first_spell(
+        "Test Card deals X damage to any target, where X is the number of lands you control.",
+        "Sorcery",
+    )
+    .expect("parse where X");
+    assert!(matches!(
+        &effects[0],
+        Effect::DealDamage {
+            amount: Value::CountMatching(_),
+            ..
+        }
+    ));
+
+    // X with no "where X is" cannot be evaluated, so it must not silently become zero.
+    assert!(first_spell("Draw X cards.", "Sorcery").is_err());
+}
+
+#[test]
+fn test_invented_leading_for_each_is_recognized_but_unsupported() {
+    let err = first_spell("For each opponent, you gain 1 life.", "Sorcery").unwrap_err();
+    assert!(matches!(&err, ParseError::Unparsed(span) if span.contains("For each opponent")));
+}
+
+#[test]
+fn test_invented_tap_and_untap() {
+    let effects = first_spell("Tap target creature.", "Instant").expect("parse tap");
+    assert!(matches!(effects[0], Effect::Tap { .. }));
+    let effects = first_spell("Untap target land.", "Instant").expect("parse untap");
+    assert!(matches!(effects[0], Effect::Untap { .. }));
+}
+
+#[test]
+fn test_invented_hybrid_mana_in_activated_cost() {
+    let face = parse_card(
+        "Test Engine",
+        Some("{2}"),
+        "Artifact",
+        Some("{R/G}{R/G}, {T}: Draw a card."),
+        None,
+        None,
+    )
+    .expect("parse hybrid cost");
+    let Ability::Activated { costs, .. } = &face.abilities[0] else {
+        panic!("expected an activated ability");
+    };
+    assert!(matches!(&costs[0], Cost::Mana(mc) if mc.hybrid.len() == 2));
+}
+
+#[test]
+fn test_invented_token_with_two_colors_subtypes_and_keywords() {
+    mtg_text::registry::register_subtype("Zombie");
+    mtg_text::registry::register_subtype("Wisp");
+    let effects = first_spell(
+        "Create a 2/2 black and green Zombie Wisp creature token with flying and haste.",
+        "Instant",
+    )
+    .expect("parse token");
+    assert!(matches!(
+        &effects[0],
+        Effect::CreateToken { colors, subtypes, keywords, .. }
+            if colors.len() == 2
+                && subtypes == &vec!["Zombie".to_string(), "Wisp".to_string()]
+                && keywords.len() == 2
+    ));
+}
+
+#[test]
+fn test_unknown_subtype_word_is_reported_not_guessed() {
+    let err = first_spell("Destroy all Qxzvbn.", "Sorcery").unwrap_err();
+    assert!(matches!(&err, ParseError::Unparsed(span) if span.contains("Qxzvbn")));
+}
+
+#[test]
+fn test_every_keyword_on_a_line_is_kept() {
+    let face = parse_card(
+        "Test Hawk",
+        Some("{2}"),
+        "Creature - Bird",
+        Some("Flying, vigilance, haste"),
+        Some("1"),
+        Some("1"),
+    )
+    .expect("parse hawk");
+    assert_eq!(face.keywords.len(), 3);
+}

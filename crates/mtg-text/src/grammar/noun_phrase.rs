@@ -1,0 +1,591 @@
+//! Parser for noun phrases used in targets, filters, costs, and for-each clauses.
+
+use crate::ast::*;
+use crate::error::ParseError;
+use crate::grammar::stream::TokenStream;
+use crate::registry::*;
+use crate::tokenize::Token;
+use mtg_ir::card_type::CardType;
+use mtg_ir::obj_ref::{Cmp, ObjProperty};
+
+pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, ParseError> {
+    let start_pos = stream.checkpoint();
+
+    // 1. Determiner
+    let determiner = parse_determiner(stream);
+
+    // Check for "any target"
+    if determiner == Some(DeterminerAst::Any) && stream.match_word("target") {
+        return Ok(NounPhraseAst {
+            determiner: Some(DeterminerAst::Target),
+            adjectives: Vec::new(),
+            head: HeadNounAst::AnyTarget,
+            qualifiers: Vec::new(),
+        });
+    }
+
+    // Pronouns / references
+    if stream.match_exact_token(&Token::SelfRef) {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::SelfToken,
+            qualifiers: parse_qualifiers(stream)?,
+        });
+    }
+    if stream.match_word("it") {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::It,
+            qualifiers: parse_qualifiers(stream)?,
+        });
+    }
+    if stream.match_word("its") {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::Its,
+            qualifiers: parse_qualifiers(stream)?,
+        });
+    }
+    if stream.match_word("that") {
+        if stream.match_word("creature") {
+            return Ok(NounPhraseAst {
+                determiner,
+                adjectives: Vec::new(),
+                head: HeadNounAst::ThatCreature,
+                qualifiers: parse_qualifiers(stream)?,
+            });
+        }
+        if stream.match_word("permanent") {
+            return Ok(NounPhraseAst {
+                determiner,
+                adjectives: Vec::new(),
+                head: HeadNounAst::ThatPermanent,
+                qualifiers: parse_qualifiers(stream)?,
+            });
+        }
+        if stream.match_word("spell") {
+            return Ok(NounPhraseAst {
+                determiner,
+                adjectives: Vec::new(),
+                head: HeadNounAst::ThatSpell,
+                qualifiers: parse_qualifiers(stream)?,
+            });
+        }
+    }
+    if stream.match_word("they") || stream.match_word("them") {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::ThoseCreatures,
+            qualifiers: Vec::new(),
+        });
+    }
+    if stream.match_word("those") && stream.match_word("creatures") {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::ThoseCreatures,
+            qualifiers: parse_qualifiers(stream)?,
+        });
+    }
+
+    // 2. Adjectives & Head Noun
+    // Parse sequence of adjective tokens until head noun or qualifier
+    let mut adjectives = Vec::new();
+    let mut head: Option<HeadNounAst> = None;
+
+    while stream.has_more() {
+        // Check if next word is a qualifier beginning (e.g. "you control", "with", "destroyed")
+        let cp = stream.checkpoint();
+        if is_qualifier_start(stream) {
+            stream.restore(cp);
+            break;
+        }
+
+        // Check for head noun
+        if let Some(h) = try_parse_head_noun(stream) {
+            let cp_next = stream.checkpoint();
+            if stream.match_word("and") || stream.match_word("or") {
+                if let Some(next_h) = try_parse_head_noun(stream) {
+                    head = Some(HeadNounAst::CompoundOr(vec![h, next_h]));
+                    break;
+                } else {
+                    stream.restore(cp_next);
+                }
+            }
+            head = Some(h);
+            break;
+        }
+
+        // Check for adjective
+        if let Some(adj) = try_parse_adjective(stream) {
+            // Check for "or" conjunction between adjectives, e.g. "instant or sorcery"
+            let cp_or = stream.checkpoint();
+            if stream.match_word("or") {
+                if let Some(second_adj) = try_parse_adjective(stream) {
+                    adjectives.push(AdjectiveAst::Or(vec![adj, second_adj]));
+                    continue;
+                } else {
+                    stream.restore(cp_or);
+                }
+            }
+            adjectives.push(adj);
+            continue;
+        }
+
+        // Unknown token in noun phrase
+        break;
+    }
+
+    let Some(head_noun) = head.or_else(|| {
+        // If adjectives ended with a card type, that card type can be the head noun
+        // e.g. "target noncreature spell", or "target creature"
+        if let Some(last_adj) = adjectives.pop() {
+            match last_adj {
+                AdjectiveAst::CardType(ct) => match ct {
+                    CardType::Creature => Some(HeadNounAst::Creature),
+                    CardType::Artifact => Some(HeadNounAst::Artifact),
+                    CardType::Enchantment => Some(HeadNounAst::Enchantment),
+                    CardType::Land => Some(HeadNounAst::Land),
+                    CardType::Planeswalker => Some(HeadNounAst::Planeswalker),
+                    CardType::Instant => Some(HeadNounAst::Spell),
+                    CardType::Sorcery => Some(HeadNounAst::Spell),
+                    CardType::Battle => Some(HeadNounAst::Battle),
+                },
+                AdjectiveAst::Subtype(st) => Some(HeadNounAst::Subtype(st)),
+                other => {
+                    adjectives.push(other);
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    }) else {
+        stream.restore(start_pos);
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    };
+
+    // 3. Qualifiers
+    let qualifiers = parse_qualifiers(stream)?;
+
+    Ok(NounPhraseAst {
+        determiner,
+        adjectives,
+        head: head_noun,
+        qualifiers,
+    })
+}
+
+fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
+    if stream.match_word("up") {
+        if stream.match_word("to") {
+            if let Some(tok) = stream.peek_token() {
+                if let Some(n) = tok.as_amount() {
+                    stream.next();
+                    if stream.match_word("target") {
+                        return Some(DeterminerAst::UpToTarget(n));
+                    }
+                }
+            }
+        }
+    }
+
+    if stream.match_word("target") {
+        return Some(DeterminerAst::Target);
+    }
+    if stream.match_word("each") {
+        return Some(DeterminerAst::Each);
+    }
+    if stream.match_word("all") {
+        return Some(DeterminerAst::All);
+    }
+    if stream.match_word("another") {
+        return Some(DeterminerAst::Another);
+    }
+    if stream.match_word("other") {
+        return Some(DeterminerAst::Other);
+    }
+    if stream.match_word("any") {
+        return Some(DeterminerAst::Any);
+    }
+
+    let cp = stream.checkpoint();
+    if let Some(tok) = stream.peek_token() {
+        if let Some(n) = tok.as_amount() {
+            stream.next();
+            if stream.match_word("target") {
+                return Some(DeterminerAst::NTarget(n));
+            } else if n == 1
+                && (stream.peek_word() == Some("a") || stream.peek_word() == Some("an"))
+            {
+                return Some(DeterminerAst::A);
+            }
+        }
+    }
+    stream.restore(cp);
+
+    if stream.match_word("a") || stream.match_word("an") {
+        return Some(DeterminerAst::A);
+    }
+
+    None
+}
+
+fn try_parse_head_noun(stream: &mut TokenStream) -> Option<HeadNounAst> {
+    let word = stream.peek_word()?.to_lowercase();
+
+    // If the word is a card type, but the NEXT token is "spell", "card", "permanent", or another card type (e.g. "artifact creature"),
+    // this word is acting as an adjective modifying the subsequent noun!
+    if matches!(
+        word.as_str(),
+        "creature"
+            | "creatures"
+            | "artifact"
+            | "artifacts"
+            | "enchantment"
+            | "enchantments"
+            | "land"
+            | "lands"
+            | "planeswalker"
+            | "planeswalkers"
+            | "battle"
+            | "battles"
+    ) {
+        if let Some(next_tok) = stream.peek_at(1) {
+            if let Token::Word(next_w) = &next_tok.token {
+                if matches!(
+                    next_w.as_str(),
+                    "spell"
+                        | "spells"
+                        | "card"
+                        | "cards"
+                        | "permanent"
+                        | "permanents"
+                        | "creature"
+                        | "creatures"
+                        | "token"
+                        | "tokens"
+                ) {
+                    return None;
+                }
+            }
+        }
+    }
+
+    let noun = match word.as_str() {
+        "permanent" | "permanents" => HeadNounAst::Permanent,
+        "creature" | "creatures" => HeadNounAst::Creature,
+        "artifact" | "artifacts" => HeadNounAst::Artifact,
+        "enchantment" | "enchantments" => HeadNounAst::Enchantment,
+        "land" | "lands" => HeadNounAst::Land,
+        "planeswalker" | "planeswalkers" => HeadNounAst::Planeswalker,
+        "battle" | "battles" => HeadNounAst::Battle,
+        "spell" | "spells" => HeadNounAst::Spell,
+        "card" | "cards" => HeadNounAst::Card,
+        "player" | "players" => HeadNounAst::Player,
+        "opponent" | "opponents" => HeadNounAst::Opponent,
+        _ => return None,
+    };
+    stream.next();
+    Some(noun)
+}
+
+/// Maps a bare word (already lowercase) to a simple adjective, without consuming anything.
+fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
+    match word {
+        "colorless" => return Some(AdjectiveAst::Colorless),
+        "multicolored" => return Some(AdjectiveAst::Multicolored),
+        "tapped" => return Some(AdjectiveAst::Tapped),
+        "untapped" => return Some(AdjectiveAst::Untapped),
+        "token" | "tokens" => return Some(AdjectiveAst::Token),
+        "nontoken" => return Some(AdjectiveAst::Nontoken),
+        "attacking" => return Some(AdjectiveAst::Attacking),
+        "blocking" => return Some(AdjectiveAst::Blocking),
+        _ => {}
+    }
+    if let Some(c) = parse_color(word) {
+        return Some(AdjectiveAst::Color(c));
+    }
+    if let Some(st) = parse_supertype(word) {
+        return Some(AdjectiveAst::SuperType(st));
+    }
+    if let Some(b) = parse_batch(word) {
+        return Some(AdjectiveAst::Batch(b));
+    }
+    if let Some(ct) = parse_card_type(word) {
+        return Some(AdjectiveAst::CardType(ct));
+    }
+    lookup_subtype(word).map(AdjectiveAst::Subtype)
+}
+
+fn try_parse_adjective(stream: &mut TokenStream) -> Option<AdjectiveAst> {
+    let word = stream.peek_word()?.to_lowercase();
+
+    // "non-" or "non" prefix: "non-outlaw", "noncreature", "nonland", "nonblack"
+    if let Some(rest) = word
+        .strip_prefix("non-")
+        .or_else(|| word.strip_prefix("non"))
+    {
+        let inner = if rest == "token" || rest == "tokens" {
+            Some(AdjectiveAst::Nontoken)
+        } else {
+            simple_adjective(rest).map(|a| AdjectiveAst::Non(Box::new(a)))
+        };
+        if inner.is_some() {
+            stream.next();
+            return inner;
+        }
+    }
+
+    let adj = simple_adjective(&word)?;
+    stream.next();
+    Some(adj)
+}
+
+fn is_qualifier_start(stream: &mut TokenStream) -> bool {
+    let cp = stream.checkpoint();
+    if stream.match_word("you") {
+        if stream.match_word("control")
+            || (stream.match_word("don't") && stream.match_word("control"))
+            || (stream.match_word("dont") && stream.match_word("control"))
+        {
+            stream.restore(cp);
+            return true;
+        }
+    }
+    if stream.match_word("an") && stream.match_word("opponent") && stream.match_word("controls") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("with") || stream.match_word("without") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("destroyed") && stream.match_word("this") && stream.match_word("way") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("exiled") && stream.match_word("this") && stream.match_word("way") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("sacrificed") && stream.match_word("this") && stream.match_word("way") {
+        stream.restore(cp);
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
+fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, ParseError> {
+    let mut qualifiers = Vec::new();
+
+    while stream.has_more() {
+        if stream.match_word("you") {
+            if stream.match_word("control") {
+                qualifiers.push(QualifierAst::YouControl);
+                continue;
+            }
+            if (stream.match_word("don't") || stream.match_word("dont"))
+                && stream.match_word("control")
+            {
+                qualifiers.push(QualifierAst::YouDontControl);
+                continue;
+            }
+        }
+        if stream.match_word("an") && stream.match_word("opponent") && stream.match_word("controls")
+        {
+            qualifiers.push(QualifierAst::AnOpponentControls);
+            continue;
+        }
+        if stream.match_word("opponents") && stream.match_word("control") {
+            qualifiers.push(QualifierAst::AnOpponentControls);
+            continue;
+        }
+
+        // Action qualifiers: "destroyed this way", "exiled this way", "sacrificed this way"
+        if stream.match_word("destroyed") && stream.match_word("this") && stream.match_word("way") {
+            qualifiers.push(QualifierAst::Action(ActionQualifier::DestroyedThisWay));
+            continue;
+        }
+        if stream.match_word("exiled") && stream.match_word("this") && stream.match_word("way") {
+            qualifiers.push(QualifierAst::Action(ActionQualifier::ExiledThisWay));
+            continue;
+        }
+        if stream.match_word("sacrificed") && stream.match_word("this") && stream.match_word("way")
+        {
+            qualifiers.push(QualifierAst::Action(ActionQualifier::SacrificedThisWay));
+            continue;
+        }
+
+        // "with <property/keyword>"
+        if stream.match_word("with") {
+            if stream.match_word("mana") && stream.match_word("value") {
+                let cmp_val = parse_comparison_value(stream)?;
+                qualifiers.push(QualifierAst::PropertyCompare {
+                    prop: ObjProperty::ManaValue,
+                    cmp: cmp_val.0,
+                    value: cmp_val.1,
+                });
+                continue;
+            }
+            if stream.match_word("power") {
+                let cmp_val = parse_comparison_value(stream)?;
+                qualifiers.push(QualifierAst::PropertyCompare {
+                    prop: ObjProperty::Power,
+                    cmp: cmp_val.0,
+                    value: cmp_val.1,
+                });
+                continue;
+            }
+            if let Some(word) = stream.peek_word() {
+                if let Some(kw) = parse_keyword(word) {
+                    stream.next();
+                    qualifiers.push(QualifierAst::WithKeyword(kw));
+                    continue;
+                }
+            }
+        }
+
+        // "without <keyword>"
+        if stream.match_word("without") {
+            if let Some(word) = stream.peek_word() {
+                if let Some(kw) = parse_keyword(word) {
+                    stream.next();
+                    qualifiers.push(QualifierAst::WithoutKeyword(kw));
+                    continue;
+                }
+            }
+        }
+
+        break;
+    }
+
+    Ok(qualifiers)
+}
+
+fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), ParseError> {
+    // Examples: "2 or less", "4 or greater", "less than or equal to 2", "greater than 3", "equal to 2", "2"
+    if stream.match_word("less") {
+        if stream.match_word("than") {
+            if stream.match_word("or") && stream.match_word("equal") && stream.match_word("to") {
+                let val = parse_value(stream)?;
+                return Ok((Cmp::LessOrEqual, val));
+            }
+            let val = parse_value(stream)?;
+            return Ok((Cmp::Less, val));
+        }
+    }
+    if stream.match_word("greater") {
+        if stream.match_word("than") {
+            if stream.match_word("or") && stream.match_word("equal") && stream.match_word("to") {
+                let val = parse_value(stream)?;
+                return Ok((Cmp::GreaterOrEqual, val));
+            }
+            let val = parse_value(stream)?;
+            return Ok((Cmp::Greater, val));
+        }
+    }
+    if stream.match_word("equal") && stream.match_word("to") {
+        let val = parse_value(stream)?;
+        return Ok((Cmp::Equal, val));
+    }
+
+    // Number followed by "or less", "or greater", or just number
+    let val = parse_value(stream)?;
+    if stream.match_word("or") {
+        if stream.match_word("less") {
+            return Ok((Cmp::LessOrEqual, val));
+        }
+        if stream.match_word("greater") {
+            return Ok((Cmp::GreaterOrEqual, val));
+        }
+    }
+
+    Ok((Cmp::Equal, val))
+}
+
+pub fn parse_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    if let Some(tok) = stream.peek_token() {
+        if let Some(n) = tok.as_amount() {
+            stream.next();
+            return Ok(ValueAst::Fixed(n));
+        }
+        if let Token::Variable(c) = tok {
+            let var_char = *c;
+            stream.next();
+            return Ok(ValueAst::Variable(var_char));
+        }
+    }
+
+    // "equal to <value>"
+    if stream.match_word("equal") && stream.match_word("to") {
+        return parse_value_expression(stream);
+    }
+
+    Err(ParseError::Unparsed(stream.remaining_span()))
+}
+
+/// Parses the value expressions that follow "equal to" or "where X is":
+/// "its power", "that creature's toughness", "the number of creatures you control", a number.
+pub fn parse_value_expression(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    let cp = stream.checkpoint();
+
+    // "the number of <noun phrase>"
+    if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {
+        let np = parse_noun_phrase(stream)?;
+        return Ok(ValueAst::Count(Box::new(np)));
+    }
+    stream.restore(cp);
+
+    // "its <property>" or "that creature's <property>"
+    let reference = if stream.match_word("its") {
+        Some(HeadNounAst::Its)
+    } else if stream.match_word("that") {
+        if stream.match_word("creature's") {
+            Some(HeadNounAst::ThatCreature)
+        } else if stream.match_word("permanent's") {
+            Some(HeadNounAst::ThatPermanent)
+        } else if stream.match_word("spell's") {
+            Some(HeadNounAst::ThatSpell)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(head) = reference {
+        let of = Box::new(NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head,
+            qualifiers: Vec::new(),
+        });
+        let prop = if stream.match_word("power") {
+            Some(ObjProperty::Power)
+        } else if stream.match_word("toughness") {
+            Some(ObjProperty::Toughness)
+        } else if stream.match_word("mana") && stream.match_word("value") {
+            Some(ObjProperty::ManaValue)
+        } else {
+            None
+        };
+        if let Some(prop) = prop {
+            return Ok(ValueAst::Property { of, prop });
+        }
+    }
+    stream.restore(cp);
+
+    if let Some(tok) = stream.peek_token() {
+        if let Some(n) = tok.as_amount() {
+            stream.next();
+            return Ok(ValueAst::Fixed(n));
+        }
+    }
+
+    Err(ParseError::Unparsed(stream.remaining_span()))
+}

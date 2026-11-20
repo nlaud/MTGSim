@@ -79,4 +79,140 @@ describe('PassPriorityControl', () => {
     );
     expect(screen.getByText('Seat 1 discards to hand size')).toBeInTheDocument();
   });
+
+  it('passes priority on Space, but not while typing or on a repeat', () => {
+    const onPass = vi.fn();
+    render(
+      <>
+        <input aria-label="Some field" />
+        <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
+      </>,
+    );
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onPass).toHaveBeenCalledOnce();
+    fireEvent.keyDown(screen.getByLabelText('Some field'), { code: 'Space', key: ' ' });
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ', repeat: true });
+    expect(onPass).toHaveBeenCalledOnce();
+  });
+
+  it('presses the confirm button of an open dialog instead of passing', () => {
+    const onPass = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <>
+        <div role="dialog" aria-modal="true">
+          <input aria-label="How many" inputMode="numeric" />
+          <button type="button" data-space-primary="" onClick={onConfirm}>
+            Attack with 3
+          </button>
+        </div>
+        <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
+      </>,
+    );
+    // Space in a number field confirms too, since a count has no spaces.
+    fireEvent.keyDown(screen.getByLabelText('How many'), { code: 'Space', key: ' ' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onPass).not.toHaveBeenCalled();
+  });
+
+  it('passes on Space with focus left on a clicked button, and leaves a tabbed one alone', () => {
+    const onPass = vi.fn();
+    const onOther = vi.fn();
+    render(
+      <>
+        <button type="button" onClick={onOther}>
+          Other
+        </button>
+        <PassPriorityControl priorityPlayerName="Seat 1" canPass onPass={onPass} />
+      </>,
+    );
+    const other = screen.getByRole('button', { name: 'Other' });
+    // A click leaves focus on the button. Space passes and does not press it again.
+    fireEvent.pointerDown(other);
+    other.focus();
+    const down = new KeyboardEvent('keydown', {
+      code: 'Space',
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    other.dispatchEvent(down);
+    expect(onPass).toHaveBeenCalledOnce();
+    expect(down.defaultPrevented).toBe(true);
+    // Reached with Tab, the button keeps Space for itself.
+    fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' });
+    const tabbed = new KeyboardEvent('keydown', {
+      code: 'Space',
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    other.dispatchEvent(tabbed);
+    expect(onPass).toHaveBeenCalledOnce();
+    expect(tabbed.defaultPrevented).toBe(false);
+  });
+
+  it('does nothing on Space when passing is not allowed', () => {
+    const onPass = vi.fn();
+    render(<PassPriorityControl priorityPlayerName={null} canPass={false} onPass={onPass} />);
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onPass).not.toHaveBeenCalled();
+  });
+
+  it('confirms attackers on Space during declare attackers', () => {
+    const onConfirm = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareAttackers
+        attackCount="2"
+        onConfirmAttackers={onConfirm}
+      />,
+    );
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it('shows Keep and Mulligan in place of Pass priority, and keeps on Space', () => {
+    const onKeep = vi.fn();
+    const onMulligan = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        mulligan={{ onKeep, onMulligan }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mulligan' }));
+    expect(onMulligan).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('confirms a choice of cards in place of Pass priority', () => {
+    const confirm = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        confirmPick={{ ready: false, confirm }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        confirmPick={{ ready: true, confirm }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(confirm).toHaveBeenCalledOnce();
+  });
 });

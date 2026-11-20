@@ -1,0 +1,9 @@
+# 702.11b - A printed hexproof keyword stops an opponent from targeting the permanent
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Ghost" {1}{U} Creature - Spirit 2/2: Hexproof.
+seat 1 battlefield: Test Swamp x1
+seat 1 hand: Test Doom x1
+seat 2 battlefield: Test Ghost x1
+turn 1 main1 seat 1
+expect seat 1 cannot cast "Test Doom"

@@ -1,0 +1,104 @@
+use crate::object::{GroupId, TargetChoice};
+use crate::qty::Qty;
+use crate::zone::ZoneId;
+use mtg_ir::obj_ref::CounterKind;
+use serde::{Deserialize, Serialize};
+
+/// Target of combat damage: either an object (creature) or a player seat.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CombatDamageTarget {
+    Group(GroupId),
+    Player(usize),
+}
+
+/// A combat damage assignment event in assignment order (rule 510).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CombatDamageEvent {
+    pub source: GroupId,
+    pub target: CombatDamageTarget,
+    pub amount: Qty,
+}
+
+/// Category of counted game event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum GameEventKind {
+    ZoneChange {
+        object: GroupId,
+        from: ZoneId,
+        to: ZoneId,
+    },
+    Damage {
+        source: GroupId,
+        target: TargetChoice,
+        amount: Qty,
+    },
+    LifeChange {
+        player: usize,
+        delta: i64,
+    },
+    Counters {
+        object: GroupId,
+        counter: CounterKind,
+        count: Qty,
+    },
+    TokenCreated {
+        object: GroupId,
+    },
+    Death {
+        object: GroupId,
+    },
+    CombatDamage(CombatDamageEvent),
+}
+
+/// A counted event emitted by the engine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct GameEvent {
+    pub kind: GameEventKind,
+    pub qty: Qty,
+}
+
+/// A collection of identical triggers from one event batch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TriggerGroup {
+    pub source: GroupId,
+    pub ability_index: usize,
+    pub qty: Qty,
+}
+
+/// Collector that merges identical triggers from an event batch.
+#[derive(Clone, Debug, Default)]
+pub struct TriggerCollector {
+    pub groups: Vec<TriggerGroup>,
+}
+
+impl TriggerCollector {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn collect(&mut self, source: GroupId, ability_index: usize, qty: Qty) {
+        if let Some(existing) = self
+            .groups
+            .iter_mut()
+            .find(|g| g.source == source && g.ability_index == ability_index)
+        {
+            existing.qty += qty;
+        } else {
+            self.groups.push(TriggerGroup {
+                source,
+                ability_index,
+                qty,
+            });
+        }
+    }
+}

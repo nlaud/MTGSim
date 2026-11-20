@@ -1,0 +1,17 @@
+# 702.19b - A trampler gives the player damage only once each blocker has lethal damage. It
+# may put more than lethal on a blocker, and the rest goes to the player.
+card "Test Rhino" {3}{G} Creature - Rhino 5/5: Trample.
+card "Test Sapling" {G} Creature - Plant 0/1
+seat 1 battlefield: Test Rhino x1
+seat 2 battlefield: Test Sapling x2
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Rhino" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Sapling" "Test Rhino" x2
+# One Sapling without lethal damage keeps the rest from trampling over.
+expect refused damage "Test Rhino": "Test Sapling" 1*1 1*0, player 4
+damage "Test Rhino": "Test Sapling" 1*2 1*1, player 2
+pass all
+expect seat 2 life: 18
+expect seat 2 graveyard: Test Sapling x2

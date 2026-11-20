@@ -1,0 +1,92 @@
+use crate::ability::Ability;
+use crate::card_type::{CardType, SuperType};
+use crate::cost::Cost;
+use crate::effect::Effect;
+use crate::keyword::KeywordId;
+use crate::mana::ManaCost;
+use crate::target::TargetSpec;
+use serde::{Deserialize, Serialize};
+
+/// Characteristics of a card face (rule 201).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CardFace {
+    pub name: String,
+    pub mana_cost: Option<ManaCost>,
+    pub additional_costs: Vec<Cost>,
+    pub card_types: Vec<CardType>,
+    pub supertypes: Vec<SuperType>,
+    pub subtypes: Vec<String>,
+    pub power: Option<i32>,
+    pub toughness: Option<i32>,
+    pub keywords: Vec<KeywordId>,
+    pub abilities: Vec<Ability>,
+}
+
+impl CardFace {
+    pub fn inert(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            mana_cost: None,
+            additional_costs: Vec::new(),
+            card_types: Vec::new(),
+            supertypes: Vec::new(),
+            subtypes: Vec::new(),
+            power: None,
+            toughness: None,
+            keywords: Vec::new(),
+            abilities: Vec::new(),
+        }
+    }
+
+    pub fn is_creature(&self) -> bool {
+        self.card_types.contains(&CardType::Creature)
+    }
+
+    pub fn is_land(&self) -> bool {
+        self.card_types.contains(&CardType::Land)
+    }
+
+    pub fn is_instant(&self) -> bool {
+        self.card_types.contains(&CardType::Instant)
+    }
+
+    pub fn is_sorcery(&self) -> bool {
+        self.card_types.contains(&CardType::Sorcery)
+    }
+
+    pub fn is_permanent(&self) -> bool {
+        self.is_land()
+            || self.is_creature()
+            || self.card_types.contains(&CardType::Artifact)
+            || self.card_types.contains(&CardType::Enchantment)
+            || self.card_types.contains(&CardType::Planeswalker)
+            || self.card_types.contains(&CardType::Battle)
+    }
+
+    pub fn has_flash(&self) -> bool {
+        self.keywords.contains(&KeywordId::Flash)
+    }
+
+    pub fn spell_effects(&self) -> Vec<&Effect> {
+        self.abilities
+            .iter()
+            .filter_map(|ab| match ab {
+                Ability::Spell(effs) => Some(effs.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    pub fn spell_targets(&self) -> Vec<&TargetSpec> {
+        let mut targets = Vec::new();
+        for eff in self.spell_effects() {
+            if let Some(spec) = eff.target_spec() {
+                targets.push(spec);
+            }
+        }
+        targets
+    }
+}

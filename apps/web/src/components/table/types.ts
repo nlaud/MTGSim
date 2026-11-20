@@ -3,6 +3,9 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
+import type { KeywordId } from '../../generated/KeywordId';
+import type { TokenDef } from '../../generated/TokenDef';
+import { formatQty } from '../cardStackUtils';
 
 export type PointOfView = number | 'sandbox';
 
@@ -12,16 +15,74 @@ export interface CardInfo {
   isLand: boolean;
   powerToughness: string | null;
   printingId: string | null;
+  /** Printed or granted vigilance: the creature does not tap to attack (rule 702.20). */
+  vigilance: boolean;
+  /** Damage marked on the object this turn (rule 120.3). */
+  damage: number;
+}
+
+/**
+ * Power and toughness as they stand now: the printed numbers plus "until end of turn" changes
+ * and +1/+1 and -1/-1 counters. A printed value that is not a number (such as *) is shown as is.
+ */
+function currentPowerToughness(
+  power: string,
+  toughness: string,
+  state: GroupView['state'] | Group['state'],
+): string {
+  const p = Number(power);
+  const t = Number(toughness);
+  if (!Number.isInteger(p) || !Number.isInteger(t)) {
+    return `${power}/${toughness}`;
+  }
+  const plus = Number(state.counters.p1P1 ?? '0');
+  const minus = Number(state.counters.m1M1 ?? '0');
+  const bonus = plus - minus;
+  const nextPower = p + state.powerModifier + bonus;
+  const nextToughness = t + state.toughnessModifier + bonus;
+  return `${nextPower.toString()}/${nextToughness.toString()}`;
+}
+
+/**
+ * Where a seat plays in turn order, counted from the seat that takes the first turn.
+ * With two players it also says whether the seat is on the play or on the draw.
+ */
+export function turnOrderLabel(seat: number, firstSeat: number, playerCount: number): string {
+  const place = ((seat - firstSeat + playerCount) % playerCount) + 1;
+  const suffix = place === 1 ? 'st' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th';
+  const ordinal = `${place.toString()}${suffix}`;
+  if (playerCount !== 2) return ordinal;
+  return place === 1 ? `${ordinal}, on the play` : `${ordinal}, on the draw`;
+}
+
+/**
+ * The part of a pile that the deciding player has picked to attack or block, before the
+ * declaration goes to the game. The table shows that part as a tile of its own.
+ */
+export interface PendingPart {
+  /** Tells the parts of one pile apart. */
+  key: string;
+  qty: Qty;
+  /** Attacks, blocks, or is an attacker that a block takes from its pile. */
+  role: 'attack' | 'block' | 'blocked';
+}
+
+/** The key of a token definition in the token art cache. */
+export function tokenArtKey(token: TokenDef): string {
+  return JSON.stringify(token);
 }
 
 /**
  * Extracts display information and classification from a group's state and the card catalog cache.
+ * `tokenArt` maps a token definition (by `tokenArtKey`) to the printing whose art shows it.
  */
 export function getGroupCardInfo(
   group: GroupView | Group,
   cardCache: Record<string, CardDetail>,
+  tokenArt: Record<string, string | null> = {},
 ): CardInfo {
   const kind = group.state.kind;
+  const granted = group.state.grantedKeywords.includes('vigilance');
   if (!kind) {
     return {
       name: 'Face-down card',
@@ -29,6 +90,8 @@ export function getGroupCardInfo(
       isLand: false,
       powerToughness: null,
       printingId: null,
+      vigilance: false,
+      damage: group.state.markedDamage,
     };
   }
 
@@ -38,14 +101,16 @@ export function getGroupCardInfo(
     const isLand = token.cardTypes.includes('land');
     const pt =
       token.power !== null && token.toughness !== null
-        ? `${token.power.toString()}/${token.toughness.toString()}`
+        ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
         : null;
     return {
       name: token.name,
       isCreature,
       isLand,
       powerToughness: pt,
-      printingId: null,
+      printingId: tokenArt[tokenArtKey(token)] ?? null,
+      vigilance: token.keywords.includes('vigilance') || granted,
+      damage: group.state.markedDamage,
     };
   }
 
@@ -58,13 +123,18 @@ export function getGroupCardInfo(
       isLand: false,
       powerToughness: null,
       printingId: null,
+      vigilance: false,
+      damage: group.state.markedDamage,
     };
   }
 
   const typeLine = detail.typeLine;
   const isCreature = typeLine.includes('Creature');
   const isLand = typeLine.includes('Land');
-  const pt = detail.power && detail.toughness ? `${detail.power}/${detail.toughness}` : null;
+  const pt =
+    detail.power && detail.toughness
+      ? currentPowerToughness(detail.power, detail.toughness, group.state)
+      : null;
 
   return {
     name: detail.name,
@@ -72,20 +142,80 @@ export function getGroupCardInfo(
     isLand,
     powerToughness: pt,
     printingId: detail.defaultPrintingId,
+    vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
+    damage: group.state.markedDamage,
   };
 }
 
 export interface ZoomState {
-  src: string;
+  /** The card image, or null for a permanent with no art. */
+  src: string | null;
+  /** What is in effect on the permanent: boosts, counters, granted keywords, damage. */
+  notes: string[];
   /** The box of the card the pointer is on. */
   targetRect: DOMRect | null;
   /** The seat whose library and graveyard piles the zoom sits beside. */
   seat: number;
   pinned: boolean;
+  /** The card is in the hand, so the zoom shows above the open hand. */
+  fromHand?: boolean | undefined;
 }
 
 /** Called when the pointer is on a card that can be zoomed. */
-export type CardZoomHandler = (displayUrl: string | null, targetRect: DOMRect | null) => void;
+export type CardZoomHandler = (
+  displayUrl: string | null,
+  targetRect: DOMRect | null,
+  notes?: string[],
+) => void;
+
+const KEYWORD_NAMES: Record<KeywordId, string> = {
+  deathtouch: 'Deathtouch',
+  defender: 'Defender',
+  doubleStrike: 'Double strike',
+  firstStrike: 'First strike',
+  flash: 'Flash',
+  flying: 'Flying',
+  haste: 'Haste',
+  hexproof: 'Hexproof',
+  indestructible: 'Indestructible',
+  lifelink: 'Lifelink',
+  menace: 'Menace',
+  reach: 'Reach',
+  trample: 'Trample',
+  vigilance: 'Vigilance',
+};
+
+const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
+
+/**
+ * What is in effect on a permanent right now, one line each: boosts and keywords until end
+ * of turn, counters, damage marked this turn, and summoning sickness.
+ */
+export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
+  const s = group.state;
+  const notes: string[] = [];
+  if (s.powerModifier !== 0 || s.toughnessModifier !== 0) {
+    notes.push(`${signed(s.powerModifier)}/${signed(s.toughnessModifier)} until end of turn`);
+  }
+  for (const keyword of s.grantedKeywords) {
+    notes.push(`${KEYWORD_NAMES[keyword]} until end of turn`);
+  }
+  const plus = s.counters.p1P1;
+  if (plus !== undefined && plus !== '0') {
+    notes.push(`${formatQty(plus)} +1/+1 ${plus === '1' ? 'counter' : 'counters'}`);
+  }
+  const minus = s.counters.m1M1;
+  if (minus !== undefined && minus !== '0') {
+    notes.push(`${formatQty(minus)} -1/-1 ${minus === '1' ? 'counter' : 'counters'}`);
+  }
+  if (s.markedDamage > 0) {
+    notes.push(`${s.markedDamage.toString()} damage marked`);
+  }
+  if (info.isCreature && s.summoningSick && !info.vigilance) {
+    notes.push('Summoning sick');
+  }
+  return notes;
+}
 
 export interface MovePopoverState {
   groupId: GroupId;

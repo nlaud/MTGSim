@@ -1,6 +1,11 @@
 import { NavLink } from 'react-router-dom';
 
-export function TopBar() {
+interface TopBarProps {
+  /** Receives the slot at the right end of the bar, for the screen's own controls. */
+  slotRef?: ((el: HTMLDivElement | null) => void) | undefined;
+}
+
+export function TopBar({ slotRef }: TopBarProps) {
   return (
     <header className="top-bar">
       <NavLink to="/" className="brand">
@@ -21,6 +26,7 @@ export function TopBar() {
           Decks
         </NavLink>
       </nav>
+      <div className="top-bar-slot" ref={slotRef} />
     </header>
   );
 }

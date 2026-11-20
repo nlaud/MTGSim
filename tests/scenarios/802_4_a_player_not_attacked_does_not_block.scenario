@@ -1,0 +1,16 @@
+# 802.4a - Only players being attacked declare blockers. Seat 1 attacks Seat 3 alone, so Seat 2
+# never blocks and Seat 3 does.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+seat 1 battlefield: Test Ogre x1
+seat 2 battlefield: Test Squire x1
+seat 3 battlefield: Test Squire x1
+seat 3 life: 20
+turn 1 declareattackers seat 1
+attack "Test Ogre" defender seat 3
+turn 1 declareblockers seat 3
+block "Test Squire" "Test Ogre"
+pass all
+expect seat 3 life: 20
+expect seat 3 graveyard: Test Squire x1
+expect seat 2 battlefield: Test Squire x1

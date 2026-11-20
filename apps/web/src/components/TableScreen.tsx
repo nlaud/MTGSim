@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { TopBarSlotContext } from './topBarSlot';
 import { useSearchParams } from 'react-router-dom';
 import {
   encodeClientMessage,
   fetchCardDetail,
   fetchGameReplay,
+  fetchTokenArt,
   openGameSocket,
   parseServerMessage,
   startReplayGame,
@@ -17,11 +19,33 @@ import type { GroupId } from '../generated/GroupId';
 import type { GroupView } from '../generated/GroupView';
 import type { SeatView } from '../generated/SeatView';
 import type { ServerMessage } from '../generated/ServerMessage';
+import type { ManaColor } from '../generated/ManaColor';
+import type { Qty } from '../generated/Qty';
+import type { TargetChoice } from '../generated/TargetChoice';
 import type { TokenDef } from '../generated/TokenDef';
 import type { ZoneId } from '../generated/ZoneId';
+import { ArrowsOverlay } from './table/ArrowsOverlay';
+import { PileQuantityDialog } from './table/PileQuantityDialog';
 import { CardZoom } from './table/CardZoom';
+import { ColorChoiceDialog } from './table/ColorChoiceDialog';
+import { CombatArrows } from './table/CombatArrows';
+import { combatLinks } from './table/combatLinks';
+import { GameOverBanner } from './table/GameOverBanner';
+import { BlockAssignDialog } from './table/BlockAssignDialog';
+import { DamageAssignDialog } from './table/DamageAssignDialog';
+import type { ChoiceMode } from '../generated/ChoiceMode';
+import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
+import {
+  findTapChanges,
+  measureShownTaps,
+  measureTiles,
+  playTapChanges,
+} from './table/tapAnimation';
+import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAnimation';
+import { findRegroups, planRegroups, playRegroups } from './table/regroupAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
+import type { HandPick } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
 import { PassPriorityControl } from './table/PassPriorityControl';
@@ -29,14 +53,24 @@ import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
-import { shouldAutoPass, useFullControl } from './table/priority';
+import { manaAbilityActions, shouldAutoPass, useFullControl } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
-import type { MovePopoverState, PointOfView, ZoomState } from './table/types';
+import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
+import {
+  attackersLeft,
+  blockOfPart,
+  blockParts,
+  freeBlockers,
+  removeBlock,
+  toAssignments,
+} from './table/blockPlan';
+import type { PendingBlock } from './table/blockPlan';
+import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -80,6 +114,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} puts cards on the bottom`;
     case 'discardToHandSize':
       return `${name} discards to hand size`;
+    case 'assignCombatDamage':
+      return `${name} assigns combat damage`;
     default:
       return null;
   }
@@ -92,12 +128,20 @@ function serialFrom(start: number): () => number {
 }
 
 interface ActiveGameScreenProps {
+  /** Leaves the game for the new game screen. */
+  onLeaveGame: () => void;
   gameId: string;
   onError: (msg: string) => void;
   onSwitchGame: (newGameId: string) => void;
 }
 
-function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenProps) {
+function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: ActiveGameScreenProps) {
+  // The sockets live as long as the game screen. A new error callback from the parent must
+  // not close and reopen them, so the socket effect reads the callback through a ref.
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
   const [pov, setPov] = useState<PointOfView>(0);
 
   // Game Views
@@ -173,11 +217,82 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   // Card cache
   const [cardCache, setCardCache] = useState<Record<string, CardDetail>>({});
   const fetchedCardsRef = useRef<Set<string>>(new Set());
+  // Token art printings by token definition, fetched once per definition.
+  const [tokenArt, setTokenArt] = useState<Record<string, string | null>>({});
+  const fetchedTokensRef = useRef<Set<string>>(new Set());
 
   // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
+
+  // Hovered stack item for arrows
+  const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
+
+  // Targeting state
+  const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+
+  // Combat declarations state
+  const [pendingAttacks, setPendingAttacks] = useState<
+    Map<GroupId, { qty: Qty; defender: number }>
+  >(new Map());
+  // The pile that is choosing how many of its objects attack or block.
+  const [pileDialog, setPileDialog] = useState<
+    | { kind: 'attack'; groupId: GroupId; groupName: string; maxQty: Qty; defenders: number[] }
+    | {
+        kind: 'block';
+        blockerId: GroupId;
+        blockerName: string;
+        attackerId: GroupId;
+        attackerName: string;
+        freeBlockers: Qty;
+        attackers: Qty;
+        /** The block whose attackers this one joins: their number is set. */
+        joins: number | null;
+      }
+    | null
+  >(null);
+  const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
+  // A single creature picked to attack while there is more than one player to attack. It
+  // attacks the player clicked next.
+  const [aimingAttackerId, setAimingAttackerId] = useState<GroupId | null>(null);
+  // The priority line and the seat that must decide, as last shown outside of auto pass.
+  const [heldStatus, setHeldStatus] = useState<{ priority: string | null; waiting: number | null }>(
+    { priority: null, waiting: null },
+  );
+  // A choice of cards in hand, confirmed from the pass control.
+  const [handPick, setHandPick] = useState<HandPick | null>(null);
+  const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
+  // The decision at which the damage division went out. Its window closes at once, before
+  // the game answers and the damage plays.
+  const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
+  const nextBlockId = useRef(0);
+  // Adds blocks of the selected blocker to the plan.
+  const addBlocks = (
+    blocker: GroupId,
+    attacker: GroupId,
+    counts: { blockers: Qty; attackers: Qty }[],
+    joins: number | null,
+  ) => {
+    setPendingBlocks((prev) => [
+      ...prev,
+      ...counts.map(({ blockers, attackers }) => ({
+        id: nextBlockId.current++,
+        blocker,
+        blockers,
+        attacker,
+        attackers,
+        joins,
+      })),
+    ]);
+  };
+
+  // Color choice modal state
+  const [colorChoiceModal, setColorChoiceModal] = useState<{
+    options: ManaColor[];
+    amount: Qty;
+    mode: ChoiceMode;
+  } | null>(null);
 
   // Sockets container
   const socketsRef = useRef<{
@@ -203,6 +318,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
             // Non-critical if fetch fails
           });
       }
+    } else if (kind?.kind === 'token') {
+      const key = tokenArtKey(kind.value);
+      if (!fetchedTokensRef.current.has(key)) {
+        fetchedTokensRef.current.add(key);
+        fetchTokenArt(kind.value)
+          .then((printingId) => {
+            setTokenArt((prev) => ({ ...prev, [key]: printingId }));
+          })
+          .catch(() => {
+            // A token without art shows its initial, as before.
+          });
+      }
     }
   }, []);
 
@@ -224,6 +351,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     },
     [extractOracleId],
   );
+
+  const topBarSlot = useContext(TopBarSlotContext);
 
   // The point of view, mirrored in a ref for the presentation queue below.
   const povRef = useRef<PointOfView>(pov);
@@ -304,20 +433,64 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       const origin = playing ? capturePlayOrigin(move.key, move.seat, move.cardId) : null;
 
-      // Commit now, so the animations below can measure the new layout.
-      const handBefore = measureHand();
-      flushSync(apply);
-      slideHand(handBefore);
-      if (playing && origin) {
-        await flyPlayedCard(origin, move.seat, move.cardId);
-      }
-      const after = batch.full?.view ?? null;
-      if (after) {
-        shownFull = after;
+      // Combat damage plays on the board as it was, so creatures that die still slam and
+      // are hit. The new view, with damage marked and the dead gone, shows after it.
+      if (batch.full) {
+        const damage = newCombatDamage(
+          before?.combatDamageEvents ?? [],
+          batch.full.view.combatDamageEvents,
+        );
+        if (damage.length > 0) {
+          const attackers = new Set(
+            (before?.battlefield ?? []).filter((g) => g.state.attacking !== null).map((g) => g.id),
+          );
+          await playCombatDamageSmash(damage, attackers);
+        }
       }
 
+      // Cards that change zones fly from where they are now. The viewer's played permanent
+      // has its own flight from the hand.
+      const zonePlan =
+        before && batch.full
+          ? planZoneFlights(
+              findZoneMoves(before, batch.full.view).filter(
+                (m) =>
+                  !(
+                    playing &&
+                    origin &&
+                    m.from?.zone === 'hand' &&
+                    m.from.seat === move.seat &&
+                    m.to?.zone === 'battlefield' &&
+                    m.kind === `card:${move.cardId}`
+                  ),
+              ),
+              batch.full.view,
+            )
+          : null;
+
+      // Piles that split or merge on the battlefield move between their tiles. What leaves
+      // is copied now, while it still shows.
+      const regroupPlan =
+        before && batch.full
+          ? planRegroups(findRegroups(before, batch.full.view), batch.full.view)
+          : null;
+
+      // Commit now, so the animations below can measure the new layout.
+      const handBefore = measureHand();
+      const tilesBefore = measureTiles();
+      const tapsBefore = measureShownTaps();
+      flushSync(apply);
+      slideHand(handBefore);
+      if (before && batch.full) {
+        playTapChanges(findTapChanges(before, batch.full.view, tapsBefore), tilesBefore);
+      }
+      const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
+      const regroupFlights = regroupPlan ? playRegroups(regroupPlan) : Promise.resolve();
+      const after = batch.full?.view ?? null;
+      // Drawn cards fly from the library to the hand. They start with the other flights, so
+      // a drawn card never shows in the hand before its flight hides it.
+      let drawFlights = Promise.resolve();
       if (before && after) {
-        // Drawn cards fly from the library to the hand.
         const draws = findDraws(before, after);
         if (draws.length > 0) {
           const newKeys: Record<number, string[]> = {};
@@ -327,8 +500,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
               (k) => !old.has(k),
             );
           }
-          await flyDraws(draws, newKeys);
+          drawFlights = flyDraws(draws, newKeys);
         }
+      }
+      if (playing && origin) {
+        await flyPlayedCard(origin, move.seat, move.cardId);
+      }
+      await Promise.all([zoneFlights, drawFlights, regroupFlights]);
+      if (after) {
+        shownFull = after;
+      }
+
+      if (before && after) {
         // A new phase or step stays on screen a moment, so passing through shows.
         if (
           before.step !== after.step ||
@@ -343,10 +526,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       // unless auto pass is about to pass for that seat. Sandbox keeps its view.
       const request = batch.full?.decisionRequest;
       if (
+        batch.full &&
         request &&
         'seat' in request &&
         povRef.current !== 'sandbox' &&
-        !shouldAutoPass(request, fullControlRef.current)
+        !shouldAutoPass(request, fullControlRef.current, batch.full.view)
       ) {
         await switchPov(request.seat);
       }
@@ -417,7 +601,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       try {
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
-          onError(msg.message);
+          onErrorRef.current(msg.message);
+          // A refused division of damage asks again.
+          setDamageSentAt(null);
           return;
         }
         if (msg.type !== 'fullView') {
@@ -449,7 +635,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     };
 
     fullWs.onerror = () => {
-      onError('Connection error. Server may not know this game.');
+      onErrorRef.current('Connection error. Server may not know this game.');
     };
 
     return () => {
@@ -468,7 +654,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
       }
       sockets.seats.clear();
     };
-  }, [gameId, inspectCardIds, onError, syncHandOrders, enqueueStep, switchPov]);
+  }, [gameId, inspectCardIds, syncHandOrders, enqueueStep, switchPov]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
@@ -508,20 +694,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     [activeRequest, currentView],
   );
 
-  // Auto pass: when the seat with priority can do nothing but pass, pass for it.
+  // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
   // The full socket carries every request, so its decision index keys each pass once.
   const autoPassedIndexRef = useRef<number | null>(null);
-  const fullDecisionIndex = fullView?.decisionIndex ?? null;
   useEffect(() => {
-    if (fullDecisionIndex === null || !shouldAutoPass(fullRequest, fullControl)) {
+    if (fullView === null || !shouldAutoPass(fullRequest, fullControl, fullView)) {
       return;
     }
-    if (autoPassedIndexRef.current === fullDecisionIndex) {
+    if (autoPassedIndexRef.current === fullView.decisionIndex) {
       return;
     }
-    autoPassedIndexRef.current = fullDecisionIndex;
+    autoPassedIndexRef.current = fullView.decisionIndex;
     sendDecision({ action: 'passPriority' });
-  }, [fullDecisionIndex, fullRequest, fullControl, sendDecision]);
+  }, [fullView, fullRequest, fullControl, sendDecision]);
 
   // UI Handlers
   const handlePassPriority = () => {
@@ -557,6 +742,269 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     sendDecision({ action: 'discard', cardIds });
   };
 
+  const [prevRequest, setPrevRequest] = useState<DecisionRequest | null>(null);
+  if (activeRequest !== prevRequest) {
+    setPrevRequest(activeRequest);
+    if (activeRequest?.kind !== 'chooseTargets') {
+      setChosenTargets([]);
+    }
+    if (activeRequest?.kind !== 'declareAttackers') {
+      setPendingAttacks(new Map());
+      setAimingAttackerId(null);
+    }
+    // Blocks belong to the player declaring them: a request for another defending player
+    // starts a plan of its own.
+    const sameBlocker =
+      activeRequest?.kind === 'declareBlockers' &&
+      prevRequest?.kind === 'declareBlockers' &&
+      prevRequest.seat === activeRequest.seat;
+    if (activeRequest?.kind !== 'declareBlockers' || !sameBlocker) {
+      setSelectedBlockerId(null);
+      setPendingBlocks([]);
+    }
+    if (activeRequest?.kind !== 'declareAttackers' && activeRequest?.kind !== 'declareBlockers') {
+      setPileDialog(null);
+    }
+    if (activeRequest?.kind === 'chooseColorChoice') {
+      setColorChoiceModal({
+        options: activeRequest.options,
+        amount: activeRequest.amount,
+        mode: activeRequest.mode,
+      });
+    } else {
+      setColorChoiceModal(null);
+    }
+  }
+
+  // Compute current legal targets
+  const currentTargetChoices =
+    activeRequest?.kind === 'chooseTargets'
+      ? (activeRequest.legalChoices[chosenTargets.length] ?? [])
+      : [];
+  const legalTargetGroupIds = currentTargetChoices
+    .filter((c) => c.kind === 'object')
+    .map((c) => c.value);
+  const legalTargetSeats = currentTargetChoices
+    .filter((c) => c.kind === 'player')
+    .map((c) => c.value);
+
+  const battlefieldNow = currentView?.battlefield;
+  const pendingParts = useMemo(() => {
+    const parts = blockParts(pendingBlocks, battlefieldNow ?? []);
+    for (const [id, attack] of pendingAttacks) {
+      parts.set(id, [{ key: 'attack', qty: attack.qty, role: 'attack' }]);
+    }
+    return parts;
+  }, [pendingAttacks, pendingBlocks, battlefieldNow]);
+
+  const combatArrowLinks = useMemo(
+    () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks),
+    [battlefieldNow, pendingAttacks, pendingBlocks],
+  );
+
+  // Mana sources light up only for the seat on screen, and not while auto pass is about to
+  // pass, so the outlines do not blink on and off as play moves through the steps.
+  const viewerDecides =
+    currentView !== null &&
+    activeRequest !== null &&
+    'seat' in activeRequest &&
+    (pov === 'sandbox' || pov === activeRequest.seat) &&
+    !shouldAutoPass(activeRequest, fullControl, currentView);
+  const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
+  const clickableManaSourceIds = manaActions.map((a) => a.groupId);
+
+  const handleSelectTargetChoice = (choice: TargetChoice) => {
+    if (activeRequest?.kind !== 'chooseTargets') {
+      return;
+    }
+    const nextTargets = [...chosenTargets, choice];
+    if (nextTargets.length >= activeRequest.targets.length) {
+      sendDecision({ action: 'chooseTargets', targets: nextTargets });
+      setChosenTargets([]);
+    } else {
+      setChosenTargets(nextTargets);
+    }
+  };
+
+  const handleTargetPlayer = (seat: number) => {
+    // A creature in hand attacks the player clicked.
+    if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
+      if (activeRequest.defenders.includes(seat)) {
+        const next = new Map(pendingAttacks);
+        next.set(aimingAttackerId, { qty: '1', defender: seat });
+        setPendingAttacks(next);
+      }
+      setAimingAttackerId(null);
+      return;
+    }
+    handleSelectTargetChoice({ kind: 'player', value: seat });
+  };
+
+  const handleCastSpell = (groupId: GroupId) => {
+    sendDecision({ action: 'castSpell', groupId });
+  };
+
+  const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
+
+  const handleTileClick = (group: GroupView | Group, part?: PendingPart) => {
+    if (activeRequest?.kind === 'chooseTargets') {
+      if (legalTargetGroupIds.includes(group.id)) {
+        handleSelectTargetChoice({ kind: 'object', value: group.id });
+      }
+      return;
+    }
+
+    const manaAction = manaActions.find((a) => a.groupId === group.id);
+    if (manaAction) {
+      sendDecision({
+        action: 'activateAbility',
+        groupId: group.id,
+        abilityIndex: manaAction.abilityIndex,
+        qty: '1',
+        colorChoices: null,
+      });
+      return;
+    }
+
+    if (activeRequest?.kind === 'declareAttackers') {
+      if (activeRequest.legalAttackers.includes(group.id)) {
+        if (pendingAttacks.has(group.id)) {
+          const next = new Map(pendingAttacks);
+          next.delete(group.id);
+          setPendingAttacks(next);
+        } else {
+          if (group.qty !== '1') {
+            const info = getGroupCardInfo(group, cardCache);
+            setPileDialog({
+              kind: 'attack',
+              groupId: group.id,
+              groupName: info.name,
+              maxQty: group.qty,
+              defenders: activeRequest.defenders,
+            });
+          } else if (activeRequest.defenders.length > 1) {
+            // With more than one player to attack, the creature attacks the player clicked
+            // next. A second click on it puts it down.
+            setAimingAttackerId((prev) => (prev === group.id ? null : group.id));
+          } else {
+            const next = new Map(pendingAttacks);
+            next.set(group.id, { qty: '1', defender: activeRequest.defenders[0] ?? 0 });
+            setPendingAttacks(next);
+          }
+        }
+      }
+      return;
+    }
+
+    if (activeRequest?.kind === 'declareBlockers') {
+      // A creature already blocking is picked back up: its block is undone, and its arrow
+      // follows the pointer again until it goes on an attacker or is dropped elsewhere.
+      const partBlock = blockOfPart(part);
+      if (part?.role === 'block' && partBlock !== null) {
+        setPendingBlocks((prev) => removeBlock(prev, partBlock));
+        setSelectedBlockerId(group.id);
+        return;
+      }
+      if (selectedBlockerId === group.id) {
+        setSelectedBlockerId(null);
+        return;
+      }
+      const blocker =
+        selectedBlockerId === null ? undefined : findBattlefieldGroup(selectedBlockerId);
+      if (!blocker || !activeRequest.attackers.includes(group.id)) {
+        // Any other blocker that can still block is picked up instead.
+        const pile = findBattlefieldGroup(group.id);
+        if (
+          activeRequest.legalBlockers.includes(group.id) &&
+          pile &&
+          freeBlockers(pendingBlocks, pile) > 0n
+        ) {
+          setSelectedBlockerId(group.id);
+        }
+        return;
+      }
+      setSelectedBlockerId(null);
+      const free = freeBlockers(pendingBlocks, blocker);
+      const attackerPile = findBattlefieldGroup(group.id) ?? group;
+      // A click on attackers that a block took from their pile joins that block. A click on
+      // the rest of the pile, or on a single attacker, takes attackers of its own.
+      const joined =
+        part?.role === 'blocked' && partBlock !== null
+          ? pendingBlocks.find((b) => b.id === partBlock)
+          : undefined;
+      const attackers = joined
+        ? BigInt(joined.attackers)
+        : attackersLeft(pendingBlocks, attackerPile);
+      if (free <= 0n || attackers <= 0n) return;
+      // One blocker blocks one attacker, split off its pile if it has one.
+      if (free === 1n && (!joined || attackers === 1n)) {
+        addBlocks(blocker.id, group.id, [{ blockers: '1', attackers: '1' }], joined?.id ?? null);
+        return;
+      }
+      setPileDialog({
+        kind: 'block',
+        blockerId: blocker.id,
+        blockerName: getGroupCardInfo(blocker, cardCache).name,
+        attackerId: group.id,
+        attackerName: getGroupCardInfo(group, cardCache).name,
+        freeBlockers: free.toString(),
+        attackers: attackers.toString(),
+        joins: joined?.id ?? null,
+      });
+      return;
+    }
+  };
+
+  // A blocker or attacker in hand is dropped by a click anywhere but on what can take it, or
+  // by Escape.
+  const aimingBlock = selectedBlockerId !== null && pileDialog === null;
+  const aimingAttack = aimingAttackerId !== null && pileDialog === null;
+  useEffect(() => {
+    if (!aimingBlock && !aimingAttack) return undefined;
+    const drop = () => {
+      setSelectedBlockerId(null);
+      setAimingAttackerId(null);
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('.bf-tile[role="button"], .who.target-legal, [role="dialog"]')) return;
+      drop();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') drop();
+    };
+    window.addEventListener('click', onClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', onClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [aimingBlock, aimingAttack]);
+
+  const handleAutoPay = () => {
+    sendDecision({ action: 'payMana', auto: true });
+  };
+
+  const handleConfirmAttackers = () => {
+    const attacks = Array.from(pendingAttacks.entries()).map(
+      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, number],
+    );
+    // The picks stay on screen until the declared view replaces them, so the attackers do not
+    // turn back upright and tap again while the game answers. A new request clears them.
+    sendDecision({ action: 'declareAttackers', attacks });
+  };
+
+  const handleConfirmBlockers = () => {
+    // Like attacks, the blocks stay on screen until the declared view replaces them.
+    sendDecision({ action: 'declareBlockers', blocks: toAssignments(pendingBlocks) });
+    setSelectedBlockerId(null);
+  };
+
+  const handleConfirmColorChoice = (choices: [ManaColor, Qty][]) => {
+    sendDecision({ action: 'chooseColorChoice', choices });
+    setColorChoiceModal(null);
+  };
+
   // Sandbox tools handlers
   const handleCreateTokens = (seat: number, definition: TokenDef, qty: string) => {
     sendDecision({ action: 'createTokens', seat, definition, qty }, true);
@@ -582,10 +1030,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
   };
 
   // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
-  const makeZoomHandlers = (seat: number) => ({
-    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
-      if (displayUrl) {
-        setZoomState({ src: displayUrl, targetRect, seat, pinned: false });
+  const makeZoomHandlers = (seat: number, fromHand = false) => ({
+    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null, notes: string[] = []) => {
+      if (displayUrl || notes.length > 0) {
+        setZoomState({ src: displayUrl, notes, targetRect, seat, pinned: false, fromHand });
       }
     },
     onLeaveCard: () => {
@@ -593,7 +1041,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     },
     onContextMenuCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
       if (displayUrl) {
-        setZoomState({ src: displayUrl, targetRect, seat, pinned: true });
+        setZoomState({ src: displayUrl, notes: [], targetRect, seat, pinned: true, fromHand });
       }
     },
   });
@@ -645,11 +1093,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
   const canViewerAct =
     pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
-  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct;
+  // Auto pass passes a priority right after it arrives. Showing each of those would make the
+  // pass button and the priority line blink, so both keep their last value until play stops
+  // for someone.
+  const autoPassing =
+    activeRequest !== null && shouldAutoPass(activeRequest, fullControl, currentView);
+  const decidingSeat = activeDeciderSeat !== null && !canViewerAct ? activeDeciderSeat : null;
+  if (
+    !autoPassing &&
+    (heldStatus.priority !== priorityPlayerName || heldStatus.waiting !== decidingSeat)
+  ) {
+    setHeldStatus({ priority: priorityPlayerName, waiting: decidingSeat });
+  }
+  const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
+  const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
+  const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
   const waitingForSeat =
-    activeDeciderSeat !== null && !canViewerAct
-      ? { index: activeDeciderSeat, name: playerNames[activeDeciderSeat] ?? '' }
-      : null;
+    shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
 
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
@@ -665,12 +1125,32 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
         seatName={playerNames[seatIdx] ?? `Seat ${(seatIdx + 1).toString()}`}
         life={player.life}
         handCount={handCount}
+        manaPool={player.manaPool}
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
         battlefield={currentView.battlefield}
         libraryCount={libraryCount}
         graveyard={player.graveyard}
         cardCache={cardCache}
+        tokenArt={tokenArt}
+        legalTargetIds={legalTargetGroupIds}
+        isSeatTargetCandidate={
+          legalTargetSeats.includes(seatIdx) ||
+          (aimingAttack &&
+            activeRequest?.kind === 'declareAttackers' &&
+            activeRequest.defenders.includes(seatIdx))
+        }
+        legalAttackerIds={
+          activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
+        }
+        pendingParts={pendingParts}
+        legalBlockerIds={
+          activeRequest?.kind === 'declareBlockers' ? activeRequest.legalBlockers : undefined
+        }
+        selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
+        clickableManaSourceIds={clickableManaSourceIds}
+        onTileClick={handleTileClick}
+        onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
@@ -686,19 +1166,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
     );
   };
 
+  const secondBar = (
+    <SecondBar
+      turnNumber={currentView.turnNumber}
+      activePlayer={currentView.activePlayer}
+      phase={currentView.phase}
+      step={currentView.step}
+      playerCount={playerCount}
+      playerNames={playerNames}
+      pov={pov}
+      onPovChange={requestPov}
+    />
+  );
+
   return (
     <div className="table-screen" role="region" aria-label="Table screen" data-seats={playerCount}>
-      {/* Second bar directly under TopBar */}
-      <SecondBar
-        turnNumber={currentView.turnNumber}
-        activePlayer={currentView.activePlayer}
-        phase={currentView.phase}
-        step={currentView.step}
-        playerCount={playerCount}
-        playerNames={playerNames}
-        pov={pov}
-        onPovChange={requestPov}
-      />
+      {/* The turn and phase bar sits at the right of the top bar. */}
+      {topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar}
 
       <div className="table-main">
         <div className="table-body">
@@ -717,73 +1201,143 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
               {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
             </div>
             <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
+            {activeRequest?.kind === 'gameOver' && (
+              <GameOverBanner
+                winnerName={
+                  activeRequest.winner === null
+                    ? null
+                    : (playerNames[activeRequest.winner] ??
+                      `Seat ${(activeRequest.winner + 1).toString()}`)
+                }
+                details={currentView.log.filter((line) => line.includes(' lost: '))}
+                onNewGame={onLeaveGame}
+              />
+            )}
+            {/* The hand floats over the bottom of the battlefield. It shows the top of its
+                cards until the pointer comes over it, or while it decides something. */}
+            <div className="hand-dock">
+              <HandArea
+                seat={handSeat}
+                onPickChange={setHandPick}
+                seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+                turnOrder={
+                  activeRequest?.kind === 'mulligan'
+                    ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
+                    : undefined
+                }
+                hand={viewerHand}
+                order={viewerHandOrder}
+                onReorder={(order) => {
+                  reorderHand(handSeat, order);
+                }}
+                onCardsLeaving={(keys) => {
+                  markCardsLeaving(handSeat, keys);
+                }}
+                cardCache={cardCache}
+                decisionRequest={activeRequest}
+                canAct={canViewerAct}
+                onPlayLand={handlePlayLand}
+                onCastSpell={handleCastSpell}
+                onConfirmBottom={handleConfirmBottom}
+                onConfirmDiscard={handleConfirmDiscard}
+                {...makeZoomHandlers(handSeat, true)}
+              />
+            </div>
           </div>
 
           {/* Side Column */}
           <aside className="table-side side">
-            <StackPanel stack={currentView.stack} cardCache={cardCache} playerNames={playerNames} />
-            <GameLogPanel log={currentView.log} />
-            {pov === 'sandbox' && (
-              <SandboxPanel
-                playerCount={playerCount}
+            <div className="side-scroll">
+              <StackPanel
+                stack={currentView.stack}
+                cardCache={cardCache}
                 playerNames={playerNames}
-                decisionIndex={currentView.decisionIndex}
-                onCreateTokens={handleCreateTokens}
-                onRewind={(upto) => {
-                  void handleRewind(upto);
+                onHoverEntry={setHoveredStackGroup}
+                legalTargetIds={canViewerAct ? legalTargetGroupIds : []}
+                onTargetEntry={(group) => {
+                  handleSelectTargetChoice({ kind: 'object', value: group.id });
                 }}
               />
-            )}
+              <GameLogPanel log={currentView.log} />
+              {pov === 'sandbox' && (
+                <SandboxPanel
+                  playerCount={playerCount}
+                  playerNames={playerNames}
+                  decisionIndex={currentView.decisionIndex}
+                  onCreateTokens={handleCreateTokens}
+                  onRewind={(upto) => {
+                    void handleRewind(upto);
+                  }}
+                />
+              )}
+            </div>
+            <PassPriorityControl
+              priorityPlayerName={shownPriorityName}
+              canPass={canPassPriority}
+              onPass={handlePassPriority}
+              gameOver={activeRequest?.kind === 'gameOver'}
+              choiceText={choiceText(activeRequest, playerNames)}
+              fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+              controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+              onToggleFullControl={
+                controlSeat !== null
+                  ? () => {
+                      toggleFullControl(controlSeat);
+                    }
+                  : undefined
+              }
+              waitingFor={waitingForSeat?.name ?? null}
+              onViewWaitingSeat={
+                waitingForSeat
+                  ? () => {
+                      requestPov(waitingForSeat.index);
+                    }
+                  : undefined
+              }
+              isPayMana={activeRequest?.kind === 'payMana'}
+              payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
+              payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+              canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
+              onAutoPay={handleAutoPay}
+              confirmPick={handPick ?? undefined}
+              mulligan={
+                activeRequest?.kind === 'mulligan' && canViewerAct
+                  ? { onKeep: handleKeep, onMulligan: handleMulligan }
+                  : undefined
+              }
+              onCancelCast={
+                canViewerAct
+                  ? () => {
+                      setChosenTargets([]);
+                      sendDecision({ action: 'cancelCast' });
+                    }
+                  : undefined
+              }
+              isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+              attackCount={Array.from(pendingAttacks.values())
+                .reduce((sum, a) => sum + BigInt(a.qty), 0n)
+                .toString()}
+              onConfirmAttackers={handleConfirmAttackers}
+              isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+              blockCount={pendingBlocks.reduce((sum, b) => sum + BigInt(b.blockers), 0n).toString()}
+              onConfirmBlockers={handleConfirmBlockers}
+              isTargeting={activeRequest?.kind === 'chooseTargets'}
+              targetCount={chosenTargets.length}
+              totalTargets={
+                activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+              }
+            />
           </aside>
         </div>
 
-        {/* Footer: Hand and Pass Priority */}
-        <div className="table-foot foot">
-          <HandArea
-            seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
-            hand={viewerHand}
-            order={viewerHandOrder}
-            onReorder={(order) => {
-              reorderHand(handSeat, order);
-            }}
-            onCardsLeaving={(keys) => {
-              markCardsLeaving(handSeat, keys);
-            }}
-            cardCache={cardCache}
-            decisionRequest={activeRequest}
-            canAct={canViewerAct}
-            onPlayLand={handlePlayLand}
-            onKeep={handleKeep}
-            onMulligan={handleMulligan}
-            onConfirmBottom={handleConfirmBottom}
-            onConfirmDiscard={handleConfirmDiscard}
-            {...makeZoomHandlers(handSeat)}
-          />
-          <PassPriorityControl
-            priorityPlayerName={priorityPlayerName}
-            canPass={canPassPriority}
-            onPass={handlePassPriority}
-            gameOver={activeRequest?.kind === 'gameOver'}
-            choiceText={choiceText(activeRequest, playerNames)}
-            fullControl={controlSeat !== null && fullControl[controlSeat] === true}
-            controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
-            onToggleFullControl={
-              controlSeat !== null
-                ? () => {
-                    toggleFullControl(controlSeat);
-                  }
-                : undefined
-            }
-            waitingFor={waitingForSeat?.name ?? null}
-            onViewWaitingSeat={
-              waitingForSeat
-                ? () => {
-                    requestPov(waitingForSeat.index);
-                  }
-                : undefined
-            }
-          />
-        </div>
+        {/* Hover arrows between stack and source/targets */}
+        <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
+        {/* Combat is over once the game is: its arrows would cross the winner banner. */}
+        <CombatArrows
+          links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
+          aimFrom={aimingBlock ? selectedBlockerId : aimingAttack ? aimingAttackerId : null}
+          aimRole={aimingAttack ? 'attack' : 'block'}
+        />
       </div>
 
       {/* Sandbox move form, anchored to the clicked pile */}
@@ -796,6 +1350,69 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame }: ActiveGameScreenPro
           onCancel={() => {
             setMovePopover(null);
           }}
+        />
+      )}
+
+      {pileDialog?.kind === 'attack' && (
+        <PileQuantityDialog
+          verb="Attack"
+          groupName={pileDialog.groupName}
+          maxQty={pileDialog.maxQty}
+          defenders={pileDialog.defenders}
+          playerNames={playerNames}
+          onConfirm={(qty, defender) => {
+            const next = new Map(pendingAttacks);
+            next.set(pileDialog.groupId, { qty, defender });
+            setPendingAttacks(next);
+            setPileDialog(null);
+          }}
+          onCancel={() => {
+            setPileDialog(null);
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'assignCombatDamage' &&
+        canViewerAct &&
+        damageSentAt !== currentView.decisionIndex && (
+          <DamageAssignDialog
+            key={currentView.decisionIndex}
+            choices={activeRequest.choices}
+            nameOf={(id) => {
+              const group = currentView.battlefield.find((g) => g.id === id);
+              return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
+            }}
+            playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
+            onConfirm={(assignments) => {
+              setDamageSentAt(currentView.decisionIndex);
+              sendDecision({ action: 'assignCombatDamage', assignments });
+            }}
+          />
+        )}
+
+      {pileDialog?.kind === 'block' && (
+        <BlockAssignDialog
+          blockerName={pileDialog.blockerName}
+          attackerName={pileDialog.attackerName}
+          freeBlockers={pileDialog.freeBlockers}
+          attackers={pileDialog.attackers}
+          joining={pileDialog.joins !== null}
+          onConfirm={(rows) => {
+            addBlocks(pileDialog.blockerId, pileDialog.attackerId, rows, pileDialog.joins);
+            setPileDialog(null);
+          }}
+          onCancel={() => {
+            setPileDialog(null);
+          }}
+        />
+      )}
+
+      {colorChoiceModal && (
+        <ColorChoiceDialog
+          options={colorChoiceModal.options}
+          amount={colorChoiceModal.amount}
+          mode={colorChoiceModal.mode}
+          onConfirm={handleConfirmColorChoice}
         />
       )}
     </div>
@@ -812,15 +1429,26 @@ export function TableScreen() {
     setSearchParams({ game: newId });
   };
 
-  const handleError = (msg: string) => {
-    setErrorMessage(msg);
-    setSearchParams({});
-  };
+  const handleError = useCallback(
+    (msg: string) => {
+      setErrorMessage(msg);
+      setSearchParams({});
+    },
+    [setSearchParams],
+  );
 
-  const handleSwitchGame = (newId: string) => {
+  const handleLeaveGame = useCallback(() => {
     setErrorMessage(null);
-    setSearchParams({ game: newId });
-  };
+    setSearchParams({});
+  }, [setSearchParams]);
+
+  const handleSwitchGame = useCallback(
+    (newId: string) => {
+      setErrorMessage(null);
+      setSearchParams({ game: newId });
+    },
+    [setSearchParams],
+  );
 
   if (!gameId) {
     return <NewGameForm onGameStarted={handleGameStarted} errorMessage={errorMessage} />;
@@ -832,6 +1460,7 @@ export function TableScreen() {
       gameId={gameId}
       onError={handleError}
       onSwitchGame={handleSwitchGame}
+      onLeaveGame={handleLeaveGame}
     />
   );
 }

@@ -57,3 +57,13 @@ export function sumQty(groups: readonly { qty: string }[]): string {
 export function groupDigitsInText(text: string): string {
   return text.replace(/\d{4,}/g, (run) => formatQty(run));
 }
+
+/**
+ * Parses a count that a player typed, with optional digit grouping.
+ * Returns null when the text is not a whole number.
+ */
+export function parseCount(text: string): bigint | null {
+  const clean = text.replace(/[,_\s]/g, '');
+  if (!/^\d+$/.test(clean)) return null;
+  return BigInt(clean);
+}

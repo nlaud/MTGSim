@@ -1,0 +1,17 @@
+# 511.3 - After combat, blocked attackers join their pile again
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+seat 1 battlefield: Test Bear x3
+seat 2 battlefield: Test Wall x2
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Bear" x3 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Wall" "Test Bear" x1
+pass all
+expect seat 2 life: 16
+pass
+pass
+expect seat 1 piles "Test Bear": 1
+# The Wall that blocked has damage marked until cleanup, so it stays a pile of its own.
+expect seat 2 piles "Test Wall": 2

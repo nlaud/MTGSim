@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
@@ -11,9 +11,29 @@ import { groupIdOfKey } from './handOrder';
 import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo } from './types';
+import { kindKey } from './zoneAnimation';
+
+/** How long the hand stays folded after a card leaves it, while the card lands. */
+const HAND_REST_MS = 700;
+
+/** Cards picked in hand for a choice, and the confirm that the pass control shows for it. */
+export interface HandPick {
+  /** The right number of cards is picked. */
+  ready: boolean;
+  confirm: () => void;
+}
 
 interface HandAreaProps {
+  /** The seat whose hand this is, so cards can fly in and out of it. */
+  seat?: number | undefined;
+  /**
+   * Called when a choice of cards in hand starts, changes or ends (null), so the pass control
+   * can show its Confirm button where Pass priority usually is.
+   */
+  onPickChange?: ((pick: HandPick | null) => void) | undefined;
   seatName?: string;
+  /** Where the seat plays in turn order, such as "1st, on the play", shown with the mulligan choice. */
+  turnOrder?: string | undefined;
   hand: (GroupView | Group)[] | null;
   /**
    * The order of the cards, one key per card (see handOrder.ts). Null when the hand is
@@ -29,8 +49,8 @@ interface HandAreaProps {
   canAct: boolean;
   /** Plays a land. `cardKey` names the clicked card, so it can glide to the battlefield. */
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
-  onKeep: () => void;
-  onMulligan: () => void;
+  /** Casts a spell from hand. */
+  onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
   onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
@@ -39,7 +59,10 @@ interface HandAreaProps {
 }
 
 export function HandArea({
+  seat,
+  onPickChange,
   seatName = 'Seat 1',
+  turnOrder,
   hand,
   order,
   onReorder,
@@ -48,8 +71,7 @@ export function HandArea({
   decisionRequest,
   canAct,
   onPlayLand,
-  onKeep,
-  onMulligan,
+  onCastSpell,
   onConfirmBottom,
   onConfirmDiscard,
   onHoverCard,
@@ -58,11 +80,22 @@ export function HandArea({
 }: HandAreaProps) {
   // The cards picked for the bottom or the discard, one key per card.
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  // A card played or cast from the hand folds it, so the card is seen landing on the board.
+  // The hand opens again when the pointer moves over it once the card is down, or comes back.
+  const [resting, setResting] = useState(false);
+  const restSince = useRef(0);
+  const rest = (at: number) => {
+    restSince.current = at;
+    setResting(true);
+  };
 
   const isMulligan = canAct && decisionRequest?.kind === 'mulligan';
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  const castableSpellIds = isPriority
+    ? decisionRequest.actions.filter((a) => a.kind === 'castSpell').map((a) => a.groupId)
+    : [];
 
   const neededPickCount = isLondon ? decisionRequest.count : isDiscard ? decisionRequest.count : 0;
   const totalSelectedCount = pickedKeys.length;
@@ -86,6 +119,33 @@ export function HandArea({
     setPickedKeys([]);
   };
 
+  // The pass control shows Confirm for a choice of cards. It confirms through a ref, so a new
+  // pick does not hand it a new callback each time.
+  const confirmRef = useRef(handleConfirmPicks);
+  useLayoutEffect(() => {
+    confirmRef.current = handleConfirmPicks;
+  });
+  const picking = isLondon || isDiscard;
+  const ready = picking && totalSelectedCount === neededPickCount;
+  useEffect(() => {
+    onPickChange?.(
+      picking
+        ? {
+            ready,
+            confirm: () => {
+              confirmRef.current();
+            },
+          }
+        : null,
+    );
+  }, [picking, ready, onPickChange]);
+  useEffect(
+    () => () => {
+      onPickChange?.(null);
+    },
+    [onPickChange],
+  );
+
   const { shown, draggingKey, cardProps } = useHandDrag(order, onReorder, () => {
     onLeaveCard?.();
   });
@@ -106,6 +166,7 @@ export function HandArea({
   ) => {
     const info = getGroupCardInfo(group, cardCache);
     const isPlayableLand = legalLands.includes(group.id);
+    const isCastableSpell = castableSpellIds.includes(group.id);
     const isPickable =
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
     const isPicked = key !== null && pickedKeys.includes(key);
@@ -126,12 +187,19 @@ export function HandArea({
       }
     };
 
-    const handleCardClick = () => {
+    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
       if (isPlayableLand) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onPlayLand(group.id, key);
+        rest(e.timeStamp);
+      } else if (isCastableSpell && onCastSpell) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        onCastSpell(group.id);
+        rest(e.timeStamp);
       } else if (isPickable) {
         togglePick(key);
       }
@@ -140,6 +208,7 @@ export function HandArea({
     const cardClasses = [
       'hand-card',
       isPlayableLand ? 'playable' : '',
+      isCastableSpell ? 'castable' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
       key !== null && key === draggingKey ? 'dragging' : '',
@@ -159,14 +228,15 @@ export function HandArea({
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
+        data-kind={kindKey(group.state.kind)}
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={onLeaveCard}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
-        role={isPlayableLand || isPickable ? 'button' : 'listitem'}
-        tabIndex={key !== null || isPlayableLand ? 0 : undefined}
-        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isPicked ? ' (selected)' : ''}`}
+        role={isPlayableLand || isCastableSpell || isPickable ? 'button' : 'listitem'}
+        tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
+        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isCastableSpell ? ' (click to cast spell)' : ''}${isPicked ? ' (selected)' : ''}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">
@@ -183,7 +253,17 @@ export function HandArea({
   };
 
   return (
-    <div className="hand-wrapper">
+    <div
+      className="hand-wrapper"
+      data-seat={seat}
+      data-resting={resting ? '' : undefined}
+      onPointerLeave={() => {
+        setResting(false);
+      }}
+      onPointerMove={(e) => {
+        if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
+      }}
+    >
       {/* Action controls next to hand if mulligan/bottom/discard */}
       {(isMulligan || isLondon || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">
@@ -191,16 +271,11 @@ export function HandArea({
             <div className="mulligan-controls">
               <span className="mulligan-info">
                 {seatName}: Keep opening hand?
+                {turnOrder !== undefined && <span className="turn-order"> ({turnOrder})</span>}
                 {decisionRequest.mulliganCount > 0
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}
               </span>
-              <button type="button" className="btn-keep" onClick={onKeep}>
-                Keep
-              </button>
-              <button type="button" className="btn-mulligan" onClick={onMulligan}>
-                Mulligan
-              </button>
             </div>
           )}
 
@@ -211,14 +286,6 @@ export function HandArea({
                 {decisionRequest.count > 1 ? 's' : ''} on bottom ({totalSelectedCount.toString()}/
                 {decisionRequest.count.toString()})
               </span>
-              <button
-                type="button"
-                className="btn-confirm"
-                disabled={totalSelectedCount !== neededPickCount}
-                onClick={handleConfirmPicks}
-              >
-                Confirm
-              </button>
             </div>
           )}
 
@@ -229,14 +296,6 @@ export function HandArea({
                 {decisionRequest.count > 1 ? 's' : ''} ({totalSelectedCount.toString()}/
                 {decisionRequest.count.toString()})
               </span>
-              <button
-                type="button"
-                className="btn-confirm"
-                disabled={totalSelectedCount !== neededPickCount}
-                onClick={handleConfirmPicks}
-              >
-                Confirm
-              </button>
             </div>
           )}
         </div>

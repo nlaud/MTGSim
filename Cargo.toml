@@ -21,6 +21,7 @@ mtg-core = { path = "crates/mtg-core" }
 mtg-ir = { path = "crates/mtg-ir" }
 mtg-text = { path = "crates/mtg-text" }
 
+aho-corasick = "1.1.5"
 anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["ws"] }
 clap = { version = "4.6.7", features = ["derive"] }

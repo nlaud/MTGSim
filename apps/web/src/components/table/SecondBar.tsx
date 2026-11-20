@@ -93,7 +93,6 @@ export function SecondBar({
       <div className="bar-spacer" />
 
       <label className="pov-control">
-        <span className="turn">View</span>
         <select
           aria-label="Point of view"
           value={pov === 'sandbox' ? 'sandbox' : pov.toString()}

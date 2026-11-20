@@ -1,0 +1,26 @@
+# 802.4 - With more than one player attacked, each defending player declares blockers in turn
+# order after the active player. Each blocks only creatures attacking them, with creatures
+# they control (802.4a).
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Brute" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+seat 1 battlefield: Test Ogre x1, Test Brute x1
+seat 2 battlefield: Test Squire x1
+seat 3 battlefield: Test Wall x1
+seat 2 life: 20
+seat 3 life: 20
+turn 1 declareattackers seat 1
+attack "Test Ogre" defender seat 2 and "Test Brute" defender seat 3
+turn 1 declareblockers seat 2
+# Seat 2 cannot block the Brute, which attacks Seat 3.
+expect refused block "Test Squire" "Test Brute"
+block "Test Squire" "Test Ogre"
+# Then Seat 3 blocks the Brute, with its own Wall.
+block "Test Wall" "Test Brute"
+pass all
+expect seat 2 life: 20
+expect seat 3 life: 20
+expect seat 2 graveyard: Test Squire x1
+expect seat 3 battlefield: Test Wall x1
+expect seat 1 battlefield: Test Ogre x1, Test Brute x1

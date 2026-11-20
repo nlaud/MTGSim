@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import { HandArea } from './HandArea';
+import type { HandPick } from './HandArea';
 
 const testForest = {
   oracleId: 'test-forest-id',
@@ -11,6 +12,7 @@ const testForest = {
   manaCost: '',
   typeLine: 'Land',
   oracleText: '',
+  keywords: [],
   power: null,
   toughness: null,
   loyalty: null,
@@ -33,6 +35,13 @@ function forestGroup(id: number, qty: string): GroupView {
       faceDown: false,
       summoningSick: false,
       counters: {},
+      markedDamage: 0,
+      powerModifier: 0,
+      toughnessModifier: 0,
+      grantedKeywords: [],
+      targets: [],
+      attacking: null,
+      blocking: null,
     },
   };
 }
@@ -57,8 +66,6 @@ function renderHand(overrides: Partial<Props>) {
     decisionRequest: null,
     canAct: true,
     onPlayLand: vi.fn(),
-    onKeep: vi.fn(),
-    onMulligan: vi.fn(),
     onConfirmBottom: vi.fn(),
     onConfirmDiscard: vi.fn(),
     ...overrides,
@@ -93,11 +100,15 @@ describe('HandArea', () => {
     expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
   });
 
-  it('discards the exact cards picked', () => {
+  it('discards the exact cards picked, confirmed from the pass control', () => {
+    let pick: HandPick | null = null;
     const props = renderHand({
       hand: [forestGroup(5, '3')],
       order: ['5:0', '5:1', '5:2'],
       decisionRequest: { kind: 'discardToHandSize', seat: 0, count: 2, cards: [5] },
+      onPickChange: (next) => {
+        pick = next;
+      },
     });
     const cards = screen.getAllByRole('button', { name: /Test Forest/ });
     fireEvent.click(nth(cards, 2));
@@ -105,7 +116,13 @@ describe('HandArea', () => {
     // A third pick is refused: only two cards are owed.
     fireEvent.click(nth(cards, 1));
     expect(screen.getByText(/Discard 2 cards \(2\/2\)/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    // The hand has no Confirm of its own: the pass control shows it, ready now.
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+    const ready = pick as HandPick | null;
+    expect(ready?.ready).toBe(true);
+    act(() => {
+      ready?.confirm();
+    });
     expect(props.onCardsLeaving).toHaveBeenCalledWith(['5:2', '5:0']);
     expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5]);
   });
@@ -128,11 +145,9 @@ describe('HandArea', () => {
     expect(screen.getByText('x1,000,000,000,000')).toBeInTheDocument();
   });
 
-  it('renders the keep and mulligan controls', () => {
-    const props = renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
-    fireEvent.click(screen.getByRole('button', { name: /keep/i }));
-    fireEvent.click(screen.getByRole('button', { name: /mulligan/i }));
-    expect(props.onKeep).toHaveBeenCalledTimes(1);
-    expect(props.onMulligan).toHaveBeenCalledTimes(1);
+  it('asks about the opening hand, with the buttons in the pass control', () => {
+    renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
+    expect(screen.getByText(/Keep opening hand\?/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /keep/i })).toBeNull();
   });
 });

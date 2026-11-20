@@ -18,6 +18,8 @@ const MAX_ZOOM_WIDTH_PX = 260;
  * A large copy of the card under the pointer.
  * It sits just to the left of the library and graveyard piles of the seat that holds the card.
  * When that spot would cover the card being looked at, it moves just to the left of that card.
+ * It never goes under the hand: a card in the hand shows in the middle of the battlefield
+ * above the open hand, and any other card stays above the folded hand.
  */
 export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
   const zoomRef = useRef<HTMLImageElement | null>(null);
@@ -45,24 +47,32 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     const fieldRect = field.getBoundingClientRect();
     const zones = field.querySelector(`[data-seat="${zoomState.seat.toString()}"] .zones`);
     const zonesRect = zones?.getBoundingClientRect();
+    // The part of the field the hand leaves free. Its size comes from the layout, so a hand
+    // that is still opening counts as open.
+    const hand = field.querySelector<HTMLElement>('.hand-wrapper');
+    const target = zoomState.targetRect;
+    const handHeight = hand?.offsetHeight ?? 0;
+    const fromHand = zoomState.fromHand === true;
+    const folded = parseFloat(getComputedStyle(field).paddingBottom) || 0;
+    const freeBottom = fieldRect.bottom - (fromHand ? handHeight : folded);
+    const free = freeBottom - fieldRect.top;
     const height = Math.min(
-      fieldRect.height - 2 * GAP_PX,
+      free - 2 * GAP_PX,
       MAX_ZOOM_WIDTH_PX / CARD_RATIO,
       fieldRect.width * 0.4,
     );
     const width = height * CARD_RATIO;
 
-    // Default spot: just left of the piles, centered on the seat.
+    // Default spot: just left of the piles, centered on the seat. A card from the hand shows
+    // in the middle of the battlefield above the hand.
     let left = (zonesRect ? zonesRect.left : fieldRect.right) - GAP_PX - width;
-    const centerY = zonesRect
-      ? zonesRect.top + zonesRect.height / 2
-      : fieldRect.top + fieldRect.height / 2;
+    const centerY =
+      zonesRect && !fromHand ? zonesRect.top + zonesRect.height / 2 : fieldRect.top + free / 2;
     let top = centerY - height / 2;
-    top = Math.max(fieldRect.top + GAP_PX, Math.min(top, fieldRect.bottom - GAP_PX - height));
+    top = Math.max(fieldRect.top + GAP_PX, Math.min(top, freeBottom - GAP_PX - height));
 
     // Slide left of the target card when the default spot would cover it.
-    const target = zoomState.targetRect;
-    if (target) {
+    if (target && !fromHand) {
       const overlapsX = left < target.right && left + width > target.left;
       const overlapsY = top < target.bottom && top + height > target.top;
       if (overlapsX && overlapsY) {
@@ -93,18 +103,22 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     };
   }, [pinned, onDismiss]);
 
-  if (!zoomState?.src || !style) {
+  if (!zoomState || (!zoomState.src && zoomState.notes.length === 0) || !style) {
     return null;
   }
 
   return (
-    <img
-      ref={zoomRef}
-      className="zoom show"
-      src={zoomState.src}
-      alt="Card zoom"
-      style={style}
-      data-seat={zoomState.seat}
-    />
+    <div className="zoom-wrap" style={style} data-seat={zoomState.seat}>
+      {zoomState.src && (
+        <img ref={zoomRef} className="zoom show" src={zoomState.src} alt="Card zoom" />
+      )}
+      {zoomState.notes.length > 0 && (
+        <ul className="zoom-notes" aria-label="In effect">
+          {zoomState.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

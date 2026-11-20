@@ -1,0 +1,109 @@
+use crate::filter::Filter;
+use crate::qty::Qty;
+use serde::{Deserialize, Serialize};
+
+/// Identifies an object or set of objects referenced across steps of an ability (rules 608.2h, 611.2c).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ObjRef {
+    /// The i-th chosen target of the spell or ability.
+    Target(usize),
+    /// The object that is the source of the spell or ability.
+    Source,
+    /// The set of objects that step `step` of the same ability acted on (e.g. "destroyed this way", "it").
+    Result(usize),
+}
+
+/// Identifies a player or set of players referenced in an ability.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum PlayerRef {
+    /// The controller of the ability or spell.
+    You,
+    /// The controller of the referenced object(s).
+    Controller(ObjRef),
+    /// The owner of the referenced object(s).
+    Owner(ObjRef),
+    /// The i-th target, which must be a player.
+    TargetPlayer(usize),
+    /// Every player matching a filter.
+    Each(Filter),
+}
+
+/// Kinds of counters on objects (rule 122).
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CounterKind {
+    P1P1,
+    M1M1,
+}
+
+/// Measurable characteristics or properties of an object.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ObjProperty {
+    Power,
+    Toughness,
+    ManaValue,
+    Controller,
+    Owner,
+    Colors,
+    CardTypes,
+    Subtypes,
+    CounterCount(CounterKind),
+}
+
+/// Comparison operators for property filters.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Cmp {
+    Equal,
+    LessOrEqual,
+    GreaterOrEqual,
+    Less,
+    Greater,
+}
+
+impl Cmp {
+    pub fn compare_i64(&self, a: i64, b: i64) -> bool {
+        match self {
+            Self::Equal => a == b,
+            Self::LessOrEqual => a <= b,
+            Self::GreaterOrEqual => a >= b,
+            Self::Less => a < b,
+            Self::Greater => a > b,
+        }
+    }
+}
+
+/// A value evaluated dynamically during resolution.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Value {
+    /// A fixed counted quantity.
+    Fixed(Qty),
+    /// A property of an object (summed if multiple objects).
+    Property { of: ObjRef, prop: ObjProperty },
+    /// The number of objects in the referenced set.
+    Count(ObjRef),
+    /// The number of objects matching a filter.
+    CountMatching(Filter),
+    /// Arithmetic sum of two values.
+    Sum(Box<Value>, Box<Value>),
+    /// Arithmetic product of two values.
+    Product(Box<Value>, Box<Value>),
+    /// Arithmetic difference of two values (lhs - rhs).
+    Difference(Box<Value>, Box<Value>),
+}

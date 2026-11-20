@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 const VIEWPORTS = [
@@ -97,11 +98,20 @@ async function expectLayoutFits(page: Page, seats: number) {
   for (const locator of [
     page.getByRole('button', { name: 'Pass priority' }),
     page.locator('.viewer-seat-area'),
-    page.locator('.hand'),
   ]) {
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+  }
+  // The hand shows its top over the foot of the battlefield. Folded, it covers no seat.
+  const handEl = page.locator('.hand-wrapper');
+  const hand = await handEl.boundingBox();
+  expect(hand).not.toBeNull();
+  const fieldBottom = (field?.y ?? 0) + (field?.height ?? 0);
+  expect(hand?.y ?? 0).toBeLessThan(fieldBottom - 20);
+  const folded = await handEl.evaluate((el) => getComputedStyle(el).transform !== 'none');
+  if (folded) {
+    expect(hand?.y ?? 0).toBeGreaterThanOrEqual((seatBoxes.at(-1)?.bottom ?? 0) - 1);
   }
 
   // An open zoom sits just left of the piles of its seat and inside the field.
@@ -115,6 +125,14 @@ async function expectLayoutFits(page: Page, seats: number) {
     expect(zoomBox?.y ?? 0).toBeGreaterThanOrEqual((field?.y ?? 0) - 1);
     expect((zoomBox?.y ?? 0) + (zoomBox?.height ?? 0)).toBeLessThanOrEqual(
       (field?.y ?? 0) + (field?.height ?? 0) + 1,
+    );
+    // It never goes under the hand, open or folded.
+    const handTop = await page
+      .locator('.hand-wrapper')
+      .evaluate((el: HTMLElement) => el.getBoundingClientRect().bottom - el.offsetHeight);
+    const handNow = await page.locator('.hand-wrapper').boundingBox();
+    expect((zoomBox?.y ?? 0) + (zoomBox?.height ?? 0)).toBeLessThanOrEqual(
+      Math.max(handTop, handNow?.y ?? 0) + 1,
     );
   }
 
@@ -167,6 +185,7 @@ async function startGame(page: Page, seats: 2 | 3 | 4) {
 async function keepAndReachMain1(page: Page, seats: number) {
   for (let s = 0; s < seats; s++) {
     await povSelect(page).selectOption(String(s));
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     const keep = page.getByRole('button', { name: 'Keep', exact: true });
     await expect(keep).toBeVisible();
     await keep.click();
@@ -185,6 +204,7 @@ async function holdPriority(page: Page) {
 async function playLand(page: Page) {
   const land = page.locator('.hand-card.playable').first();
   await expect(land).toBeVisible({ timeout: 5000 });
+  await openHand(page);
   await land.click();
   await expect(
     page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' }),
@@ -193,13 +213,22 @@ async function playLand(page: Page) {
 
 async function createTokens(
   page: Page,
-  opts: { name: string; seat: string; qty: string; creature: boolean },
+  opts: {
+    name: string;
+    seat: string;
+    qty: string;
+    creature: boolean;
+    power?: string;
+    toughness?: string;
+  },
 ) {
   await page.locator('#token-name').fill(opts.name);
   const creature = page.getByRole('checkbox', { name: 'Creature' });
   if ((await creature.isChecked()) !== opts.creature) {
     await creature.setChecked(opts.creature);
   }
+  if (opts.power !== undefined) await page.locator('#token-p').fill(opts.power);
+  if (opts.toughness !== undefined) await page.locator('#token-t').fill(opts.toughness);
   await page.locator('#token-seat').selectOption(opts.seat);
   await page.locator('#token-qty').fill(opts.qty);
   await page.getByRole('button', { name: 'Create tokens' }).click();
@@ -266,13 +295,16 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(pass).toBeEnabled();
     await expect(page.locator('.second-bar .steps')).toHaveCount(0);
 
-    // Seat 1 plays a land by clicking it. Lands sit at the left of their row.
+    // Seat 1 plays a land by clicking it. The battlefield is centered, so the land sits in
+    // the middle of its lane.
     const handBefore = await page.locator('.hand-card').count();
     await playLand(page);
     const landTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' });
     const landBox = await landTile.first().boundingBox();
     const laneBox = await page.locator('.viewer-seat-area .edge-lane').boundingBox();
-    expect(landBox?.x ?? 9999).toBeLessThan((laneBox?.x ?? 0) + 60);
+    const landCenter = (landBox?.x ?? 0) + (landBox?.width ?? 0) / 2;
+    const laneCenter = (laneBox?.x ?? 0) + (laneBox?.width ?? 0) / 2;
+    expect(Math.abs(landCenter - laneCenter)).toBeLessThan(30);
     expect(await page.locator('.hand-card').count()).toBeLessThanOrEqual(handBefore);
 
     // Pass priority through a few more steps and keep the log scrolled to the end.
@@ -282,6 +314,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     expect(atEnd).toBe(true);
 
     await expectCardImagesLoaded(page);
+    await openHand(page);
     await page.locator('.hand-card').first().click({ button: 'right' });
     await expect(page.locator('img.zoom')).toBeVisible();
     await expectCardImagesLoaded(page);
@@ -366,6 +399,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     });
 
     // Seat 1 plays its land. Auto pass then runs to Seat 2's Main 1, where the view follows.
+    await openHand(page);
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2', {
       timeout: 10000,
@@ -385,11 +419,16 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const viewer = page.locator('.viewer-seat-area .who');
 
     // Seat 1 and Seat 2 each play a land. With this seed Seat 1 has no land on its second
-    // turn, so the next stop is Seat 2's second turn, with a land to play.
-    await page.locator('.hand .hand-card.playable').first().click();
-    await expect(viewer).toContainText('Seat 2', { timeout: 10000 });
+    // turn (turn 3), so the next stop is Seat 2's second turn (turn 4), with a land to play.
+    await openHand(page);
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 2 - Seat 2', {
+      timeout: 10000,
+    });
+    await expect(viewer).toContainText('Seat 2');
+    await openHand(page);
+    await page.locator('.hand .hand-card.playable').first().click();
+    await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 4 - Seat 2', {
       timeout: 15000,
     });
     await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
@@ -441,6 +480,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const before = await keys();
 
     // Drag the first card past the last one. A drag is not a click, so no land is played.
+    await openHand(page);
     const first = await cards.first().boundingBox();
     const last = await cards.last().boundingBox();
     if (!first || !last) {
@@ -460,6 +500,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const playable = page.locator('.hand .hand-card.playable').last();
     const playedKey = await playable.getAttribute('data-card-key');
     const arranged = await keys();
+    await openHand(page);
     await playable.click();
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
     await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
@@ -471,6 +512,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
 
     // Hovering at the bottom edge of a card keeps it hovered: the lift moves only the
     // face, so the card never slides out from under the pointer.
+    await openHand(page);
     const edgeCard = cards.nth(2);
     const edge = await edgeCard.boundingBox();
     if (!edge) {
@@ -484,6 +526,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
 
     // A fast drag back and forth over several cards ends in a clean order, with no
     // card left offset and no slide still running.
+    await openHand(page);
     const sweep = await keys();
     const a = await cards.nth(1).boundingBox();
     const z = await cards.last().boundingBox();
@@ -538,6 +581,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       await expect(page.locator('.seat .who b', { hasText: name })).toBeVisible();
     }
 
+    await openHand(page);
     await page.locator('.hand-card').first().hover();
     await expect(page.locator('img.zoom')).toBeVisible();
     await expectCardImagesLoaded(page);
@@ -621,5 +665,77 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
     await expect(page.locator('.bf-tile')).toHaveCount(0);
     expect(decisionsBefore).toBeGreaterThan(0);
+  });
+
+  test('3 seats: each creature attacks the player picked, and each defender blocks its own attackers', async ({
+    page,
+  }) => {
+    test.setTimeout(120000);
+    await startGame(page, 3);
+    await keepAndReachMain1(page, 3);
+    await povSelect(page).selectOption('sandbox');
+    const token = (name: string, seat: string, power: string, toughness: string) =>
+      createTokens(page, { name, seat, qty: '1', creature: true, power, toughness });
+    await token('Synthetic Ogre', '0', '3', '3');
+    await token('Synthetic Brute', '0', '3', '3');
+    await token('Synthetic Squire', '1', '2', '1');
+    await token('Synthetic Wall', '2', '0', '4');
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await expect(async () => {
+      if (!(await noAttackers.isVisible())) {
+        await page
+          .getByRole('button', { name: 'Pass priority' })
+          .click({ timeout: 500 })
+          .catch(() => undefined);
+      }
+      await expect(noAttackers).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30000 });
+
+    // A creature picked up attacks the player clicked next. Both opponents can be attacked.
+    const seatWho = (seat: number) => page.locator(`.seat[data-seat="${seat.toString()}"] .who`);
+    const mine = (name: string) => page.locator('.viewer-seat-area .bf-tile', { hasText: name });
+    await mine('Synthetic Ogre').click();
+    await expect(page.locator('.who.target-legal')).toHaveCount(2);
+    await seatWho(1).hover();
+    await expect(page.locator('.combat-arrow.attack')).toHaveCount(1);
+    await seatWho(1).click();
+    await expect(page.locator('.who.target-legal')).toHaveCount(0);
+    await mine('Synthetic Brute').click();
+    await seatWho(2).click();
+    await expect(page.locator('.combat-arrow.attack')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Attack (2)' }).click();
+
+    // Seat 2 blocks only the Ogre, which attacks it, with its own Squire.
+    const noBlockers = page.getByRole('button', { name: 'No blockers' });
+    await expect(page.locator('.viewer-seat-area .who b')).toHaveText('Seat 2', { timeout: 15000 });
+    await expect(noBlockers).toBeVisible();
+    await mine('Synthetic Squire').click();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Brute' }).click();
+    await expect(page.getByRole('button', { name: 'No blockers' })).toBeVisible();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Ogre' }).click();
+    await page.getByRole('button', { name: 'Block (1)' }).click();
+
+    // Then Seat 3 blocks the Brute with its Wall.
+    await expect(page.locator('.viewer-seat-area .who b')).toHaveText('Seat 3', { timeout: 15000 });
+    await mine('Synthetic Wall').click();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Brute' }).click();
+    await page.getByRole('button', { name: 'Block (1)' }).click();
+
+    // The Ogre kills the Squire; the Wall holds the Brute; nobody takes damage.
+    await expect(
+      page.locator('.seat[data-seat="1"] .bf-tile', { hasText: 'Synthetic Squire' }),
+    ).toHaveCount(0, {
+      timeout: 15000,
+    });
+    await expect(
+      page.locator('.seat[data-seat="2"] .bf-tile', { hasText: 'Synthetic Wall' }),
+    ).toHaveCount(1);
+    for (const seat of [1, 2]) {
+      await expect(page.locator(`.seat[data-seat="${seat.toString()}"] .who .life`)).toHaveText(
+        '20',
+      );
+    }
   });
 });

@@ -1,3 +1,5 @@
+import type { TokenArtResponse } from './generated/TokenArtResponse';
+import type { TokenDef } from './generated/TokenDef';
 import type { ClientMessage } from './generated/ClientMessage';
 import type { CreateGameRequest } from './generated/CreateGameRequest';
 import type { CreateGameResponse } from './generated/CreateGameResponse';
@@ -65,6 +67,19 @@ export async function fetchCardDetail(oracleId: string): Promise<CardDetail> {
     throw new Error(`Failed to fetch card detail: HTTP ${response.status.toString()}`);
   }
   return (await response.json()) as CardDetail;
+}
+
+/** Finds the Scryfall printing whose art shows a token, or null when no token card fits. */
+export async function fetchTokenArt(token: TokenDef): Promise<string | null> {
+  const response = await fetch('/api/tokens/art', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(token),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch token art: HTTP ${response.status.toString()}`);
+  }
+  return ((await response.json()) as TokenArtResponse).printingId;
 }
 
 export async function validateDeck(req: ValidateDeckRequest): Promise<ValidationReport> {

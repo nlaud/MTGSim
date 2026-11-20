@@ -1,0 +1,16 @@
+# 104.2a - When a two-player game ends, the loser's cards stay where they were
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Mountain x1
+seat 1 hand: Test Zap x1
+seat 2 battlefield: Test Bear x2
+seat 2 graveyard: Test Bear x1
+seat 2 life: 3
+turn 1 main1 seat 1
+cast "Test Zap" target seat 2
+auto pay
+pass all
+expect game over winner seat 1
+expect seat 2 battlefield: Test Bear x2
+expect seat 2 graveyard: Test Bear x1

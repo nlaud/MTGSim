@@ -1,0 +1,7 @@
+# 107.4e - A hybrid symbol cannot be paid with a color it does not show
+card "Test Swamp" Land - Swamp
+card "Test Twin Shift" {1}{R/G} Instant: Draw a card.
+seat 1 battlefield: Test Swamp x2
+seat 1 hand: Test Twin Shift x1
+turn 1 main1 seat 1
+expect seat 1 cannot cast "Test Twin Shift"

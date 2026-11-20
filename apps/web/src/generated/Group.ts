@@ -6,4 +6,4 @@ import type { Qty } from "./Qty";
 /**
  * A counted group of identical objects within a zone.
  */
-export type Group = { id: GroupId, state: ObjectState, qty: Qty, pinned: boolean, };
+export type Group = { id: GroupId, qty: Qty, pinned: boolean, state: ObjectState, };

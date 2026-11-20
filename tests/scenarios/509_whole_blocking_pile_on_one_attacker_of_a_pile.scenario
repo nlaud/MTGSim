@@ -1,0 +1,17 @@
+# 509.1a - A whole blocking pile can block a single attacker of an attacking pile.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+seat 1 battlefield: Test Ogre x3
+seat 2 battlefield: Test Squire x4
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Ogre" x3 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Squire" "Test Ogre" x4 each 4
+pass all
+# The blocked Ogre takes 8 and kills three of the four Squires; two Ogres deal 6.
+expect seat 2 life: 14
+expect seat 1 graveyard: Test Ogre x1
+expect seat 1 battlefield: Test Ogre x2
+expect seat 2 graveyard: Test Squire x3
+expect seat 2 battlefield: Test Squire x1

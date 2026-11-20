@@ -250,6 +250,16 @@ fn a_player_with_no_life_loses_and_the_rest_play_on() {
                 })
                 .unwrap();
             }
+            DecisionRequest::DeclareAttackers { .. } => {
+                game.submit(Decision::DeclareAttackers {
+                    attacks: Vec::new(),
+                })
+                .unwrap();
+            }
+            DecisionRequest::DeclareBlockers { .. } => {
+                game.submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                    .unwrap();
+            }
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -281,6 +291,14 @@ fn drawing_from_an_empty_library_loses() {
                     card_ids: vec![cards[0]; count],
                 })
                 .unwrap(),
+            DecisionRequest::DeclareAttackers { .. } => game
+                .submit(Decision::DeclareAttackers {
+                    attacks: Vec::new(),
+                })
+                .unwrap(),
+            DecisionRequest::DeclareBlockers { .. } => game
+                .submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                .unwrap(),
             DecisionRequest::GameOver(over) => {
                 assert_eq!(over.winner, Some(1));
                 return;
@@ -308,6 +326,20 @@ fn priority_lists_only_legal_actions() {
                     card_ids: cards.into_iter().take(count).collect(),
                 })
                 .unwrap();
+                request = game.advance();
+                continue;
+            }
+            if let DecisionRequest::DeclareAttackers { .. } = request {
+                game.submit(Decision::DeclareAttackers {
+                    attacks: Vec::new(),
+                })
+                .unwrap();
+                request = game.advance();
+                continue;
+            }
+            if let DecisionRequest::DeclareBlockers { .. } = request {
+                game.submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                    .unwrap();
                 request = game.advance();
                 continue;
             }
@@ -339,7 +371,7 @@ fn priority_lists_only_legal_actions() {
                 saw_empty_main = true;
                 request = next;
             }
-            None => {
+            _ => {
                 game.submit(Decision::PassPriority).unwrap();
                 request = game.advance();
             }

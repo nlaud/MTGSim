@@ -1,3 +1,9 @@
+import type { ManaCost } from '../../generated/ManaCost';
+import type { ManaPool } from '../../generated/ManaPool';
+import { formatQty } from '../cardStackUtils';
+import { formatManaCost } from './manaCost';
+import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
+
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
   canPass: boolean;
@@ -16,6 +22,28 @@ interface PassPriorityControlProps {
   controlSeatName?: string | null;
   /** Turns full control on or off. Control+Shift does the same. */
   onToggleFullControl?: (() => void) | undefined;
+  isPayMana?: boolean | undefined;
+  payCost?: ManaCost | undefined;
+  payPool?: ManaPool | undefined;
+  canAutoPay?: boolean | undefined;
+  onAutoPay?: (() => void) | undefined;
+  /** Stops casting the spell, while it waits for targets or payment. */
+  onCancelCast?: (() => void) | undefined;
+  /** A choice of cards in hand: the main button confirms it instead of passing priority. */
+  confirmPick?: { ready: boolean; confirm: () => void } | undefined;
+  /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
+  mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
+  isDeclareAttackers?: boolean | undefined;
+  /** How many creatures are declared to attack, as an exact count. */
+  attackCount?: string | undefined;
+  onConfirmAttackers?: (() => void) | undefined;
+  isDeclareBlockers?: boolean | undefined;
+  /** How many creatures are declared to block, as an exact count. */
+  blockCount?: string | undefined;
+  onConfirmBlockers?: (() => void) | undefined;
+  isTargeting?: boolean | undefined;
+  targetCount?: number | undefined;
+  totalTargets?: number | undefined;
 }
 
 export function PassPriorityControl({
@@ -29,12 +57,38 @@ export function PassPriorityControl({
   fullControl = false,
   controlSeatName = null,
   onToggleFullControl,
+  isPayMana = false,
+  payCost,
+  canAutoPay = false,
+  onAutoPay,
+  onCancelCast,
+  confirmPick,
+  mulligan,
+  isDeclareAttackers = false,
+  attackCount = '0',
+  onConfirmAttackers,
+  isDeclareBlockers = false,
+  blockCount = '0',
+  onConfirmBlockers,
+  isTargeting = false,
+  targetCount = 0,
+  totalTargets = 1,
 }: PassPriorityControlProps) {
+  useSpaceConfirms();
+
   let status: string;
   if (gameOver) {
     status = 'Game over';
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
+  } else if (isPayMana) {
+    status = 'Pay mana cost';
+  } else if (isDeclareAttackers) {
+    status = 'Declare attackers';
+  } else if (isDeclareBlockers) {
+    status = 'Declare blockers';
+  } else if (isTargeting) {
+    status = `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
   } else if (priorityPlayerName) {
     status = `${priorityPlayerName} has priority`;
   } else {
@@ -65,15 +119,105 @@ export function PassPriorityControl({
           </button>
         )}
       </span>
-      <button
-        type="button"
-        className="pass-btn"
-        disabled={!canPass}
-        onClick={onPass}
-        aria-label="Pass priority"
-      >
-        Pass priority
-      </button>
+
+      {isPayMana && (
+        <div className="pay-panel-group">
+          {payCost && (
+            <span className="pay-cost-badge" aria-label="Cost left to pay">
+              {formatManaCost(payCost)}
+            </span>
+          )}
+          <button
+            {...{ [SPACE_PRIMARY]: '' }}
+            type="button"
+            className="auto-pay-btn"
+            disabled={!canAutoPay}
+            onClick={onAutoPay}
+            aria-label="Auto pay"
+          >
+            Auto pay
+            <kbd>Space</kbd>
+          </button>
+        </div>
+      )}
+
+      {(isPayMana || isTargeting) && onCancelCast && (
+        <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
+          Cancel
+        </button>
+      )}
+
+      {isDeclareAttackers && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn combat-btn"
+          onClick={onConfirmAttackers}
+          aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+        >
+          {attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {isDeclareBlockers && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn combat-btn"
+          onClick={onConfirmBlockers}
+          aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+        >
+          {blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {mulligan && (
+        <div className="pass-choice">
+          <button
+            {...{ [SPACE_PRIMARY]: '' }}
+            type="button"
+            className="pass-btn"
+            onClick={mulligan.onKeep}
+            aria-label="Keep"
+          >
+            Keep
+            <kbd>Space</kbd>
+          </button>
+          <button type="button" className="btn2 pass-alt" onClick={mulligan.onMulligan}>
+            Mulligan
+          </button>
+        </div>
+      )}
+
+      {confirmPick && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          disabled={!confirmPick.ready}
+          onClick={confirmPick.confirm}
+          aria-label="Confirm"
+        >
+          Confirm
+          <kbd>Space</kbd>
+        </button>
+      )}
+
+      {!mulligan && !confirmPick && !isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          disabled={!canPass}
+          onClick={onPass}
+          aria-label="Pass priority"
+        >
+          Pass priority
+          <kbd>Space</kbd>
+        </button>
+      )}
     </div>
   );
 }

@@ -100,6 +100,14 @@ pub struct ValidateDeckRequest {
     pub format: FormatKey,
 }
 
+/// The Scryfall printing whose art shows a token, or `null` when no token card fits.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TokenArtResponse {
+    pub printing_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]

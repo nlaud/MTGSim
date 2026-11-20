@@ -1,0 +1,15 @@
+# 508 - Combat with piles
+card "Test Attacker" {2}{R} Creature - Goblin 3/1
+card "Test Blocker" {1}{W} Creature - Soldier 1/4
+seat 1 battlefield: Test Attacker x5
+seat 2 battlefield: Test Blocker x2
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Attacker" x2 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Blocker" "Test Attacker" x1
+pass all
+expect seat 2 life: 17
+expect seat 1 battlefield: Test Attacker x4
+expect seat 1 graveyard: Test Attacker x1
+expect seat 2 battlefield: Test Blocker x2

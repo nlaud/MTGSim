@@ -1,6 +1,10 @@
-use crate::object::{Group, GroupId, ObjectKind};
+use crate::events::CombatDamageEvent;
+use crate::mana_pool::ManaPool;
+use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::turn::{Phase, Step};
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -15,7 +19,14 @@ pub struct ObjectViewState {
     pub tapped: bool,
     pub face_down: bool,
     pub summoning_sick: bool,
-    pub counters: BTreeMap<String, u32>,
+    pub counters: BTreeMap<CounterKind, Qty>,
+    pub marked_damage: i32,
+    pub power_modifier: i32,
+    pub toughness_modifier: i32,
+    pub granted_keywords: Vec<KeywordId>,
+    pub targets: Vec<TargetChoice>,
+    pub attacking: Option<usize>,
+    pub blocking: Option<GroupId>,
 }
 
 /// Sanitized view of a counted group.
@@ -47,6 +58,13 @@ impl GroupView {
                 face_down: g.state.face_down,
                 summoning_sick: g.state.summoning_sick,
                 counters: g.state.counters.clone(),
+                marked_damage: g.state.marked_damage,
+                power_modifier: g.state.power_modifier,
+                toughness_modifier: g.state.toughness_modifier,
+                granted_keywords: g.state.granted_keywords.clone(),
+                targets: g.state.targets.clone(),
+                attacking: g.state.attacking,
+                blocking: g.state.blocking,
             },
         }
     }
@@ -59,6 +77,7 @@ impl GroupView {
 pub struct PlayerSeatView {
     pub seat: usize,
     pub life: Qty,
+    pub mana_pool: ManaPool,
     pub hand_count: Qty,
     pub hand: Option<Vec<GroupView>>,
     pub library_count: Qty,
@@ -81,6 +100,10 @@ pub struct SeatView {
     pub stack: Vec<GroupView>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
+    pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Whether the last change to the stack was an object resolving, rather than an object
+    /// going on it. A client that passes priority for a player holds it after a resolution.
+    pub stack_just_resolved: bool,
     pub log: Vec<String>,
     pub decision_index: usize,
 }
@@ -92,6 +115,7 @@ pub struct SeatView {
 pub struct PlayerFullView {
     pub seat: usize,
     pub life: Qty,
+    pub mana_pool: ManaPool,
     pub hand: Vec<Group>,
     pub library: Vec<Group>,
     pub graveyard: Vec<Group>,
@@ -112,6 +136,10 @@ pub struct FullView {
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
+    pub combat_damage_events: Vec<CombatDamageEvent>,
+    /// Whether the last change to the stack was an object resolving, rather than an object
+    /// going on it. A client that passes priority for a player holds it after a resolution.
+    pub stack_just_resolved: bool,
     pub log: Vec<String>,
     pub decision_index: usize,
 }

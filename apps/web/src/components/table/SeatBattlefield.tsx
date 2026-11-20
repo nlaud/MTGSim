@@ -1,27 +1,46 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
+import type { GroupId } from '../../generated/GroupId';
+import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
+import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { getGroupCardInfo } from './types';
+import type { CardZoomHandler, PendingPart } from './types';
 
 interface SeatBattlefieldProps {
   seatIndex: number;
   seatName: string;
   life: Qty;
   handCount: Qty;
+  manaPool?: ManaPool | undefined;
   isViewer: boolean;
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
   libraryCount: Qty;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
+  /** Token art printings, by `tokenArtKey`. */
+  tokenArt?: Record<string, string | null> | undefined;
+  legalTargetIds?: GroupId[] | undefined;
+  isSeatTargetCandidate?: boolean | undefined;
+  legalAttackerIds?: GroupId[] | undefined;
+  /** Parts of piles picked to attack or block but not declared yet. */
+  /** Parts of piles picked to attack or block, or taken by a block, shown as tiles of their own. */
+  pendingParts?: ReadonlyMap<GroupId, readonly PendingPart[]> | undefined;
+  legalBlockerIds?: GroupId[] | undefined;
+  /** The creature in hand, a blocker or an attacker about to be placed. */
+  selectedBlockerId?: GroupId | null | undefined;
+  clickableManaSourceIds?: GroupId[] | undefined;
+  onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
+  onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
@@ -32,12 +51,23 @@ export function SeatBattlefield({
   seatName,
   life,
   handCount,
+  manaPool,
   isViewer,
   isSandbox,
   battlefield,
   libraryCount,
   graveyard,
   cardCache,
+  tokenArt,
+  legalTargetIds,
+  isSeatTargetCandidate = false,
+  legalAttackerIds,
+  pendingParts,
+  legalBlockerIds,
+  selectedBlockerId,
+  clickableManaSourceIds,
+  onTileClick,
+  onPlayerTargetClick,
   onSetLife,
   onHoverCard,
   onLeaveCard,
@@ -48,6 +78,8 @@ export function SeatBattlefield({
   const [lifeInput, setLifeInput] = useState(life);
 
   // Filter permanents controlled by this seat
+  const seatRef = useRef<HTMLDivElement>(null);
+  usePartReturn(seatRef);
   const seatPermanents = battlefield.filter((g) => g.state.controller === seatIndex);
 
   // Group permanents into Creatures, Lands, Others
@@ -56,7 +88,7 @@ export function SeatBattlefield({
   const others: (GroupView | Group)[] = [];
 
   for (const group of seatPermanents) {
-    const info = getGroupCardInfo(group, cardCache);
+    const info = getGroupCardInfo(group, cardCache, tokenArt);
     if (info.isCreature) {
       creatures.push(group);
     } else if (info.isLand) {
@@ -74,8 +106,27 @@ export function SeatBattlefield({
     setEditingLife(false);
   };
 
+  const hasMana =
+    manaPool &&
+    (manaPool.white !== '0' ||
+      manaPool.blue !== '0' ||
+      manaPool.black !== '0' ||
+      manaPool.red !== '0' ||
+      manaPool.green !== '0' ||
+      manaPool.colorless !== '0');
+
   const whoHeader = (
-    <div className="who" aria-label={`${seatName} information`}>
+    <div
+      className={isSeatTargetCandidate ? 'who target-legal' : 'who'}
+      aria-label={`${seatName} information`}
+      onClick={() => {
+        if (isSeatTargetCandidate && onPlayerTargetClick) {
+          onPlayerTargetClick(seatIndex);
+        }
+      }}
+      role={isSeatTargetCandidate ? 'button' : undefined}
+      tabIndex={isSeatTargetCandidate ? 0 : undefined}
+    >
       <b>{seatName}</b>
       {isSandbox && editingLife ? (
         <form onSubmit={handleLifeSubmit} className="life-form">
@@ -108,25 +159,89 @@ export function SeatBattlefield({
           {formatQty(life)}
         </span>
       )}
+      {hasMana && (
+        <div className="mana-pool-display" aria-label={`Mana pool for ${seatName}`}>
+          {manaPool.white !== '0' && (
+            <span className="mana-chip mana-w" title="White mana">
+              {formatQty(manaPool.white)}W
+            </span>
+          )}
+          {manaPool.blue !== '0' && (
+            <span className="mana-chip mana-u" title="Blue mana">
+              {formatQty(manaPool.blue)}U
+            </span>
+          )}
+          {manaPool.black !== '0' && (
+            <span className="mana-chip mana-b" title="Black mana">
+              {formatQty(manaPool.black)}B
+            </span>
+          )}
+          {manaPool.red !== '0' && (
+            <span className="mana-chip mana-r" title="Red mana">
+              {formatQty(manaPool.red)}R
+            </span>
+          )}
+          {manaPool.green !== '0' && (
+            <span className="mana-chip mana-g" title="Green mana">
+              {formatQty(manaPool.green)}G
+            </span>
+          )}
+          {manaPool.colorless !== '0' && (
+            <span className="mana-chip mana-c" title="Colorless mana">
+              {formatQty(manaPool.colorless)}C
+            </span>
+          )}
+        </div>
+      )}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
     </div>
   );
 
+  const tile = (g: GroupView | Group, part: PendingPart | null, key: string) => (
+    <BattlefieldTile
+      key={key}
+      group={g}
+      part={part ?? undefined}
+      cardCache={cardCache}
+      tokenArt={tokenArt}
+      isSandbox={isSandbox}
+      isTargetCandidate={legalTargetIds?.includes(g.id)}
+      isAttacking={part?.role === 'attack' || g.state.attacking !== null}
+      isDeclaredAttacker={part?.role === 'attack'}
+      isLegalAttacker={legalAttackerIds?.includes(g.id)}
+      isLegalBlocker={legalBlockerIds?.includes(g.id)}
+      isSelectedBlocker={selectedBlockerId === g.id && part === null}
+      isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      onTileClick={onTileClick}
+      onHoverCard={onHoverCard}
+      onLeaveCard={onLeaveCard}
+      onContextMenuCard={onContextMenuCard}
+      onMoveClick={onMoveClick}
+    />
+  );
+
+  // A pile with parts picked shows as several tiles: the rest that stays, and each part that
+  // attacks, blocks or is blocked, so the counts are clear before the declaration goes out.
+  const renderTile = (g: GroupView | Group) => {
+    const parts = pendingParts?.get(g.id) ?? [];
+    // Always a list, so a pile's tile stays the same element when a part is picked, and its
+    // turn shows instead of a new tile appearing turned.
+    if (parts.length === 0) return [tile(g, null, g.id.toString())];
+    const id = g.id.toString();
+    const rest = BigInt(g.qty) - parts.reduce((sum, p) => sum + BigInt(p.qty), 0n);
+    // A pile picked whole keeps its tile, so the tile does not come and go.
+    return [
+      ...(rest > 0n ? [tile({ ...g, qty: rest.toString() }, null, id)] : []),
+      ...parts.map((p, i) =>
+        tile({ ...g, qty: p.qty }, p, rest <= 0n && i === 0 ? id : `${id}-${p.key}`),
+      ),
+    ];
+  };
+
   const creaturesLane = (
     <div className="lane creature-lane">
       <div className="row" data-row="creatures">
-        {creatures.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {creatures.flatMap(renderTile)}
       </div>
     </div>
   );
@@ -134,38 +249,17 @@ export function SeatBattlefield({
   const edgeLane = (
     <div className="lane edge-lane">
       <div className="row lands-row" data-row="lands">
-        {lands.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {lands.flatMap(renderTile)}
       </div>
       <div className="row end others-row" data-row="others">
-        {others.map((g) => (
-          <BattlefieldTile
-            key={g.id.toString()}
-            group={g}
-            cardCache={cardCache}
-            isSandbox={isSandbox}
-            onHoverCard={onHoverCard}
-            onLeaveCard={onLeaveCard}
-            onContextMenuCard={onContextMenuCard}
-            onMoveClick={onMoveClick}
-          />
-        ))}
+        {others.flatMap(renderTile)}
       </div>
     </div>
   );
 
   return (
     <div
+      ref={seatRef}
       className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}

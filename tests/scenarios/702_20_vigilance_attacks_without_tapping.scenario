@@ -1,0 +1,10 @@
+# 702.20b - Attacking doesn't cause a creature with vigilance to tap. One without it taps.
+card "Test Knight" {1}{W} Creature - Human 2/2: Vigilance.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Knight x1, Test Bear x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Knight" defender seat 2 and "Test Bear" defender seat 2
+pass all
+expect seat 2 life: 16
+expect seat 1 battlefield: Test Knight x1 untapped, Test Bear x1 tapped

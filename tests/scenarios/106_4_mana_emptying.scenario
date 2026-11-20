@@ -1,0 +1,12 @@
+# 106.4 - Mana empties at end of step
+card "Test Swamp" Land - Swamp
+card "Test Dark Surge" {B} Instant: Add {B}{B}{B}.
+seat 1 battlefield: Test Swamp x1
+seat 1 hand: Test Dark Surge x1
+turn 1 main1 seat 1
+cast "Test Dark Surge"
+auto pay
+pass all
+expect seat 1 mana black: 3
+turn 1 beginningofcombat seat 1
+expect seat 1 mana black: 0

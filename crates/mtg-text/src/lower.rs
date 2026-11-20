@@ -1,0 +1,581 @@
+//! Lowers grammar AST into mtg-ir representations, resolving anaphora and step references.
+
+use crate::ast::*;
+use crate::error::ParseError;
+use mtg_ir::Ability;
+use mtg_ir::card_type::CardType;
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::filter::{Filter, TargetController};
+use mtg_ir::mana::ManaColor;
+use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
+use mtg_ir::qty::Qty;
+use mtg_ir::target::{TargetFilter, TargetSpec};
+
+fn unsupported(what: &str) -> ParseError {
+    ParseError::Unparsed(format!("{what} not supported"))
+}
+
+#[derive(Default)]
+pub struct LoweringContext {
+    pub steps: Vec<Effect>,
+    pub target_count: usize,
+    /// The value bound to X by a "where X is VALUE" clause of the sentence being lowered.
+    pub x_binding: Option<Value>,
+}
+
+impl LoweringContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Resolves an anaphoric reference ("it", "its", "that creature", "they", ...) to the
+    /// first target of the ability, or else to the result of the step before.
+    pub fn resolve_ref(&self, head: &HeadNounAst) -> Result<ObjRef, ParseError> {
+        match head {
+            HeadNounAst::It
+            | HeadNounAst::Its
+            | HeadNounAst::ThatCreature
+            | HeadNounAst::ThatPermanent
+            | HeadNounAst::ThatSpell
+            | HeadNounAst::ThoseCreatures => {
+                if self.target_count > 0 {
+                    Ok(ObjRef::Target(0))
+                } else if !self.steps.is_empty() {
+                    Ok(ObjRef::Result(self.steps.len() - 1))
+                } else {
+                    Err(unsupported("Reference without an earlier step"))
+                }
+            }
+            _ => Err(unsupported("Reference to this noun")),
+        }
+    }
+
+    /// Resolves "destroyed this way" and its siblings to the latest step that did that.
+    pub fn resolve_this_way(&self, action: &ActionQualifier) -> Result<ObjRef, ParseError> {
+        let found = self.steps.iter().rposition(|step| match action {
+            ActionQualifier::DestroyedThisWay => matches!(step, Effect::Destroy { .. }),
+            ActionQualifier::ExiledThisWay => matches!(step, Effect::Exile { .. }),
+            ActionQualifier::SacrificedThisWay => false,
+        });
+        found
+            .map(ObjRef::Result)
+            .ok_or_else(|| unsupported("\"this way\" without a matching earlier step"))
+    }
+
+    pub fn resolve_player(&mut self, subject: &SubjectAst) -> Result<PlayerRef, ParseError> {
+        match subject {
+            SubjectAst::You => Ok(PlayerRef::You),
+            SubjectAst::SelfToken => Err(unsupported("The card itself as a player")),
+            SubjectAst::ItsController => {
+                let r = self.resolve_ref(&HeadNounAst::Its)?;
+                Ok(PlayerRef::Controller(r))
+            }
+            SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent => {
+                Err(unsupported("A targeted player as the subject"))
+            }
+            SubjectAst::EachPlayer => Ok(PlayerRef::Each(Filter::And(vec![]))),
+            SubjectAst::EachOpponent => Ok(PlayerRef::Each(Filter::Controller(
+                TargetController::Opponent,
+            ))),
+            SubjectAst::NounPhrase(_) => Err(unsupported("A noun phrase as the subject")),
+        }
+    }
+}
+
+pub fn lower_ability(
+    ast: &AbilityAst,
+    _additional_costs: &mut Vec<Cost>,
+) -> Result<Ability, ParseError> {
+    match ast {
+        AbilityAst::SpellEffect(sentences) => {
+            let mut ctx = LoweringContext::new();
+            for sentence in sentences {
+                lower_sentence(sentence, &mut ctx)?;
+            }
+            Ok(Ability::Spell(ctx.steps))
+        }
+        AbilityAst::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+        } => {
+            let mut ctx = LoweringContext::new();
+            let mut ir_costs = Vec::new();
+            for c in costs {
+                ir_costs.push(lower_cost(c, &mut ctx)?);
+            }
+            for sentence in effects {
+                lower_sentence(sentence, &mut ctx)?;
+            }
+            Ok(Ability::Activated {
+                costs: ir_costs,
+                effects: ctx.steps,
+                is_mana_ability: *is_mana_ability,
+            })
+        }
+    }
+}
+
+pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, ParseError> {
+    match cost {
+        CostAst::Tap => Ok(Cost::Tap),
+        CostAst::Untap => Err(unsupported("Untap cost")),
+        CostAst::Mana(mc) => Ok(Cost::Mana(mc.clone())),
+        CostAst::SacrificeSelf => Ok(Cost::SacrificeSelf),
+        CostAst::Sacrifice(np) => {
+            let filter = lower_filter(np)?;
+            let count = match np.determiner {
+                Some(DeterminerAst::NTarget(n)) | Some(DeterminerAst::UpToTarget(n)) => {
+                    Qty::from(n)
+                }
+                _ => Qty::ONE,
+            };
+            Ok(Cost::Sacrifice {
+                filter,
+                count: Value::Fixed(count),
+            })
+        }
+        CostAst::PayLife(val) => {
+            let v = lower_value(val, ctx)?;
+            Ok(Cost::PayLife(v))
+        }
+    }
+}
+
+pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Result<(), ParseError> {
+    if let Some(ForEachAst::Leading(subject)) = &sentence.for_each {
+        return Err(match subject {
+            SubjectAst::EachOpponent => unsupported("\"For each opponent\" repetition"),
+            _ => unsupported("\"For each player\" repetition"),
+        });
+    }
+
+    ctx.x_binding = match &sentence.where_x {
+        Some(value) => Some(lower_value(value, ctx)?),
+        None => None,
+    };
+
+    let result = sentence.verbs.iter().try_for_each(|verb| {
+        let eff = lower_verb(verb, sentence, ctx)?;
+        ctx.steps.push(eff);
+        Ok(())
+    });
+    ctx.x_binding = None;
+    result
+}
+
+/// Whether a verb multiplies its amount by a trailing "for each ...".
+fn takes_for_each(verb: &VerbAst) -> bool {
+    matches!(
+        verb,
+        VerbAst::Draw { .. }
+            | VerbAst::GainLife { .. }
+            | VerbAst::LoseLife { .. }
+            | VerbAst::DealDamage { .. }
+            | VerbAst::CreateToken { .. }
+            | VerbAst::PutCounters { .. }
+            | VerbAst::AddMana { .. }
+    )
+}
+
+/// Applies the sentence's trailing "for each ..." clause to an amount, when there is one.
+fn amount_with_for_each(
+    value: &ValueAst,
+    sentence: &SentenceAst,
+    ctx: &LoweringContext,
+) -> Result<Value, ParseError> {
+    let base = lower_value(value, ctx)?;
+    match &sentence.for_each {
+        Some(for_each) => apply_for_each(base, for_each, ctx),
+        None => Ok(base),
+    }
+}
+
+pub fn lower_verb(
+    verb: &VerbAst,
+    sentence: &SentenceAst,
+    ctx: &mut LoweringContext,
+) -> Result<Effect, ParseError> {
+    if sentence.for_each.is_some() && !takes_for_each(verb) {
+        return Err(unsupported("\"for each\" on this effect"));
+    }
+    match verb {
+        VerbAst::Destroy { target, .. } => Ok(Effect::Destroy {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::Exile { target } => Ok(Effect::Exile {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::Tap { target } => Ok(Effect::Tap {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::Untap { target } => Ok(Effect::Untap {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::CounterSpell { target } => {
+            if !is_targeted(target) || target.head != HeadNounAst::Spell {
+                return Err(unsupported(
+                    "Countering something other than a target spell",
+                ));
+            }
+            let spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::CounterSpell { target: spec })
+        }
+        VerbAst::Draw { player, count } => {
+            let p_ref = ctx.resolve_player(player)?;
+            Ok(Effect::Draw {
+                player: p_ref,
+                count: amount_with_for_each(count, sentence, ctx)?,
+            })
+        }
+        VerbAst::GainLife { player, amount } => {
+            let p_ref = ctx.resolve_player(player)?;
+            Ok(Effect::GainLife {
+                player: p_ref,
+                amount: amount_with_for_each(amount, sentence, ctx)?,
+            })
+        }
+        VerbAst::LoseLife { player, amount } => {
+            let p_ref = ctx.resolve_player(player)?;
+            Ok(Effect::LoseLife {
+                player: p_ref,
+                amount: amount_with_for_each(amount, sentence, ctx)?,
+            })
+        }
+        VerbAst::DealDamage { amount, target, .. } => {
+            if !is_targeted(target) {
+                return Err(unsupported("Damage to something that is not a target"));
+            }
+            let amount = amount_with_for_each(amount, sentence, ctx)?;
+            let target_spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::DealDamage {
+                target: target_spec,
+                amount,
+            })
+        }
+        VerbAst::CreateToken {
+            count,
+            power,
+            toughness,
+            colors,
+            subtypes,
+            card_types,
+            keywords,
+            name,
+            player,
+        } => {
+            if name.is_some() {
+                return Err(unsupported("Named tokens"));
+            }
+            let p_ref = ctx.resolve_player(player)?;
+            Ok(Effect::CreateToken {
+                count: amount_with_for_each(count, sentence, ctx)?,
+                power: *power,
+                toughness: *toughness,
+                colors: colors.clone(),
+                subtypes: subtypes.clone(),
+                card_types: card_types.clone(),
+                keywords: keywords.clone(),
+                player: p_ref,
+            })
+        }
+        VerbAst::PutCounters {
+            target,
+            counter,
+            count,
+        } => {
+            if !is_targeted(target) {
+                return Err(unsupported("Counters on something that is not a target"));
+            }
+            let count = amount_with_for_each(count, sentence, ctx)?;
+            let target_spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::PutCounters {
+                target: target_spec,
+                counter: *counter,
+                count,
+            })
+        }
+        VerbAst::AddMana { player, production } => {
+            let p_ref = ctx.resolve_player(player)?;
+            let mana = lower_mana(production, sentence, ctx)?;
+            Ok(Effect::AddMana {
+                player: p_ref,
+                mana,
+            })
+        }
+        VerbAst::PumpAndKeywords {
+            target,
+            power_mod,
+            toughness_mod,
+            keywords,
+            ..
+        } => Ok(Effect::ContinuousMod {
+            affected: lower_affected(target, ctx)?,
+            power_mod: *power_mod,
+            toughness_mod: *toughness_mod,
+            keywords: keywords.clone(),
+        }),
+        VerbAst::Sacrifice { .. } => Err(unsupported("Sacrifice effect")),
+    }
+}
+
+/// The one color or colorless symbol of a single-symbol mana cost like `{B}`.
+fn single_symbol(cost: &mtg_ir::mana::ManaCost) -> Option<ManaColor> {
+    if cost.generic != 0 || cost.x != 0 || !cost.hybrid.is_empty() {
+        return None;
+    }
+    let mut found = Vec::new();
+    for (qty, color) in [
+        (cost.white, ManaColor::White),
+        (cost.blue, ManaColor::Blue),
+        (cost.black, ManaColor::Black),
+        (cost.red, ManaColor::Red),
+        (cost.green, ManaColor::Green),
+        (cost.colorless, ManaColor::Colorless),
+    ] {
+        if qty > 0 {
+            found.push((qty, color));
+        }
+    }
+    match found.as_slice() {
+        [(1, color)] => Some(*color),
+        _ => None,
+    }
+}
+
+fn lower_mana(
+    production: &ManaProductionAst,
+    sentence: &SentenceAst,
+    ctx: &LoweringContext,
+) -> Result<ManaProduction, ParseError> {
+    match production {
+        ManaProductionAst::Fixed(cost) => {
+            if cost.generic != 0 || cost.x != 0 || !cost.hybrid.is_empty() {
+                return Err(unsupported("Mana that is not a concrete color symbol"));
+            }
+            match &sentence.for_each {
+                None => Ok(ManaProduction::Fixed(cost.clone())),
+                Some(for_each) => {
+                    let color = single_symbol(cost)
+                        .ok_or_else(|| unsupported("\"for each\" with several mana symbols"))?;
+                    let amount = apply_for_each(Value::Fixed(Qty::ONE), for_each, ctx)?;
+                    Ok(ManaProduction::same_color(amount, vec![color]))
+                }
+            }
+        }
+        ManaProductionAst::Flexible {
+            amount,
+            options,
+            mode,
+        } => {
+            let amount = amount_with_for_each(amount, sentence, ctx)?;
+            Ok(ManaProduction::flexible(amount, options.clone(), *mode))
+        }
+    }
+}
+
+pub fn lower_affected(
+    np: &NounPhraseAst,
+    ctx: &mut LoweringContext,
+) -> Result<Affected, ParseError> {
+    if is_targeted(np) {
+        Ok(Affected::Target(lower_target_spec(np, ctx)?))
+    } else {
+        Ok(Affected::Filtered(lower_filter(np)?))
+    }
+}
+
+pub fn is_targeted(np: &NounPhraseAst) -> bool {
+    matches!(
+        np.determiner,
+        Some(DeterminerAst::Target)
+            | Some(DeterminerAst::UpToTarget(_))
+            | Some(DeterminerAst::NTarget(_))
+    ) || matches!(np.head, HeadNounAst::AnyTarget)
+}
+
+pub fn lower_target_spec(
+    np: &NounPhraseAst,
+    ctx: &mut LoweringContext,
+) -> Result<TargetSpec, ParseError> {
+    let count = match np.determiner {
+        Some(DeterminerAst::NTarget(n)) => n as u32,
+        Some(DeterminerAst::UpToTarget(_)) => return Err(unsupported("\"up to N target\"")),
+        _ => 1,
+    };
+
+    let plain = np.adjectives.is_empty() && np.qualifiers.is_empty();
+    let filter = match np.head {
+        HeadNounAst::AnyTarget => TargetFilter::AnyTarget,
+        HeadNounAst::Player if plain => TargetFilter::Player,
+        HeadNounAst::Opponent if plain => TargetFilter::Opponent,
+        HeadNounAst::Spell => TargetFilter::Spell(lower_filter(np)?),
+        HeadNounAst::Permanent
+        | HeadNounAst::Creature
+        | HeadNounAst::Artifact
+        | HeadNounAst::Enchantment
+        | HeadNounAst::Land
+        | HeadNounAst::Planeswalker
+        | HeadNounAst::Battle
+        | HeadNounAst::Subtype(_)
+        | HeadNounAst::CompoundOr(_) => TargetFilter::Permanent(lower_filter(np)?),
+        _ => return Err(unsupported("This kind of target")),
+    };
+
+    ctx.target_count += 1;
+    Ok(TargetSpec::new(filter, count))
+}
+
+fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
+    Ok(match head {
+        HeadNounAst::Permanent | HeadNounAst::Spell => None,
+        HeadNounAst::Creature => Some(Filter::HasType(CardType::Creature)),
+        HeadNounAst::Artifact => Some(Filter::HasType(CardType::Artifact)),
+        HeadNounAst::Enchantment => Some(Filter::HasType(CardType::Enchantment)),
+        HeadNounAst::Land => Some(Filter::HasType(CardType::Land)),
+        HeadNounAst::Planeswalker => Some(Filter::HasType(CardType::Planeswalker)),
+        HeadNounAst::Battle => Some(Filter::HasType(CardType::Battle)),
+        HeadNounAst::Subtype(st) => Some(Filter::HasSubtype(st.clone())),
+        HeadNounAst::CompoundOr(heads) => {
+            let mut parts = Vec::new();
+            for h in heads {
+                match head_filter(h)? {
+                    Some(f) => parts.push(f),
+                    None => return Ok(None),
+                }
+            }
+            Some(Filter::Or(parts))
+        }
+        _ => return Err(unsupported("This noun as an object filter")),
+    })
+}
+
+pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
+    let mut parts = Vec::new();
+
+    if let Some(f) = head_filter(&np.head)? {
+        parts.push(f);
+    }
+    for adj in &np.adjectives {
+        parts.push(lower_adjective(adj)?);
+    }
+
+    for q in &np.qualifiers {
+        match q {
+            QualifierAst::YouControl => parts.push(Filter::Controller(TargetController::You)),
+            QualifierAst::AnOpponentControls => {
+                parts.push(Filter::Controller(TargetController::Opponent));
+            }
+            QualifierAst::YouDontControl => {
+                parts.push(Filter::Not(Box::new(Filter::Controller(
+                    TargetController::You,
+                ))));
+            }
+            QualifierAst::PropertyCompare { prop, cmp, value } => {
+                let v = lower_value(value, &LoweringContext::new())?;
+                if !matches!(v, Value::Fixed(_)) {
+                    return Err(unsupported("A computed value in a comparison"));
+                }
+                parts.push(Filter::PropertyCompare {
+                    prop: *prop,
+                    cmp: *cmp,
+                    value: Box::new(v),
+                });
+            }
+            QualifierAst::WithKeyword(_) | QualifierAst::WithoutKeyword(_) => {
+                return Err(unsupported("A keyword filter"));
+            }
+            QualifierAst::Action(_) => return Err(unsupported("\"this way\" as a filter")),
+        }
+    }
+
+    Ok(match parts.len() {
+        0 => Filter::And(vec![]),
+        1 => parts.remove(0),
+        _ => Filter::And(parts),
+    })
+}
+
+fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
+    Ok(match adj {
+        AdjectiveAst::Color(c) => Filter::Color(*c),
+        AdjectiveAst::Tapped => Filter::Tapped,
+        AdjectiveAst::Untapped => Filter::Not(Box::new(Filter::Tapped)),
+        AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
+        AdjectiveAst::SuperType(st) => Filter::HasSupertype(*st),
+        AdjectiveAst::Subtype(s) => Filter::HasSubtype(s.clone()),
+        AdjectiveAst::Batch(b) => Filter::SubtypeBatch(*b),
+        AdjectiveAst::Non(inner) => Filter::Not(Box::new(lower_adjective(inner)?)),
+        AdjectiveAst::Or(adjs) => {
+            Filter::Or(adjs.iter().map(lower_adjective).collect::<Result<_, _>>()?)
+        }
+        AdjectiveAst::And(adjs) => {
+            Filter::And(adjs.iter().map(lower_adjective).collect::<Result<_, _>>()?)
+        }
+        AdjectiveAst::Colorless => return Err(unsupported("\"colorless\"")),
+        AdjectiveAst::Multicolored => return Err(unsupported("\"multicolored\"")),
+        AdjectiveAst::Token | AdjectiveAst::Nontoken => return Err(unsupported("\"token\"")),
+        AdjectiveAst::Attacking | AdjectiveAst::Blocking => {
+            return Err(unsupported("Combat status"));
+        }
+    })
+}
+
+pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, ParseError> {
+    Ok(match val {
+        ValueAst::Fixed(n) => Value::Fixed(Qty::from(*n)),
+        ValueAst::Variable(_) => ctx
+            .x_binding
+            .clone()
+            .ok_or_else(|| unsupported("X without a \"where X is\""))?,
+        ValueAst::Property { of, prop } => Value::Property {
+            of: ctx.resolve_ref(&of.head)?,
+            prop: *prop,
+        },
+        ValueAst::Count(np) => lower_count(np, ctx)?,
+        ValueAst::Sum(a, b) => Value::Sum(
+            Box::new(lower_value(a, ctx)?),
+            Box::new(lower_value(b, ctx)?),
+        ),
+        ValueAst::Product(a, b) => Value::Product(
+            Box::new(lower_value(a, ctx)?),
+            Box::new(lower_value(b, ctx)?),
+        ),
+        ValueAst::Difference(a, b) => Value::Difference(
+            Box::new(lower_value(a, ctx)?),
+            Box::new(lower_value(b, ctx)?),
+        ),
+    })
+}
+
+/// "the number of NOUN_PHRASE": the objects of an earlier step, or the matching permanents.
+fn lower_count(np: &NounPhraseAst, ctx: &LoweringContext) -> Result<Value, ParseError> {
+    if let Some(QualifierAst::Action(action)) = np
+        .qualifiers
+        .iter()
+        .find(|q| matches!(q, QualifierAst::Action(_)))
+    {
+        return Ok(Value::Count(ctx.resolve_this_way(action)?));
+    }
+    Ok(Value::CountMatching(lower_filter(np)?))
+}
+
+fn apply_for_each(
+    base: Value,
+    for_each: &ForEachAst,
+    ctx: &LoweringContext,
+) -> Result<Value, ParseError> {
+    match for_each {
+        ForEachAst::Trailing(np) => {
+            let count = lower_count(np, ctx)?;
+            if base == Value::Fixed(Qty::ONE) {
+                Ok(count)
+            } else {
+                Ok(Value::Product(Box::new(base), Box::new(count)))
+            }
+        }
+        ForEachAst::Leading(_) => Err(unsupported("Leading \"for each\"")),
+    }
+}

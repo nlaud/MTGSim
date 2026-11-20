@@ -252,6 +252,7 @@ impl<'a> BulkImporter<'a> {
              DELETE FROM faces;
              DELETE FROM printings;
              DELETE FROM names;
+             DELETE FROM token_parts;
              DELETE FROM rulings;",
         )
         .map_err(|e| format!("Failed to clear tables: {e}"))?;

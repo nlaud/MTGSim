@@ -1,0 +1,14 @@
+# 510.4 - A blocker with first strike deals its damage first and kills the attacker before it strikes back
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Guard" {1}{W} Creature - Soldier 2/1: First strike.
+seat 1 battlefield: Test Bear x1
+seat 2 battlefield: Test Guard x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Bear" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Guard" "Test Bear"
+pass all
+expect seat 1 graveyard: Test Bear x1
+expect seat 2 battlefield: Test Guard x1
+expect seat 2 life: 20

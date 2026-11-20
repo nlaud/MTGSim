@@ -1,0 +1,21 @@
+use crate::cost::Cost;
+use crate::effect::Effect;
+use crate::keyword::KeywordId;
+use serde::{Deserialize, Serialize};
+
+/// An ability on an object (rule 113).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Ability {
+    /// Spell ability that resolves on the stack (rule 113.3a).
+    Spell(Vec<Effect>),
+    /// Activated ability with costs and effects (rule 113.3b, 605.1a).
+    Activated {
+        costs: Vec<Cost>,
+        effects: Vec<Effect>,
+        is_mana_ability: bool,
+    },
+    /// Keyword ability (rule 113.3c).
+    Keyword(KeywordId),
+}

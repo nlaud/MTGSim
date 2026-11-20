@@ -1,8 +1,10 @@
 //! SQLite card database storage, schema management, and queries.
 
 use crate::names::{fold_name, is_ignored_layout};
+use crate::support::SupportStatus;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -10,12 +12,32 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The version of the database layout and of how the import fills it. A change rebuilds the
 /// database from the bulk files in the cache.
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
+
+/// A fingerprint of the Oracle text parser and the IR, computed by the build script from their
+/// source. Any change to either one gives a new value, so cached parses are never stale.
+pub const PARSER_VERSION: i64 = match i64::from_str_radix(env!("MTG_PARSER_FINGERPRINT"), 10) {
+    Ok(v) => v,
+    Err(_) => panic!("MTG_PARSER_FINGERPRINT must be an integer"),
+};
+
+/// Computes the SHA-256 hex digest of oracle text.
+pub fn hash_oracle_text(text: &str) -> String {
+    use std::fmt::Write;
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    let result = hasher.finalize();
+    let mut s = String::with_capacity(64);
+    for byte in result {
+        let _ = write!(s, "{:02x}", byte);
+    }
+    s
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
-pub struct CardFace {
+pub struct CardFaceRecord {
     pub face_index: u32,
     pub name: String,
     pub mana_cost: String,
@@ -24,6 +46,8 @@ pub struct CardFace {
     pub power: Option<String>,
     pub toughness: Option<String>,
 }
+
+pub type CardFace = CardFaceRecord;
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +78,7 @@ pub struct CardDetail {
     pub loyalty: Option<String>,
     pub defense: Option<String>,
     pub default_printing_id: String,
-    pub faces: Vec<CardFace>,
+    pub faces: Vec<CardFaceRecord>,
     pub rulings: Vec<CardRuling>,
 }
 
@@ -107,11 +131,28 @@ impl CardDatabase {
         )?;
         reader.busy_timeout(BUSY_TIMEOUT)?;
 
-        Ok(Self {
+        let db = Self {
             path: path.to_path_buf(),
             conn: writer,
             reader: Arc::new(Mutex::new(reader)),
-        })
+        };
+        db.prime_subtype_registry();
+        Ok(db)
+    }
+
+    /// Teaches the text parser every subtype word that appears on a type line in the database.
+    /// The parser has no committed list of subtypes, so it must be primed before it parses.
+    pub fn prime_subtype_registry(&self) {
+        let conn = self.reader.lock().unwrap();
+        let Ok(mut stmt) = conn.prepare("SELECT DISTINCT type_line FROM cards") else {
+            return;
+        };
+        let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+            return;
+        };
+        for type_line in rows.flatten() {
+            mtg_text::registry::register_type_line(&type_line);
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -223,7 +264,30 @@ impl CardDatabase {
             CREATE TABLE IF NOT EXISTS misses (
                 query_key TEXT PRIMARY KEY,
                 checked_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS parse_cache (
+                oracle_id TEXT NOT NULL,
+                oracle_hash TEXT NOT NULL,
+                parser_version INTEGER NOT NULL,
+                card_face_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                PRIMARY KEY (oracle_id, parser_version)
+            );
+            CREATE INDEX IF NOT EXISTS idx_parse_cache_hash ON parse_cache(oracle_hash);
+
+            -- The tokens a card makes, from its Scryfall all_parts list.
+            CREATE TABLE IF NOT EXISTS token_parts (
+                oracle_id TEXT NOT NULL,
+                token_printing_id TEXT NOT NULL,
+                PRIMARY KEY (oracle_id, token_printing_id)
             );",
+        )?;
+        // Parses from any other parser build are stale.
+        conn.execute(
+            "DELETE FROM parse_cache WHERE parser_version != ?1",
+            params![PARSER_VERSION],
         )?;
 
         Ok(())
@@ -279,6 +343,26 @@ impl CardDatabase {
             results.push(r?);
         }
 
+        // Filter out placeholder rows with type line 'Card // Card' and empty oracle text
+        if results.len() > 1 {
+            let mut non_placeholders = Vec::new();
+            let mut check_stmt =
+                conn.prepare("SELECT type_line, oracle_text FROM cards WHERE oracle_id = ?1")?;
+            for oid in &results {
+                if let Ok((tl, ot)) = check_stmt.query_row(params![oid], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                }) && tl == "Card // Card"
+                    && ot.trim().is_empty()
+                {
+                    continue;
+                }
+                non_placeholders.push(oid.clone());
+            }
+            if !non_placeholders.is_empty() {
+                results = non_placeholders;
+            }
+        }
+
         if results.len() > 1 {
             // Check if exactly one card has its primary name matching the folded query
             let mut primary_matches = Vec::new();
@@ -308,10 +392,39 @@ impl CardDatabase {
         let conn = self.reader.lock().unwrap();
         let set_lower = set.to_lowercase();
         let num_lower = number.to_lowercase();
-        conn.query_row(SET_NUMBER_QUERY, params![set_lower, num_lower], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()
+        let res = conn
+            .query_row(SET_NUMBER_QUERY, params![set_lower, num_lower], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()?;
+
+        if let Some((oracle_id, printing_id)) = res {
+            // Check if placeholder row
+            let placeholder_check: Option<(String, bool)> = conn.query_row(
+                "SELECT name, (type_line = 'Card // Card' AND (oracle_text IS NULL OR trim(oracle_text) = '')) FROM cards WHERE oracle_id = ?1",
+                params![oracle_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+
+            if let Some((name, true)) = placeholder_check {
+                let real_id_opt: Option<String> = conn.query_row(
+                    "SELECT c.oracle_id FROM cards c
+                     JOIN names n ON n.oracle_id = c.oracle_id
+                     WHERE n.folded_name = ?1 AND (c.type_line != 'Card // Card' OR length(c.oracle_text) > 0)
+                     LIMIT 1",
+                    params![fold_name(&name)],
+                    |row| row.get(0),
+                ).optional()?;
+
+                if let Some(real_id) = real_id_opt {
+                    return Ok(Some((real_id, printing_id)));
+                }
+            }
+
+            return Ok(Some((oracle_id, printing_id)));
+        }
+
+        Ok(None)
     }
 
     /// Fetches a full card detail with faces and rulings by oracle_id.
@@ -359,6 +472,25 @@ impl CardDatabase {
             None => return Ok(None),
         };
 
+        if card.type_line == "Card // Card" && card.oracle_text.trim().is_empty() {
+            let real_id_opt: Option<String> = conn
+                .query_row(
+                    "SELECT c.oracle_id FROM cards c
+                 JOIN names n ON n.oracle_id = c.oracle_id
+                 WHERE n.folded_name = ?1 AND c.oracle_id != ?2
+                   AND (c.type_line != 'Card // Card' OR length(c.oracle_text) > 0)
+                 LIMIT 1",
+                    params![fold_name(&card.name), oracle_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(real_id) = real_id_opt {
+                drop(card_stmt);
+                drop(conn);
+                return self.get_card(&real_id);
+            }
+        }
+
         // Query faces
         let mut faces_stmt = conn.prepare(
             "SELECT face_index, name, mana_cost, type_line, oracle_text, power, toughness
@@ -398,6 +530,135 @@ impl CardDatabase {
         }
 
         Ok(Some(card))
+    }
+
+    /// Looks up a card in the parse cache or parses it with mtg-text and stores the result.
+    pub fn get_or_parse_card(
+        &self,
+        oracle_id: &str,
+    ) -> Result<(mtg_ir::CardFace, SupportStatus), rusqlite::Error> {
+        // 1. Query the parse cache using reader
+        {
+            let conn = self.reader.lock().unwrap();
+            let mut stmt = conn.prepare(
+                "SELECT oracle_hash, card_face_json, status, reason FROM parse_cache WHERE oracle_id = ?1 AND parser_version = ?2"
+            )?;
+            let cache_opt = stmt
+                .query_row(params![oracle_id, PARSER_VERSION], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                    ))
+                })
+                .optional()?;
+
+            if let Some((cached_hash, face_json, status_str, reason)) = cache_opt {
+                let current_oracle_text: Option<String> = conn
+                    .query_row(
+                        "SELECT oracle_text FROM cards WHERE oracle_id = ?1",
+                        params![oracle_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+
+                if let Some(ot) = current_oracle_text {
+                    let current_hash = hash_oracle_text(&ot);
+                    if current_hash == cached_hash {
+                        if status_str == "implemented" {
+                            if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
+                                return Ok((face, SupportStatus::Implemented));
+                            }
+                        } else if status_str == "partial" {
+                            if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
+                                return Ok((
+                                    face,
+                                    SupportStatus::Partial(reason.unwrap_or_default()),
+                                ));
+                            }
+                        } else {
+                            let name: String = conn
+                                .query_row(
+                                    "SELECT name FROM cards WHERE oracle_id = ?1",
+                                    params![oracle_id],
+                                    |row| row.get(0),
+                                )
+                                .unwrap_or_else(|_| oracle_id.to_string());
+                            return Ok((
+                                mtg_ir::CardFace::inert(&name),
+                                SupportStatus::Unimplemented(reason.unwrap_or_default()),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Not cached: fetch card detail and parse
+        let detail = match self.get_card(oracle_id)? {
+            Some(d) => d,
+            None => {
+                return Ok((
+                    mtg_ir::CardFace::inert(oracle_id),
+                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                ));
+            }
+        };
+
+        if is_ignored_layout(&detail.layout) {
+            return Ok((
+                mtg_ir::CardFace::inert(&detail.name),
+                SupportStatus::Unimplemented(format!("Ignored layout: {}", detail.layout)),
+            ));
+        }
+
+        let oracle_hash = hash_oracle_text(&detail.oracle_text);
+
+        // Attempt parsing with mtg_text
+        let parse_result = mtg_text::parse_card(
+            &detail.name,
+            if detail.mana_cost.is_empty() {
+                None
+            } else {
+                Some(&detail.mana_cost)
+            },
+            &detail.type_line,
+            if detail.oracle_text.is_empty() {
+                None
+            } else {
+                Some(&detail.oracle_text)
+            },
+            detail.power.as_deref(),
+            detail.toughness.as_deref(),
+        );
+
+        let (face, status, status_str, reason) = match parse_result {
+            Ok(face) => (face, SupportStatus::Implemented, "implemented", None),
+            Err(e) => {
+                let reason = e.to_string();
+                let inert = mtg_ir::CardFace::inert(&detail.name);
+                (
+                    inert,
+                    SupportStatus::Unimplemented(reason.clone()),
+                    "unimplemented",
+                    Some(reason),
+                )
+            }
+        };
+
+        // Cache the result in SQLite
+        let face_json = serde_json::to_string(&face).unwrap_or_default();
+        {
+            let conn = self.conn.lock().unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO parse_cache (oracle_id, oracle_hash, parser_version, card_face_json, status, reason)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![oracle_id, oracle_hash, PARSER_VERSION, face_json, status_str, reason],
+            )?;
+        }
+
+        Ok((face, status))
     }
 
     /// Fetches the remote image URL for a printing, face index, and size.
@@ -499,6 +760,63 @@ impl CardDatabase {
         Ok(())
     }
 
+    /// Finds the Scryfall printing whose art fits a token.
+    ///
+    /// When the card that created the token lists a matching token in its `all_parts`, that
+    /// printing wins. Otherwise the default printing of any token card with the same name,
+    /// power, toughness, colors, types and keywords is used. Returns `None` when nothing fits,
+    /// for example for an invented token.
+    pub fn find_token_printing(
+        &self,
+        token: &mtg_core::TokenDef,
+    ) -> Result<Option<String>, rusqlite::Error> {
+        let conn = self.reader.lock().unwrap();
+        let read = |row: &rusqlite::Row<'_>| -> rusqlite::Result<TokenCandidate> {
+            Ok(TokenCandidate {
+                printing_id: row.get(0)?,
+                name: row.get(1)?,
+                type_line: row.get(2)?,
+                oracle_text: row.get(3)?,
+                power: row.get(4)?,
+                toughness: row.get(5)?,
+                colors: row.get(6)?,
+            })
+        };
+
+        if let Some(source) = &token.source {
+            let mut stmt = conn.prepare_cached(
+                "SELECT p.printing_id, c.name, c.type_line, c.oracle_text, c.power, c.toughness,
+                        c.colors
+                 FROM token_parts t
+                 JOIN printings p ON p.printing_id = t.token_printing_id
+                 JOIN cards c ON c.oracle_id = p.oracle_id
+                 WHERE t.oracle_id = ?1
+                 ORDER BY p.released_at DESC, p.printing_id",
+            )?;
+            for candidate in stmt.query_map(params![source], read)? {
+                let candidate = candidate?;
+                if candidate.fits(token) {
+                    return Ok(Some(candidate.printing_id));
+                }
+            }
+        }
+
+        let mut stmt = conn.prepare_cached(
+            "SELECT c.default_printing_id, c.name, c.type_line, c.oracle_text, c.power,
+                    c.toughness, c.colors
+             FROM cards c
+             WHERE c.layout = 'token' AND c.name = ?1
+             ORDER BY c.oracle_id",
+        )?;
+        for candidate in stmt.query_map(params![token_card_name(token)], read)? {
+            let candidate = candidate?;
+            if candidate.fits(token) {
+                return Ok(Some(candidate.printing_id));
+            }
+        }
+        Ok(None)
+    }
+
     /// Inserts a single card object returned from Scryfall API.
     pub fn insert_card_json(&self, card: &serde_json::Value) -> Result<(), rusqlite::Error> {
         let mut conn = self.conn.lock().unwrap();
@@ -508,6 +826,103 @@ impl CardDatabase {
         insert_printing(&tx, card)?;
         tx.commit()?;
         Ok(())
+    }
+}
+
+/// The name a token card has on Scryfall: its subtypes, or the name the token was given.
+fn token_card_name(token: &mtg_core::TokenDef) -> String {
+    if token.subtypes.is_empty() {
+        token
+            .name
+            .trim_end_matches(" token")
+            .trim_end_matches(" Token")
+            .to_string()
+    } else {
+        token.subtypes.join(" ")
+    }
+}
+
+/// A token card from the database that may show a token's art.
+struct TokenCandidate {
+    printing_id: String,
+    name: String,
+    type_line: String,
+    oracle_text: String,
+    power: Option<String>,
+    toughness: Option<String>,
+    colors: String,
+}
+
+impl TokenCandidate {
+    /// Whether this token card has the same characteristics as the token.
+    fn fits(&self, token: &mtg_core::TokenDef) -> bool {
+        let same_number = |text: &Option<String>, value: Option<i32>| {
+            text.as_deref() == value.map(|v| v.to_string()).as_deref()
+        };
+        if self.name != token_card_name(token)
+            || !same_number(&self.power, token.power)
+            || !same_number(&self.toughness, token.toughness)
+        {
+            return false;
+        }
+
+        let mut colors: Vec<String> = serde_json::from_str(&self.colors).unwrap_or_default();
+        colors.sort();
+        let mut wanted: Vec<String> = token
+            .colors
+            .iter()
+            .map(|c| color_letter(*c).to_string())
+            .collect();
+        wanted.sort();
+        if colors != wanted {
+            return false;
+        }
+
+        let type_words: Vec<String> = self
+            .type_line
+            .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '\'')
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let has_word = |w: &str| type_words.iter().any(|t| t == &w.to_lowercase());
+        let types_fit = token.card_types.iter().all(|t| has_word(&format!("{t:?}")))
+            && token.subtypes.iter().all(|s| has_word(s));
+        if !types_fit {
+            return false;
+        }
+
+        // The rules text must be the token's keywords and nothing else.
+        let squash = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        let mut printed: Vec<String> = self
+            .oracle_text
+            .lines()
+            .flat_map(|line| line.split(','))
+            .map(squash)
+            .filter(|s| !s.is_empty())
+            .collect();
+        printed.sort();
+        let mut keywords: Vec<String> = token
+            .keywords
+            .iter()
+            .map(|k| squash(&format!("{k:?}")))
+            .collect();
+        keywords.sort();
+        printed == keywords
+    }
+}
+
+fn color_letter(color: mtg_ir::mana::Color) -> &'static str {
+    match color {
+        mtg_ir::mana::Color::White => "W",
+        mtg_ir::mana::Color::Blue => "U",
+        mtg_ir::mana::Color::Black => "B",
+        mtg_ir::mana::Color::Red => "R",
+        mtg_ir::mana::Color::Green => "G",
     }
 }
 
@@ -572,6 +987,7 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         str_field(card, key).or_else(|| single_face.and_then(|f| str_field(f, key)))
     };
     let type_line = field("type_line").unwrap_or("");
+    mtg_text::registry::register_type_line(type_line);
     let mut mana_cost = field("mana_cost").unwrap_or("").to_string();
     let mut oracle_text = field("oracle_text").unwrap_or("").to_string();
 
@@ -634,9 +1050,31 @@ pub fn insert_card(conn: &Connection, card: &serde_json::Value) -> Result<(), ru
         ],
     )?;
 
-    // Replace the faces and names, so that an earlier copy of this card leaves nothing behind.
+    // Replace the faces, names and token parts, so that an earlier copy of this card leaves
+    // nothing behind.
     conn.execute("DELETE FROM faces WHERE oracle_id = ?1", params![oracle_id])?;
     conn.execute("DELETE FROM names WHERE oracle_id = ?1", params![oracle_id])?;
+    conn.execute(
+        "DELETE FROM token_parts WHERE oracle_id = ?1",
+        params![oracle_id],
+    )?;
+
+    let mut insert_part = conn.prepare_cached(
+        "INSERT OR IGNORE INTO token_parts (oracle_id, token_printing_id) VALUES (?1, ?2)",
+    )?;
+    for part in card
+        .get("all_parts")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+    {
+        if str_field(part, "component") == Some("token")
+            && let Some(part_id) = str_field(part, "id")
+            && part_id != printing_id
+        {
+            insert_part.execute(params![oracle_id, part_id])?;
+        }
+    }
 
     let mut insert_face = conn.prepare_cached(
         "INSERT INTO faces (

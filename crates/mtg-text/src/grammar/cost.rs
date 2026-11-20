@@ -1,0 +1,64 @@
+//! Parser for activated ability costs and additional casting costs.
+
+use crate::ast::*;
+use crate::error::ParseError;
+use crate::grammar::noun_phrase::{parse_noun_phrase, parse_value};
+use crate::grammar::stream::TokenStream;
+use crate::tokenize::Token;
+
+pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError> {
+    let mut costs = Vec::new();
+
+    while stream.has_more() {
+        if stream.peek_token() == Some(&Token::Colon) {
+            break;
+        }
+
+        if stream.match_exact_token(&Token::TapSymbol) {
+            costs.push(CostAst::Tap);
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        if stream.match_exact_token(&Token::UntapSymbol) {
+            costs.push(CostAst::Untap);
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        if let Some(Token::Mana(cost)) = stream.peek_token() {
+            let mc = cost.clone();
+            stream.next();
+            costs.push(CostAst::Mana(mc));
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        if stream.match_word("sacrifice") {
+            if stream.match_exact_token(&Token::SelfRef) {
+                costs.push(CostAst::SacrificeSelf);
+            } else {
+                let np = parse_noun_phrase(stream)?;
+                costs.push(CostAst::Sacrifice(np));
+            }
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        if stream.match_word("pay") {
+            let amt = parse_value(stream)?;
+            let _ = stream.match_word("life");
+            costs.push(CostAst::PayLife(amt));
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        break;
+    }
+
+    if costs.is_empty() {
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+
+    Ok(costs)
+}

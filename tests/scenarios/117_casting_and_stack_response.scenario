@@ -1,0 +1,20 @@
+# 117 - Stack resolution and response
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Dispel" {U} Instant: Counter target spell.
+seat 1 battlefield: Test Mountain x1
+seat 1 hand: Test Zap x1
+seat 2 battlefield: Test Island x1
+seat 2 hand: Test Dispel x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Zap" target seat 2
+auto pay
+turn 1 main1 seat 2
+cast "Test Dispel" target seat 1 "Test Zap"
+auto pay
+pass all
+expect seat 2 life: 20
+expect seat 1 graveyard: Test Zap x1
+expect seat 2 graveyard: Test Dispel x1

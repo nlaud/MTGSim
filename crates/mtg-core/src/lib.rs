@@ -1,22 +1,36 @@
 //! Game state and rules engine for Magic: The Gathering, with no I/O.
 
 pub mod catalog;
+pub mod combat;
 pub mod decision;
+pub mod events;
 pub mod game;
+pub mod keywords;
+pub mod mana_payment;
+pub mod mana_pool;
 pub mod object;
-pub mod qty;
+pub mod qty {
+    pub use mtg_ir::Qty;
+}
 pub mod replay;
+pub mod resolution;
 pub mod rng;
 pub mod turn;
 pub mod view;
 pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
-pub use decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
+pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
+pub use decision::{
+    BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
+};
+pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
-pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId};
-pub use qty::Qty;
+pub use mana_pool::ManaPool;
+pub use mtg_ir::Qty;
+pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 pub use replay::{FormatConfig, ReplayFile, replay};
+pub use resolution::{ResolutionContext, StepResult, StepResultItem};
 pub use rng::Rng;
 pub use turn::{Phase, Step};
 pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};

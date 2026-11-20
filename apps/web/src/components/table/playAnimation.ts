@@ -1,3 +1,5 @@
+import { copyTileFace, flyTileLayer } from './tileLayer';
+
 /** How long a played card takes to fly from the hand to the battlefield. */
 export const PLAY_FLIGHT_MS = 420;
 
@@ -70,8 +72,9 @@ export async function flyPlayedCard(origin: PlayOrigin, seat: number, cardId: st
     return img;
   };
   const full = origin.imageSrc ? layer(origin.imageSrc, 'flying-full') : null;
-  const artSrc = face.querySelector('img')?.currentSrc;
-  const art = artSrc ? layer(artSrc, 'flying-art') : null;
+  // The tile, with its name and power and toughness, shows under the full card from the
+  // start, so nothing of it appears only on landing.
+  const tileFace = copyTileFace(tile);
   document.body.appendChild(flying);
 
   if (!origin.joinsPile) {
@@ -91,8 +94,8 @@ export async function flyPlayedCard(origin: PlayOrigin, seat: number, cardId: st
   try {
     await Promise.all([
       flying.animate([box(from), box(to)], timing).finished,
+      tileFace ? flyTileLayer(flying, tileFace, from, to, timing, true).finished : undefined,
       full?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], timing).finished,
-      art?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], timing).finished,
     ]);
   } finally {
     flying.remove();

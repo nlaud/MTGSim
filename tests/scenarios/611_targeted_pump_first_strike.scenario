@@ -1,0 +1,19 @@
+# 611 - Targeted pump and first strike grant
+card "Test Mountain" Land - Mountain
+card "Test Strike" {1}{R} Instant: Target creature gets +4/+0 and gains first strike until end of turn.
+card "Test Goblin" {R} Creature - Goblin 1/2
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Mountain x2, Test Goblin x1
+seat 1 hand: Test Strike x1
+seat 2 battlefield: Test Bear x1
+turn 1 declareattackers seat 1
+attack "Test Goblin" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Bear" "Test Goblin"
+turn 1 declareblockers seat 1
+cast "Test Strike" target seat 1 "Test Goblin"
+auto pay
+pass all
+expect seat 1 battlefield: Test Mountain x2 tapped, Test Goblin x1
+expect seat 2 graveyard: Test Bear x1
+expect seat 1 graveyard: Test Strike x1

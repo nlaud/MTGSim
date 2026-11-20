@@ -1,0 +1,677 @@
+use anyhow::{Result, anyhow};
+use regex::Regex;
+use std::sync::LazyLock;
+
+static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s*:\s*(.+))?$"#)
+        .unwrap()
+});
+
+static RE_ZONE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+([a-zA-Z]+)(?:\s+token)?:\s*(.+)$"#).unwrap());
+
+static RE_LIFE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+life:\s*(-?\d+)$"#).unwrap());
+
+static RE_MANA_SET: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+mana\s+([a-zA-Z]+):\s*(\d+)$"#).unwrap());
+
+static RE_TURN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^turn\s+(\d+)\s+([a-zA-Z0-9_]+)\s+seat\s+(\d+)$"#).unwrap());
+
+static RE_CAST: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^cast\s+(unpaid\s+)?"([^"]+)"(?:\s+(.+))?$"#).unwrap());
+
+static RE_PLAY_LAND: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^play\s+land\s+"([^"]+)"$"#).unwrap());
+
+static RE_ACTIVATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^activate\s+seat\s+(\d+)\s+"([^"]+)"(?:\s+(.+))?$"#).unwrap());
+
+/// An attack declaration: one or more attacks joined by `and`.
+static RE_ATTACK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?attack\s+(".+)$"#).unwrap());
+
+/// One attack of a declaration: `"Attacker" [xN] [defender seat S]`.
+static RE_ATTACK_PART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
+});
+
+/// A block declaration: one or more blocks joined by `and`.
+static RE_BLOCK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?block\s+(".+)$"#).unwrap());
+
+/// A division of combat damage: one or more attackers joined by `and`.
+static RE_DAMAGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?damage\s+(".+)$"#).unwrap());
+
+/// One attacker of a division: `"Attacker": "Blocker" C*D [C*D ...], ..., [player N]`, where
+/// C copies of the blocker each take D damage from each attacker of the pile.
+static RE_DAMAGE_PART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^"([^"]+)":\s*(.+)$"#).unwrap());
+
+static RE_DAMAGE_BLOCKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^"([^"]+)"((?:\s+\d+\*\d+)+)$"#).unwrap());
+
+static RE_DAMAGE_PLAYER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^player\s+(\d+)$"#).unwrap());
+
+/// One block of a declaration: `"Blocker" "Attacker" [xN] [each K] [with I]`.
+static RE_BLOCK_PART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?(?:\s+with\s+(\d+))?$"#)
+        .unwrap()
+});
+
+static RE_EXPECT_ZONE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^expect\s+seat\s+(\d+)\s+([a-zA-Z]+)(?::\s*|\s+)(.+)$"#).unwrap()
+});
+
+static RE_EXPECT_LIFE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^expect\s+seat\s+(\d+)\s+life:\s*(-?\d+)$"#).unwrap());
+
+static RE_EXPECT_MANA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^expect\s+seat\s+(\d+)\s+mana\s+([a-zA-Z]+):\s*(\d+)$"#).unwrap()
+});
+
+static RE_EXPECT_GAME_OVER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^expect\s+game\s+over(?:\s+winner\s+seat\s+(\d+))?$"#).unwrap());
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardDefLine {
+    pub name: String,
+    pub mana_cost: Option<String>,
+    pub type_line: String,
+    pub power: Option<String>,
+    pub toughness: Option<String>,
+    pub oracle_text: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZoneItem {
+    pub name: String,
+    pub qty: i64,
+    /// Set up tapped; expected to be tapped on the battlefield.
+    pub tapped: bool,
+    /// Expected to be untapped on the battlefield.
+    pub untapped: bool,
+    /// Set up as having come under its controller's control this turn (rule 302.6).
+    pub sick: bool,
+    pub counters: Vec<(String, i64)>, // kind, count
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TargetArg {
+    Object { seat: usize, name: String },
+    Player(usize),
+}
+
+/// How each attacker of one attacking pile divides its combat damage in a scenario.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioDamage {
+    pub attacker: String,
+    /// Each named blocker, with how many of its copies take how much damage.
+    pub blockers: Vec<(String, Vec<(i64, i32)>)>,
+    pub player: i32,
+}
+
+/// One block of a scenario declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioBlock {
+    pub blocker: String,
+    pub attacker: String,
+    pub qty: i64,
+    /// Blockers on each attacker: `qty` blockers block `qty / each` attackers. Without it,
+    /// the blockers each block one attacker, as many as the attacking pile holds.
+    pub each: Option<i64>,
+    /// An earlier block of the declaration (from 0) whose attackers this one blocks too.
+    pub with: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScenarioCmd {
+    Card(CardDefLine),
+    SetLife {
+        seat: usize,
+        life: i64,
+    },
+    SetMana {
+        seat: usize,
+        color: String,
+        amount: i64,
+    },
+    ZoneSetup {
+        seat: usize,
+        zone: String,
+        items: Vec<ZoneItem>,
+    },
+    TurnSetup {
+        turn: u64,
+        step: String,
+        seat: usize,
+    },
+    PlayLand {
+        name: String,
+    },
+    Cast {
+        name: String,
+        targets: Vec<TargetArg>,
+        sacrifice: Option<String>,
+        /// Auto pay the mana cost. `cast unpaid` leaves the payment to later commands.
+        auto_pay: bool,
+    },
+    Activate {
+        seat: usize,
+        name: String,
+        qty: Option<i64>,
+        color: Option<String>,
+        colors: Vec<(String, i64)>,
+    },
+    /// One declaration of attackers: each attack names the attacker, how many of its pile
+    /// attack, and the seat they attack.
+    Attack {
+        attacks: Vec<(String, i64, usize)>,
+        /// The engine must refuse this declaration, and the game waits for another one.
+        refused: bool,
+    },
+    /// How the attacking player divides combat damage. Attackers it does not name take the
+    /// suggested division.
+    Damage {
+        divisions: Vec<ScenarioDamage>,
+        /// The engine must refuse this division.
+        refused: bool,
+    },
+    /// One declaration of blockers, made of one or more blocks.
+    Block {
+        blocks: Vec<ScenarioBlock>,
+        /// The engine must refuse this declaration, and the game waits for another one.
+        refused: bool,
+    },
+    AutoPay,
+    /// Stops casting the spell that waits for targets or payment.
+    CancelCast,
+    Pass,
+    PassAll,
+    ChooseColor(String),
+    ChooseColors(Vec<(String, i64)>),
+    ExpectLife {
+        seat: usize,
+        life: i64,
+    },
+    /// The seat controls this many separate battlefield piles of the card, tapped or not.
+    ExpectPiles {
+        seat: usize,
+        name: String,
+        piles: usize,
+    },
+    /// The seat holds the card in hand but has no legal action to cast it now.
+    ExpectCannotCast {
+        seat: usize,
+        name: String,
+    },
+    ExpectMana {
+        seat: usize,
+        color: String,
+        amount: i64,
+    },
+    ExpectZone {
+        seat: usize,
+        zone: String,
+        items: Vec<ZoneItem>,
+    },
+    ExpectZoneEmpty {
+        seat: usize,
+        zone: String,
+    },
+    ExpectGameOver {
+        winner: Option<usize>,
+    },
+}
+
+pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
+    let mut cmds = Vec::new();
+
+    for (line_idx, raw_line) in input.lines().enumerate() {
+        let line_num = line_idx + 1;
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+
+        if let Some(caps) = RE_CARD.captures(line) {
+            let name = caps.get(1).unwrap().as_str().to_string();
+            let mana_cost = caps.get(2).map(|m| m.as_str().to_string());
+            let type_line = caps.get(3).unwrap().as_str().trim().to_string();
+            let power = caps.get(4).map(|m| m.as_str().to_string());
+            let toughness = caps.get(5).map(|m| m.as_str().to_string());
+            let oracle_text = caps.get(6).map(|m| m.as_str().to_string());
+
+            cmds.push(ScenarioCmd::Card(CardDefLine {
+                name,
+                mana_cost,
+                type_line,
+                power,
+                toughness,
+                oracle_text,
+            }));
+            continue;
+        }
+
+        if let Some(caps) = RE_LIFE.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let life = caps.get(2).unwrap().as_str().parse::<i64>()?;
+            cmds.push(ScenarioCmd::SetLife { seat, life });
+            continue;
+        }
+
+        if let Some(caps) = RE_MANA_SET.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let color = caps.get(2).unwrap().as_str().to_lowercase();
+            let amount = caps.get(3).unwrap().as_str().parse::<i64>()?;
+            cmds.push(ScenarioCmd::SetMana {
+                seat,
+                color,
+                amount,
+            });
+            continue;
+        }
+
+        if let Some(caps) = RE_ZONE.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let zone = caps.get(2).unwrap().as_str().to_lowercase();
+            let rest = caps.get(3).unwrap().as_str().trim();
+
+            let items = parse_zone_items(rest)?;
+            cmds.push(ScenarioCmd::ZoneSetup { seat, zone, items });
+            continue;
+        }
+
+        if let Some(caps) = RE_TURN.captures(line) {
+            let turn = caps.get(1).unwrap().as_str().parse::<u64>()?;
+            let step = caps.get(2).unwrap().as_str().to_lowercase();
+            let seat = caps.get(3).unwrap().as_str().parse::<usize>()?;
+            cmds.push(ScenarioCmd::TurnSetup { turn, step, seat });
+            continue;
+        }
+
+        if let Some(caps) = RE_PLAY_LAND.captures(line) {
+            let name = caps.get(1).unwrap().as_str().to_string();
+            cmds.push(ScenarioCmd::PlayLand { name });
+            continue;
+        }
+
+        if let Some(caps) = RE_CAST.captures(line) {
+            let auto_pay = caps.get(1).is_none();
+            let name = caps.get(2).unwrap().as_str().to_string();
+            let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
+            let (targets, sacrifice) = parse_cast_args(rest)?;
+            cmds.push(ScenarioCmd::Cast {
+                name,
+                targets,
+                sacrifice,
+                auto_pay,
+            });
+            continue;
+        }
+
+        if let Some(caps) = RE_ACTIVATE.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let name = caps.get(2).unwrap().as_str().to_string();
+            let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
+            let (qty, color, colors) = parse_activate_args(rest)?;
+            cmds.push(ScenarioCmd::Activate {
+                seat,
+                name,
+                qty,
+                color,
+                colors,
+            });
+            continue;
+        }
+
+        if let Some(caps) = RE_ATTACK.captures(line) {
+            let refused = caps.get(1).is_some();
+            let mut attacks = Vec::new();
+            for part in caps.get(2).unwrap().as_str().split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_ATTACK_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad attack '{part}'"))?;
+                let name = caps.get(1).unwrap().as_str().to_string();
+                let qty = caps
+                    .get(2)
+                    .map(|m| m.as_str().parse::<i64>())
+                    .transpose()?
+                    .unwrap_or(1);
+                let defender_seat = caps
+                    .get(3)
+                    .map(|m| m.as_str().parse::<usize>())
+                    .transpose()?
+                    .unwrap_or(2);
+                attacks.push((name, qty, defender_seat));
+            }
+            cmds.push(ScenarioCmd::Attack { attacks, refused });
+            continue;
+        }
+
+        if let Some(caps) = RE_DAMAGE.captures(line) {
+            let refused = caps.get(1).is_some();
+            let all = caps.get(2).unwrap().as_str();
+            let mut divisions = Vec::new();
+            for part in all.split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_DAMAGE_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad damage division '{part}'"))?;
+                let mut division = ScenarioDamage {
+                    attacker: caps.get(1).unwrap().as_str().to_string(),
+                    blockers: Vec::new(),
+                    player: 0,
+                };
+                for item in caps.get(2).unwrap().as_str().split(',') {
+                    let item = item.trim();
+                    if let Some(p) = RE_DAMAGE_PLAYER.captures(item) {
+                        division.player = p.get(1).unwrap().as_str().parse()?;
+                    } else if let Some(b) = RE_DAMAGE_BLOCKER.captures(item) {
+                        let mut split = Vec::new();
+                        for pair in b.get(2).unwrap().as_str().split_whitespace() {
+                            let (copies, each) = pair
+                                .split_once('*')
+                                .ok_or_else(|| anyhow!("Line {line_num}: Bad damage '{pair}'"))?;
+                            split.push((copies.parse()?, each.parse()?));
+                        }
+                        division
+                            .blockers
+                            .push((b.get(1).unwrap().as_str().to_string(), split));
+                    } else {
+                        return Err(anyhow!("Line {line_num}: Bad damage '{item}'"));
+                    }
+                }
+                divisions.push(division);
+            }
+            cmds.push(ScenarioCmd::Damage { divisions, refused });
+            continue;
+        }
+
+        if let Some(caps) = RE_BLOCK.captures(line) {
+            let refused = caps.get(1).is_some();
+            let all = caps.get(2).unwrap().as_str();
+            let mut blocks = Vec::new();
+            for part in all.split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_BLOCK_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad block '{part}'"))?;
+                let number = |i: usize| caps.get(i).map(|m| m.as_str().parse::<i64>()).transpose();
+                blocks.push(ScenarioBlock {
+                    blocker: caps.get(1).unwrap().as_str().to_string(),
+                    attacker: caps.get(2).unwrap().as_str().to_string(),
+                    qty: number(3)?.unwrap_or(1),
+                    each: number(4)?,
+                    with: number(5)?
+                        .map(|w| usize::try_from(w - 1))
+                        .transpose()
+                        .map_err(|_| anyhow!("Line {line_num}: Blocks count from 1"))?,
+                });
+            }
+            cmds.push(ScenarioCmd::Block { blocks, refused });
+            continue;
+        }
+
+        if line == "auto pay" {
+            cmds.push(ScenarioCmd::AutoPay);
+            continue;
+        }
+
+        if line == "pass" {
+            cmds.push(ScenarioCmd::Pass);
+            continue;
+        }
+
+        if line == "cancel cast" {
+            cmds.push(ScenarioCmd::CancelCast);
+            continue;
+        }
+
+        if line == "pass all" {
+            cmds.push(ScenarioCmd::PassAll);
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose color ") {
+            let color = rest.trim().trim_matches('"').to_string();
+            cmds.push(ScenarioCmd::ChooseColor(color));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose colors ") {
+            let choices = parse_color_pairs(rest)?;
+            cmds.push(ScenarioCmd::ChooseColors(choices));
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(" piles "))
+            && let Some((name, piles)) = rest.rsplit_once(':')
+        {
+            cmds.push(ScenarioCmd::ExpectPiles {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+                piles: piles.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+
+        if let Some((seat, name)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(" cannot cast "))
+        {
+            cmds.push(ScenarioCmd::ExpectCannotCast {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+            });
+            continue;
+        }
+
+        if let Some(caps) = RE_EXPECT_LIFE.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let life = caps.get(2).unwrap().as_str().parse::<i64>()?;
+            cmds.push(ScenarioCmd::ExpectLife { seat, life });
+            continue;
+        }
+
+        if let Some(caps) = RE_EXPECT_MANA.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let color = caps.get(2).unwrap().as_str().to_lowercase();
+            let amount = caps.get(3).unwrap().as_str().parse::<i64>()?;
+            cmds.push(ScenarioCmd::ExpectMana {
+                seat,
+                color,
+                amount,
+            });
+            continue;
+        }
+
+        if let Some(caps) = RE_EXPECT_ZONE.captures(line) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            let zone = caps.get(2).unwrap().as_str().to_lowercase();
+            let rest = caps.get(3).unwrap().as_str().trim();
+
+            if rest == "empty" {
+                cmds.push(ScenarioCmd::ExpectZoneEmpty { seat, zone });
+            } else {
+                let items = parse_zone_items(rest)?;
+                cmds.push(ScenarioCmd::ExpectZone { seat, zone, items });
+            }
+            continue;
+        }
+
+        if let Some(caps) = RE_EXPECT_GAME_OVER.captures(line) {
+            let winner = caps
+                .get(1)
+                .map(|m| m.as_str().parse::<usize>())
+                .transpose()?;
+            cmds.push(ScenarioCmd::ExpectGameOver { winner });
+            continue;
+        }
+
+        return Err(anyhow!("Line {line_num}: Unrecognized command: '{line}'"));
+    }
+
+    Ok(cmds)
+}
+
+fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
+    let mut items = Vec::new();
+    let parts = s.split(',').map(|p| p.trim()).filter(|p| !p.is_empty());
+
+    for part in parts {
+        let mut tokens: Vec<&str> = part.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+
+        let mut qty = 1i64;
+        let mut counters = Vec::new();
+
+        // Flags after the name: 'tapped', 'untapped' and 'sick'.
+        let mut flag = |word: &str| {
+            let pos = tokens.iter().position(|&t| t == word);
+            if let Some(pos) = pos {
+                tokens.remove(pos);
+            }
+            pos.is_some()
+        };
+        let tapped = flag("tapped");
+        let untapped = flag("untapped");
+        let sick = flag("sick");
+
+        // Check for 'counters +1/+1: 2'
+        let mut i = 0;
+        while i < tokens.len() {
+            if tokens[i] == "counters" && i + 1 < tokens.len() {
+                let kind_colon = tokens[i + 1];
+                let kind = kind_colon.trim_end_matches(':').to_string();
+                let count_str = if i + 2 < tokens.len() {
+                    tokens[i + 2]
+                } else {
+                    "1"
+                };
+                let count = count_str.parse::<i64>().unwrap_or(1);
+                counters.push((kind, count));
+                tokens.drain(i..=(i + 2).min(tokens.len() - 1));
+                continue;
+            }
+            i += 1;
+        }
+
+        // Check for quantity, e.g. x3
+        if let Some(last) = tokens.last()
+            && let Some(stripped) = last.strip_prefix('x')
+            && let Ok(q) = stripped.parse::<i64>()
+        {
+            qty = q;
+            tokens.pop();
+        }
+
+        let name = tokens.join(" ").trim_matches('"').to_string();
+        if !name.is_empty() {
+            items.push(ZoneItem {
+                name,
+                qty,
+                tapped,
+                untapped,
+                sick,
+                counters,
+            });
+        }
+    }
+
+    Ok(items)
+}
+
+fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
+    let mut targets = Vec::new();
+    let mut sacrifice = None;
+
+    let s = rest.trim();
+    if s.is_empty() {
+        return Ok((targets, sacrifice));
+    }
+
+    let re_target_obj = Regex::new(r#"target\s+seat\s+(\d+)\s+"([^"]+)""#).unwrap();
+    let re_target_player = Regex::new(r#"target\s+seat\s+(\d+)(?:\s|$)"#).unwrap();
+    let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
+
+    if let Some(caps) = re_sacrifice.captures(s) {
+        sacrifice = Some(caps.get(1).unwrap().as_str().to_string());
+    }
+
+    for caps in re_target_obj.captures_iter(s) {
+        let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+        let name = caps.get(2).unwrap().as_str().to_string();
+        targets.push(TargetArg::Object { seat, name });
+    }
+
+    if targets.is_empty() {
+        for caps in re_target_player.captures_iter(s) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            targets.push(TargetArg::Player(seat));
+        }
+    }
+
+    Ok((targets, sacrifice))
+}
+
+type ActivateArgs = (Option<i64>, Option<String>, Vec<(String, i64)>);
+
+fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
+    let mut qty = None;
+    let mut color = None;
+    let mut colors = Vec::new();
+
+    let s = rest.trim();
+    if s.is_empty() {
+        return Ok((qty, color, colors));
+    }
+
+    let re_qty = Regex::new(r#"x(\d+)"#).unwrap();
+    if let Some(caps) = re_qty.captures(s) {
+        qty = Some(caps.get(1).unwrap().as_str().parse::<i64>()?);
+    }
+
+    let re_color = Regex::new(r#"color\s+([a-zA-Z]+)"#).unwrap();
+    if let Some(caps) = re_color.captures(s) {
+        color = Some(caps.get(1).unwrap().as_str().to_lowercase());
+    }
+
+    let re_colors = Regex::new(r#"colors\s+(.+)$"#).unwrap();
+    if let Some(caps) = re_colors.captures(s) {
+        colors = parse_color_pairs(caps.get(1).unwrap().as_str())?;
+    }
+
+    Ok((qty, color, colors))
+}
+
+fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
+    let mut pairs = Vec::new();
+    for token in s.split_whitespace() {
+        if let Some((c, count_str)) = token.split_once(':') {
+            let count = count_str.parse::<i64>()?;
+            pairs.push((c.to_lowercase(), count));
+        }
+    }
+    Ok(pairs)
+}

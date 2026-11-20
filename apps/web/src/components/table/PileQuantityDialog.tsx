@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import type { SyntheticEvent } from 'react';
+import type { Qty } from '../../generated/Qty';
+import { formatQty, parseCount } from '../cardStackUtils';
+import { TableDialog } from './TableDialog';
+
+interface PileQuantityDialogProps {
+  /** What the pile does, such as "Attack" or "Block". */
+  verb: string;
+  /** The pile's card name. */
+  groupName: string;
+  /** What the pile acts on, such as the name of the attacker it blocks. */
+  objectName?: string;
+  maxQty: Qty;
+  initialQty?: Qty;
+  /** The players the pile can attack. A choice appears only when there is more than one. */
+  defenders?: number[];
+  playerNames?: string[];
+  onConfirm: (qty: Qty, defender: number) => void;
+  onCancel: () => void;
+}
+
+/** Asks how many objects of a counted pile attack or block. */
+export function PileQuantityDialog({
+  verb,
+  groupName,
+  objectName,
+  maxQty,
+  initialQty,
+  defenders = [],
+  playerNames = [],
+  onConfirm,
+  onCancel,
+}: PileQuantityDialogProps) {
+  const [text, setText] = useState(formatQty(initialQty ?? maxQty));
+  const [defender, setDefender] = useState<number>(defenders[0] ?? 0);
+  const max = BigInt(maxQty);
+  const count = parseCount(text);
+  const valid = count !== null && count >= 1n && count <= max;
+
+  const submit = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (valid) onConfirm(count.toString(), defender);
+  };
+
+  const title = objectName ? `${verb} ${objectName}` : `${verb} with ${groupName}`;
+  const seatName = (d: number) => playerNames[d] ?? `Seat ${(d + 1).toString()}`;
+
+  return (
+    <TableDialog title={title} className="pile-quantity-dialog" onCancel={onCancel}>
+      <form onSubmit={submit}>
+        <label className="table-dialog-label" htmlFor="pile-qty">
+          How many {groupName}
+        </label>
+        <div className="pile-qty-row">
+          <input
+            id="pile-qty"
+            className="table-dialog-input"
+            inputMode="numeric"
+            autoComplete="off"
+            value={text}
+            aria-invalid={!valid}
+            data-autofocus
+            onFocus={(e) => {
+              e.currentTarget.select();
+            }}
+            onChange={(e) => {
+              setText(e.target.value);
+            }}
+          />
+          <span className="pile-qty-of">of {formatQty(maxQty)}</span>
+          <button
+            type="button"
+            className="btn2"
+            onClick={() => {
+              setText(formatQty(maxQty));
+            }}
+          >
+            All
+          </button>
+        </div>
+
+        {defenders.length > 1 && (
+          <>
+            <label className="table-dialog-label" htmlFor="pile-defender">
+              Defending player
+            </label>
+            <select
+              id="pile-defender"
+              className="table-dialog-input"
+              value={defender}
+              onChange={(e) => {
+                setDefender(parseInt(e.target.value, 10));
+              }}
+            >
+              {defenders.map((d) => (
+                <option key={d} value={d}>
+                  {seatName(d)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        <div className="modal-foot">
+          <span className="modal-hint" role="status">
+            {valid ? '' : `Enter a whole number from 1 to ${formatQty(maxQty)}.`}
+          </span>
+          <span className="table-dialog-buttons">
+            <button type="button" className="btn2" onClick={onCancel}>
+              Cancel
+            </button>
+            <button type="submit" className="btn2 pri" data-space-primary="" disabled={!valid}>
+              {valid ? `${verb} with ${formatQty(count.toString())}` : verb}
+            </button>
+          </span>
+        </div>
+      </form>
+    </TableDialog>
+  );
+}

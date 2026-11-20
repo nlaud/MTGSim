@@ -1,0 +1,21 @@
+# 608.2c - A spell's effects happen in the order written. A choice one effect asks for is made
+# before any later effect happens: the mana colors are chosen before the card is drawn.
+card "Test Mountain" Land - Mountain
+card "Test Morph" {1}{R} Instant: Add two mana in any combination of colors. Draw a card.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Mountain x2
+seat 1 hand: Test Morph x1
+seat 1 library: Test Bear x3
+turn 1 main1 seat 1
+cast "Test Morph"
+auto pay
+pass all
+# The spell waits on the stack for the colors, and nothing is drawn yet.
+expect seat 1 stack: Test Morph x1
+expect seat 1 hand empty
+choose colors red:1 green:1
+expect seat 1 hand: Test Bear x1
+expect seat 1 stack empty
+expect seat 1 graveyard: Test Morph x1
+expect seat 1 mana red: 1
+expect seat 1 mana green: 1

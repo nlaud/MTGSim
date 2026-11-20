@@ -1,0 +1,101 @@
+use crate::card_type::{CardType, SuperType, is_outlaw};
+use crate::mana::Color;
+use crate::obj_ref::{Cmp, ObjProperty, Value};
+use serde::{Deserialize, Serialize};
+
+/// Relative controller specification for targeting and filtering.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TargetController {
+    You,
+    Opponent,
+}
+
+/// Predefined batches of subtypes in the comprehensive rules.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum SubtypeBatchKind {
+    /// Outlaws: Assassin, Mercenary, Pirate, Rogue, Warlock (rule 700.12).
+    Outlaw,
+}
+
+/// Object filter expression.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Filter {
+    HasType(CardType),
+    HasSupertype(SuperType),
+    HasSubtype(String),
+    SubtypeBatch(SubtypeBatchKind),
+    Controller(TargetController),
+    Color(Color),
+    Tapped,
+    PropertyCompare {
+        prop: ObjProperty,
+        cmp: Cmp,
+        value: Box<Value>,
+    },
+    And(Vec<Filter>),
+    Or(Vec<Filter>),
+    Not(Box<Filter>),
+}
+
+impl Filter {
+    /// Evaluates static characteristics if known.
+    pub fn matches_static(
+        &self,
+        card_types: &[CardType],
+        supertypes: &[SuperType],
+        subtypes: &[String],
+        colors: &[Color],
+        is_tapped: bool,
+        is_owned_by_viewer: bool,
+    ) -> bool {
+        match self {
+            Self::HasType(t) => card_types.contains(t),
+            Self::HasSupertype(s) => supertypes.contains(s),
+            Self::HasSubtype(st) => subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)),
+            Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
+            Self::Controller(TargetController::You) => is_owned_by_viewer,
+            Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,
+            Self::Color(c) => colors.contains(c),
+            Self::Tapped => is_tapped,
+            Self::PropertyCompare { .. } => true, // Resolved in engine
+            Self::And(filters) => filters.iter().all(|f| {
+                f.matches_static(
+                    card_types,
+                    supertypes,
+                    subtypes,
+                    colors,
+                    is_tapped,
+                    is_owned_by_viewer,
+                )
+            }),
+            Self::Or(filters) => filters.iter().any(|f| {
+                f.matches_static(
+                    card_types,
+                    supertypes,
+                    subtypes,
+                    colors,
+                    is_tapped,
+                    is_owned_by_viewer,
+                )
+            }),
+            Self::Not(filter) => !filter.matches_static(
+                card_types,
+                supertypes,
+                subtypes,
+                colors,
+                is_tapped,
+                is_owned_by_viewer,
+            ),
+        }
+    }
+}
