@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { TopBarSlotContext } from './topBarSlot';
 import { useSearchParams } from 'react-router-dom';
 import {
   encodeClientMessage,
@@ -40,6 +41,7 @@ import {
   playTapChanges,
 } from './table/tapAnimation';
 import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAnimation';
+import { findRegroups, planRegroups, playRegroups } from './table/regroupAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
 import type { HandPick } from './table/HandArea';
@@ -55,7 +57,7 @@ import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/h
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
 import {
@@ -341,6 +343,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     [extractOracleId],
   );
 
+  const topBarSlot = useContext(TopBarSlotContext);
+
   // The point of view, mirrored in a ref for the presentation queue below.
   const povRef = useRef<PointOfView>(pov);
 
@@ -455,6 +459,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             )
           : null;
 
+      // Piles that split or merge on the battlefield move between their tiles. What leaves
+      // is copied now, while it still shows.
+      const regroupPlan =
+        before && batch.full
+          ? planRegroups(findRegroups(before, batch.full.view), batch.full.view)
+          : null;
+
       // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
       const tilesBefore = measureTiles();
@@ -465,6 +476,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         playTapChanges(findTapChanges(before, batch.full.view, tapsBefore), tilesBefore);
       }
       const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
+      const regroupFlights = regroupPlan ? playRegroups(regroupPlan) : Promise.resolve();
       const after = batch.full?.view ?? null;
       // Drawn cards fly from the library to the hand. They start with the other flights, so
       // a drawn card never shows in the hand before its flight hides it.
@@ -485,7 +497,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       if (playing && origin) {
         await flyPlayedCard(origin, move.seat, move.cardId);
       }
-      await Promise.all([zoneFlights, drawFlights]);
+      await Promise.all([zoneFlights, drawFlights, regroupFlights]);
       if (after) {
         shownFull = after;
       }
@@ -1112,19 +1124,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     );
   };
 
+  const secondBar = (
+    <SecondBar
+      turnNumber={currentView.turnNumber}
+      activePlayer={currentView.activePlayer}
+      phase={currentView.phase}
+      step={currentView.step}
+      playerCount={playerCount}
+      playerNames={playerNames}
+      pov={pov}
+      onPovChange={requestPov}
+    />
+  );
+
   return (
     <div className="table-screen" role="region" aria-label="Table screen" data-seats={playerCount}>
-      {/* Second bar directly under TopBar */}
-      <SecondBar
-        turnNumber={currentView.turnNumber}
-        activePlayer={currentView.activePlayer}
-        phase={currentView.phase}
-        step={currentView.step}
-        playerCount={playerCount}
-        playerNames={playerNames}
-        pov={pov}
-        onPovChange={requestPov}
-      />
+      {/* The turn and phase bar sits at the right of the top bar. */}
+      {topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar}
 
       <div className="table-main">
         <div className="table-body">
@@ -1155,32 +1171,120 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 onNewGame={onLeaveGame}
               />
             )}
+            {/* The hand floats over the bottom of the battlefield. It shows the top of its
+                cards until the pointer comes over it, or while it decides something. */}
+            <div className="hand-dock">
+              <HandArea
+                seat={handSeat}
+                onPickChange={setHandPick}
+                seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+                turnOrder={
+                  activeRequest?.kind === 'mulligan'
+                    ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
+                    : undefined
+                }
+                hand={viewerHand}
+                order={viewerHandOrder}
+                onReorder={(order) => {
+                  reorderHand(handSeat, order);
+                }}
+                onCardsLeaving={(keys) => {
+                  markCardsLeaving(handSeat, keys);
+                }}
+                cardCache={cardCache}
+                decisionRequest={activeRequest}
+                canAct={canViewerAct}
+                onPlayLand={handlePlayLand}
+                onCastSpell={handleCastSpell}
+                onConfirmBottom={handleConfirmBottom}
+                onConfirmDiscard={handleConfirmDiscard}
+                {...makeZoomHandlers(handSeat)}
+              />
+            </div>
           </div>
 
           {/* Side Column */}
           <aside className="table-side side">
-            <StackPanel
-              stack={currentView.stack}
-              cardCache={cardCache}
-              playerNames={playerNames}
-              onHoverEntry={setHoveredStackGroup}
-              legalTargetIds={canViewerAct ? legalTargetGroupIds : []}
-              onTargetEntry={(group) => {
-                handleSelectTargetChoice({ kind: 'object', value: group.id });
-              }}
-            />
-            <GameLogPanel log={currentView.log} />
-            {pov === 'sandbox' && (
-              <SandboxPanel
-                playerCount={playerCount}
+            <div className="side-scroll">
+              <StackPanel
+                stack={currentView.stack}
+                cardCache={cardCache}
                 playerNames={playerNames}
-                decisionIndex={currentView.decisionIndex}
-                onCreateTokens={handleCreateTokens}
-                onRewind={(upto) => {
-                  void handleRewind(upto);
+                onHoverEntry={setHoveredStackGroup}
+                legalTargetIds={canViewerAct ? legalTargetGroupIds : []}
+                onTargetEntry={(group) => {
+                  handleSelectTargetChoice({ kind: 'object', value: group.id });
                 }}
               />
-            )}
+              <GameLogPanel log={currentView.log} />
+              {pov === 'sandbox' && (
+                <SandboxPanel
+                  playerCount={playerCount}
+                  playerNames={playerNames}
+                  decisionIndex={currentView.decisionIndex}
+                  onCreateTokens={handleCreateTokens}
+                  onRewind={(upto) => {
+                    void handleRewind(upto);
+                  }}
+                />
+              )}
+            </div>
+            <PassPriorityControl
+              priorityPlayerName={shownPriorityName}
+              canPass={canPassPriority}
+              onPass={handlePassPriority}
+              gameOver={activeRequest?.kind === 'gameOver'}
+              choiceText={choiceText(activeRequest, playerNames)}
+              fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+              controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+              onToggleFullControl={
+                controlSeat !== null
+                  ? () => {
+                      toggleFullControl(controlSeat);
+                    }
+                  : undefined
+              }
+              waitingFor={waitingForSeat?.name ?? null}
+              onViewWaitingSeat={
+                waitingForSeat
+                  ? () => {
+                      requestPov(waitingForSeat.index);
+                    }
+                  : undefined
+              }
+              isPayMana={activeRequest?.kind === 'payMana'}
+              payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
+              payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+              canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
+              onAutoPay={handleAutoPay}
+              confirmPick={handPick ?? undefined}
+              mulligan={
+                activeRequest?.kind === 'mulligan' && canViewerAct
+                  ? { onKeep: handleKeep, onMulligan: handleMulligan }
+                  : undefined
+              }
+              onCancelCast={
+                canViewerAct
+                  ? () => {
+                      setChosenTargets([]);
+                      sendDecision({ action: 'cancelCast' });
+                    }
+                  : undefined
+              }
+              isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+              attackCount={Array.from(pendingAttacks.values())
+                .reduce((sum, a) => sum + BigInt(a.qty), 0n)
+                .toString()}
+              onConfirmAttackers={handleConfirmAttackers}
+              isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+              blockCount={pendingBlocks.reduce((sum, b) => sum + BigInt(b.blockers), 0n).toString()}
+              onConfirmBlockers={handleConfirmBlockers}
+              isTargeting={activeRequest?.kind === 'chooseTargets'}
+              targetCount={chosenTargets.length}
+              totalTargets={
+                activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+              }
+            />
           </aside>
         </div>
 
@@ -1191,92 +1295,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
           aimFrom={aimingBlock ? selectedBlockerId : null}
         />
-
-        {/* Footer: Hand and Pass Priority */}
-        <div className="table-foot foot">
-          <HandArea
-            seat={handSeat}
-            onPickChange={setHandPick}
-            seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
-            turnOrder={
-              activeRequest?.kind === 'mulligan'
-                ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
-                : undefined
-            }
-            hand={viewerHand}
-            order={viewerHandOrder}
-            onReorder={(order) => {
-              reorderHand(handSeat, order);
-            }}
-            onCardsLeaving={(keys) => {
-              markCardsLeaving(handSeat, keys);
-            }}
-            cardCache={cardCache}
-            decisionRequest={activeRequest}
-            canAct={canViewerAct}
-            onPlayLand={handlePlayLand}
-            onCastSpell={handleCastSpell}
-            onConfirmBottom={handleConfirmBottom}
-            onConfirmDiscard={handleConfirmDiscard}
-            {...makeZoomHandlers(handSeat)}
-          />
-          <PassPriorityControl
-            priorityPlayerName={shownPriorityName}
-            canPass={canPassPriority}
-            onPass={handlePassPriority}
-            gameOver={activeRequest?.kind === 'gameOver'}
-            choiceText={choiceText(activeRequest, playerNames)}
-            fullControl={controlSeat !== null && fullControl[controlSeat] === true}
-            controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
-            onToggleFullControl={
-              controlSeat !== null
-                ? () => {
-                    toggleFullControl(controlSeat);
-                  }
-                : undefined
-            }
-            waitingFor={waitingForSeat?.name ?? null}
-            onViewWaitingSeat={
-              waitingForSeat
-                ? () => {
-                    requestPov(waitingForSeat.index);
-                  }
-                : undefined
-            }
-            isPayMana={activeRequest?.kind === 'payMana'}
-            payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
-            payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
-            canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
-            onAutoPay={handleAutoPay}
-            confirmPick={handPick ?? undefined}
-            mulligan={
-              activeRequest?.kind === 'mulligan' && canViewerAct
-                ? { onKeep: handleKeep, onMulligan: handleMulligan }
-                : undefined
-            }
-            onCancelCast={
-              canViewerAct
-                ? () => {
-                    setChosenTargets([]);
-                    sendDecision({ action: 'cancelCast' });
-                  }
-                : undefined
-            }
-            isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
-            attackCount={Array.from(pendingAttacks.values())
-              .reduce((sum, a) => sum + BigInt(a.qty), 0n)
-              .toString()}
-            onConfirmAttackers={handleConfirmAttackers}
-            isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
-            blockCount={pendingBlocks.reduce((sum, b) => sum + BigInt(b.blockers), 0n).toString()}
-            onConfirmBlockers={handleConfirmBlockers}
-            isTargeting={activeRequest?.kind === 'chooseTargets'}
-            targetCount={chosenTargets.length}
-            totalTargets={
-              activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
-            }
-          />
-        </div>
       </div>
 
       {/* Sandbox move form, anchored to the clicked pile */}

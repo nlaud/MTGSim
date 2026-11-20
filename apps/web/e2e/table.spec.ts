@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 const VIEWPORTS = [
@@ -97,11 +98,20 @@ async function expectLayoutFits(page: Page, seats: number) {
   for (const locator of [
     page.getByRole('button', { name: 'Pass priority' }),
     page.locator('.viewer-seat-area'),
-    page.locator('.hand'),
   ]) {
     const box = await locator.boundingBox();
     expect(box).not.toBeNull();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((viewport?.height ?? 0) + 1);
+  }
+  // The hand shows its top over the foot of the battlefield. Folded, it covers no seat.
+  const handEl = page.locator('.hand-wrapper');
+  const hand = await handEl.boundingBox();
+  expect(hand).not.toBeNull();
+  const fieldBottom = (field?.y ?? 0) + (field?.height ?? 0);
+  expect(hand?.y ?? 0).toBeLessThan(fieldBottom - 20);
+  const folded = await handEl.evaluate((el) => getComputedStyle(el).transform !== 'none');
+  if (folded) {
+    expect(hand?.y ?? 0).toBeGreaterThanOrEqual((seatBoxes.at(-1)?.bottom ?? 0) - 1);
   }
 
   // An open zoom sits just left of the piles of its seat and inside the field.
@@ -186,6 +196,7 @@ async function holdPriority(page: Page) {
 async function playLand(page: Page) {
   const land = page.locator('.hand-card.playable').first();
   await expect(land).toBeVisible({ timeout: 5000 });
+  await openHand(page);
   await land.click();
   await expect(
     page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Plains' }),
@@ -286,6 +297,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     expect(atEnd).toBe(true);
 
     await expectCardImagesLoaded(page);
+    await openHand(page);
     await page.locator('.hand-card').first().click({ button: 'right' });
     await expect(page.locator('img.zoom')).toBeVisible();
     await expectCardImagesLoaded(page);
@@ -370,6 +382,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     });
 
     // Seat 1 plays its land. Auto pass then runs to Seat 2's Main 1, where the view follows.
+    await openHand(page);
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 2', {
       timeout: 10000,
@@ -390,11 +403,13 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
 
     // Seat 1 and Seat 2 each play a land. With this seed Seat 1 has no land on its second
     // turn (turn 3), so the next stop is Seat 2's second turn (turn 4), with a land to play.
+    await openHand(page);
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 2 - Seat 2', {
       timeout: 10000,
     });
     await expect(viewer).toContainText('Seat 2');
+    await openHand(page);
     await page.locator('.hand .hand-card.playable').first().click();
     await expect(page.locator('.second-bar .turn-label')).toContainText('Turn 4 - Seat 2', {
       timeout: 15000,
@@ -448,6 +463,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const before = await keys();
 
     // Drag the first card past the last one. A drag is not a click, so no land is played.
+    await openHand(page);
     const first = await cards.first().boundingBox();
     const last = await cards.last().boundingBox();
     if (!first || !last) {
@@ -467,6 +483,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const playable = page.locator('.hand .hand-card.playable').last();
     const playedKey = await playable.getAttribute('data-card-key');
     const arranged = await keys();
+    await openHand(page);
     await playable.click();
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
     await expect.poll(keys).toEqual(arranged.filter((k) => k !== playedKey));
@@ -478,6 +495,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
 
     // Hovering at the bottom edge of a card keeps it hovered: the lift moves only the
     // face, so the card never slides out from under the pointer.
+    await openHand(page);
     const edgeCard = cards.nth(2);
     const edge = await edgeCard.boundingBox();
     if (!edge) {
@@ -491,6 +509,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
 
     // A fast drag back and forth over several cards ends in a clean order, with no
     // card left offset and no slide still running.
+    await openHand(page);
     const sweep = await keys();
     const a = await cards.nth(1).boundingBox();
     const z = await cards.last().boundingBox();
@@ -545,6 +564,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
       await expect(page.locator('.seat .who b', { hasText: name })).toBeVisible();
     }
 
+    await openHand(page);
     await page.locator('.hand-card').first().hover();
     await expect(page.locator('img.zoom')).toBeVisible();
     await expectCardImagesLoaded(page);

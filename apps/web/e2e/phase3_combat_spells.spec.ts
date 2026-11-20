@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
@@ -167,8 +168,10 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // Full control keeps Seat 1 on screen while it casts and the spell resolves.
     await page.locator('.pass-mode').click();
     await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
+    await openHand(page);
     await page.locator('.hand .hand-card[aria-label^="Synthetic Mountain"]').first().click();
     await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
+    await openHand(page);
     await page.locator('.hand .hand-card[aria-label^="Synthetic Insight"]').first().click();
     await page.getByRole('button', { name: 'Auto pay' }).click();
     await expect(page.locator('.stack-panel .stk')).toHaveCount(1);
@@ -247,6 +250,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // 3. Seat 1 plays a land (Synthetic Mountain)
     const land = page.locator('.hand-card.playable').first();
     await expect(land).toBeVisible({ timeout: 5000 });
+    await openHand(page);
     await land.click();
     await expect(
       page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' }),
@@ -255,6 +259,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // 4. Seat 1 casts Synthetic Bolt by clicking it in hand
     const boltInHand = page.locator('.hand-card.castable').first();
     await expect(boltInHand).toBeVisible();
+    await openHand(page);
     await boltInHand.click();
 
     // Legal targets get target-legal outline (Seat 2 player)
@@ -276,6 +281,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     ).not.toHaveAttribute('aria-label', /tapped/);
 
     // Cast it again, and pay with Space.
+    await openHand(page);
     await page.locator('.hand-card.castable').first().click();
     await page.locator('.other-seats .who.target-legal').click();
     await expect(autoPayBtn).toBeVisible();
@@ -319,7 +325,9 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
     await page.locator('.pass-mode').click();
+    await openHand(page);
     await page.locator('.hand-card.playable').first().click();
+    await openHand(page);
     await page.locator('.hand-card.castable').first().click();
 
     // Every card that changes zones flies. Record the flights as they start.
@@ -353,6 +361,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     // pressing that button, and the bolt resolves once Seat 2 passes too.
     // A card that cannot be played now, so the click only moves focus.
     const handCard = page.locator('.hand-card:not(.castable):not(.playable)').first();
+    await openHand(page);
     await handCard.click();
     await expect(handCard).toBeFocused();
     const fullControl = page.locator('.pass-mode');
@@ -570,6 +579,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.locator('.pass-mode').click();
 
     // Seat 1 plays a land. Only the land, a mana source, lights up, and only for Seat 1.
+    await openHand(page);
     await land.click();
     const mountain = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mountain' });
     await expect(mountain).toHaveClass(/mana-clickable/);
@@ -757,6 +767,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
       if (await noAttackers.isVisible()) {
         await tryClick(noAttackers);
       } else if (await page.getByText(/^Discard \d+ card/).isVisible()) {
+        await openHand(page);
         await tryClick(page.locator('.hand .hand-card').first());
         await tryClick(page.getByRole('button', { name: 'Confirm' }));
       } else {
@@ -944,5 +955,77 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.locator('.seat[data-seat="0"] .bf-tile', { hasText: 'Viper' })).toHaveCount(
       1,
     );
+  });
+
+  test('A hurt creature slides out of its pile, and flies back in when the damage wears off', async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await startSandboxGame(page);
+    await createTokens(page, {
+      name: 'Synthetic Ogre',
+      seat: '1',
+      qty: '3',
+      creature: true,
+      power: '2',
+      toughness: '4',
+    });
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const land = page.locator('.hand-card.playable').first();
+    await expect(async () => {
+      if (!(await land.isVisible())) {
+        await tryClick(page.getByRole('button', { name: 'Pass priority' }));
+      }
+      await expect(land).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+    await page.locator('.pass-mode').click();
+    await openHand(page);
+    await land.click();
+
+    // Record each tile that slides and each copy that flies onto a pile.
+    await page.evaluate(() => {
+      const w = window as unknown as { moves: string[] };
+      w.moves = [];
+      // The original method is called with the right element below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const text = JSON.stringify(frames);
+        if (this.classList.contains('tap-ghost') && text.includes('translate')) {
+          w.moves.push(`merge ${this.textContent.includes('Ogre') ? 'Ogre' : 'other'}`);
+        } else if (this.classList.contains('bf-tile') && text.includes('translate')) {
+          w.moves.push(`split ${this.getAttribute('aria-label') ?? ''}`);
+        }
+        return animate.call(this, frames, options);
+      };
+    });
+    const moves = () => page.evaluate(() => (window as unknown as { moves: string[] }).moves);
+
+    // Bolt one Ogre of the pile: it takes 3 and leaves the pile for a tile of its own.
+    await openHand(page);
+    await page.locator('.hand-card.castable').first().click();
+    await page.locator('.other-seats .bf-tile.target-legal', { hasText: 'Synthetic Ogre' }).click();
+    await page.getByRole('button', { name: 'Auto pay' }).click();
+    await page.mouse.move(5, 300);
+    await expect(page.locator('.stack-list .stk')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Pass priority' }).click();
+    await expect(page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Ogre' })).toHaveCount(
+      2,
+      { timeout: 10000 },
+    );
+    // The hurt Ogre slides out of where the pile was, and the pile moves aside for it.
+    await expect
+      .poll(moves)
+      .toEqual(expect.arrayContaining(['split 1 Synthetic Ogre', 'split 2 Synthetic Ogre']));
+
+    // At cleanup the damage wears off, and the Ogre flies back onto its pile.
+    await expect(async () => {
+      await tryClick(page.getByRole('button', { name: 'Pass priority' }));
+      await tryClick(page.getByRole('button', { name: 'No attackers' }));
+      expect(await moves()).toContain('merge Ogre');
+    }).toPass({ timeout: 30000 });
+    await expect(page.locator('.seat .bf-tile', { hasText: 'Synthetic Ogre' })).toHaveCount(1);
+    expect((await moves()).filter((m) => m.startsWith('merge'))).toEqual(['merge Ogre']);
   });
 });

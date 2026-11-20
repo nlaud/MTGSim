@@ -22,15 +22,23 @@ const CONTROL = 'button, [role="button"], a[href], summary, input';
  */
 export function useSpaceConfirms(): void {
   useEffect(() => {
-    // Whether focus last moved with the keyboard, not with a pointer or a script.
+    // Whether focus last moved with the keyboard, not with a pointer or a script. The page
+    // shows it as `data-input` on the root, so styles can follow keyboard focus only: the
+    // hand opens for a card reached with Tab, not for one that keeps focus after a click.
     let tabbed = false;
+    const root = document.documentElement;
+    const setTabbed = (value: boolean) => {
+      tabbed = value;
+      root.dataset.input = value ? 'keyboard' : 'pointer';
+    };
+    setTabbed(false);
 
     const onPointer = () => {
-      tabbed = false;
+      setTabbed(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') {
-        tabbed = true;
+        setTabbed(true);
         return;
       }
       if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -65,6 +73,7 @@ export function useSpaceConfirms(): void {
       window.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onKeyUp, true);
+      delete root.dataset.input;
     };
   }, []);
 }
