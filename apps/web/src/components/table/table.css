@@ -902,6 +902,11 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   transform: none;
 }
 
+/* A card just played or cast from the hand: it folds so the card is seen landing. */
+.hand-wrapper[data-resting]:not(:has(.hand-controls)) {
+  transform: translateY(calc(100% - var(--hand-peek)));
+}
+
 .hand-controls {
   display: flex;
   align-items: center;
@@ -1699,6 +1704,22 @@ html.vt-pov .hand-dock {
 .flying-card.flying-zone img {
   position: absolute;
   inset: 0;
+}
+
+/* The face of a battlefield tile on a flying card: drawn at the tile's size and scaled to
+   fill the flying box, so its name and power and toughness show the whole way. */
+.bf-tile.flying-tile-face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.bf-tile.flying-tile-face .face {
+  width: 100%;
+  height: 100%;
 }
 
 /* A played card fades from the full card into the art its battlefield tile shows. */

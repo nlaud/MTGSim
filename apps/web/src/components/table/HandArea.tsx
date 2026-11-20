@@ -13,6 +13,9 @@ import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
 
+/** How long the hand stays folded after a card leaves it, while the card lands. */
+const HAND_REST_MS = 700;
+
 /** Cards picked in hand for a choice, and the confirm that the pass control shows for it. */
 export interface HandPick {
   /** The right number of cards is picked. */
@@ -77,6 +80,14 @@ export function HandArea({
 }: HandAreaProps) {
   // The cards picked for the bottom or the discard, one key per card.
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  // A card played or cast from the hand folds it, so the card is seen landing on the board.
+  // The hand opens again when the pointer moves over it once the card is down, or comes back.
+  const [resting, setResting] = useState(false);
+  const restSince = useRef(0);
+  const rest = (at: number) => {
+    restSince.current = at;
+    setResting(true);
+  };
 
   const isMulligan = canAct && decisionRequest?.kind === 'mulligan';
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
@@ -176,17 +187,19 @@ export function HandArea({
       }
     };
 
-    const handleCardClick = () => {
+    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
       if (isPlayableLand) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onPlayLand(group.id, key);
+        rest(e.timeStamp);
       } else if (isCastableSpell && onCastSpell) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onCastSpell(group.id);
+        rest(e.timeStamp);
       } else if (isPickable) {
         togglePick(key);
       }
@@ -240,7 +253,17 @@ export function HandArea({
   };
 
   return (
-    <div className="hand-wrapper" data-seat={seat}>
+    <div
+      className="hand-wrapper"
+      data-seat={seat}
+      data-resting={resting ? '' : undefined}
+      onPointerLeave={() => {
+        setResting(false);
+      }}
+      onPointerMove={(e) => {
+        if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
+      }}
+    >
       {/* Action controls next to hand if mulligan/bottom/discard */}
       {(isMulligan || isLondon || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">

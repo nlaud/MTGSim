@@ -52,8 +52,7 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     const hand = field.querySelector<HTMLElement>('.hand-wrapper');
     const target = zoomState.targetRect;
     const handHeight = hand?.offsetHeight ?? 0;
-    const fromHand =
-      hand !== null && target !== null && target.top >= fieldRect.bottom - handHeight - 1;
+    const fromHand = zoomState.fromHand === true;
     const folded = parseFloat(getComputedStyle(field).paddingBottom) || 0;
     const freeBottom = fieldRect.bottom - (fromHand ? handHeight : folded);
     const free = freeBottom - fieldRect.top;

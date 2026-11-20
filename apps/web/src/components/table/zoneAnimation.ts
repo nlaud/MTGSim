@@ -1,4 +1,6 @@
 import type { FullView } from '../../generated/FullView';
+import { copyTileFace, flyTileLayer } from './tileLayer';
+import type { TileLayer } from './tileLayer';
 import type { Group } from '../../generated/Group';
 import type { ObjectKind } from '../../generated/ObjectKind';
 
@@ -175,6 +177,16 @@ function anchorOf(ref: ZoneRef): HTMLElement | null {
   }
 }
 
+/** The face copy of a battlefield tile, or nothing for a card that is not a tile. */
+function tileOf(el: HTMLElement): TileLayer | null {
+  return el.classList.contains('bf-tile') ? copyTileFace(el) : null;
+}
+
+/** Another copy of a tile layer, for the next card of a move that flies several. */
+function copyAgain(layer: TileLayer): TileLayer {
+  return { el: layer.el.cloneNode(true) as HTMLElement, size: layer.size };
+}
+
 /** The part of a card element that shows the card: a tile's or hand card's face, an entry's art. */
 function faceOf(el: HTMLElement): HTMLElement {
   return el.querySelector<HTMLElement>('.face, .hand-card-face, .stk > img, .stk-ph') ?? el;
@@ -189,6 +201,8 @@ function imageOf(el: HTMLElement | null): string | null {
 interface End {
   rect: DOMRect;
   image: string | null;
+  /** A battlefield tile shows its name and power and toughness on the way too. */
+  tile: TileLayer | null;
   /** A card of its own that appeared for this move, kept hidden until the card lands. */
   card: HTMLElement | null;
   /** Only a pile or a count marks the place, so the card shrinks into it. */
@@ -236,13 +250,20 @@ export function planZoneFlights(moves: ZoneMove[], after: FullView): ZoneFlightP
       return {
         rect: faceOf(card).getBoundingClientRect(),
         image: imageOf(card),
+        tile: tileOf(card),
         card: null,
         pile: false,
       };
     }
     const anchor = anchorOf(move.from);
     if (!anchor) return null;
-    return { rect: anchor.getBoundingClientRect(), image: null, card: null, pile: true };
+    return {
+      rect: anchor.getBoundingClientRect(),
+      image: null,
+      tile: null,
+      card: null,
+      pile: true,
+    };
   });
   return { moves, starts, groupsBefore };
 }
@@ -268,9 +289,9 @@ function cardBoxIn(anchor: DOMRect, like: DOMRect): DOMRect {
   );
 }
 
-function ghost(rect: DOMRect, image: string | null): HTMLElement {
+function ghost(rect: DOMRect, image: string | null, tile = false): HTMLElement {
   const el = document.createElement('div');
-  el.className = image ? 'flying-card flying-zone' : 'flying-card flying-back flying-zone';
+  el.className = image || tile ? 'flying-card flying-zone' : 'flying-card flying-back flying-zone';
   el.setAttribute('aria-hidden', 'true');
   Object.assign(el.style, box(rect));
   if (image) {
@@ -308,13 +329,20 @@ export async function playZoneFlights(plan: ZoneFlightPlan): Promise<void> {
         end = {
           rect: faceOf(card).getBoundingClientRect(),
           image: imageOf(card),
+          tile: tileOf(card),
           card: fresh ?? null,
           pile: false,
         };
       } else {
         const anchor = anchorOf(move.to);
         if (anchor) {
-          end = { rect: anchor.getBoundingClientRect(), image: null, card: null, pile: true };
+          end = {
+            rect: anchor.getBoundingClientRect(),
+            image: null,
+            tile: null,
+            card: null,
+            pile: true,
+          };
           // A graveyard shows its new top card only once the card lands on it.
           const top = move.to.zone === 'graveyard' ? anchor.querySelector('img') : null;
           if (top && !hidden.includes(top)) {
@@ -328,20 +356,43 @@ export async function playZoneFlights(plan: ZoneFlightPlan): Promise<void> {
     for (let n = 0; n < move.count && started < MAX_FLIGHTS; n++, started++) {
       const delay = started * STAGGER_MS;
       if (start && end) {
-        const image = start.image ?? end.image;
         const from = start.pile ? cardBoxIn(start.rect, end.rect) : start.rect;
         const to = end.pile ? cardBoxIn(end.rect, start.rect) : end.rect;
         if (end.card && n === 0) {
           end.card.style.visibility = 'hidden';
           hidden.push(end.card);
         }
-        const fly = ghost(from, image);
         const timing = {
           duration: ZONE_FLIGHT_MS,
           delay,
           easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
           fill: 'both' as const,
         };
+        // A tile at either end flies as the tile, with its name and power and toughness,
+        // and the picture of the other end fades into or out of it.
+        const endTile = end.tile && n === 0 ? end.tile : end.tile ? copyAgain(end.tile) : null;
+        const startTile = endTile ? null : start.tile && n === 0 ? start.tile : null;
+        const image = endTile ? start.image : startTile ? end.image : (start.image ?? end.image);
+        const fly = ghost(from, image, endTile !== null || startTile !== null);
+        const picture = fly.querySelector('img');
+        if (endTile) {
+          flights.push(flyTileLayer(fly, endTile, from, to, timing, true).finished);
+          if (picture) {
+            flights.push(
+              picture.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], timing)
+                .finished,
+            );
+          }
+        } else if (startTile) {
+          const leaving = flyTileLayer(fly, startTile, from, to, timing);
+          flights.push(leaving.finished);
+          flights.push(
+            startTile.el.animate(
+              [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }],
+              timing,
+            ).finished,
+          );
+        }
         // A card that flies into a pile or count fades as it arrives, and so does a token on
         // its way out of the game.
         const fades = end.pile || (move.to?.zone === 'graveyard' && isToken(move.kind));

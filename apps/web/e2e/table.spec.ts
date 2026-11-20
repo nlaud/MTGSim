@@ -126,6 +126,14 @@ async function expectLayoutFits(page: Page, seats: number) {
     expect((zoomBox?.y ?? 0) + (zoomBox?.height ?? 0)).toBeLessThanOrEqual(
       (field?.y ?? 0) + (field?.height ?? 0) + 1,
     );
+    // It never goes under the hand, open or folded.
+    const handTop = await page
+      .locator('.hand-wrapper')
+      .evaluate((el) => el.getBoundingClientRect().bottom - el.offsetHeight);
+    const handNow = await page.locator('.hand-wrapper').boundingBox();
+    expect((zoomBox?.y ?? 0) + (zoomBox?.height ?? 0)).toBeLessThanOrEqual(
+      Math.max(handTop, handNow?.y ?? 0) + 1,
+    );
   }
 
   // Nothing in the hand is cut off by the hand box.

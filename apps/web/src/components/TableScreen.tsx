@@ -993,10 +993,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   };
 
   // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
-  const makeZoomHandlers = (seat: number) => ({
+  const makeZoomHandlers = (seat: number, fromHand = false) => ({
     onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null, notes: string[] = []) => {
       if (displayUrl || notes.length > 0) {
-        setZoomState({ src: displayUrl, notes, targetRect, seat, pinned: false });
+        setZoomState({ src: displayUrl, notes, targetRect, seat, pinned: false, fromHand });
       }
     },
     onLeaveCard: () => {
@@ -1004,7 +1004,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     },
     onContextMenuCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
       if (displayUrl) {
-        setZoomState({ src: displayUrl, notes: [], targetRect, seat, pinned: true });
+        setZoomState({ src: displayUrl, notes: [], targetRect, seat, pinned: true, fromHand });
       }
     },
   });
@@ -1198,7 +1198,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 onCastSpell={handleCastSpell}
                 onConfirmBottom={handleConfirmBottom}
                 onConfirmDiscard={handleConfirmDiscard}
-                {...makeZoomHandlers(handSeat)}
+                {...makeZoomHandlers(handSeat, true)}
               />
             </div>
           </div>

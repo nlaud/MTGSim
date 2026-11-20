@@ -157,6 +157,8 @@ export interface ZoomState {
   /** The seat whose library and graveyard piles the zoom sits beside. */
   seat: number;
   pinned: boolean;
+  /** The card is in the hand, so the zoom shows above the open hand. */
+  fromHand?: boolean | undefined;
 }
 
 /** Called when the pointer is on a card that can be zoomed. */
