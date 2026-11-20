@@ -1,0 +1,20 @@
+# 702.12b - A permanent with indestructible can't be destroyed: neither a destroy effect nor
+# lethal damage puts it into the graveyard.
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Golem" {3} Artifact Creature - Golem 2/2: Indestructible.
+card "Test Ogre" {2}{R} Creature - Ogre 4/4
+seat 1 battlefield: Test Ogre x1
+seat 2 battlefield: Test Swamp x1, Test Golem x1
+seat 2 hand: Test Doom x1
+turn 1 declareattackers seat 1
+attack "Test Ogre" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Golem" "Test Ogre"
+turn 1 declareblockers seat 2
+cast "Test Doom" target seat 2 "Test Golem"
+auto pay
+pass all
+expect seat 2 battlefield: Test Golem x1
+expect seat 2 graveyard: Test Doom x1
+expect seat 2 life: 20

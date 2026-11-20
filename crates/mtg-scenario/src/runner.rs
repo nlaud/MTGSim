@@ -101,7 +101,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
 
                     let mut state = ObjectState::new_card(card_id, PlayerId(s));
                     state.tapped = item.tapped;
-                    state.summoning_sick = false;
+                    state.summoning_sick = item.sick;
 
                     for (kind_str, count) in item.counters {
                         let kind = if kind_str == "+1/+1" {
@@ -263,24 +263,32 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 .map_err(|e| anyhow!("Failed to activate ability on '{name}': {e}"))?;
             }
             ScenarioCmd::Attack {
-                name,
-                qty,
-                defender_seat,
+                attacks: wanted,
+                refused,
             } => {
                 if game.pending_request.is_none() {
                     let _ = game.advance();
                 }
                 let seat = game.active_player;
-                let gid = find_card_on_battlefield(&game, seat, &name).ok_or_else(|| {
-                    anyhow!(
-                        "Attacker '{name}' not found on seat {} battlefield",
-                        seat + 1
-                    )
-                })?;
-
-                let attacks = vec![(gid, Qty::from(qty), defender_seat - 1)];
-                game.submit(Decision::DeclareAttackers { attacks })
-                    .map_err(|e| anyhow!("Failed to declare attackers: {e}"))?;
+                let mut attacks = Vec::with_capacity(wanted.len());
+                for (name, qty, defender_seat) in &wanted {
+                    let gid = find_card_on_battlefield(&game, seat, name).ok_or_else(|| {
+                        anyhow!(
+                            "Attacker '{name}' not found on seat {} battlefield",
+                            seat + 1
+                        )
+                    })?;
+                    attacks.push((gid, Qty::from(*qty), defender_seat - 1));
+                }
+                match (refused, game.submit(Decision::DeclareAttackers { attacks })) {
+                    (false, Err(e)) => return Err(anyhow!("Failed to declare attackers: {e}")),
+                    (true, Ok(())) => {
+                        return Err(anyhow!(
+                            "Attacks {wanted:?} were accepted, expected a refusal"
+                        ));
+                    }
+                    _ => {}
+                }
             }
             ScenarioCmd::Block {
                 blocks: wanted,
@@ -304,21 +312,25 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                                 defender_seat + 1
                             )
                         })?;
+                    // An attacker of that name attacking the deciding player, or else any.
+                    let named = |att: &&mtg_core::AttackDeclaration| {
+                        game.battlefield.find(att.attacker_group).is_some_and(|g| {
+                            match &g.state.kind {
+                                ObjectKind::Card(cid) => {
+                                    game.catalog.get(cid).is_some_and(|def| {
+                                        def.face.name.eq_ignore_ascii_case(attacker)
+                                    }) || cid.eq_ignore_ascii_case(attacker)
+                                }
+                                ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(attacker),
+                            }
+                        })
+                    };
                     let a_gid = game
                         .attacks
                         .iter()
-                        .find(|att| {
-                            game.battlefield.find(att.attacker_group).is_some_and(|g| {
-                                match &g.state.kind {
-                                    ObjectKind::Card(cid) => {
-                                        game.catalog.get(cid).is_some_and(|def| {
-                                            def.face.name.eq_ignore_ascii_case(attacker)
-                                        }) || cid.eq_ignore_ascii_case(attacker)
-                                    }
-                                    ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(attacker),
-                                }
-                            })
-                        })
+                        .filter(named)
+                        .find(|att| att.defender_seat == defender_seat)
+                        .or_else(|| game.attacks.iter().find(named))
                         .map(|att| att.attacker_group)
                         .ok_or_else(|| {
                             anyhow!("Attacker '{attacker}' not found among attacking groups")
@@ -597,7 +609,26 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             ScenarioCmd::ExpectZone { seat, zone, items } => {
                 let s = seat - 1;
                 for item in items {
-                    let actual_qty = count_in_zone(&game, s, &zone, &item.name);
+                    // On the battlefield, 'tapped' and 'untapped' count only objects in that
+                    // state.
+                    let tapped = match (item.tapped, item.untapped) {
+                        (true, _) => Some(true),
+                        (_, true) => Some(false),
+                        _ => None,
+                    };
+                    let actual_qty = match (zone.as_str(), tapped) {
+                        ("battlefield", Some(tapped)) => game
+                            .battlefield
+                            .groups
+                            .iter()
+                            .filter(|g| {
+                                g.state.controller.0 == s
+                                    && g.state.tapped == tapped
+                                    && group_has_name(&game, g, &item.name)
+                            })
+                            .fold(Qty::ZERO, |sum, g| &sum + &g.qty),
+                        _ => count_in_zone(&game, s, &zone, &item.name),
+                    };
                     let expected_qty = Qty::from(item.qty);
                     if actual_qty != expected_qty {
                         return Err(anyhow!(
@@ -793,6 +824,17 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                 }
             }
         }
+        "stack" => {
+            for g in &game.stack.runs {
+                if g.state.controller.0 == seat
+                    && let ObjectKind::Card(ref cid) = g.state.kind
+                    && let Some(def) = game.catalog.get(cid)
+                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                {
+                    count += &g.qty;
+                }
+            }
+        }
         "exile" => {
             for g in &game.exile.groups {
                 if g.state.owner.0 == seat
@@ -823,6 +865,12 @@ fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
         "hand" => game.players[seat].hand.total_count(),
         "graveyard" => game.players[seat].graveyard.total_count(),
         "library" => game.players[seat].library.total_count(),
+        "stack" => game
+            .stack
+            .runs
+            .iter()
+            .filter(|g| g.state.controller.0 == seat)
+            .fold(Qty::ZERO, |sum, g| &sum + &g.qty),
         "exile" => {
             let mut total = Qty::ZERO;
             for g in &game.exile.groups {

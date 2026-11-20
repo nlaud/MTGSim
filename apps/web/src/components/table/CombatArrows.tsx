@@ -30,15 +30,21 @@ function element(to: CombatLink['to']): Element | null {
   return document.querySelector(`.seat[data-seat="${to.seat.toString()}"] .who .life`);
 }
 
-/** Where the aimed arrow ends: on the attacker under the pointer, or at the pointer. */
-function aimEnd(from: DOMRect, pointer: Point): Point | null {
+/**
+ * Where the aimed arrow ends: on what it can be placed on under the pointer, an attacker for a
+ * blocker or a defending player for an attacker, or else at the pointer.
+ */
+function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point | null {
   const under = document.elementFromPoint(pointer.x, pointer.y);
-  const attacker = under?.closest('.bf-tile.attacking')?.querySelector('.face');
-  if (attacker) {
-    const b = attacker.getBoundingClientRect();
+  const onto =
+    role === 'block'
+      ? under?.closest('.bf-tile.attacking')?.querySelector('.face')
+      : under?.closest('.who.target-legal')?.querySelector('.life');
+  if (onto) {
+    const b = onto.getBoundingClientRect();
     return edgePoint(b, center(from));
   }
-  // Nothing to draw while the pointer is still over the blocker itself.
+  // Nothing to draw while the pointer is still over the creature itself.
   const inside =
     pointer.x >= from.left &&
     pointer.x <= from.right &&
@@ -49,15 +55,19 @@ function aimEnd(from: DOMRect, pointer: Point): Point | null {
 
 interface CombatArrowsProps {
   links: CombatLink[];
-  /** A blocker in hand: an arrow leaves it and follows the pointer until it is placed. */
+  /**
+   * A creature in hand, a blocker or an attacker: an arrow leaves it and follows the pointer
+   * until it is placed.
+   */
   aimFrom?: GroupId | null | undefined;
+  aimRole?: CombatLink['role'] | undefined;
 }
 
 /**
  * Arrows from each attacker to the player it attacks, and from each blocker to the attacker
  * it blocks. They follow the cards while the cards move.
  */
-export function CombatArrows({ links, aimFrom = null }: CombatArrowsProps) {
+export function CombatArrows({ links, aimFrom = null, aimRole = 'block' }: CombatArrowsProps) {
   const [arrows, setArrows] = useState<DrawnArrow[]>([]);
 
   useEffect(() => {
@@ -90,13 +100,13 @@ export function CombatArrows({ links, aimFrom = null }: CombatArrowsProps) {
       const aimEl = aimFrom === null ? null : tileFace(aimFrom);
       if (aimEl && pointer) {
         const a = aimEl.getBoundingClientRect();
-        const end = aimEnd(a, pointer);
+        const end = aimEnd(a, pointer, aimRole);
         if (end) {
           next.push({
             key: 'aim',
             from: edgePoint(a, end, 2),
             to: end,
-            role: 'block',
+            role: aimRole,
             pending: true,
           });
         }
@@ -109,7 +119,7 @@ export function CombatArrows({ links, aimFrom = null }: CombatArrowsProps) {
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onMove);
     };
-  }, [links, aimFrom]);
+  }, [links, aimFrom, aimRole]);
 
   if ((links.length === 0 && aimFrom === null) || arrows.length === 0) {
     return null;

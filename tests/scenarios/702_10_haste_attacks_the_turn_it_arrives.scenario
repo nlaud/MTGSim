@@ -1,0 +1,12 @@
+# 702.10b and 302.6 - A creature that came under its controller's control this turn cannot
+# attack, unless it has haste.
+card "Test Raider" {R} Creature - Goblin 2/1: Haste.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Raider x1 sick, Test Bear x1 sick
+seat 2 life: 20
+turn 1 declareattackers seat 1
+expect refused attack "Test Bear" defender seat 2
+attack "Test Raider" defender seat 2
+pass all
+expect seat 2 life: 18
+expect seat 1 battlefield: Test Raider x1 tapped, Test Bear x1 untapped

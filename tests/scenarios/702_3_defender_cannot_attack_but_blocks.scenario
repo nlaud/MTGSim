@@ -1,0 +1,15 @@
+# 702.3b - A creature with defender can't attack. It can still block.
+card "Test Wall" {1}{W} Creature - Wall 0/4: Defender.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+seat 1 battlefield: Test Wall x1, Test Bear x1
+seat 2 battlefield: Test Wall x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+expect refused attack "Test Wall" defender seat 2
+attack "Test Bear" defender seat 2
+turn 1 declareblockers seat 2
+block "Test Wall" "Test Bear"
+pass all
+expect seat 2 life: 20
+expect seat 1 battlefield: Test Wall x1 untapped, Test Bear x1 tapped
+expect seat 2 battlefield: Test Wall x1

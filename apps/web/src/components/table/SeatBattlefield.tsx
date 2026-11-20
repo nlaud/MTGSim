@@ -34,6 +34,7 @@ interface SeatBattlefieldProps {
   /** Parts of piles picked to attack or block, or taken by a block, shown as tiles of their own. */
   pendingParts?: ReadonlyMap<GroupId, readonly PendingPart[]> | undefined;
   legalBlockerIds?: GroupId[] | undefined;
+  /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;

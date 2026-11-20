@@ -141,6 +141,18 @@ impl PlayerState {
     }
 }
 
+/// An instant or sorcery that stopped resolving for a choice, with the effects it has left.
+/// It stays on the stack until it finishes (rule 608.2).
+#[derive(Clone, Debug)]
+pub struct PendingResolution {
+    pub spell: GroupId,
+    pub card_id: String,
+    pub controller: usize,
+    /// The effect to carry out next.
+    pub next: usize,
+    pub context: ResolutionContext,
+}
+
 /// Main game engine struct for rules, state, decisions and views.
 #[derive(Clone)]
 pub struct Game {
@@ -177,10 +189,15 @@ pub struct Game {
     pub game_events: Vec<GameEvent>,
     pub declared_attackers_this_step: bool,
     pub declared_blockers_this_step: bool,
+    /// The defending players who have declared their blockers this combat, in the order they
+    /// did (rule 802.4).
+    pub blockers_declared_by: Vec<usize>,
     pub first_strike_damage_done: bool,
     pub regular_damage_done: bool,
     /// How the attacking player divided the combat damage of the step being dealt.
     pub damage_assignments: Option<Vec<DamageAssignment>>,
+    /// A spell waiting for a choice in the middle of resolving.
+    pub pending_resolution: Option<PendingResolution>,
 
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
@@ -304,9 +321,11 @@ impl Game {
             game_events: Vec::new(),
             declared_attackers_this_step: false,
             declared_blockers_this_step: false,
+            blockers_declared_by: Vec::new(),
             first_strike_damage_done: false,
             regular_damage_done: false,
             damage_assignments: None,
+            pending_resolution: None,
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -786,6 +805,7 @@ impl Game {
                 Step::BeginningOfCombat => {
                     self.declared_attackers_this_step = false;
                     self.declared_blockers_this_step = false;
+                    self.blockers_declared_by.clear();
                     self.first_strike_damage_done = false;
                     self.regular_damage_done = false;
                     self.damage_assignments = None;
@@ -838,47 +858,15 @@ impl Game {
                 }
                 Step::DeclareBlockers => {
                     if !self.declared_blockers_this_step {
-                        let attacker_keywords: Vec<Vec<KeywordId>> = self
-                            .attacks
-                            .iter()
-                            .filter_map(|a| self.battlefield.find(a.attacker_group))
-                            .map(|g| self.keywords_of(&g.state))
-                            .collect();
-                        let mut legal_blockers = Vec::new();
-                        for g in &self.battlefield.groups {
-                            if g.state.controller.0 != self.active_player
-                                && !g.state.tapped
-                                && let Some(def) = self.get_card_def(&g.state.kind)
-                                && def.is_creature()
-                            {
-                                let blocker_keywords = self.keywords_of(&g.state);
-                                if attacker_keywords
-                                    .iter()
-                                    .any(|a| can_block(a, &blocker_keywords))
-                                {
-                                    legal_blockers.push(g.id);
-                                }
-                            }
+                        // Each player being attacked declares blockers in turn, starting after
+                        // the active player (rules 509.1 and 802.4).
+                        if let Some(req) = self.next_block_request() {
+                            self.pending_request = Some(req.clone());
+                            return req;
                         }
-
-                        // With nothing able to block there is nothing to decide.
-                        if legal_blockers.is_empty() {
-                            self.declared_blockers_this_step = true;
-                            self.priority_player = Some(self.active_player);
-                            continue;
-                        }
-
-                        let attackers: Vec<GroupId> =
-                            self.attacks.iter().map(|a| a.attacker_group).collect();
-
-                        let def_seat = self.next_alive(self.active_player);
-                        let req = DecisionRequest::DeclareBlockers {
-                            seat: def_seat,
-                            legal_blockers,
-                            attackers,
-                        };
-                        self.pending_request = Some(req.clone());
-                        return req;
+                        self.declared_blockers_this_step = true;
+                        self.priority_player = Some(self.active_player);
+                        continue;
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
@@ -1770,6 +1758,10 @@ impl Game {
                 self.pending_request = None;
                 if self.pending_cast.is_some() {
                     self.continue_payment()?;
+                } else if self.pending_resolution.is_some() {
+                    // The spell that asked goes on with its next effect.
+                    self.continue_resolution();
+                    self.release_pins();
                 }
                 Ok(())
             }
@@ -2044,7 +2036,7 @@ impl Game {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
                 let DecisionRequest::DeclareBlockers {
-                    seat: _,
+                    seat: block_seat,
                     legal_blockers,
                     attackers,
                 } = req
@@ -2053,6 +2045,7 @@ impl Game {
                         "Not declaring blockers".to_string(),
                     ));
                 };
+                let block_seat = *block_seat;
 
                 for (i, block) in blocks.iter().enumerate() {
                     // A block that joins another blocks that block's attackers.
@@ -2210,9 +2203,14 @@ impl Game {
                     blocked_groups.push(target_att_gid);
                 }
 
-                self.declared_blockers_this_step = true;
+                // The next defending player declares next. Once all have, the active player
+                // gets priority.
+                self.blockers_declared_by.push(block_seat);
+                if self.next_block_request().is_none() {
+                    self.declared_blockers_this_step = true;
+                    self.priority_player = Some(self.active_player);
+                }
                 self.decision_log.push(Decision::DeclareBlockers { blocks });
-                self.priority_player = Some(self.active_player);
                 Ok(())
             }
             Decision::AssignCombatDamage { assignments } => {
@@ -2693,16 +2691,22 @@ impl Game {
     }
 
     fn resolve_top_of_stack(&mut self) {
-        let Some(spell_group) = self.stack.pop_top_group() else {
+        // The object stays on the stack while it resolves, so it shows there while its
+        // controller makes a choice it asks for (rule 608.2).
+        let Some(spell_group) = self.stack.runs.first().cloned() else {
             return;
         };
         self.stack_just_resolved = true;
 
         let card_id = match &spell_group.state.kind {
             ObjectKind::Card(id) => id.clone(),
-            _ => return,
+            _ => {
+                self.stack.pop_top_group();
+                return;
+            }
         };
         let Some(def) = self.catalog.get(&card_id) else {
+            self.stack.pop_top_group();
             return;
         };
 
@@ -2712,6 +2716,7 @@ impl Game {
 
         // Permanent spells enter the battlefield
         if def.is_permanent() {
+            self.stack.pop_top_group();
             let mut state = spell_group.state;
             state.targets.clear();
             state.summoning_sick = true;
@@ -2730,7 +2735,9 @@ impl Game {
             for t in &targets {
                 match *t {
                     TargetChoice::Object(gid) => {
-                        if self.battlefield.find(gid).is_some() || self.stack.find(gid).is_some() {
+                        if self.battlefield.find(gid).is_some()
+                            || (gid != spell_group.id && self.stack.find(gid).is_some())
+                        {
                             any_legal = true;
                             break;
                         }
@@ -2746,6 +2753,7 @@ impl Game {
 
             if !any_legal {
                 // Spell fizzles
+                self.stack.pop_top_group();
                 let owner = spell_group.state.owner.0;
                 let new_gid = self.gen_group_id();
                 self.players[owner].graveyard.push_top(Group::new(
@@ -2765,12 +2773,43 @@ impl Game {
             state: spell_group.state.clone(),
             zone: ZoneId::Stack,
         });
+        self.pending_resolution = Some(PendingResolution {
+            spell: spell_group.id,
+            card_id,
+            controller,
+            next: 0,
+            context,
+        });
+        self.continue_resolution();
+    }
 
-        for eff in def.face.spell_effects() {
-            self.execute_effect(eff, controller, &mut context);
+    /// Carries out the effects a resolving spell has left, in order. An effect that asks its
+    /// controller to choose, such as the colors of mana to add, stops the spell until the
+    /// choice is made, so no later effect happens first (rule 608.2c). A spell that is done
+    /// leaves the stack for its owner's graveyard.
+    fn continue_resolution(&mut self) {
+        let Some(mut res) = self.pending_resolution.take() else {
+            return;
+        };
+        let Some(def) = self.catalog.get(&res.card_id) else {
+            return;
+        };
+        let effects: Vec<Effect> = def.face.spell_effects().into_iter().cloned().collect();
+        let asked = self.pending_request.clone();
+        while let Some(eff) = effects.get(res.next) {
+            res.next += 1;
+            self.execute_effect(eff, res.controller, &mut res.context);
+            if self.pending_request != asked {
+                self.pending_resolution = Some(res);
+                return;
+            }
         }
 
         // Spell finishes resolving and goes to graveyard
+        let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) else {
+            return;
+        };
+        let spell_group = self.stack.runs.remove(pos);
         let owner = spell_group.state.owner.0;
         let new_gid = self.gen_group_id();
         self.players[owner].graveyard.push_top(Group::new(
@@ -2862,6 +2901,11 @@ impl Game {
             Effect::Destroy { target } => {
                 let affected = self.get_affected_groups(target, controller, context);
                 for (gid, qty, state) in affected {
+                    // An indestructible permanent can't be destroyed, so it isn't counted as
+                    // destroyed this way either (rule 702.12b).
+                    if is_indestructible(&self.keywords_of(&state)) {
+                        continue;
+                    }
                     self.lki.record(gid, state.clone(), ZoneId::Battlefield);
                     let snapshot = ObjectSnapshot {
                         old_group_id: gid,
@@ -3376,6 +3420,60 @@ impl Game {
                 .find(id)
                 .is_some_and(|g| has_first_strike_damage(&self.keywords_of(&g.state)))
         })
+    }
+
+    /// The request for the next defending player who has not declared blockers, in turn order
+    /// from the active player (rule 802.4). Each blocks only creatures attacking them, with
+    /// creatures they control (rule 802.4a). A player with nothing that can block those
+    /// attackers has nothing to decide and is passed over.
+    fn next_block_request(&mut self) -> Option<DecisionRequest> {
+        let count = self.players.len();
+        for offset in 1..count {
+            let seat = (self.active_player + offset) % count;
+            if self.players[seat].lost || self.blockers_declared_by.contains(&seat) {
+                continue;
+            }
+            let attackers: Vec<GroupId> = self
+                .attacks
+                .iter()
+                .filter(|a| a.defender_seat == seat)
+                .map(|a| a.attacker_group)
+                .collect();
+            if attackers.is_empty() {
+                continue;
+            }
+            let attacker_keywords: Vec<Vec<KeywordId>> = attackers
+                .iter()
+                .filter_map(|id| self.battlefield.find(*id))
+                .map(|g| self.keywords_of(&g.state))
+                .collect();
+            let mut legal_blockers = Vec::new();
+            for g in &self.battlefield.groups {
+                if g.state.controller.0 == seat
+                    && !g.state.tapped
+                    && let Some(def) = self.get_card_def(&g.state.kind)
+                    && def.is_creature()
+                {
+                    let blocker_keywords = self.keywords_of(&g.state);
+                    if attacker_keywords
+                        .iter()
+                        .any(|a| can_block(a, &blocker_keywords))
+                    {
+                        legal_blockers.push(g.id);
+                    }
+                }
+            }
+            if legal_blockers.is_empty() {
+                self.blockers_declared_by.push(seat);
+                continue;
+            }
+            return Some(DecisionRequest::DeclareBlockers {
+                seat,
+                legal_blockers,
+                attackers,
+            });
+        }
+        None
     }
 
     /// The request for the attacking player to divide combat damage in this step, unless no

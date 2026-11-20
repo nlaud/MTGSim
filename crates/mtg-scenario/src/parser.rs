@@ -28,8 +28,13 @@ static RE_PLAY_LAND: LazyLock<Regex> =
 static RE_ACTIVATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^activate\s+seat\s+(\d+)\s+"([^"]+)"(?:\s+(.+))?$"#).unwrap());
 
-static RE_ATTACK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^attack\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
+/// An attack declaration: one or more attacks joined by `and`.
+static RE_ATTACK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?attack\s+(".+)$"#).unwrap());
+
+/// One attack of a declaration: `"Attacker" [xN] [defender seat S]`.
+static RE_ATTACK_PART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
 });
 
 /// A block declaration: one or more blocks joined by `and`.
@@ -85,7 +90,12 @@ pub struct CardDefLine {
 pub struct ZoneItem {
     pub name: String,
     pub qty: i64,
+    /// Set up tapped; expected to be tapped on the battlefield.
     pub tapped: bool,
+    /// Expected to be untapped on the battlefield.
+    pub untapped: bool,
+    /// Set up as having come under its controller's control this turn (rule 302.6).
+    pub sick: bool,
     pub counters: Vec<(String, i64)>, // kind, count
 }
 
@@ -156,10 +166,12 @@ pub enum ScenarioCmd {
         color: Option<String>,
         colors: Vec<(String, i64)>,
     },
+    /// One declaration of attackers: each attack names the attacker, how many of its pile
+    /// attack, and the seat they attack.
     Attack {
-        name: String,
-        qty: i64,
-        defender_seat: usize,
+        attacks: Vec<(String, i64, usize)>,
+        /// The engine must refuse this declaration, and the game waits for another one.
+        refused: bool,
     },
     /// How the attacking player divides combat damage. Attackers it does not name take the
     /// suggested division.
@@ -317,22 +329,31 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         }
 
         if let Some(caps) = RE_ATTACK.captures(line) {
-            let name = caps.get(1).unwrap().as_str().to_string();
-            let qty = caps
-                .get(2)
-                .map(|m| m.as_str().parse::<i64>())
-                .transpose()?
-                .unwrap_or(1);
-            let defender_seat = caps
-                .get(3)
-                .map(|m| m.as_str().parse::<usize>())
-                .transpose()?
-                .unwrap_or(2);
-            cmds.push(ScenarioCmd::Attack {
-                name,
-                qty,
-                defender_seat,
-            });
+            let refused = caps.get(1).is_some();
+            let mut attacks = Vec::new();
+            for part in caps.get(2).unwrap().as_str().split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_ATTACK_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad attack '{part}'"))?;
+                let name = caps.get(1).unwrap().as_str().to_string();
+                let qty = caps
+                    .get(2)
+                    .map(|m| m.as_str().parse::<i64>())
+                    .transpose()?
+                    .unwrap_or(1);
+                let defender_seat = caps
+                    .get(3)
+                    .map(|m| m.as_str().parse::<usize>())
+                    .transpose()?
+                    .unwrap_or(2);
+                attacks.push((name, qty, defender_seat));
+            }
+            cmds.push(ScenarioCmd::Attack { attacks, refused });
             continue;
         }
 
@@ -523,14 +544,19 @@ fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
         }
 
         let mut qty = 1i64;
-        let mut tapped = false;
         let mut counters = Vec::new();
 
-        // Check for 'tapped' flag
-        if let Some(pos) = tokens.iter().position(|&t| t == "tapped") {
-            tapped = true;
-            tokens.remove(pos);
-        }
+        // Flags after the name: 'tapped', 'untapped' and 'sick'.
+        let mut flag = |word: &str| {
+            let pos = tokens.iter().position(|&t| t == word);
+            if let Some(pos) = pos {
+                tokens.remove(pos);
+            }
+            pos.is_some()
+        };
+        let tapped = flag("tapped");
+        let untapped = flag("untapped");
+        let sick = flag("sick");
 
         // Check for 'counters +1/+1: 2'
         let mut i = 0;
@@ -566,6 +592,8 @@ fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                 name,
                 qty,
                 tapped,
+                untapped,
+                sick,
                 counters,
             });
         }

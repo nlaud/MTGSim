@@ -213,13 +213,22 @@ async function playLand(page: Page) {
 
 async function createTokens(
   page: Page,
-  opts: { name: string; seat: string; qty: string; creature: boolean },
+  opts: {
+    name: string;
+    seat: string;
+    qty: string;
+    creature: boolean;
+    power?: string;
+    toughness?: string;
+  },
 ) {
   await page.locator('#token-name').fill(opts.name);
   const creature = page.getByRole('checkbox', { name: 'Creature' });
   if ((await creature.isChecked()) !== opts.creature) {
     await creature.setChecked(opts.creature);
   }
+  if (opts.power !== undefined) await page.locator('#token-p').fill(opts.power);
+  if (opts.toughness !== undefined) await page.locator('#token-t').fill(opts.toughness);
   await page.locator('#token-seat').selectOption(opts.seat);
   await page.locator('#token-qty').fill(opts.qty);
   await page.getByRole('button', { name: 'Create tokens' }).click();
@@ -656,5 +665,77 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeVisible();
     await expect(page.locator('.bf-tile')).toHaveCount(0);
     expect(decisionsBefore).toBeGreaterThan(0);
+  });
+
+  test('3 seats: each creature attacks the player picked, and each defender blocks its own attackers', async ({
+    page,
+  }) => {
+    test.setTimeout(120000);
+    await startGame(page, 3);
+    await keepAndReachMain1(page, 3);
+    await povSelect(page).selectOption('sandbox');
+    const token = (name: string, seat: string, power: string, toughness: string) =>
+      createTokens(page, { name, seat, qty: '1', creature: true, power, toughness });
+    await token('Synthetic Ogre', '0', '3', '3');
+    await token('Synthetic Brute', '0', '3', '3');
+    await token('Synthetic Squire', '1', '2', '1');
+    await token('Synthetic Wall', '2', '0', '4');
+    await povSelect(page).selectOption('0');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+    const noAttackers = page.getByRole('button', { name: 'No attackers' });
+    await expect(async () => {
+      if (!(await noAttackers.isVisible())) {
+        await page
+          .getByRole('button', { name: 'Pass priority' })
+          .click({ timeout: 500 })
+          .catch(() => undefined);
+      }
+      await expect(noAttackers).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30000 });
+
+    // A creature picked up attacks the player clicked next. Both opponents can be attacked.
+    const seatWho = (seat: number) => page.locator(`.seat[data-seat="${seat.toString()}"] .who`);
+    const mine = (name: string) => page.locator('.viewer-seat-area .bf-tile', { hasText: name });
+    await mine('Synthetic Ogre').click();
+    await expect(page.locator('.who.target-legal')).toHaveCount(2);
+    await seatWho(1).hover();
+    await expect(page.locator('.combat-arrow.attack')).toHaveCount(1);
+    await seatWho(1).click();
+    await expect(page.locator('.who.target-legal')).toHaveCount(0);
+    await mine('Synthetic Brute').click();
+    await seatWho(2).click();
+    await expect(page.locator('.combat-arrow.attack')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Attack (2)' }).click();
+
+    // Seat 2 blocks only the Ogre, which attacks it, with its own Squire.
+    const noBlockers = page.getByRole('button', { name: 'No blockers' });
+    await expect(page.locator('.viewer-seat-area .who b')).toHaveText('Seat 2', { timeout: 15000 });
+    await expect(noBlockers).toBeVisible();
+    await mine('Synthetic Squire').click();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Brute' }).click();
+    await expect(page.getByRole('button', { name: 'No blockers' })).toBeVisible();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Ogre' }).click();
+    await page.getByRole('button', { name: 'Block (1)' }).click();
+
+    // Then Seat 3 blocks the Brute with its Wall.
+    await expect(page.locator('.viewer-seat-area .who b')).toHaveText('Seat 3', { timeout: 15000 });
+    await mine('Synthetic Wall').click();
+    await page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Brute' }).click();
+    await page.getByRole('button', { name: 'Block (1)' }).click();
+
+    // The Ogre kills the Squire; the Wall holds the Brute; nobody takes damage.
+    await expect(
+      page.locator('.seat[data-seat="1"] .bf-tile', { hasText: 'Synthetic Squire' }),
+    ).toHaveCount(0, {
+      timeout: 15000,
+    });
+    await expect(
+      page.locator('.seat[data-seat="2"] .bf-tile', { hasText: 'Synthetic Wall' }),
+    ).toHaveCount(1);
+    for (const seat of [1, 2]) {
+      await expect(page.locator(`.seat[data-seat="${seat.toString()}"] .who .life`)).toHaveText(
+        '20',
+      );
+    }
   });
 });

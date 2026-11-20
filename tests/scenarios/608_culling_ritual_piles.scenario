@@ -11,7 +11,7 @@ cast "Test Cull Ritual"
 auto pay
 pass all
 choose colors black:1500 green:1500
-expect seat 1 battlefield: Test Forest x2 tapped, Test Swamp x2 tapped
+expect seat 1 battlefield: Test Forest x2 tapped, Test Swamp x1 tapped, Test Swamp x1 untapped
 expect seat 2 battlefield empty
 expect seat 1 graveyard: Test Cull Ritual x1, Test Cheap Token x1000
 expect seat 2 graveyard: Test Cheap Token x2000

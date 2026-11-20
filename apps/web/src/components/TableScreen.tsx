@@ -253,6 +253,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     | null
   >(null);
   const [selectedBlockerId, setSelectedBlockerId] = useState<GroupId | null>(null);
+  // A single creature picked to attack while there is more than one player to attack. It
+  // attacks the player clicked next.
+  const [aimingAttackerId, setAimingAttackerId] = useState<GroupId | null>(null);
   // The priority line and the seat that must decide, as last shown outside of auto pass.
   const [heldStatus, setHeldStatus] = useState<{ priority: string | null; waiting: number | null }>(
     { priority: null, waiting: null },
@@ -747,8 +750,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
     if (activeRequest?.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
+      setAimingAttackerId(null);
     }
-    if (activeRequest?.kind !== 'declareBlockers') {
+    // Blocks belong to the player declaring them: a request for another defending player
+    // starts a plan of its own.
+    const sameBlocker =
+      activeRequest?.kind === 'declareBlockers' &&
+      prevRequest?.kind === 'declareBlockers' &&
+      prevRequest.seat === activeRequest.seat;
+    if (activeRequest?.kind !== 'declareBlockers' || !sameBlocker) {
       setSelectedBlockerId(null);
       setPendingBlocks([]);
     }
@@ -817,6 +827,16 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   };
 
   const handleTargetPlayer = (seat: number) => {
+    // A creature in hand attacks the player clicked.
+    if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
+      if (activeRequest.defenders.includes(seat)) {
+        const next = new Map(pendingAttacks);
+        next.set(aimingAttackerId, { qty: '1', defender: seat });
+        setPendingAttacks(next);
+      }
+      setAimingAttackerId(null);
+      return;
+    }
     handleSelectTargetChoice({ kind: 'player', value: seat });
   };
 
@@ -862,6 +882,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               maxQty: group.qty,
               defenders: activeRequest.defenders,
             });
+          } else if (activeRequest.defenders.length > 1) {
+            // With more than one player to attack, the creature attacks the player clicked
+            // next. A second click on it puts it down.
+            setAimingAttackerId((prev) => (prev === group.id ? null : group.id));
           } else {
             const next = new Map(pendingAttacks);
             next.set(group.id, { qty: '1', defender: activeRequest.defenders[0] ?? 0 });
@@ -931,18 +955,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
   };
 
-  // A blocker in hand is dropped by a click anywhere but on a creature that can take it, or
+  // A blocker or attacker in hand is dropped by a click anywhere but on what can take it, or
   // by Escape.
   const aimingBlock = selectedBlockerId !== null && pileDialog === null;
+  const aimingAttack = aimingAttackerId !== null && pileDialog === null;
   useEffect(() => {
-    if (!aimingBlock) return undefined;
+    if (!aimingBlock && !aimingAttack) return undefined;
+    const drop = () => {
+      setSelectedBlockerId(null);
+      setAimingAttackerId(null);
+    };
     const onClick = (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('.bf-tile[role="button"], [role="dialog"]')) return;
-      setSelectedBlockerId(null);
+      if (target?.closest('.bf-tile[role="button"], .who.target-legal, [role="dialog"]')) return;
+      drop();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedBlockerId(null);
+      if (e.key === 'Escape') drop();
     };
     window.addEventListener('click', onClick);
     window.addEventListener('keydown', onKey);
@@ -950,7 +979,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       window.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey);
     };
-  }, [aimingBlock]);
+  }, [aimingBlock, aimingAttack]);
 
   const handleAutoPay = () => {
     sendDecision({ action: 'payMana', auto: true });
@@ -1105,7 +1134,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         cardCache={cardCache}
         tokenArt={tokenArt}
         legalTargetIds={legalTargetGroupIds}
-        isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
+        isSeatTargetCandidate={
+          legalTargetSeats.includes(seatIdx) ||
+          (aimingAttack &&
+            activeRequest?.kind === 'declareAttackers' &&
+            activeRequest.defenders.includes(seatIdx))
+        }
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
         }
@@ -1113,7 +1147,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         legalBlockerIds={
           activeRequest?.kind === 'declareBlockers' ? activeRequest.legalBlockers : undefined
         }
-        selectedBlockerId={selectedBlockerId}
+        selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
@@ -1301,7 +1335,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         {/* Combat is over once the game is: its arrows would cross the winner banner. */}
         <CombatArrows
           links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
-          aimFrom={aimingBlock ? selectedBlockerId : null}
+          aimFrom={aimingBlock ? selectedBlockerId : aimingAttack ? aimingAttackerId : null}
+          aimRole={aimingAttack ? 'attack' : 'block'}
         />
       </div>
 

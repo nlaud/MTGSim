@@ -17,7 +17,6 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 - [ ] Auras, Equipment, Vehicles, planeswalkers, Sagas and battles.
 - [ ] Modal spells, X costs, additional and alternative costs, cost reduction.
 - [ ] Sacrifice costs ask which permanent to sacrifice, and count sacrifices of more than one.
-- [ ] Resolution pauses for a choice in the middle of a spell, so a mana color is chosen before the effects after it.
 - [ ] Gain control effects, and spells that make each opponent a separate target.
 - [ ] Multi-face cards: split, double-faced, adventure, flip, prototype.
 - [ ] Batch resolution: resolve K identical stack objects in one step when the result is provably the same as K single steps.
