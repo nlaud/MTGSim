@@ -36,6 +36,21 @@ static RE_ATTACK: LazyLock<Regex> = LazyLock::new(|| {
 static RE_BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?block\s+(".+)$"#).unwrap());
 
+/// A division of combat damage: one or more attackers joined by `and`.
+static RE_DAMAGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?damage\s+(".+)$"#).unwrap());
+
+/// One attacker of a division: `"Attacker": "Blocker" C*D [C*D ...], ..., [player N]`, where
+/// C copies of the blocker each take D damage from each attacker of the pile.
+static RE_DAMAGE_PART: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^"([^"]+)":\s*(.+)$"#).unwrap());
+
+static RE_DAMAGE_BLOCKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^"([^"]+)"((?:\s+\d+\*\d+)+)$"#).unwrap());
+
+static RE_DAMAGE_PLAYER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^player\s+(\d+)$"#).unwrap());
+
 /// One block of a declaration: `"Blocker" "Attacker" [xN] [each K] [with I]`.
 static RE_BLOCK_PART: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?(?:\s+with\s+(\d+))?$"#)
@@ -78,6 +93,15 @@ pub struct ZoneItem {
 pub enum TargetArg {
     Object { seat: usize, name: String },
     Player(usize),
+}
+
+/// How each attacker of one attacking pile divides its combat damage in a scenario.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioDamage {
+    pub attacker: String,
+    /// Each named blocker, with how many of its copies take how much damage.
+    pub blockers: Vec<(String, Vec<(i64, i32)>)>,
+    pub player: i32,
 }
 
 /// One block of a scenario declaration.
@@ -136,6 +160,13 @@ pub enum ScenarioCmd {
         name: String,
         qty: i64,
         defender_seat: usize,
+    },
+    /// How the attacking player divides combat damage. Attackers it does not name take the
+    /// suggested division.
+    Damage {
+        divisions: Vec<ScenarioDamage>,
+        /// The engine must refuse this division.
+        refused: bool,
     },
     /// One declaration of blockers, made of one or more blocks.
     Block {
@@ -302,6 +333,49 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 qty,
                 defender_seat,
             });
+            continue;
+        }
+
+        if let Some(caps) = RE_DAMAGE.captures(line) {
+            let refused = caps.get(1).is_some();
+            let all = caps.get(2).unwrap().as_str();
+            let mut divisions = Vec::new();
+            for part in all.split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_DAMAGE_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad damage division '{part}'"))?;
+                let mut division = ScenarioDamage {
+                    attacker: caps.get(1).unwrap().as_str().to_string(),
+                    blockers: Vec::new(),
+                    player: 0,
+                };
+                for item in caps.get(2).unwrap().as_str().split(',') {
+                    let item = item.trim();
+                    if let Some(p) = RE_DAMAGE_PLAYER.captures(item) {
+                        division.player = p.get(1).unwrap().as_str().parse()?;
+                    } else if let Some(b) = RE_DAMAGE_BLOCKER.captures(item) {
+                        let mut split = Vec::new();
+                        for pair in b.get(2).unwrap().as_str().split_whitespace() {
+                            let (copies, each) = pair
+                                .split_once('*')
+                                .ok_or_else(|| anyhow!("Line {line_num}: Bad damage '{pair}'"))?;
+                            split.push((copies.parse()?, each.parse()?));
+                        }
+                        division
+                            .blockers
+                            .push((b.get(1).unwrap().as_str().to_string(), split));
+                    } else {
+                        return Err(anyhow!("Line {line_num}: Bad damage '{item}'"));
+                    }
+                }
+                divisions.push(division);
+            }
+            cmds.push(ScenarioCmd::Damage { divisions, refused });
             continue;
         }
 

@@ -75,6 +75,25 @@ impl Qty {
         }
     }
 
+    /// Divides by `other`, rounding toward zero, as when a pile spreads evenly over
+    /// another. Returns `None` when `other` is zero.
+    pub fn div_whole(&self, other: &Self) -> Option<Self> {
+        match (self, other) {
+            (_, Qty::Small(0)) => None,
+            (Qty::Small(a), Qty::Small(b)) => match a.checked_div(*b) {
+                Some(q) => Some(Qty::Small(q)),
+                None => Some(Qty::from_bigint(BigInt::from(*a) / BigInt::from(*b))),
+            },
+            _ => {
+                let big = |q: &Qty| match q {
+                    Qty::Small(v) => BigInt::from(*v),
+                    Qty::Big(b) => b.clone(),
+                };
+                Some(Qty::from_bigint(big(self) / big(other)))
+            }
+        }
+    }
+
     /// Converts to `usize` if the value fits and is non-negative.
     pub fn to_usize(&self) -> Option<usize> {
         match self {
@@ -518,6 +537,18 @@ mod tests {
         let mut hasher = DefaultHasher::new();
         val.hash(&mut hasher);
         hasher.finish()
+    }
+
+    #[test]
+    fn test_whole_division() {
+        assert_eq!(Qty::from(7).div_whole(&Qty::from(2)), Some(Qty::from(3)));
+        assert_eq!(Qty::from(7).div_whole(&Qty::ZERO), None);
+        let huge: Qty = "40000000000000000000".parse().unwrap();
+        assert_eq!(
+            huge.div_whole(&Qty::from(4)),
+            Some("10000000000000000000".parse().unwrap())
+        );
+        assert_eq!(huge.div_whole(&huge), Some(Qty::ONE));
     }
 
     #[test]

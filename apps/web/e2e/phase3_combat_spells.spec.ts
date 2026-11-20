@@ -855,6 +855,13 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.getByRole('button', { name: 'Block (6)' })).toBeVisible();
     await page.getByRole('button', { name: 'Block (6)' }).click();
 
+    // Seat 1 divides the damage of the Ogres blocked by more than one creature, and takes the
+    // suggestion: lethal damage to each blocker in the order they blocked.
+    const damage = page.getByRole('dialog', { name: 'Assign combat damage' });
+    await expect(damage).toBeVisible({ timeout: 10000 });
+    await expect(damage.getByRole('region')).toHaveCount(2);
+    await damage.getByRole('button', { name: 'Assign damage' }).click();
+
     // The Ogre with three Squires dies and kills them; the Ogre with one Squire kills it; the
     // Wall takes the third Ogre's 3 and the Knight takes nothing. Play moves on, and the view
     // may follow it to another seat, so the seats are named.
@@ -937,6 +944,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await mine('Synthetic Guard').click();
     await viper.click();
     await page.getByRole('button', { name: 'Block (3)' }).click();
+    // The trampler's controller divides its damage. The suggestion is lethal damage to each
+    // blocker in the order they blocked, and the rest over to the player.
+    const damageDialog = page.getByRole('dialog', { name: 'Assign combat damage' });
+    await expect(damageDialog).toBeVisible({ timeout: 10000 });
+    await expect(damageDialog.getByLabel('Damage to each Synthetic Bear')).toHaveValue('1');
+    await expect(damageDialog.getByLabel('Damage to Synthetic Guard')).toHaveValue('1');
+    await expect(damageDialog.getByLabel('Damage to Seat 2')).toHaveValue('2');
+    await damageDialog.getByRole('button', { name: 'Assign damage' }).click();
 
     // Deathtouch makes 1 lethal: 1 to each Bear, 1 to the Guard, and 2 trample over.
     await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('18', {
@@ -1027,5 +1042,74 @@ test.describe('Phase 3 Playable Core E2E', () => {
     }).toPass({ timeout: 30000 });
     await expect(page.locator('.seat .bf-tile', { hasText: 'Synthetic Ogre' })).toHaveCount(1);
     expect((await moves()).filter((m) => m.startsWith('merge'))).toEqual(['merge Ogre']);
+  });
+
+  test('The attacker divides the damage of a trampling pile among blockers from two piles', async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await startSandboxGame(page);
+    const token = (
+      name: string,
+      seat: string,
+      qty: string,
+      power: string,
+      toughness: string,
+      keywords: string[] = [],
+    ) => createTokens(page, { name, seat, qty, creature: true, power, toughness, keywords });
+    await token('Synthetic Rhino', '0', '2', '5', '5', ['Trample']);
+    await token('Synthetic Sapling', '1', '4', '0', '1');
+    await token('Synthetic Wall', '1', '2', '0', '3');
+    await attackAndShowBlocker(page, 'Synthetic Rhino', 2);
+
+    // Two Saplings on each Rhino, and a Wall joins them on each.
+    const mine = (name: string) =>
+      page.locator('.viewer-seat-area .bf-tile:not([data-part])', { hasText: name });
+    await mine('Synthetic Sapling').click();
+    await page.locator('.other-seats .bf-tile.attacking').first().click();
+    const block = page.getByRole('dialog', { name: 'Block Synthetic Rhino' });
+    await block.getByLabel('Synthetic Sapling on each Synthetic Rhino').fill('2');
+    await block.getByRole('button', { name: 'Block with 4' }).click();
+    await mine('Synthetic Wall').click();
+    await page.locator('.other-seats .bf-tile[data-part="blocked"]').click();
+    const join = page.getByRole('dialog', { name: 'Block Synthetic Rhino' });
+    await expect(join.getByLabel('Synthetic Wall on each Synthetic Rhino')).toHaveValue('1');
+    await join.getByRole('button', { name: 'Block with 2' }).click();
+    await page.getByRole('button', { name: 'Block (6)' }).click();
+
+    // Seat 1 divides each Rhino's 5: one Sapling is spared, one dies, and the Wall takes 4.
+    const dialog = page.getByRole('dialog', { name: 'Assign combat damage' });
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+    await expect(dialog.getByRole('region', { name: 'Damage of Synthetic Rhino' })).toContainText(
+      '2 Synthetic Rhino',
+    );
+    await expect(dialog.getByLabel('How many Synthetic Sapling')).toHaveValue('2');
+    await expect(dialog.getByLabel('Damage to Synthetic Wall')).toHaveValue('3');
+    await dialog.getByRole('button', { name: 'Split Synthetic Sapling further' }).click();
+    await dialog.getByLabel('How many Synthetic Sapling, group 1').fill('1');
+    await expect(dialog.getByRole('status')).toHaveText(
+      'Synthetic Rhino has 1 damage left to assign.',
+    );
+    // With a Sapling left alive, nothing can trample over.
+    await dialog.getByLabel('Damage to Seat 2').fill('1');
+    await expect(dialog.getByRole('status')).toHaveText(
+      'Each blocker needs lethal damage before the rest tramples over.',
+    );
+    await dialog.getByLabel('Damage to Seat 2').fill('0');
+    await dialog.getByLabel('Damage to Synthetic Wall').fill('4');
+    await expect(dialog.getByRole('status')).toHaveText('All damage is assigned.');
+    await takeScreenshot(page, 'damage-dialog.png');
+    await page.keyboard.press('Space');
+    await expect(dialog).toBeHidden();
+
+    // Each Rhino killed one of its Saplings and its Wall.
+    const onSeat = (seat: number, name: string) =>
+      page.locator(`.seat[data-seat="${seat.toString()}"] .bf-tile`, { hasText: name });
+    await expect
+      .poll(() => creatureCount(onSeat(1, 'Synthetic Sapling')), { timeout: 15000 })
+      .toBe(2);
+    await expect(onSeat(1, 'Synthetic Wall')).toHaveCount(0);
+    expect(await creatureCount(onSeat(0, 'Synthetic Rhino'))).toBe(2);
+    await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('20');
   });
 });

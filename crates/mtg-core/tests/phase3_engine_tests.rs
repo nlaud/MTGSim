@@ -175,6 +175,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
             defender_seat: 1,
             blocked: true,
             blockers: vec![blocker],
+            assignment: None,
         }],
         false,
     )
@@ -216,6 +217,7 @@ fn test_trample_damage_events_follow_assignment_order() {
             defender_seat: 1,
             blocked: true,
             blockers: vec![combatant(2, 0, 2, vec![]), combatant(3, 0, 3, vec![])],
+            assignment: None,
         }],
         false,
     )
@@ -253,6 +255,7 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
                 defender_seat: 1,
                 blocked: true,
                 blockers: vec![combatant(2, 2, 1, vec![KeywordId::FirstStrike])],
+                assignment: None,
             }],
             is_first_strike,
         )
@@ -282,6 +285,7 @@ fn test_blocked_attacker_without_blockers_deals_no_damage_without_trample() {
         defender_seat: 1,
         blocked: true,
         blockers: vec![],
+        assignment: None,
     };
     assert!(
         assign_combat_damage(&[attacker(vec![])], false)
@@ -352,4 +356,63 @@ fn test_equal_groups_merge_after_a_step_changes_their_state() {
     );
     assert_eq!(zone.groups[0].qty, Qty::from(5));
     assert!(zone.groups[1].pinned, "a pinned object never merges");
+}
+
+#[test]
+fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
+    use mtg_core::combat::{BlockerDamage, CopyDamage, check_assignment, damage_choice};
+    let combatant =
+        |id: u64, qty: Qty, power: i32, toughness: i32, keywords: Vec<KeywordId>| CombatantInfo {
+            group_id: GroupId(id),
+            qty,
+            power,
+            toughness,
+            keywords,
+            marked_damage: 0,
+        };
+    // A 4/4 trampler blocked by a pile of a trillion 0/1 creatures: it kills four of them and
+    // nothing tramples over, since each blocker needs lethal damage first.
+    let huge: Qty = "1000000000000".parse().unwrap();
+    let attacker = AttackerInCombat {
+        info: combatant(1, Qty::ONE, 4, 4, vec![KeywordId::Trample]),
+        defender_seat: 1,
+        blocked: true,
+        blockers: vec![combatant(2, huge.clone(), 0, 1, vec![])],
+        assignment: None,
+    };
+    let choice = damage_choice(&attacker, false).expect("a trampler has a choice");
+    assert_eq!(choice.blockers[0].copies, huge);
+    assert_eq!(
+        choice.suggested.blockers,
+        vec![BlockerDamage {
+            blocker: GroupId(2),
+            split: vec![
+                CopyDamage {
+                    copies: Qty::from(4),
+                    each: 1
+                },
+                CopyDamage {
+                    copies: &huge - &Qty::from(4),
+                    each: 0
+                },
+            ],
+        }]
+    );
+    assert_eq!(choice.suggested.player, 0);
+    assert_eq!(check_assignment(&choice, &choice.suggested), Ok(()));
+    let mut over = choice.suggested.clone();
+    over.player = 1;
+    over.blockers[0].split[0].copies = Qty::from(3);
+    over.blockers[0].split[1].copies = &huge - &Qty::from(3);
+    assert!(check_assignment(&choice, &over).is_err());
+
+    // One attacker against one blocker without trample has no choice to make.
+    let single = AttackerInCombat {
+        info: combatant(1, Qty::ONE, 4, 4, vec![]),
+        defender_seat: 1,
+        blocked: true,
+        blockers: vec![combatant(2, Qty::ONE, 0, 1, vec![])],
+        assignment: None,
+    };
+    assert!(damage_choice(&single, false).is_none());
 }

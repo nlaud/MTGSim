@@ -2070,6 +2070,104 @@ html.vt-pov .hand-dock {
   align-self: flex-start;
 }
 
+/* The damage dialog: one section per attacker, one block per creature or player it hits */
+.modal.table-dialog.damage-dialog {
+  width: min(440px, 100%);
+}
+
+.damage-dialog form {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.damage-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.damage-choice + .damage-choice {
+  padding-top: 12px;
+  border-top: 1px solid var(--t-line);
+}
+
+.damage-choice-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.damage-traits {
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.damage-reset,
+.damage-remove,
+.damage-add {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.damage-reset {
+  margin-left: auto;
+}
+
+.damage-reset:hover,
+.damage-add:hover {
+  color: var(--t-accent);
+  text-decoration: underline;
+}
+
+.damage-remove:hover {
+  color: var(--t-danger);
+  text-decoration: underline;
+}
+
+.damage-add {
+  align-self: flex-start;
+}
+
+.damage-target {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: var(--t-surface);
+}
+
+.damage-target-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.damage-lethal {
+  color: var(--t-muted);
+}
+
+.damage-split {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.table-dialog-input.damage-input {
+  width: 72px;
+  text-align: right;
+}
+
 /* Mana symbols in the usual colors of the five colors and colorless */
 .mana-pip {
   display: inline-grid;

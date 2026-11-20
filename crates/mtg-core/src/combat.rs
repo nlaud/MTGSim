@@ -44,8 +44,270 @@ pub struct AttackerInCombat {
     /// Whether the attacker was blocked this combat. It stays blocked after its blockers leave
     /// (rule 509.1h).
     pub blocked: bool,
-    /// The creatures that block it and are still on the battlefield, in damage order.
+    /// The creatures that block it and are still on the battlefield, in the order they blocked.
     pub blockers: Vec<CombatantInfo>,
+    /// How its controller divides its damage, when it has a choice. Without one, it takes the
+    /// suggested division.
+    pub assignment: Option<DamageAssignment>,
+}
+
+/// Damage that each attacker of a pile assigns to some of the copies of one blocker it faces:
+/// `copies` of them take `each`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CopyDamage {
+    pub copies: Qty,
+    pub each: i32,
+}
+
+/// How each attacker of a pile divides its damage among its share of one blocking pile. The
+/// copies of the share can take different amounts, so one can die while another lives.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockerDamage {
+    pub blocker: GroupId,
+    pub split: Vec<CopyDamage>,
+}
+
+/// How each attacker of a pile divides its combat damage among the creatures blocking it,
+/// and with trample the player it attacks (rules 510.1c and 702.19b). Every attacker of the
+/// pile divides its damage the same way among its own share of the blockers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DamageAssignment {
+    pub attacker: GroupId,
+    pub blockers: Vec<BlockerDamage>,
+    /// Damage each attacker tramples over to the player.
+    pub player: i32,
+}
+
+/// One blocking pile that each attacker of a pile faces: `copies` of it, and the damage that
+/// is lethal to each copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockerShare {
+    pub blocker: GroupId,
+    pub copies: Qty,
+    /// Lethal damage for one copy: its toughness less the damage marked on it, or 1 from a
+    /// source with deathtouch (rules 702.2c and 702.19b).
+    pub lethal: i32,
+}
+
+/// A blocked attacker whose controller chooses how it divides its combat damage: it is
+/// blocked by two or more creatures, or it has trample.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DamageChoice {
+    pub attacker: GroupId,
+    /// How many attackers the pile holds. Each divides its damage the same way.
+    pub attackers: Qty,
+    /// The damage each attacker deals.
+    pub power: i32,
+    pub trample: bool,
+    pub deathtouch: bool,
+    pub defender_seat: usize,
+    pub blockers: Vec<BlockerShare>,
+    /// A legal division to start from: lethal damage to each blocker in the order they
+    /// blocked, and the rest to the player with trample or to the last blocker hit without.
+    pub suggested: DamageAssignment,
+}
+
+/// The copies of each blocking pile that each attacker of the pile faces.
+fn shares(attacker: &AttackerInCombat) -> Vec<BlockerShare> {
+    let a = &attacker.info;
+    let deathtouch = has_deathtouch(&a.keywords);
+    attacker
+        .blockers
+        .iter()
+        .map(|b| {
+            let left = (b.toughness - b.marked_damage).max(0);
+            BlockerShare {
+                blocker: b.group_id,
+                copies: b.qty.div_whole(&a.qty).unwrap_or(Qty::ONE).max(Qty::ONE),
+                lethal: if deathtouch { left.min(1) } else { left },
+            }
+        })
+        .collect()
+}
+
+/// The division an attacker takes unless its controller chooses another: lethal damage to
+/// each copy of each blocker in the order they blocked, then the rest to the player with
+/// trample, or to the last copy that took damage without it.
+fn suggested_assignment(attacker: &AttackerInCombat, shares: &[BlockerShare]) -> DamageAssignment {
+    let a = &attacker.info;
+    let mut remaining = a.power.max(0);
+    let mut blockers: Vec<BlockerDamage> = Vec::new();
+    for share in shares {
+        let mut split = Vec::new();
+        let mut left = share.copies.clone();
+        if share.lethal > 0 && remaining > 0 {
+            // As many copies as the damage left can kill, then one copy with the rest.
+            let full = Qty::from(remaining / share.lethal).min(left.clone());
+            if full.is_positive() {
+                split.push(CopyDamage {
+                    copies: full.clone(),
+                    each: share.lethal,
+                });
+                left = &left - &full;
+                let used = full.to_i64().unwrap_or(0) * i64::from(share.lethal);
+                remaining -= i32::try_from(used).unwrap_or(remaining);
+            }
+            if left.is_positive() && remaining > 0 && remaining < share.lethal {
+                split.push(CopyDamage {
+                    copies: Qty::ONE,
+                    each: remaining,
+                });
+                left = &left - &Qty::ONE;
+                remaining = 0;
+            }
+        }
+        if left.is_positive() {
+            split.push(CopyDamage {
+                copies: left,
+                each: 0,
+            });
+        }
+        blockers.push(BlockerDamage {
+            blocker: share.blocker,
+            split,
+        });
+    }
+    let mut player = 0;
+    if remaining > 0 {
+        if has_trample(&a.keywords) {
+            player = remaining;
+        } else {
+            // Without trample the rest goes to the last copy that took damage, or to the first
+            // copy when none did.
+            let last = blockers.iter_mut().rev().find_map(|b| {
+                let i = b.split.iter().rposition(|c| c.each > 0)?;
+                Some((b, i))
+            });
+            match last {
+                Some((b, i)) => give_one_more(&mut b.split, i, remaining),
+                None => {
+                    if let Some(b) = blockers.first_mut() {
+                        give_one_more(&mut b.split, 0, remaining);
+                    }
+                }
+            }
+        }
+    }
+    DamageAssignment {
+        attacker: a.group_id,
+        blockers,
+        player,
+    }
+}
+
+/// Adds `extra` damage to one copy of the entry at `i`, splitting that copy off the entry.
+fn give_one_more(split: &mut Vec<CopyDamage>, i: usize, extra: i32) {
+    let Some(entry) = split.get_mut(i) else {
+        return;
+    };
+    let each = entry.each + extra;
+    if entry.copies == Qty::ONE {
+        entry.each = each;
+    } else {
+        entry.copies = &entry.copies - &Qty::ONE;
+        split.insert(
+            i + 1,
+            CopyDamage {
+                copies: Qty::ONE,
+                each,
+            },
+        );
+    }
+}
+
+/// The choice an attacker's controller makes in this damage step, if it has one: a blocked
+/// attacker that deals damage now, with two or more blocking creatures or with trample.
+pub fn damage_choice(attacker: &AttackerInCombat, is_first_strike: bool) -> Option<DamageChoice> {
+    let a = &attacker.info;
+    if !deals_damage_now(&a.keywords, is_first_strike) || a.power <= 0 || !attacker.blocked {
+        return None;
+    }
+    let shares = shares(attacker);
+    let copies = shares.iter().fold(Qty::ZERO, |sum, s| &sum + &s.copies);
+    let trample = has_trample(&a.keywords);
+    if shares.is_empty() || (copies <= Qty::ONE && !trample) {
+        return None;
+    }
+    let suggested = suggested_assignment(attacker, &shares);
+    Some(DamageChoice {
+        attacker: a.group_id,
+        attackers: a.qty.clone(),
+        power: a.power,
+        trample,
+        deathtouch: has_deathtouch(&a.keywords),
+        defender_seat: attacker.defender_seat,
+        blockers: shares,
+        suggested,
+    })
+}
+
+/// Checks a division against the rules: it covers each blocker's copies exactly once, it
+/// assigns all the attacker's damage and no less than nothing to anything, and it gives the
+/// player damage only with trample and only once every blocker has lethal damage (rules
+/// 510.1c and 702.19b).
+pub fn check_assignment(
+    choice: &DamageChoice,
+    assignment: &DamageAssignment,
+) -> Result<(), String> {
+    if assignment.attacker != choice.attacker {
+        return Err("The division is for another attacker".to_string());
+    }
+    if assignment.blockers.len() != choice.blockers.len() {
+        return Err("The division must name each blocker once".to_string());
+    }
+    let mut total = Qty::from(assignment.player);
+    let mut all_lethal = true;
+    for share in &choice.blockers {
+        let mut named = assignment
+            .blockers
+            .iter()
+            .filter(|b| b.blocker == share.blocker);
+        let (Some(part), None) = (named.next(), named.next()) else {
+            return Err("The division must name each blocker once".to_string());
+        };
+        let mut copies = Qty::ZERO;
+        for c in &part.split {
+            if c.each < 0 || c.copies.is_negative() {
+                return Err("Damage cannot be less than nothing".to_string());
+            }
+            copies += &c.copies;
+            total += &(&c.copies * &Qty::from(c.each));
+            if c.copies.is_positive() && c.each < share.lethal {
+                all_lethal = false;
+            }
+        }
+        if copies != share.copies {
+            return Err("The division must cover each blocking creature once".to_string());
+        }
+    }
+    if assignment.player < 0 {
+        return Err("Damage cannot be less than nothing".to_string());
+    }
+    if total != Qty::from(choice.power) {
+        return Err(format!(
+            "The division must assign exactly {} damage",
+            choice.power
+        ));
+    }
+    if assignment.player > 0 && !choice.trample {
+        return Err("Only an attacker with trample assigns damage to the player".to_string());
+    }
+    if assignment.player > 0 && !all_lethal {
+        return Err(
+            "Each blocking creature needs lethal damage before the rest tramples over".to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// Whether a creature deals damage in this combat damage step (rules 510.4, 702.4b, 702.7b).
@@ -125,9 +387,9 @@ fn add_mark(marks: &mut Vec<DamageMark>, target: GroupId, count: Qty, each: i32,
 /// Each attacker and each blocker deals damage only in a step it takes part in, so a blocker
 /// with first strike hits an attacker without it in the first step. A pile of attackers
 /// blocked by a pile of blockers is that many identical pairs: each attacker faces its share of
-/// each blocker pile, assigns lethal damage to them in order (rule 510.1c), and with trample
-/// assigns the rest to the player (rule 702.19b). A blocked attacker whose blockers have all
-/// left deals no damage unless it has trample.
+/// each blocker pile and divides its damage among them as its controller chose (rule 510.1c),
+/// with trample over to the player (rule 702.19b), or else as suggested. A blocked attacker
+/// whose blockers have all left deals no damage unless it has trample.
 pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: bool) -> CombatDamage {
     let mut damage = CombatDamage::default();
 
@@ -147,62 +409,40 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                     &Qty::from(a.power) * &units,
                 );
             } else if !attacker.blockers.is_empty() {
-                // One attacker of the pile against its share of each blocker pile: the damage
-                // each of those blocker objects takes, in damage assignment order.
-                let mut remaining = a.power;
-                let mut per_copy: Vec<Vec<i32>> = Vec::new();
-                for blocker in &attacker.blockers {
-                    let copies = blocker.qty.to_i64().map_or(1, |b| (b / units_i).max(1));
-                    let lethal = if deathtouch {
-                        1
-                    } else {
-                        (blocker.toughness - blocker.marked_damage).max(1)
-                    };
-                    let mut slot = Vec::new();
-                    for _ in 0..copies {
-                        if remaining <= 0 {
-                            break;
-                        }
-                        let give = remaining.min(lethal);
-                        slot.push(give);
-                        remaining -= give;
-                    }
-                    per_copy.push(slot);
-                }
-                // With trample the rest goes to the player, after the blockers (rule 702.19b).
-                // Without it the rest goes to the last blocker it hits.
-                let trampled = remaining > 0 && trample;
-                if remaining > 0
-                    && !trample
-                    && let Some(last) = per_copy.iter_mut().rev().find_map(|s| s.last_mut())
-                {
-                    *last += remaining;
-                }
-                for (blocker, slot) in attacker.blockers.iter().zip(per_copy) {
-                    let total: i32 = slot.iter().sum();
+                let shares = shares(attacker);
+                let chosen = attacker.assignment.clone().filter(|chosen| {
+                    damage_choice(attacker, is_first_strike)
+                        .is_some_and(|choice| check_assignment(&choice, chosen).is_ok())
+                });
+                let assignment = chosen.unwrap_or_else(|| suggested_assignment(attacker, &shares));
+                // The events keep the order of the division: the blockers, then the player.
+                for part in &assignment.blockers {
+                    let total = part
+                        .split
+                        .iter()
+                        .fold(Qty::ZERO, |sum, c| &sum + &(&c.copies * &Qty::from(c.each)));
                     add_damage(
                         &mut damage.events,
                         a.group_id,
-                        CombatDamageTarget::Group(blocker.group_id),
-                        &Qty::from(total) * &units,
+                        CombatDamageTarget::Group(part.blocker),
+                        &total * &units,
                     );
-                    for each in slot {
+                    for c in &part.split {
                         add_mark(
                             &mut damage.marks,
-                            blocker.group_id,
-                            units.clone(),
-                            each,
+                            part.blocker,
+                            &c.copies * &units,
+                            c.each,
                             deathtouch,
                         );
                     }
                 }
-                // The events keep damage assignment order: the blockers first, then the player.
-                if trampled {
+                if assignment.player > 0 {
                     add_damage(
                         &mut damage.events,
                         a.group_id,
                         player,
-                        &Qty::from(remaining) * &units,
+                        &Qty::from(assignment.player) * &units,
                     );
                 }
             }

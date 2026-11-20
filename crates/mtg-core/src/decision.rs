@@ -1,4 +1,5 @@
 use crate::catalog::TokenDef;
+use crate::combat::{DamageAssignment, DamageChoice};
 use crate::mana_pool::ManaPool;
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
@@ -99,6 +100,14 @@ pub enum DecisionRequest {
         legal_blockers: Vec<GroupId>,
         attackers: Vec<GroupId>,
     },
+    /// The attacking player divides the combat damage of the attackers that have a choice
+    /// (rules 510.1c and 702.19b).
+    AssignCombatDamage {
+        seat: usize,
+        /// The first strike damage step, rather than the regular one (rule 510.4).
+        first_strike: bool,
+        choices: Vec<DamageChoice>,
+    },
     GameOver(GameOver),
 }
 
@@ -114,6 +123,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseColorChoice { seat, .. } => Some(*seat),
             DecisionRequest::DeclareAttackers { seat, .. } => Some(*seat),
             DecisionRequest::DeclareBlockers { seat, .. } => Some(*seat),
+            DecisionRequest::AssignCombatDamage { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -184,6 +194,10 @@ pub enum Decision {
     },
     DeclareBlockers {
         blocks: Vec<BlockAssignment>,
+    },
+    /// One division for each attacker the request lists.
+    AssignCombatDamage {
+        assignments: Vec<DamageAssignment>,
     },
     Discard {
         card_ids: Vec<GroupId>,

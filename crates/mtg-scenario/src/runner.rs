@@ -1,5 +1,6 @@
 use crate::parser::{ScenarioCmd, TargetArg};
 use anyhow::{Result, anyhow};
+use mtg_core::combat::{BlockerDamage, CopyDamage, DamageAssignment};
 use mtg_core::decision::BlockAssignment;
 use mtg_core::{
     CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectKind,
@@ -356,6 +357,82 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     _ => {}
                 }
             }
+            ScenarioCmd::Damage { divisions, refused } => {
+                // Play goes on to the damage step, where the attacking player divides.
+                let mut choices = None;
+                for _ in 0..100 {
+                    match game.advance() {
+                        DecisionRequest::AssignCombatDamage { choices: c, .. } => {
+                            choices = Some(c);
+                            break;
+                        }
+                        DecisionRequest::Priority { .. } => game.submit(Decision::PassPriority)?,
+                        other => return Err(anyhow!("Expected a damage division, got {other:?}")),
+                    }
+                }
+                let choices = choices.ok_or_else(|| anyhow!("No attacker has damage to divide"))?;
+                let mut assignments: Vec<DamageAssignment> =
+                    choices.iter().map(|c| c.suggested.clone()).collect();
+                for division in &divisions {
+                    // The attacker of that name whose blockers carry the names given.
+                    let found = choices.iter().position(|c| {
+                        group_name(&game, c.attacker)
+                            .is_some_and(|n| n.eq_ignore_ascii_case(&division.attacker))
+                            && division.blockers.iter().all(|(name, _)| {
+                                c.blockers.iter().any(|b| {
+                                    group_name(&game, b.blocker)
+                                        .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                                })
+                            })
+                    });
+                    let i = found.ok_or_else(|| {
+                        anyhow!("No attacker '{}' with those blockers", division.attacker)
+                    })?;
+                    let choice = &choices[i];
+                    let blockers = choice
+                        .blockers
+                        .iter()
+                        .map(|share| {
+                            let named = division.blockers.iter().find(|(name, _)| {
+                                group_name(&game, share.blocker)
+                                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                            });
+                            let split = match named {
+                                Some((_, split)) => split
+                                    .iter()
+                                    .map(|&(copies, each)| CopyDamage {
+                                        copies: Qty::from(copies),
+                                        each,
+                                    })
+                                    .collect(),
+                                None => vec![CopyDamage {
+                                    copies: share.copies.clone(),
+                                    each: 0,
+                                }],
+                            };
+                            BlockerDamage {
+                                blocker: share.blocker,
+                                split,
+                            }
+                        })
+                        .collect();
+                    assignments[i] = DamageAssignment {
+                        attacker: choice.attacker,
+                        blockers,
+                        player: division.player,
+                    };
+                }
+                let result = game.submit(Decision::AssignCombatDamage { assignments });
+                match (refused, result) {
+                    (false, Err(e)) => return Err(anyhow!("Failed to divide damage: {e}")),
+                    (true, Ok(())) => {
+                        return Err(anyhow!(
+                            "Damage division {divisions:?} was accepted, expected a refusal"
+                        ));
+                    }
+                    _ => {}
+                }
+            }
             ScenarioCmd::CancelCast => {
                 game.submit(Decision::CancelCast)
                     .map_err(|e| anyhow!("Failed to cancel the cast: {e}"))?;
@@ -407,6 +484,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         }
                         DecisionRequest::PayMana { .. } => {
                             game.submit(Decision::PayMana { auto: true })?;
+                        }
+                        DecisionRequest::AssignCombatDamage { choices, .. } => {
+                            let assignments = choices.into_iter().map(|c| c.suggested).collect();
+                            game.submit(Decision::AssignCombatDamage { assignments })?;
                         }
                         DecisionRequest::GameOver(_) => break,
                         _ => break,
@@ -592,6 +673,15 @@ fn find_card_in_hand(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
         }
     }
     None
+}
+
+/// The name of a battlefield group's card or token.
+fn group_name(game: &Game, id: GroupId) -> Option<String> {
+    let g = game.battlefield.find(id)?;
+    match &g.state.kind {
+        ObjectKind::Card(cid) => game.catalog.get(cid).map(|def| def.face.name.clone()),
+        ObjectKind::Token(t) => Some(t.name.clone()),
+    }
 }
 
 fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<GroupId> {

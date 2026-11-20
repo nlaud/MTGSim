@@ -32,6 +32,7 @@ import { CombatArrows } from './table/CombatArrows';
 import { combatLinks } from './table/combatLinks';
 import { GameOverBanner } from './table/GameOverBanner';
 import { BlockAssignDialog } from './table/BlockAssignDialog';
+import { DamageAssignDialog } from './table/DamageAssignDialog';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
 import {
@@ -113,6 +114,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} puts cards on the bottom`;
     case 'discardToHandSize':
       return `${name} discards to hand size`;
+    case 'assignCombatDamage':
+      return `${name} assigns combat damage`;
     default:
       return null;
   }
@@ -1325,6 +1328,21 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           }}
           onCancel={() => {
             setPileDialog(null);
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'assignCombatDamage' && canViewerAct && (
+        <DamageAssignDialog
+          key={currentView.decisionIndex}
+          choices={activeRequest.choices}
+          nameOf={(id) => {
+            const group = currentView.battlefield.find((g) => g.id === id);
+            return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
+          }}
+          playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
+          onConfirm={(assignments) => {
+            sendDecision({ action: 'assignCombatDamage', assignments });
           }}
         />
       )}

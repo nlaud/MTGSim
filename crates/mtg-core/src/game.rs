@@ -1,7 +1,7 @@
 use crate::catalog::CardCatalog;
 use crate::combat::{
     AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
-    CombatantInfo, assign_combat_damage,
+    CombatantInfo, DamageAssignment, assign_combat_damage, check_assignment, damage_choice,
 };
 use crate::decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
@@ -179,6 +179,8 @@ pub struct Game {
     pub declared_blockers_this_step: bool,
     pub first_strike_damage_done: bool,
     pub regular_damage_done: bool,
+    /// How the attacking player divided the combat damage of the step being dealt.
+    pub damage_assignments: Option<Vec<DamageAssignment>>,
 
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
@@ -304,6 +306,7 @@ impl Game {
             declared_blockers_this_step: false,
             first_strike_damage_done: false,
             regular_damage_done: false,
+            damage_assignments: None,
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -785,6 +788,7 @@ impl Game {
                     self.declared_blockers_this_step = false;
                     self.first_strike_damage_done = false;
                     self.regular_damage_done = false;
+                    self.damage_assignments = None;
                     let seat = self.priority_player.unwrap_or(self.active_player);
                     let req = self.priority_request(seat);
                     self.pending_request = Some(req.clone());
@@ -884,6 +888,10 @@ impl Game {
                 }
                 Step::FirstStrikeCombatDamage => {
                     if !self.first_strike_damage_done {
+                        if let Some(req) = self.damage_assignment_request(true) {
+                            self.pending_request = Some(req.clone());
+                            return req;
+                        }
                         self.perform_combat_damage(true);
                         self.first_strike_damage_done = true;
                         if let Some(go) = self.check_state_based_actions() {
@@ -900,6 +908,10 @@ impl Game {
                 }
                 Step::CombatDamage => {
                     if !self.regular_damage_done {
+                        if let Some(req) = self.damage_assignment_request(false) {
+                            self.pending_request = Some(req.clone());
+                            return req;
+                        }
                         self.perform_combat_damage(false);
                         self.regular_damage_done = true;
                         if let Some(go) = self.check_state_based_actions() {
@@ -2203,6 +2215,42 @@ impl Game {
                 self.priority_player = Some(self.active_player);
                 Ok(())
             }
+            Decision::AssignCombatDamage { assignments } => {
+                let Some(DecisionRequest::AssignCombatDamage {
+                    choices,
+                    first_strike,
+                    ..
+                }) = self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not assigning combat damage".to_string(),
+                    ));
+                };
+                // The board may have changed since the request, so the choices are taken again.
+                let now: Vec<_> = self
+                    .combat_attackers()
+                    .iter()
+                    .filter_map(|a| damage_choice(a, first_strike))
+                    .collect();
+                if now != choices || assignments.len() != choices.len() {
+                    return Err(DecisionError::InvalidDecision(
+                        "Divide the damage of each attacker the request lists once".to_string(),
+                    ));
+                }
+                for choice in &choices {
+                    let mut given = assignments.iter().filter(|a| a.attacker == choice.attacker);
+                    let (Some(assignment), None) = (given.next(), given.next()) else {
+                        return Err(DecisionError::InvalidDecision(
+                            "Divide the damage of each attacker the request lists once".to_string(),
+                        ));
+                    };
+                    check_assignment(choice, assignment).map_err(DecisionError::InvalidDecision)?;
+                }
+                self.damage_assignments = Some(assignments.clone());
+                self.decision_log
+                    .push(Decision::AssignCombatDamage { assignments });
+                Ok(())
+            }
             Decision::Discard { card_ids } => {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
@@ -3330,7 +3378,29 @@ impl Game {
         })
     }
 
-    fn perform_combat_damage(&mut self, is_first_strike: bool) {
+    /// The request for the attacking player to divide combat damage in this step, unless no
+    /// attacker has a choice or the player has divided it already.
+    fn damage_assignment_request(&self, is_first_strike: bool) -> Option<DecisionRequest> {
+        if self.damage_assignments.is_some() {
+            return None;
+        }
+        let choices: Vec<_> = self
+            .combat_attackers()
+            .iter()
+            .filter_map(|a| damage_choice(a, is_first_strike))
+            .collect();
+        if choices.is_empty() {
+            return None;
+        }
+        Some(DecisionRequest::AssignCombatDamage {
+            seat: self.active_player,
+            first_strike: is_first_strike,
+            choices,
+        })
+    }
+
+    /// Each attacking group still on the battlefield, with its blockers still there.
+    fn combat_attackers(&self) -> Vec<AttackerInCombat> {
         let combatant = |g: &Group| -> Option<CombatantInfo> {
             let def = self.get_card_def(&g.state.kind)?;
             Some(CombatantInfo {
@@ -3367,7 +3437,21 @@ impl Game {
                 defender_seat: att.defender_seat,
                 blocked: !blocks.is_empty(),
                 blockers,
+                assignment: None,
             });
+        }
+        attackers
+    }
+
+    fn perform_combat_damage(&mut self, is_first_strike: bool) {
+        // Each attacker divides its damage as its controller chose, if it had a choice.
+        let chosen = self.damage_assignments.take().unwrap_or_default();
+        let mut attackers = self.combat_attackers();
+        for attacker in &mut attackers {
+            attacker.assignment = chosen
+                .iter()
+                .find(|a| a.attacker == attacker.info.group_id)
+                .cloned();
         }
 
         let damage = assign_combat_damage(&attackers, is_first_strike);

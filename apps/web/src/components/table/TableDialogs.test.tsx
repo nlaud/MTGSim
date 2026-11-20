@@ -4,6 +4,8 @@ import { parseCount } from '../cardStackUtils';
 import { ColorChoiceDialog } from './ColorChoiceDialog';
 import { PileQuantityDialog } from './PileQuantityDialog';
 import { BlockAssignDialog } from './BlockAssignDialog';
+import { DamageAssignDialog } from './DamageAssignDialog';
+import type { DamageChoice } from '../../generated/DamageChoice';
 
 describe('parseCount', () => {
   it('reads digit grouping and rejects anything that is not a whole number', () => {
@@ -214,5 +216,89 @@ describe('BlockAssignDialog', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Block with 4' }));
     expect(onConfirm).toHaveBeenCalledWith([{ blockers: '4', attackers: '2' }]);
+  });
+});
+
+describe('DamageAssignDialog', () => {
+  // A 5/5 trampler blocked by two 0/1 Saplings and a 0/3 Wall. The game suggests lethal
+  // damage to each: 1 to each Sapling and 3 to the Wall.
+  const choice: DamageChoice = {
+    attacker: 1,
+    attackers: '1',
+    power: 5,
+    trample: true,
+    deathtouch: false,
+    defenderSeat: 1,
+    blockers: [
+      { blocker: 2, copies: '2', lethal: 1 },
+      { blocker: 3, copies: '1', lethal: 3 },
+    ],
+    suggested: {
+      attacker: 1,
+      blockers: [
+        { blocker: 2, split: [{ copies: '2', each: 1 }] },
+        { blocker: 3, split: [{ copies: '1', each: 3 }] },
+      ],
+      player: 0,
+    },
+  };
+  const names: Record<number, string> = { 1: 'Rhino', 2: 'Sapling', 3: 'Wall' };
+  const renderDialog = (onConfirm = vi.fn()) => {
+    render(
+      <DamageAssignDialog
+        choices={[choice]}
+        nameOf={(id) => names[id] ?? ''}
+        playerName={() => 'Seat 2'}
+        onConfirm={onConfirm}
+      />,
+    );
+    return onConfirm;
+  };
+
+  it('starts from the suggestion and keeps the rules of trample', () => {
+    const onConfirm = renderDialog();
+    expect(screen.getByRole('status')).toHaveTextContent('All damage is assigned.');
+    // Less than lethal on the Wall cannot trample over.
+    fireEvent.change(screen.getByLabelText('Damage to Wall'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Damage to Seat 2'), { target: { value: '2' } });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Each blocker needs lethal damage before the rest tramples over.',
+    );
+    expect(screen.getByRole('button', { name: 'Assign damage' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Damage to Seat 2'), { target: { value: '0' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Rhino has 2 damage left to assign.');
+    fireEvent.click(screen.getByRole('button', { name: 'Suggested' }));
+    expect(screen.getByLabelText('Damage to Wall')).toHaveValue('3');
+    fireEvent.click(screen.getByRole('button', { name: 'Assign damage' }));
+    expect(onConfirm).toHaveBeenCalledWith([choice.suggested]);
+  });
+
+  it('gives the copies of one blocking pile different damage', () => {
+    const onConfirm = renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Split Sapling further' }));
+    fireEvent.change(screen.getByLabelText('How many Sapling, group 1'), {
+      target: { value: '1' },
+    });
+    fireEvent.change(screen.getByLabelText('Damage to each Sapling, group 1'), {
+      target: { value: '2' },
+    });
+    expect(screen.getByLabelText('How many Sapling, group 2')).toHaveValue('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Assign damage' }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      {
+        attacker: 1,
+        blockers: [
+          {
+            blocker: 2,
+            split: [
+              { copies: '1', each: 2 },
+              { copies: '1', each: 0 },
+            ],
+          },
+          { blocker: 3, split: [{ copies: '1', each: 3 }] },
+        ],
+        player: 0,
+      },
+    ]);
   });
 });
