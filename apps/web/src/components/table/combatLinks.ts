@@ -1,12 +1,15 @@
-import type { BlockAssignment } from '../../generated/BlockAssignment';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
+import { blockedPart, blockerPartKey } from './blockPlan';
+import type { PendingBlock } from './blockPlan';
 
 /** One combat relation to draw: an attacker and its defender, or a blocker and its attacker. */
 export interface CombatLink {
   from: GroupId;
-  to: { kind: 'group'; id: GroupId } | { kind: 'player'; seat: number };
+  /** The part of the pile the arrow leaves from. Without one, the rest of the pile. */
+  fromPart?: string | undefined;
+  to: { kind: 'group'; id: GroupId; part?: string | undefined } | { kind: 'player'; seat: number };
   role: 'attack' | 'block';
   /** Picked but not declared yet. */
   pending: boolean;
@@ -19,7 +22,7 @@ export interface CombatLink {
 export function combatLinks(
   battlefield: readonly (GroupView | Group)[],
   pendingAttacks: ReadonlyMap<GroupId, { defender: number }>,
-  pendingBlocks: readonly BlockAssignment[],
+  pendingBlocks: readonly PendingBlock[],
 ): CombatLink[] {
   const links: CombatLink[] = [];
   const present = new Set<GroupId>(battlefield.map((g) => g.id));
@@ -29,7 +32,7 @@ export function combatLinks(
   const addBlock = (attacker: GroupId, qty: string) => {
     blocked.set(attacker, (blocked.get(attacker) ?? 0n) + BigInt(qty));
   };
-  for (const b of pendingBlocks) addBlock(b.attacker, b.attackers);
+  for (const b of pendingBlocks) if (b.joins === null) addBlock(b.attacker, b.attackers);
   for (const g of battlefield) {
     if (g.state.blocking !== null) addBlock(g.state.blocking, g.qty);
   }
@@ -55,15 +58,21 @@ export function combatLinks(
   for (const [id, attack] of pendingAttacks) {
     links.push({
       from: id,
+      fromPart: 'attack',
       to: { kind: 'player', seat: attack.defender },
       role: 'attack',
       pending: true,
     });
   }
-  for (const { blocker, attacker } of pendingBlocks) {
+  for (const block of pendingBlocks) {
     links.push({
-      from: blocker,
-      to: { kind: 'group', id: attacker },
+      from: block.blocker,
+      fromPart: blockerPartKey(block.id),
+      to: {
+        kind: 'group',
+        id: block.attacker,
+        part: blockedPart(pendingBlocks, block, battlefield),
+      },
       role: 'block',
       pending: true,
     });

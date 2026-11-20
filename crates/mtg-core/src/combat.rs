@@ -169,19 +169,14 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                     }
                     per_copy.push(slot);
                 }
-                if remaining > 0 {
-                    if trample {
-                        add_damage(
-                            &mut damage.events,
-                            a.group_id,
-                            player,
-                            &Qty::from(remaining) * &units,
-                        );
-                    } else if let Some(last) = per_copy.iter_mut().rev().find_map(|s| s.last_mut())
-                    {
-                        // Without trample the rest goes to the last blocker it hits.
-                        *last += remaining;
-                    }
+                // With trample the rest goes to the player, after the blockers (rule 702.19b).
+                // Without it the rest goes to the last blocker it hits.
+                let trampled = remaining > 0 && trample;
+                if remaining > 0
+                    && !trample
+                    && let Some(last) = per_copy.iter_mut().rev().find_map(|s| s.last_mut())
+                {
+                    *last += remaining;
                 }
                 for (blocker, slot) in attacker.blockers.iter().zip(per_copy) {
                     let total: i32 = slot.iter().sum();
@@ -201,11 +196,24 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                         );
                     }
                 }
+                // The events keep damage assignment order: the blockers first, then the player.
+                if trampled {
+                    add_damage(
+                        &mut damage.events,
+                        a.group_id,
+                        player,
+                        &Qty::from(remaining) * &units,
+                    );
+                }
             }
         }
 
         // Blockers hit the attacker they block, in the steps they take part in. A blocker pile
-        // spreads evenly over the attackers it blocks, one share per attacker.
+        // spreads evenly over the attackers it blocks, one share per attacker. Every attacker
+        // of the pile takes the damage of all its blockers, so it gets one mark with the sum:
+        // marks with the same amount would otherwise merge as if they hit different attackers.
+        let mut each_attacker_takes: i32 = 0;
+        let mut deathtouched = false;
         for blocker in &attacker.blockers {
             if deals_damage_now(&blocker.keywords, is_first_strike) && blocker.power > 0 {
                 let total = &Qty::from(blocker.power) * &blocker.qty;
@@ -218,15 +226,18 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                 let each = total
                     .to_i64()
                     .map_or(i64::from(blocker.power), |t| t / units_i);
-                add_mark(
-                    &mut damage.marks,
-                    a.group_id,
-                    units.clone(),
-                    i32::try_from(each).unwrap_or(i32::MAX),
-                    has_deathtouch(&blocker.keywords),
-                );
+                each_attacker_takes =
+                    each_attacker_takes.saturating_add(i32::try_from(each).unwrap_or(i32::MAX));
+                deathtouched |= has_deathtouch(&blocker.keywords);
             }
         }
+        add_mark(
+            &mut damage.marks,
+            a.group_id,
+            units,
+            each_attacker_takes,
+            deathtouched,
+        );
     }
 
     damage

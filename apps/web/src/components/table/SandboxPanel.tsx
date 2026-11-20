@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import type { CardType } from '../../generated/CardType';
+import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
 
 interface SandboxPanelProps {
@@ -10,6 +11,23 @@ interface SandboxPanelProps {
   onCreateTokens: (seat: number, definition: TokenDef, qty: string) => void;
   onRewind: (upto: number) => void;
 }
+
+/** The keywords a creature token can have, in the order the form lists them. */
+const TOKEN_KEYWORDS: [KeywordId, string][] = [
+  ['flying', 'Flying'],
+  ['reach', 'Reach'],
+  ['trample', 'Trample'],
+  ['deathtouch', 'Deathtouch'],
+  ['firstStrike', 'First strike'],
+  ['doubleStrike', 'Double strike'],
+  ['menace', 'Menace'],
+  ['lifelink', 'Lifelink'],
+  ['vigilance', 'Vigilance'],
+  ['haste', 'Haste'],
+  ['defender', 'Defender'],
+  ['hexproof', 'Hexproof'],
+  ['indestructible', 'Indestructible'],
+];
 
 export function SandboxPanel({
   playerCount,
@@ -25,6 +43,7 @@ export function SandboxPanel({
   const [power, setPower] = useState('1');
   const [toughness, setToughness] = useState('1');
   const [qty, setQty] = useState('1');
+  const [keywords, setKeywords] = useState<KeywordId[]>([]);
 
   // Rewind slider state
   const [sliderVal, setSliderVal] = useState<number>(decisionIndex);
@@ -51,7 +70,9 @@ export function SandboxPanel({
       colors: [],
       power: p !== null && !isNaN(p) ? p : null,
       toughness: t !== null && !isNaN(t) ? t : null,
-      keywords: [],
+      keywords: isCreature
+        ? TOKEN_KEYWORDS.map(([k]) => k).filter((k) => keywords.includes(k))
+        : [],
       source: null,
     };
 
@@ -145,6 +166,29 @@ export function SandboxPanel({
               />
             </div>
           </div>
+        )}
+
+        {isCreature && (
+          <fieldset className="form-row token-keywords">
+            <legend>Keywords</legend>
+            <div className="token-keyword-list">
+              {TOKEN_KEYWORDS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="token-keyword"
+                  aria-pressed={keywords.includes(id)}
+                  onClick={() => {
+                    setKeywords((prev) =>
+                      prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id],
+                    );
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         )}
 
         <div className="form-row">

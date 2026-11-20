@@ -1,0 +1,14 @@
+# 509.1a - A single creature blocks one attacker of an attacking pile; the rest are unblocked.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+seat 1 battlefield: Test Ogre x3
+seat 2 battlefield: Test Wall x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Ogre" x3 defender seat 2
+turn 1 declareblockers seat 2
+block "Test Wall" "Test Ogre"
+pass all
+expect seat 2 life: 14
+expect seat 1 battlefield: Test Ogre x3
+expect seat 2 battlefield: Test Wall x1

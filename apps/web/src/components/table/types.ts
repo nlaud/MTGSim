@@ -60,8 +60,11 @@ export function turnOrderLabel(seat: number, firstSeat: number, playerCount: num
  * declaration goes to the game. The table shows that part as a tile of its own.
  */
 export interface PendingPart {
+  /** Tells the parts of one pile apart. */
+  key: string;
   qty: Qty;
-  role: 'attack' | 'block';
+  /** Attacks, blocks, or is an attacker that a block takes from its pile. */
+  role: 'attack' | 'block' | 'blocked';
 }
 
 /** The key of a token definition in the token art cache. */

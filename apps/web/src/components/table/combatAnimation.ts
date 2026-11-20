@@ -41,28 +41,35 @@ export function newCombatDamage(
   return keepsBefore ? after.slice(before.length) : [...after];
 }
 
-/** One blow of combat: a creature moves into what it damages, and both sides may be hurt. */
-export interface CombatBlow {
-  /** The creature that moves. */
-  source: number;
+/** One stop of a charge: what the creature hits there, and what hits it back. */
+export interface CombatStop {
   target: CombatDamageEvent['target'];
   /** Damage the target takes. */
   dealt: string;
-  /** Damage the source takes back from a blocker in the same blow, if any. */
+  /** Damage the creature takes back from a blocker at this stop, if any. */
   taken: string | null;
 }
 
+/** One creature's part of combat: it moves through what it damages, in order. */
+export interface CombatCharge {
+  /** The creature that moves. */
+  source: number;
+  stops: CombatStop[];
+}
+
 /**
- * Turns damage events into blows. An attacker slams into its blocker, and the damage the
- * blocker deals back lands in the same blow, so the two creatures trade hits at once.
- * A blocker moves on its own only when the attacker it blocks deals it no damage.
+ * Turns damage events into charges. An attacker moves through each creature it damages in
+ * damage assignment order, and then into the player it tramples over. A blocker's damage to
+ * the attacker lands when the attacker reaches it, so the two trade hits at once. A blocker
+ * moves on its own only when the attacker it blocks deals it no damage.
  */
-export function combatBlows(
+export function combatCharges(
   events: readonly CombatDamageEvent[],
   attackers: ReadonlySet<number>,
-): CombatBlow[] {
+): CombatCharge[] {
   const used = new Set<number>();
-  const blows: CombatBlow[] = [];
+  const charges: CombatCharge[] = [];
+  const bySource = new Map<number, CombatCharge>();
   events.forEach((event, i) => {
     if (used.has(i) || !attackers.has(event.source)) return;
     used.add(i);
@@ -81,14 +88,23 @@ export function combatBlows(
         taken = events[back]?.amount ?? null;
       }
     }
-    blows.push({ source: event.source, target: event.target, dealt: event.amount, taken });
+    let charge = bySource.get(event.source);
+    if (!charge) {
+      charge = { source: event.source, stops: [] };
+      bySource.set(event.source, charge);
+      charges.push(charge);
+    }
+    charge.stops.push({ target: event.target, dealt: event.amount, taken });
   });
   events.forEach((event, i) => {
     if (!used.has(i)) {
-      blows.push({ source: event.source, target: event.target, dealt: event.amount, taken: null });
+      charges.push({
+        source: event.source,
+        stops: [{ target: event.target, dealt: event.amount, taken: null }],
+      });
     }
   });
-  return blows;
+  return charges;
 }
 
 /** Shows the damage an object takes as a number that rises and fades over it. */
@@ -134,55 +150,76 @@ function hit(el: HTMLElement, amount: string): void {
   floatDamage(el, amount);
 }
 
+/** How long a charge takes to reach its first stop, and to move on to each later one. */
+const FIRST_LEG_MS = SMASH_DURATION_MS * 0.45;
+const NEXT_LEG_MS = 240;
+/** The bounce after the last hit, and the way back. */
+const RECOIL_MS = SMASH_DURATION_MS * 0.2;
+const RETURN_MS = SMASH_DURATION_MS * 0.35;
+/** How far toward each target the creature moves, so it slams into it without covering it. */
+const REACH = 0.55;
+
 /**
- * Plays the combat damage smash on the board as it was before the damage: each attacker
- * slams into what it damages in assignment order, and a blocker hits back in the same blow.
- * The caller shows the result (damage marked, creatures that died) afterwards.
+ * Plays the combat damage smash on the board as it was before the damage. Each attacker
+ * moves through what it damages in assignment order: every blocker, then the player it
+ * tramples over. Each target is hit as the attacker reaches it, and a blocker hits back at
+ * the same moment. The caller shows the result (damage marked, creatures that died)
+ * afterwards.
  */
 export async function playCombatDamageSmash(
   events: CombatDamageEvent[],
   attackers: ReadonlySet<number> = new Set(),
 ): Promise<void> {
-  for (const blow of combatBlows(events, attackers)) {
-    const sourceEl = findGroupElement(blow.source);
-    const targetEl = findTargetElement(blow.target);
-    if (!sourceEl || !targetEl) {
-      continue;
-    }
+  for (const charge of combatCharges(events, attackers)) {
+    const sourceEl = findGroupElement(charge.source);
+    if (!sourceEl) continue;
+    const stops = charge.stops.flatMap((stop) => {
+      const el = findTargetElement(stop.target);
+      return el ? [{ ...stop, el }] : [];
+    });
+    if (stops.length === 0) continue;
 
     const sRect = sourceEl.getBoundingClientRect();
-    const tRect = targetEl.getBoundingClientRect();
-    const dx = tRect.left + tRect.width / 2 - (sRect.left + sRect.width / 2);
-    const dy = tRect.top + tRect.height / 2 - (sRect.top + sRect.height / 2);
-    const lungeX = dx * 0.55;
-    const lungeY = dy * 0.55;
+    const sx = sRect.left + sRect.width / 2;
+    const sy = sRect.top + sRect.height / 2;
+    const lunge = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      const x = (r.left + r.width / 2 - sx) * REACH;
+      const y = (r.top + r.height / 2 - sy) * REACH;
+      return { x, y, css: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` };
+    };
+
+    // The time each stop is reached, from the start of the charge.
+    const arrivals = stops.map((_, i) => FIRST_LEG_MS + i * NEXT_LEG_MS);
+    const lastArrival = arrivals[arrivals.length - 1] ?? FIRST_LEG_MS;
+    const duration = lastArrival + RECOIL_MS + RETURN_MS;
+    const last = lunge(stops[stops.length - 1]?.el ?? sourceEl);
+    const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+    const keyframes: Keyframe[] = [
+      { transform: 'none', easing },
+      ...stops.map((stop, i) => ({
+        transform: `${lunge(stop.el).css} scale(1.08)`,
+        offset: (arrivals[i] ?? 0) / duration,
+        easing,
+      })),
+      {
+        transform: `translate(${(last.x * 0.8).toFixed(1)}px, ${(last.y * 0.8).toFixed(1)}px) scale(1.02)`,
+        offset: (lastArrival + RECOIL_MS) / duration,
+        easing,
+      },
+      { transform: 'none' },
+    ];
 
     try {
       sourceEl.style.zIndex = '100';
-      const sourceAnim = sourceEl.animate(
-        [
-          { transform: 'none' },
-          {
-            transform: `translate(${lungeX.toFixed(1)}px, ${lungeY.toFixed(1)}px) scale(1.08)`,
-            offset: 0.45,
-          },
-          {
-            transform: `translate(${(lungeX * 0.8).toFixed(1)}px, ${(lungeY * 0.8).toFixed(1)}px) scale(1.02)`,
-            offset: 0.65,
-          },
-          { transform: 'none' },
-        ],
-        { duration: SMASH_DURATION_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-      );
-
-      // At impact both sides take their damage.
-      window.setTimeout(() => {
-        hit(targetEl, blow.dealt);
-        if (blow.taken !== null) {
-          hit(sourceEl, blow.taken);
-        }
-      }, SMASH_DURATION_MS * 0.4);
-
+      const sourceAnim = sourceEl.animate(keyframes, { duration });
+      // Each target takes its damage as the creature reaches it, and hits back at once.
+      stops.forEach((stop, i) => {
+        window.setTimeout(() => {
+          hit(stop.el, stop.dealt);
+          if (stop.taken !== null) hit(sourceEl, stop.taken);
+        }, arrivals[i]);
+      });
       await sourceAnim.finished;
     } catch {
       // An element that left the page cannot animate.

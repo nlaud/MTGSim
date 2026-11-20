@@ -3,7 +3,9 @@ use crate::combat::{
     AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
     CombatantInfo, assign_combat_damage,
 };
-use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver, PriorityAction};
+use crate::decision::{
+    BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
+};
 use crate::events::{GameEvent, GameEventKind};
 use crate::keywords::*;
 use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
@@ -2040,7 +2042,25 @@ impl Game {
                     ));
                 };
 
-                for block in &blocks {
+                for (i, block) in blocks.iter().enumerate() {
+                    // A block that joins another blocks that block's attackers.
+                    if let Some(k) = block.with_block {
+                        let joined = usize::try_from(k)
+                            .ok()
+                            .filter(|&k| k < i)
+                            .and_then(|k| blocks.get(k));
+                        let fits = joined.is_some_and(|j| {
+                            j.with_block.is_none()
+                                && j.attacker == block.attacker
+                                && j.attackers == block.attackers
+                        });
+                        if !fits {
+                            return Err(DecisionError::InvalidDecision(
+                                "A block can only join an earlier block on the same attackers"
+                                    .to_string(),
+                            ));
+                        }
+                    }
                     if !legal_blockers.contains(&block.blocker)
                         || !attackers.contains(&block.attacker)
                     {
@@ -2056,7 +2076,21 @@ impl Game {
                         .battlefield
                         .find(block.attacker)
                         .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-                    if group.qty < block.blockers || attacker.qty < block.attackers {
+                    // Together the blocks use no more of a pile than it holds: each blocker
+                    // blocks once, and each attacker of a pile is taken by one block (rule
+                    // 509.1a). A single attacker can take any number of blocks.
+                    let used = blocks
+                        .iter()
+                        .filter(|b| b.blocker == block.blocker)
+                        .fold(Qty::ZERO, |sum, b| &sum + &b.blockers);
+                    let taken = blocks
+                        .iter()
+                        .filter(|b| b.attacker == block.attacker && b.with_block.is_none())
+                        .fold(Qty::ZERO, |sum, b| &sum + &b.attackers);
+                    if group.qty < used
+                        || attacker.qty < block.attackers
+                        || (attacker.qty > Qty::ONE && attacker.qty < taken)
+                    {
                         return Err(DecisionError::InsufficientQuantity);
                     }
                     // Each blocked attacker gets the same number of blockers.
@@ -2078,19 +2112,26 @@ impl Game {
                         ));
                     }
                     // Rule 702.111b: an attacker with menace is blocked by two or more creatures.
-                    // A single attacker can take blockers from several blocks; the attackers of a
-                    // pile each take their share of one block.
+                    // A single attacker takes the blockers of every block on it; the attackers
+                    // of a pile each take their share of one block and of the blocks joining it.
                     let needed = min_blockers(&self.keywords_of(&attacker.state)) as i64;
+                    let share =
+                        |b: &BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
+                            (Some(b), Some(a)) if a > 0 => b / a,
+                            _ => i64::MAX,
+                        };
+                    let root = block.with_block.map_or(i, |k| k as usize);
                     let per_attacker = if attacker.qty == Qty::ONE {
                         blocks
                             .iter()
                             .filter(|b| b.attacker == block.attacker)
-                            .fold(0i64, |sum, b| sum + b.blockers.to_i64().unwrap_or(i64::MAX))
+                            .fold(0i64, |sum, b| sum.saturating_add(share(b)))
                     } else {
-                        match (block.blockers.to_i64(), block.attackers.to_i64()) {
-                            (Some(b), Some(a)) if a > 0 => b / a,
-                            _ => i64::MAX,
-                        }
+                        blocks
+                            .iter()
+                            .enumerate()
+                            .filter(|(j, b)| *j == root || b.with_block == Some(root as u32))
+                            .fold(0i64, |sum, (_, b)| sum.saturating_add(share(b)))
                     };
                     if per_attacker < needed {
                         return Err(DecisionError::InvalidDecision(
@@ -2099,11 +2140,16 @@ impl Game {
                     }
                 }
 
+                // The attackers each block took, by its index in the declaration.
+                let mut blocked_groups: Vec<GroupId> = Vec::with_capacity(blocks.len());
                 for block in &blocks {
                     // The blocked attackers leave their pile for a group of their own, unless
-                    // the pile is exactly those attackers.
+                    // the pile is exactly those attackers. A joining block takes the attackers
+                    // of the block it joins.
                     let mut target_att_gid = block.attacker;
-                    if let Some(att_group) = self.battlefield.find(block.attacker)
+                    if let Some(k) = block.with_block {
+                        target_att_gid = blocked_groups[k as usize];
+                    } else if let Some(att_group) = self.battlefield.find(block.attacker)
                         && att_group.qty > block.attackers
                     {
                         let new_att_split_id = self.gen_group_id();
@@ -2149,6 +2195,7 @@ impl Game {
                         qty: block.blockers.clone(),
                         attacker_group: target_att_gid,
                     });
+                    blocked_groups.push(target_att_gid);
                 }
 
                 self.declared_blockers_this_step = true;

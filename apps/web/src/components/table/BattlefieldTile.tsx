@@ -12,7 +12,7 @@ import {
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
-import type { CardZoomHandler } from './types';
+import type { CardZoomHandler, PendingPart } from './types';
 
 /** How long the picked part of a pile takes to slide out of it. */
 export const SPLIT_DURATION_MS = 320;
@@ -26,14 +26,15 @@ interface BattlefieldTileProps {
   isAttacking?: boolean | undefined;
   /** Picked as an attacker in the declaration that is not sent yet. */
   isDeclaredAttacker?: boolean | undefined;
-  /** This tile is the picked part of a pile, which attacks or blocks once declared. */
-  part?: 'attack' | 'block' | undefined;
+  /** This tile is a picked part of a pile: it attacks or blocks, or a block took it. */
+  part?: PendingPart | undefined;
   isTargetCandidate?: boolean | undefined;
   isLegalAttacker?: boolean | undefined;
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
   isManaClickable?: boolean | undefined;
-  onTileClick?: ((group: GroupView | Group) => void) | undefined;
+  /** `part` tells the picked part of a pile from the rest of it. */
+  onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
@@ -113,7 +114,7 @@ export function BattlefieldTile({
       onTileClick &&
       (isTargetCandidate || isLegalAttacker || isLegalBlocker || isManaClickable || isAttacking)
     ) {
-      onTileClick(group);
+      onTileClick(group, part);
       return;
     }
   };
@@ -150,7 +151,7 @@ export function BattlefieldTile({
     });
     // Only the part's first appearance slides; a new count keeps it in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [part]);
+  }, [part?.key]);
 
   const classes = [
     'bf-tile',
@@ -160,7 +161,7 @@ export function BattlefieldTile({
     isLegalAttacker ? 'legal-attacker' : '',
     isLegalBlocker ? 'legal-blocker' : '',
     isSelectedBlocker ? 'selected-blocker' : '',
-    part === 'block' ? 'pending-block' : '',
+    part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
   ]
     .filter(Boolean)
@@ -171,7 +172,8 @@ export function BattlefieldTile({
       ref={rootRef}
       className={classes}
       data-group-id={group.id.toString()}
-      data-part={part}
+      data-part={part?.role}
+      data-part-key={part?.key}
       data-kind={kindKey(group.state.kind)}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}

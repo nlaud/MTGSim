@@ -30,6 +30,7 @@ async function createTokens(
     creature: boolean;
     power?: string;
     toughness?: string;
+    keywords?: string[];
   },
 ) {
   await page.locator('#token-name').fill(opts.name);
@@ -43,9 +44,64 @@ async function createTokens(
   if (opts.toughness !== undefined) {
     await page.locator('#token-t').fill(opts.toughness);
   }
+  // The keyword toggles keep their state between tokens, so each one is set as asked.
+  for (const chip of await page.locator('.token-keyword').all()) {
+    const want = (opts.keywords ?? []).includes((await chip.textContent()) ?? '');
+    if ((await chip.getAttribute('aria-pressed')) !== String(want)) {
+      await chip.click();
+    }
+  }
   await page.locator('#token-seat').selectOption(opts.seat);
   await page.locator('#token-qty').fill(opts.qty);
   await page.getByRole('button', { name: /create tokens/i }).click();
+}
+
+/** Starts a game with both seats kept, in the sandbox. */
+async function startSandboxGame(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('Seat 1').selectOption({ label: 'Red Combat Deck (40 cards)' });
+  await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
+  await page.getByLabel('Seed (optional)').fill('42');
+  await page.getByRole('button', { name: 'Start Game' }).click();
+  await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Keep', exact: true }).click();
+  await povSelect(page).selectOption('1');
+  await page.getByRole('button', { name: 'Keep', exact: true }).click();
+  await povSelect(page).selectOption('sandbox');
+}
+
+/** Seat 1 attacks with its creatures named `name`, and Seat 2 is shown to block. */
+async function attackAndShowBlocker(page: Page, name: string, count: number) {
+  await povSelect(page).selectOption('0');
+  await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+  const noAttackers = page.getByRole('button', { name: 'No attackers' });
+  await expect(async () => {
+    if (!(await noAttackers.isVisible())) {
+      await tryClick(page.getByRole('button', { name: 'Pass priority' }));
+    }
+    await expect(noAttackers).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20000 });
+  await page.locator('.viewer-seat-area .bf-tile.legal-attacker', { hasText: name }).click();
+  if (count > 1) {
+    await page
+      .getByRole('dialog', { name: `Attack with ${name}` })
+      .getByRole('button', { name: `Attack with ${count.toString()}` })
+      .click();
+  }
+  await page.getByRole('button', { name: `Attack (${count.toString()})` }).click();
+  await povSelect(page).selectOption('1');
+  await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+  await expect(page.getByRole('button', { name: 'No blockers' })).toBeVisible({ timeout: 10000 });
+}
+
+/** The creatures that the tiles show, counting each pile. */
+async function creatureCount(tiles: Locator): Promise<number> {
+  return tiles.evaluateAll((els) =>
+    els.reduce(
+      (sum, el) => sum + Number(/^(\d+)/.exec(el.getAttribute('aria-label') ?? '')?.[1] ?? 0),
+      0,
+    ),
+  );
 }
 
 test.describe('Phase 3 Playable Core E2E', () => {
@@ -318,10 +374,49 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
     const noBlockers = page.getByRole('button', { name: 'No blockers' });
     await expect(noBlockers).toBeVisible({ timeout: 10000 });
-    await page
-      .locator('.viewer-seat-area .bf-tile.legal-blocker', { hasText: 'Synthetic Trampler' })
-      .click();
-    await page.locator('.other-seats .bf-tile.attacking').first().click();
+    const trampler = page.locator('.viewer-seat-area .bf-tile.legal-blocker', {
+      hasText: 'Synthetic Trampler',
+    });
+    const attacker = page.locator('.other-seats .bf-tile.attacking').first();
+    const field = await page.locator('.table-field').boundingBox();
+    if (!field) throw new Error('The battlefield has no box');
+    // Empty space in the middle of the field, left of the creatures.
+    const empty = { x: field.x + 12, y: field.y + field.height / 2 };
+    const aimArrow = page.locator('.combat-arrow.block');
+    const arrowEnd = async () => ({
+      x: Number(await aimArrow.getAttribute('x2')),
+      y: Number(await aimArrow.getAttribute('y2')),
+    });
+
+    // A picked blocker's arrow follows the pointer, and a click on empty space drops it.
+    await trampler.click();
+    await expect(page.locator('.bf-tile.selected-blocker')).toHaveCount(1);
+    await page.mouse.move(empty.x, empty.y, { steps: 4 });
+    await expect(aimArrow).toHaveCount(1);
+    expect(await arrowEnd()).toEqual(empty);
+    await page.mouse.move(empty.x + 40, empty.y - 30, { steps: 4 });
+    await expect.poll(arrowEnd).toEqual({ x: empty.x + 40, y: empty.y - 30 });
+    // Over an attacker, the arrow lands on its edge.
+    await attacker.hover();
+    const giant = await attacker.locator('.face').boundingBox();
+    if (!giant) throw new Error('The attacker has no box');
+    await expect
+      .poll(async () => {
+        const end = await arrowEnd();
+        return (
+          end.x >= giant.x - 8 &&
+          end.x <= giant.x + giant.width + 8 &&
+          end.y >= giant.y - 8 &&
+          end.y <= giant.y + giant.height + 8
+        );
+      })
+      .toBe(true);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(aimArrow).toHaveCount(0);
+    await expect(page.locator('.bf-tile.selected-blocker')).toHaveCount(0);
+
+    await trampler.click();
+    await attacker.click();
     const blockDialog = page.getByRole('dialog', { name: 'Block Synthetic Giant' });
     // The defender picks how many of the three attackers to block, and how many blockers go
     // on each. It starts at one blocker on each of two attackers.
@@ -330,6 +425,21 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(blockDialog.getByLabel('Synthetic Trampler on each Synthetic Giant')).toHaveValue(
       '1',
     );
+    await blockCount.fill('1');
+    await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
+    await expect(page.getByRole('button', { name: 'Block (1)' })).toBeVisible();
+
+    // Clicking the blocking creature picks it back up, and a click away undoes the block.
+    const blocking = page.locator('.viewer-seat-area .bf-tile[data-part="block"]');
+    await blocking.click();
+    await expect(blocking).toHaveCount(0);
+    await expect(page.locator('.bf-tile.selected-blocker')).toHaveCount(1);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(noBlockers).toBeVisible();
+    await expect(aimArrow).toHaveCount(0);
+
+    await trampler.click();
+    await attacker.click();
     await blockCount.fill('1');
     await blockDialog.getByRole('button', { name: 'Block with 1' }).click();
     // Arrows show the picked block and the declared attack.
@@ -580,5 +690,178 @@ test.describe('Phase 3 Playable Core E2E', () => {
     const later = motion.filter((m) => !m.startsWith('Turn 1 '));
     expect(later, motion.join(' | ')).toEqual([]);
     expect(motion.filter((m) => m.includes(' smash '))).toHaveLength(1);
+  });
+
+  test('Split a blocking pile over attackers, gang up from two piles, and undo a block', async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await startSandboxGame(page);
+    const token = (name: string, seat: string, qty: string, power: string, toughness: string) =>
+      createTokens(page, { name, seat, qty, creature: true, power, toughness });
+    await token('Synthetic Ogre', '0', '3', '3', '3');
+    await token('Synthetic Squire', '1', '4', '2', '1');
+    await token('Synthetic Knight', '1', '1', '2', '2');
+    await token('Synthetic Wall', '1', '1', '0', '4');
+    await attackAndShowBlocker(page, 'Synthetic Ogre', 3);
+
+    const mine = (name: string) =>
+      page.locator('.viewer-seat-area .bf-tile:not([data-part])', { hasText: name });
+    const ogres = page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Ogre' });
+    const ogreRest = page.locator('.other-seats .bf-tile.attacking:not([data-part])');
+    const ogresBlocked = page.locator('.other-seats .bf-tile[data-part="blocked"]');
+
+    // A single Wall blocks one Ogre: that Ogre leaves the pile for a tile of its own.
+    await mine('Synthetic Wall').click();
+    await ogres.first().click();
+    await expect(ogresBlocked).toHaveCount(1);
+    await expect(ogreRest).toHaveAttribute('aria-label', /^2 Synthetic Ogre/);
+    expect(await creatureCount(ogres)).toBe(3);
+
+    // The Squires split three on one Ogre and one on the other, in two groups.
+    await mine('Synthetic Squire').click();
+    await ogreRest.click();
+    const dialog = page.getByRole('dialog', { name: 'Block Synthetic Ogre' });
+    await dialog.getByRole('button', { name: 'All on one' }).click();
+    await expect(dialog.getByLabel('Synthetic Squire on each Synthetic Ogre')).toHaveValue('4');
+    await dialog.getByLabel('Synthetic Squire on each Synthetic Ogre').fill('3');
+    await dialog.getByRole('button', { name: 'Add a group' }).click();
+    await expect(dialog.getByLabel('Synthetic Squire on each Synthetic Ogre, group 2')).toHaveValue(
+      '1',
+    );
+    await expect(dialog.getByRole('status')).toHaveText(
+      'Uses 4 of 4 Synthetic Squire on 2 of 2 Synthetic Ogre.',
+    );
+    await takeScreenshot(page, 'block-groups.png');
+    await dialog.getByRole('button', { name: 'Block with 4' }).click();
+    await expect(ogresBlocked).toHaveCount(3);
+    await expect(ogreRest).toHaveCount(0);
+    await expect(
+      page.locator('.viewer-seat-area .bf-tile[data-part="block"]', { hasText: 'Squire' }),
+    ).toHaveCount(2);
+
+    // The Knight joins the Wall on its Ogre, so no Ogre is left unblocked or taken twice.
+    await mine('Synthetic Knight').click();
+    await ogresBlocked.first().click();
+    await expect(ogresBlocked).toHaveCount(3);
+    await expect(page.locator('.combat-arrow.block')).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Block (6)' })).toBeVisible();
+    await takeScreenshot(page, 'block-plan.png');
+
+    // Clicking the lone blocking Squire picks it up, and a click away undoes its block.
+    const field = await page.locator('.table-field').boundingBox();
+    if (!field) throw new Error('The battlefield has no box');
+    await page
+      .locator('.viewer-seat-area .bf-tile[data-part="block"][aria-label^="1 Synthetic Squire"]')
+      .click();
+    await expect(page.getByRole('button', { name: 'Block (5)' })).toBeVisible();
+    await page.mouse.click(field.x + 12, field.y + field.height / 2);
+    await expect(page.locator('.bf-tile.selected-blocker')).toHaveCount(0);
+    await expect(ogreRest).toHaveAttribute('aria-label', /^1 Synthetic Ogre/);
+    await mine('Synthetic Squire').click();
+    await ogreRest.click();
+    await expect(page.getByRole('button', { name: 'Block (6)' })).toBeVisible();
+    await page.getByRole('button', { name: 'Block (6)' }).click();
+
+    // The Ogre with three Squires dies and kills them; the Ogre with one Squire kills it; the
+    // Wall takes the third Ogre's 3 and the Knight takes nothing. Play moves on, and the view
+    // may follow it to another seat, so the seats are named.
+    const onSeat = (seat: number, name: string) =>
+      page.locator(`.seat[data-seat="${seat.toString()}"] .bf-tile`, { hasText: name });
+    await expect(async () => {
+      await tryClick(page.getByRole('button', { name: 'Pass priority' }));
+      expect(await creatureCount(onSeat(0, 'Synthetic Ogre'))).toBe(2);
+      await expect(onSeat(1, 'Synthetic Squire')).toHaveCount(0, { timeout: 300 });
+    }).toPass({ timeout: 20000 });
+    await expect(onSeat(1, 'Synthetic Wall')).toHaveCount(1);
+    await expect(onSeat(1, 'Synthetic Knight')).toHaveCount(1);
+    await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('20');
+  });
+
+  test('A deathtouch trampler hits each blocker in order, then the player', async ({ page }) => {
+    test.setTimeout(90000);
+    await startSandboxGame(page);
+    await createTokens(page, {
+      name: 'Synthetic Viper',
+      seat: '0',
+      qty: '1',
+      creature: true,
+      power: '5',
+      toughness: '6',
+      keywords: ['Trample', 'Deathtouch'],
+    });
+    await createTokens(page, {
+      name: 'Synthetic Bear',
+      seat: '1',
+      qty: '2',
+      creature: true,
+      power: '2',
+      toughness: '2',
+    });
+    await createTokens(page, {
+      name: 'Synthetic Guard',
+      seat: '1',
+      qty: '1',
+      creature: true,
+      power: '1',
+      toughness: '4',
+    });
+    await attackAndShowBlocker(page, 'Synthetic Viper', 1);
+
+    // Record the Viper's charge and every damage number, in the order they show.
+    await page.evaluate(() => {
+      const w = window as unknown as { charges: number[]; floats: string[] };
+      w.charges = [];
+      w.floats = [];
+      // The original method is called with the right element below.
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if ((this.getAttribute('aria-label') ?? '').includes('Viper') && Array.isArray(frames)) {
+          const stops = frames.filter((f) => String(f.transform).includes('scale(1.08)'));
+          if (stops.length > 0) w.charges.push(stops.length);
+        }
+        return animate.call(this, frames, options);
+      };
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            if (n instanceof HTMLElement && n.classList.contains('damage-float')) {
+              w.floats.push(n.textContent);
+            }
+          }
+        }
+      }).observe(document.body, { childList: true });
+    });
+
+    const mine = (name: string) =>
+      page.locator('.viewer-seat-area .bf-tile:not([data-part])', { hasText: name });
+    const viper = page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Viper' });
+    await mine('Synthetic Bear').click();
+    const dialog = page.getByRole('dialog', { name: 'Block Synthetic Viper' });
+    await viper.click();
+    await expect(dialog.getByLabel('How many Synthetic Bear')).toHaveValue('2');
+    await dialog.getByRole('button', { name: 'Block with 2' }).click();
+    await mine('Synthetic Guard').click();
+    await viper.click();
+    await page.getByRole('button', { name: 'Block (3)' }).click();
+
+    // Deathtouch makes 1 lethal: 1 to each Bear, 1 to the Guard, and 2 trample over.
+    await expect(page.locator('.seat[data-seat="1"] .who .life')).toHaveText('18', {
+      timeout: 20000,
+    });
+    const seen = await page.evaluate(() => {
+      const w = window as unknown as { charges: number[]; floats: string[] };
+      return { charges: w.charges, floats: w.floats };
+    });
+    // One charge through three stops: the Bears, the Guard, then the player. Each blocker
+    // hits back as the Viper reaches it.
+    expect(seen.charges).toEqual([3]);
+    expect(seen.floats).toEqual(['-2', '-4', '-1', '-1', '-2']);
+    // Play moves on, and the view may follow it to another seat, so the seats are named.
+    await expect(page.locator('.seat[data-seat="1"] .bf-tile')).toHaveCount(0);
+    await expect(page.locator('.seat[data-seat="0"] .bf-tile', { hasText: 'Viper' })).toHaveCount(
+      1,
+    );
   });
 });

@@ -12,34 +12,68 @@ interface DrawnArrow {
   pending: boolean;
 }
 
-function element(to: CombatLink['to'] | { kind: 'group'; id: GroupId }): Element | null {
-  if (to.kind === 'group') {
-    // A pile with a picked part points from that part.
-    const id = to.id.toString();
-    return (
-      document.querySelector(`.bf-tile[data-group-id="${id}"][data-part] .face`) ??
-      document.querySelector(`.bf-tile[data-group-id="${id}"] .face`)
-    );
+/** The tile of a pile, or of one part of it. Without a part, the rest of the pile. */
+function tileFace(id: GroupId, part?: string): Element | null {
+  const tile = `.bf-tile[data-group-id="${id.toString()}"]`;
+  if (part !== undefined) {
+    return document.querySelector(`${tile}[data-part-key="${part}"] .face`);
   }
+  // A pile picked whole has no rest, and shows as its part.
+  return (
+    document.querySelector(`${tile}:not([data-part]) .face`) ??
+    document.querySelector(`${tile} .face`)
+  );
+}
+
+function element(to: CombatLink['to']): Element | null {
+  if (to.kind === 'group') return tileFace(to.id, to.part);
   return document.querySelector(`.seat[data-seat="${to.seat.toString()}"] .who .life`);
+}
+
+/** Where the aimed arrow ends: on the attacker under the pointer, or at the pointer. */
+function aimEnd(from: DOMRect, pointer: Point): Point | null {
+  const under = document.elementFromPoint(pointer.x, pointer.y);
+  const attacker = under?.closest('.bf-tile.attacking')?.querySelector('.face');
+  if (attacker) {
+    const b = attacker.getBoundingClientRect();
+    return edgePoint(b, center(from));
+  }
+  // Nothing to draw while the pointer is still over the blocker itself.
+  const inside =
+    pointer.x >= from.left &&
+    pointer.x <= from.right &&
+    pointer.y >= from.top &&
+    pointer.y <= from.bottom;
+  return inside ? null : pointer;
+}
+
+interface CombatArrowsProps {
+  links: CombatLink[];
+  /** A blocker in hand: an arrow leaves it and follows the pointer until it is placed. */
+  aimFrom?: GroupId | null | undefined;
 }
 
 /**
  * Arrows from each attacker to the player it attacks, and from each blocker to the attacker
  * it blocks. They follow the cards while the cards move.
  */
-export function CombatArrows({ links }: { links: CombatLink[] }) {
+export function CombatArrows({ links, aimFrom = null }: CombatArrowsProps) {
   const [arrows, setArrows] = useState<DrawnArrow[]>([]);
 
   useEffect(() => {
-    if (links.length === 0) {
+    if (links.length === 0 && aimFrom === null) {
       return undefined;
     }
+    let pointer: Point | null = null;
+    const onMove = (e: PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+    };
+    if (aimFrom !== null) window.addEventListener('pointermove', onMove);
     let frame = 0;
     const measure = () => {
       const next: DrawnArrow[] = [];
       links.forEach((link, i) => {
-        const fromEl = element({ kind: 'group', id: link.from });
+        const fromEl = tileFace(link.from, link.fromPart);
         const toEl = element(link.to);
         if (!fromEl || !toEl) return;
         const a = fromEl.getBoundingClientRect();
@@ -52,16 +86,32 @@ export function CombatArrows({ links }: { links: CombatLink[] }) {
           pending: link.pending,
         });
       });
+      // The blocker's own tile, not a part of it that already blocks.
+      const aimEl = aimFrom === null ? null : tileFace(aimFrom);
+      if (aimEl && pointer) {
+        const a = aimEl.getBoundingClientRect();
+        const end = aimEnd(a, pointer);
+        if (end) {
+          next.push({
+            key: 'aim',
+            from: edgePoint(a, end, 2),
+            to: end,
+            role: 'block',
+            pending: true,
+          });
+        }
+      }
       setArrows((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       frame = requestAnimationFrame(measure);
     };
     frame = requestAnimationFrame(measure);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', onMove);
     };
-  }, [links]);
+  }, [links, aimFrom]);
 
-  if (links.length === 0 || arrows.length === 0) {
+  if ((links.length === 0 && aimFrom === null) || arrows.length === 0) {
     return null;
   }
 

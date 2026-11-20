@@ -30,11 +30,12 @@ interface SeatBattlefieldProps {
   isSeatTargetCandidate?: boolean | undefined;
   legalAttackerIds?: GroupId[] | undefined;
   /** Parts of piles picked to attack or block but not declared yet. */
-  pendingParts?: ReadonlyMap<GroupId, PendingPart> | undefined;
+  /** Parts of piles picked to attack or block, or taken by a block, shown as tiles of their own. */
+  pendingParts?: ReadonlyMap<GroupId, readonly PendingPart[]> | undefined;
   legalBlockerIds?: GroupId[] | undefined;
   selectedBlockerId?: GroupId | null | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
-  onTileClick?: ((group: GroupView | Group) => void) | undefined;
+  onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
@@ -196,7 +197,7 @@ export function SeatBattlefield({
     <BattlefieldTile
       key={key}
       group={g}
-      part={part?.role}
+      part={part ?? undefined}
       cardCache={cardCache}
       tokenArt={tokenArt}
       isSandbox={isSandbox}
@@ -205,7 +206,7 @@ export function SeatBattlefield({
       isDeclaredAttacker={part?.role === 'attack'}
       isLegalAttacker={legalAttackerIds?.includes(g.id)}
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
-      isSelectedBlocker={selectedBlockerId === g.id}
+      isSelectedBlocker={selectedBlockerId === g.id && part === null}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
       onTileClick={onTileClick}
       onHoverCard={onHoverCard}
@@ -215,17 +216,19 @@ export function SeatBattlefield({
     />
   );
 
-  // A pile with part of it picked shows as two tiles: the part that stays, and the part that
-  // attacks or blocks, so the counts are clear before the declaration goes out.
+  // A pile with parts picked shows as several tiles: the rest that stays, and each part that
+  // attacks, blocks or is blocked, so the counts are clear before the declaration goes out.
   const renderTile = (g: GroupView | Group) => {
-    const part = pendingParts?.get(g.id) ?? null;
-    if (!part) return tile(g, null, g.id.toString());
-    const picked = BigInt(part.qty);
-    const all = BigInt(g.qty);
-    if (picked >= all) return tile(g, part, g.id.toString());
+    const parts = pendingParts?.get(g.id) ?? [];
+    if (parts.length === 0) return tile(g, null, g.id.toString());
+    const id = g.id.toString();
+    const rest = BigInt(g.qty) - parts.reduce((sum, p) => sum + BigInt(p.qty), 0n);
+    // A pile picked whole keeps its tile, so the tile does not come and go.
     return [
-      tile({ ...g, qty: (all - picked).toString() }, null, g.id.toString()),
-      tile({ ...g, qty: part.qty }, part, `${g.id.toString()}-part`),
+      ...(rest > 0n ? [tile({ ...g, qty: rest.toString() }, null, id)] : []),
+      ...parts.map((p, i) =>
+        tile({ ...g, qty: p.qty }, p, rest <= 0n && i === 0 ? id : `${id}-${p.key}`),
+      ),
     ];
   };
 

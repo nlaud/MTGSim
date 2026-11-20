@@ -282,10 +282,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     .map_err(|e| anyhow!("Failed to declare attackers: {e}"))?;
             }
             ScenarioCmd::Block {
-                blocker,
-                attacker,
-                qty,
-                each,
+                blocks: wanted,
                 refused,
             } => {
                 if game.pending_request.is_none() {
@@ -295,58 +292,65 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     Some(DecisionRequest::DeclareBlockers { seat, .. }) => *seat,
                     _ => game.next_alive(game.active_player),
                 };
-                let b_gid =
-                    find_card_on_battlefield(&game, defender_seat, &blocker).ok_or_else(|| {
-                        anyhow!(
-                            "Blocker '{blocker}' not found on seat {} battlefield",
-                            defender_seat + 1
-                        )
-                    })?;
-                let a_gid = game
-                    .attacks
-                    .iter()
-                    .find(|att| {
-                        if let Some(g) = game.battlefield.find(att.attacker_group) {
-                            match &g.state.kind {
-                                ObjectKind::Card(cid) => {
-                                    if let Some(def) = game.catalog.get(cid) {
-                                        return def.face.name.eq_ignore_ascii_case(&attacker)
-                                            || cid.eq_ignore_ascii_case(&attacker);
+                let mut blocks = Vec::with_capacity(wanted.len());
+                for want in &wanted {
+                    let blocker = &want.blocker;
+                    let attacker = &want.attacker;
+                    let b_gid = find_card_on_battlefield(&game, defender_seat, blocker)
+                        .ok_or_else(|| {
+                            anyhow!(
+                                "Blocker '{blocker}' not found on seat {} battlefield",
+                                defender_seat + 1
+                            )
+                        })?;
+                    let a_gid = game
+                        .attacks
+                        .iter()
+                        .find(|att| {
+                            game.battlefield.find(att.attacker_group).is_some_and(|g| {
+                                match &g.state.kind {
+                                    ObjectKind::Card(cid) => {
+                                        game.catalog.get(cid).is_some_and(|def| {
+                                            def.face.name.eq_ignore_ascii_case(attacker)
+                                        }) || cid.eq_ignore_ascii_case(attacker)
                                     }
+                                    ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(attacker),
                                 }
-                                ObjectKind::Token(t) => {
-                                    return t.name.eq_ignore_ascii_case(&attacker);
-                                }
-                            }
-                        }
-                        false
-                    })
-                    .map(|att| att.attacker_group)
-                    .ok_or_else(|| {
-                        anyhow!("Attacker '{attacker}' not found among attacking groups")
-                    })?;
-
-                let blocks = vec![BlockAssignment {
-                    blocker: b_gid,
-                    blockers: Qty::from(qty),
-                    attacker: a_gid,
-                    attackers: match each {
-                        Some(each) => Qty::from((qty / each.max(1)).max(1)),
-                        None => {
+                            })
+                        })
+                        .map(|att| att.attacker_group)
+                        .ok_or_else(|| {
+                            anyhow!("Attacker '{attacker}' not found among attacking groups")
+                        })?;
+                    let attackers = match (want.with, want.each) {
+                        // A joining block blocks the attackers of the block it joins.
+                        (Some(k), _) => wanted
+                            .get(k)
+                            .and_then(|_| blocks.get(k))
+                            .map_or(Qty::ONE, |b: &BlockAssignment| b.attackers.clone()),
+                        (None, Some(each)) => Qty::from((want.qty / each.max(1)).max(1)),
+                        (None, None) => {
                             let pile = game
                                 .battlefield
                                 .find(a_gid)
                                 .map_or(Qty::ONE, |g| g.qty.clone());
-                            Qty::from(qty).min(pile)
+                            Qty::from(want.qty).min(pile)
                         }
-                    },
-                }];
+                    };
+                    blocks.push(BlockAssignment {
+                        blocker: b_gid,
+                        blockers: Qty::from(want.qty),
+                        attacker: a_gid,
+                        attackers,
+                        with_block: want.with.map(|k| u32::try_from(k).unwrap_or(u32::MAX)),
+                    });
+                }
                 let result = game.submit(Decision::DeclareBlockers { blocks });
                 match (refused, result) {
                     (false, Err(e)) => return Err(anyhow!("Failed to declare blockers: {e}")),
                     (true, Ok(())) => {
                         return Err(anyhow!(
-                            "Block of '{attacker}' by '{blocker}' was accepted, expected a refusal"
+                            "Blocks {wanted:?} were accepted, expected a refusal"
                         ));
                     }
                     _ => {}

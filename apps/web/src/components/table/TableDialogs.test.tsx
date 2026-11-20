@@ -127,14 +127,14 @@ describe('BlockAssignDialog', () => {
     // It starts with one blocker on each of three attackers.
     expect(screen.getByLabelText('How many Ogre to block')).toHaveValue('3');
     expect(screen.getByLabelText('Squire on each Ogre')).toHaveValue('1');
-    expect(screen.getByRole('status')).toHaveTextContent('Uses 3 of 4 Squire.');
+    expect(screen.getByRole('status')).toHaveTextContent('Uses 3 of 4 Squire on 3 of 3 Ogre.');
     // Three attackers with two each needs six blockers, more than there are.
     fireEvent.change(screen.getByLabelText('Squire on each Ogre'), { target: { value: '2' } });
     expect(screen.getByRole('status')).toHaveTextContent('That needs 6 Squire, and 4 are free.');
     expect(screen.getByRole('button', { name: 'Block' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('How many Ogre to block'), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Block with 4' }));
-    expect(onConfirm).toHaveBeenCalledWith({ blockers: '4', attackers: '2' });
+    expect(onConfirm).toHaveBeenCalledWith([{ blockers: '4', attackers: '2' }]);
   });
 
   it('asks only for the blocker count against a single attacker, starting with all of them', () => {
@@ -152,6 +152,67 @@ describe('BlockAssignDialog', () => {
     expect(screen.queryByLabelText('How many Ogre to block')).toBeNull();
     expect(screen.getByLabelText('How many Squire')).toHaveValue('3');
     fireEvent.click(screen.getByRole('button', { name: 'Block with 3' }));
-    expect(onConfirm).toHaveBeenCalledWith({ blockers: '3', attackers: '1' });
+    expect(onConfirm).toHaveBeenCalledWith([{ blockers: '3', attackers: '1' }]);
+  });
+
+  it('splits the blockers over the attackers in groups, from all on one to one on each', () => {
+    const onConfirm = vi.fn();
+    render(
+      <BlockAssignDialog
+        blockerName="Squire"
+        attackerName="Ogre"
+        freeBlockers="4"
+        attackers="3"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'All on one' }));
+    expect(screen.getByLabelText('How many Ogre to block')).toHaveValue('1');
+    expect(screen.getByLabelText('Squire on each Ogre')).toHaveValue('4');
+    expect(screen.getByRole('status')).toHaveTextContent('Uses 4 of 4 Squire on 1 of 3 Ogre.');
+    // Three on one Ogre, and the last Squire on another.
+    fireEvent.change(screen.getByLabelText('Squire on each Ogre'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a group' }));
+    expect(screen.getByLabelText('How many Ogre to block, group 2')).toHaveValue('1');
+    expect(screen.getByLabelText('Squire on each Ogre, group 2')).toHaveValue('1');
+    // The groups together cannot block more Ogres than attack.
+    fireEvent.change(screen.getByLabelText('How many Ogre to block, group 2'), {
+      target: { value: '3' },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'That blocks 4 Ogre, and 3 can be blocked.',
+    );
+    fireEvent.change(screen.getByLabelText('How many Ogre to block, group 2'), {
+      target: { value: '1' },
+    });
+    expect(screen.getByRole('button', { name: 'Add a group' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Block with 4' }));
+    expect(onConfirm).toHaveBeenCalledWith([
+      { blockers: '3', attackers: '1' },
+      { blockers: '1', attackers: '1' },
+    ]);
+  });
+
+  it('asks only for blockers on each attacker when joining a block on several attackers', () => {
+    const onConfirm = vi.fn();
+    render(
+      <BlockAssignDialog
+        blockerName="Knight"
+        attackerName="Ogre"
+        freeBlockers="5"
+        attackers="2"
+        joining
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByLabelText('How many Ogre to block')).toBeNull();
+    expect(screen.getByLabelText('Knight on each Ogre')).toHaveValue('2');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Uses 4 of 5 Knight on the 2 Ogre already blocked.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Block with 4' }));
+    expect(onConfirm).toHaveBeenCalledWith([{ blockers: '4', attackers: '2' }]);
   });
 });

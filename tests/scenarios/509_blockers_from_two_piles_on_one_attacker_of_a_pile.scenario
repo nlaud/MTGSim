@@ -1,0 +1,26 @@
+# 509.1a and 702.111b - Creatures from two blocking piles can block the same attacker of an
+# attacking pile. A Squire and a Knight block one menace Brute together.
+card "Test Brute" {2}{R} Creature - Ogre 3/3: Menace.
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Knight" {1}{W} Creature - Human 2/2
+seat 1 battlefield: Test Brute x3
+seat 2 battlefield: Test Squire x2, Test Knight x2
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Brute" x3 defender seat 2
+turn 1 declareblockers seat 2
+# A block joins only an earlier block.
+expect refused block "Test Squire" "Test Brute" with 1
+# A joining block puts the same number of blockers on each attacker it joins.
+expect refused block "Test Squire" "Test Brute" x2 each 1 and "Test Knight" "Test Brute" with 1
+# One blocker alone cannot block a Brute, but two from two piles can.
+expect refused block "Test Squire" "Test Brute"
+block "Test Squire" "Test Brute" and "Test Knight" "Test Brute" with 1
+pass all
+# The blocked Brute takes 4 and dies, after it kills its Squire (1) and its Knight (2).
+# Two Brutes are unblocked.
+expect seat 2 life: 14
+expect seat 1 graveyard: Test Brute x1
+expect seat 1 battlefield: Test Brute x2
+expect seat 2 graveyard: Test Squire x1, Test Knight x1
+expect seat 2 battlefield: Test Squire x1, Test Knight x1

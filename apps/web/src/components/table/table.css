@@ -1233,6 +1233,48 @@
   width: 52px;
 }
 
+/* Keyword toggles of a creature token */
+.form-row.token-keywords {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.token-keywords legend {
+  padding: 0;
+  margin-bottom: 3px;
+  font-size: 10px;
+  color: var(--t-muted);
+}
+
+.token-keyword-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.token-keyword {
+  padding: 2px 7px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: var(--t-bg);
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.token-keyword:hover {
+  color: var(--t-text);
+}
+
+.token-keyword[aria-pressed='true'] {
+  border-color: var(--t-accent);
+  background: color-mix(in srgb, var(--t-accent) 22%, transparent);
+  color: var(--t-text);
+}
+
 .sandbox-btn {
   background: var(--t-accent);
   color: #06141c;
@@ -1893,6 +1935,58 @@ html.vt-pov .hand-wrapper {
   font-size: 13px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* The block dialog: quick splits, then one group of fields per way the blockers split */
+.block-presets {
+  display: flex;
+  gap: 8px;
+}
+
+.block-presets .btn2 {
+  flex: 1;
+}
+
+.block-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.block-group + .block-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--t-line);
+}
+
+.block-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.block-group-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.block-group-remove:hover {
+  color: var(--t-danger);
+  text-decoration: underline;
+}
+
+.block-group-add {
+  align-self: flex-start;
 }
 
 /* Mana symbols in the usual colors of the five colors and colorless */

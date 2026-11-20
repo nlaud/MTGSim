@@ -31,7 +31,6 @@ import { CombatArrows } from './table/CombatArrows';
 import { combatLinks } from './table/combatLinks';
 import { GameOverBanner } from './table/GameOverBanner';
 import { BlockAssignDialog } from './table/BlockAssignDialog';
-import type { BlockAssignment } from '../generated/BlockAssignment';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
 import { findTapChanges, measureTiles, playTapChanges } from './table/tapAnimation';
@@ -54,6 +53,15 @@ import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
+import {
+  attackersLeft,
+  blockOfPart,
+  blockParts,
+  freeBlockers,
+  removeBlock,
+  toAssignments,
+} from './table/blockPlan';
+import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import './table/table.css';
 
@@ -229,6 +237,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         attackerName: string;
         freeBlockers: Qty;
         attackers: Qty;
+        /** The block whose attackers this one joins: their number is set. */
+        joins: number | null;
       }
     | null
   >(null);
@@ -239,7 +249,27 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   );
   // A choice of cards in hand, confirmed from the pass control.
   const [handPick, setHandPick] = useState<HandPick | null>(null);
-  const [pendingBlocks, setPendingBlocks] = useState<BlockAssignment[]>([]);
+  const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
+  const nextBlockId = useRef(0);
+  // Adds blocks of the selected blocker to the plan.
+  const addBlocks = (
+    blocker: GroupId,
+    attacker: GroupId,
+    counts: { blockers: Qty; attackers: Qty }[],
+    joins: number | null,
+  ) => {
+    setPendingBlocks((prev) => [
+      ...prev,
+      ...counts.map(({ blockers, attackers }) => ({
+        id: nextBlockId.current++,
+        blocker,
+        blockers,
+        attacker,
+        attackers,
+        joins,
+      })),
+    ]);
+  };
 
   // Color choice modal state
   const [colorChoiceModal, setColorChoiceModal] = useState<{
@@ -718,18 +748,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     .filter((c) => c.kind === 'player')
     .map((c) => c.value);
 
+  const battlefieldNow = currentView?.battlefield;
   const pendingParts = useMemo(() => {
-    const parts = new Map<GroupId, PendingPart>();
-    for (const [id, attack] of pendingAttacks) parts.set(id, { qty: attack.qty, role: 'attack' });
-    for (const { blocker, blockers } of pendingBlocks) {
-      const before = parts.get(blocker);
-      const total = (before ? BigInt(before.qty) : 0n) + BigInt(blockers);
-      parts.set(blocker, { qty: total.toString(), role: 'block' });
+    const parts = blockParts(pendingBlocks, battlefieldNow ?? []);
+    for (const [id, attack] of pendingAttacks) {
+      parts.set(id, [{ key: 'attack', qty: attack.qty, role: 'attack' }]);
     }
     return parts;
-  }, [pendingAttacks, pendingBlocks]);
+  }, [pendingAttacks, pendingBlocks, battlefieldNow]);
 
-  const battlefieldNow = currentView?.battlefield;
   const combatArrowLinks = useMemo(
     () => combatLinks(battlefieldNow ?? [], pendingAttacks, pendingBlocks),
     [battlefieldNow, pendingAttacks, pendingBlocks],
@@ -769,7 +796,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
 
-  const handleTileClick = (group: GroupView | Group) => {
+  const handleTileClick = (group: GroupView | Group, part?: PendingPart) => {
     if (activeRequest?.kind === 'chooseTargets') {
       if (legalTargetGroupIds.includes(group.id)) {
         handleSelectTargetChoice({ kind: 'object', value: group.id });
@@ -816,48 +843,84 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
 
     if (activeRequest?.kind === 'declareBlockers') {
-      if (selectedBlockerId === null) {
-        if (activeRequest.legalBlockers.includes(group.id)) {
-          setSelectedBlockerId(group.id);
-        }
-      } else {
-        if (activeRequest.attackers.includes(group.id)) {
-          const blocker = findBattlefieldGroup(selectedBlockerId);
-          const assigned = pendingBlocks
-            .filter((b) => b.blocker === selectedBlockerId)
-            .reduce((sum, b) => sum + BigInt(b.blockers), 0n);
-          const free = blocker ? BigInt(blocker.qty) - assigned : 0n;
-          // A pile of attackers can be blocked part by part. A single attacker can take
-          // blockers from several piles.
-          const pile = BigInt(group.qty);
-          const covered = pendingBlocks
-            .filter((b) => b.attacker === group.id)
-            .reduce((sum, b) => sum + BigInt(b.attackers), 0n);
-          const attackersLeft = pile <= 1n ? 1n : pile - covered;
-          if (blocker && free > 1n && attackersLeft > 0n) {
-            setPileDialog({
-              kind: 'block',
-              blockerId: selectedBlockerId,
-              blockerName: getGroupCardInfo(blocker, cardCache).name,
-              attackerId: group.id,
-              attackerName: getGroupCardInfo(group, cardCache).name,
-              freeBlockers: free.toString(),
-              attackers: attackersLeft.toString(),
-            });
-          } else if (free > 0n && attackersLeft > 0n) {
-            setPendingBlocks((prev) => [
-              ...prev,
-              { blocker: selectedBlockerId, blockers: '1', attacker: group.id, attackers: '1' },
-            ]);
-          }
-          setSelectedBlockerId(null);
-        } else if (activeRequest.legalBlockers.includes(group.id)) {
-          setSelectedBlockerId(group.id);
-        }
+      // A creature already blocking is picked back up: its block is undone, and its arrow
+      // follows the pointer again until it goes on an attacker or is dropped elsewhere.
+      const partBlock = blockOfPart(part);
+      if (part?.role === 'block' && partBlock !== null) {
+        setPendingBlocks((prev) => removeBlock(prev, partBlock));
+        setSelectedBlockerId(group.id);
+        return;
       }
+      if (selectedBlockerId === group.id) {
+        setSelectedBlockerId(null);
+        return;
+      }
+      const blocker =
+        selectedBlockerId === null ? undefined : findBattlefieldGroup(selectedBlockerId);
+      if (!blocker || !activeRequest.attackers.includes(group.id)) {
+        // Any other blocker that can still block is picked up instead.
+        const pile = findBattlefieldGroup(group.id);
+        if (
+          activeRequest.legalBlockers.includes(group.id) &&
+          pile &&
+          freeBlockers(pendingBlocks, pile) > 0n
+        ) {
+          setSelectedBlockerId(group.id);
+        }
+        return;
+      }
+      setSelectedBlockerId(null);
+      const free = freeBlockers(pendingBlocks, blocker);
+      const attackerPile = findBattlefieldGroup(group.id) ?? group;
+      // A click on attackers that a block took from their pile joins that block. A click on
+      // the rest of the pile, or on a single attacker, takes attackers of its own.
+      const joined =
+        part?.role === 'blocked' && partBlock !== null
+          ? pendingBlocks.find((b) => b.id === partBlock)
+          : undefined;
+      const attackers = joined
+        ? BigInt(joined.attackers)
+        : attackersLeft(pendingBlocks, attackerPile);
+      if (free <= 0n || attackers <= 0n) return;
+      // One blocker blocks one attacker, split off its pile if it has one.
+      if (free === 1n && (!joined || attackers === 1n)) {
+        addBlocks(blocker.id, group.id, [{ blockers: '1', attackers: '1' }], joined?.id ?? null);
+        return;
+      }
+      setPileDialog({
+        kind: 'block',
+        blockerId: blocker.id,
+        blockerName: getGroupCardInfo(blocker, cardCache).name,
+        attackerId: group.id,
+        attackerName: getGroupCardInfo(group, cardCache).name,
+        freeBlockers: free.toString(),
+        attackers: attackers.toString(),
+        joins: joined?.id ?? null,
+      });
       return;
     }
   };
+
+  // A blocker in hand is dropped by a click anywhere but on a creature that can take it, or
+  // by Escape.
+  const aimingBlock = selectedBlockerId !== null && pileDialog === null;
+  useEffect(() => {
+    if (!aimingBlock) return undefined;
+    const onClick = (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('.bf-tile[role="button"], [role="dialog"]')) return;
+      setSelectedBlockerId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedBlockerId(null);
+    };
+    window.addEventListener('click', onClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', onClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [aimingBlock]);
 
   const handleAutoPay = () => {
     sendDecision({ action: 'payMana', auto: true });
@@ -872,7 +935,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   };
 
   const handleConfirmBlockers = () => {
-    sendDecision({ action: 'declareBlockers', blocks: pendingBlocks });
+    sendDecision({ action: 'declareBlockers', blocks: toAssignments(pendingBlocks) });
     setSelectedBlockerId(null);
     setPendingBlocks([]);
   };
@@ -1113,7 +1176,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         {/* Hover arrows between stack and source/targets */}
         <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
         {/* Combat is over once the game is: its arrows would cross the winner banner. */}
-        <CombatArrows links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks} />
+        <CombatArrows
+          links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
+          aimFrom={aimingBlock ? selectedBlockerId : null}
+        />
 
         {/* Footer: Hand and Pass Priority */}
         <div className="table-foot foot">
@@ -1240,16 +1306,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           attackerName={pileDialog.attackerName}
           freeBlockers={pileDialog.freeBlockers}
           attackers={pileDialog.attackers}
-          onConfirm={({ blockers, attackers }) => {
-            setPendingBlocks((prev) => [
-              ...prev,
-              {
-                blocker: pileDialog.blockerId,
-                blockers,
-                attacker: pileDialog.attackerId,
-                attackers,
-              },
-            ]);
+          joining={pileDialog.joins !== null}
+          onConfirm={(rows) => {
+            addBlocks(pileDialog.blockerId, pileDialog.attackerId, rows, pileDialog.joins);
             setPileDialog(null);
           }}
           onCancel={() => {

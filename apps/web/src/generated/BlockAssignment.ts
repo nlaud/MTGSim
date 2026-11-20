@@ -5,5 +5,15 @@ import type { Qty } from "./Qty";
 /**
  * One block: `blockers` creatures of a blocking pile block `attackers` creatures of an
  * attacking pile, spread evenly, so each of those attackers has `blockers / attackers` of them.
+ *
+ * The blocks of one declaration each take their own attackers from a pile, so a blocking
+ * pile can split over a pile of attackers in any way. A block with `with_block` takes no
+ * attackers of its own: it blocks the same attackers as that earlier block of the
+ * declaration, so creatures from several piles can block one attacker of a pile together.
+ * A single attacker takes every block on it.
  */
-export type BlockAssignment = { blocker: GroupId, blockers: Qty, attacker: GroupId, attackers: Qty, };
+export type BlockAssignment = { blocker: GroupId, blockers: Qty, attacker: GroupId, attackers: Qty, 
+/**
+ * The index of an earlier block in the same declaration whose attackers this one blocks.
+ */
+withBlock: number | null, };

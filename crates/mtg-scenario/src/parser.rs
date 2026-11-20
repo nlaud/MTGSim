@@ -32,8 +32,14 @@ static RE_ATTACK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^attack\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+defender\s+seat\s+(\d+))?$"#).unwrap()
 });
 
-static RE_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^(expect\s+refused\s+)?block\s+"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?$"#).unwrap()
+/// A block declaration: one or more blocks joined by `and`.
+static RE_BLOCK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(expect\s+refused\s+)?block\s+(".+)$"#).unwrap());
+
+/// One block of a declaration: `"Blocker" "Attacker" [xN] [each K] [with I]`.
+static RE_BLOCK_PART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^"([^"]+)"\s+"([^"]+)"(?:\s+x(\d+))?(?:\s+each\s+(\d+))?(?:\s+with\s+(\d+))?$"#)
+        .unwrap()
 });
 
 static RE_EXPECT_ZONE: LazyLock<Regex> = LazyLock::new(|| {
@@ -72,6 +78,19 @@ pub struct ZoneItem {
 pub enum TargetArg {
     Object { seat: usize, name: String },
     Player(usize),
+}
+
+/// One block of a scenario declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScenarioBlock {
+    pub blocker: String,
+    pub attacker: String,
+    pub qty: i64,
+    /// Blockers on each attacker: `qty` blockers block `qty / each` attackers. Without it,
+    /// the blockers each block one attacker, as many as the attacking pile holds.
+    pub each: Option<i64>,
+    /// An earlier block of the declaration (from 0) whose attackers this one blocks too.
+    pub with: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,14 +137,10 @@ pub enum ScenarioCmd {
         qty: i64,
         defender_seat: usize,
     },
+    /// One declaration of blockers, made of one or more blocks.
     Block {
-        blocker: String,
-        attacker: String,
-        qty: i64,
-        /// Blockers on each attacker: `qty` blockers block `qty / each` attackers. Without it,
-        /// the blockers each block one attacker, as many as the attacking pile holds.
-        each: Option<i64>,
-        /// The engine must refuse this block, and the game waits for another declaration.
+        blocks: Vec<ScenarioBlock>,
+        /// The engine must refuse this declaration, and the game waits for another one.
         refused: bool,
     },
     AutoPay,
@@ -292,21 +307,30 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if let Some(caps) = RE_BLOCK.captures(line) {
             let refused = caps.get(1).is_some();
-            let blocker = caps.get(2).unwrap().as_str().to_string();
-            let attacker = caps.get(3).unwrap().as_str().to_string();
-            let qty = caps
-                .get(4)
-                .map(|m| m.as_str().parse::<i64>())
-                .transpose()?
-                .unwrap_or(1);
-            let each = caps.get(5).map(|m| m.as_str().parse::<i64>()).transpose()?;
-            cmds.push(ScenarioCmd::Block {
-                blocker,
-                attacker,
-                qty,
-                each,
-                refused,
-            });
+            let all = caps.get(2).unwrap().as_str();
+            let mut blocks = Vec::new();
+            for part in all.split(" and \"") {
+                let part = if part.starts_with('"') {
+                    part.to_string()
+                } else {
+                    format!("\"{part}")
+                };
+                let caps = RE_BLOCK_PART
+                    .captures(part.trim())
+                    .ok_or_else(|| anyhow!("Line {line_num}: Bad block '{part}'"))?;
+                let number = |i: usize| caps.get(i).map(|m| m.as_str().parse::<i64>()).transpose();
+                blocks.push(ScenarioBlock {
+                    blocker: caps.get(1).unwrap().as_str().to_string(),
+                    attacker: caps.get(2).unwrap().as_str().to_string(),
+                    qty: number(3)?.unwrap_or(1),
+                    each: number(4)?,
+                    with: number(5)?
+                        .map(|w| usize::try_from(w - 1))
+                        .transpose()
+                        .map_err(|_| anyhow!("Line {line_num}: Blocks count from 1"))?,
+                });
+            }
+            cmds.push(ScenarioCmd::Block { blocks, refused });
             continue;
         }
 

@@ -200,6 +200,43 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
 }
 
 #[test]
+fn test_trample_damage_events_follow_assignment_order() {
+    let combatant = |id: u64, power: i32, toughness: i32, keywords: Vec<KeywordId>| CombatantInfo {
+        group_id: GroupId(id),
+        qty: Qty::ONE,
+        power,
+        toughness,
+        keywords,
+        marked_damage: 0,
+    };
+    // A 7/7 trampler blocked by a 0/2 and a 0/3, in that damage assignment order.
+    let events = assign_combat_damage(
+        &[AttackerInCombat {
+            info: combatant(1, 7, 7, vec![KeywordId::Trample]),
+            defender_seat: 1,
+            blocked: true,
+            blockers: vec![combatant(2, 0, 2, vec![]), combatant(3, 0, 3, vec![])],
+        }],
+        false,
+    )
+    .events;
+    // Rule 702.19b: lethal damage to each blocker in order, then the rest to the player. The
+    // events keep that order, so the table can show the attacker moving through them.
+    let order: Vec<(CombatDamageTarget, Qty)> = events
+        .iter()
+        .map(|e| (e.target, e.amount.clone()))
+        .collect();
+    assert_eq!(
+        order,
+        vec![
+            (CombatDamageTarget::Group(GroupId(2)), Qty::from(2)),
+            (CombatDamageTarget::Group(GroupId(3)), Qty::from(3)),
+            (CombatDamageTarget::Player(1), Qty::from(2)),
+        ]
+    );
+}
+
+#[test]
 fn test_first_strike_blocker_hits_in_the_first_step_only() {
     let combatant = |id: u64, power: i32, toughness: i32, keywords: Vec<KeywordId>| CombatantInfo {
         group_id: GroupId(id),
