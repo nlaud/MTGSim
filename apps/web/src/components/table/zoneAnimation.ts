@@ -96,22 +96,26 @@ export function findZoneMoves(before: FullView, after: FullView): ZoneMove[] {
       if (b > a) came.push({ ref, n: b - a });
     }
 
-    // Pair what left with what came, in order.
-    let i = 0;
-    let j = 0;
-    while (i < left.length && j < came.length) {
-      const src = left[i];
-      const dst = came[j];
-      if (!src || !dst) break;
-      const n = src.n < dst.n ? src.n : dst.n;
-      const draw = src.ref.zone === 'library' && dst.ref.zone === 'hand';
-      if (!draw) moves.push({ kind, from: src.ref, to: dst.ref, count: cap(n) });
-      src.n -= n;
-      dst.n -= n;
-      if (src.n === 0n) i++;
-      if (dst.n === 0n) j++;
-    }
-    for (const src of left.slice(i)) {
+    // Draws pair first, so another card of the same kind that moves at the same time, such
+    // as the spell that drew it, is not taken for the drawn card. Then the rest pair up,
+    // each with what came to the same seat if it can.
+    const pair = (match: (src: ZoneRef, dst: ZoneRef) => boolean) => {
+      for (const src of left) {
+        for (const dst of came) {
+          if (src.n === 0n) break;
+          if (dst.n === 0n || !match(src.ref, dst.ref)) continue;
+          const n = src.n < dst.n ? src.n : dst.n;
+          const draw = src.ref.zone === 'library' && dst.ref.zone === 'hand';
+          if (!draw) moves.push({ kind, from: src.ref, to: dst.ref, count: cap(n) });
+          src.n -= n;
+          dst.n -= n;
+        }
+      }
+    };
+    pair((src, dst) => src.zone === 'library' && dst.zone === 'hand' && src.seat === dst.seat);
+    pair((src, dst) => src.seat === dst.seat);
+    pair(() => true);
+    for (const src of left) {
       if (src.n === 0n) continue;
       const to: ZoneRef | null =
         isToken(kind) && src.ref.zone === 'battlefield'
@@ -119,7 +123,7 @@ export function findZoneMoves(before: FullView, after: FullView): ZoneMove[] {
           : null;
       moves.push({ kind, from: src.ref, to, count: cap(src.n) });
     }
-    for (const dst of came.slice(j)) {
+    for (const dst of came) {
       if (dst.n === 0n) continue;
       moves.push({ kind, from: null, to: dst.ref, count: cap(dst.n) });
     }

@@ -31,6 +31,16 @@ function land(id: number, qty: string, tapped: boolean, card = 'forest'): Group 
 const view = (battlefield: Group[]) => ({ battlefield }) as unknown as FullView;
 
 describe('findTapChanges', () => {
+  it('does not turn attackers again that turned when they were picked', () => {
+    const before = view([land(1, '3', false, 'giant')]);
+    const after = view([land(1, '1', false, 'giant'), land(7, '2', true, 'giant')]);
+    // The screen showed two of the three Giants tapped as picked attackers.
+    const shown = new Map([['0|card:giant', { tapped: 2n, untapped: 1n }]]);
+    expect(findTapChanges(before, after, shown)).toEqual([]);
+    // Without that, the new attacking group turns.
+    expect(findTapChanges(before, after)).toEqual([{ groupId: 7, toTapped: true }]);
+  });
+
   it('turns the new group when one land of a pile taps', () => {
     const before = view([land(1, '3', false)]);
     const after = view([land(1, '2', false), land(7, '1', true)]);

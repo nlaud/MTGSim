@@ -7,6 +7,7 @@ import type { GroupId } from '../../generated/GroupId';
 import { formatQty } from '../cardStackUtils';
 import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
+import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
@@ -73,14 +74,7 @@ export function StackPanel({
         const a = middle(from);
         const b = middle(to);
         if (!a || !b) continue;
-        // Each arrow bows out into the gutter, further the more entries it spans, so nested
-        // arrows do not cross.
-        const bow = 8 + Math.min(Math.abs(b.y - a.y) / 12, 10);
-        const x = a.x + 2;
-        next.push({
-          key: `${from.toString()}>${to.toString()}`,
-          d: `M ${x.toFixed(1)} ${a.y.toFixed(1)} C ${(x + bow).toFixed(1)} ${a.y.toFixed(1)}, ${(x + bow).toFixed(1)} ${b.y.toFixed(1)}, ${(x + 3).toFixed(1)} ${b.y.toFixed(1)}`,
-        });
+        next.push({ key: `${from.toString()}>${to.toString()}`, d: stackLinkPath(a, b) });
       }
       setPaths(next);
     };
@@ -104,15 +98,19 @@ export function StackPanel({
           {links.length > 0 && (
             <svg className="stack-links" aria-hidden="true">
               <defs>
+                {/* The head keeps its size whatever the line width, and its tip is the end. */}
                 <marker
                   id="stack-link-head"
-                  markerWidth="7"
-                  markerHeight="7"
-                  refX="5"
-                  refY="3"
+                  markerUnits="userSpaceOnUse"
+                  markerWidth={HEAD_PX}
+                  markerHeight={HEAD_PX}
+                  refX={HEAD_PX}
+                  refY={HEAD_PX / 2}
                   orient="auto"
                 >
-                  <polygon points="0 0, 7 3, 0 6" />
+                  <polygon
+                    points={`0 0, ${HEAD_PX.toString()} ${(HEAD_PX / 2).toString()}, 0 ${HEAD_PX.toString()}`}
+                  />
                 </marker>
               </defs>
               {paths.map((p) => (

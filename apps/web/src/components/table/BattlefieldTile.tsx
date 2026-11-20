@@ -175,6 +175,7 @@ export function BattlefieldTile({
       data-part={part?.role}
       data-part-key={part?.key}
       data-kind={kindKey(group.state.kind)}
+      data-qty={group.qty}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}

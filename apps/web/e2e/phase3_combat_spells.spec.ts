@@ -137,7 +137,77 @@ test.describe('Phase 3 Playable Core E2E', () => {
       },
     });
 
+    await request.post('/api/decks', {
+      data: {
+        name: 'Insight Deck',
+        format: 'freeform',
+        text: '24 Synthetic Mountain\n16 Synthetic Insight',
+      },
+    });
+
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  });
+
+  test('A card drawn by a spell stays hidden until it flies in from the library', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByLabel('Seat 1').selectOption({ label: 'Insight Deck (40 cards)' });
+    await page.getByLabel('Seat 2').selectOption({ label: 'Green Combat Deck (40 cards)' });
+    await page.getByLabel('Seed (optional)').fill('42');
+    await page.getByRole('button', { name: 'Start Game' }).click();
+    await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await povSelect(page).selectOption('1');
+    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await expect(page.locator('.second-bar .phase > .on')).toContainText('Main 1');
+    await expect(page.locator('.viewer-seat-area .who')).toContainText('Seat 1');
+    await page.waitForFunction(() => !document.documentElement.className.includes('vt-'));
+
+    // Full control keeps Seat 1 on screen while it casts and the spell resolves.
+    await page.locator('.pass-mode').click();
+    await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
+    await page.locator('.hand .hand-card[aria-label^="Synthetic Mountain"]').first().click();
+    await expect(page.locator('.viewer-seat-area .bf-tile')).toHaveCount(1);
+    await page.locator('.hand .hand-card[aria-label^="Synthetic Insight"]').first().click();
+    await page.getByRole('button', { name: 'Auto pay' }).click();
+    await expect(page.locator('.stack-panel .stk')).toHaveCount(1);
+    await page.waitForFunction(() => !document.querySelector('.flying-card'));
+
+    // Record each frame: whether each card new to the hand shows, and whether a drawn card
+    // is flying to it.
+    await page.evaluate(() => {
+      const w = window as unknown as { frames: string[] };
+      w.frames = [];
+      const old = new Set(
+        [...document.querySelectorAll<HTMLElement>('.hand [data-card-key]')].map(
+          (el) => el.dataset.cardKey,
+        ),
+      );
+      const tick = () => {
+        const fresh = [...document.querySelectorAll<HTMLElement>('.hand [data-card-key]')].filter(
+          (el) => !old.has(el.dataset.cardKey),
+        );
+        const flying = document.querySelectorAll(
+          '.flying-card:not(.flying-zone):not(.flying-play):not(.flying-back)',
+        ).length;
+        for (const el of fresh) {
+          const shown = getComputedStyle(el).visibility !== 'hidden';
+          w.frames.push(`${shown ? 'shown' : 'hidden'}${flying > 0 ? ' flying' : ''}`);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.getByRole('button', { name: 'Pass priority' }).click();
+    await expect(page.locator('.stack-panel .stk')).toHaveCount(0, { timeout: 10000 });
+    await page.waitForFunction(
+      () => (window as unknown as { frames: string[] }).frames.at(-1) === 'shown',
+    );
+    const frames = await page.evaluate(() => (window as unknown as { frames: string[] }).frames);
+    // The drawn card hides from its first frame while its copy flies, then shows for good.
+    const runs = frames.filter((f, i) => f !== frames[i - 1]);
+    expect(runs).toEqual(['hidden flying', 'shown']);
   });
 
   test('Cast with target, auto pay & manual pay, stack hover arrows, and respond on stack', async ({
@@ -513,13 +583,17 @@ test.describe('Phase 3 Playable Core E2E', () => {
 
     // Count every combat smash from here on.
     await page.evaluate(() => {
-      const w = window as unknown as { smashes: number; lifeAtSmash: string[] };
+      const w = window as unknown as { smashes: number; lifeAtSmash: string[]; turns: number };
       w.smashes = 0;
       w.lifeAtSmash = [];
+      w.turns = 0;
       // The original method is called with the right element below.
       // eslint-disable-next-line @typescript-eslint/unbound-method
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
+        if (JSON.stringify(frames).includes('"rotate"') && this.closest('.bf-tile, .tap-ghost')) {
+          w.turns += 1;
+        }
         if (JSON.stringify(frames).includes('scale(1.08)')) {
           w.smashes += 1;
           for (const life of document.querySelectorAll('[aria-label^="Life: "]')) {
@@ -555,7 +629,14 @@ test.describe('Phase 3 Playable Core E2E', () => {
     });
     expect(onTable).toBe(true);
     await takeScreenshot(page, 'attacker-picked.png');
+    // The picked attackers already show tapped, so declaring them does not turn them again.
+    await page.evaluate(() => {
+      (window as unknown as { turns: number }).turns = 0;
+    });
     await page.getByRole('button', { name: 'Attack (3)' }).click();
+    await expect(page.getByRole('button', { name: 'Attack (3)' })).toBeHidden();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { turns: number }).turns)).toBe(0);
 
     // Full control stops Seat 1 at each step, so it passes until combat damage is dealt.
     // The smash plays once, and later updates do not play it again.

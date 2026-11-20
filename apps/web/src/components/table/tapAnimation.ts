@@ -1,5 +1,6 @@
 import type { FullView } from '../../generated/FullView';
 import type { GroupId } from '../../generated/GroupId';
+import { kindKey } from './zoneAnimation';
 
 export const TAP_DURATION_MS = 250;
 /** A card that joins a pile flies there while it turns, a little slower than a turn alone. */
@@ -29,9 +30,30 @@ const keyOf = (g: Group) => `${g.state.controller.toString()}|${JSON.stringify(g
  * one, so there is no tile whose quarter turn shows it. A tile that keeps its id and its
  * objects turns with a CSS transition instead.
  */
-export function findTapChanges(before: FullView, after: FullView): TapChange[] {
+export function findTapChanges(
+  before: FullView,
+  after: FullView,
+  shown?: ReadonlyMap<string, ShownTaps>,
+): TapChange[] {
   const oldById = new Map(before.battlefield.map((g) => [g.id, g]));
   const changes: TapChange[] = [];
+  // What the new state shows tapped and untapped, to compare with what the screen showed.
+  const wanted = new Map<string, ShownTaps>();
+  for (const g of after.battlefield) {
+    const key = shownKey(g.state.controller, kindKey(g.state.kind));
+    const counts = wanted.get(key) ?? { tapped: 0n, untapped: 0n };
+    if (g.state.tapped) counts.tapped += BigInt(g.qty);
+    else counts.untapped += BigInt(g.qty);
+    wanted.set(key, counts);
+  }
+  // The screen already showed this, such as an attacker that turned when it was picked.
+  const alreadyShown = (g: Group) => {
+    const key = shownKey(g.state.controller, kindKey(g.state.kind));
+    const was = shown?.get(key);
+    const now = wanted.get(key);
+    if (!was || !now) return false;
+    return g.state.tapped ? was.tapped >= now.tapped : was.untapped >= now.untapped;
+  };
 
   for (const g of after.battlefield) {
     const key = keyOf(g);
@@ -50,7 +72,7 @@ export function findTapChanges(before: FullView, after: FullView): TapChange[] {
       const now = after.battlefield.find((a) => a.id === b.id);
       return !now || BigInt(now.qty) < BigInt(b.qty) || now.state.tapped !== b.state.tapped;
     });
-    if (!source) continue;
+    if (!source || alreadyShown(g)) continue;
 
     if (old) {
       changes.push({ groupId: g.id, toTapped: g.state.tapped, from: source.id });
@@ -59,6 +81,33 @@ export function findTapChanges(before: FullView, after: FullView): TapChange[] {
     }
   }
   return changes;
+}
+
+/** How many creatures of one kind a seat shows tapped and untapped. */
+export interface ShownTaps {
+  tapped: bigint;
+  untapped: bigint;
+}
+
+const shownKey = (seat: number, kind: string | undefined) => `${seat.toString()}|${kind ?? ''}`;
+
+/**
+ * How many objects of each kind each seat shows tapped and untapped now, by seat and kind.
+ * The screen can show a tap before the game makes it, such as on a picked attacker.
+ */
+export function measureShownTaps(): Map<string, ShownTaps> {
+  const shown = new Map<string, ShownTaps>();
+  for (const tile of document.querySelectorAll<HTMLElement>('.seat .bf-tile[data-qty]')) {
+    const seat = tile.closest<HTMLElement>('.seat')?.dataset.seat;
+    if (seat === undefined) continue;
+    const key = shownKey(Number(seat), tile.dataset.kind);
+    const counts = shown.get(key) ?? { tapped: 0n, untapped: 0n };
+    const qty = BigInt(tile.dataset.qty ?? '0');
+    if (tile.classList.contains('tapped')) counts.tapped += qty;
+    else counts.untapped += qty;
+    shown.set(key, counts);
+  }
+  return shown;
 }
 
 /** The box of every battlefield tile, by group id, to fly a joining card from. */

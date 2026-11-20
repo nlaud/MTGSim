@@ -33,7 +33,12 @@ import { GameOverBanner } from './table/GameOverBanner';
 import { BlockAssignDialog } from './table/BlockAssignDialog';
 import type { ChoiceMode } from '../generated/ChoiceMode';
 import { newCombatDamage, playCombatDamageSmash } from './table/combatAnimation';
-import { findTapChanges, measureTiles, playTapChanges } from './table/tapAnimation';
+import {
+  findTapChanges,
+  measureShownTaps,
+  measureTiles,
+  playTapChanges,
+} from './table/tapAnimation';
 import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
@@ -453,23 +458,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       // Commit now, so the animations below can measure the new layout.
       const handBefore = measureHand();
       const tilesBefore = measureTiles();
+      const tapsBefore = measureShownTaps();
       flushSync(apply);
       slideHand(handBefore);
       if (before && batch.full) {
-        playTapChanges(findTapChanges(before, batch.full.view), tilesBefore);
+        playTapChanges(findTapChanges(before, batch.full.view, tapsBefore), tilesBefore);
       }
       const zoneFlights = zonePlan ? playZoneFlights(zonePlan) : Promise.resolve();
-      if (playing && origin) {
-        await flyPlayedCard(origin, move.seat, move.cardId);
-      }
-      await zoneFlights;
       const after = batch.full?.view ?? null;
-      if (after) {
-        shownFull = after;
-      }
-
+      // Drawn cards fly from the library to the hand. They start with the other flights, so
+      // a drawn card never shows in the hand before its flight hides it.
+      let drawFlights = Promise.resolve();
       if (before && after) {
-        // Drawn cards fly from the library to the hand.
         const draws = findDraws(before, after);
         if (draws.length > 0) {
           const newKeys: Record<number, string[]> = {};
@@ -479,8 +479,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               (k) => !old.has(k),
             );
           }
-          await flyDraws(draws, newKeys);
+          drawFlights = flyDraws(draws, newKeys);
         }
+      }
+      if (playing && origin) {
+        await flyPlayedCard(origin, move.seat, move.cardId);
+      }
+      await Promise.all([zoneFlights, drawFlights]);
+      if (after) {
+        shownFull = after;
+      }
+
+      if (before && after) {
         // A new phase or step stays on screen a moment, so passing through shows.
         if (
           before.step !== after.step ||
@@ -930,14 +940,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     const attacks = Array.from(pendingAttacks.entries()).map(
       ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, number],
     );
+    // The picks stay on screen until the declared view replaces them, so the attackers do not
+    // turn back upright and tap again while the game answers. A new request clears them.
     sendDecision({ action: 'declareAttackers', attacks });
-    setPendingAttacks(new Map());
   };
 
   const handleConfirmBlockers = () => {
+    // Like attacks, the blocks stay on screen until the declared view replaces them.
     sendDecision({ action: 'declareBlockers', blocks: toAssignments(pendingBlocks) });
     setSelectedBlockerId(null);
-    setPendingBlocks([]);
   };
 
   const handleConfirmColorChoice = (choices: [ManaColor, Qty][]) => {

@@ -96,6 +96,24 @@ describe('findZoneMoves', () => {
     expect(findZoneMoves(before, after)).toEqual([]);
   });
 
+  it('keeps a spell that draws a card of its own kind apart from the card it draws', () => {
+    // An Insight resolves and draws another Insight.
+    const before = view({ stack: [obj(5, 'insight')], library: [obj(1, 'insight', '3')] });
+    const after = view({
+      graveyard: [obj(6, 'insight')],
+      library: [obj(1, 'insight', '2')],
+      hand: [obj(7, 'insight')],
+    });
+    expect(findZoneMoves(before, after)).toEqual([
+      {
+        kind: 'card:insight',
+        from: { zone: 'stack', seat: 0 },
+        to: { zone: 'graveyard', seat: 0 },
+        count: 1,
+      },
+    ]);
+  });
+
   it('grows new tokens in, and sends dying tokens to the graveyard on their way out', () => {
     const none = view({});
     const tokens = view({ battlefield: [obj(4, 'Elf', '20', true)] });

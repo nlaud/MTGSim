@@ -1137,6 +1137,43 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 25"
         }),
+        // 26. Invented cantrip: Synthetic Insight
+        serde_json::json!({
+            "id": "26262626-2626-2626-2626-262626262626",
+            "oracle_id": "00000000-0000-0000-0000-000000000026",
+            "name": "Synthetic Insight",
+            "layout": "normal",
+            "mana_cost": "{1}",
+            "cmc": 1.0,
+            "type_line": "Instant",
+            "oracle_text": "Draw a card.",
+            "colors": [],
+            "color_identity": [],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "26",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/26262626-2626-2626-2626-262626262626/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/26262626-2626-2626-2626-262626262626/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/26262626-2626-2626-2626-262626262626/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/26262626-2626-2626-2626-262626262626/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/26262626-2626-2626-2626-262626262626/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 26"
+        }),
     ]
 }
 
