@@ -1,6 +1,14 @@
-use crate::object::{GroupId, TargetChoice};
+use crate::decision::DecisionRequest;
+use crate::events::{GameEvent, GameEventKind};
+use crate::game::{CombatMove, Game, LogEvent, PendingResolution};
+use crate::keywords::*;
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
-use crate::zone::ObjectSnapshot;
+use crate::zone::{ObjectSnapshot, ZoneId};
+use mtg_ir::Filter;
+use mtg_ir::card_type::CardType;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{ObjProperty, ObjRef, PlayerRef, Value};
 
 /// An object or group acted upon in a resolution step.
@@ -108,6 +116,615 @@ impl ResolutionContext {
                 controller_lookup(obj_ref)
             }
             PlayerRef::Each(_) => vec![], // Resolved by game loop over players
+        }
+    }
+}
+
+impl Game {
+    pub(crate) fn resolve_top_of_stack(&mut self) {
+        // The object stays on the stack while it resolves, so it shows there while its
+        // controller makes a choice it asks for (rule 608.2).
+        let Some(spell_group) = self.stack.runs.first().cloned() else {
+            return;
+        };
+        self.stack_just_resolved = true;
+
+        let card_id = match &spell_group.state.kind {
+            ObjectKind::Card(id) => id.clone(),
+            _ => {
+                self.stack.pop_top_group();
+                return;
+            }
+        };
+        let Some(def) = self.catalog.get(&card_id) else {
+            self.stack.pop_top_group();
+            return;
+        };
+
+        self.log_events.push(LogEvent::ResolveSpell {
+            card_id: card_id.clone(),
+        });
+
+        // Permanent spells enter the battlefield
+        if def.is_permanent() {
+            self.stack.pop_top_group();
+            let mut state = spell_group.state;
+            state.targets.clear();
+            state.summoning_sick = true;
+            let new_gid = self.gen_group_id();
+            self.battlefield
+                .insert(state, spell_group.qty, false, new_gid);
+            return;
+        }
+
+        // Instant / Sorcery resolution
+        let targets = spell_group.state.targets.clone();
+
+        // Check if all targets are illegal (rule 608.2b)
+        if !targets.is_empty() {
+            let mut any_legal = false;
+            for t in &targets {
+                match *t {
+                    TargetChoice::Object(gid) => {
+                        if self.battlefield.find(gid).is_some()
+                            || (gid != spell_group.id && self.stack.find(gid).is_some())
+                        {
+                            any_legal = true;
+                            break;
+                        }
+                    }
+                    TargetChoice::Player(p) => {
+                        if !self.players[p.0].lost {
+                            any_legal = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if !any_legal {
+                // Spell fizzles
+                self.stack.pop_top_group();
+                let owner = spell_group.state.owner.0;
+                let new_gid = self.gen_group_id();
+                self.players[owner].graveyard.push_top(Group::new(
+                    new_gid,
+                    spell_group.qty,
+                    spell_group.state,
+                ));
+                return;
+            }
+        }
+
+        // Execute spell effects
+        let controller = spell_group.state.controller.0;
+        let mut context = ResolutionContext::new(spell_group.id, targets);
+        context.source_snapshot = Some(ObjectSnapshot {
+            old_group_id: spell_group.id,
+            state: spell_group.state.clone(),
+            zone: ZoneId::Stack,
+        });
+        self.pending_resolution = Some(PendingResolution {
+            spell: spell_group.id,
+            card_id,
+            controller,
+            next: 0,
+            context,
+        });
+        self.continue_resolution();
+    }
+
+    /// Carries out the effects a resolving spell has left, in order. An effect that asks its
+    /// controller to choose, such as the colors of mana to add, stops the spell until the
+    /// choice is made, so no later effect happens first (rule 608.2c). A spell that is done
+    /// leaves the stack for its owner's graveyard.
+    pub(crate) fn continue_resolution(&mut self) {
+        let Some(mut res) = self.pending_resolution.take() else {
+            return;
+        };
+        let Some(def) = self.catalog.get(&res.card_id) else {
+            return;
+        };
+        let effects: Vec<Effect> = def.face.spell_effects().into_iter().cloned().collect();
+        let asked = self.pending_request.clone();
+        while let Some(eff) = effects.get(res.next) {
+            res.next += 1;
+            self.execute_effect(eff, res.controller, &mut res.context);
+            if self.pending_request != asked {
+                self.pending_resolution = Some(res);
+                return;
+            }
+        }
+
+        // Spell finishes resolving and goes to graveyard
+        let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) else {
+            return;
+        };
+        let spell_group = self.stack.runs.remove(pos);
+        let owner = spell_group.state.owner.0;
+        let new_gid = self.gen_group_id();
+        self.players[owner].graveyard.push_top(Group::new(
+            new_gid,
+            spell_group.qty,
+            spell_group.state,
+        ));
+    }
+
+    pub(crate) fn execute_effect(
+        &mut self,
+        eff: &Effect,
+        controller: usize,
+        context: &mut ResolutionContext,
+    ) {
+        let mut step_res = StepResult::default();
+
+        match eff {
+            Effect::DealDamage { target: _, amount } => {
+                let amt = self.eval_context_value(amount, context);
+                if let Some(first_target) = context.targets.first() {
+                    match first_target {
+                        TargetChoice::Object(gid) => {
+                            // Damage goes to one object, even from within a counted pile.
+                            let dmg = amt.to_i64().unwrap_or(0) as i32;
+                            if self
+                                .modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                                    state.marked_damage += dmg
+                                })
+                                .is_some()
+                            {
+                                self.game_events.push(GameEvent {
+                                    kind: GameEventKind::Damage {
+                                        source: context.source,
+                                        target: *first_target,
+                                        amount: amt,
+                                    },
+                                    qty: Qty::ONE,
+                                });
+                            }
+                        }
+                        TargetChoice::Player(p) => {
+                            self.players[p.0].life -= &amt;
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::Damage {
+                                    source: context.source,
+                                    target: *first_target,
+                                    amount: amt,
+                                },
+                                qty: Qty::ONE,
+                            });
+                        }
+                    }
+                }
+            }
+            Effect::Draw { count, player } => {
+                let cnt = self
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1);
+                let targets = self.eval_context_player(player, controller, context);
+                for p in targets {
+                    self.draw_cards(p, cnt);
+                }
+            }
+            Effect::GainLife { amount, player } => {
+                let amt = self.eval_context_value(amount, context);
+                let targets = self.eval_context_player(player, controller, context);
+                for p in targets {
+                    self.players[p].life += &amt;
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::LifeChange {
+                            player: p,
+                            delta: amt.to_i64().unwrap_or(0),
+                        },
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::LoseLife { amount, player } => {
+                let amt = self.eval_context_value(amount, context);
+                let targets = self.eval_context_player(player, controller, context);
+                for p in targets {
+                    self.players[p].life -= &amt;
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::LifeChange {
+                            player: p,
+                            delta: -amt.to_i64().unwrap_or(0),
+                        },
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::Destroy { target } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, qty, state) in affected {
+                    // An indestructible permanent can't be destroyed, so it isn't counted as
+                    // destroyed this way either (rule 702.12b).
+                    if is_indestructible(&self.keywords_of(&state)) {
+                        continue;
+                    }
+                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    let snapshot = ObjectSnapshot {
+                        old_group_id: gid,
+                        state: state.clone(),
+                        zone: ZoneId::Battlefield,
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty: qty.clone(),
+                        snapshot,
+                    });
+
+                    let detached = self.gen_group_id();
+                    self.battlefield.split_off(gid, &qty, detached);
+                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
+                    let owner = state.owner.0;
+                    let new_gid = self.gen_group_id();
+                    self.players[owner]
+                        .graveyard
+                        .push_top(Group::new(new_gid, qty.clone(), state));
+
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Death { object: gid },
+                        qty,
+                    });
+                }
+            }
+            Effect::Exile { target } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, qty, state) in affected {
+                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    let snapshot = ObjectSnapshot {
+                        old_group_id: gid,
+                        state: state.clone(),
+                        zone: ZoneId::Battlefield,
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty: qty.clone(),
+                        snapshot,
+                    });
+
+                    let detached = self.gen_group_id();
+                    self.battlefield.split_off(gid, &qty, detached);
+                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
+                    let new_gid = self.gen_group_id();
+                    self.exile.insert(state, qty, false, new_gid);
+                }
+            }
+            Effect::Tap { target } | Effect::Untap { target } => {
+                let tapped = matches!(eff, Effect::Tap { .. });
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, qty, state) in affected {
+                    let snapshot = ObjectSnapshot {
+                        old_group_id: gid,
+                        state,
+                        zone: ZoneId::Battlefield,
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty,
+                        snapshot,
+                    });
+                    let tap_qty = step_res
+                        .objects
+                        .last()
+                        .map(|o| o.qty.clone())
+                        .unwrap_or(Qty::ONE);
+                    let _ =
+                        self.modify_battlefield_state(gid, &tap_qty, |state| state.tapped = tapped);
+                }
+            }
+            Effect::CreateToken {
+                count,
+                power,
+                toughness,
+                colors,
+                subtypes,
+                card_types,
+                keywords,
+                player,
+            } => {
+                let cnt = self.eval_context_value(count, context);
+                let recipients = self.eval_context_player(player, controller, context);
+                for p in recipients {
+                    let token_def = crate::catalog::TokenDef {
+                        name: if subtypes.is_empty() {
+                            format!("{power}/{toughness} token")
+                        } else {
+                            format!("{} token", subtypes.join(" "))
+                        },
+                        card_types: if card_types.is_empty() {
+                            vec![CardType::Creature]
+                        } else {
+                            card_types.clone()
+                        },
+                        supertypes: Vec::new(),
+                        subtypes: subtypes.clone(),
+                        colors: colors.clone(),
+                        power: Some(*power),
+                        toughness: Some(*toughness),
+                        keywords: keywords.clone(),
+                        source: context.source_snapshot.as_ref().and_then(|snap| {
+                            match &snap.state.kind {
+                                ObjectKind::Card(card_id) => Some(card_id.clone()),
+                                ObjectKind::Token(_) => None,
+                            }
+                        }),
+                    };
+                    let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
+                    let new_gid = self.gen_group_id();
+                    self.battlefield.insert(state, cnt.clone(), false, new_gid);
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::TokenCreated { object: new_gid },
+                        qty: cnt.clone(),
+                    });
+                }
+            }
+            Effect::PutCounters {
+                target: _,
+                counter,
+                count,
+            } => {
+                let cnt = self.eval_context_value(count, context);
+                if let Some(TargetChoice::Object(gid)) = context.targets.first()
+                    && self
+                        .modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                            *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
+                        })
+                        .is_some()
+                {
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Counters {
+                            object: *gid,
+                            counter: *counter,
+                            count: cnt,
+                        },
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::CounterSpell { target: _ } => {
+                if let Some(TargetChoice::Object(gid)) = context.targets.first()
+                    && let Some(pos) = self.stack.runs.iter().position(|r| r.id == *gid)
+                {
+                    let spell = self.stack.runs.remove(pos);
+                    let owner = spell.state.owner.0;
+                    let new_gid = self.gen_group_id();
+                    self.players[owner].graveyard.push_top(Group::new(
+                        new_gid,
+                        spell.qty,
+                        spell.state,
+                    ));
+                }
+            }
+            Effect::ContinuousMod {
+                affected,
+                power_mod,
+                toughness_mod,
+                keywords,
+            } => {
+                let target_groups = self.get_affected_groups(affected, controller, context);
+                for (gid, qty, _) in target_groups {
+                    let _ = self.modify_battlefield_state(gid, &qty, |state| {
+                        state.power_modifier += power_mod;
+                        state.toughness_modifier += toughness_mod;
+                        for kw in keywords {
+                            if !state.granted_keywords.contains(kw) {
+                                state.granted_keywords.push(*kw);
+                            }
+                        }
+                    });
+                }
+            }
+            Effect::AddMana { player, mana } => {
+                let recipients = self.eval_context_player(player, controller, context);
+                for p in recipients {
+                    match mana {
+                        ManaProduction::Fixed(cost) => {
+                            self.players[p].mana_pool.add_cost(cost);
+                        }
+                        ManaProduction::Flexible {
+                            amount,
+                            options,
+                            mode,
+                        } => {
+                            let amt = self.eval_context_value(amount, context);
+                            if amt > Qty::ZERO {
+                                self.pending_request = Some(DecisionRequest::ChooseColorChoice {
+                                    seat: p,
+                                    options: options.clone(),
+                                    amount: amt,
+                                    mode: *mode,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        context.steps.push(step_res);
+    }
+
+    /// The context for an ability of a permanent that resolves at once, such as a mana ability.
+    pub(crate) fn ability_context(
+        &self,
+        source: GroupId,
+        state: &ObjectState,
+    ) -> ResolutionContext {
+        let mut context = ResolutionContext::new(source, Vec::new());
+        context.source_snapshot = Some(ObjectSnapshot {
+            old_group_id: source,
+            state: state.clone(),
+            zone: ZoneId::Battlefield,
+        });
+        context
+    }
+
+    pub(crate) fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {
+        let prop_lookup = |obj_ref: &ObjRef, prop: ObjProperty| -> i64 {
+            match obj_ref {
+                ObjRef::Target(i) => {
+                    if let Some(TargetChoice::Object(gid)) = context.targets.get(*i) {
+                        if let Some(g) = self.battlefield.find(*gid) {
+                            return self.get_object_property(&g.state, prop);
+                        }
+                        if let Some(snap) = self.lki.get(*gid) {
+                            return self.get_object_property(&snap.state, prop);
+                        }
+                    }
+                    0
+                }
+                ObjRef::Result(step) => {
+                    if let Some(res) = context.steps.get(*step) {
+                        let mut sum = 0i64;
+                        for item in &res.objects {
+                            sum += self.get_object_property(&item.snapshot.state, prop);
+                        }
+                        return sum;
+                    }
+                    0
+                }
+                ObjRef::Source => {
+                    if let Some(ref snap) = context.source_snapshot {
+                        return self.get_object_property(&snap.state, prop);
+                    }
+                    0
+                }
+            }
+        };
+
+        match val {
+            Value::CountMatching(filter) => {
+                let controller = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|snap| snap.state.controller.0)
+                    .unwrap_or(0);
+                self.count_matching(filter, controller)
+            }
+            Value::Sum(a, b) => {
+                &self.eval_context_value(a, context) + &self.eval_context_value(b, context)
+            }
+            Value::Product(a, b) => {
+                &self.eval_context_value(a, context) * &self.eval_context_value(b, context)
+            }
+            Value::Difference(a, b) => {
+                &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
+            }
+            _ => context.eval_value(val, &prop_lookup, 0),
+        }
+    }
+
+    /// Counts the permanents on the battlefield matching a filter, with counted groups
+    /// contributing their whole quantity.
+    pub(crate) fn count_matching(&self, filter: &Filter, viewer: usize) -> Qty {
+        let mut total = Qty::ZERO;
+        for g in &self.battlefield.groups {
+            if self.matches_filter_static(g, filter, viewer) {
+                total += &g.qty;
+            }
+        }
+        total
+    }
+
+    pub(crate) fn get_object_property(&self, state: &ObjectState, prop: ObjProperty) -> i64 {
+        let def = self.get_card_def(&state.kind);
+        match prop {
+            ObjProperty::Power => {
+                state.effective_power(def.as_ref().and_then(|d| d.face.power).unwrap_or(0)) as i64
+            }
+            ObjProperty::Toughness => state
+                .effective_toughness(def.as_ref().and_then(|d| d.face.toughness).unwrap_or(0))
+                as i64,
+            ObjProperty::ManaValue => def
+                .as_ref()
+                .and_then(|d| d.face.mana_cost.as_ref())
+                .map_or(0, |c| c.mana_value()) as i64,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn eval_context_player(
+        &self,
+        pref: &PlayerRef,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<usize> {
+        let controller_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
+            match obj_ref {
+                ObjRef::Target(i) => {
+                    if let Some(TargetChoice::Object(gid)) = context.targets.get(*i) {
+                        if let Some(g) = self.battlefield.find(*gid) {
+                            return vec![g.state.controller.0];
+                        }
+                        if let Some(snap) = self.lki.get(*gid) {
+                            return vec![snap.state.controller.0];
+                        }
+                    }
+                    if let Some(TargetChoice::Player(p)) = context.targets.get(*i) {
+                        return vec![p.0];
+                    }
+                    vec![]
+                }
+                ObjRef::Result(step) => {
+                    if let Some(res) = context.steps.get(*step) {
+                        let mut seats = Vec::new();
+                        for item in &res.objects {
+                            let s = item.snapshot.state.controller.0;
+                            if !seats.contains(&s) {
+                                seats.push(s);
+                            }
+                        }
+                        return seats;
+                    }
+                    vec![]
+                }
+                ObjRef::Source => vec![controller],
+            }
+        };
+
+        if let PlayerRef::Each(filter) = pref {
+            return (0..self.players.len())
+                .filter(|&seat| !self.players[seat].lost)
+                .filter(|&seat| match filter {
+                    Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
+                        seat != controller
+                    }
+                    Filter::Controller(mtg_ir::filter::TargetController::You) => seat == controller,
+                    _ => true,
+                })
+                .collect();
+        }
+
+        context.eval_player(pref, controller, &controller_lookup)
+    }
+
+    pub(crate) fn get_affected_groups(
+        &self,
+        affected: &Affected,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<(GroupId, Qty, ObjectState)> {
+        match affected {
+            Affected::Target(_) => {
+                // A target is one object, even when it sits in a counted pile of equal objects.
+                if let Some(TargetChoice::Object(gid)) = context.targets.first()
+                    && let Some(g) = self.battlefield.find(*gid)
+                {
+                    return vec![(g.id, Qty::ONE, g.state.clone())];
+                }
+                vec![]
+            }
+            Affected::Filtered(filter) => {
+                let mut list = Vec::new();
+                for g in &self.battlefield.groups {
+                    if self.matches_filter_static(g, filter, controller) {
+                        list.push((g.id, g.qty.clone(), g.state.clone()));
+                    }
+                }
+                list
+            }
         }
     }
 }

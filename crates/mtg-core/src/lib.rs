@@ -1,5 +1,6 @@
 //! Game state and rules engine for Magic: The Gathering, with no I/O.
 
+pub mod casting;
 pub mod catalog;
 pub mod combat;
 pub mod decision;
@@ -9,6 +10,7 @@ pub mod keywords;
 pub mod mana_payment;
 pub mod mana_pool;
 pub mod object;
+pub mod priority;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
