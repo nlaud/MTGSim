@@ -8,7 +8,13 @@ import { castNotes } from './castNotes';
 import { permanent } from './testGroups';
 
 function detail(name: string, typeLine: string): CardDetail {
-  return { name, typeLine, keywords: [], defaultPrintingId: null } as unknown as CardDetail;
+  return {
+    name,
+    typeLine,
+    keywords: [],
+    faces: [],
+    defaultPrintingId: null,
+  } as unknown as CardDetail;
 }
 
 const cache: Record<string, CardDetail> = {

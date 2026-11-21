@@ -135,7 +135,7 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Synthetic Flare",
             "{R}",
             "Instant",
-            "Kicker {1}\nFlashback {1}{R}\nSynthetic Flare deals 2 damage to any target.",
+            "Flashback {1}{R}\nSynthetic Flare deals 2 damage to any target.",
             serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
         ),
         card(
@@ -151,7 +151,7 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Synthetic Seizure",
             "{0}",
             "Sorcery",
-            "Gain control of target creature until end of turn.",
+            "Gain control of target creature with mana value 7 or less until end of turn.",
             serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
         ),
         card(
