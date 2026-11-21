@@ -46,6 +46,11 @@ function forestGroup(id: number, qty: string): GroupView {
       attachedTo: null,
       protector: null,
       trace: [],
+      abilities: [],
+      cardTypes: ['land'],
+      supertypes: [],
+      subtypes: [],
+      colors: [],
     },
   };
 }

@@ -13,6 +13,7 @@ interface ArrowsOverlayProps {
 interface ArrowLine {
   from: Point;
   to: Point;
+  isSource?: boolean | undefined;
 }
 
 export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
@@ -41,6 +42,26 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
 
       const newArrows: ArrowLine[] = [];
       outlinedEls = [];
+
+      // Source arrow: if item is an ability on stack, draw accent arrow from source permanent
+      if (item.state.kind?.kind === 'ability') {
+        const sourceGroupId = item.state.kind.value.sourceGroupId;
+        const sourceEl = document.querySelector<HTMLElement>(
+          `.bf-tile[data-group-id="${sourceGroupId.toString()}"]`,
+        );
+        if (sourceEl) {
+          sourceEl.classList.add('stack-source-outline');
+          outlinedEls.push(sourceEl);
+          const sRect = sourceEl.getBoundingClientRect();
+          const sourceCenter = { x: sRect.left + sRect.width / 2, y: sRect.top + sRect.height / 2 };
+          const stackMiddle = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
+          newArrows.push({
+            from: edgePoint(sRect, stackMiddle),
+            to: edgePoint(stackRect, sourceCenter),
+            isSource: true,
+          });
+        }
+      }
 
       // Target arrows: from the stack entry to each target
       if (item.state.targets.length > 0) {
@@ -78,6 +99,7 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
       cancelAnimationFrame(frameId);
       for (const el of outlinedEls) {
         el.classList.remove('stack-target-outline');
+        el.classList.remove('stack-source-outline');
       }
     };
   }, [hoveredGroupId, stack]);
@@ -109,17 +131,28 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
         >
           <polygon points="0 0, 8 3.5, 0 7" style={{ fill: 'var(--t-danger)' }} />
         </marker>
+        <marker
+          id="arrow-head-accent"
+          markerWidth="8"
+          markerHeight="8"
+          refX="6"
+          refY="3.5"
+          orient="auto"
+        >
+          <polygon points="0 0, 8 3.5, 0 7" style={{ fill: 'var(--t-accent)' }} />
+        </marker>
       </defs>
       {arrows.map((a, idx) => (
         <line
           key={idx}
+          className={a.isSource ? 'table-arrow-line arrow-source' : 'table-arrow-line'}
           x1={a.from.x}
           y1={a.from.y}
           x2={a.to.x}
           y2={a.to.y}
-          style={{ stroke: 'var(--t-danger)' }}
+          style={{ stroke: a.isSource ? 'var(--t-accent)' : 'var(--t-danger)' }}
           strokeWidth="3"
-          markerEnd="url(#arrow-head-target)"
+          markerEnd={a.isSource ? 'url(#arrow-head-accent)' : 'url(#arrow-head-target)'}
         />
       ))}
     </svg>

@@ -42,6 +42,11 @@ function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
       attachedTo: null,
       protector: null,
       trace: [],
+      abilities: [],
+      cardTypes: ['creature'],
+      supertypes: [],
+      subtypes: ['Elephant'],
+      colors: ['green'],
       ...overrides,
     },
   };

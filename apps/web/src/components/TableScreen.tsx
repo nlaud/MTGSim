@@ -54,6 +54,10 @@ import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
+import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { TriggerOrderDialog } from './table/TriggerOrderDialog';
+import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
+import { WhyInspectorDialog } from './table/WhyInspectorDialog';
 import { manaAbilityActions, shouldAutoPass, useFullControl } from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
@@ -117,6 +121,10 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} discards to hand size`;
     case 'assignCombatDamage':
       return `${name} assigns combat damage`;
+    case 'orderTriggers':
+      return `${name} orders triggers`;
+    case 'chooseReplacement':
+      return `${name} chooses replacement effect`;
     default:
       return null;
   }
@@ -226,6 +234,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
+
+  // Ability menu and Why inspector state
+  const [abilityMenuPermanent, setAbilityMenuPermanent] = useState<GroupView | Group | null>(null);
+  const [whyInspectorPermanent, setWhyInspectorPermanent] = useState<GroupView | Group | null>(
+    null,
+  );
 
   // Hovered stack item for arrows
   const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
@@ -713,6 +727,20 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     [activeRequest, currentView],
   );
 
+  useEffect(() => {
+    (window as unknown as { __sendDecision?: typeof sendDecision }).__sendDecision = sendDecision;
+    return () => {
+      delete (window as unknown as { __sendDecision?: typeof sendDecision }).__sendDecision;
+    };
+  }, [sendDecision]);
+
+  useEffect(() => {
+    (window as unknown as { __currentView?: typeof currentView }).__currentView = currentView;
+    return () => {
+      delete (window as unknown as { __currentView?: typeof currentView }).__currentView;
+    };
+  }, [currentView]);
+
   // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
   // The full socket carries every request, so its decision index keys each pass once.
   const autoPassedIndexRef = useRef<number | null>(null);
@@ -874,18 +902,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       return;
     }
 
-    const manaAction = manaActions.find((a) => a.groupId === group.id);
-    if (manaAction) {
-      sendDecision({
-        action: 'activateAbility',
-        groupId: group.id,
-        abilityIndex: manaAction.abilityIndex,
-        qty: '1',
-        colorChoices: null,
-      });
-      return;
-    }
-
     if (activeRequest?.kind === 'declareAttackers') {
       if (aimingAttackerId !== null) {
         const match = activeRequest.defenders.find(
@@ -984,6 +1000,36 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         attackers: attackers.toString(),
         joins: joined?.id ?? null,
       });
+      return;
+    }
+
+    // Ability menu: click a permanent (or pile) to see its activatable abilities
+    const manaAction = manaActions.find((a) => a.groupId === group.id);
+    const abilities =
+      'abilities' in group.state && Array.isArray(group.state.abilities)
+        ? group.state.abilities
+        : [];
+    const hasActivated = abilities.some((a) => 'activated' in a);
+
+    if (activeRequest?.kind === 'payMana') {
+      if (manaAction && (!hasActivated || abilities.length === 1) && group.qty === '1') {
+        sendDecision({
+          action: 'activateAbility',
+          groupId: group.id,
+          abilityIndex: manaAction.abilityIndex,
+          qty: '1',
+          colorChoices: null,
+        });
+        return;
+      }
+      if (hasActivated || manaAction) {
+        setAbilityMenuPermanent(group);
+        return;
+      }
+    }
+
+    if (hasActivated || manaAction || activeRequest?.kind === 'priority' || pov === 'sandbox') {
+      setAbilityMenuPermanent(group);
       return;
     }
   };
@@ -1185,6 +1231,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
+        onInspectWhy={(g) => {
+          setWhyInspectorPermanent(g);
+        }}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
           setMovePopover({
@@ -1446,6 +1495,64 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           amount={colorChoiceModal.amount}
           mode={colorChoiceModal.mode}
           onConfirm={handleConfirmColorChoice}
+        />
+      )}
+
+      {activeRequest?.kind === 'orderTriggers' && (
+        <TriggerOrderDialog
+          groups={activeRequest.groups}
+          onConfirm={(order) => {
+            sendDecision({ action: 'orderTriggers', order });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseReplacement' && (
+        <ReplacementChoiceDialog
+          options={activeRequest.options}
+          onChoose={(optionIndex) => {
+            sendDecision({ action: 'chooseReplacement', optionIndex });
+          }}
+        />
+      )}
+
+      {abilityMenuPermanent && (
+        <AbilityMenuDialog
+          group={abilityMenuPermanent}
+          cardName={getGroupCardInfo(abilityMenuPermanent, cardCache).name}
+          legalActions={
+            activeRequest?.kind === 'priority'
+              ? activeRequest.actions
+              : activeRequest?.kind === 'payMana'
+                ? activeRequest.manaAbilities
+                : []
+          }
+          isPriority={activeRequest?.kind === 'priority' || activeRequest?.kind === 'payMana'}
+          isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
+          isStackEmpty={currentView.stack.length === 0}
+          onActivate={(groupId, abilityIndex, sendQty) => {
+            sendDecision({
+              action: 'activateAbility',
+              groupId,
+              abilityIndex,
+              qty: sendQty,
+              colorChoices: null,
+            });
+            setAbilityMenuPermanent(null);
+          }}
+          onClose={() => {
+            setAbilityMenuPermanent(null);
+          }}
+        />
+      )}
+
+      {whyInspectorPermanent && (
+        <WhyInspectorDialog
+          group={whyInspectorPermanent}
+          cardName={getGroupCardInfo(whyInspectorPermanent, cardCache).name}
+          onClose={() => {
+            setWhyInspectorPermanent(null);
+          }}
         />
       )}
     </div>

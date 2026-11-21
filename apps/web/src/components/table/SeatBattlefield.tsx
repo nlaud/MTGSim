@@ -44,6 +44,7 @@ interface SeatBattlefieldProps {
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
+  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }
 
 export function SeatBattlefield({
@@ -73,6 +74,7 @@ export function SeatBattlefield({
   onLeaveCard,
   onContextMenuCard,
   onMoveClick,
+  onInspectWhy,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
   const [lifeInput, setLifeInput] = useState(life);
@@ -217,6 +219,7 @@ export function SeatBattlefield({
       onLeaveCard={onLeaveCard}
       onContextMenuCard={onContextMenuCard}
       onMoveClick={onMoveClick}
+      onInspectWhy={onInspectWhy}
     />
   );
 

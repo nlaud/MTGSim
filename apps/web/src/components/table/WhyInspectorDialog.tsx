@@ -1,0 +1,220 @@
+import { useState } from 'react';
+import type { Group } from '../../generated/Group';
+import type { GroupView } from '../../generated/GroupView';
+import type { Layer } from '../../generated/Layer';
+import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import { TableDialog } from './TableDialog';
+import { useSpaceConfirms } from './useSpaceConfirms';
+
+interface WhyInspectorDialogProps {
+  group: GroupView | Group;
+  cardName: string;
+  onClose: () => void;
+}
+
+type FilterCategory = 'all' | 'pt' | 'type' | 'color' | 'ability' | 'control';
+
+const LAYER_LABELS: Record<Layer, string> = {
+  copy: 'Layer 1 (Copy / Base)',
+  control: 'Layer 2 (Control)',
+  text: 'Layer 3 (Text)',
+  type: 'Layer 4 (Type)',
+  color: 'Layer 5 (Color)',
+  ability: 'Layer 6 (Ability)',
+  pt7aCda: 'Layer 7a (CDA)',
+  pt7bSet: 'Layer 7b (Set P/T)',
+  pt7cModify: 'Layer 7c (Modify P/T)',
+  pt7dSwitch: 'Layer 7d (Switch P/T)',
+  rules: 'Rules',
+};
+
+function matchesCategory(step: LayerTraceStep, category: FilterCategory): boolean {
+  if (category === 'all') return true;
+  const l = step.layer;
+  const c = step.characteristic.toLowerCase();
+  switch (category) {
+    case 'pt':
+      return (
+        l === 'copy' ||
+        l === 'pt7aCda' ||
+        l === 'pt7bSet' ||
+        l === 'pt7cModify' ||
+        l === 'pt7dSwitch' ||
+        c.includes('base') ||
+        c.includes('counter') ||
+        c.includes('power') ||
+        c.includes('toughness')
+      );
+    case 'type':
+      return l === 'type' || c.includes('type');
+    case 'color':
+      return l === 'color' || c.includes('color');
+    case 'ability':
+      return l === 'ability' || c.includes('ability') || c.includes('keyword');
+    case 'control':
+      return l === 'control' || c.includes('control') || c.includes('seat');
+    default:
+      return true;
+  }
+}
+
+export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDialogProps) {
+  const [category, setCategory] = useState<FilterCategory>('all');
+  useSpaceConfirms();
+
+  const trace: LayerTraceStep[] =
+    'trace' in group.state && Array.isArray(group.state.trace) ? group.state.trace : [];
+  const filteredSteps = trace.filter((step) => matchesCategory(step, category));
+
+  const effectivePower = 'effectivePower' in group.state ? group.state.effectivePower : null;
+  const effectiveToughness =
+    'effectiveToughness' in group.state ? group.state.effectiveToughness : null;
+  const effectiveKeywords =
+    'effectiveKeywords' in group.state && Array.isArray(group.state.effectiveKeywords)
+      ? group.state.effectiveKeywords
+      : [];
+
+  const ptText =
+    effectivePower !== null && effectiveToughness !== null
+      ? `${effectivePower.toString()}/${effectiveToughness.toString()}`
+      : null;
+
+  return (
+    <TableDialog
+      title={`Characteristics Trace: ${cardName}`}
+      subtitle={`Rule 613 layer evaluation trace (${trace.length.toString()} steps recorded)`}
+      onCancel={onClose}
+    >
+      <div className="why-inspector-body">
+        <div className="why-summary-row">
+          <div className="why-summary-item">
+            <span className="summary-lbl">Controller:</span>
+            <b>Seat {(group.state.controller + 1).toString()}</b>
+          </div>
+          {ptText && (
+            <div className="why-summary-item">
+              <span className="summary-lbl">P/T:</span>
+              <b>{ptText}</b>
+            </div>
+          )}
+          {effectiveKeywords.length > 0 && (
+            <div className="why-summary-item">
+              <span className="summary-lbl">Keywords:</span>
+              <span>{effectiveKeywords.join(', ')}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="why-filter-tabs" role="tablist" aria-label="Filter characteristics trace">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'all'}
+            className={`tab-btn ${category === 'all' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('all');
+            }}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'pt'}
+            className={`tab-btn ${category === 'pt' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('pt');
+            }}
+          >
+            Power &amp; Toughness
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'type'}
+            className={`tab-btn ${category === 'type' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('type');
+            }}
+          >
+            Types
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'color'}
+            className={`tab-btn ${category === 'color' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('color');
+            }}
+          >
+            Colors
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'ability'}
+            className={`tab-btn ${category === 'ability' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('ability');
+            }}
+          >
+            Abilities
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={category === 'control'}
+            className={`tab-btn ${category === 'control' ? 'active' : ''}`}
+            onClick={() => {
+              setCategory('control');
+            }}
+          >
+            Controller
+          </button>
+        </div>
+
+        {filteredSteps.length === 0 ? (
+          <div className="why-empty">No trace steps for this category.</div>
+        ) : (
+          <table className="why-trace-table" aria-label="Layer trace steps">
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>Source</th>
+                <th>Characteristic</th>
+                <th>Value After Effect</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredSteps.map((step, idx) => (
+                <tr key={`${step.layer}-${idx.toString()}`}>
+                  <td className="col-layer">
+                    <span className="layer-pill">{LAYER_LABELS[step.layer]}</span>
+                  </td>
+                  <td className="col-source">{step.sourceName ?? 'Base'}</td>
+                  <td className="col-char">{step.characteristic}</td>
+                  <td className="col-val">
+                    <b>{step.valueAfter}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <div className="why-dialog-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-space-primary="true"
+            onClick={onClose}
+            aria-label="Close inspector"
+          >
+            Close (Space/Esc)
+          </button>
+        </div>
+      </div>
+    </TableDialog>
+  );
+}

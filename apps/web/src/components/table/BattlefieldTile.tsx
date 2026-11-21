@@ -39,6 +39,7 @@ interface BattlefieldTileProps {
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
+  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }
 
 /**
@@ -76,6 +77,7 @@ export function BattlefieldTile({
   onLeaveCard,
   onContextMenuCard,
   onMoveClick,
+  onInspectWhy,
 }: BattlefieldTileProps) {
   const info = getGroupCardInfo(group, cardCache, tokenArt);
   // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
@@ -110,10 +112,7 @@ export function BattlefieldTile({
       }
       return;
     }
-    if (
-      onTileClick &&
-      (isTargetCandidate || isLegalAttacker || isLegalBlocker || isManaClickable || isAttacking)
-    ) {
+    if (onTileClick) {
       onTileClick(group, part);
       return;
     }
@@ -128,7 +127,8 @@ export function BattlefieldTile({
     isLegalAttacker ||
     isLegalBlocker ||
     isManaClickable ||
-    isAttacking;
+    isAttacking ||
+    Boolean(onTileClick);
 
   // The picked part of a pile slides out of the pile when it appears, so it is clear where
   // it came from.
@@ -222,9 +222,47 @@ export function BattlefieldTile({
             </div>
           )}
           <div className="nm">{info.name}</div>
+          <div className="bf-badges">
+            {group.state.counters.loyalty && (
+              <span
+                className="badge badge-loyalty"
+                title={`Loyalty: ${group.state.counters.loyalty}`}
+              >
+                [{group.state.counters.loyalty}]
+              </span>
+            )}
+            {group.state.counters.p1P1 && (
+              <span
+                className="badge badge-counter badge-plus"
+                title={`+1/+1 counters: ${group.state.counters.p1P1}`}
+              >
+                +{group.state.counters.p1P1}
+              </span>
+            )}
+            {group.state.counters.m1M1 && (
+              <span
+                className="badge badge-counter badge-minus"
+                title={`-1/-1 counters: ${group.state.counters.m1M1}`}
+              >
+                -{group.state.counters.m1M1}
+              </span>
+            )}
+          </div>
           {info.powerToughness && (
             <PowerToughness text={info.powerToughness} damage={info.damage} />
           )}
+          <button
+            type="button"
+            className="why-btn"
+            title="Inspect layer trace (Why?)"
+            aria-label={`Inspect layer trace for ${info.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspectWhy?.(group);
+            }}
+          >
+            Why?
+          </button>
         </div>
       </div>
     </div>

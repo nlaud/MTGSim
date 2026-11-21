@@ -1180,8 +1180,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "oracle_id": "00000000-0000-0000-0000-000000000027",
             "name": "Synthetic Sage",
             "layout": "normal",
-            "mana_cost": "{1}{U}{R}",
-            "cmc": 3.0,
+            "mana_cost": "{0}",
+            "cmc": 0.0,
             "type_line": "Legendary Planeswalker - Sage",
             "oracle_text": "+1: Draw a card.\n-2: Synthetic Sage deals 2 damage to any target.",
             "loyalty": "3",
@@ -1218,15 +1218,15 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "oracle_id": "00000000-0000-0000-0000-000000000028",
             "name": "Synthetic Chronomancer",
             "layout": "normal",
-            "mana_cost": "{1}{U}",
-            "cmc": 2.0,
+            "mana_cost": "{0}",
+            "cmc": 0.0,
             "type_line": "Creature - Human Wizard",
-            "oracle_text": "{T}: Draw a card. Activate only as a sorcery.",
+            "oracle_text": "Haste\n{T}: Draw a card. Activate only as a sorcery.",
             "power": "1",
             "toughness": "2",
             "colors": ["U"],
             "color_identity": ["U"],
-            "keywords": [],
+            "keywords": ["Haste"],
             "legalities": {
                 "standard": "legal",
                 "pioneer": "legal",
@@ -1257,8 +1257,8 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             "oracle_id": "00000000-0000-0000-0000-000000000029",
             "name": "Synthetic Visionary",
             "layout": "normal",
-            "mana_cost": "{1}{U}",
-            "cmc": 2.0,
+            "mana_cost": "{0}",
+            "cmc": 0.0,
             "type_line": "Creature - Human Wizard",
             "oracle_text": "When Synthetic Visionary enters the battlefield, draw a card.",
             "power": "1",
@@ -1340,6 +1340,150 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "art_crop": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/art_crop.png?t=1700000000")
             },
             "artist": "Synthetic Artist 31"
+        }),
+        // 32. Trigger ordering source 1: Synthetic Raider
+        serde_json::json!({
+            "id": "32323232-3232-3232-3232-323232323232",
+            "oracle_id": "00000000-0000-0000-0000-000000000032",
+            "name": "Synthetic Raider",
+            "layout": "normal",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "type_line": "Creature - Human Warrior",
+            "oracle_text": "When Synthetic Raider attacks, you gain 1 life.",
+            "power": "2",
+            "toughness": "2",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 32"
+        }),
+        // 33. Trigger ordering source 2: Synthetic Vanguard
+        serde_json::json!({
+            "id": "33333333-3333-3333-3333-333333333333",
+            "oracle_id": "00000000-0000-0000-0000-000000000033",
+            "name": "Synthetic Vanguard",
+            "layout": "normal",
+            "mana_cost": "{2}{W}",
+            "cmc": 3.0,
+            "type_line": "Creature - Human Knight",
+            "oracle_text": "When Synthetic Vanguard attacks, draw a card.",
+            "power": "2",
+            "toughness": "3",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 33"
+        }),
+        // 34. Anthem source: Synthetic Anthem
+        serde_json::json!({
+            "id": "34343434-3434-3434-3434-343434343434",
+            "oracle_id": "00000000-0000-0000-0000-000000000034",
+            "name": "Synthetic Anthem",
+            "layout": "normal",
+            "mana_cost": "{1}{W}{W}",
+            "cmc": 3.0,
+            "type_line": "Enchantment",
+            "oracle_text": "Creatures you control get +1/+1.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 34"
+        }),
+        // 35. Replacement effect source 1: Synthetic Void
+        serde_json::json!({
+            "id": "35353535-3535-3535-3535-353535353535",
+            "oracle_id": "00000000-0000-0000-0000-000000000035",
+            "name": "Synthetic Void",
+            "layout": "normal",
+            "mana_cost": "{1}{B}",
+            "cmc": 2.0,
+            "type_line": "Enchantment",
+            "oracle_text": "If a creature would die, exile it instead.",
+            "colors": ["B"],
+            "color_identity": ["B"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 35"
+        }),
+        // 36. Replacement effect source 2: Synthetic Purifier
+        serde_json::json!({
+            "id": "36363636-3636-3636-3636-363636363636",
+            "oracle_id": "00000000-0000-0000-0000-000000000036",
+            "name": "Synthetic Purifier",
+            "layout": "normal",
+            "mana_cost": "{1}{W}",
+            "cmc": 2.0,
+            "type_line": "Enchantment",
+            "oracle_text": "If a card would be put into a graveyard from anywhere, exile it instead.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 36"
         }),
     ]
 }
