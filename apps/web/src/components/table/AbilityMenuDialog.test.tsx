@@ -26,6 +26,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       attacking: null,
       blocking: null,
       attachedTo: null,
+      protector: null,
       trace: [],
       abilities: [
         {

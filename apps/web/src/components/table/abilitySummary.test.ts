@@ -58,6 +58,25 @@ describe('abilitySummary', () => {
         destroy: { target: { target: { filter: 'anyTarget', count: 1 } } },
       }),
     ).toBe('Destroy target');
+    expect(summarizeEffect('unattach')).toBe('Unattach');
+    expect(
+      summarizeEffect({
+        attach: { target: { filter: 'anyTarget', count: 1 } },
+      }),
+    ).toBe('Attach to target');
+    expect(
+      summarizeEffect({
+        reflexiveTrigger: {
+          ability: {
+            trigger: { phase: { step: 'beginningOfEndStep', whose: 'you' } },
+            effects: [],
+            optional: false,
+            interveningIf: null,
+            limit: null,
+          },
+        },
+      }),
+    ).toBe('When you do, triggered ability');
     expect(summarizeEffects([])).toBe('No effect');
   });
 

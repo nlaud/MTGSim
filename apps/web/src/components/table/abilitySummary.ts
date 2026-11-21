@@ -42,6 +42,19 @@ export function formatCost(cost: Cost): string {
     if ('sacrifice' in cost) {
       return 'Sacrifice';
     }
+    if ('crew' in cost) {
+      return `Crew ${cost.crew.toString()}`;
+    }
+    if ('discardCard' in cost) {
+      const c = formatValue(cost.discardCard);
+      return `Discard ${c} card${c === '1' ? '' : 's'}`;
+    }
+    if ('kicker' in cost) {
+      return `Kicker ${formatManaCost(cost.kicker)}`;
+    }
+    if ('flashback' in cost) {
+      return `Flashback ${formatManaCost(cost.flashback)}`;
+    }
   }
   return 'Cost';
 }
@@ -54,6 +67,9 @@ export function formatCosts(costs: Cost[]): string {
 
 /** Summarizes an effect in short, readable English. */
 export function summarizeEffect(eff: Effect): string {
+  if (eff === 'unattach') {
+    return 'Unattach';
+  }
   if ('dealDamage' in eff) {
     return `Deal ${formatValue(eff.dealDamage.amount)} damage`;
   }
@@ -105,6 +121,18 @@ export function summarizeEffect(eff: Effect): string {
     return `${signP}/${signT} until end of turn`;
   }
   if ('continuous' in eff) {
+    const mods = eff.continuous.modifications;
+    if (mods.some((m) => typeof m === 'object' && 'changeController' in m)) {
+      return 'Gain control of target';
+    }
+    const ptMod = mods.find((m) => typeof m === 'object' && 'modifyPt' in m);
+    if (ptMod && typeof ptMod === 'object' && 'modifyPt' in ptMod) {
+      const p = ptMod.modifyPt.power;
+      const t = ptMod.modifyPt.toughness;
+      const signP = p >= 0 ? `+${p.toString()}` : p.toString();
+      const signT = t >= 0 ? `+${t.toString()}` : t.toString();
+      return `${signP}/${signT} until end of turn`;
+    }
     return 'Continuous effect';
   }
   if ('copySpell' in eff) {
@@ -113,14 +141,23 @@ export function summarizeEffect(eff: Effect): string {
   if ('copyAbility' in eff) {
     return 'Copy target ability';
   }
+  if ('attach' in eff) {
+    return 'Attach to target';
+  }
   if ('createReplacement' in eff) {
     return 'Replacement effect';
   }
   if ('createDelayedTrigger' in eff) {
-    return 'Delayed triggered ability';
+    return `Delayed trigger${eff.createDelayedTrigger.until_end_of_turn ? ' until end of turn' : ''}`;
   }
   if ('grantTrigger' in eff) {
-    return 'Grant triggered ability';
+    return `Grant triggered ability${eff.grantTrigger.until_end_of_turn ? ' until end of turn' : ''}`;
+  }
+  if ('reflexiveTrigger' in eff) {
+    return 'When you do, triggered ability';
+  }
+  if ('modal' in eff) {
+    return `Choose modes (${eff.modal.modes.length.toString()} options)`;
   }
   return 'Ability effect';
 }

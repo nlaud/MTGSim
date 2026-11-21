@@ -41,7 +41,6 @@ function spell(id: number, name: string, controller: number): Group {
       blocking: null,
       attachedTo: null,
       protector: null,
-      isCopy: false,
       activationsThisTurn: {},
       loyaltyActivatedThisTurn: false,
       triggersThisTurn: {},

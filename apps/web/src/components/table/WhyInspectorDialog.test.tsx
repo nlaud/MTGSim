@@ -25,6 +25,7 @@ function sampleGroup(): GroupView {
       attacking: null,
       blocking: null,
       attachedTo: null,
+      protector: null,
       abilities: [],
       cardTypes: ['creature'],
       supertypes: [],
