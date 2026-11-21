@@ -25,6 +25,7 @@ function pile(qty: string): Group[] {
         attacking: null,
         blocking: null,
         attachedTo: null,
+        isCopy: false,
         activationsThisTurn: {},
         loyaltyActivatedThisTurn: false,
         triggersThisTurn: {},

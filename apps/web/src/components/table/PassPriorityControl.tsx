@@ -131,6 +131,7 @@ export function PassPriorityControl({
             {...{ [SPACE_PRIMARY]: '' }}
             type="button"
             className="auto-pay-btn"
+            data-sound="confirm"
             disabled={!canAutoPay}
             onClick={onAutoPay}
             aria-label="Auto pay"
@@ -152,6 +153,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
+          data-sound="confirm"
           onClick={onConfirmAttackers}
           aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
         >
@@ -165,6 +167,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
+          data-sound="confirm"
           onClick={onConfirmBlockers}
           aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
         >
@@ -179,6 +182,7 @@ export function PassPriorityControl({
             {...{ [SPACE_PRIMARY]: '' }}
             type="button"
             className="pass-btn"
+            data-sound="confirm"
             onClick={mulligan.onKeep}
             aria-label="Keep"
           >
@@ -196,6 +200,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
+          data-sound="confirm"
           disabled={!confirmPick.ready}
           onClick={confirmPick.confirm}
           aria-label="Confirm"
@@ -210,6 +215,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
+          data-sound="confirm"
           disabled={!canPass}
           onClick={onPass}
           aria-label="Pass priority"

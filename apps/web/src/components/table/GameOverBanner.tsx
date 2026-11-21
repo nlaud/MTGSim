@@ -25,6 +25,7 @@ export function GameOverBanner({ winnerName, details, onNewGame }: GameOverBanne
           type="button"
           className="btn2 pri game-over-new"
           data-space-primary=""
+          data-sound="confirm"
           onClick={onNewGame}
         >
           New game

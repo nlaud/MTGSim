@@ -61,6 +61,7 @@ export function ColorChoiceDialog({ options, amount, mode, onConfirm }: ColorCho
               key={color}
               type="button"
               className="color-pick"
+              data-sound="confirm"
               onClick={() => {
                 onConfirm([[color, amount]]);
               }}
@@ -187,7 +188,13 @@ function CombinationChoice({
               ? `${formatQty((-remaining).toString())} too many`
               : `${formatQty(remaining.toString())} left`}
           </span>
-          <button type="submit" className="btn2 pri" data-space-primary="" disabled={!ready}>
+          <button
+            type="submit"
+            className="btn2 pri"
+            data-space-primary=""
+            data-sound="confirm"
+            disabled={!ready}
+          >
             Add mana
           </button>
         </div>
