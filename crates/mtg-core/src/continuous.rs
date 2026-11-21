@@ -33,6 +33,20 @@ pub struct ContinuousEffectRecord {
     pub condition: Option<Condition>,
 }
 
+/// A single trace step in the layer computation for the "why" inspector (Rule 613).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct LayerTraceStep {
+    pub layer: mtg_ir::continuous::Layer,
+    pub effect_id: Option<EffectId>,
+    pub source_group: Option<GroupId>,
+    pub source_name: Option<String>,
+    pub timestamp: u64,
+    pub characteristic: String,
+    pub value_after: String,
+}
+
 /// The fully computed characteristics of an object after applying the Comprehensive Rules layer system (Rule 613).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +66,8 @@ pub struct ComputedCharacteristics {
     pub cant_block: bool,
     pub cant_be_blocked: bool,
     pub attacks_each_combat_if_able: bool,
+    #[serde(default)]
+    pub trace: Vec<LayerTraceStep>,
 }
 
 impl ComputedCharacteristics {
@@ -74,6 +90,7 @@ impl ComputedCharacteristics {
                 cant_block: false,
                 cant_be_blocked: false,
                 attacks_each_combat_if_able: false,
+                trace: Vec::new(),
             };
         }
 
@@ -103,6 +120,7 @@ impl ComputedCharacteristics {
                         cant_block: false,
                         cant_be_blocked: false,
                         attacks_each_combat_if_able: false,
+                        trace: Vec::new(),
                     }
                 } else {
                     Self::empty(state.controller.0)
@@ -129,6 +147,7 @@ impl ComputedCharacteristics {
                     cant_block: false,
                     cant_be_blocked: false,
                     attacks_each_combat_if_able: false,
+                    trace: Vec::new(),
                 }
             }
             ObjectKind::Ability(ab) => Self {
@@ -146,6 +165,7 @@ impl ComputedCharacteristics {
                 cant_block: false,
                 cant_be_blocked: false,
                 attacks_each_combat_if_able: false,
+                trace: Vec::new(),
             },
         }
     }
@@ -166,92 +186,7 @@ impl ComputedCharacteristics {
             cant_block: false,
             cant_be_blocked: false,
             attacks_each_combat_if_able: false,
+            trace: Vec::new(),
         }
     }
-}
-
-/// Checks whether effect B depends on effect A within the same layer (Rule 613.8).
-pub fn effect_depends_on(b: &ContinuousEffectRecord, a: &ContinuousEffectRecord) -> bool {
-    if b.modification.layer() != a.modification.layer() {
-        return false;
-    }
-
-    // CDAs never depend on anything (613.8c)
-    if matches!(b.modification, ContinuousModification::SetPtCda { .. })
-        || matches!(a.modification, ContinuousModification::SetPtCda { .. })
-    {
-        return false;
-    }
-
-    if let Some(ref b_filter) = b.filter {
-        match &a.modification {
-            ContinuousModification::AddType(_)
-            | ContinuousModification::SetType(_)
-            | ContinuousModification::AddSubtype(_)
-            | ContinuousModification::SetSubtype(_) => {
-                if filter_references_types(b_filter) {
-                    return true;
-                }
-            }
-            ContinuousModification::AddColor(_) | ContinuousModification::SetColors(_) => {
-                if filter_references_colors(b_filter) {
-                    return true;
-                }
-            }
-            ContinuousModification::ChangeController(_) => {
-                if filter_references_controller(b_filter) {
-                    return true;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    false
-}
-
-fn filter_references_types(filter: &Filter) -> bool {
-    match filter {
-        Filter::HasType(_)
-        | Filter::HasSupertype(_)
-        | Filter::HasSubtype(_)
-        | Filter::SubtypeBatch(_) => true,
-        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_references_types),
-        Filter::Not(inner) => filter_references_types(inner),
-        _ => false,
-    }
-}
-
-fn filter_references_colors(filter: &Filter) -> bool {
-    match filter {
-        Filter::Color(_) => true,
-        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_references_colors),
-        Filter::Not(inner) => filter_references_colors(inner),
-        _ => false,
-    }
-}
-
-fn filter_references_controller(filter: &Filter) -> bool {
-    match filter {
-        Filter::Controller(_) => true,
-        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_references_controller),
-        Filter::Not(inner) => filter_references_controller(inner),
-        _ => false,
-    }
-}
-
-/// Sorts continuous effect records within a layer by dependency (Rule 613.8) then timestamp (Rule 613.7).
-pub fn sort_layer_records(records: &mut [ContinuousEffectRecord]) {
-    records.sort_by(|a, b| {
-        let b_dep_a = effect_depends_on(b, a);
-        let a_dep_b = effect_depends_on(a, b);
-
-        if b_dep_a && !a_dep_b {
-            std::cmp::Ordering::Less
-        } else if a_dep_b && !b_dep_a {
-            std::cmp::Ordering::Greater
-        } else {
-            a.timestamp.cmp(&b.timestamp)
-        }
-    });
 }

@@ -10,6 +10,7 @@ pub mod decision;
 pub mod events;
 pub mod game;
 pub mod keywords;
+pub mod layers;
 pub mod mana_payment;
 pub mod mana_pool;
 pub mod object;
@@ -27,7 +28,7 @@ pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
-pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
+pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
 };

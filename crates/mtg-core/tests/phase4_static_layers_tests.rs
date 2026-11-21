@@ -114,6 +114,43 @@ fn make_test_game() -> (Game, Arc<SimpleCatalog>) {
         },
     ));
 
+    // Artifact: Clay Idol
+    catalog.add(CardDef::from_face(
+        "test-clay-idol",
+        CardFace {
+            name: "Test Clay Idol".to_string(),
+            card_types: vec![CardType::Artifact],
+            ..Default::default()
+        },
+    ));
+
+    // Defender: 1/4
+    catalog.add(CardDef::from_face(
+        "test-defender",
+        CardFace {
+            name: "Test Defender".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(4),
+            ..Default::default()
+        },
+    ));
+
+    // Humility: Creatures lose all abilities
+    catalog.add(CardDef::from_face(
+        "test-humility",
+        CardFace {
+            name: "Test Humility".to_string(),
+            card_types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Static(StaticAbility {
+                filter: Filter::HasType(CardType::Creature),
+                modifications: vec![ContinuousModification::LoseAllAbilities],
+                condition: None,
+            })],
+            ..Default::default()
+        },
+    ));
+
     let cat_arc = Arc::new(catalog);
     let config = FormatConfig {
         player_count: 2,
@@ -533,4 +570,318 @@ fn test_cleanup_step_expires_until_end_of_turn() {
     assert!(!group.state.applied_effects.contains(&eff_id));
     assert_eq!(game.effective_power(&group), Some(2));
     assert_eq!(game.effective_toughness(&group), Some(2));
+}
+
+#[test]
+fn test_rule_613_8a_type_change_and_anthem_dependency() {
+    let (mut game, _) = make_test_game();
+
+    // 1. Cross-layer dependency: Animate artifact (Layer 4) + Anthem (Layer 7c).
+    // Anthem has timestamp 5 (earlier).
+    // Animate effect has timestamp 20 (later).
+    // Clay idol starts as pure artifact.
+    let idol_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-clay-idol", PlayerId(0)),
+        Qty::ONE,
+        false,
+        idol_id,
+    );
+
+    // Anthem: creatures get +1/+1 (Layer 7c, timestamp 5)
+    let anthem_id = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: anthem_id,
+        timestamp: 5,
+        source: idol_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::ModifyPt {
+            power: 1,
+            toughness: 1,
+        },
+        filter: Some(Filter::HasType(CardType::Creature)),
+        condition: None,
+    });
+
+    // Animate: Artifacts are 1/1 creatures (Layer 4 + Layer 7b, timestamp 20)
+    let anim_type_id = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: anim_type_id,
+        timestamp: 20,
+        source: idol_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::AddType(CardType::Creature),
+        filter: Some(Filter::HasType(CardType::Artifact)),
+        condition: None,
+    });
+    let anim_pt_id = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: anim_pt_id,
+        timestamp: 21,
+        source: idol_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::SetPt {
+            power: Value::Fixed(Qty::from(1)),
+            toughness: Value::Fixed(Qty::from(1)),
+        },
+        filter: Some(Filter::HasType(CardType::Artifact)),
+        condition: None,
+    });
+
+    let idol = game.battlefield.find(idol_id).unwrap().clone();
+    let chars = game.compute_characteristics(&idol);
+    assert!(chars.card_types.contains(&CardType::Artifact));
+    assert!(chars.card_types.contains(&CardType::Creature));
+    // Layer 7b sets base to 1/1, then Layer 7c modifies by +1/+1 -> 2/2!
+    assert_eq!(chars.power, Some(2));
+    assert_eq!(chars.toughness, Some(2));
+
+    // 2. Same-layer type dependency (Rule 613.8a):
+    // Effect A (timestamp 1): "Creatures are also Enchantments" (filter: Creature, AddType Enchantment)
+    // Effect B (timestamp 2): "Artifacts are also Creatures" (filter: Artifact, AddType Creature)
+    // A depends on B because applying B changes what A applies to!
+    let (mut game2, _) = make_test_game();
+    let clay_id = game2.gen_group_id();
+    game2.battlefield.insert(
+        ObjectState::new_card("test-clay-idol", PlayerId(0)),
+        Qty::ONE,
+        false,
+        clay_id,
+    );
+
+    let eff_a = game2.gen_effect_id();
+    game2.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_a,
+        timestamp: 1,
+        source: clay_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::AddType(CardType::Enchantment),
+        filter: Some(Filter::HasType(CardType::Creature)),
+        condition: None,
+    });
+
+    let eff_b = game2.gen_effect_id();
+    game2.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_b,
+        timestamp: 2,
+        source: clay_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::AddType(CardType::Creature),
+        filter: Some(Filter::HasType(CardType::Artifact)),
+        condition: None,
+    });
+
+    let clay = game2.battlefield.find(clay_id).unwrap().clone();
+    let chars2 = game2.compute_characteristics(&clay);
+    assert!(chars2.card_types.contains(&CardType::Artifact));
+    assert!(chars2.card_types.contains(&CardType::Creature));
+    assert!(chars2.card_types.contains(&CardType::Enchantment));
+}
+
+#[test]
+fn test_rule_613_8a_ability_removal_existence_dependency() {
+    let (mut game, _) = make_test_game();
+
+    // Spawn Chief: 2/2 creature with "Other creatures you control get +1/+1" (Layer 7c)
+    let chief_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-chief", PlayerId(0)),
+        Qty::ONE,
+        false,
+        chief_id,
+    );
+
+    // Spawn Bear: 2/2 creature
+    let bear_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-bear", PlayerId(0)),
+        Qty::ONE,
+        false,
+        bear_id,
+    );
+
+    // Before humility: Chief is 2/2, Bear is pumped to 3/3
+    let bear = game.battlefield.find(bear_id).unwrap().clone();
+    assert_eq!(game.effective_power(&bear), Some(3));
+    assert_eq!(game.effective_toughness(&bear), Some(3));
+
+    // Now spawn Humility: "Creatures lose all abilities" (Layer 6)
+    let hum_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-humility", PlayerId(0)),
+        Qty::ONE,
+        false,
+        hum_id,
+    );
+
+    // Chief loses all abilities in Layer 6.
+    // Therefore, Chief's static ability ceases to exist and does NOT apply in Layer 7c!
+    let bear = game.battlefield.find(bear_id).unwrap().clone();
+    let chief = game.battlefield.find(chief_id).unwrap().clone();
+    assert_eq!(game.effective_power(&bear), Some(2));
+    assert_eq!(game.effective_toughness(&bear), Some(2));
+    assert_eq!(game.effective_power(&chief), Some(2));
+    assert_eq!(game.effective_toughness(&chief), Some(2));
+}
+
+#[test]
+fn test_rule_613_8b_dependency_loop_resolved_by_timestamp() {
+    let (mut game, _) = make_test_game();
+
+    let idol_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-clay-idol", PlayerId(0)),
+        Qty::ONE,
+        false,
+        idol_id,
+    );
+
+    // Dependency loop in Layer 4:
+    // Effect A (timestamp 10): "Artifacts are Creatures" (filter: Artifact, AddType Creature)
+    // Effect B (timestamp 20): "Creatures are Artifacts" (filter: Creature, AddType Artifact)
+    // Applying A changes what B applies to; applying B changes what A applies to.
+    let eff_a = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_a,
+        timestamp: 10,
+        source: idol_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::AddType(CardType::Creature),
+        filter: Some(Filter::HasType(CardType::Artifact)),
+        condition: None,
+    });
+
+    let eff_b = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_b,
+        timestamp: 20,
+        source: idol_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::AddType(CardType::Artifact),
+        filter: Some(Filter::HasType(CardType::Creature)),
+        condition: None,
+    });
+
+    // Rule 613.8b: Must not panic or loop infinitely; resolves in timestamp order!
+    let idol = game.battlefield.find(idol_id).unwrap().clone();
+    let chars = game.compute_characteristics(&idol);
+    assert!(chars.card_types.contains(&CardType::Artifact));
+    assert!(chars.card_types.contains(&CardType::Creature));
+}
+
+#[test]
+fn test_rule_613_4c_and_613_4d_switch_after_modify() {
+    let (mut game, _) = make_test_game();
+
+    // 1/4 Defender
+    let def_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-defender", PlayerId(0)),
+        Qty::ONE,
+        false,
+        def_id,
+    );
+
+    // In 7c: +2/+0
+    let eff_mod = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_mod,
+        timestamp: 1,
+        source: def_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+        filter: Some(Filter::SelfRef),
+        condition: None,
+    });
+
+    // In 7d: Switch power and toughness
+    let eff_sw = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_sw,
+        timestamp: 2,
+        source: def_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::SwitchPt,
+        filter: Some(Filter::SelfRef),
+        condition: None,
+    });
+
+    let def = game.battlefield.find(def_id).unwrap().clone();
+    let chars = game.compute_characteristics(&def);
+    // 1/4 with +2/+0 is 3/4 in 7c, then switched in 7d to 4/3!
+    assert_eq!(chars.power, Some(4));
+    assert_eq!(chars.toughness, Some(3));
+}
+
+#[test]
+fn test_rule_613_layer_trace_order() {
+    let (mut game, _) = make_test_game();
+
+    // 1/4 Defender
+    let def_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-defender", PlayerId(0)),
+        Qty::ONE,
+        false,
+        def_id,
+    );
+
+    // Layer 7c: +2/+0
+    let eff_mod = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_mod,
+        timestamp: 5,
+        source: def_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+        filter: Some(Filter::SelfRef),
+        condition: None,
+    });
+
+    // Layer 7d: Switch power and toughness
+    let eff_sw = game.gen_effect_id();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: eff_sw,
+        timestamp: 10,
+        source: def_id,
+        controller: 0,
+        duration: EffectDuration::Indefinite,
+        modification: ContinuousModification::SwitchPt,
+        filter: Some(Filter::SelfRef),
+        condition: None,
+    });
+
+    let trace = game.get_layer_trace(def_id).expect("trace should exist");
+    assert_eq!(trace.len(), 3);
+
+    // Step 0: Base characteristic (Layer 1 Copiable)
+    assert_eq!(trace[0].layer, mtg_ir::continuous::Layer::Copy);
+    assert_eq!(trace[0].characteristic, "base");
+    assert_eq!(trace[0].value_after, "1/4");
+
+    // Step 1: Layer 7c modification
+    assert_eq!(trace[1].layer, mtg_ir::continuous::Layer::Pt7cModify);
+    assert_eq!(trace[1].value_after, "3/4");
+    assert_eq!(trace[1].effect_id, Some(eff_mod));
+
+    // Step 2: Layer 7d switch
+    assert_eq!(trace[2].layer, mtg_ir::continuous::Layer::Pt7dSwitch);
+    assert_eq!(trace[2].value_after, "4/3");
+    assert_eq!(trace[2].effect_id, Some(eff_sw));
 }

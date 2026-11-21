@@ -32,6 +32,8 @@ pub struct ObjectViewState {
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
+    #[serde(default)]
+    pub trace: Vec<crate::continuous::LayerTraceStep>,
 }
 
 /// Sanitized view of a counted group.
@@ -79,6 +81,7 @@ impl GroupView {
                 attacking: g.state.attacking,
                 blocking: g.state.blocking,
                 attached_to: g.state.attached_to,
+                trace: chars.map(|c| c.trace.clone()).unwrap_or_default(),
             },
         }
     }

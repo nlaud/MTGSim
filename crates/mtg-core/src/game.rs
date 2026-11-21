@@ -3,9 +3,7 @@ use crate::combat::{
     AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
     CombatantInfo, DamageAssignment, assign_combat_damage, check_assignment, damage_choice,
 };
-use crate::continuous::{
-    ComputedCharacteristics, ContinuousEffectRecord, EffectId, sort_layer_records,
-};
+use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
 use crate::decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
 };
@@ -20,7 +18,6 @@ use crate::rng::Rng;
 use crate::turn::{Phase, Step};
 use crate::view::{FullView, GroupView, PlayerFullView, PlayerSeatView, SeatView};
 use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
-use mtg_ir::continuous::{ContinuousModification, EffectDuration, Layer};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::{ManaColor, ManaCost};
@@ -404,207 +401,22 @@ impl Game {
 
     /// Computes characteristics for a group applying the Comprehensive Rules layer system (Rule 613).
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
-        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
-
-        // Gather all applicable continuous effect records for this object
-        let mut applicable_records: Vec<ContinuousEffectRecord> = Vec::new();
-
-        // 1. Game-level continuous effects (from spells and activated abilities)
-        for rec in &self.continuous_effects {
-            if let Some(ref filter) = rec.filter {
-                if let Some(ref cond) = rec.condition {
-                    if !self.eval_condition(cond, rec.controller) {
-                        continue;
-                    }
-                }
-                if self.matches_static_ability_filter(group, filter, rec.source, rec.controller) {
-                    applicable_records.push(rec.clone());
-                }
-            } else {
-                // Locked-in effect (Rule 611.2c)
-                if group.state.applied_effects.contains(&rec.id) {
-                    applicable_records.push(rec.clone());
-                }
-            }
-        }
-
-        // 2. Static abilities from permanents on the battlefield (Rule 611.3)
-        for src in &self.battlefield.groups {
-            let src_ctrl = src.state.controller.0;
-            if let Some(def) = self.get_card_def(&src.state.kind) {
-                for ab in &def.face.abilities {
-                    if let mtg_ir::Ability::Static(sa) = ab {
-                        if let Some(ref cond) = sa.condition {
-                            if !self.eval_condition(cond, src_ctrl) {
-                                continue;
-                            }
-                        }
-                        let applies =
-                            self.matches_static_ability_filter(group, &sa.filter, src.id, src_ctrl);
-                        if applies {
-                            for m in &sa.modifications {
-                                applicable_records.push(ContinuousEffectRecord {
-                                    id: EffectId(0),
-                                    timestamp: src.state.timestamp,
-                                    source: src.id,
-                                    controller: src_ctrl,
-                                    duration: EffectDuration::WhileSourceOnBattlefield,
-                                    modification: m.clone(),
-                                    filter: Some(sa.filter.clone()),
-                                    condition: sa.condition.clone(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Group records by layer and sort each layer by dependency and timestamp
-        let layers = [
-            Layer::Copy,
-            Layer::Control,
-            Layer::Text,
-            Layer::Type,
-            Layer::Color,
-            Layer::Ability,
-            Layer::Pt7aCda,
-            Layer::Pt7bSet,
-            Layer::Pt7cModify,
-            Layer::Pt7dSwitch,
-            Layer::Rules,
-        ];
-
-        for layer in layers {
-            let mut layer_records: Vec<ContinuousEffectRecord> = applicable_records
-                .iter()
-                .filter(|r| r.modification.layer() == layer)
-                .cloned()
-                .collect();
-
-            sort_layer_records(&mut layer_records);
-
-            for rec in layer_records {
-                self.apply_continuous_modification(&mut chars, &rec.modification);
-            }
-
-            // At the end of Layer 7c, apply counters (Rule 613.4c)
-            if layer == Layer::Pt7cModify && chars.power.is_some() && chars.toughness.is_some() {
-                let p1 = group
-                    .state
-                    .counters
-                    .get(&CounterKind::P1P1)
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0) as i32;
-                let m1 = group
-                    .state
-                    .counters
-                    .get(&CounterKind::M1M1)
-                    .and_then(|q| q.to_i64())
-                    .unwrap_or(0) as i32;
-                let counter_mod = p1 - m1;
-                if let Some(ref mut p) = chars.power {
-                    *p += counter_mod;
-                }
-                if let Some(ref mut t) = chars.toughness {
-                    *t += counter_mod;
-                }
-            }
-        }
-
-        chars
+        crate::layers::compute_characteristics(
+            group,
+            &self.battlefield.groups,
+            &self.continuous_effects,
+            self.catalog.as_ref(),
+        )
     }
 
-    fn apply_continuous_modification(
+    /// Returns the recorded layer trace for the "why" inspector (Rule 613).
+    pub fn get_layer_trace(
         &self,
-        chars: &mut ComputedCharacteristics,
-        m: &ContinuousModification,
-    ) {
-        match m {
-            ContinuousModification::ChangeController(p) => {
-                chars.controller = *p;
-            }
-            ContinuousModification::AddType(t) => {
-                if !chars.card_types.contains(t) {
-                    chars.card_types.push(*t);
-                }
-            }
-            ContinuousModification::SetType(t) => {
-                chars.card_types = vec![*t];
-            }
-            ContinuousModification::AddSubtype(st) => {
-                if !chars.subtypes.contains(st) {
-                    chars.subtypes.push(st.clone());
-                }
-            }
-            ContinuousModification::SetSubtype(st) => {
-                chars.subtypes = vec![st.clone()];
-            }
-            ContinuousModification::AddColor(c) => {
-                if !chars.colors.contains(c) {
-                    chars.colors.push(*c);
-                }
-            }
-            ContinuousModification::SetColors(colors) => {
-                chars.colors = colors.clone();
-            }
-            ContinuousModification::AddKeyword(kw) => {
-                if !chars.keywords.contains(kw) {
-                    chars.keywords.push(*kw);
-                }
-            }
-            ContinuousModification::RemoveKeyword(kw) => {
-                chars.keywords.retain(|k| k != kw);
-            }
-            ContinuousModification::AddAbility(ab) => {
-                chars.abilities.push(*ab.clone());
-                if let Ability::Keyword(kw) = ab.as_ref() {
-                    if !chars.keywords.contains(kw) {
-                        chars.keywords.push(*kw);
-                    }
-                }
-            }
-            ContinuousModification::LoseAllAbilities => {
-                chars.abilities.clear();
-                chars.keywords.clear();
-            }
-            ContinuousModification::SetPtCda { power, toughness }
-            | ContinuousModification::SetPt { power, toughness } => {
-                chars.power = Some(self.eval_val_simple(power));
-                chars.toughness = Some(self.eval_val_simple(toughness));
-            }
-            ContinuousModification::ModifyPt { power, toughness } => {
-                if let Some(ref mut p) = chars.power {
-                    *p += power;
-                }
-                if let Some(ref mut t) = chars.toughness {
-                    *t += toughness;
-                }
-            }
-            ContinuousModification::SwitchPt => {
-                std::mem::swap(&mut chars.power, &mut chars.toughness);
-            }
-            ContinuousModification::CantAttack => {
-                chars.cant_attack = true;
-            }
-            ContinuousModification::CantBlock => {
-                chars.cant_block = true;
-            }
-            ContinuousModification::CantBeBlocked => {
-                chars.cant_be_blocked = true;
-            }
-            ContinuousModification::AttacksEachCombatIfAble => {
-                chars.attacks_each_combat_if_able = true;
-            }
-            ContinuousModification::CostReduction(_) | ContinuousModification::CostIncrease(_) => {}
-        }
-    }
-
-    fn eval_val_simple(&self, val: &Value) -> i32 {
-        match val {
-            Value::Fixed(q) => q.to_i64().unwrap_or(0) as i32,
-            _ => 0,
-        }
+        group_id: GroupId,
+    ) -> Option<Vec<crate::continuous::LayerTraceStep>> {
+        self.battlefield
+            .find(group_id)
+            .map(|g| self.compute_characteristics(g).trace)
     }
 
     pub fn eval_condition(&self, cond: &Condition, controller: usize) -> bool {
@@ -1306,24 +1118,15 @@ impl Game {
         source_id: GroupId,
         viewer: usize,
     ) -> bool {
-        match filter {
-            Filter::SelfRef => group.id == source_id,
-            Filter::AttachedToSelf => {
-                let src_group = self.battlefield.find(source_id);
-                src_group.is_some_and(|s| s.state.attached_to == Some(group.id))
-                    || group.state.attached_to == Some(source_id)
-            }
-            Filter::And(filters) => filters
-                .iter()
-                .all(|f| self.matches_static_ability_filter(group, f, source_id, viewer)),
-            Filter::Or(filters) => filters
-                .iter()
-                .any(|f| self.matches_static_ability_filter(group, f, source_id, viewer)),
-            Filter::Not(inner) => {
-                !self.matches_static_ability_filter(group, inner, source_id, viewer)
-            }
-            other => self.state_matches_filter(&group.state, other, viewer),
-        }
+        let chars = self.compute_characteristics(group);
+        crate::layers::chars_match_filter(
+            &chars,
+            group,
+            filter,
+            source_id,
+            viewer,
+            &self.battlefield.groups,
+        )
     }
 
     /// Evaluates a filter against one object, including mana value, power and toughness

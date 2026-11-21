@@ -74,6 +74,8 @@ pub enum EffectDuration {
 pub enum ContinuousModification {
     /// Layer 2: Changes control of the object.
     ChangeController(usize),
+    /// Layer 3: Text-changing effects (Rule 612).
+    TextChange { from: String, to: String },
     /// Layer 4: Adds a card type (e.g. "is an artifact in addition to its other types").
     AddType(CardType),
     /// Layer 4: Sets card types (replaces existing types).
@@ -121,6 +123,7 @@ impl ContinuousModification {
     pub fn layer(&self) -> Layer {
         match self {
             Self::ChangeController(_) => Layer::Control,
+            Self::TextChange { .. } => Layer::Text,
             Self::AddType(_) | Self::SetType(_) | Self::AddSubtype(_) | Self::SetSubtype(_) => {
                 Layer::Type
             }

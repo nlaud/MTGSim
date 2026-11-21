@@ -38,6 +38,7 @@ function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
       attacking: null,
       blocking: null,
       attachedTo: null,
+      trace: [],
       ...overrides,
     },
   };

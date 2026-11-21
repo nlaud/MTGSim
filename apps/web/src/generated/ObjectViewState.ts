@@ -3,6 +3,7 @@ import type { CounterKind } from "./CounterKind";
 import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
+import type { LayerTraceStep } from "./LayerTraceStep";
 import type { ObjectKind } from "./ObjectKind";
 import type { Qty } from "./Qty";
 import type { TargetChoice } from "./TargetChoice";
@@ -10,4 +11,4 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * Sanitized view of an object's state where hidden information is obscured.
  */
-export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: number | null, blocking: GroupId | null, attachedTo: GroupId | null, };
+export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: number | null, blocking: GroupId | null, attachedTo: GroupId | null, trace: Array<LayerTraceStep>, };
