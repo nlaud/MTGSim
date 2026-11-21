@@ -16,6 +16,8 @@ pub enum TargetFilter {
     Permanent(Filter),
     /// Target spell on the stack matching filter.
     Spell(Filter),
+    /// Target ability on the stack matching filter.
+    Ability(Filter),
 }
 
 /// A target specification for a spell or ability.

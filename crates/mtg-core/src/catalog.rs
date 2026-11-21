@@ -1,7 +1,7 @@
-use mtg_ir::CardFace;
 pub use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::keyword::KeywordId;
-use mtg_ir::mana::Color;
+use mtg_ir::mana::{Color, ManaCost};
+use mtg_ir::{Ability, CardFace};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -82,6 +82,10 @@ pub struct TokenDef {
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub keywords: Vec<KeywordId>,
+    #[serde(default)]
+    pub abilities: Vec<Ability>,
+    #[serde(default)]
+    pub mana_cost: Option<ManaCost>,
     /// The card whose ability created the token, so the table can show the token art that
     /// card uses. It is not a characteristic (rule 111.4): tokens from different cards play
     /// the same, but each card's tokens stay in a pile of their own.
@@ -105,6 +109,8 @@ impl TokenDef {
             power,
             toughness,
             keywords: Vec::new(),
+            abilities: Vec::new(),
+            mana_cost: None,
             source: None,
         }
     }

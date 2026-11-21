@@ -2,6 +2,7 @@
 import type { Ability } from "./Ability";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { CopiableValues } from "./CopiableValues";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { Value } from "./Value";
@@ -9,4 +10,4 @@ import type { Value } from "./Value";
 /**
  * A specific continuous modification to an object's characteristics or rules.
  */
-export type ContinuousModification = { "changeController": number } | { "textChange": { from: string, to: string, } } | { "addType": CardType } | { "setType": CardType } | { "addSubtype": string } | { "setSubtype": string } | { "addColor": Color } | { "setColors": Array<Color> } | { "addKeyword": KeywordId } | { "removeKeyword": KeywordId } | { "addAbility": Ability } | "loseAllAbilities" | { "setPtCda": { power: Value, toughness: Value, } } | { "setPt": { power: Value, toughness: Value, } } | { "modifyPt": { power: number, toughness: number, } } | "switchPt" | "cantAttack" | "cantBlock" | "cantBeBlocked" | "attacksEachCombatIfAble" | { "costReduction": ManaCost } | { "costIncrease": ManaCost };
+export type ContinuousModification = { "copy": { values: CopiableValues, exceptions: Array<ContinuousModification>, } } | { "changeController": number } | { "textChange": { from: string, to: string, } } | { "addType": CardType } | { "setType": CardType } | { "addSubtype": string } | { "setSubtype": string } | { "addColor": Color } | { "setColors": Array<Color> } | { "addKeyword": KeywordId } | { "removeKeyword": KeywordId } | { "addAbility": Ability } | "loseAllAbilities" | { "setPtCda": { power: Value, toughness: Value, } } | { "setPt": { power: Value, toughness: Value, } } | { "modifyPt": { power: number, toughness: number, } } | "switchPt" | "cantAttack" | "cantBlock" | "cantBeBlocked" | "attacksEachCombatIfAble" | { "costReduction": ManaCost } | { "costIncrease": ManaCost };

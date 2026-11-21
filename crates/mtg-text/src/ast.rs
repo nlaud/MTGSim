@@ -36,6 +36,8 @@ pub enum AdjectiveAst {
     Blocking,
     Enchanted,
     Equipped,
+    Activated,
+    Triggered,
     CardType(CardType),
     SuperType(SuperType),
     Subtype(String),
@@ -54,6 +56,7 @@ pub enum HeadNounAst {
     Planeswalker,
     Battle,
     Spell,
+    Ability,
     Card,
     Player,
     Opponent,
@@ -236,6 +239,20 @@ pub enum VerbAst {
         replacement: ReplacementEffectAst,
         duration: DurationAst,
     },
+    CreateTokenCopy {
+        target: NounPhraseAst,
+        count: ValueAst,
+        exceptions: Vec<ContinuousModificationAst>,
+        player: SubjectAst,
+    },
+    CopySpell {
+        target: NounPhraseAst,
+        choose_new_targets: bool,
+    },
+    CopyAbility {
+        target: NounPhraseAst,
+        choose_new_targets: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -301,6 +318,10 @@ pub enum ReplacementKindAst {
     },
     AsEntersChoose {
         choice: AsEntersChoice,
+    },
+    EntersAsCopy {
+        filter: Option<NounPhraseAst>,
+        exceptions: Vec<ContinuousModificationAst>,
     },
     ZoneChange {
         filter: Option<NounPhraseAst>,

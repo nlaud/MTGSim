@@ -719,6 +719,46 @@ pub fn lower_verb(
                 duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
             })
         }
+        VerbAst::CreateTokenCopy {
+            target,
+            count,
+            exceptions,
+            player,
+        } => {
+            let target_spec = lower_target_spec(target, ctx)?;
+            let cnt = lower_value(count, ctx)?;
+            let p_ref = ctx.resolve_player(player)?;
+            let mut exc_ir = Vec::new();
+            for ex in exceptions {
+                exc_ir.push(lower_continuous_modification(ex, ctx)?);
+            }
+            Ok(Effect::CreateTokenCopy {
+                target: target_spec,
+                count: cnt,
+                exceptions: exc_ir,
+                player: p_ref,
+            })
+        }
+        VerbAst::CopySpell {
+            target,
+            choose_new_targets,
+        } => {
+            let target_spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::CopySpell {
+                target: target_spec,
+                choose_new_targets: *choose_new_targets,
+            })
+        }
+        VerbAst::CopyAbility {
+            target,
+            choose_new_targets,
+        } => {
+            let target_spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::CopyAbility {
+                target: target_spec,
+                choose_new_targets: *choose_new_targets,
+            })
+        }
     }
 }
 
@@ -746,6 +786,17 @@ pub fn lower_replacement(
         }
         ReplacementKindAst::AsEntersChoose { choice } => {
             mtg_ir::replacement::ReplacementKind::AsEntersChoose { choice: *choice }
+        }
+        ReplacementKindAst::EntersAsCopy { filter, exceptions } => {
+            let f = filter.as_ref().map(lower_filter).transpose()?;
+            let mut exc_ir = Vec::new();
+            for ex in exceptions {
+                exc_ir.push(lower_continuous_modification(ex, ctx)?);
+            }
+            mtg_ir::replacement::ReplacementKind::EntersAsCopy {
+                filter: f,
+                exceptions: exc_ir,
+            }
         }
         ReplacementKindAst::ZoneChange {
             filter,
@@ -959,6 +1010,7 @@ pub fn lower_target_spec(
         HeadNounAst::Player if plain => TargetFilter::Player,
         HeadNounAst::Opponent if plain => TargetFilter::Opponent,
         HeadNounAst::Spell => TargetFilter::Spell(lower_filter(np)?),
+        HeadNounAst::Ability => TargetFilter::Ability(lower_filter(np)?),
         HeadNounAst::Permanent
         | HeadNounAst::Creature
         | HeadNounAst::Artifact
@@ -977,7 +1029,9 @@ pub fn lower_target_spec(
 
 fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
-        HeadNounAst::Permanent | HeadNounAst::Spell | HeadNounAst::Card => None,
+        HeadNounAst::Permanent | HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card => {
+            None
+        }
         HeadNounAst::SelfToken => Some(Filter::SelfRef),
         HeadNounAst::Creature | HeadNounAst::ThatCreature | HeadNounAst::ThoseCreatures => {
             Some(Filter::HasType(CardType::Creature))
@@ -1063,6 +1117,7 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Tapped => Filter::Tapped,
         AdjectiveAst::Untapped => Filter::Not(Box::new(Filter::Tapped)),
         AdjectiveAst::Enchanted | AdjectiveAst::Equipped => Filter::AttachedToSelf,
+        AdjectiveAst::Activated | AdjectiveAst::Triggered => Filter::And(vec![]),
         AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
         AdjectiveAst::SuperType(st) => Filter::HasSupertype(*st),
         AdjectiveAst::Subtype(s) => Filter::HasSubtype(s.clone()),

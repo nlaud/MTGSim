@@ -127,15 +127,24 @@ impl ComputedCharacteristics {
                 }
             }
             ObjectKind::Token(token) => {
-                let keywords = token.keywords.clone();
-                let mut abilities = Vec::new();
+                let mut keywords = token.keywords.clone();
+                let mut abilities = token.abilities.clone();
                 for kw in &keywords {
-                    abilities.push(Ability::Keyword(*kw));
+                    if !abilities.contains(&Ability::Keyword(*kw)) {
+                        abilities.push(Ability::Keyword(*kw));
+                    }
+                }
+                for ab in &abilities {
+                    if let Ability::Keyword(kw) = ab {
+                        if !keywords.contains(kw) {
+                            keywords.push(*kw);
+                        }
+                    }
                 }
                 Self {
                     name: token.name.clone(),
                     card_types: token.card_types.clone(),
-                    supertypes: Vec::new(),
+                    supertypes: token.supertypes.clone(),
                     subtypes: token.subtypes.clone(),
                     colors: token.colors.clone(),
                     controller: state.controller.0,

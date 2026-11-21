@@ -1881,3 +1881,136 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected spell"),
     }
 }
+
+#[test]
+fn test_phase4_copy_effects_parsing() {
+    // 1. Create a token that's a copy of target artifact creature
+    let card = mtg_text::parse_card(
+        "Test Mirror Essence",
+        Some("{2}{U}"),
+        "Sorcery",
+        Some("Create a token that's a copy of target artifact creature."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse mirror essence");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CreateTokenCopy {
+                count, exceptions, ..
+            } => {
+                assert_eq!(*count, mtg_ir::obj_ref::Value::Fixed(Qty::ONE));
+                assert!(exceptions.is_empty());
+            }
+            _ => panic!("expected CreateTokenCopy"),
+        },
+        _ => panic!("expected spell"),
+    }
+
+    // 2. Create two tokens that are copies of target creature, except it has haste
+    let card = mtg_text::parse_card(
+        "Test Twin Spark",
+        Some("{3}{R}"),
+        "Sorcery",
+        Some("Create two tokens that are copies of target creature, except it has haste."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse twin spark");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CreateTokenCopy {
+                count, exceptions, ..
+            } => {
+                assert_eq!(*count, mtg_ir::obj_ref::Value::Fixed(Qty::from(2)));
+                assert_eq!(
+                    *exceptions,
+                    vec![mtg_ir::continuous::ContinuousModification::AddKeyword(
+                        mtg_ir::KeywordId::Haste
+                    )]
+                );
+            }
+            _ => panic!("expected CreateTokenCopy with haste"),
+        },
+        _ => panic!("expected spell"),
+    }
+
+    // 3. You may have ~ enter the battlefield as a copy of any creature on the battlefield
+    let card = mtg_text::parse_card(
+        "Test Shape Shifter",
+        Some("{3}{U}"),
+        "Creature",
+        Some("You may have ~ enter the battlefield as a copy of any creature on the battlefield."),
+        Some("0"),
+        Some("0"),
+        None,
+        None,
+    )
+    .expect("parse shape shifter");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            match &repl.kind {
+                mtg_ir::replacement::ReplacementKind::EntersAsCopy { exceptions, .. } => {
+                    assert!(exceptions.is_empty());
+                }
+                _ => panic!("expected EntersAsCopy"),
+            }
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 4. Copy target instant or sorcery spell. You may choose new targets for the copy.
+    let card = mtg_text::parse_card(
+        "Test Dual Cast",
+        Some("{R}{R}"),
+        "Instant",
+        Some("Copy target instant or sorcery spell. You may choose new targets for the copy."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse dual cast");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CopySpell {
+                choose_new_targets, ..
+            } => {
+                assert!(*choose_new_targets);
+            }
+            _ => panic!("expected CopySpell"),
+        },
+        _ => panic!("expected spell"),
+    }
+
+    // 5. Copy target activated or triggered ability. You may choose new targets for the copy.
+    let card = mtg_text::parse_card(
+        "Test Echo Wave",
+        Some("{1}{U}"),
+        "Instant",
+        Some(
+            "Copy target activated or triggered ability. You may choose new targets for the copy.",
+        ),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse echo wave");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CopyAbility {
+                choose_new_targets, ..
+            } => {
+                assert!(*choose_new_targets);
+            }
+            _ => panic!("expected CopyAbility"),
+        },
+        _ => panic!("expected spell"),
+    }
+}

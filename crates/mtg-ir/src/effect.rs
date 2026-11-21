@@ -109,6 +109,21 @@ pub enum Effect {
         replacement: Box<ReplacementEffect>,
         duration: EffectDuration,
     },
+    CreateTokenCopy {
+        target: TargetSpec,
+        count: Value,
+        #[serde(default)]
+        exceptions: Vec<ContinuousModification>,
+        player: PlayerRef,
+    },
+    CopySpell {
+        target: TargetSpec,
+        choose_new_targets: bool,
+    },
+    CopyAbility {
+        target: TargetSpec,
+        choose_new_targets: bool,
+    },
 }
 
 impl Effect {
@@ -116,7 +131,10 @@ impl Effect {
         match self {
             Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
-            | Self::CounterSpell { target } => Some(target),
+            | Self::CounterSpell { target }
+            | Self::CreateTokenCopy { target, .. }
+            | Self::CopySpell { target, .. }
+            | Self::CopyAbility { target, .. } => Some(target),
             Self::Destroy {
                 target: Affected::Target(target),
             }

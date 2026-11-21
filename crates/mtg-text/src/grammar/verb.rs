@@ -48,6 +48,40 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
         return Ok(VerbAst::CounterSpell { target });
     }
 
+    if stream.match_word("copy") {
+        let target = parse_noun_phrase(stream)?;
+        let mut choose_new_targets = false;
+        let cp_targets = stream.checkpoint();
+        let _ = stream.match_exact_token(&Token::Period);
+        if (stream.match_word("you")
+            || (stream.match_word("its") && stream.match_word("controller")))
+            && stream.match_word("may")
+            && stream.match_word("choose")
+            && stream.match_word("new")
+            && (stream.match_word("targets") || stream.match_word("target"))
+        {
+            choose_new_targets = true;
+            if stream.match_word("for") {
+                let _ = stream.match_word("the") || stream.match_word("that");
+                let _ = stream.match_word("copy");
+            }
+        } else {
+            stream.restore(cp_targets);
+        }
+        let _ = stream.match_exact_token(&Token::Period);
+        if matches!(target.head, HeadNounAst::Ability) {
+            return Ok(VerbAst::CopyAbility {
+                target,
+                choose_new_targets,
+            });
+        } else {
+            return Ok(VerbAst::CopySpell {
+                target,
+                choose_new_targets,
+            });
+        }
+    }
+
     if stream.match_word("draw") || stream.match_word("draws") {
         let _ = stream.match_word("cards") || stream.match_word("card");
         let count = parse_value(stream)?;
@@ -255,7 +289,45 @@ fn parse_create_token(
     // Examples:
     // "a 3/3 green Beast creature token"
     // "two 1/1 white Soldier creature tokens with vigilance"
+    // "a token that's a copy of target creature, except it has haste"
     let count = parse_value(stream)?;
+
+    let cp_token_copy = stream.checkpoint();
+    let is_tokens = stream.match_word("token") || stream.match_word("tokens");
+    let is_that = if stream.match_word("that's") {
+        true
+    } else if stream.match_word("that") {
+        stream.match_word("is") || stream.match_word("are")
+    } else {
+        false
+    };
+    let _ = stream.match_word("a");
+    let is_copy = stream.match_word("copy") || stream.match_word("copies");
+    let is_of = stream.match_word("of");
+
+    if is_tokens && is_that && is_copy && is_of {
+        let target = parse_noun_phrase(stream)?;
+        let mut exceptions = Vec::new();
+        let cp_ex = stream.checkpoint();
+        let _ = stream.match_exact_token(&Token::Comma);
+        if stream.match_word("except") {
+            let _ = stream.match_word("it") && stream.match_word("has");
+            while let Some(kw) = try_parse_next_keyword(stream) {
+                exceptions.push(ContinuousModificationAst::AddKeyword(kw));
+                let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
+            }
+        } else {
+            stream.restore(cp_ex);
+        }
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(VerbAst::CreateTokenCopy {
+            target,
+            count,
+            exceptions,
+            player: default_player,
+        });
+    }
+    stream.restore(cp_token_copy);
 
     // Next token is usually P/T: e.g. 3/3, 1/1
     let (power, toughness) = if let Some(Token::Pt(p, t)) = stream.peek_token() {

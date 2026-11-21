@@ -515,6 +515,61 @@ impl Game {
         self.compute_characteristics(group).toughness
     }
 
+    /// Extracts the copiable values of an object on the battlefield (Rule 707.2).
+    /// These are the base characteristics modified only by Layer 1 copy effects.
+    pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
+        let group = self.battlefield.find(group_id)?;
+        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
+        for rec in &self.continuous_effects {
+            if rec.modification.layer() == mtg_ir::Layer::Copy {
+                if let Some(ref filter) = rec.filter {
+                    if crate::layers::chars_match_filter(
+                        &chars,
+                        group,
+                        filter,
+                        group.id,
+                        chars.controller,
+                        &self.battlefield.groups,
+                    ) {
+                        crate::layers::apply_continuous_modification(
+                            &mut chars,
+                            &rec.modification,
+                            None,
+                            None,
+                        );
+                    }
+                } else if group.state.applied_effects.contains(&rec.id) {
+                    crate::layers::apply_continuous_modification(
+                        &mut chars,
+                        &rec.modification,
+                        None,
+                        None,
+                    );
+                }
+            }
+        }
+        let mana_cost = match &group.state.kind {
+            ObjectKind::Card(card_id) => self
+                .catalog
+                .get(card_id)
+                .and_then(|c| c.face.mana_cost.clone()),
+            ObjectKind::Token(token) => token.mana_cost.clone(),
+            _ => None,
+        };
+        Some(mtg_ir::CopiableValues {
+            name: chars.name,
+            card_types: chars.card_types,
+            supertypes: chars.supertypes,
+            subtypes: chars.subtypes,
+            colors: chars.colors,
+            power: chars.power,
+            toughness: chars.toughness,
+            keywords: chars.keywords,
+            abilities: chars.abilities,
+            mana_cost,
+        })
+    }
+
     pub fn gen_group_id(&mut self) -> GroupId {
         let id = GroupId(self.next_group_id);
         self.next_group_id += 1;
@@ -621,10 +676,33 @@ impl Game {
         match event {
             PendingEvent::EntersBattlefield {
                 object,
+                controller,
                 tapped,
                 counters,
+                copy_of,
                 ..
             } => {
+                if let Some((copiable, exceptions)) = copy_of {
+                    let eid = self.gen_effect_id();
+                    let ts = self.gen_timestamp();
+                    self.continuous_effects.push(ContinuousEffectRecord {
+                        id: eid,
+                        timestamp: ts,
+                        source: object,
+                        controller,
+                        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+                        modification: mtg_ir::continuous::ContinuousModification::Copy {
+                            values: Box::new(copiable),
+                            exceptions,
+                        },
+                        filter: None,
+                        condition: None,
+                    });
+                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                        state.applied_effects.push(eid);
+                    });
+                    self.bump_characteristics_generation();
+                }
                 if tapped {
                     self.modify_battlefield_state(object, &Qty::ONE, |state| {
                         state.tapped = true;
@@ -864,6 +942,7 @@ impl Game {
             tapped: false,
             counters: Vec::new(),
             as_enters_choice: None,
+            copy_of: None,
         };
 
         let mut active = crate::replacement::collect_active_replacement_effects(self, None);
@@ -1648,6 +1727,15 @@ impl Game {
             TargetFilter::Spell(f) => {
                 for r in &self.stack.runs {
                     if self.state_matches_filter(&r.state, f, seat) {
+                        choices.push(TargetChoice::Object(r.id));
+                    }
+                }
+            }
+            TargetFilter::Ability(f) => {
+                for r in &self.stack.runs {
+                    if matches!(r.state.kind, ObjectKind::Ability(_))
+                        && self.state_matches_filter(&r.state, f, seat)
+                    {
                         choices.push(TargetChoice::Object(r.id));
                     }
                 }

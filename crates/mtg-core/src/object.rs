@@ -134,6 +134,8 @@ pub struct ObjectState {
     pub loyalty_activated_this_turn: bool,
     #[serde(default)]
     pub triggers_this_turn: BTreeMap<usize, u32>,
+    #[serde(default)]
+    pub is_copy: bool,
 }
 
 impl ObjectState {
@@ -157,6 +159,7 @@ impl ObjectState {
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
         }
     }
 
@@ -180,6 +183,7 @@ impl ObjectState {
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
         }
     }
 
@@ -203,6 +207,7 @@ impl ObjectState {
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
         }
     }
 

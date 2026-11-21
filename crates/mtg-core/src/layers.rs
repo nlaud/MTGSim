@@ -445,6 +445,20 @@ pub fn apply_continuous_modification(
     eval_t: Option<i32>,
 ) {
     match m {
+        ContinuousModification::Copy { values, exceptions } => {
+            chars.name = values.name.clone();
+            chars.card_types = values.card_types.clone();
+            chars.supertypes = values.supertypes.clone();
+            chars.subtypes = values.subtypes.clone();
+            chars.colors = values.colors.clone();
+            chars.power = values.power;
+            chars.toughness = values.toughness;
+            chars.keywords = values.keywords.clone();
+            chars.abilities = values.abilities.clone();
+            for ex in exceptions {
+                apply_continuous_modification(chars, ex, None, None);
+            }
+        }
         ContinuousModification::ChangeController(p) => {
             chars.controller = *p;
         }

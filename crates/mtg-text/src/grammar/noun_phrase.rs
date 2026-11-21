@@ -285,6 +285,7 @@ fn try_parse_head_noun(stream: &mut TokenStream) -> Option<HeadNounAst> {
         "planeswalker" | "planeswalkers" => HeadNounAst::Planeswalker,
         "battle" | "battles" => HeadNounAst::Battle,
         "spell" | "spells" => HeadNounAst::Spell,
+        "ability" | "abilities" => HeadNounAst::Ability,
         "card" | "cards" => HeadNounAst::Card,
         "player" | "players" => HeadNounAst::Player,
         "opponent" | "opponents" => HeadNounAst::Opponent,
@@ -307,6 +308,8 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "blocking" => return Some(AdjectiveAst::Blocking),
         "enchanted" => return Some(AdjectiveAst::Enchanted),
         "equipped" => return Some(AdjectiveAst::Equipped),
+        "activated" => return Some(AdjectiveAst::Activated),
+        "triggered" => return Some(AdjectiveAst::Triggered),
         _ => {}
     }
     if let Some(c) = parse_color(word) {

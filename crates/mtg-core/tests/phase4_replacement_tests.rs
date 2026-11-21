@@ -114,6 +114,8 @@ fn test_enters_tapped_replacement() {
         card_types: vec![CardType::Creature],
         supertypes: vec![],
         keywords: vec![],
+        abilities: vec![],
+        mana_cost: None,
         source: None,
     };
     game.apply_and_execute_event(PendingEvent::CreateTokens {
@@ -439,6 +441,8 @@ fn test_damage_doubling_replacement() {
             card_types: vec![CardType::Creature],
             supertypes: vec![],
             keywords: vec![],
+            abilities: vec![],
+            mana_cost: None,
             source: None,
         },
         PlayerId(0),
@@ -509,6 +513,8 @@ fn test_token_batch_doubling_counted() {
         card_types: vec![CardType::Creature],
         supertypes: vec![],
         keywords: vec![],
+        abilities: vec![],
+        mana_cost: None,
         source: None,
     };
 
@@ -767,6 +773,8 @@ fn test_prevent_all_combat_damage() {
             card_types: vec![CardType::Creature],
             supertypes: vec![],
             keywords: vec![],
+            abilities: vec![],
+            mana_cost: None,
             source: None,
         },
         PlayerId(1),

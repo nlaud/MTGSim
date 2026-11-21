@@ -3,7 +3,7 @@ use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{CombatMove, Game, LogEvent, PendingResolution};
 use crate::keywords::*;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Filter;
@@ -361,7 +361,7 @@ impl Game {
             return;
         };
         let spell_group = self.stack.runs.remove(pos);
-        if !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
+        if !spell_group.state.is_copy && !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
             let owner = spell_group.state.owner.0;
             let new_gid = self.gen_group_id();
             self.players[owner].graveyard.push_top(Group::new(
@@ -534,6 +534,8 @@ impl Game {
                         power: Some(*power),
                         toughness: Some(*toughness),
                         keywords: keywords.clone(),
+                        abilities: Vec::new(),
+                        mana_cost: None,
                         source: context.source_snapshot.as_ref().and_then(|snap| {
                             match &snap.state.kind {
                                 ObjectKind::Card(card_id) => Some(card_id.clone()),
@@ -547,6 +549,124 @@ impl Game {
                         definition: token_def,
                         qty: cnt.clone(),
                     });
+                }
+            }
+            Effect::CreateTokenCopy {
+                target: _,
+                count,
+                exceptions,
+                player,
+            } => {
+                let cnt = self.eval_context_value(count, context);
+                let total_cnt = &cnt * &context.batch_qty;
+                let recipients = self.eval_context_player(player, controller, context);
+                let target_gid = context.targets.first().and_then(|t| match t {
+                    TargetChoice::Object(gid) => Some(*gid),
+                    _ => None,
+                });
+                if let Some(tgid) = target_gid {
+                    if let Some(copiable) = self.copiable_values_of(tgid) {
+                        let mut final_copiable = copiable;
+                        for ex in exceptions {
+                            match ex {
+                                mtg_ir::ContinuousModification::AddKeyword(kw) => {
+                                    if !final_copiable.keywords.contains(kw) {
+                                        final_copiable.keywords.push(*kw);
+                                    }
+                                }
+                                mtg_ir::ContinuousModification::AddType(t) => {
+                                    if !final_copiable.card_types.contains(t) {
+                                        final_copiable.card_types.push(*t);
+                                    }
+                                }
+                                mtg_ir::ContinuousModification::SetType(t) => {
+                                    final_copiable.card_types = vec![*t];
+                                }
+                                mtg_ir::ContinuousModification::AddSubtype(st) => {
+                                    if !final_copiable.subtypes.contains(st) {
+                                        final_copiable.subtypes.push(st.clone());
+                                    }
+                                }
+                                mtg_ir::ContinuousModification::SetPt { power, toughness } => {
+                                    if let Value::Fixed(p) = power {
+                                        final_copiable.power = p.to_i64().map(|v| v as i32);
+                                    }
+                                    if let Value::Fixed(t) = toughness {
+                                        final_copiable.toughness = t.to_i64().map(|v| v as i32);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        for p in recipients {
+                            let token_def = crate::catalog::TokenDef {
+                                name: final_copiable.name.clone(),
+                                card_types: final_copiable.card_types.clone(),
+                                supertypes: final_copiable.supertypes.clone(),
+                                subtypes: final_copiable.subtypes.clone(),
+                                colors: final_copiable.colors.clone(),
+                                power: final_copiable.power,
+                                toughness: final_copiable.toughness,
+                                keywords: final_copiable.keywords.clone(),
+                                abilities: final_copiable.abilities.clone(),
+                                mana_cost: final_copiable.mana_cost.clone(),
+                                source: context.source_snapshot.as_ref().and_then(
+                                    |snap| match &snap.state.kind {
+                                        ObjectKind::Card(card_id) => Some(card_id.clone()),
+                                        ObjectKind::Token(_) => None,
+                                        ObjectKind::Ability(ab) => ab.source_card_id.clone(),
+                                    },
+                                ),
+                            };
+                            self.apply_and_execute_event(
+                                crate::replacement::PendingEvent::CreateTokens {
+                                    seat: p,
+                                    definition: token_def,
+                                    qty: total_cnt.clone(),
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            Effect::CopySpell {
+                target: _,
+                choose_new_targets: _,
+            } => {
+                let target_gid = context.targets.first().and_then(|t| match t {
+                    TargetChoice::Object(gid) => Some(*gid),
+                    _ => None,
+                });
+                if let Some(tgid) = target_gid {
+                    if let Some(target_run) = self.stack.find(tgid).cloned() {
+                        let new_gid = self.gen_group_id();
+                        let mut new_state = target_run.state.clone();
+                        new_state.controller = PlayerId(controller);
+                        new_state.is_copy = true;
+                        self.stack
+                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
+                        self.bump_characteristics_generation();
+                    }
+                }
+            }
+            Effect::CopyAbility {
+                target: _,
+                choose_new_targets: _,
+            } => {
+                let target_gid = context.targets.first().and_then(|t| match t {
+                    TargetChoice::Object(gid) => Some(*gid),
+                    _ => None,
+                });
+                if let Some(tgid) = target_gid {
+                    if let Some(target_run) = self.stack.find(tgid).cloned() {
+                        let new_gid = self.gen_group_id();
+                        let mut new_state = target_run.state.clone();
+                        new_state.controller = PlayerId(controller);
+                        new_state.is_copy = true;
+                        self.stack
+                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
+                        self.bump_characteristics_generation();
+                    }
                 }
             }
             Effect::PutCounters {

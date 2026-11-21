@@ -302,6 +302,50 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_as);
 
+    // 2b. "You may have ~ enter [the battlefield] as a copy of [filter] [except ...]."
+    let cp_clone = stream.checkpoint();
+    let _ = stream.match_word("you");
+    if stream.match_word("may")
+        && stream.match_word("have")
+        && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
+        && stream.match_word("enter")
+    {
+        if stream.match_word("the") {
+            let _ = stream.match_word("battlefield");
+        }
+        if stream.match_word("as")
+            && stream.match_word("a")
+            && stream.match_word("copy")
+            && stream.match_word("of")
+        {
+            let _ = stream.match_word("any");
+            let filter = Some(parse_noun_phrase(stream)?);
+            let mut exceptions = Vec::new();
+            let cp_ex = stream.checkpoint();
+            let _ = stream.match_exact_token(&Token::Comma);
+            if stream.match_word("except") {
+                let _ = stream.match_word("it") && stream.match_word("has");
+                while let Some(kw) = try_parse_next_keyword(stream) {
+                    exceptions.push(ContinuousModificationAst::AddKeyword(kw));
+                    let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
+                }
+            } else {
+                stream.restore(cp_ex);
+            }
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: true,
+                    kind: ReplacementKindAst::EntersAsCopy { filter, exceptions },
+                }),
+            })));
+        }
+    }
+    stream.restore(cp_clone);
+
     // 3. "If ... would ..., ... instead."
     let cp_if = stream.checkpoint();
     if stream.match_word("if") {

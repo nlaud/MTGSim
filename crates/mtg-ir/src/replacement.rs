@@ -58,6 +58,12 @@ pub enum ReplacementKind {
     },
     /// "As ~ enters, choose ..."
     AsEntersChoose { choice: AsEntersChoice },
+    /// "You may have ~ enter the battlefield as a copy of [filter] [with exceptions]"
+    EntersAsCopy {
+        filter: Option<Filter>,
+        #[serde(default)]
+        exceptions: Vec<crate::continuous::ContinuousModification>,
+    },
     /// Zone change replacement (e.g. "If this would die, exile instead", "If a card would be put into a graveyard from anywhere, exile instead")
     ZoneChange {
         filter: Option<Filter>,

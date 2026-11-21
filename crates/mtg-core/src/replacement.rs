@@ -38,6 +38,7 @@ pub enum PendingEvent {
         tapped: bool,
         counters: Vec<(CounterKind, Qty)>,
         as_enters_choice: Option<AsEntersChoice>,
+        copy_of: Option<(mtg_ir::CopiableValues, Vec<mtg_ir::ContinuousModification>)>,
     },
     ZoneChange {
         object: GroupId,
@@ -281,6 +282,9 @@ pub fn replacement_applies_to_event(
             ReplacementKind::AsEntersChoose { .. },
             PendingEvent::EntersBattlefield { object, .. },
         ) => rec.effect.is_self && *object == rec.source,
+        (ReplacementKind::EntersAsCopy { .. }, PendingEvent::EntersBattlefield { object, .. }) => {
+            rec.effect.is_self && *object == rec.source
+        }
         (
             ReplacementKind::ZoneChange {
                 filter, from, to, ..
@@ -500,6 +504,49 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
             },
         ) => {
             *as_enters_choice = Some(*choice);
+        }
+        (
+            ReplacementKind::EntersAsCopy { filter, exceptions },
+            PendingEvent::EntersBattlefield {
+                object,
+                controller,
+                copy_of,
+                ..
+            },
+        ) => {
+            let candidates: Vec<GroupId> = game
+                .battlefield
+                .groups
+                .iter()
+                .filter_map(|g| {
+                    if g.id != *object {
+                        if let Some(f) = filter {
+                            let chars = game.compute_characteristics(g);
+                            if crate::layers::chars_match_filter(
+                                &chars,
+                                g,
+                                f,
+                                g.id,
+                                *controller,
+                                &game.battlefield.groups,
+                            ) {
+                                Some(g.id)
+                            } else {
+                                None
+                            }
+                        } else {
+                            Some(g.id)
+                        }
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            if let Some(&first_cand) = candidates.first() {
+                if let Some(copiable) = game.copiable_values_of(first_cand) {
+                    *copy_of = Some((copiable, exceptions.clone()));
+                }
+            }
         }
         (
             ReplacementKind::ZoneChange { replacement_to, .. },

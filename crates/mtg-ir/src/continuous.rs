@@ -72,6 +72,12 @@ pub enum EffectDuration {
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ContinuousModification {
+    /// Layer 1: Copy effect (Rule 707).
+    Copy {
+        values: Box<crate::copiable::CopiableValues>,
+        #[serde(default)]
+        exceptions: Vec<ContinuousModification>,
+    },
     /// Layer 2: Changes control of the object.
     ChangeController(usize),
     /// Layer 3: Text-changing effects (Rule 612).
@@ -122,6 +128,7 @@ impl ContinuousModification {
     /// Returns the Layer in which this modification applies.
     pub fn layer(&self) -> Layer {
         match self {
+            Self::Copy { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
             Self::TextChange { .. } => Layer::Text,
             Self::AddType(_) | Self::SetType(_) | Self::AddSubtype(_) | Self::SetSubtype(_) => {
