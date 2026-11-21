@@ -318,6 +318,7 @@ fn test_same_layer_timestamp_order() {
 
     // Change timestamps: Effect A gets timestamp 3
     game.continuous_effects[0].timestamp = 3;
+    game.bump_characteristics_generation();
     let chars = game.compute_characteristics(&group);
     assert_eq!(chars.power, Some(4));
     assert_eq!(chars.toughness, Some(4));

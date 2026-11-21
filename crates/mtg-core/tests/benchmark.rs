@@ -1,4 +1,11 @@
-use mtg_core::{CardType, GroupId, ObjectState, PlayerId, Qty, TokenDef, UnorderedZone};
+use mtg_core::{
+    CardDef, CardType, ContinuousEffectRecord, FormatConfig, Game, GroupId, ObjectState, PlayerId,
+    Qty, SimpleCatalog, TokenDef, UnorderedZone,
+};
+use mtg_ir::CardFace;
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+use mtg_ir::filter::Filter;
+use std::sync::Arc;
 use std::time::Instant;
 
 #[test]
@@ -74,4 +81,96 @@ fn test_counted_state_scaling_under_10ms() {
         Qty::from(1_000_000_000_000i64 - 1_000)
     );
     assert_eq!(exile.total_count(), Qty::from(1_000));
+}
+
+#[test]
+fn test_characteristic_caching_speedup_10000_groups_20_effects() {
+    let mut catalog = SimpleCatalog::new();
+    catalog.add(CardDef::from_face(
+        "test-soldier",
+        CardFace {
+            name: "Test Soldier".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(1),
+            ..Default::default()
+        },
+    ));
+    let cat_arc = Arc::new(catalog);
+    let config = FormatConfig {
+        player_count: 2,
+        starting_life: Qty::from(20),
+        starting_hand_size: 0,
+        ..FormatConfig::default()
+    };
+    let mut game = Game::new(config, vec![vec![], vec![]], 42, cat_arc).expect("game new");
+
+    // Add 20 static effect records
+    for i in 0..20 {
+        let eff_id = game.gen_effect_id();
+        game.add_continuous_effect(ContinuousEffectRecord {
+            id: eff_id,
+            source: GroupId(999_999),
+            controller: 0,
+            modification: ContinuousModification::ModifyPt {
+                power: 1,
+                toughness: 1,
+            },
+            filter: Some(Filter::HasType(CardType::Creature)),
+            condition: None,
+            duration: EffectDuration::UntilEndOfTurn,
+            timestamp: i + 1,
+        });
+    }
+
+    // Insert 10,000 distinct groups on the battlefield
+    let mut group_ids = Vec::with_capacity(10_000);
+    for _ in 0..10_000 {
+        let gid = game.gen_group_id();
+        let inserted_gid = game.battlefield.insert(
+            ObjectState::new_card("test-soldier", PlayerId(0)),
+            Qty::ONE,
+            true, // pinned: keep distinct groups
+            gid,
+        );
+        group_ids.push(inserted_gid);
+    }
+
+    // Ensure cache starts empty
+    assert!(game.characteristics_cache.borrow().is_empty());
+
+    // 1. Cold evaluation: query the first group (causes full cache population)
+    let first_group = game.battlefield.find(group_ids[0]).unwrap();
+    let start_cold = Instant::now();
+    let chars_cold = game.compute_characteristics(first_group);
+    let cold_duration = start_cold.elapsed();
+    // 1 base + 20 effects = 21/21
+    assert_eq!(chars_cold.power, Some(21));
+    assert_eq!(chars_cold.toughness, Some(21));
+    assert_eq!(game.characteristics_cache.borrow().len(), 10_000);
+
+    // 2. Warm evaluations: query 1,000 groups from cache
+    let start_warm = Instant::now();
+    for &gid in group_ids.iter().take(1_000) {
+        let group = game.battlefield.find(gid).unwrap();
+        let chars = game.compute_characteristics(group);
+        assert_eq!(chars.power, Some(21));
+    }
+    let warm_1000_duration = start_warm.elapsed();
+
+    println!(
+        "Cold full-battlefield computation: {:?}, 1000 warm cached queries: {:?}",
+        cold_duration, warm_1000_duration
+    );
+
+    // Warm per-lookup time should be vastly faster than cold full-battlefield calculation
+    // 1,000 warm cached queries should take less time than the cold full layer run
+    // or warm per-query time should be orders of magnitude faster.
+    let warm_per_query = warm_1000_duration / 1_000;
+    assert!(
+        warm_per_query < cold_duration,
+        "Warm per-query lookup ({:?}) should be faster than cold calculation ({:?})",
+        warm_per_query,
+        cold_duration
+    );
 }

@@ -258,6 +258,7 @@ impl Game {
             let actual_gid =
                 self.battlefield
                     .insert(state, spell_group.qty.clone(), false, new_gid);
+            self.bump_characteristics_generation();
             self.game_events.push(GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: actual_gid,
@@ -498,6 +499,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
+                    self.bump_characteristics_generation();
                     self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let owner = state.owner.0;
                     let new_gid = self.gen_group_id();
@@ -532,6 +534,7 @@ impl Game {
 
                     let detached = self.gen_group_id();
                     self.battlefield.split_off(gid, &qty, detached);
+                    self.bump_characteristics_generation();
                     self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let new_gid = self.gen_group_id();
                     self.exile.insert(state, qty, false, new_gid);
@@ -601,6 +604,7 @@ impl Game {
                     let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
                     let new_gid = self.gen_group_id();
                     let actual_gid = self.battlefield.insert(state, cnt.clone(), false, new_gid);
+                    self.bump_characteristics_generation();
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::TokenCreated {
                             object: actual_gid,

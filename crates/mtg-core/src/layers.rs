@@ -104,99 +104,47 @@ pub fn compute_battlefield_characteristics(
 
         // Apply layer records according to Rule 613.8 dependency resolution
         let mut remaining = layer_records;
-        while !remaining.is_empty() {
-            let mut independent = Vec::new();
-            for (i, b) in remaining.iter().enumerate() {
-                let mut depends = false;
-                for (j, a) in remaining.iter().enumerate() {
-                    if i != j && effect_depends_on(b, a, &current_chars, battlefield, catalog) {
-                        depends = true;
-                        break;
-                    }
-                }
-                if !depends {
-                    independent.push(i);
-                }
-            }
-
-            let chosen_idx = if !independent.is_empty() {
-                *independent
-                    .iter()
-                    .min_by_key(|&&idx| remaining[idx].timestamp)
-                    .unwrap()
-            } else {
-                // Dependency loop: break with earliest timestamp (Rule 613.8b)
-                (0..remaining.len())
-                    .min_by_key(|&idx| remaining[idx].timestamp)
-                    .unwrap()
-            };
-
-            let chosen_rec = remaining.remove(chosen_idx);
-
-            // Check if chosen_rec still exists (e.g. if source lost its ability earlier in this layer)
-            let still_exists = if chosen_rec.id.0 == 0 {
-                if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
-                    src_chars.abilities.iter().any(|ab| {
-                        if let Ability::Static(sa) = ab {
-                            sa.modifications.contains(&chosen_rec.modification)
-                        } else {
-                            false
+        if remaining.len() == 1 {
+            apply_layer_record(&remaining[0], &mut current_chars, battlefield);
+        } else {
+            while !remaining.is_empty() {
+                let mut independent = Vec::new();
+                for (i, b) in remaining.iter().enumerate() {
+                    let mut depends = false;
+                    for (j, a) in remaining.iter().enumerate() {
+                        if i != j && effect_depends_on(b, a, &current_chars, battlefield, catalog) {
+                            depends = true;
+                            break;
                         }
-                    })
-                } else {
-                    false
-                }
-            } else {
-                true
-            };
-
-            if still_exists {
-                for g in battlefield {
-                    if matches_record_filter(&chosen_rec, g, &current_chars, battlefield) {
-                        let src_name = current_chars
-                            .get(&chosen_rec.source)
-                            .map(|c| c.name.clone());
-                        let eval_p = match &chosen_rec.modification {
-                            ContinuousModification::SetPtCda { power, .. }
-                            | ContinuousModification::SetPt { power, .. } => {
-                                let ctrl =
-                                    current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                                Some(eval_val(power, ctrl, battlefield, &current_chars))
-                            }
-                            _ => None,
-                        };
-                        let eval_t = match &chosen_rec.modification {
-                            ContinuousModification::SetPtCda { toughness, .. }
-                            | ContinuousModification::SetPt { toughness, .. } => {
-                                let ctrl =
-                                    current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                                Some(eval_val(toughness, ctrl, battlefield, &current_chars))
-                            }
-                            _ => None,
-                        };
-                        let chars = current_chars.get_mut(&g.id).unwrap();
-                        apply_continuous_modification(
-                            chars,
-                            &chosen_rec.modification,
-                            eval_p,
-                            eval_t,
-                        );
-                        let after_summary = char_summary(chars, chosen_rec.modification.layer());
-                        chars.trace.push(LayerTraceStep {
-                            layer: chosen_rec.modification.layer(),
-                            effect_id: if chosen_rec.id.0 != 0 {
-                                Some(chosen_rec.id)
-                            } else {
-                                None
-                            },
-                            source_group: Some(chosen_rec.source),
-                            source_name: src_name,
-                            timestamp: chosen_rec.timestamp,
-                            characteristic: format!("{:?}", chosen_rec.modification.layer()),
-                            value_after: after_summary,
-                        });
+                    }
+                    if !depends {
+                        independent.push(i);
                     }
                 }
+
+                // Fast path: if all remaining effects are independent, apply in timestamp order (613.8b)
+                if independent.len() == remaining.len() {
+                    remaining.sort_by_key(|rec| rec.timestamp);
+                    for rec in remaining {
+                        apply_layer_record(&rec, &mut current_chars, battlefield);
+                    }
+                    break;
+                }
+
+                let chosen_idx = if !independent.is_empty() {
+                    *independent
+                        .iter()
+                        .min_by_key(|&&idx| remaining[idx].timestamp)
+                        .unwrap()
+                } else {
+                    // Dependency loop: break with earliest timestamp (Rule 613.8b)
+                    (0..remaining.len())
+                        .min_by_key(|&idx| remaining[idx].timestamp)
+                        .unwrap()
+                };
+
+                let chosen_rec = remaining.remove(chosen_idx);
+                apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
             }
         }
 
@@ -285,6 +233,114 @@ pub fn compute_characteristics(
     }
 }
 
+fn apply_layer_record(
+    chosen_rec: &ContinuousEffectRecord,
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) {
+    let still_exists = if chosen_rec.id.0 == 0 {
+        if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
+            src_chars.abilities.iter().any(|ab| {
+                if let Ability::Static(sa) = ab {
+                    sa.modifications.contains(&chosen_rec.modification)
+                } else {
+                    false
+                }
+            })
+        } else {
+            false
+        }
+    } else {
+        true
+    };
+
+    if still_exists {
+        for g in battlefield {
+            if matches_record_filter(chosen_rec, g, current_chars, battlefield) {
+                let src_name = current_chars
+                    .get(&chosen_rec.source)
+                    .map(|c| c.name.clone());
+                let eval_p = match &chosen_rec.modification {
+                    ContinuousModification::SetPtCda { power, .. }
+                    | ContinuousModification::SetPt { power, .. } => {
+                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
+                        Some(eval_val(power, ctrl, battlefield, current_chars))
+                    }
+                    _ => None,
+                };
+                let eval_t = match &chosen_rec.modification {
+                    ContinuousModification::SetPtCda { toughness, .. }
+                    | ContinuousModification::SetPt { toughness, .. } => {
+                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
+                        Some(eval_val(toughness, ctrl, battlefield, current_chars))
+                    }
+                    _ => None,
+                };
+                let chars = current_chars.get_mut(&g.id).unwrap();
+                apply_continuous_modification(chars, &chosen_rec.modification, eval_p, eval_t);
+                let after_summary = char_summary(chars, chosen_rec.modification.layer());
+                chars.trace.push(LayerTraceStep {
+                    layer: chosen_rec.modification.layer(),
+                    effect_id: if chosen_rec.id.0 != 0 {
+                        Some(chosen_rec.id)
+                    } else {
+                        None
+                    },
+                    source_group: Some(chosen_rec.source),
+                    source_name: src_name,
+                    timestamp: chosen_rec.timestamp,
+                    characteristic: format!("{:?}", chosen_rec.modification.layer()),
+                    value_after: after_summary,
+                });
+            }
+        }
+    }
+}
+
+fn filter_inspects_property(
+    filter: &Filter,
+    prop_check: impl Fn(&ObjProperty) -> bool + Copy,
+) -> bool {
+    match filter {
+        Filter::PropertyCompare { prop, .. } => prop_check(prop),
+        Filter::And(list) | Filter::Or(list) => {
+            list.iter().any(|f| filter_inspects_property(f, prop_check))
+        }
+        Filter::Not(inner) => filter_inspects_property(inner, prop_check),
+        _ => false,
+    }
+}
+
+fn filter_inspects_types(filter: &Filter) -> bool {
+    match filter {
+        Filter::HasType(_)
+        | Filter::HasSupertype(_)
+        | Filter::HasSubtype(_)
+        | Filter::SubtypeBatch(_) => true,
+        Filter::And(list) | Filter::Or(list) => list.iter().any(filter_inspects_types),
+        Filter::Not(inner) => filter_inspects_types(inner),
+        _ => false,
+    }
+}
+
+fn filter_inspects_colors(filter: &Filter) -> bool {
+    match filter {
+        Filter::Color(_) => true,
+        Filter::And(list) | Filter::Or(list) => list.iter().any(filter_inspects_colors),
+        Filter::Not(inner) => filter_inspects_colors(inner),
+        _ => false,
+    }
+}
+
+fn filter_inspects_controller(filter: &Filter) -> bool {
+    match filter {
+        Filter::Controller(_) => true,
+        Filter::And(list) | Filter::Or(list) => list.iter().any(filter_inspects_controller),
+        Filter::Not(inner) => filter_inspects_controller(inner),
+        _ => false,
+    }
+}
+
 /// Checks whether effect B depends on effect A within the same layer by evaluation (Rule 613.8a).
 pub fn effect_depends_on(
     b: &ContinuousEffectRecord,
@@ -307,9 +363,10 @@ pub fn effect_depends_on(
 
     // 613.8a(c): Applying A would change:
     // (1) Existence of B:
-    if matches!(a.modification, ContinuousModification::LoseAllAbilities)
-        || matches!(a.modification, ContinuousModification::RemoveKeyword(_))
-    {
+    if matches!(
+        a.modification,
+        ContinuousModification::LoseAllAbilities | ContinuousModification::RemoveKeyword(_)
+    ) {
         if let Some(src_group) = battlefield.iter().find(|g| g.id == b.source) {
             if matches_record_filter(a, src_group, current_chars, battlefield) {
                 return true;
@@ -318,65 +375,62 @@ pub fn effect_depends_on(
     }
 
     // (2) What B applies to (the set of objects B applies to):
-    if b.filter.is_some() {
-        let mut b_applies_before = Vec::new();
-        for g in battlefield {
-            if matches_record_filter(b, g, current_chars, battlefield) {
-                b_applies_before.push(g.id);
+    if let Some(ref b_filter) = b.filter {
+        let can_affect_filter = match &a.modification {
+            ContinuousModification::ModifyPt { .. }
+            | ContinuousModification::SetPt { .. }
+            | ContinuousModification::SetPtCda { .. }
+            | ContinuousModification::SwitchPt => filter_inspects_property(b_filter, |p| {
+                matches!(p, ObjProperty::Power | ObjProperty::Toughness)
+            }),
+            ContinuousModification::AddType(_) | ContinuousModification::SetType(_) => {
+                filter_inspects_types(b_filter)
             }
-        }
+            ContinuousModification::AddColor(_) | ContinuousModification::SetColors(_) => {
+                filter_inspects_colors(b_filter)
+            }
+            ContinuousModification::ChangeController(_) => filter_inspects_controller(b_filter),
+            ContinuousModification::AddKeyword(_)
+            | ContinuousModification::RemoveKeyword(_)
+            | ContinuousModification::LoseAllAbilities => true,
+            _ => true,
+        };
 
-        // Simulate applying A to current_chars
-        let mut sim_chars = current_chars.clone();
-        for g in battlefield {
-            if matches_record_filter(a, g, current_chars, battlefield) {
-                let eval_p = match &a.modification {
-                    ContinuousModification::SetPtCda { power, .. }
-                    | ContinuousModification::SetPt { power, .. } => {
-                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                        Some(eval_val(power, ctrl, battlefield, current_chars))
+        if can_affect_filter {
+            for g in battlefield {
+                if matches_record_filter(a, g, current_chars, battlefield) {
+                    let matched_before = matches_record_filter(b, g, current_chars, battlefield);
+                    let mut sim_c = current_chars.get(&g.id).unwrap().clone();
+                    let eval_p = match &a.modification {
+                        ContinuousModification::SetPtCda { power, .. }
+                        | ContinuousModification::SetPt { power, .. } => {
+                            let ctrl = sim_c.controller;
+                            Some(eval_val(power, ctrl, battlefield, current_chars))
+                        }
+                        _ => None,
+                    };
+                    let eval_t = match &a.modification {
+                        ContinuousModification::SetPtCda { toughness, .. }
+                        | ContinuousModification::SetPt { toughness, .. } => {
+                            let ctrl = sim_c.controller;
+                            Some(eval_val(toughness, ctrl, battlefield, current_chars))
+                        }
+                        _ => None,
+                    };
+                    apply_continuous_modification(&mut sim_c, &a.modification, eval_p, eval_t);
+                    let matched_after = chars_match_filter(
+                        &sim_c,
+                        g,
+                        b_filter,
+                        b.source,
+                        b.controller,
+                        battlefield,
+                    );
+                    if matched_before != matched_after {
+                        return true;
                     }
-                    _ => None,
-                };
-                let eval_t = match &a.modification {
-                    ContinuousModification::SetPtCda { toughness, .. }
-                    | ContinuousModification::SetPt { toughness, .. } => {
-                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                        Some(eval_val(toughness, ctrl, battlefield, current_chars))
-                    }
-                    _ => None,
-                };
-                if let Some(c) = sim_chars.get_mut(&g.id) {
-                    apply_continuous_modification(c, &a.modification, eval_p, eval_t);
                 }
             }
-        }
-
-        // Check if B's source lost the ability on sim_chars
-        if b.id.0 == 0 {
-            if let Some(src_c) = sim_chars.get(&b.source) {
-                let still_has_b = src_c.abilities.iter().any(|ab| {
-                    if let Ability::Static(sa) = ab {
-                        sa.modifications.contains(&b.modification)
-                    } else {
-                        false
-                    }
-                });
-                if !still_has_b {
-                    return true;
-                }
-            }
-        }
-
-        let mut b_applies_after = Vec::new();
-        for g in battlefield {
-            if matches_record_filter(b, g, &sim_chars, battlefield) {
-                b_applies_after.push(g.id);
-            }
-        }
-
-        if b_applies_before != b_applies_after {
-            return true;
         }
     }
 

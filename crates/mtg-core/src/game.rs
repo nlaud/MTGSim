@@ -169,6 +169,22 @@ pub struct PendingResolution {
     pub effects: Vec<Effect>,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct CharacteristicsCache {
+    pub generation: u64,
+    pub battlefield_len: usize,
+    pub effects_len: usize,
+    pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
+}
+
+impl std::ops::Deref for CharacteristicsCache {
+    type Target = std::collections::HashMap<GroupId, ComputedCharacteristics>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.entries
+    }
+}
+
 /// Main game engine struct for rules, state, decisions and views.
 #[derive(Clone)]
 pub struct Game {
@@ -220,6 +236,8 @@ pub struct Game {
     pub continuous_effects: Vec<ContinuousEffectRecord>,
     pub next_effect_id: u64,
     pub next_timestamp: u64,
+    pub characteristics_generation: u64,
+    pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
 
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
@@ -354,6 +372,8 @@ impl Game {
             continuous_effects: Vec::new(),
             next_effect_id: 1,
             next_timestamp: 1,
+            characteristics_generation: 1,
+            characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -399,14 +419,58 @@ impl Game {
         ts
     }
 
+    pub fn bump_characteristics_generation(&mut self) {
+        self.characteristics_generation = self.characteristics_generation.wrapping_add(1);
+        if let Ok(mut cache) = self.characteristics_cache.try_borrow_mut() {
+            cache.entries.clear();
+        }
+    }
+
+    pub fn add_continuous_effect(&mut self, rec: ContinuousEffectRecord) {
+        self.continuous_effects.push(rec);
+        self.bump_characteristics_generation();
+    }
+
     /// Computes characteristics for a group applying the Comprehensive Rules layer system (Rule 613).
+    /// Uses the characteristics cache for battlefield groups.
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
-        crate::layers::compute_characteristics(
-            group,
-            &self.battlefield.groups,
-            &self.continuous_effects,
-            self.catalog.as_ref(),
-        )
+        if self.battlefield.groups.iter().any(|g| g.id == group.id) {
+            if let Ok(cache) = self.characteristics_cache.try_borrow() {
+                if cache.generation == self.characteristics_generation
+                    && cache.battlefield_len == self.battlefield.groups.len()
+                    && cache.effects_len == self.continuous_effects.len()
+                {
+                    if let Some(cached) = cache.entries.get(&group.id) {
+                        return cached.clone();
+                    }
+                }
+            }
+
+            let all = crate::layers::compute_battlefield_characteristics(
+                &self.battlefield.groups,
+                &self.continuous_effects,
+                self.catalog.as_ref(),
+            );
+            let result = all.get(&group.id).cloned().unwrap_or_else(|| {
+                ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
+            });
+
+            if let Ok(mut cache_mut) = self.characteristics_cache.try_borrow_mut() {
+                cache_mut.generation = self.characteristics_generation;
+                cache_mut.battlefield_len = self.battlefield.groups.len();
+                cache_mut.effects_len = self.continuous_effects.len();
+                cache_mut.entries = all;
+            }
+
+            result
+        } else {
+            crate::layers::compute_characteristics(
+                group,
+                &self.battlefield.groups,
+                &self.continuous_effects,
+                self.catalog.as_ref(),
+            )
+        }
     }
 
     /// Returns the recorded layer trace for the "why" inspector (Rule 613).
@@ -1041,6 +1105,9 @@ impl Game {
                     self.continuous_effects.retain(|e| {
                         e.duration != mtg_ir::continuous::EffectDuration::UntilEndOfTurn
                     });
+                    if !expired_ids.is_empty() {
+                        self.bump_characteristics_generation();
+                    }
 
                     for g in &mut self.battlefield.groups {
                         g.state.marked_damage = 0;
@@ -2288,6 +2355,7 @@ impl Game {
                             true,
                             new_att_gid,
                         );
+                        self.bump_characteristics_generation();
 
                         if let Some(pos) = self
                             .attacks
@@ -2448,6 +2516,7 @@ impl Game {
                 state.summoning_sick = false;
                 let gid = self.gen_group_id();
                 self.battlefield.insert(state, qty.clone(), false, gid);
+                self.bump_characteristics_generation();
                 self.decision_log.push(Decision::CreateTokens {
                     seat,
                     definition: definition.clone(),
@@ -2493,6 +2562,9 @@ impl Game {
                 };
 
                 let group = split.ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+                if from_zone == ZoneId::Battlefield || to_zone == ZoneId::Battlefield {
+                    self.bump_characteristics_generation();
+                }
                 self.lki.record(group_id, group.state.clone(), from_zone);
 
                 let card_name = match &group.state.kind {
@@ -2620,7 +2692,7 @@ impl Game {
 
     /// Changes the state of `qty` members of a battlefield group, merges the result by state,
     /// and keeps the combat declarations pointing at the groups the creatures are now in.
-    pub(crate) fn modify_battlefield_state<F>(
+    pub fn modify_battlefield_state<F>(
         &mut self,
         gid: GroupId,
         qty: &Qty,
@@ -2634,6 +2706,7 @@ impl Game {
         if new_gid != gid {
             self.move_combat_members(gid, CombatMove::To(new_gid), qty);
         }
+        self.bump_characteristics_generation();
         Some(new_gid)
     }
 
