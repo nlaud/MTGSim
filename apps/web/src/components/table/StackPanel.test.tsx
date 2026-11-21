@@ -20,6 +20,8 @@ function spell(id: number, name: string, controller: number): Group {
           power: null,
           toughness: null,
           keywords: [],
+          abilities: [],
+          manaCost: null,
           source: null,
         },
       },
@@ -40,6 +42,7 @@ function spell(id: number, name: string, controller: number): Group {
       activationsThisTurn: {},
       loyaltyActivatedThisTurn: false,
       triggersThisTurn: {},
+      isCopy: false,
     },
   };
 }

@@ -4,7 +4,10 @@ use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
 use crate::qty::Qty;
 use crate::turn::{Phase, Step};
+use mtg_ir::Ability;
+use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::keyword::KeywordId;
+use mtg_ir::mana::Color;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,6 +37,16 @@ pub struct ObjectViewState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub trace: Vec<crate::continuous::LayerTraceStep>,
+    #[serde(default)]
+    pub abilities: Vec<Ability>,
+    #[serde(default)]
+    pub card_types: Vec<CardType>,
+    #[serde(default)]
+    pub supertypes: Vec<SuperType>,
+    #[serde(default)]
+    pub subtypes: Vec<String>,
+    #[serde(default)]
+    pub colors: Vec<Color>,
 }
 
 /// Sanitized view of a counted group.
@@ -82,6 +95,11 @@ impl GroupView {
                 blocking: g.state.blocking,
                 attached_to: g.state.attached_to,
                 trace: chars.map(|c| c.trace.clone()).unwrap_or_default(),
+                abilities: chars.map(|c| c.abilities.clone()).unwrap_or_default(),
+                card_types: chars.map(|c| c.card_types.clone()).unwrap_or_default(),
+                supertypes: chars.map(|c| c.supertypes.clone()).unwrap_or_default(),
+                subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
+                colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
             },
         }
     }

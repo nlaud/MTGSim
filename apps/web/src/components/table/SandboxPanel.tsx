@@ -73,6 +73,8 @@ export function SandboxPanel({
       keywords: isCreature
         ? TOKEN_KEYWORDS.map(([k]) => k).filter((k) => keywords.includes(k))
         : [],
+      abilities: [],
+      manaCost: null,
       source: null,
     };
 

@@ -175,7 +175,8 @@ export async function createGame(req: CreateGameRequest): Promise<string> {
     body: JSON.stringify(req),
   });
   if (!response.ok) {
-    throw new Error(`Failed to create game: HTTP ${response.status.toString()}`);
+    const errText = await response.text();
+    throw new Error(`Failed to create game: HTTP ${response.status.toString()} - ${errText}`);
   }
   return ((await response.json()) as CreateGameResponse).gameId;
 }

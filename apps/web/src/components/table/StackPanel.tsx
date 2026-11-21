@@ -8,6 +8,7 @@ import { formatQty } from '../cardStackUtils';
 import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
 import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
+import { summarizeEffects } from './abilitySummary';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
@@ -124,13 +125,30 @@ export function StackPanel({
             </svg>
           )}
           {topFirst.map((group) => {
+            const kindObj = group.state.kind;
+            const isAbility = kindObj?.kind === 'ability';
+            const abilityData = kindObj?.kind === 'ability' ? kindObj.value : null;
+            const kindLabel = abilityData
+              ? abilityData.kind === 'activated'
+                ? 'Activated'
+                : 'Triggered'
+              : null;
+
+            const sourceCardId = abilityData?.sourceCardId;
+            const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
+            const sourceName = sourceCard ? sourceCard.name : isAbility ? 'Ability' : null;
+
             const info = getGroupCardInfo(group, cardCache);
+            const displayName = sourceName ?? info.name;
             const controllerName =
               playerNames[group.state.controller] ??
               `Seat ${(group.state.controller + 1).toString()}`;
-            const artUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'art') : null;
+
+            const printingId = sourceCard?.defaultPrintingId ?? info.printingId;
+            const artUrl = printingId ? cardImageUrl(printingId, 0, 'art') : null;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
+            const effectSummary = abilityData ? summarizeEffects(abilityData.effects) : null;
 
             return (
               <div
@@ -140,7 +158,7 @@ export function StackPanel({
                 data-kind={kindKey(group.state.kind)}
                 role={targetable ? 'button' : undefined}
                 tabIndex={targetable ? 0 : undefined}
-                aria-label={targetable ? `Target ${info.name}` : undefined}
+                aria-label={targetable ? `Target ${displayName}` : undefined}
                 title={targetNames(group)}
                 onClick={
                   targetable
@@ -163,15 +181,23 @@ export function StackPanel({
                 onMouseLeave={() => onHoverEntry?.(null)}
               >
                 {artUrl ? (
-                  <img src={artUrl} alt={info.name} />
+                  <img src={artUrl} alt={displayName} />
                 ) : (
-                  <div className="stk-ph">{info.name.slice(0, 2)}</div>
+                  <div className="stk-ph">{displayName.slice(0, 2)}</div>
                 )}
-                <div>
-                  <b>
-                    {info.name}
-                    {hasMultiple && <span className="stk-count"> x{formatQty(group.qty)}</span>}
-                  </b>
+                <div className="stk-content">
+                  <div className="stk-head-row">
+                    {kindLabel && (
+                      <span className={`stk-badge stk-badge-${kindLabel.toLowerCase()}`}>
+                        {kindLabel}
+                      </span>
+                    )}
+                    <b>
+                      {displayName}
+                      {hasMultiple && <span className="stk-count"> x{formatQty(group.qty)}</span>}
+                    </b>
+                  </div>
+                  {effectSummary && <div className="stk-effect">{effectSummary}</div>}
                   <small>{controllerName}</small>
                 </div>
               </div>
