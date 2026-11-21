@@ -13,6 +13,8 @@ pub enum ObjRef {
     Source,
     /// The set of objects that step `step` of the same ability acted on (e.g. "destroyed this way", "it").
     Result(usize),
+    /// The object that triggered the ability ("it", "that creature").
+    Triggering,
 }
 
 /// Identifies a player or set of players referenced in an ability.
@@ -30,6 +32,8 @@ pub enum PlayerRef {
     TargetPlayer(usize),
     /// Every player matching a filter.
     Each(Filter),
+    /// The player that triggered the ability.
+    TriggeringPlayer,
 }
 
 /// Kinds of counters on objects (rule 122).
@@ -95,6 +99,10 @@ impl Cmp {
 pub enum Value {
     /// A fixed counted quantity.
     Fixed(Qty),
+    /// The variable X value paid or specified.
+    X,
+    /// An amount carried by the triggering event (e.g. "that much damage", "that many").
+    EventAmount,
     /// A property of an object (summed if multiple objects).
     Property { of: ObjRef, prop: ObjProperty },
     /// The number of objects in the referenced set.

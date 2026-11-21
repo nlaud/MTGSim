@@ -1,0 +1,31 @@
+# 603 - Triggered abilities
+card "Test Forest" Land - Forest
+card "Test Visionary" {1}{G} Creature - Elf 1/1: When ~ enters the battlefield, you draw a card.
+card "Test Phoenix" {1}{R} Creature - Phoenix 2/1: When ~ dies, each opponent loses 2 life.
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Card" {0} Artifact - Token
+
+seat 1 battlefield: Test Forest x2, Test Phoenix x1
+seat 1 hand: Test Visionary x1
+seat 1 library: Test Card x5
+seat 2 battlefield: Test Mountain x1
+seat 2 hand: Test Zap x1
+seat 2 life: 20
+
+turn 1 main1 seat 1
+# Cast Test Visionary -> enters battlefield -> ETB trigger triggers and resolves -> draws a card
+cast "Test Visionary"
+auto pay
+pass all
+expect seat 1 battlefield: Test Visionary x1
+expect seat 1 hand: Test Card x1
+
+# Turn 2: seat 2 casts Zap on seat 1's Test Phoenix -> Phoenix dies -> dies trigger triggers -> seat 2 loses 2 life
+turn 2 main1 seat 2
+cast "Test Zap" target seat 1 "Test Phoenix"
+auto pay
+pass all
+
+expect seat 1 graveyard: Test Phoenix x1
+expect seat 2 life: 18

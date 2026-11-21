@@ -10,4 +10,4 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * The full state that decides whether two objects are identical.
  */
-export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: PlayerId, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, powerModifier: number, toughnessModifier: number, grantedKeywords: Array<KeywordId>, targets: Array<TargetChoice>, attacking: number | null, blocking: GroupId | null, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, };
+export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: PlayerId, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, powerModifier: number, toughnessModifier: number, grantedKeywords: Array<KeywordId>, targets: Array<TargetChoice>, attacking: number | null, blocking: GroupId | null, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, triggersThisTurn: { [key in number]: number }, };

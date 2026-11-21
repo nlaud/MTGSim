@@ -1,5 +1,7 @@
 //! Game state and rules engine for Magic: The Gathering, with no I/O.
 
+#![allow(clippy::collapsible_if, clippy::large_enum_variant)]
+
 pub mod casting;
 pub mod catalog;
 pub mod combat;
@@ -17,6 +19,7 @@ pub mod qty {
 pub mod replay;
 pub mod resolution;
 pub mod rng;
+pub mod triggers;
 pub mod turn;
 pub mod view;
 pub mod zone;
@@ -34,6 +37,7 @@ pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice
 pub use replay::{FormatConfig, ReplayFile, replay};
 pub use resolution::{ResolutionContext, StepResult, StepResultItem};
 pub use rng::Rng;
+pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};
 pub use turn::{Phase, Step};
 pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};
 pub use zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId, ZoneKind};

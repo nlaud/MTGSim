@@ -1,6 +1,6 @@
 //! Parser from card text and Oracle text to mtg-ir CardFace.
 
-#![allow(clippy::collapsible_if)]
+#![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
 pub mod ast;
 pub mod error;

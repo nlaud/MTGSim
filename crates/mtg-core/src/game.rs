@@ -208,6 +208,9 @@ pub struct Game {
     pub damage_assignments: Option<Vec<DamageAssignment>>,
     /// A spell waiting for a choice in the middle of resolving.
     pub pending_resolution: Option<PendingResolution>,
+    pub delayed_triggers: Vec<crate::triggers::DelayedTrigger>,
+    pub granted_triggers: Vec<crate::triggers::GrantedTrigger>,
+    pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
 
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
@@ -336,6 +339,9 @@ impl Game {
             regular_damage_done: false,
             damage_assignments: None,
             pending_resolution: None,
+            delayed_triggers: Vec::new(),
+            granted_triggers: Vec::new(),
+            pending_triggers: Vec::new(),
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -551,6 +557,14 @@ impl Game {
 
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::Death { object: gid },
+                    qty: qty.clone(),
+                });
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(owner),
+                    },
                     qty,
                 });
             }
@@ -769,6 +783,7 @@ impl Game {
             for g in &mut self.battlefield.groups {
                 g.state.activations_this_turn.clear();
                 g.state.loyalty_activated_this_turn = false;
+                g.state.triggers_this_turn.clear();
             }
             self.log_events.push(LogEvent::TurnStart {
                 turn_number: 1,
@@ -802,15 +817,14 @@ impl Game {
                     self.battlefield.merge_equal_unpinned();
                     self.step = Step::Upkeep;
                     self.phase = Phase::Beginning;
+                    self.check_step_triggers(Step::Upkeep);
                     self.priority_player = Some(self.active_player);
                     self.consecutive_passes = 0;
                     continue;
                 }
                 Step::Upkeep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::Draw => {
                     let skips_draw = self.turn_number == 1
@@ -830,15 +844,11 @@ impl Game {
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::PreCombatMain | Step::PostCombatMain => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::BeginningOfCombat => {
                     self.declared_attackers_this_step = false;
@@ -847,10 +857,9 @@ impl Game {
                     self.first_strike_damage_done = false;
                     self.regular_damage_done = false;
                     self.damage_assignments = None;
+                    self.check_step_triggers(Step::BeginningOfCombat);
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::DeclareAttackers => {
                     if !self.declared_attackers_this_step {
@@ -890,9 +899,7 @@ impl Game {
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::DeclareBlockers => {
                     if !self.declared_blockers_this_step {
@@ -908,9 +915,7 @@ impl Game {
                     }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::FirstStrikeCombatDamage => {
                     if !self.first_strike_damage_done {
@@ -928,9 +933,7 @@ impl Game {
                         }
                     }
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::CombatDamage => {
                     if !self.regular_damage_done {
@@ -948,15 +951,11 @@ impl Game {
                         }
                     }
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::EndOfCombat | Step::EndStep => {
                     let seat = self.priority_player.unwrap_or(self.active_player);
-                    let req = self.priority_request(seat);
-                    self.pending_request = Some(req.clone());
-                    return req;
+                    return self.priority_request_or_triggers(seat);
                 }
                 Step::Cleanup => {
                     let hand_count = self.players[self.active_player]
@@ -990,7 +989,10 @@ impl Game {
                         g.state.granted_keywords.clear();
                         g.state.attacking = None;
                         g.state.blocking = None;
+                        g.state.triggers_this_turn.clear();
                     }
+                    self.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
+                    self.granted_triggers.retain(|gt| !gt.until_end_of_turn);
                     self.battlefield.merge_equal_unpinned();
                     self.attacks.clear();
                     self.blocks.clear();
@@ -1014,6 +1016,7 @@ impl Game {
                     for g in &mut self.battlefield.groups {
                         g.state.activations_this_turn.clear();
                         g.state.loyalty_activated_this_turn = false;
+                        g.state.triggers_this_turn.clear();
                     }
                     self.log_events.push(LogEvent::TurnStart {
                         turn_number: self.turn_number,
@@ -1030,6 +1033,17 @@ impl Game {
         DecisionRequest::Priority { seat, actions }
     }
 
+    pub(crate) fn priority_request_or_triggers(&mut self, seat: usize) -> DecisionRequest {
+        self.collect_triggers();
+        if let Some(req) = self.process_pending_triggers_apnap() {
+            self.pending_request = Some(req.clone());
+            return req;
+        }
+        let req = self.priority_request(seat);
+        self.pending_request = Some(req.clone());
+        req
+    }
+
     pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
         self.state_matches_filter(&group.state, filter, viewer)
     }
@@ -1043,6 +1057,7 @@ impl Game {
         viewer: usize,
     ) -> bool {
         match filter {
+            Filter::SelfRef => true,
             Filter::And(filters) => filters
                 .iter()
                 .all(|f| self.state_matches_filter(state, f, viewer)),
@@ -1405,6 +1420,13 @@ impl Game {
                             if !self.stack.runs.is_empty() {
                                 self.resolve_top_of_stack();
                                 self.release_pins();
+                                if let Some(go) = self.check_state_based_actions() {
+                                    self.stage = GameStage::Over(go.clone());
+                                    self.pending_request = Some(DecisionRequest::GameOver(go));
+                                    return Ok(());
+                                }
+                                self.collect_triggers();
+                                self.process_pending_triggers_apnap();
                                 self.priority_player = Some(self.active_player);
                             } else {
                                 // Stack is empty: advance to next step
@@ -1419,6 +1441,7 @@ impl Game {
                                         self.step = Step::CombatDamage;
                                     }
                                     self.phase = self.step.phase();
+                                    self.check_step_triggers(self.step);
                                     self.priority_player = Some(self.active_player);
                                 } else if let Some(next_step) = self.step.next() {
                                     if self.step == Step::EndOfCombat {
@@ -1426,6 +1449,7 @@ impl Game {
                                     }
                                     self.step = next_step;
                                     self.phase = self.step.phase();
+                                    self.check_step_triggers(self.step);
                                     if self.step.receives_priority() {
                                         self.priority_player = Some(self.active_player);
                                     } else {
@@ -1486,6 +1510,15 @@ impl Game {
                         let new_gid = self.gen_group_id();
                         self.battlefield
                             .insert(battlefield_state, Qty::ONE, false, new_gid);
+
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::ZoneChange {
+                                object: new_gid,
+                                from: ZoneId::Hand(seat),
+                                to: ZoneId::Battlefield,
+                            },
+                            qty: Qty::ONE,
+                        });
 
                         self.lands_played_this_turn += 1;
                         self.consecutive_passes = 0;
@@ -2010,6 +2043,13 @@ impl Game {
                         qty: qty.clone(),
                         defender_seat: *def_seat,
                     });
+                    self.game_events.push(crate::events::GameEvent {
+                        kind: crate::events::GameEventKind::Attacks {
+                            attacker: new_gid,
+                            defender_seat: *def_seat,
+                        },
+                        qty: qty.clone(),
+                    });
                 }
 
                 self.declared_attackers_this_step = true;
@@ -2190,6 +2230,13 @@ impl Game {
                         blocker_group: new_gid,
                         qty: block.blockers.clone(),
                         attacker_group: target_att_gid,
+                    });
+                    self.game_events.push(crate::events::GameEvent {
+                        kind: crate::events::GameEventKind::Blocks {
+                            blocker: new_gid,
+                            attacker: target_att_gid,
+                        },
+                        qty: block.blockers.clone(),
                     });
                     blocked_groups.push(target_att_gid);
                 }
@@ -2432,6 +2479,52 @@ impl Game {
                     life: life.clone(),
                 });
                 self.log_events.push(LogEvent::SetLife { seat, life });
+                Ok(())
+            }
+            Decision::OrderTriggers { order } => {
+                let req = self.pending_request.as_ref().ok_or_else(|| {
+                    DecisionError::InvalidDecision("No pending request".to_string())
+                })?;
+                let (seat, groups_len) = match req {
+                    DecisionRequest::OrderTriggers { seat, groups } => (*seat, groups.len()),
+                    _ => {
+                        return Err(DecisionError::InvalidDecision(
+                            "OrderTriggers is only valid when ordering triggers".to_string(),
+                        ));
+                    }
+                };
+
+                if order.len() != groups_len {
+                    return Err(DecisionError::InvalidDecision(
+                        "Order list length must match trigger groups length".to_string(),
+                    ));
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                for &idx in &order {
+                    if idx >= groups_len || !seen.insert(idx) {
+                        return Err(DecisionError::InvalidDecision(
+                            "Order must be a valid permutation of trigger indices".to_string(),
+                        ));
+                    }
+                }
+
+                let mut player_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
+                let mut other_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
+                for pt in self.pending_triggers.drain(..) {
+                    if pt.controller == seat {
+                        player_triggers.push(pt);
+                    } else {
+                        other_triggers.push(pt);
+                    }
+                }
+                self.pending_triggers = other_triggers;
+
+                for &idx in &order {
+                    let pt = player_triggers[idx].clone();
+                    self.put_triggered_ability_on_stack(pt);
+                }
+
+                self.decision_log.push(Decision::OrderTriggers { order });
                 Ok(())
             }
         }

@@ -1,8 +1,23 @@
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
-use crate::zone::ZoneId;
+use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
+
+/// Context data carried with a triggered ability when it fires.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TriggerContext {
+    #[serde(default)]
+    pub triggering_object: Option<Box<ObjectSnapshot>>,
+    #[serde(default)]
+    pub triggering_player: Option<usize>,
+    #[serde(default)]
+    pub amount: Option<Qty>,
+    #[serde(default)]
+    pub damaged_object: Option<Box<ObjectSnapshot>>,
+}
 
 /// Target of combat damage: either an object (creature) or a player seat.
 #[derive(
@@ -56,6 +71,39 @@ pub enum GameEventKind {
         object: GroupId,
     },
     CombatDamage(CombatDamageEvent),
+    SpellCast {
+        spell: GroupId,
+        card_id: Option<String>,
+        caster: usize,
+    },
+    SpellCopied {
+        spell: GroupId,
+    },
+    AbilityActivated {
+        source: GroupId,
+        is_mana: bool,
+    },
+    Attacks {
+        attacker: GroupId,
+        defender_seat: usize,
+    },
+    Blocks {
+        blocker: GroupId,
+        attacker: GroupId,
+    },
+    BecomesTapped {
+        object: GroupId,
+    },
+    BecomesUntapped {
+        object: GroupId,
+    },
+    DrawCard {
+        player: usize,
+    },
+    Discard {
+        player: usize,
+        card: Option<GroupId>,
+    },
 }
 
 /// A counted event emitted by the engine.

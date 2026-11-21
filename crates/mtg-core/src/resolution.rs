@@ -33,6 +33,8 @@ pub struct ResolutionContext {
     pub source_snapshot: Option<ObjectSnapshot>,
     pub targets: Vec<TargetChoice>,
     pub steps: Vec<StepResult>,
+    pub trigger_context: Option<crate::events::TriggerContext>,
+    pub x_value: Option<u32>,
 }
 
 impl ResolutionContext {
@@ -42,6 +44,8 @@ impl ResolutionContext {
             source_snapshot: None,
             targets,
             steps: Vec::new(),
+            trigger_context: None,
+            x_value: None,
         }
     }
 
@@ -50,6 +54,11 @@ impl ResolutionContext {
         match obj_ref {
             ObjRef::Target(_) => Qty::ONE,
             ObjRef::Source => Qty::ONE,
+            ObjRef::Triggering => self
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.amount.clone())
+                .unwrap_or(Qty::ONE),
             ObjRef::Result(step) => {
                 if let Some(res) = self.steps.get(*step) {
                     res.objects
@@ -69,6 +78,12 @@ impl ResolutionContext {
     {
         match val {
             Value::Fixed(q) => q.clone(),
+            Value::X => Qty::from(self.x_value.unwrap_or(0) as usize),
+            Value::EventAmount => self
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.amount.clone())
+                .unwrap_or(Qty::ZERO),
             Value::Count(obj_ref) => self.eval_count(obj_ref),
             Value::CountMatching(_) => Qty::from(count_matching),
             Value::Property { of, prop } => {
@@ -108,6 +123,15 @@ impl ResolutionContext {
             PlayerRef::TargetPlayer(i) => {
                 if let Some(TargetChoice::Player(p)) = self.targets.get(*i) {
                     vec![p.0]
+                } else {
+                    vec![]
+                }
+            }
+            PlayerRef::TriggeringPlayer => {
+                if let Some(ref tc) = self.trigger_context
+                    && let Some(p) = tc.triggering_player
+                {
+                    vec![p]
                 } else {
                     vec![]
                 }
@@ -163,8 +187,23 @@ impl Game {
             }
 
             let controller = spell_group.state.controller.0;
+
+            // Check intervening "if" clause at resolution time (rule 603.4)
+            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
+                if let Some(ref cond) = ta.intervening_if {
+                    let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
+                    if !self.evaluate_condition(cond, controller, &ctx_ref) {
+                        // Fizzles: ceases to exist (rule 603.4)
+                        self.stack.pop_top_group();
+                        return;
+                    }
+                }
+            }
+
             let mut context = ResolutionContext::new(spell_group.id, targets);
             context.source_snapshot = ab.source_snapshot.as_deref().cloned();
+            context.trigger_context = ab.trigger_context.clone();
+            context.x_value = ab.x_value;
             let effects = ab.effects.clone();
             self.pending_resolution = Some(PendingResolution {
                 spell: spell_group.id,
@@ -211,8 +250,17 @@ impl Game {
                     .insert(CounterKind::Defense, Qty::Small(defense as i64));
             }
             let new_gid = self.gen_group_id();
-            self.battlefield
-                .insert(state, spell_group.qty, false, new_gid);
+            let actual_gid =
+                self.battlefield
+                    .insert(state, spell_group.qty.clone(), false, new_gid);
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::ZoneChange {
+                    object: actual_gid,
+                    from: ZoneId::Stack,
+                    to: ZoneId::Battlefield,
+                },
+                qty: spell_group.qty,
+            });
             return;
         }
 
@@ -539,9 +587,17 @@ impl Game {
                     };
                     let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
                     let new_gid = self.gen_group_id();
-                    self.battlefield.insert(state, cnt.clone(), false, new_gid);
+                    let actual_gid = self.battlefield.insert(state, cnt.clone(), false, new_gid);
                     self.game_events.push(GameEvent {
-                        kind: GameEventKind::TokenCreated { object: new_gid },
+                        kind: GameEventKind::TokenCreated { object: actual_gid },
+                        qty: cnt.clone(),
+                    });
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::ZoneChange {
+                            object: actual_gid,
+                            from: ZoneId::Command,
+                            to: ZoneId::Battlefield,
+                        },
                         qty: cnt.clone(),
                     });
                 }
@@ -677,6 +733,14 @@ impl Game {
                     }
                     0
                 }
+                ObjRef::Triggering => {
+                    if let Some(ref tc) = context.trigger_context
+                        && let Some(ref snap) = tc.triggering_object
+                    {
+                        return self.get_object_property(&snap.state, prop);
+                    }
+                    0
+                }
             }
         };
 
@@ -767,6 +831,14 @@ impl Game {
                     vec![]
                 }
                 ObjRef::Source => vec![controller],
+                ObjRef::Triggering => {
+                    if let Some(ref tc) = context.trigger_context
+                        && let Some(ref snap) = tc.triggering_object
+                    {
+                        return vec![snap.state.controller.0];
+                    }
+                    vec![]
+                }
             }
         };
 

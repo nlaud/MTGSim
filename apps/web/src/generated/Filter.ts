@@ -11,4 +11,4 @@ import type { Value } from "./Value";
 /**
  * Object filter expression.
  */
-export type Filter = { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "color": Color } | "tapped" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter };
+export type Filter = "selfRef" | { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "color": Color } | "tapped" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter };

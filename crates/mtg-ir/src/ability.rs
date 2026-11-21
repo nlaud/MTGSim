@@ -1,6 +1,10 @@
 use crate::cost::Cost;
 use crate::effect::Effect;
 use crate::keyword::KeywordId;
+pub use crate::trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger, TriggerLimit, TriggeredAbility,
+};
 use serde::{Deserialize, Serialize};
 
 /// Restrictions on when an activated ability can be activated.
@@ -29,6 +33,8 @@ pub enum Ability {
         #[serde(default)]
         restrictions: Vec<ActivationRestriction>,
     },
+    /// Triggered ability that triggers on an event or phase (rule 113.3c, 603).
+    Triggered(TriggeredAbility),
     /// Keyword ability (rule 113.3c).
     Keyword(KeywordId),
 }

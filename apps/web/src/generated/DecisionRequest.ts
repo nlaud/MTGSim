@@ -10,6 +10,7 @@ import type { PriorityAction } from "./PriorityAction";
 import type { Qty } from "./Qty";
 import type { TargetChoice } from "./TargetChoice";
 import type { TargetSpec } from "./TargetSpec";
+import type { TriggerGroupView } from "./TriggerGroupView";
 
 /**
  * A request from the engine for a player to make a choice.
@@ -30,4 +31,4 @@ mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers
 /**
  * The first strike damage step, rather than the regular one (rule 510.4).
  */
-firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "gameOver" } & GameOver;
+firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers", seat: number, groups: Array<TriggerGroupView>, } | { "kind": "gameOver" } & GameOver;

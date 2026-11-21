@@ -1,0 +1,193 @@
+use crate::effect::Effect;
+use crate::filter::Filter;
+use crate::obj_ref::{Cmp, CounterKind, ObjRef, Value};
+use crate::zone::ZoneKind;
+use serde::{Deserialize, Serialize};
+
+/// A triggered ability (rule 603).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TriggeredAbility {
+    pub trigger: Trigger,
+    pub effects: Vec<Effect>,
+    #[serde(default)]
+    pub optional: bool,
+    #[serde(default)]
+    pub intervening_if: Option<Condition>,
+    #[serde(default)]
+    pub limit: Option<TriggerLimit>,
+}
+
+/// The triggering condition (rule 603.1).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Trigger {
+    Event {
+        event: EventPattern,
+        #[serde(default)]
+        one_or_more: bool,
+    },
+    Phase {
+        step: StepPattern,
+        whose: PlayerFilter,
+    },
+    State(Condition),
+}
+
+/// Step or phase at which a turn trigger fires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum StepPattern {
+    BeginningOfUpkeep,
+    BeginningOfDraw,
+    BeginningOfPreCombatMain,
+    BeginningOfCombat,
+    EndOfCombat,
+    BeginningOfPostCombatMain,
+    BeginningOfEndStep,
+}
+
+/// Filter on a player for triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum PlayerFilter {
+    You,
+    Opponent,
+    Any,
+    Defending,
+    Triggering,
+    ControllerOf(ObjRef),
+}
+
+/// Frequency limits on triggering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TriggerLimit {
+    OnceEachTurn,
+}
+
+/// An intervening "if" or state trigger condition (rules 603.4, 603.8).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum Condition {
+    Compare {
+        lhs: Value,
+        cmp: Cmp,
+        rhs: Value,
+    },
+    ControlCount {
+        filter: Filter,
+        cmp: Cmp,
+        count: Value,
+    },
+    YourTurn,
+    YouControl(Filter),
+}
+
+/// Pattern matching a game event.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum EventPattern {
+    ZoneChange {
+        filter: Filter,
+        from: Option<ZoneKind>,
+        to: Option<ZoneKind>,
+    },
+    Dies {
+        filter: Filter,
+    },
+    SpellCast {
+        filter: Filter,
+        caster: PlayerFilter,
+        order: Option<u32>,
+    },
+    SpellCopied {
+        filter: Filter,
+    },
+    AbilityActivated {
+        filter: Filter,
+        not_mana: bool,
+    },
+    Attacks {
+        filter: Filter,
+        alone: bool,
+    },
+    AttacksTarget {
+        attacker: Filter,
+        target: AttackTargetFilter,
+    },
+    Blocks {
+        blocker: Filter,
+        attacker: Option<Filter>,
+    },
+    BecomesBlocked {
+        attacker: Filter,
+        blocker: Option<Filter>,
+    },
+    DealsDamage {
+        source: Filter,
+        target: DamageTargetFilter,
+        combat_only: bool,
+    },
+    DealtDamage {
+        target: Filter,
+        combat_only: bool,
+    },
+    LifeGained {
+        player: PlayerFilter,
+    },
+    LifeLost {
+        player: PlayerFilter,
+    },
+    DrawCard {
+        player: PlayerFilter,
+        order: Option<u32>,
+    },
+    Discards {
+        player: PlayerFilter,
+    },
+    BecomesTapped {
+        filter: Filter,
+    },
+    BecomesUntapped {
+        filter: Filter,
+    },
+    CounterAdded {
+        filter: Filter,
+        counter: Option<CounterKind>,
+    },
+    CounterRemoved {
+        filter: Filter,
+        counter: Option<CounterKind>,
+    },
+}
+
+/// Target of damage in a damage event filter.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum DamageTargetFilter {
+    Any,
+    Player(PlayerFilter),
+    Creature(Option<Filter>),
+    Planeswalker,
+    Battle,
+}
+
+/// Target of attack in an attack event filter.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum AttackTargetFilter {
+    Any,
+    Player(PlayerFilter),
+    Planeswalker,
+    Battle,
+}

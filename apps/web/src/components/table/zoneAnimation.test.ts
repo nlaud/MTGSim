@@ -154,6 +154,7 @@ describe('findZoneMoves', () => {
           chosenModes: [],
           xValue: null,
           effects: [],
+          triggerContext: null,
         },
       }),
     ).toBe('ability:1:0');

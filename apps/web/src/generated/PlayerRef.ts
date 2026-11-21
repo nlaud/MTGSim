@@ -5,4 +5,4 @@ import type { ObjRef } from "./ObjRef";
 /**
  * Identifies a player or set of players referenced in an ability.
  */
-export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "targetPlayer": number } | { "each": Filter };
+export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "targetPlayer": number } | { "each": Filter } | "triggeringPlayer";

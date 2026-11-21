@@ -832,3 +832,183 @@ fn test_loyalty_and_activation_restrictions() {
         _ => panic!("expected activated ability"),
     }
 }
+
+#[test]
+fn test_triggered_abilities_parsing() {
+    // 1. ETB trigger
+    let visionary = mtg_text::parse_card(
+        "Test Visionary",
+        Some("{1}{U}"),
+        "Creature - Human Wizard",
+        Some("When Test Visionary enters the battlefield, draw a card."),
+        Some("1"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse visionary");
+
+    assert_eq!(visionary.abilities.len(), 1);
+    match &visionary.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::ZoneChange { .. },
+                    one_or_more: false,
+                }
+            ));
+            assert_eq!(ta.effects.len(), 1);
+            assert!(!ta.optional);
+            assert!(ta.intervening_if.is_none());
+            assert!(ta.limit.is_none());
+        }
+        _ => panic!("expected triggered ability"),
+    }
+
+    // 2. Dies trigger
+    let phoenix = mtg_text::parse_card(
+        "Test Phoenix",
+        Some("{1}{R}"),
+        "Creature - Phoenix",
+        Some("When Test Phoenix dies, each opponent loses 2 life."),
+        Some("2"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse phoenix");
+
+    assert_eq!(phoenix.abilities.len(), 1);
+    match &phoenix.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::Dies { .. },
+                    one_or_more: false,
+                }
+            ));
+        }
+        _ => panic!("expected triggered ability"),
+    }
+
+    // 3. Combat damage trigger with "you may"
+    let scout = mtg_text::parse_card(
+        "Test Scout",
+        Some("{2}{G}"),
+        "Creature - Elf Scout",
+        Some("Whenever Test Scout deals combat damage to a player, you may draw a card."),
+        Some("2"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse scout");
+
+    assert_eq!(scout.abilities.len(), 1);
+    match &scout.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::DealsDamage {
+                        combat_only: true,
+                        ..
+                    },
+                    one_or_more: false,
+                }
+            ));
+            assert!(ta.optional);
+        }
+        _ => panic!("expected triggered ability"),
+    }
+
+    // 4. Upkeep trigger with intervening "if"
+    let warden = mtg_text::parse_card(
+        "Test Warden",
+        Some("{2}{W}"),
+        "Creature - Human Soldier",
+        Some(
+            "At the beginning of your upkeep, if you control 3 or more creatures, you gain 1 life.",
+        ),
+        Some("2"),
+        Some("3"),
+        None,
+        None,
+    )
+    .expect("parse warden");
+
+    assert_eq!(warden.abilities.len(), 1);
+    match &warden.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Phase {
+                    step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
+                    ..
+                }
+            ));
+            assert!(matches!(
+                ta.intervening_if,
+                Some(mtg_ir::trigger::Condition::ControlCount { .. })
+            ));
+        }
+        _ => panic!("expected triggered ability"),
+    }
+
+    // 5. Once each turn trigger limit
+    let mentor = mtg_text::parse_card(
+        "Test Mentor",
+        Some("{1}{W}"),
+        "Creature - Human Advisor",
+        Some("Whenever you cast a creature spell, you gain 1 life. This ability triggers only once each turn."),
+        Some("1"),
+        Some("3"),
+        None,
+        None,
+    )
+    .expect("parse mentor");
+
+    assert_eq!(mentor.abilities.len(), 1);
+    match &mentor.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::SpellCast { .. },
+                    one_or_more: false,
+                }
+            ));
+            assert_eq!(ta.limit, Some(mtg_ir::trigger::TriggerLimit::OnceEachTurn));
+        }
+        _ => panic!("expected triggered ability"),
+    }
+
+    // 6. One or more batch trigger
+    let captain = mtg_text::parse_card(
+        "Test Captain",
+        Some("{3}{R}"),
+        "Creature - Goblin Captain",
+        Some("Whenever one or more creatures you control attack, you gain 1 life."),
+        Some("3"),
+        Some("3"),
+        None,
+        None,
+    )
+    .expect("parse captain");
+
+    assert_eq!(captain.abilities.len(), 1);
+    match &captain.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::Attacks { .. },
+                    one_or_more: true,
+                }
+            ));
+        }
+        _ => panic!("expected triggered ability"),
+    }
+}

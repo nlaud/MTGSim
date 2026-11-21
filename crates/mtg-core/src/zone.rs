@@ -3,21 +3,7 @@ use crate::qty::Qty;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Magic zone classifications (rule 400).
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename_all = "camelCase")]
-pub enum ZoneKind {
-    Library,
-    Hand,
-    Battlefield,
-    Graveyard,
-    Stack,
-    Exile,
-    Command,
-}
+pub use mtg_ir::ZoneKind;
 
 /// Identifies a specific zone in the game.
 #[derive(

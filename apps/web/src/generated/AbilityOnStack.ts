@@ -6,8 +6,9 @@ import type { GroupId } from "./GroupId";
 import type { ObjectSnapshot } from "./ObjectSnapshot";
 import type { PlayerId } from "./PlayerId";
 import type { TargetChoice } from "./TargetChoice";
+import type { TriggerContext } from "./TriggerContext";
 
 /**
  * An ability on the stack (rules 113.7, 602, 603).
  */
-export type AbilityOnStack = { sourceGroupId: GroupId, sourceCardId: string | null, sourceSnapshot: ObjectSnapshot | null, abilityIndex: number | null, ability: Ability | null, kind: AbilityKind, controller: PlayerId, targets: Array<TargetChoice>, chosenModes: Array<number>, xValue: number | null, effects: Array<Effect>, };
+export type AbilityOnStack = { sourceGroupId: GroupId, sourceCardId: string | null, sourceSnapshot: ObjectSnapshot | null, abilityIndex: number | null, ability: Ability | null, kind: AbilityKind, controller: PlayerId, targets: Array<TargetChoice>, chosenModes: Array<number>, xValue: number | null, effects: Array<Effect>, triggerContext: TriggerContext | null, };

@@ -277,7 +277,26 @@ impl Game {
 
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
-        self.log_events.push(LogEvent::CastSpell { seat, card_id });
+        self.log_events.push(LogEvent::CastSpell {
+            seat,
+            card_id: card_id.clone(),
+        });
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::SpellCast {
+                spell: new_gid,
+                card_id: Some(card_id),
+                caster: seat,
+            },
+            qty: Qty::ONE,
+        });
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::ZoneChange {
+                object: new_gid,
+                from: ZoneId::Hand(seat),
+                to: ZoneId::Stack,
+            },
+            qty: Qty::ONE,
+        });
         Ok(())
     }
 
@@ -487,6 +506,7 @@ impl Game {
             chosen_modes: Vec::new(),
             x_value: None,
             effects,
+            trigger_context: None,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(seat));
@@ -494,10 +514,17 @@ impl Game {
 
         let new_gid = self.gen_group_id();
         self.stack
-            .push_top(Group::new(new_gid, activation.qty, stack_state));
+            .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::AbilityActivated {
+                source: activation.source_group_id,
+                is_mana: false,
+            },
+            qty: activation.qty,
+        });
         Ok(())
     }
 }

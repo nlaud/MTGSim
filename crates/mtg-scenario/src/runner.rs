@@ -178,7 +178,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 for g in &mut game.battlefield.groups {
                     g.state.activations_this_turn.clear();
                     g.state.loyalty_activated_this_turn = false;
+                    g.state.triggers_this_turn.clear();
                 }
+                game.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
+                game.granted_triggers.retain(|gt| !gt.until_end_of_turn);
                 let _ = game.advance();
             }
             ScenarioCmd::PlayLand { name } => {
@@ -544,17 +547,35 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             }
             ScenarioCmd::Pass => {
                 if game.pending_request.is_none() {
-                    let _ = game.advance();
+                    let req = game.advance();
+                    if let DecisionRequest::OrderTriggers { groups, .. } = req {
+                        game.submit(Decision::OrderTriggers {
+                            order: (0..groups.len()).collect(),
+                        })
+                        .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
+                        let _ = game.advance();
+                    }
                 }
-                game.submit(Decision::PassPriority)
-                    .map_err(|e| anyhow!("Failed to pass priority: {e}"))?;
+                if let Some(DecisionRequest::OrderTriggers { groups, .. }) = &game.pending_request {
+                    let order = (0..groups.len()).collect();
+                    game.submit(Decision::OrderTriggers { order })
+                        .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
+                } else {
+                    game.submit(Decision::PassPriority)
+                        .map_err(|e| anyhow!("Failed to pass priority: {e}"))?;
+                }
             }
             ScenarioCmd::PassAll => {
                 let had_stack = !game.stack.runs.is_empty();
                 let had_combat = !game.attacks.is_empty() || game.step.phase() == Phase::Combat;
                 let mut passes = 0;
                 while passes < 100 {
-                    if had_stack && game.stack.runs.is_empty() && !had_combat {
+                    if had_stack
+                        && game.stack.runs.is_empty()
+                        && game.pending_triggers.is_empty()
+                        && game.game_events.is_empty()
+                        && !had_combat
+                    {
                         break;
                     }
                     if had_combat
@@ -572,6 +593,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         DecisionRequest::Priority { .. } => {
                             game.submit(Decision::PassPriority)?;
                             passes += 1;
+                        }
+                        DecisionRequest::OrderTriggers { groups, .. } => {
+                            let order = (0..groups.len()).collect();
+                            game.submit(Decision::OrderTriggers { order })?;
                         }
                         DecisionRequest::DeclareAttackers { .. } => {
                             game.submit(Decision::DeclareAttackers {

@@ -80,6 +80,8 @@ pub struct AbilityOnStack {
     pub x_value: Option<u32>,
     #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
+    #[serde(default)]
+    pub trigger_context: Option<crate::events::TriggerContext>,
 }
 
 /// The nature of an object: a card from the catalog or a token definition.
@@ -127,6 +129,8 @@ pub struct ObjectState {
     pub activations_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
     pub loyalty_activated_this_turn: bool,
+    #[serde(default)]
+    pub triggers_this_turn: BTreeMap<usize, u32>,
 }
 
 impl ObjectState {
@@ -149,6 +153,7 @@ impl ObjectState {
             blocking: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
         }
     }
 
@@ -171,6 +176,7 @@ impl ObjectState {
             blocking: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
         }
     }
 
@@ -193,6 +199,7 @@ impl ObjectState {
             blocking: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
         }
     }
 

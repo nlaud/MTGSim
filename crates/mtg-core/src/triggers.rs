@@ -1,0 +1,1125 @@
+use crate::catalog::CardType;
+use crate::decision::{DecisionRequest, TriggerGroupView};
+use crate::events::{GameEvent, GameEventKind, TriggerContext};
+use crate::game::Game;
+use crate::object::{
+    AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
+};
+use crate::qty::Qty;
+use crate::turn::Step;
+use crate::zone::{ObjectSnapshot, ZoneId};
+use mtg_ir::effect::Effect;
+use mtg_ir::filter::{Filter, TargetController};
+use mtg_ir::obj_ref::Value;
+use mtg_ir::trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger, TriggerLimit, TriggeredAbility,
+};
+use serde::{Deserialize, Serialize};
+
+/// A delayed triggered ability (rule 603.7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelayedTrigger {
+    pub id: u64,
+    pub source: GroupId,
+    pub controller: usize,
+    pub ability: TriggeredAbility,
+    pub one_shot: bool,
+    pub until_end_of_turn: bool,
+}
+
+/// A granted triggered ability given to a permanent (until end of turn or permanent).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantedTrigger {
+    pub target: GroupId,
+    pub ability: TriggeredAbility,
+    pub until_end_of_turn: bool,
+}
+
+/// A triggered ability that has fired and is waiting to be put on the stack (rule 603.3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingTrigger {
+    pub source_group_id: GroupId,
+    pub source_card_id: Option<String>,
+    pub source_snapshot: Option<Box<ObjectSnapshot>>,
+    pub ability_index: usize,
+    pub ability: TriggeredAbility,
+    pub controller: usize,
+    pub trigger_context: TriggerContext,
+    pub qty: Qty,
+}
+
+impl Game {
+    /// Collects all triggers that match recent game events and step transitions.
+    pub fn collect_triggers(&mut self) {
+        if self.game_events.is_empty() {
+            return;
+        }
+
+        let events = std::mem::take(&mut self.game_events);
+        for event in &events {
+            self.collect_event_triggers(event);
+        }
+    }
+
+    /// Checks triggers that fire at the beginning of a step or phase (rule 603.1).
+    pub fn check_step_triggers(&mut self, step: Step) {
+        let step_pattern = match step {
+            Step::Upkeep => StepPattern::BeginningOfUpkeep,
+            Step::Draw => StepPattern::BeginningOfDraw,
+            Step::PreCombatMain => StepPattern::BeginningOfPreCombatMain,
+            Step::BeginningOfCombat => StepPattern::BeginningOfCombat,
+            Step::EndOfCombat => StepPattern::EndOfCombat,
+            Step::PostCombatMain => StepPattern::BeginningOfPostCombatMain,
+            Step::EndStep => StepPattern::BeginningOfEndStep,
+            _ => return,
+        };
+
+        // Check battlefield permanents
+        for g_idx in 0..self.battlefield.groups.len() {
+            let (gid, ctrl, card_id, state) = {
+                let g = &self.battlefield.groups[g_idx];
+                let cid = match &g.state.kind {
+                    ObjectKind::Card(id) => Some(id.clone()),
+                    _ => None,
+                };
+                (g.id, g.state.controller.0, cid, g.state.clone())
+            };
+
+            let Some(def) = self.get_card_def(&state.kind) else {
+                continue;
+            };
+
+            for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+                let mtg_ir::Ability::Triggered(ta) = ab else {
+                    continue;
+                };
+
+                if let Trigger::Phase {
+                    step: p_step,
+                    whose,
+                } = &ta.trigger
+                {
+                    if *p_step == step_pattern
+                        && self.matches_player_filter(whose, ctrl, self.active_player)
+                    {
+                        self.try_add_pending_trigger(
+                            gid,
+                            card_id.clone(),
+                            ab_idx,
+                            ta.clone(),
+                            ctrl,
+                            TriggerContext::default(),
+                            Qty::ONE,
+                        );
+                    }
+                }
+            }
+        }
+
+        // Check delayed triggers
+        let mut fired_delayed = Vec::new();
+        for (idx, dt) in self.delayed_triggers.iter().enumerate() {
+            if let Trigger::Phase {
+                step: p_step,
+                whose,
+            } = &dt.ability.trigger
+            {
+                if *p_step == step_pattern
+                    && self.matches_player_filter(whose, dt.controller, self.active_player)
+                {
+                    fired_delayed.push(idx);
+                }
+            }
+        }
+
+        for idx in fired_delayed.into_iter().rev() {
+            let dt = self.delayed_triggers.remove(idx);
+            self.try_add_pending_trigger(
+                dt.source,
+                None,
+                0,
+                dt.ability,
+                dt.controller,
+                TriggerContext::default(),
+                Qty::ONE,
+            );
+        }
+    }
+
+    /// Evaluates game events against battlefield, graveyard, delayed, and granted triggers.
+    fn collect_event_triggers(&mut self, event: &GameEvent) {
+        // 1. Permanents on the battlefield
+        for g_idx in 0..self.battlefield.groups.len() {
+            let (gid, ctrl, card_id, state, qty) = {
+                let g = &self.battlefield.groups[g_idx];
+                let cid = match &g.state.kind {
+                    ObjectKind::Card(id) => Some(id.clone()),
+                    _ => None,
+                };
+                (
+                    g.id,
+                    g.state.controller.0,
+                    cid,
+                    g.state.clone(),
+                    g.qty.clone(),
+                )
+            };
+
+            let Some(def) = self.get_card_def(&state.kind) else {
+                continue;
+            };
+
+            for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+                let mtg_ir::Ability::Triggered(ta) = ab else {
+                    continue;
+                };
+
+                if let Some(ctx) = self.matches_event_trigger(ta, gid, ctrl, &state, event) {
+                    let trigger_qty = if match &ta.trigger {
+                        Trigger::Event { one_or_more, .. } => *one_or_more,
+                        _ => false,
+                    } {
+                        Qty::ONE
+                    } else {
+                        // Multiplied by the permanent's quantity if it represents a pile
+                        &qty * &event.qty
+                    };
+
+                    self.try_add_pending_trigger(
+                        gid,
+                        card_id.clone(),
+                        ab_idx,
+                        ta.clone(),
+                        ctrl,
+                        ctx,
+                        trigger_qty,
+                    );
+                }
+            }
+        }
+
+        // 2. Look-back LKI triggers (Rule 603.10): leaves-the-battlefield and dies triggers
+        // on objects that just left the battlefield.
+        if let GameEventKind::ZoneChange { object, from, .. } = &event.kind {
+            if *from == ZoneId::Battlefield {
+                if let Some(snapshot) = self.lki.get(*object).cloned() {
+                    let ctrl = snapshot.state.controller.0;
+                    let cid = match &snapshot.state.kind {
+                        ObjectKind::Card(id) => Some(id.clone()),
+                        _ => None,
+                    };
+                    if let Some(def) = self.get_card_def(&snapshot.state.kind) {
+                        for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+                            let mtg_ir::Ability::Triggered(ta) = ab else {
+                                continue;
+                            };
+
+                            if let Some(ctx) = self.matches_event_trigger(
+                                ta,
+                                snapshot.old_group_id,
+                                ctrl,
+                                &snapshot.state,
+                                event,
+                            ) {
+                                let trigger_qty = if match &ta.trigger {
+                                    Trigger::Event { one_or_more, .. } => *one_or_more,
+                                    _ => false,
+                                } {
+                                    Qty::ONE
+                                } else {
+                                    event.qty.clone()
+                                };
+
+                                let pt = PendingTrigger {
+                                    source_group_id: snapshot.old_group_id,
+                                    source_card_id: cid.clone(),
+                                    source_snapshot: Some(Box::new(snapshot.clone())),
+                                    ability_index: ab_idx,
+                                    ability: ta.clone(),
+                                    controller: ctrl,
+                                    trigger_context: ctx,
+                                    qty: trigger_qty,
+                                };
+                                self.pending_triggers.push(pt);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Delayed triggers
+        let mut fired_delayed = Vec::new();
+        for (idx, dt) in self.delayed_triggers.iter().enumerate() {
+            let dummy_state = ObjectState::new_token(
+                crate::catalog::TokenDef::new("Delayed", vec![], None, None),
+                PlayerId(dt.controller),
+            );
+            if let Some(ctx) = self.matches_event_trigger(
+                &dt.ability,
+                dt.source,
+                dt.controller,
+                &dummy_state,
+                event,
+            ) {
+                fired_delayed.push((idx, ctx));
+            }
+        }
+
+        for (idx, ctx) in fired_delayed.into_iter().rev() {
+            let dt = self.delayed_triggers.remove(idx);
+            self.try_add_pending_trigger(
+                dt.source,
+                None,
+                0,
+                dt.ability,
+                dt.controller,
+                ctx,
+                Qty::ONE,
+            );
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn try_add_pending_trigger(
+        &mut self,
+        source_group_id: GroupId,
+        source_card_id: Option<String>,
+        ability_index: usize,
+        ability: TriggeredAbility,
+        controller: usize,
+        trigger_context: TriggerContext,
+        qty: Qty,
+    ) {
+        // Intervening "if" clause check at trigger time (rule 603.4)
+        if let Some(ref cond) = ability.intervening_if {
+            if !self.evaluate_condition(cond, controller, &trigger_context) {
+                return;
+            }
+        }
+
+        // Frequency limit check (e.g. once each turn)
+        if let Some(TriggerLimit::OnceEachTurn) = ability.limit {
+            if let Some(g) = self.battlefield.find(source_group_id) {
+                let times = g
+                    .state
+                    .triggers_this_turn
+                    .get(&ability_index)
+                    .copied()
+                    .unwrap_or(0);
+                if times > 0 {
+                    return;
+                }
+            }
+        }
+
+        // Record trigger occurrence
+        if let Some(g) = self.battlefield.find_mut(source_group_id) {
+            *g.state.triggers_this_turn.entry(ability_index).or_insert(0) += 1;
+        }
+
+        // Merge identical pending triggers with TriggerCollector behavior
+        if let Some(existing) = self.pending_triggers.iter_mut().find(|pt| {
+            pt.source_group_id == source_group_id
+                && pt.ability_index == ability_index
+                && pt.controller == controller
+        }) {
+            existing.qty += qty;
+        } else {
+            self.pending_triggers.push(PendingTrigger {
+                source_group_id,
+                source_card_id,
+                source_snapshot: None,
+                ability_index,
+                ability,
+                controller,
+                trigger_context,
+                qty,
+            });
+        }
+    }
+
+    /// Matches a triggered ability's event pattern against a game event.
+    fn matches_event_trigger(
+        &self,
+        ta: &TriggeredAbility,
+        source_gid: GroupId,
+        source_controller: usize,
+        _source_state: &ObjectState,
+        event: &GameEvent,
+    ) -> Option<TriggerContext> {
+        let Trigger::Event {
+            event: ref pattern, ..
+        } = ta.trigger
+        else {
+            return None;
+        };
+
+        match pattern {
+            EventPattern::ZoneChange { filter, from, to } => {
+                let GameEventKind::ZoneChange {
+                    object,
+                    from: ev_from,
+                    to: ev_to,
+                } = &event.kind
+                else {
+                    return None;
+                };
+
+                if let Some(f) = from {
+                    if ev_from.kind() != *f {
+                        return None;
+                    }
+                }
+                if let Some(t) = to {
+                    if ev_to.kind() != *t {
+                        return None;
+                    }
+                }
+
+                // Check filter against the object
+                // If moving from battlefield, look back at LKI snapshot
+                let snapshot = if *ev_from == ZoneId::Battlefield {
+                    self.lki.get(*object).cloned()
+                } else {
+                    self.snapshot_object(*object, *ev_to)
+                };
+
+                let snap = snapshot?;
+
+                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                    return None;
+                }
+
+                Some(TriggerContext {
+                    triggering_object: Some(Box::new(snap.clone())),
+                    triggering_player: Some(snap.state.controller.0),
+                    amount: Some(event.qty.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Dies { filter } => {
+                let object = match &event.kind {
+                    GameEventKind::Death { object } => *object,
+                    GameEventKind::ZoneChange {
+                        object,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(_),
+                    } => *object,
+                    _ => return None,
+                };
+
+                let snap = self.lki.get(object)?;
+                if !self.snapshot_matches_filter(snap, filter, source_gid, source_controller) {
+                    return None;
+                }
+
+                Some(TriggerContext {
+                    triggering_object: Some(Box::new(snap.clone())),
+                    triggering_player: Some(snap.state.controller.0),
+                    amount: Some(event.qty.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::SpellCast {
+                filter,
+                caster,
+                order: _,
+            } => {
+                let GameEventKind::SpellCast {
+                    spell,
+                    card_id,
+                    caster: ev_caster,
+                } = &event.kind
+                else {
+                    return None;
+                };
+
+                if !self.matches_player_filter(caster, source_controller, *ev_caster) {
+                    return None;
+                }
+
+                // Match filter against the spell on the stack
+                if let Some(run) = self.stack.find(*spell) {
+                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                        return None;
+                    }
+                } else if let Some(cid) = card_id {
+                    let dummy_state = ObjectState::new_card(cid.clone(), PlayerId(*ev_caster));
+                    if !self.state_matches_filter(&dummy_state, filter, source_controller) {
+                        return None;
+                    }
+                }
+
+                Some(TriggerContext {
+                    triggering_object: self.snapshot_object(*spell, ZoneId::Stack).map(Box::new),
+                    triggering_player: Some(*ev_caster),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::SpellCopied { filter } => {
+                let GameEventKind::SpellCopied { spell } = &event.kind else {
+                    return None;
+                };
+                if let Some(run) = self.stack.find(*spell) {
+                    if !self.state_matches_filter(&run.state, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self.snapshot_object(*spell, ZoneId::Stack).map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::AbilityActivated { filter, not_mana } => {
+                let GameEventKind::AbilityActivated { source, is_mana } = &event.kind else {
+                    return None;
+                };
+                if *not_mana && *is_mana {
+                    return None;
+                }
+                if let Some(g) = self.battlefield.find(*source) {
+                    if !self.matches_filter_static(g, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*source, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Attacks { filter, alone } => {
+                let GameEventKind::Attacks {
+                    attacker,
+                    defender_seat,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if *alone && self.attacks.len() != 1 {
+                    return None;
+                }
+                if let Some(g) = self.battlefield.find(*attacker) {
+                    if !self.matches_filter_static(g, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*attacker, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: Some(*defender_seat),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::AttacksTarget { attacker, target } => {
+                let GameEventKind::Attacks {
+                    attacker: att,
+                    defender_seat,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if let Some(g) = self.battlefield.find(*att) {
+                    if !self.matches_filter_static(g, attacker, source_controller) {
+                        return None;
+                    }
+                }
+                match target {
+                    AttackTargetFilter::Any => {}
+                    AttackTargetFilter::Player(pf) => {
+                        if !self.matches_player_filter(pf, source_controller, *defender_seat) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*att, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: Some(*defender_seat),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Blocks { blocker, attacker } => {
+                let GameEventKind::Blocks {
+                    blocker: blk,
+                    attacker: att,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if let Some(g) = self.battlefield.find(*blk) {
+                    if !self.matches_filter_static(g, blocker, source_controller) {
+                        return None;
+                    }
+                }
+                if let Some(att_filter) = attacker {
+                    if let Some(g) = self.battlefield.find(*att) {
+                        if !self.matches_filter_static(g, att_filter, source_controller) {
+                            return None;
+                        }
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*blk, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::DealsDamage {
+                source,
+                target,
+                combat_only,
+            } => {
+                let (src, tgt, amt, is_combat) = match &event.kind {
+                    GameEventKind::Damage {
+                        source,
+                        target,
+                        amount,
+                    } => (*source, *target, amount.clone(), false),
+                    GameEventKind::CombatDamage(cde) => {
+                        let target_choice = match cde.target {
+                            crate::combat::CombatDamageTarget::Group(g) => TargetChoice::Object(g),
+                            crate::combat::CombatDamageTarget::Player(p) => {
+                                TargetChoice::Player(PlayerId(p))
+                            }
+                        };
+                        (cde.source, target_choice, cde.amount.clone(), true)
+                    }
+                    _ => return None,
+                };
+
+                if *combat_only && !is_combat {
+                    return None;
+                }
+
+                // Check source filter (e.g. Filter::SelfRef)
+                if matches!(source, Filter::SelfRef) {
+                    if src != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(src) {
+                    if !self.matches_filter_static(g, source, source_controller) {
+                        return None;
+                    }
+                }
+
+                // Check target filter
+                let (damaged_snap, triggering_p) = match tgt {
+                    TargetChoice::Object(gid) => {
+                        let snap = self.snapshot_object(gid, ZoneId::Battlefield);
+                        match target {
+                            DamageTargetFilter::Any => (snap.map(Box::new), None),
+                            DamageTargetFilter::Creature(maybe_f) => {
+                                let s = snap.as_ref()?;
+                                let def = self.get_card_def(&s.state.kind)?;
+                                if !def.is_creature() {
+                                    return None;
+                                }
+                                if let Some(f) = maybe_f {
+                                    if !self.snapshot_matches_filter(
+                                        s,
+                                        f,
+                                        source_gid,
+                                        source_controller,
+                                    ) {
+                                        return None;
+                                    }
+                                }
+                                (snap.map(Box::new), None)
+                            }
+                            DamageTargetFilter::Planeswalker => {
+                                let s = snap.as_ref()?;
+                                let def = self.get_card_def(&s.state.kind)?;
+                                if !def.face.card_types.contains(&CardType::Planeswalker) {
+                                    return None;
+                                }
+                                (snap.map(Box::new), None)
+                            }
+                            _ => return None,
+                        }
+                    }
+                    TargetChoice::Player(p) => match target {
+                        DamageTargetFilter::Any => (None, Some(p.0)),
+                        DamageTargetFilter::Player(pf) => {
+                            if !self.matches_player_filter(pf, source_controller, p.0) {
+                                return None;
+                            }
+                            (None, Some(p.0))
+                        }
+                        _ => return None,
+                    },
+                };
+
+                Some(TriggerContext {
+                    triggering_object: self.snapshot_object(src, ZoneId::Battlefield).map(Box::new),
+                    triggering_player: triggering_p,
+                    amount: Some(amt),
+                    damaged_object: damaged_snap,
+                })
+            }
+            EventPattern::DealtDamage {
+                target,
+                combat_only,
+            } => {
+                let (tgt, amt, is_combat) = match &event.kind {
+                    GameEventKind::Damage { target, amount, .. } => {
+                        (*target, amount.clone(), false)
+                    }
+                    GameEventKind::CombatDamage(cde) => {
+                        let target_choice = match cde.target {
+                            crate::combat::CombatDamageTarget::Group(g) => TargetChoice::Object(g),
+                            crate::combat::CombatDamageTarget::Player(p) => {
+                                TargetChoice::Player(PlayerId(p))
+                            }
+                        };
+                        (target_choice, cde.amount.clone(), true)
+                    }
+                    _ => return None,
+                };
+                if *combat_only && !is_combat {
+                    return None;
+                }
+                match tgt {
+                    TargetChoice::Object(gid) => {
+                        if matches!(target, Filter::SelfRef) {
+                            if gid != source_gid {
+                                return None;
+                            }
+                        } else if let Some(g) = self.battlefield.find(gid) {
+                            if !self.matches_filter_static(g, target, source_controller) {
+                                return None;
+                            }
+                        }
+                        Some(TriggerContext {
+                            triggering_object: self
+                                .snapshot_object(gid, ZoneId::Battlefield)
+                                .map(Box::new),
+                            triggering_player: None,
+                            amount: Some(amt),
+                            damaged_object: None,
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            EventPattern::LifeGained { player } => {
+                let GameEventKind::LifeChange { player: p, delta } = &event.kind else {
+                    return None;
+                };
+                if *delta <= 0 {
+                    return None;
+                }
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::Small(*delta)),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::LifeLost { player } => {
+                let GameEventKind::LifeChange { player: p, delta } = &event.kind else {
+                    return None;
+                };
+                if *delta >= 0 {
+                    return None;
+                }
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::Small(-delta)),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::DrawCard { player, order: _ } => {
+                let GameEventKind::DrawCard { player: p } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(event.qty.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Discards { player } => {
+                let GameEventKind::Discard { player: p, card } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: card
+                        .and_then(|gid| self.snapshot_object(gid, ZoneId::Graveyard(*p)))
+                        .map(Box::new),
+                    triggering_player: Some(*p),
+                    amount: Some(event.qty.clone()),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::BecomesTapped { filter } => {
+                let GameEventKind::BecomesTapped { object } = &event.kind else {
+                    return None;
+                };
+                if matches!(filter, Filter::SelfRef) {
+                    if *object != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*object) {
+                    if !self.matches_filter_static(g, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::BecomesUntapped { filter } => {
+                let GameEventKind::BecomesUntapped { object } = &event.kind else {
+                    return None;
+                };
+                if matches!(filter, Filter::SelfRef) {
+                    if *object != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*object) {
+                    if !self.matches_filter_static(g, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::CounterAdded { filter, counter } => {
+                let GameEventKind::Counters {
+                    object,
+                    counter: c,
+                    count,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if let Some(want_c) = counter {
+                    if c != want_c {
+                        return None;
+                    }
+                }
+                if matches!(filter, Filter::SelfRef) {
+                    if *object != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*object) {
+                    if !self.matches_filter_static(g, filter, source_controller) {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(count.clone()),
+                    damaged_object: None,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// Matches a `PlayerFilter` against a target player seat.
+    pub fn matches_player_filter(
+        &self,
+        filter: &PlayerFilter,
+        controller: usize,
+        target_seat: usize,
+    ) -> bool {
+        match filter {
+            PlayerFilter::You => target_seat == controller,
+            PlayerFilter::Opponent => target_seat != controller,
+            PlayerFilter::Any => true,
+            PlayerFilter::Defending => target_seat != self.active_player,
+            PlayerFilter::Triggering => true,
+            PlayerFilter::ControllerOf(_obj_ref) => target_seat == controller,
+        }
+    }
+
+    /// Evaluates an intervening "if" or state condition (rule 603.4).
+    pub fn evaluate_condition(
+        &self,
+        cond: &Condition,
+        controller: usize,
+        ctx: &TriggerContext,
+    ) -> bool {
+        match cond {
+            Condition::YourTurn => self.active_player == controller,
+            Condition::YouControl(filter) => self.battlefield.groups.iter().any(|g| {
+                g.state.controller.0 == controller
+                    && self.matches_filter_static(g, filter, controller)
+            }),
+            Condition::ControlCount { filter, cmp, count } => {
+                let mut total = 0i64;
+                for g in &self.battlefield.groups {
+                    if g.state.controller.0 == controller
+                        && self.matches_filter_static(g, filter, controller)
+                    {
+                        if let Some(n) = g.qty.to_i64() {
+                            total += n;
+                        }
+                    }
+                }
+                let rhs_val = self.eval_simple_value(count, controller, ctx);
+                cmp.compare_i64(total, rhs_val)
+            }
+            Condition::Compare { lhs, cmp, rhs } => {
+                let l_val = self.eval_simple_value(lhs, controller, ctx);
+                let r_val = self.eval_simple_value(rhs, controller, ctx);
+                cmp.compare_i64(l_val, r_val)
+            }
+        }
+    }
+
+    fn eval_simple_value(&self, val: &Value, controller: usize, ctx: &TriggerContext) -> i64 {
+        match val {
+            Value::Fixed(q) => q.to_i64().unwrap_or(0),
+            Value::EventAmount => ctx.amount.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
+            Value::X => 0,
+            Value::CountMatching(filter) => {
+                let mut count = 0i64;
+                for g in &self.battlefield.groups {
+                    if self.matches_filter_static(g, filter, controller) {
+                        if let Some(n) = g.qty.to_i64() {
+                            count += n;
+                        }
+                    }
+                }
+                count
+            }
+            Value::Sum(a, b) => {
+                self.eval_simple_value(a, controller, ctx)
+                    + self.eval_simple_value(b, controller, ctx)
+            }
+            Value::Product(a, b) => {
+                self.eval_simple_value(a, controller, ctx)
+                    * self.eval_simple_value(b, controller, ctx)
+            }
+            Value::Difference(a, b) => {
+                self.eval_simple_value(a, controller, ctx)
+                    - self.eval_simple_value(b, controller, ctx)
+            }
+            _ => 0,
+        }
+    }
+
+    /// Snapshot an object in a zone for trigger context / lookback.
+    fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
+        let state = match zone {
+            ZoneId::Battlefield => self.battlefield.find(id).map(|g| g.state.clone()),
+            ZoneId::Stack => self.stack.find(id).map(|g| g.state.clone()),
+            ZoneId::Hand(s) => self.players.get(s)?.hand.find(id).map(|g| g.state.clone()),
+            ZoneId::Graveyard(s) => self
+                .players
+                .get(s)?
+                .graveyard
+                .find(id)
+                .map(|g| g.state.clone()),
+            ZoneId::Exile => self.exile.find(id).map(|g| g.state.clone()),
+            ZoneId::Library(s) => self
+                .players
+                .get(s)?
+                .library
+                .find(id)
+                .map(|g| g.state.clone()),
+            ZoneId::Command => self.command.find(id).map(|g| g.state.clone()),
+        }?;
+
+        Some(ObjectSnapshot {
+            old_group_id: id,
+            state,
+            zone,
+        })
+    }
+
+    /// Tests if a snapshot matches a filter.
+    fn snapshot_matches_filter(
+        &self,
+        snapshot: &ObjectSnapshot,
+        filter: &Filter,
+        source_gid: GroupId,
+        source_controller: usize,
+    ) -> bool {
+        match filter {
+            Filter::SelfRef => snapshot.old_group_id == source_gid,
+            Filter::Controller(tc) => match tc {
+                TargetController::You => snapshot.state.controller.0 == source_controller,
+                TargetController::Opponent => snapshot.state.controller.0 != source_controller,
+            },
+            _ => self.state_matches_filter(&snapshot.state, filter, source_controller),
+        }
+    }
+
+    /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).
+    /// If an active/next player has 2+ distinct trigger groups, requests `DecisionRequest::OrderTriggers`.
+    pub fn process_pending_triggers_apnap(&mut self) -> Option<DecisionRequest> {
+        if self.pending_triggers.is_empty() {
+            return None;
+        }
+
+        let player_count = self.players.len();
+
+        // APNAP order: start from active_player, then (active + 1)%N ...
+        for i in 0..player_count {
+            let seat = (self.active_player + i) % player_count;
+            if self.players[seat].lost {
+                continue;
+            }
+
+            let indices: Vec<usize> = self
+                .pending_triggers
+                .iter()
+                .enumerate()
+                .filter(|(_, pt)| pt.controller == seat)
+                .map(|(idx, _)| idx)
+                .collect();
+
+            if indices.is_empty() {
+                continue;
+            }
+
+            // Group into distinct trigger sources / abilities
+            let mut distinct_groups: Vec<TriggerGroupView> = Vec::new();
+            for &idx in &indices {
+                let pt = &self.pending_triggers[idx];
+                let name = pt
+                    .source_card_id
+                    .clone()
+                    .unwrap_or_else(|| "Ability".to_string());
+                distinct_groups.push(TriggerGroupView {
+                    source_id: pt.source_group_id,
+                    source_name: name,
+                    ability_index: pt.ability_index,
+                    qty: pt.qty.clone(),
+                });
+            }
+
+            if distinct_groups.len() >= 2 {
+                // Request player choice for ordering
+                let req = DecisionRequest::OrderTriggers {
+                    seat,
+                    groups: distinct_groups,
+                };
+                self.pending_request = Some(req.clone());
+                return Some(req);
+            }
+
+            // Exactly 1 trigger group: put it on the stack directly
+            let pt_idx = indices[0];
+            let pt = self.pending_triggers.remove(pt_idx);
+            self.put_triggered_ability_on_stack(pt);
+
+            // Re-check if any triggers remain
+            return self.process_pending_triggers_apnap();
+        }
+
+        None
+    }
+
+    /// Puts a single triggered ability onto the stack (rules 603.3, 603.3d, 605.1b).
+    pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
+        // Mana triggers (rule 605.1b): resolve immediately without using the stack
+        let is_mana_trigger = pt
+            .ability
+            .effects
+            .iter()
+            .all(|e| matches!(e, Effect::AddMana { .. }));
+        if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
+            let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
+            ctx.trigger_context = Some(pt.trigger_context);
+            for eff in &pt.ability.effects {
+                self.execute_effect(eff, pt.controller, &mut ctx);
+            }
+            return;
+        }
+
+        // Rule 603.3d: check legal targets. If a target is required and none is legal, remove trigger.
+        let mut target_specs = Vec::new();
+        for eff in &pt.ability.effects {
+            if let Some(ts) = eff.target_spec() {
+                target_specs.push(ts.clone());
+            }
+        }
+
+        let mut chosen_targets = Vec::new();
+        if !target_specs.is_empty() {
+            for spec in &target_specs {
+                let choices = self.get_legal_target_choices(pt.controller, &spec.filter);
+                if choices.is_empty() {
+                    // Rule 603.3d: no legal target, ability is removed from stack
+                    return;
+                }
+                // Default to first legal choice
+                chosen_targets.push(choices[0]);
+            }
+        }
+
+        let ab_on_stack = AbilityOnStack {
+            source_group_id: pt.source_group_id,
+            source_card_id: pt.source_card_id,
+            source_snapshot: pt.source_snapshot,
+            ability_index: Some(pt.ability_index),
+            ability: Some(mtg_ir::Ability::Triggered(pt.ability.clone())),
+            kind: AbilityKind::Triggered,
+            controller: PlayerId(pt.controller),
+            targets: chosen_targets.clone(),
+            chosen_modes: Vec::new(),
+            x_value: None,
+            effects: pt.ability.effects,
+            trigger_context: Some(pt.trigger_context),
+        };
+
+        let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));
+        stack_state.targets = chosen_targets;
+
+        let new_gid = self.gen_group_id();
+        self.stack
+            .push_top(Group::new(new_gid, pt.qty, stack_state));
+        self.stack_just_resolved = false;
+        self.consecutive_passes = 0;
+        self.priority_player = Some(self.active_player);
+    }
+}

@@ -1251,6 +1251,96 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 28"
         }),
+        // 29. Invented ETB trigger: Synthetic Visionary
+        serde_json::json!({
+            "id": "29292929-2929-2929-2929-292929292929",
+            "oracle_id": "00000000-0000-0000-0000-000000000029",
+            "name": "Synthetic Visionary",
+            "layout": "normal",
+            "mana_cost": "{1}{U}",
+            "cmc": 2.0,
+            "type_line": "Creature - Human Wizard",
+            "oracle_text": "When Synthetic Visionary enters the battlefield, draw a card.",
+            "power": "1",
+            "toughness": "2",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 29"
+        }),
+        // 30. Invented dies trigger: Synthetic Phoenix
+        serde_json::json!({
+            "id": "30303030-3030-3030-3030-303030303030",
+            "oracle_id": "00000000-0000-0000-0000-000000000030",
+            "name": "Synthetic Phoenix",
+            "layout": "normal",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "type_line": "Creature - Phoenix",
+            "oracle_text": "When Synthetic Phoenix dies, each opponent loses 2 life.",
+            "power": "2",
+            "toughness": "1",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 30"
+        }),
+        // 31. Invented upkeep trigger: Synthetic Warden
+        serde_json::json!({
+            "id": "31313131-3131-3131-3131-313131313131",
+            "oracle_id": "00000000-0000-0000-0000-000000000031",
+            "name": "Synthetic Warden",
+            "layout": "normal",
+            "mana_cost": "{2}{W}",
+            "cmc": 3.0,
+            "type_line": "Creature - Human Soldier",
+            "oracle_text": "At the beginning of your upkeep, if you control 3 or more creatures, you gain 1 life.",
+            "power": "2",
+            "toughness": "3",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 31"
+        }),
     ]
 }
 

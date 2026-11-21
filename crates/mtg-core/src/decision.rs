@@ -108,6 +108,11 @@ pub enum DecisionRequest {
         first_strike: bool,
         choices: Vec<DamageChoice>,
     },
+    /// The player chooses the order to put their simultaneous triggers on the stack (rule 603.3b).
+    OrderTriggers {
+        seat: usize,
+        groups: Vec<TriggerGroupView>,
+    },
     GameOver(GameOver),
 }
 
@@ -124,6 +129,7 @@ impl DecisionRequest {
             DecisionRequest::DeclareAttackers { seat, .. } => Some(*seat),
             DecisionRequest::DeclareBlockers { seat, .. } => Some(*seat),
             DecisionRequest::AssignCombatDamage { seat, .. } => Some(*seat),
+            DecisionRequest::OrderTriggers { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -148,6 +154,17 @@ pub struct BlockAssignment {
     /// The index of an earlier block in the same declaration whose attackers this one blocks.
     #[serde(default)]
     pub with_block: Option<u32>,
+}
+
+/// View of a trigger group offered for APNAP ordering (rule 603.3b).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TriggerGroupView {
+    pub source_id: GroupId,
+    pub source_name: String,
+    pub ability_index: usize,
+    pub qty: Qty,
 }
 
 /// A decision submitted by a player or sandbox tool.
@@ -216,6 +233,10 @@ pub enum Decision {
     SetLife {
         seat: usize,
         life: Qty,
+    },
+    /// Specifies the chosen order (indices into the request's groups list) to put triggers on the stack.
+    OrderTriggers {
+        order: Vec<usize>,
     },
 }
 

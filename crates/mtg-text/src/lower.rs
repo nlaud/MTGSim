@@ -23,6 +23,7 @@ pub struct LoweringContext {
     pub target_count: usize,
     /// The value bound to X by a "where X is VALUE" clause of the sentence being lowered.
     pub x_binding: Option<Value>,
+    pub is_triggered: bool,
 }
 
 impl LoweringContext {
@@ -44,6 +45,8 @@ impl LoweringContext {
                     Ok(ObjRef::Target(0))
                 } else if !self.steps.is_empty() {
                     Ok(ObjRef::Result(self.steps.len() - 1))
+                } else if self.is_triggered {
+                    Ok(ObjRef::Triggering)
                 } else {
                     Err(unsupported("Reference without an earlier step"))
                 }
@@ -117,6 +120,187 @@ pub fn lower_ability(
                 restrictions: restrictions.clone(),
             })
         }
+        AbilityAst::Triggered(ta) => {
+            let mut ctx = LoweringContext::new();
+            ctx.is_triggered = true;
+            for sentence in &ta.effects {
+                lower_sentence(sentence, &mut ctx)?;
+            }
+            let trigger = lower_trigger(&ta.trigger, &mut ctx)?;
+            let intervening_if = ta
+                .intervening_if
+                .as_ref()
+                .map(|c| lower_condition(c, &mut ctx))
+                .transpose()?;
+            Ok(Ability::Triggered(mtg_ir::trigger::TriggeredAbility {
+                trigger,
+                effects: ctx.steps,
+                optional: ta.optional,
+                intervening_if,
+                limit: ta.limit,
+            }))
+        }
+    }
+}
+
+pub fn lower_trigger(
+    trigger: &TriggerAst,
+    ctx: &mut LoweringContext,
+) -> Result<mtg_ir::trigger::Trigger, ParseError> {
+    match trigger {
+        TriggerAst::When(ep) => Ok(mtg_ir::trigger::Trigger::Event {
+            event: lower_event_pattern(ep, ctx)?,
+            one_or_more: false,
+        }),
+        TriggerAst::Whenever {
+            pattern,
+            one_or_more,
+        } => Ok(mtg_ir::trigger::Trigger::Event {
+            event: lower_event_pattern(pattern, ctx)?,
+            one_or_more: *one_or_more,
+        }),
+        TriggerAst::At { step, whose } => Ok(mtg_ir::trigger::Trigger::Phase {
+            step: *step,
+            whose: whose.clone(),
+        }),
+        TriggerAst::State(cond) => Ok(mtg_ir::trigger::Trigger::State(lower_condition(cond, ctx)?)),
+    }
+}
+
+pub fn lower_event_pattern(
+    pattern: &EventPatternAst,
+    _ctx: &mut LoweringContext,
+) -> Result<mtg_ir::trigger::EventPattern, ParseError> {
+    match pattern {
+        EventPatternAst::ZoneChange { filter, from, to } => {
+            Ok(mtg_ir::trigger::EventPattern::ZoneChange {
+                filter: lower_filter(filter)?,
+                from: *from,
+                to: *to,
+            })
+        }
+        EventPatternAst::Dies { filter } => Ok(mtg_ir::trigger::EventPattern::Dies {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::SpellCast {
+            filter,
+            caster,
+            order,
+        } => Ok(mtg_ir::trigger::EventPattern::SpellCast {
+            filter: lower_filter(filter)?,
+            caster: caster.clone(),
+            order: *order,
+        }),
+        EventPatternAst::SpellCopied { filter } => Ok(mtg_ir::trigger::EventPattern::SpellCopied {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::AbilityActivated { filter, not_mana } => {
+            Ok(mtg_ir::trigger::EventPattern::AbilityActivated {
+                filter: lower_filter(filter)?,
+                not_mana: *not_mana,
+            })
+        }
+        EventPatternAst::Attacks { filter, alone } => Ok(mtg_ir::trigger::EventPattern::Attacks {
+            filter: lower_filter(filter)?,
+            alone: *alone,
+        }),
+        EventPatternAst::AttacksTarget { attacker, target } => {
+            Ok(mtg_ir::trigger::EventPattern::AttacksTarget {
+                attacker: lower_filter(attacker)?,
+                target: target.clone(),
+            })
+        }
+        EventPatternAst::Blocks { blocker, attacker } => {
+            let att = attacker.as_ref().map(lower_filter).transpose()?;
+            Ok(mtg_ir::trigger::EventPattern::Blocks {
+                blocker: lower_filter(blocker)?,
+                attacker: att,
+            })
+        }
+        EventPatternAst::BecomesBlocked { attacker, blocker } => {
+            let blk = blocker.as_ref().map(lower_filter).transpose()?;
+            Ok(mtg_ir::trigger::EventPattern::BecomesBlocked {
+                attacker: lower_filter(attacker)?,
+                blocker: blk,
+            })
+        }
+        EventPatternAst::DealsDamage {
+            source,
+            target,
+            combat_only,
+        } => Ok(mtg_ir::trigger::EventPattern::DealsDamage {
+            source: lower_filter(source)?,
+            target: target.clone(),
+            combat_only: *combat_only,
+        }),
+        EventPatternAst::DealtDamage {
+            target,
+            combat_only,
+        } => Ok(mtg_ir::trigger::EventPattern::DealtDamage {
+            target: lower_filter(target)?,
+            combat_only: *combat_only,
+        }),
+        EventPatternAst::LifeGained { player } => Ok(mtg_ir::trigger::EventPattern::LifeGained {
+            player: player.clone(),
+        }),
+        EventPatternAst::LifeLost { player } => Ok(mtg_ir::trigger::EventPattern::LifeLost {
+            player: player.clone(),
+        }),
+        EventPatternAst::DrawCard { player, order } => {
+            Ok(mtg_ir::trigger::EventPattern::DrawCard {
+                player: player.clone(),
+                order: *order,
+            })
+        }
+        EventPatternAst::Discards { player } => Ok(mtg_ir::trigger::EventPattern::Discards {
+            player: player.clone(),
+        }),
+        EventPatternAst::BecomesTapped { filter } => {
+            Ok(mtg_ir::trigger::EventPattern::BecomesTapped {
+                filter: lower_filter(filter)?,
+            })
+        }
+        EventPatternAst::BecomesUntapped { filter } => {
+            Ok(mtg_ir::trigger::EventPattern::BecomesUntapped {
+                filter: lower_filter(filter)?,
+            })
+        }
+        EventPatternAst::CounterAdded { filter, counter } => {
+            Ok(mtg_ir::trigger::EventPattern::CounterAdded {
+                filter: lower_filter(filter)?,
+                counter: *counter,
+            })
+        }
+        EventPatternAst::CounterRemoved { filter, counter } => {
+            Ok(mtg_ir::trigger::EventPattern::CounterRemoved {
+                filter: lower_filter(filter)?,
+                counter: *counter,
+            })
+        }
+    }
+}
+
+pub fn lower_condition(
+    cond: &ConditionAst,
+    ctx: &mut LoweringContext,
+) -> Result<mtg_ir::trigger::Condition, ParseError> {
+    match cond {
+        ConditionAst::YourTurn => Ok(mtg_ir::trigger::Condition::YourTurn),
+        ConditionAst::YouControl(np) => {
+            Ok(mtg_ir::trigger::Condition::YouControl(lower_filter(np)?))
+        }
+        ConditionAst::ControlCount { filter, cmp, count } => {
+            Ok(mtg_ir::trigger::Condition::ControlCount {
+                filter: lower_filter(filter)?,
+                cmp: *cmp,
+                count: lower_value(count, ctx)?,
+            })
+        }
+        ConditionAst::Compare { lhs, cmp, rhs } => Ok(mtg_ir::trigger::Condition::Compare {
+            lhs: lower_value(lhs, ctx)?,
+            cmp: *cmp,
+            rhs: lower_value(rhs, ctx)?,
+        }),
     }
 }
 
@@ -434,6 +618,7 @@ pub fn lower_target_spec(
 fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
         HeadNounAst::Permanent | HeadNounAst::Spell => None,
+        HeadNounAst::SelfToken => Some(Filter::SelfRef),
         HeadNounAst::Creature => Some(Filter::HasType(CardType::Creature)),
         HeadNounAst::Artifact => Some(Filter::HasType(CardType::Artifact)),
         HeadNounAst::Enchantment => Some(Filter::HasType(CardType::Enchantment)),
