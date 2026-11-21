@@ -3,7 +3,7 @@ use crate::obj_ref::Value;
 use serde::{Deserialize, Serialize};
 
 /// Mode for choosing multiple mana colors or symbols.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ChoiceMode {
@@ -14,7 +14,7 @@ pub enum ChoiceMode {
 }
 
 /// Specification of mana produced by an effect (rules 106, 605).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ManaProduction {

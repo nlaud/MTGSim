@@ -26,6 +26,57 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             continue;
         }
 
+        // Loyalty with brackets: [+N], [-N], [0]
+        if stream.match_exact_token(&Token::Symbol('[')) {
+            let sign = if stream.match_exact_token(&Token::Plus) {
+                1
+            } else if stream.match_exact_token(&Token::Minus) {
+                -1
+            } else {
+                1
+            };
+            if let Some(Token::Number(n)) = stream.peek_token() {
+                let val = *n;
+                stream.next();
+                let _ = stream.match_exact_token(&Token::Symbol(']'));
+                costs.push(CostAst::Loyalty(sign * val));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
+        // Loyalty without brackets: +N, -N
+        if stream.match_exact_token(&Token::Plus) {
+            if let Some(Token::Number(n)) = stream.peek_token() {
+                let val = *n;
+                stream.next();
+                costs.push(CostAst::Loyalty(val));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
+        if stream.match_exact_token(&Token::Minus) {
+            if let Some(Token::Number(n)) = stream.peek_token() {
+                let val = *n;
+                stream.next();
+                costs.push(CostAst::Loyalty(-val));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
+        // Loyalty 0 before colon
+        if stream.peek_token() == Some(&Token::Number(0)) {
+            let next = stream.peek_at(1).map(|t| &t.token);
+            if next == Some(&Token::Colon) || next == Some(&Token::Comma) {
+                stream.next();
+                costs.push(CostAst::Loyalty(0));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
         if let Some(Token::Mana(cost)) = stream.peek_token() {
             let mc = cost.clone();
             stream.next();

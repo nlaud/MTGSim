@@ -1,14 +1,17 @@
 use crate::decision::{DecisionError, DecisionRequest};
-use crate::game::{Game, LogEvent};
+use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
 use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
-use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
+use crate::object::{
+    AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
+};
 use crate::qty::Qty;
-use crate::zone::ZoneId;
+use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Ability;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
+use mtg_ir::obj_ref::{CounterKind, Value};
 
 /// Which mana abilities may pay a cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +97,11 @@ impl Game {
         let seat = pending.seat;
         let cost = pending.cost;
         if self.players[seat].mana_pool.pay(&cost) {
-            self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+            if let Some(activation) = pending.activation {
+                self.put_ability_on_stack(seat, activation, pending.chosen_targets)?;
+            } else {
+                self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+            }
             self.pending_cast = None;
             self.pending_request = None;
             return Ok(());
@@ -146,6 +153,7 @@ impl Game {
                     costs,
                     effects,
                     is_mana_ability: true,
+                    ..
                 } = ab
                 else {
                     continue;
@@ -270,6 +278,226 @@ impl Game {
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
         self.log_events.push(LogEvent::CastSpell { seat, card_id });
+        Ok(())
+    }
+
+    pub(crate) fn finish_activation(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        ability_index: usize,
+        qty: Qty,
+        targets: Vec<TargetChoice>,
+    ) -> Result<(), DecisionError> {
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.chosen_targets = targets.clone();
+        }
+        let group = self
+            .battlefield
+            .find(group_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        if group.qty < qty {
+            return Err(DecisionError::InsufficientQuantity);
+        }
+        let def = self
+            .get_card_def(&group.state.kind)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        let ability = def
+            .face
+            .abilities
+            .get(ability_index)
+            .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
+        let Ability::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            restrictions,
+        } = ability.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not an activated ability".to_string(),
+            ));
+        };
+
+        // Split off qty for this activation
+        let new_split_id = self.gen_group_id();
+        let mut split_group = self
+            .battlefield
+            .split_off(group_id, &qty, new_split_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        let source_snapshot = ObjectSnapshot {
+            old_group_id: group_id,
+            state: split_group.state.clone(),
+            zone: ZoneId::Battlefield,
+        };
+
+        let mut mana_cost = ManaCost::default();
+        let mut sacrificed = false;
+
+        // Track activation on this permanent
+        *split_group
+            .state
+            .activations_this_turn
+            .entry(ability_index)
+            .or_insert(0) += 1;
+
+        for cost in &costs {
+            match cost {
+                Cost::Tap => {
+                    split_group.state.tapped = true;
+                }
+                Cost::Loyalty(delta) => {
+                    split_group.state.loyalty_activated_this_turn = true;
+                    let current = split_group
+                        .state
+                        .counters
+                        .get(&CounterKind::Loyalty)
+                        .cloned()
+                        .unwrap_or(Qty::ZERO);
+                    if *delta >= 0 {
+                        split_group
+                            .state
+                            .counters
+                            .insert(CounterKind::Loyalty, &current + &Qty::Small(*delta));
+                    } else {
+                        let minus = -*delta;
+                        split_group
+                            .state
+                            .counters
+                            .insert(CounterKind::Loyalty, &current - &Qty::Small(minus));
+                    }
+                }
+                Cost::SacrificeSelf => {
+                    sacrificed = true;
+                }
+                Cost::Sacrifice { filter, .. } => {
+                    let match_id = self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .find(|g| {
+                            g.state.controller.0 == seat
+                                && self.matches_filter_static(g, filter, seat)
+                        })
+                        .map(|g| g.id)
+                        .ok_or_else(|| {
+                            DecisionError::InvalidDecision("No sacrifice target".to_string())
+                        })?;
+
+                    let sac_split_id = self.gen_group_id();
+                    let sac_group = self
+                        .battlefield
+                        .split_off(match_id, &Qty::ONE, sac_split_id)
+                        .ok_or(DecisionError::ObjectNotFound(match_id.0))?;
+                    self.lki
+                        .record(match_id, sac_group.state.clone(), ZoneId::Battlefield);
+                    let new_gid = self.gen_group_id();
+                    self.players[seat].graveyard.push_top(Group::new(
+                        new_gid,
+                        Qty::ONE,
+                        sac_group.state,
+                    ));
+                }
+                Cost::PayLife(val) => {
+                    if let Value::Fixed(q) = val {
+                        self.players[seat].life -= q;
+                    }
+                }
+                Cost::Mana(mc) => {
+                    mana_cost.generic += mc.generic;
+                    mana_cost.white += mc.white;
+                    mana_cost.blue += mc.blue;
+                    mana_cost.black += mc.black;
+                    mana_cost.red += mc.red;
+                    mana_cost.green += mc.green;
+                    mana_cost.colorless += mc.colorless;
+                }
+            }
+        }
+
+        if sacrificed {
+            self.lki
+                .record(group_id, split_group.state.clone(), ZoneId::Battlefield);
+            let new_gid = self.gen_group_id();
+            self.players[seat].graveyard.push_top(Group::new(
+                new_gid,
+                qty.clone(),
+                split_group.state,
+            ));
+        } else {
+            let keep_id = split_group.id;
+            self.battlefield
+                .insert(split_group.state, qty.clone(), false, keep_id);
+        }
+
+        let pending_activation = PendingActivation {
+            source_group_id: group_id,
+            ability_index,
+            qty: qty.clone(),
+            ability: Ability::Activated {
+                costs,
+                effects,
+                is_mana_ability,
+                restrictions,
+            },
+            source_snapshot,
+        };
+
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.cost = mana_cost;
+            pending.activation = Some(pending_activation);
+        } else {
+            self.pending_cast = Some(PendingCast {
+                seat,
+                spell_group_id: group_id,
+                chosen_targets: targets,
+                cost: mana_cost,
+                activation: Some(pending_activation),
+            });
+        }
+
+        self.continue_payment()
+    }
+
+    pub(crate) fn put_ability_on_stack(
+        &mut self,
+        seat: usize,
+        activation: PendingActivation,
+        targets: Vec<TargetChoice>,
+    ) -> Result<(), DecisionError> {
+        self.cast_checkpoint = None;
+        let source_card_id = match &activation.source_snapshot.state.kind {
+            ObjectKind::Card(id) => Some(id.clone()),
+            _ => None,
+        };
+        let effects = match &activation.ability {
+            Ability::Activated { effects, .. } => effects.clone(),
+            _ => Vec::new(),
+        };
+
+        let ab_on_stack = AbilityOnStack {
+            source_group_id: activation.source_group_id,
+            source_card_id,
+            source_snapshot: Some(Box::new(activation.source_snapshot)),
+            ability_index: Some(activation.ability_index),
+            ability: Some(activation.ability),
+            kind: AbilityKind::Activated,
+            controller: PlayerId(seat),
+            targets: targets.clone(),
+            chosen_modes: Vec::new(),
+            x_value: None,
+            effects,
+        };
+
+        let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(seat));
+        stack_state.targets = targets;
+
+        let new_gid = self.gen_group_id();
+        self.stack
+            .push_top(Group::new(new_gid, activation.qty, stack_state));
+        self.stack_just_resolved = false;
+        self.consecutive_passes = 0;
+        self.priority_player = Some(self.active_player);
         Ok(())
     }
 }

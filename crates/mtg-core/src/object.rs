@@ -1,5 +1,6 @@
 use crate::catalog::TokenDef;
 use crate::qty::Qty;
+use crate::zone::ObjectSnapshot;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,41 @@ impl fmt::Display for GroupId {
     }
 }
 
+/// The kind of an ability on the stack (rule 113.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum AbilityKind {
+    Activated,
+    Triggered,
+}
+
+/// An ability on the stack (rules 113.7, 602, 603).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct AbilityOnStack {
+    pub source_group_id: GroupId,
+    #[serde(default)]
+    pub source_card_id: Option<String>,
+    #[serde(default)]
+    pub source_snapshot: Option<Box<ObjectSnapshot>>,
+    #[serde(default)]
+    pub ability_index: Option<usize>,
+    #[serde(default)]
+    pub ability: Option<mtg_ir::Ability>,
+    pub kind: AbilityKind,
+    pub controller: PlayerId,
+    #[serde(default)]
+    pub targets: Vec<TargetChoice>,
+    #[serde(default)]
+    pub chosen_modes: Vec<usize>,
+    #[serde(default)]
+    pub x_value: Option<u32>,
+    #[serde(default)]
+    pub effects: Vec<mtg_ir::Effect>,
+}
+
 /// The nature of an object: a card from the catalog or a token definition.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
@@ -53,6 +89,7 @@ impl fmt::Display for GroupId {
 pub enum ObjectKind {
     Card(String),
     Token(TokenDef),
+    Ability(AbilityOnStack),
 }
 
 /// A target chosen when casting a spell or activating an ability.
@@ -86,6 +123,10 @@ pub struct ObjectState {
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<usize>,
     pub blocking: Option<GroupId>,
+    #[serde(default)]
+    pub activations_this_turn: BTreeMap<usize, u32>,
+    #[serde(default)]
+    pub loyalty_activated_this_turn: bool,
 }
 
 impl ObjectState {
@@ -106,6 +147,8 @@ impl ObjectState {
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
         }
     }
 
@@ -126,6 +169,30 @@ impl ObjectState {
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
+        }
+    }
+
+    pub fn new_ability(ability: AbilityOnStack, controller: PlayerId) -> Self {
+        Self {
+            kind: ObjectKind::Ability(ability),
+            owner: controller,
+            controller,
+            tapped: false,
+            face_down: false,
+            summoning_sick: false,
+            counters: BTreeMap::new(),
+            marked_damage: 0,
+            deathtouch_damage: false,
+            power_modifier: 0,
+            toughness_modifier: 0,
+            granted_keywords: Vec::new(),
+            targets: Vec::new(),
+            attacking: None,
+            blocking: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
         }
     }
 

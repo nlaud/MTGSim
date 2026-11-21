@@ -330,6 +330,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             // A token without art shows its initial, as before.
           });
       }
+    } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
+      const oracleId = kind.value.sourceCardId;
+      if (!fetchedCardsRef.current.has(oracleId)) {
+        fetchedCardsRef.current.add(oracleId);
+        fetchCardDetail(oracleId)
+          .then((detail) => {
+            setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
+          })
+          .catch(() => {
+            // Non-critical if fetch fails
+          });
+      }
     }
   }, []);
 

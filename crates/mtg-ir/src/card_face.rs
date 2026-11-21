@@ -8,7 +8,7 @@ use crate::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
 /// Characteristics of a card face (rule 201).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct CardFace {
@@ -20,6 +20,8 @@ pub struct CardFace {
     pub subtypes: Vec<String>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    pub loyalty: Option<i32>,
+    pub defense: Option<i32>,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
 }
@@ -35,6 +37,8 @@ impl CardFace {
             subtypes: Vec::new(),
             power: None,
             toughness: None,
+            loyalty: None,
+            defense: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
         }

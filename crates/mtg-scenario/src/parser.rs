@@ -3,7 +3,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s*:\s*(.+))?$"#)
+    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
         .unwrap()
 });
 
@@ -83,6 +83,8 @@ pub struct CardDefLine {
     pub type_line: String,
     pub power: Option<String>,
     pub toughness: Option<String>,
+    pub loyalty: Option<String>,
+    pub defense: Option<String>,
     pub oracle_text: Option<String>,
 }
 
@@ -163,6 +165,9 @@ pub enum ScenarioCmd {
         seat: usize,
         name: String,
         qty: Option<i64>,
+        ability_index: Option<usize>,
+        loyalty: Option<i64>,
+        targets: Vec<TargetArg>,
         color: Option<String>,
         colors: Vec<(String, i64)>,
     },
@@ -243,7 +248,9 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let type_line = caps.get(3).unwrap().as_str().trim().to_string();
             let power = caps.get(4).map(|m| m.as_str().to_string());
             let toughness = caps.get(5).map(|m| m.as_str().to_string());
-            let oracle_text = caps.get(6).map(|m| m.as_str().to_string());
+            let loyalty = caps.get(6).map(|m| m.as_str().to_string());
+            let defense = caps.get(7).map(|m| m.as_str().to_string());
+            let oracle_text = caps.get(8).map(|m| m.as_str().to_string());
 
             cmds.push(ScenarioCmd::Card(CardDefLine {
                 name,
@@ -251,6 +258,8 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 type_line,
                 power,
                 toughness,
+                loyalty,
+                defense,
                 oracle_text,
             }));
             continue;
@@ -317,13 +326,16 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
             let name = caps.get(2).unwrap().as_str().to_string();
             let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
-            let (qty, color, colors) = parse_activate_args(rest)?;
+            let act_args = parse_activate_args(rest)?;
             cmds.push(ScenarioCmd::Activate {
                 seat,
                 name,
-                qty,
-                color,
-                colors,
+                qty: act_args.qty,
+                ability_index: act_args.ability_index,
+                loyalty: act_args.loyalty,
+                targets: act_args.targets,
+                color: act_args.color,
+                colors: act_args.colors,
             });
             continue;
         }
@@ -635,21 +647,55 @@ fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
     Ok((targets, sacrifice))
 }
 
-type ActivateArgs = (Option<i64>, Option<String>, Vec<(String, i64)>);
+#[derive(Clone, Debug, Default)]
+pub struct ActivateArgs {
+    pub qty: Option<i64>,
+    pub ability_index: Option<usize>,
+    pub loyalty: Option<i64>,
+    pub targets: Vec<TargetArg>,
+    pub color: Option<String>,
+    pub colors: Vec<(String, i64)>,
+}
 
 fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
     let mut qty = None;
+    let mut ability_index = None;
+    let mut loyalty = None;
     let mut color = None;
     let mut colors = Vec::new();
+    let mut targets = Vec::new();
 
     let s = rest.trim();
     if s.is_empty() {
-        return Ok((qty, color, colors));
+        return Ok(ActivateArgs {
+            qty,
+            ability_index,
+            loyalty,
+            targets,
+            color,
+            colors,
+        });
     }
 
     let re_qty = Regex::new(r#"x(\d+)"#).unwrap();
     if let Some(caps) = re_qty.captures(s) {
         qty = Some(caps.get(1).unwrap().as_str().parse::<i64>()?);
+    }
+
+    let re_ab = Regex::new(r#"ability\s+(\d+)"#).unwrap();
+    if let Some(caps) = re_ab.captures(s) {
+        ability_index = Some(caps.get(1).unwrap().as_str().parse::<usize>()?);
+    }
+
+    let re_loyalty = Regex::new(r#"loyalty\s+([+\-−]?\d+)"#).unwrap();
+    if let Some(caps) = re_loyalty.captures(s) {
+        let l_str = caps
+            .get(1)
+            .unwrap()
+            .as_str()
+            .replace('−', "-")
+            .replace('+', "");
+        loyalty = Some(l_str.parse::<i64>()?);
     }
 
     let re_color = Regex::new(r#"color\s+([a-zA-Z]+)"#).unwrap();
@@ -662,7 +708,30 @@ fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
         colors = parse_color_pairs(caps.get(1).unwrap().as_str())?;
     }
 
-    Ok((qty, color, colors))
+    let re_target_obj = Regex::new(r#"target\s+seat\s+(\d+)\s+"([^"]+)""#).unwrap();
+    let re_target_player = Regex::new(r#"target\s+seat\s+(\d+)(?:\s|$)"#).unwrap();
+
+    for caps in re_target_obj.captures_iter(s) {
+        let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+        let name = caps.get(2).unwrap().as_str().to_string();
+        targets.push(TargetArg::Object { seat, name });
+    }
+
+    if targets.is_empty() {
+        for caps in re_target_player.captures_iter(s) {
+            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+            targets.push(TargetArg::Player(seat));
+        }
+    }
+
+    Ok(ActivateArgs {
+        qty,
+        ability_index,
+        loyalty,
+        targets,
+        color,
+        colors,
+    })
 }
 
 fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {

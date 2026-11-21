@@ -38,7 +38,9 @@ export interface ZoneMove {
 /** A stable name for what an object is: its card, or its token's name. */
 export function kindKey(kind: ObjectKind | null | undefined): string | undefined {
   if (!kind) return undefined;
-  return kind.kind === 'card' ? `card:${kind.value}` : `token:${kind.value.name}`;
+  if (kind.kind === 'card') return `card:${kind.value}`;
+  if (kind.kind === 'token') return `token:${kind.value.name}`;
+  return `ability:${String(kind.value.sourceGroupId)}:${String(kind.value.abilityIndex ?? 0)}`;
 }
 
 const zoneKey = (ref: ZoneRef) => `${ref.zone}:${ref.seat.toString()}`;

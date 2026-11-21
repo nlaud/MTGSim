@@ -114,6 +114,22 @@ export function getGroupCardInfo(
     };
   }
 
+  if (kind.kind === 'ability') {
+    const ab = kind.value;
+    const sourceName = ab.sourceCardId
+      ? (cardCache[ab.sourceCardId]?.name ?? 'Ability')
+      : 'Ability';
+    return {
+      name: `${sourceName} Ability`,
+      isCreature: false,
+      isLand: false,
+      powerToughness: null,
+      printingId: ab.sourceCardId ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null) : null,
+      vigilance: false,
+      damage: 0,
+    };
+  }
+
   const oracleId = kind.value;
   const detail = cardCache[oracleId];
   if (!detail) {

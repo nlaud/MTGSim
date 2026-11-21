@@ -139,6 +139,24 @@ describe('findZoneMoves', () => {
   it('names cards by their card and tokens by their name', () => {
     expect(kindKey(obj(1, 'bear').state.kind)).toBe('card:bear');
     expect(kindKey(obj(1, 'Elf', '1', true).state.kind)).toBe('token:Elf');
+    expect(
+      kindKey({
+        kind: 'ability',
+        value: {
+          sourceGroupId: 1,
+          sourceCardId: 'sage',
+          sourceSnapshot: null,
+          abilityIndex: 0,
+          ability: null,
+          kind: 'activated',
+          controller: 0,
+          targets: [],
+          chosenModes: [],
+          xValue: null,
+          effects: [],
+        },
+      }),
+    ).toBe('ability:1:0');
     expect(kindKey(null)).toBeUndefined();
   });
 });

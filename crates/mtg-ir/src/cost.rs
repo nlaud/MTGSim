@@ -4,7 +4,7 @@ use crate::obj_ref::Value;
 use serde::{Deserialize, Serialize};
 
 /// Cost to cast a spell or activate an ability (rules 118, 601.2h).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Cost {
@@ -18,4 +18,6 @@ pub enum Cost {
     Sacrifice { filter: Filter, count: Value },
     /// Pay an amount of life.
     PayLife(Value),
+    /// Put or remove loyalty counters (rule 606.4). Positive puts counters (+N), negative removes counters (-N).
+    Loyalty(i64),
 }

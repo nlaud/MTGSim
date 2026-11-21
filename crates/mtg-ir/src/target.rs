@@ -2,7 +2,7 @@ use crate::filter::Filter;
 use serde::{Deserialize, Serialize};
 
 /// What kind of object or entity can be targeted (rule 115).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum TargetFilter {
@@ -19,7 +19,7 @@ pub enum TargetFilter {
 }
 
 /// A target specification for a spell or ability.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct TargetSpec {

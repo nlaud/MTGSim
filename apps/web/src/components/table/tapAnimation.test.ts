@@ -24,6 +24,8 @@ function land(id: number, qty: string, tapped: boolean, card = 'forest'): Group 
       targets: [],
       attacking: null,
       blocking: null,
+      activationsThisTurn: {},
+      loyaltyActivatedThisTurn: false,
     },
   };
 }

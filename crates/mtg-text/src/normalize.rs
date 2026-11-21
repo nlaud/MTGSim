@@ -17,7 +17,7 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
             // Normalize unicode quotes and dashes
             match ch {
                 '’' | '‘' | '`' => normalized.push('\''),
-                '\u{2014}' | '\u{2013}' | '\u{2015}' => normalized.push('-'),
+                '\u{2014}' | '\u{2013}' | '\u{2015}' | '\u{2212}' => normalized.push('-'),
                 '“' | '”' => normalized.push('"'),
                 _ => normalized.push(ch),
             }

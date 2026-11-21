@@ -73,6 +73,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     }),
                 }],
                 is_mana_ability: true,
+                restrictions: vec![],
             }],
             ..Default::default()
         },
@@ -95,6 +96,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     ),
                 }],
                 is_mana_ability: true,
+                restrictions: vec![],
             }],
             ..Default::default()
         },

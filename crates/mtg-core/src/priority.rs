@@ -4,7 +4,7 @@ use crate::object::ObjectKind;
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::cost::Cost;
-use mtg_ir::obj_ref::Value;
+use mtg_ir::obj_ref::{CounterKind, Value};
 
 impl Game {
     pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
@@ -82,7 +82,125 @@ impl Game {
             }
         }
 
-        // 3. Activate mana ability (rule 605)
+        // 3. Activate non-mana ability (rule 602, 606)
+        for group in &self.battlefield.groups {
+            if group.state.controller.0 != seat {
+                continue;
+            }
+            let Some(def) = self.get_card_def(&group.state.kind) else {
+                continue;
+            };
+            for (idx, ab) in def.face.abilities.iter().enumerate() {
+                let Ability::Activated {
+                    costs,
+                    effects,
+                    is_mana_ability: false,
+                    restrictions,
+                } = ab
+                else {
+                    continue;
+                };
+
+                // Restriction checks
+                let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
+                let sorcery_speed = is_loyalty
+                    || restrictions.contains(&mtg_ir::ability::ActivationRestriction::SorcerySpeed);
+                if sorcery_speed && !(main_phase && is_active && stack_empty) {
+                    continue;
+                }
+                if restrictions.contains(&mtg_ir::ability::ActivationRestriction::OncePerTurn)
+                    && group
+                        .state
+                        .activations_this_turn
+                        .get(&idx)
+                        .copied()
+                        .unwrap_or(0)
+                        > 0
+                {
+                    continue;
+                }
+                if is_loyalty && group.state.loyalty_activated_this_turn {
+                    continue;
+                }
+
+                // Cost checks
+                let mut can_pay = true;
+                for cost in costs {
+                    match cost {
+                        Cost::Tap => {
+                            if !self.can_pay_tap_cost(group) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::Loyalty(delta) => {
+                            if *delta < 0 {
+                                let cur = group
+                                    .state
+                                    .counters
+                                    .get(&CounterKind::Loyalty)
+                                    .and_then(|q| q.to_i64())
+                                    .unwrap_or(0);
+                                if cur < -*delta {
+                                    can_pay = false;
+                                    break;
+                                }
+                            }
+                        }
+                        Cost::SacrificeSelf => {}
+                        Cost::Sacrifice { filter, .. } => {
+                            let has_match = self.battlefield.groups.iter().any(|g| {
+                                g.state.controller.0 == seat
+                                    && self.matches_filter_static(g, filter, seat)
+                            });
+                            if !has_match {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::PayLife(val) => {
+                            if let Value::Fixed(q) = val
+                                && self.players[seat].life < *q
+                            {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::Mana(mc) => {
+                            if !self.can_afford(seat, mc) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !can_pay {
+                    continue;
+                }
+
+                // Target checks
+                let mut targets_ok = true;
+                for eff in effects {
+                    if let Some(spec) = eff.target_spec()
+                        && self.get_legal_target_choices(seat, &spec.filter).is_empty()
+                    {
+                        targets_ok = false;
+                        break;
+                    }
+                }
+                if !targets_ok {
+                    continue;
+                }
+
+                actions.push(PriorityAction::ActivateAbility {
+                    group_id: group.id,
+                    ability_index: idx,
+                    qty: group.qty.clone(),
+                });
+            }
+        }
+
+        // 4. Activate mana ability (rule 605)
         actions.extend(self.mana_ability_actions(seat));
 
         actions
@@ -135,6 +253,10 @@ impl Game {
                                         can_pay = false;
                                         break;
                                     }
+                                }
+                                Cost::Loyalty(_) => {
+                                    can_pay = false;
+                                    break;
                                 }
                             }
                         }

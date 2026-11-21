@@ -100,6 +100,7 @@ pub fn lower_ability(
             costs,
             effects,
             is_mana_ability,
+            restrictions,
         } => {
             let mut ctx = LoweringContext::new();
             let mut ir_costs = Vec::new();
@@ -113,6 +114,7 @@ pub fn lower_ability(
                 costs: ir_costs,
                 effects: ctx.steps,
                 is_mana_ability: *is_mana_ability,
+                restrictions: restrictions.clone(),
             })
         }
     }
@@ -141,6 +143,7 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
             let v = lower_value(val, ctx)?;
             Ok(Cost::PayLife(v))
         }
+        CostAst::Loyalty(amt) => Ok(Cost::Loyalty(*amt)),
     }
 }
 
@@ -479,7 +482,7 @@ pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
                     return Err(unsupported("A computed value in a comparison"));
                 }
                 parts.push(Filter::PropertyCompare {
-                    prop: *prop,
+                    prop: prop.clone(),
                     cmp: *cmp,
                     value: Box::new(v),
                 });
@@ -532,7 +535,7 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
             .ok_or_else(|| unsupported("X without a \"where X is\""))?,
         ValueAst::Property { of, prop } => Value::Property {
             of: ctx.resolve_ref(&of.head)?,
-            prop: *prop,
+            prop: prop.clone(),
         },
         ValueAst::Count(np) => lower_count(np, ctx)?,
         ValueAst::Sum(a, b) => Value::Sum(

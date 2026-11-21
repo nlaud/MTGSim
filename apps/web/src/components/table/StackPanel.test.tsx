@@ -37,6 +37,8 @@ function spell(id: number, name: string, controller: number): Group {
       targets: [],
       attacking: null,
       blocking: null,
+      activationsThisTurn: {},
+      loyaltyActivatedThisTurn: false,
     },
   };
 }

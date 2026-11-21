@@ -26,7 +26,7 @@ pub fn run_parse_coverage(repo_root: &Path, sample: Option<&str>) -> anyhow::Res
     }
 
     let mut stmt = conn.prepare(
-        "SELECT name, layout, mana_cost, type_line, oracle_text, power, toughness \
+        "SELECT name, layout, mana_cost, type_line, oracle_text, power, toughness, loyalty, defense \
          FROM cards WHERE type_line NOT IN ('Card // Card', 'Card', 'Stickers')",
     )?;
 
@@ -44,11 +44,14 @@ pub fn run_parse_coverage(repo_root: &Path, sample: Option<&str>) -> anyhow::Res
             row.get::<_, Option<String>>(4)?,
             row.get::<_, Option<String>>(5)?,
             row.get::<_, Option<String>>(6)?,
+            row.get::<_, Option<String>>(7)?,
+            row.get::<_, Option<String>>(8)?,
         ))
     })?;
 
     for row in rows {
-        let (name, layout, mana_cost, type_line, oracle_text, power, toughness) = row?;
+        let (name, layout, mana_cost, type_line, oracle_text, power, toughness, loyalty, defense) =
+            row?;
         if is_ignored_layout(&layout) {
             continue;
         }
@@ -63,8 +66,12 @@ pub fn run_parse_coverage(repo_root: &Path, sample: Option<&str>) -> anyhow::Res
         let text_ref = oracle_text.as_deref().filter(|s| !s.is_empty());
         let p_ref = power.as_deref().filter(|s| !s.is_empty());
         let t_ref = toughness.as_deref().filter(|s| !s.is_empty());
+        let l_ref = loyalty.as_deref().filter(|s| !s.is_empty());
+        let d_ref = defense.as_deref().filter(|s| !s.is_empty());
 
-        match mtg_text::parse_card(&name, cost_ref, &type_line, text_ref, p_ref, t_ref) {
+        match mtg_text::parse_card(
+            &name, cost_ref, &type_line, text_ref, p_ref, t_ref, l_ref, d_ref,
+        ) {
             Ok(_) => {
                 parsed_cards += 1;
             }

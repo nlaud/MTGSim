@@ -225,6 +225,7 @@ pub enum CostAst {
     SacrificeSelf,
     Sacrifice(NounPhraseAst),
     PayLife(ValueAst),
+    Loyalty(i64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,5 +235,6 @@ pub enum AbilityAst {
         costs: Vec<CostAst>,
         effects: Vec<SentenceAst>,
         is_mana_ability: bool,
+        restrictions: Vec<mtg_ir::ability::ActivationRestriction>,
     },
 }

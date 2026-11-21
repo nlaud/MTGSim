@@ -1,4 +1,5 @@
 use mtg_ir::Ability;
+use mtg_ir::CardFace;
 use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
@@ -9,7 +10,27 @@ use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 use mtg_ir::qty::Qty;
 use mtg_ir::target::{TargetFilter, TargetSpec};
-use mtg_text::{ParseError, parse_card};
+use mtg_text::ParseError;
+
+fn parse_card(
+    name: &str,
+    mana_cost: Option<&str>,
+    type_line: &str,
+    oracle_text: Option<&str>,
+    power: Option<&str>,
+    toughness: Option<&str>,
+) -> Result<CardFace, ParseError> {
+    mtg_text::parse_card(
+        name,
+        mana_cost,
+        type_line,
+        oracle_text,
+        power,
+        toughness,
+        None,
+        None,
+    )
+}
 
 #[test]
 fn test_invented_creature_with_keywords() {
@@ -352,6 +373,7 @@ fn test_invented_lotus_petal_shape() {
                 ),
             }],
             is_mana_ability: true,
+            restrictions: Vec::new(),
         }]
     );
 }
@@ -414,6 +436,7 @@ fn test_invented_basic_land_intrinsic_mana() {
                 }),
             }],
             is_mana_ability: true,
+            restrictions: Vec::new(),
         }]
     );
 }
@@ -588,6 +611,7 @@ fn test_invented_activated_ability_names_self() {
                 ),
             }],
             is_mana_ability: true,
+            restrictions: Vec::new(),
         }]
     );
 }
@@ -745,4 +769,66 @@ fn test_every_keyword_on_a_line_is_kept() {
     )
     .expect("parse hawk");
     assert_eq!(face.keywords.len(), 3);
+}
+
+#[test]
+fn test_loyalty_and_activation_restrictions() {
+    let face = mtg_text::parse_card(
+        "Test Sage",
+        Some("{2}{U}"),
+        "Legendary Planeswalker - Test",
+        Some("+1: Draw a card.\n-2: ~ deals 2 damage to any target."),
+        None,
+        None,
+        Some("3"),
+        None,
+    )
+    .expect("parse planeswalker");
+
+    assert_eq!(face.loyalty, Some(3));
+    assert_eq!(face.abilities.len(), 2);
+    match &face.abilities[0] {
+        Ability::Activated { costs, .. } => {
+            assert_eq!(costs, &vec![Cost::Loyalty(1)]);
+        }
+        _ => panic!("expected activated ability"),
+    }
+    match &face.abilities[1] {
+        Ability::Activated { costs, .. } => {
+            assert_eq!(costs, &vec![Cost::Loyalty(-2)]);
+        }
+        _ => panic!("expected activated ability"),
+    }
+
+    let chronomancer = mtg_text::parse_card(
+        "Test Chronomancer",
+        Some("{1}{U}"),
+        "Creature - Human Wizard",
+        Some("{T}: Draw a card. Activate only as a sorcery.\n{1}: Gain 1 life. Activate only once each turn."),
+        Some("1"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse chronomancer");
+
+    assert_eq!(chronomancer.abilities.len(), 2);
+    match &chronomancer.abilities[0] {
+        Ability::Activated { restrictions, .. } => {
+            assert_eq!(
+                restrictions,
+                &vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed]
+            );
+        }
+        _ => panic!("expected activated ability"),
+    }
+    match &chronomancer.abilities[1] {
+        Ability::Activated { restrictions, .. } => {
+            assert_eq!(
+                restrictions,
+                &vec![mtg_ir::ability::ActivationRestriction::OncePerTurn]
+            );
+        }
+        _ => panic!("expected activated ability"),
+    }
 }

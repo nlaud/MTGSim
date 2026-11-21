@@ -16,14 +16,14 @@ use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::{Phase, Step};
 use crate::view::{FullView, GroupView, PlayerFullView, PlayerSeatView, SeatView};
-use crate::zone::{LkiStore, OrderedZone, UnorderedZone, ZoneId};
+use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::TargetFilter;
-use mtg_ir::{Ability, Filter, KeywordId};
+use mtg_ir::{Ability, CardType, Filter, KeywordId};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +33,17 @@ pub enum GameStage {
     Over(GameOver),
 }
 
-/// Pending spell cast while awaiting targets or payment.
+/// Details of an activated ability while awaiting targets or payment.
+#[derive(Clone, Debug)]
+pub struct PendingActivation {
+    pub source_group_id: GroupId,
+    pub ability_index: usize,
+    pub qty: Qty,
+    pub ability: Ability,
+    pub source_snapshot: ObjectSnapshot,
+}
+
+/// Pending spell cast or ability activation while awaiting targets or payment.
 #[derive(Clone, Debug)]
 pub struct PendingCast {
     pub seat: usize,
@@ -41,6 +51,7 @@ pub struct PendingCast {
     pub chosen_targets: Vec<TargetChoice>,
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
+    pub activation: Option<PendingActivation>,
 }
 
 /// Events recorded in the game event log.
@@ -149,6 +160,7 @@ pub struct PendingResolution {
     /// The effect to carry out next.
     pub next: usize,
     pub context: ResolutionContext,
+    pub effects: Vec<Effect>,
 }
 
 /// Main game engine struct for rules, state, decisions and views.
@@ -509,6 +521,23 @@ impl Game {
                 }
             }
 
+            // Rule 704.5i: Planeswalker with loyalty 0 is put into its owner's graveyard
+            for group in &self.battlefield.groups {
+                if let Some(def) = self.get_card_def(&group.state.kind)
+                    && def.face.card_types.contains(&CardType::Planeswalker)
+                {
+                    let loyalty = group
+                        .state
+                        .counters
+                        .get(&CounterKind::Loyalty)
+                        .cloned()
+                        .unwrap_or(Qty::ZERO);
+                    if loyalty.is_zero() {
+                        dead_groups.push((group.id, group.qty.clone(), group.state.clone()));
+                    }
+                }
+            }
+
             for (gid, qty, state) in dead_groups {
                 changed = true;
                 self.lki.record(gid, state.clone(), ZoneId::Battlefield);
@@ -646,6 +675,13 @@ impl Game {
                 };
                 Some(crate::catalog::CardDef::from_face(t.name.clone(), face))
             }
+            ObjectKind::Ability(ab) => {
+                if let Some(ref card_id) = ab.source_card_id {
+                    self.catalog.get(card_id)
+                } else {
+                    None
+                }
+            }
         }
     }
 
@@ -730,6 +766,10 @@ impl Game {
             self.has_discarded_in_cleanup = false;
             self.consecutive_passes = 0;
             self.priority_player = None;
+            for g in &mut self.battlefield.groups {
+                g.state.activations_this_turn.clear();
+                g.state.loyalty_activated_this_turn = false;
+            }
             self.log_events.push(LogEvent::TurnStart {
                 turn_number: 1,
                 active_player: self.starting_player,
@@ -971,6 +1011,10 @@ impl Game {
                     self.has_discarded_in_cleanup = false;
                     self.consecutive_passes = 0;
                     self.priority_player = None;
+                    for g in &mut self.battlefield.groups {
+                        g.state.activations_this_turn.clear();
+                        g.state.loyalty_activated_this_turn = false;
+                    }
                     self.log_events.push(LogEvent::TurnStart {
                         turn_number: self.turn_number,
                         active_player: self.active_player,
@@ -1011,7 +1055,7 @@ impl Game {
                     return false;
                 };
                 let wanted = wanted.to_i64().unwrap_or(0);
-                cmp.compare_i64(self.get_object_property(state, *prop), wanted)
+                cmp.compare_i64(self.get_object_property(state, prop.clone()), wanted)
             }
             leaf => {
                 let Some(def) = self.get_card_def(&state.kind) else {
@@ -1025,6 +1069,7 @@ impl Game {
                         .as_ref()
                         .map(|c| c.colors())
                         .unwrap_or_default(),
+                    ObjectKind::Ability(_) => Vec::new(),
                 };
                 leaf.matches_static(
                     &def.face.card_types,
@@ -1048,7 +1093,9 @@ impl Game {
             TargetFilter::AnyTarget => {
                 for g in &self.battlefield.groups {
                     if let Some(def) = self.get_card_def(&g.state.kind)
-                        && def.is_creature()
+                        && (def.is_creature()
+                            || def.face.card_types.contains(&CardType::Planeswalker)
+                            || def.face.card_types.contains(&CardType::Battle))
                     {
                         let is_opp = g.state.controller.0 != seat;
                         if !is_hexproof_against(&self.keywords_of(&g.state), is_opp) {
@@ -1285,6 +1332,10 @@ impl Game {
                             let cid = match &g.state.kind {
                                 ObjectKind::Card(id) => id.clone(),
                                 ObjectKind::Token(t) => t.name.clone(),
+                                ObjectKind::Ability(ab) => ab
+                                    .source_card_id
+                                    .clone()
+                                    .unwrap_or_else(|| "Ability".to_string()),
                             };
                             card_identifiers.push(cid);
                         }
@@ -1417,6 +1468,10 @@ impl Game {
                         let card_id = match &split_group.state.kind {
                             ObjectKind::Card(id) => id.clone(),
                             ObjectKind::Token(t) => t.name.clone(),
+                            ObjectKind::Ability(ab) => ab
+                                .source_card_id
+                                .clone()
+                                .unwrap_or_else(|| "Ability".to_string()),
                         };
 
                         self.lki
@@ -1496,6 +1551,7 @@ impl Game {
                         spell_group_id: group_id,
                         chosen_targets: Vec::new(),
                         cost: ManaCost::default(),
+                        activation: None,
                     });
                     self.pending_request = Some(DecisionRequest::ChooseTargets {
                         seat,
@@ -1513,6 +1569,7 @@ impl Game {
                     spell_group_id: group_id,
                     chosen_targets: Vec::new(),
                     cost: ManaCost::default(),
+                    activation: None,
                 });
                 self.finish_cast(seat, group_id, Vec::new())?;
                 self.decision_log.push(Decision::CastSpell { group_id });
@@ -1552,6 +1609,14 @@ impl Game {
                 self.decision_log.push(Decision::ChooseTargets {
                     targets: targets.clone(),
                 });
+                if let Some(ref pending) = self.pending_cast
+                    && let Some(ref act) = pending.activation
+                {
+                    let (act_gid, act_idx, act_qty) =
+                        (act.source_group_id, act.ability_index, act.qty.clone());
+                    self.finish_activation(seat, act_gid, act_idx, act_qty, targets)?;
+                    return Ok(());
+                }
                 self.finish_cast(seat, spell_group_id, targets)?;
                 Ok(())
             }
@@ -1578,7 +1643,11 @@ impl Game {
                 }
 
                 self.decision_log.push(Decision::PayMana { auto });
-                self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+                if let Some(activation) = pending.activation {
+                    self.put_ability_on_stack(seat, activation, pending.chosen_targets)?;
+                } else {
+                    self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+                }
                 self.pending_cast = None;
                 self.pending_request = None;
                 Ok(())
@@ -1667,12 +1736,82 @@ impl Game {
                     costs,
                     effects,
                     is_mana_ability,
+                    ..
                 } = ability.clone()
                 else {
                     return Err(DecisionError::InvalidDecision(
                         "Not an activated ability".to_string(),
                     ));
                 };
+
+                if !is_mana_ability {
+                    let mut checkpoint = self.clone();
+                    checkpoint.cast_checkpoint = None;
+                    checkpoint.decision_log = Vec::new();
+                    self.cast_checkpoint = Some(Box::new(checkpoint));
+
+                    let mut targets = Vec::new();
+                    for eff in &effects {
+                        if let Some(spec) = eff.target_spec() {
+                            targets.push(spec.clone());
+                        }
+                    }
+
+                    if !targets.is_empty() {
+                        let mut legal_choices = Vec::new();
+                        for spec in &targets {
+                            legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
+                        }
+                        let pending_act = PendingActivation {
+                            source_group_id: group_id,
+                            ability_index,
+                            qty: qty.clone(),
+                            ability: ability.clone(),
+                            source_snapshot: ObjectSnapshot {
+                                old_group_id: group_id,
+                                state: group.state.clone(),
+                                zone: ZoneId::Battlefield,
+                            },
+                        };
+                        self.pending_cast = Some(PendingCast {
+                            seat,
+                            spell_group_id: group_id,
+                            chosen_targets: Vec::new(),
+                            cost: ManaCost::default(),
+                            activation: Some(pending_act),
+                        });
+                        self.pending_request = Some(DecisionRequest::ChooseTargets {
+                            seat,
+                            spell_group_id: group_id,
+                            targets,
+                            legal_choices,
+                        });
+                        self.decision_log.push(Decision::ActivateAbility {
+                            group_id,
+                            ability_index,
+                            qty,
+                            color_choices,
+                        });
+                        return Ok(());
+                    }
+
+                    // No targets: pay cost and move to stack
+                    self.pending_cast = Some(PendingCast {
+                        seat,
+                        spell_group_id: group_id,
+                        chosen_targets: Vec::new(),
+                        cost: ManaCost::default(),
+                        activation: None,
+                    });
+                    self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
+                    self.decision_log.push(Decision::ActivateAbility {
+                        group_id,
+                        ability_index,
+                        qty,
+                        color_choices,
+                    });
+                    return Ok(());
+                }
 
                 // Check the player's color choices before anything is paid or moved.
                 if is_mana_ability && let Some(choices) = &color_choices {
@@ -1754,6 +1893,7 @@ impl Game {
                                 ));
                             }
                         }
+                        Cost::Loyalty(_) => {}
                     }
                 }
 
@@ -2120,6 +2260,10 @@ impl Game {
                             let cid = match &g.state.kind {
                                 ObjectKind::Card(id) => id.clone(),
                                 ObjectKind::Token(t) => t.name.clone(),
+                                ObjectKind::Ability(ab) => ab
+                                    .source_card_id
+                                    .clone()
+                                    .unwrap_or_else(|| "Ability".to_string()),
                             };
                             card_identifiers.push(cid);
                         }
@@ -2219,6 +2363,11 @@ impl Game {
                 let card_name = match &group.state.kind {
                     ObjectKind::Card(id) => self.card_name(id),
                     ObjectKind::Token(t) => t.name.clone(),
+                    ObjectKind::Ability(ab) => ab
+                        .source_card_id
+                        .as_deref()
+                        .map(|id| self.card_name(id))
+                        .unwrap_or_else(|| "Ability".to_string()),
                 };
 
                 let new_gid = self.gen_group_id();

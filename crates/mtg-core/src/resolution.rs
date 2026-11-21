@@ -9,7 +9,7 @@ use mtg_ir::Filter;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
-use mtg_ir::obj_ref::{ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 
 /// An object or group acted upon in a resolution step.
 #[derive(Clone, Debug)]
@@ -72,7 +72,7 @@ impl ResolutionContext {
             Value::Count(obj_ref) => self.eval_count(obj_ref),
             Value::CountMatching(_) => Qty::from(count_matching),
             Value::Property { of, prop } => {
-                let v = prop_lookup(of, *prop);
+                let v = prop_lookup(of, prop.clone());
                 Qty::from(v)
             }
             Value::Sum(a, b) => {
@@ -129,6 +129,55 @@ impl Game {
         };
         self.stack_just_resolved = true;
 
+        // Ability on the stack resolution (rules 113.7, 608.2)
+        if let ObjectKind::Ability(ref ab) = spell_group.state.kind {
+            let targets = spell_group.state.targets.clone();
+
+            // Check if all targets are illegal (rule 608.2b)
+            if !targets.is_empty() {
+                let mut any_legal = false;
+                for t in &targets {
+                    match *t {
+                        TargetChoice::Object(gid) => {
+                            if self.battlefield.find(gid).is_some()
+                                || (gid != spell_group.id && self.stack.find(gid).is_some())
+                            {
+                                any_legal = true;
+                                break;
+                            }
+                        }
+                        TargetChoice::Player(p) => {
+                            if !self.players[p.0].lost {
+                                any_legal = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if !any_legal {
+                    // Ability fizzles: ceases to exist (rule 608.2b)
+                    self.stack.pop_top_group();
+                    return;
+                }
+            }
+
+            let controller = spell_group.state.controller.0;
+            let mut context = ResolutionContext::new(spell_group.id, targets);
+            context.source_snapshot = ab.source_snapshot.as_deref().cloned();
+            let effects = ab.effects.clone();
+            self.pending_resolution = Some(PendingResolution {
+                spell: spell_group.id,
+                card_id: ab.source_card_id.clone().unwrap_or_default(),
+                controller,
+                next: 0,
+                context,
+                effects,
+            });
+            self.continue_resolution();
+            return;
+        }
+
         let card_id = match &spell_group.state.kind {
             ObjectKind::Card(id) => id.clone(),
             _ => {
@@ -151,6 +200,16 @@ impl Game {
             let mut state = spell_group.state;
             state.targets.clear();
             state.summoning_sick = true;
+            if let Some(loyalty) = def.face.loyalty {
+                state
+                    .counters
+                    .insert(CounterKind::Loyalty, Qty::Small(loyalty as i64));
+            }
+            if let Some(defense) = def.face.defense {
+                state
+                    .counters
+                    .insert(CounterKind::Defense, Qty::Small(defense as i64));
+            }
             let new_gid = self.gen_group_id();
             self.battlefield
                 .insert(state, spell_group.qty, false, new_gid);
@@ -210,6 +269,7 @@ impl Game {
             controller,
             next: 0,
             context,
+            effects: Vec::new(),
         });
         self.continue_resolution();
     }
@@ -222,10 +282,13 @@ impl Game {
         let Some(mut res) = self.pending_resolution.take() else {
             return;
         };
-        let Some(def) = self.catalog.get(&res.card_id) else {
+        let effects: Vec<Effect> = if !res.effects.is_empty() {
+            res.effects.clone()
+        } else if let Some(def) = self.catalog.get(&res.card_id) {
+            def.face.spell_effects().into_iter().cloned().collect()
+        } else {
             return;
         };
-        let effects: Vec<Effect> = def.face.spell_effects().into_iter().cloned().collect();
         let asked = self.pending_request.clone();
         while let Some(eff) = effects.get(res.next) {
             res.next += 1;
@@ -236,18 +299,20 @@ impl Game {
             }
         }
 
-        // Spell finishes resolving and goes to graveyard
+        // Spell finishes resolving and goes to graveyard (abilities cease to exist)
         let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) else {
             return;
         };
         let spell_group = self.stack.runs.remove(pos);
-        let owner = spell_group.state.owner.0;
-        let new_gid = self.gen_group_id();
-        self.players[owner].graveyard.push_top(Group::new(
-            new_gid,
-            spell_group.qty,
-            spell_group.state,
-        ));
+        if !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
+            let owner = spell_group.state.owner.0;
+            let new_gid = self.gen_group_id();
+            self.players[owner].graveyard.push_top(Group::new(
+                new_gid,
+                spell_group.qty,
+                spell_group.state,
+            ));
+        }
     }
 
     pub(crate) fn execute_effect(
@@ -266,12 +331,32 @@ impl Game {
                         TargetChoice::Object(gid) => {
                             // Damage goes to one object, even from within a counted pile.
                             let dmg = amt.to_i64().unwrap_or(0) as i32;
-                            if self
-                                .modify_battlefield_state(*gid, &Qty::ONE, |state| {
-                                    state.marked_damage += dmg
+                            let is_planeswalker = self
+                                .battlefield
+                                .find(*gid)
+                                .and_then(|g| self.get_card_def(&g.state.kind))
+                                .map(|d| d.face.card_types.contains(&CardType::Planeswalker))
+                                .unwrap_or(false);
+
+                            let modified = if is_planeswalker {
+                                self.modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                                    let current = state
+                                        .counters
+                                        .get(&CounterKind::Loyalty)
+                                        .cloned()
+                                        .unwrap_or(Qty::ZERO);
+                                    let remove = current.clone().min(Qty::Small(dmg as i64));
+                                    state
+                                        .counters
+                                        .insert(CounterKind::Loyalty, &current - &remove);
                                 })
-                                .is_some()
-                            {
+                            } else {
+                                self.modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                                    state.marked_damage += dmg;
+                                })
+                            };
+
+                            if modified.is_some() {
                                 self.game_events.push(GameEvent {
                                     kind: GameEventKind::Damage {
                                         source: context.source,
@@ -448,6 +533,7 @@ impl Game {
                             match &snap.state.kind {
                                 ObjectKind::Card(card_id) => Some(card_id.clone()),
                                 ObjectKind::Token(_) => None,
+                                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
                             }
                         }),
                     };
@@ -579,7 +665,7 @@ impl Game {
                     if let Some(res) = context.steps.get(*step) {
                         let mut sum = 0i64;
                         for item in &res.objects {
-                            sum += self.get_object_property(&item.snapshot.state, prop);
+                            sum += self.get_object_property(&item.snapshot.state, prop.clone());
                         }
                         return sum;
                     }

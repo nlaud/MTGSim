@@ -1174,6 +1174,83 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 26"
         }),
+        // 27. Invented planeswalker: Synthetic Sage
+        serde_json::json!({
+            "id": "27272727-2727-2727-2727-272727272727",
+            "oracle_id": "00000000-0000-0000-0000-000000000027",
+            "name": "Synthetic Sage",
+            "layout": "normal",
+            "mana_cost": "{1}{U}{R}",
+            "cmc": 3.0,
+            "type_line": "Legendary Planeswalker - Sage",
+            "oracle_text": "+1: Draw a card.\n-2: Synthetic Sage deals 2 damage to any target.",
+            "loyalty": "3",
+            "colors": ["R", "U"],
+            "color_identity": ["R", "U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "27",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 27"
+        }),
+        // 28. Invented creature with timing restriction: Synthetic Chronomancer
+        serde_json::json!({
+            "id": "28282828-2828-2828-2828-282828282828",
+            "oracle_id": "00000000-0000-0000-0000-000000000028",
+            "name": "Synthetic Chronomancer",
+            "layout": "normal",
+            "mana_cost": "{1}{U}",
+            "cmc": 2.0,
+            "type_line": "Creature - Human Wizard",
+            "oracle_text": "{T}: Draw a card. Activate only as a sorcery.",
+            "power": "1",
+            "toughness": "2",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "28",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 28"
+        }),
     ]
 }
 

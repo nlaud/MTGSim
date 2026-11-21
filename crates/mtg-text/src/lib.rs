@@ -33,6 +33,7 @@ use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::{Ability, CardFace};
 
 /// Parses card fields into a typed `CardFace`.
+#[allow(clippy::too_many_arguments)]
 pub fn parse_card(
     name: &str,
     mana_cost: Option<&str>,
@@ -40,6 +41,8 @@ pub fn parse_card(
     oracle_text: Option<&str>,
     power: Option<&str>,
     toughness: Option<&str>,
+    loyalty: Option<&str>,
+    defense: Option<&str>,
 ) -> Result<CardFace, ParseError> {
     if type_line.contains("//") || mana_cost.is_some_and(|c| c.contains("//")) {
         return Err(ParseError::Unparsed(
@@ -70,6 +73,28 @@ pub fn parse_card(
                 ParseError::InvalidPowerToughness(format!("Non-integer toughness: '{s}'"))
             })?;
             Some(t)
+        }
+        _ => None,
+    };
+
+    let parsed_loyalty = match loyalty {
+        Some(s) if !s.trim().is_empty() => {
+            let l = s
+                .trim()
+                .parse::<i32>()
+                .map_err(|_| ParseError::Unparsed(format!("Non-integer loyalty: '{s}'")))?;
+            Some(l)
+        }
+        _ => None,
+    };
+
+    let parsed_defense = match defense {
+        Some(s) if !s.trim().is_empty() => {
+            let d = s
+                .trim()
+                .parse::<i32>()
+                .map_err(|_| ParseError::Unparsed(format!("Non-integer defense: '{s}'")))?;
+            Some(d)
         }
         _ => None,
     };
@@ -119,6 +144,7 @@ pub fn parse_card(
                         mana: ManaProduction::Fixed(cost),
                     }],
                     is_mana_ability: true,
+                    restrictions: Vec::new(),
                 });
             }
         }
@@ -184,6 +210,8 @@ pub fn parse_card(
         subtypes: parsed_types.subtypes,
         power: parsed_power,
         toughness: parsed_toughness,
+        loyalty: parsed_loyalty,
+        defense: parsed_defense,
         keywords,
         abilities,
     })

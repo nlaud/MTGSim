@@ -3,7 +3,7 @@ use crate::qty::Qty;
 use serde::{Deserialize, Serialize};
 
 /// Identifies an object or set of objects referenced across steps of an ability (rules 608.2h, 611.2c).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ObjRef {
@@ -16,7 +16,7 @@ pub enum ObjRef {
 }
 
 /// Identifies a player or set of players referenced in an ability.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum PlayerRef {
@@ -41,12 +41,13 @@ pub enum PlayerRef {
 pub enum CounterKind {
     P1P1,
     M1M1,
+    Loyalty,
+    Defense,
+    Lore,
 }
 
 /// Measurable characteristics or properties of an object.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ObjProperty {
@@ -88,7 +89,7 @@ impl Cmp {
 }
 
 /// A value evaluated dynamically during resolution.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Value {

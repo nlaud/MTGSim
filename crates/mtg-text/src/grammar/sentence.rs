@@ -114,7 +114,30 @@ pub fn parse_line(
             stream.restore(cp_act);
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
-        let sentences = parse_sentences(stream)?;
+        let mut sentences = Vec::new();
+        let mut restrictions = Vec::new();
+
+        while stream.has_more() {
+            if stream.peek_token() == Some(&Token::Period) {
+                stream.next();
+                continue;
+            }
+            let restrs = parse_restrictions(stream);
+            if !restrs.is_empty() {
+                restrictions.extend(restrs);
+                continue;
+            }
+            if skip_regeneration_rider(stream) {
+                continue;
+            }
+            let prev_pos = stream.checkpoint();
+            let sentence = parse_sentence(stream)?;
+            if stream.pos() == prev_pos {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            }
+            sentences.push(sentence);
+        }
+
         let is_mana_ability = sentences
             .iter()
             .any(|s| s.verbs.iter().any(|v| matches!(v, VerbAst::AddMana { .. })));
@@ -122,6 +145,7 @@ pub fn parse_line(
             costs,
             effects: sentences,
             is_mana_ability,
+            restrictions,
         }));
     }
 
@@ -158,6 +182,44 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
     }
 
     Ok(sentences)
+}
+
+fn parse_restrictions(stream: &mut TokenStream) -> Vec<mtg_ir::ability::ActivationRestriction> {
+    let cp = stream.checkpoint();
+    let mut restrictions = Vec::new();
+    if stream.match_word("activate") {
+        let _ = stream.match_word("this");
+        let _ = stream.match_word("ability");
+        if stream.match_word("only") {
+            let mut matched_any = false;
+            loop {
+                if stream.match_word("as") && stream.match_word("a") && stream.match_word("sorcery")
+                {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::SorcerySpeed);
+                    matched_any = true;
+                } else if stream.match_word("once")
+                    && (stream.match_word("each") || stream.match_word("a"))
+                    && stream.match_word("turn")
+                {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::OncePerTurn);
+                    matched_any = true;
+                } else {
+                    break;
+                }
+                if stream.match_word("and") {
+                    let _ = stream.match_word("only");
+                    continue;
+                }
+                break;
+            }
+            if matched_any {
+                let _ = stream.match_exact_token(&Token::Period);
+                return restrictions;
+            }
+        }
+    }
+    stream.restore(cp);
+    restrictions
 }
 
 fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {

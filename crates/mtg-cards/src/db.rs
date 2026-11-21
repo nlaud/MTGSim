@@ -631,6 +631,8 @@ impl CardDatabase {
             },
             detail.power.as_deref(),
             detail.toughness.as_deref(),
+            detail.loyalty.as_deref(),
+            detail.defense.as_deref(),
         );
 
         let (face, status, status_str, reason) = match parse_result {

@@ -170,6 +170,7 @@ fn test_mana_production_and_cost_ir() {
             mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), ManaColor::FIVE.to_vec()),
         }],
         is_mana_ability: true,
+        restrictions: vec![],
     };
 
     let face = CardFace {

@@ -8,7 +8,7 @@ use crate::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
 /// The set of objects affected by an effect (rule 611.2c).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Affected {
@@ -19,7 +19,7 @@ pub enum Affected {
 }
 
 /// An atomic effect performed by a spell or ability (rules 608, 609).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Effect {

@@ -21,13 +21,16 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
         match cmd {
             ScenarioCmd::Card(c) => {
                 let card_id = c.name.to_lowercase().replace(' ', "-");
+                let oracle = c.oracle_text.as_deref().map(|t| t.replace("\\n", "\n"));
                 let face = mtg_text::parse_card(
                     &c.name,
                     c.mana_cost.as_deref(),
                     &c.type_line,
-                    c.oracle_text.as_deref(),
+                    oracle.as_deref(),
                     c.power.as_deref(),
                     c.toughness.as_deref(),
+                    c.loyalty.as_deref(),
+                    c.defense.as_deref(),
                 )
                 .map_err(|e| anyhow!("Failed to parse card '{}': {e}", c.name))?;
 
@@ -99,7 +102,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         .cloned()
                         .unwrap_or_else(|| item.name.to_lowercase().replace(' ', "-"));
 
-                    let mut state = ObjectState::new_card(card_id, PlayerId(s));
+                    let mut state = ObjectState::new_card(&card_id, PlayerId(s));
                     state.tapped = item.tapped;
                     state.summoning_sick = item.sick;
 
@@ -115,6 +118,20 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     let gid = game.gen_group_id();
                     match zone.as_str() {
                         "battlefield" => {
+                            if let Some(def) = game.catalog.get(&card_id) {
+                                if let Some(l) = def.face.loyalty {
+                                    state
+                                        .counters
+                                        .entry(CounterKind::Loyalty)
+                                        .or_insert(Qty::from(l as i64));
+                                }
+                                if let Some(d) = def.face.defense {
+                                    state
+                                        .counters
+                                        .entry(CounterKind::Defense)
+                                        .or_insert(Qty::from(d as i64));
+                                }
+                            }
                             game.battlefield
                                 .insert(state, Qty::from(item.qty), false, gid);
                         }
@@ -158,6 +175,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 game.priority_player = Some(seat - 1);
                 game.consecutive_passes = 0;
                 game.pending_request = None;
+                for g in &mut game.battlefield.groups {
+                    g.state.activations_this_turn.clear();
+                    g.state.loyalty_activated_this_turn = false;
+                }
                 let _ = game.advance();
             }
             ScenarioCmd::PlayLand { name } => {
@@ -229,6 +250,9 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 seat,
                 name,
                 qty,
+                ability_index,
+                loyalty,
+                targets,
                 color,
                 colors,
             } => {
@@ -239,6 +263,31 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 let gid = find_card_on_battlefield(&game, s, &name).ok_or_else(|| {
                     anyhow!("Permanent '{name}' not found on seat {seat} battlefield")
                 })?;
+
+                let def = game
+                    .battlefield
+                    .find(gid)
+                    .and_then(|g| game.get_card_def(&g.state.kind))
+                    .ok_or_else(|| anyhow!("Card def for '{name}' not found"))?;
+
+                let act_idx = if let Some(idx) = ability_index {
+                    idx
+                } else if let Some(l_cost) = loyalty {
+                    def.face
+                        .abilities
+                        .iter()
+                        .position(|ab| match ab {
+                            mtg_ir::Ability::Activated { costs, .. } => costs
+                                .iter()
+                                .any(|c| matches!(c, mtg_ir::Cost::Loyalty(v) if *v == l_cost)),
+                            _ => false,
+                        })
+                        .ok_or_else(|| {
+                            anyhow!("No ability with loyalty cost {l_cost} found on '{name}'")
+                        })?
+                } else {
+                    0
+                };
 
                 let act_qty = Qty::from(qty.unwrap_or(1));
                 let mut color_choices = None;
@@ -256,11 +305,48 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
 
                 game.submit(Decision::ActivateAbility {
                     group_id: gid,
-                    ability_index: 0,
+                    ability_index: act_idx,
                     qty: act_qty,
                     color_choices,
                 })
                 .map_err(|e| anyhow!("Failed to activate ability on '{name}': {e}"))?;
+
+                if let Some(DecisionRequest::ChooseTargets { .. }) = &game.pending_request {
+                    let mut chosen_targets = Vec::new();
+                    for target_arg in targets {
+                        let choice = match target_arg {
+                            TargetArg::Object {
+                                seat: t_seat,
+                                name: t_name,
+                            } => {
+                                let t_gid = find_card_on_battlefield(&game, t_seat - 1, &t_name)
+                                    .ok_or_else(|| {
+                                        anyhow!("Target '{t_name}' not found on seat {t_seat}")
+                                    })?;
+                                TargetChoice::Object(t_gid)
+                            }
+                            TargetArg::Player(t_seat) => TargetChoice::Player(PlayerId(t_seat - 1)),
+                        };
+                        chosen_targets.push(choice);
+                    }
+                    game.submit(Decision::ChooseTargets {
+                        targets: chosen_targets,
+                    })
+                    .map_err(|e| {
+                        anyhow!("Failed to choose targets for ability on '{name}': {e}")
+                    })?;
+                }
+
+                if let Some(DecisionRequest::PayMana { .. }) = &game.pending_request
+                    && game
+                        .pending_cast
+                        .as_ref()
+                        .and_then(|p| p.activation.as_ref())
+                        .is_some()
+                {
+                    game.submit(Decision::PayMana { auto: true })
+                        .map_err(|e| anyhow!("Failed to pay mana for ability on '{name}': {e}"))?;
+                }
             }
             ScenarioCmd::Attack {
                 attacks: wanted,
@@ -322,6 +408,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                                     }) || cid.eq_ignore_ascii_case(attacker)
                                 }
                                 ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(attacker),
+                                ObjectKind::Ability(_) => false,
                             }
                         })
                     };
@@ -712,6 +799,11 @@ fn group_name(game: &Game, id: GroupId) -> Option<String> {
     match &g.state.kind {
         ObjectKind::Card(cid) => game.catalog.get(cid).map(|def| def.face.name.clone()),
         ObjectKind::Token(t) => Some(t.name.clone()),
+        ObjectKind::Ability(ab) => ab
+            .source_card_id
+            .as_ref()
+            .and_then(|cid| game.catalog.get(cid))
+            .map(|def| def.face.name.clone()),
     }
 }
 
@@ -729,6 +821,15 @@ fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<Grou
                 }
                 ObjectKind::Token(t) => {
                     if t.name.eq_ignore_ascii_case(name) {
+                        return Some(g.id);
+                    }
+                }
+                ObjectKind::Ability(ab) => {
+                    if let Some(ref cid) = ab.source_card_id
+                        && let Some(def) = game.catalog.get(cid)
+                        && (def.face.name.eq_ignore_ascii_case(name)
+                            || cid.eq_ignore_ascii_case(name))
+                    {
                         return Some(g.id);
                     }
                 }
@@ -755,6 +856,15 @@ fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
                         return Some(r.id);
                     }
                 }
+                ObjectKind::Ability(ab) => {
+                    if let Some(ref cid) = ab.source_card_id
+                        && let Some(def) = game.catalog.get(cid)
+                        && (def.face.name.eq_ignore_ascii_case(name)
+                            || cid.eq_ignore_ascii_case(name))
+                    {
+                        return Some(r.id);
+                    }
+                }
             }
         }
     }
@@ -767,6 +877,11 @@ fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool {
             def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name)
         }),
         ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(name),
+        ObjectKind::Ability(ab) => ab.source_card_id.as_deref().is_some_and(|cid| {
+            game.catalog.get(cid).is_some_and(|def| {
+                def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name)
+            })
+        }),
     }
 }
 
@@ -787,6 +902,15 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                         }
                         ObjectKind::Token(t) => {
                             if t.name.eq_ignore_ascii_case(name) {
+                                count += &g.qty;
+                            }
+                        }
+                        ObjectKind::Ability(ab) => {
+                            if let Some(ref cid) = ab.source_card_id
+                                && let Some(def) = game.catalog.get(cid)
+                                && (def.face.name.eq_ignore_ascii_case(name)
+                                    || cid.eq_ignore_ascii_case(name))
+                            {
                                 count += &g.qty;
                             }
                         }
