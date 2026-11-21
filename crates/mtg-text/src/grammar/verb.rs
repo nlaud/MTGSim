@@ -121,6 +121,54 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
         });
     }
 
+    if stream.match_word("prevent") || stream.match_word("prevents") {
+        if stream.match_word("all") && stream.match_word("combat") && stream.match_word("damage") {
+            let _ = (stream.match_word("that")
+                && stream.match_word("would")
+                && stream.match_word("be")
+                && stream.match_word("dealt"))
+                || stream.match_word("dealt");
+            let _ = stream.match_word("this") && stream.match_word("turn");
+            return Ok(VerbAst::CreateReplacement {
+                replacement: ReplacementEffectAst {
+                    is_self: false,
+                    kind: ReplacementKindAst::Damage {
+                        source_filter: None,
+                        target_filter: None,
+                        is_combat: Some(true),
+                        modification: DamageModificationAst::PreventAll,
+                    },
+                },
+                duration: DurationAst::UntilEndOfTurn,
+            });
+        }
+        if stream.match_word("the") && stream.match_word("next") {
+            let val = parse_value(stream)?;
+            let _ = stream.match_word("damage");
+            let _ = (stream.match_word("that")
+                && stream.match_word("would")
+                && stream.match_word("be")
+                && stream.match_word("dealt"))
+                || stream.match_word("dealt");
+            if stream.match_word("to") {
+                let tgt = parse_noun_phrase(stream)?;
+                let _ = stream.match_word("this") && stream.match_word("turn");
+                return Ok(VerbAst::CreateReplacement {
+                    replacement: ReplacementEffectAst {
+                        is_self: false,
+                        kind: ReplacementKindAst::Damage {
+                            source_filter: None,
+                            target_filter: Some(DamageTargetFilterAst::Creature(Some(tgt))),
+                            is_combat: None,
+                            modification: DamageModificationAst::PreventNext(val),
+                        },
+                    },
+                    duration: DurationAst::UntilEndOfTurn,
+                });
+            }
+        }
+    }
+
     // Check for pump & keyword grant: "<noun phrase> get(s) <P/T> and/or gain(s) <keywords> until end of turn"
     if !has_explicit_subject {
         stream.restore(cp);

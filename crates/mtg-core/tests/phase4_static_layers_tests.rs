@@ -63,6 +63,7 @@ fn make_test_game() -> (Game, Arc<SimpleCatalog>) {
                     toughness: 1,
                 }],
                 condition: None,
+                replacement: None,
             })],
             ..Default::default()
         },
@@ -87,6 +88,7 @@ fn make_test_game() -> (Game, Arc<SimpleCatalog>) {
                     toughness: 1,
                 }],
                 condition: None,
+                replacement: None,
             })],
             ..Default::default()
         },
@@ -109,6 +111,7 @@ fn make_test_game() -> (Game, Arc<SimpleCatalog>) {
                 condition: Some(Condition::YouControl(Filter::HasSubtype(
                     "Island".to_string(),
                 ))),
+                replacement: None,
             })],
             ..Default::default()
         },
@@ -146,6 +149,7 @@ fn make_test_game() -> (Game, Arc<SimpleCatalog>) {
                 filter: Filter::HasType(CardType::Creature),
                 modifications: vec![ContinuousModification::LoseAllAbilities],
                 condition: None,
+                replacement: None,
             })],
             ..Default::default()
         },

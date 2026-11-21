@@ -316,6 +316,24 @@ impl OrderedZone {
         self.runs.iter_mut().find(|g| g.id == id)
     }
 
+    /// Splits `qty` members off a group, returning a detached Group.
+    pub fn split_off(&mut self, id: GroupId, qty: &Qty, new_id: GroupId) -> Option<Group> {
+        let idx = self.runs.iter().position(|g| g.id == id)?;
+        if &self.runs[idx].qty < qty || !qty.is_positive() {
+            return None;
+        }
+        if &self.runs[idx].qty == qty {
+            return Some(self.runs.remove(idx));
+        }
+        self.runs[idx].qty -= qty;
+        Some(Group {
+            id: new_id,
+            state: self.runs[idx].state.clone(),
+            qty: qty.clone(),
+            pinned: false,
+        })
+    }
+
     /// Pops the entire top group from the zone, if any.
     pub fn pop_top_group(&mut self) -> Option<Group> {
         if self.runs.is_empty() {

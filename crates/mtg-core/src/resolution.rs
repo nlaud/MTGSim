@@ -3,7 +3,7 @@ use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{CombatMove, Game, LogEvent, PendingResolution};
 use crate::keywords::*;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Filter;
@@ -240,6 +240,7 @@ impl Game {
 
         // Permanent spells enter the battlefield
         if def.is_permanent() {
+            let controller = spell_group.state.controller.0;
             self.stack.pop_top_group();
             let mut state = spell_group.state;
             state.targets.clear();
@@ -259,6 +260,7 @@ impl Game {
                 self.battlefield
                     .insert(state, spell_group.qty.clone(), false, new_gid);
             self.bump_characteristics_generation();
+            self.apply_enters_battlefield_replacements(actual_gid, controller);
             self.game_events.push(GameEvent {
                 kind: GameEventKind::ZoneChange {
                     object: actual_gid,
@@ -382,58 +384,12 @@ impl Game {
             Effect::DealDamage { target: _, amount } => {
                 let amt = self.eval_context_value(amount, context);
                 if let Some(first_target) = context.targets.first() {
-                    match first_target {
-                        TargetChoice::Object(gid) => {
-                            // Damage goes to one object, even from within a counted pile.
-                            let dmg = amt.to_i64().unwrap_or(0) as i32;
-                            let is_planeswalker = self
-                                .battlefield
-                                .find(*gid)
-                                .and_then(|g| self.get_card_def(&g.state.kind))
-                                .map(|d| d.face.card_types.contains(&CardType::Planeswalker))
-                                .unwrap_or(false);
-
-                            let modified = if is_planeswalker {
-                                self.modify_battlefield_state(*gid, &Qty::ONE, |state| {
-                                    let current = state
-                                        .counters
-                                        .get(&CounterKind::Loyalty)
-                                        .cloned()
-                                        .unwrap_or(Qty::ZERO);
-                                    let remove = current.clone().min(Qty::Small(dmg as i64));
-                                    state
-                                        .counters
-                                        .insert(CounterKind::Loyalty, &current - &remove);
-                                })
-                            } else {
-                                self.modify_battlefield_state(*gid, &Qty::ONE, |state| {
-                                    state.marked_damage += dmg;
-                                })
-                            };
-
-                            if modified.is_some() {
-                                self.game_events.push(GameEvent {
-                                    kind: GameEventKind::Damage {
-                                        source: context.source,
-                                        target: *first_target,
-                                        amount: amt,
-                                    },
-                                    qty: Qty::ONE,
-                                });
-                            }
-                        }
-                        TargetChoice::Player(p) => {
-                            self.players[p.0].life -= &amt;
-                            self.game_events.push(GameEvent {
-                                kind: GameEventKind::Damage {
-                                    source: context.source,
-                                    target: *first_target,
-                                    amount: amt,
-                                },
-                                qty: Qty::ONE,
-                            });
-                        }
-                    }
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
+                        source: context.source,
+                        target: *first_target,
+                        amount: amt,
+                        is_combat: false,
+                    });
                 }
             }
             Effect::Draw { count, player } => {
@@ -452,13 +408,9 @@ impl Game {
                 let total_amt = &amt * &context.batch_qty;
                 let targets = self.eval_context_player(player, controller, context);
                 for p in targets {
-                    self.players[p].life += &total_amt;
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::LifeChange {
-                            player: p,
-                            delta: total_amt.to_i64().unwrap_or(0),
-                        },
-                        qty: context.batch_qty.clone(),
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::LifeGain {
+                        player: p,
+                        amount: total_amt.clone(),
                     });
                 }
             }
@@ -497,22 +449,11 @@ impl Game {
                         snapshot,
                     });
 
-                    let detached = self.gen_group_id();
-                    self.battlefield.split_off(gid, &qty, detached);
-                    self.bump_characteristics_generation();
-                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let owner = state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    self.players[owner]
-                        .graveyard
-                        .push_top(Group::new(new_gid, qty.clone(), state));
-
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::ZoneChange {
-                            object: gid,
-                            from: ZoneId::Battlefield,
-                            to: ZoneId::Graveyard(owner),
-                        },
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(owner),
                         qty,
                     });
                 }
@@ -601,23 +542,9 @@ impl Game {
                             }
                         }),
                     };
-                    let state = ObjectState::new_token(token_def.clone(), PlayerId(p));
-                    let new_gid = self.gen_group_id();
-                    let actual_gid = self.battlefield.insert(state, cnt.clone(), false, new_gid);
-                    self.bump_characteristics_generation();
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::TokenCreated {
-                            object: actual_gid,
-                            player: p,
-                        },
-                        qty: cnt.clone(),
-                    });
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::ZoneChange {
-                            object: actual_gid,
-                            from: ZoneId::Command,
-                            to: ZoneId::Battlefield,
-                        },
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
+                        seat: p,
+                        definition: token_def,
                         qty: cnt.clone(),
                     });
                 }
@@ -824,6 +751,41 @@ impl Game {
                     controller,
                     trigger_context: context.trigger_context.clone().unwrap_or_default(),
                     qty: Qty::ONE,
+                });
+            }
+            Effect::CreateReplacement {
+                replacement,
+                duration,
+            } => {
+                let rep_id = self.gen_replacement_id();
+                let initial_shield = match &replacement.kind {
+                    mtg_ir::replacement::ReplacementKind::Damage {
+                        modification: mtg_ir::replacement::DamageModification::PreventNext(val),
+                        ..
+                    } => Some(self.eval_context_value(val, context)),
+                    _ => None,
+                };
+                let src_name = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|s| match &s.state.kind {
+                        ObjectKind::Card(id) => self.card_name(id),
+                        ObjectKind::Token(t) => t.name.clone(),
+                        ObjectKind::Ability(ab) => ab
+                            .source_card_id
+                            .as_deref()
+                            .map(|id| self.card_name(id))
+                            .unwrap_or_default(),
+                    })
+                    .unwrap_or_default();
+                self.add_replacement_effect(crate::replacement::ReplacementEffectRecord {
+                    id: rep_id,
+                    source: context.source,
+                    source_name: src_name,
+                    controller,
+                    effect: (**replacement).clone(),
+                    duration: *duration,
+                    remaining_shield: initial_shield,
                 });
             }
         }

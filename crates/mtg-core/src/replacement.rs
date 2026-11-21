@@ -1,0 +1,645 @@
+//! Implementation of Magic: The Gathering replacement and prevention effects (Rules 614-616).
+
+use crate::catalog::TokenDef;
+use crate::events::{GameEvent, GameEventKind};
+use crate::game::Game;
+use crate::object::{GroupId, TargetChoice};
+use crate::qty::Qty;
+use crate::zone::ZoneId;
+use mtg_ir::ability::Ability;
+use mtg_ir::continuous::EffectDuration;
+use mtg_ir::obj_ref::{CounterKind, Value};
+use mtg_ir::replacement::{
+    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    ReplacementEffect, ReplacementKind,
+};
+use mtg_ir::trigger::{DamageTargetFilter, PlayerFilter, StepPattern};
+use mtg_ir::zone::ZoneKind;
+
+/// A registered continuous replacement or prevention effect record (Rules 614, 615).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplacementEffectRecord {
+    pub id: u64,
+    pub source: GroupId,
+    pub source_name: String,
+    pub controller: usize,
+    pub effect: ReplacementEffect,
+    pub duration: EffectDuration,
+    /// For prevention shields that count down (e.g. "Prevent the next 3 damage").
+    pub remaining_shield: Option<Qty>,
+}
+
+/// An in-flight event subject to replacement effects before it is committed to game state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingEvent {
+    EntersBattlefield {
+        object: GroupId,
+        controller: usize,
+        tapped: bool,
+        counters: Vec<(CounterKind, Qty)>,
+        as_enters_choice: Option<AsEntersChoice>,
+    },
+    ZoneChange {
+        object: GroupId,
+        from: ZoneId,
+        to: ZoneId,
+        qty: Qty,
+    },
+    Draw {
+        player: usize,
+        count: usize,
+        step: Option<StepPattern>,
+        action: Option<DrawReplacementAction>,
+    },
+    Damage {
+        source: GroupId,
+        target: TargetChoice,
+        amount: Qty,
+        is_combat: bool,
+    },
+    CreateTokens {
+        seat: usize,
+        definition: TokenDef,
+        qty: Qty,
+    },
+    LifeGain {
+        player: usize,
+        amount: Qty,
+    },
+}
+
+impl PendingEvent {
+    /// Identifies the seat of the affected player or controller of the affected object (Rule 616.1).
+    pub fn affected_player(&self, game: &Game) -> usize {
+        match self {
+            Self::EntersBattlefield { controller, .. } => *controller,
+            Self::ZoneChange { object, .. } => game
+                .battlefield
+                .find(*object)
+                .map(|g| g.state.controller.0)
+                .unwrap_or(0),
+            Self::Draw { player, .. } => *player,
+            Self::Damage { target, .. } => match target {
+                TargetChoice::Player(p) => p.0,
+                TargetChoice::Object(gid) => game
+                    .battlefield
+                    .find(*gid)
+                    .map(|g| g.state.controller.0)
+                    .unwrap_or(0),
+            },
+            Self::CreateTokens { seat, .. } => *seat,
+            Self::LifeGain { player, .. } => *player,
+        }
+    }
+
+    /// Converts this pending event into a GameEvent for player decision requests.
+    pub fn to_game_event(&self) -> GameEvent {
+        match self {
+            Self::EntersBattlefield { object, .. } => GameEvent {
+                kind: GameEventKind::ZoneChange {
+                    object: *object,
+                    from: ZoneId::Stack,
+                    to: ZoneId::Battlefield,
+                },
+                qty: Qty::ONE,
+            },
+            Self::ZoneChange {
+                object,
+                from,
+                to,
+                qty,
+            } => GameEvent {
+                kind: GameEventKind::ZoneChange {
+                    object: *object,
+                    from: *from,
+                    to: *to,
+                },
+                qty: qty.clone(),
+            },
+            Self::Draw { player, .. } => GameEvent {
+                kind: GameEventKind::DrawCard { player: *player },
+                qty: Qty::ONE,
+            },
+            Self::Damage {
+                source,
+                target,
+                amount,
+                ..
+            } => GameEvent {
+                kind: GameEventKind::Damage {
+                    source: *source,
+                    target: *target,
+                    amount: amount.clone(),
+                },
+                qty: Qty::ONE,
+            },
+            Self::CreateTokens {
+                seat,
+                definition: _,
+                qty,
+            } => GameEvent {
+                kind: GameEventKind::TokenCreated {
+                    object: GroupId(0),
+                    player: *seat,
+                },
+                qty: qty.clone(),
+            },
+            Self::LifeGain { player, amount } => GameEvent {
+                kind: GameEventKind::LifeChange {
+                    player: *player,
+                    delta: amount.to_i64().unwrap_or(0),
+                },
+                qty: Qty::ONE,
+            },
+        }
+    }
+}
+
+/// State stored on the game while waiting for a player choice under Rule 616.1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingReplacementChoice {
+    pub seat: usize,
+    pub event: PendingEvent,
+    pub candidate_ids: Vec<u64>,
+    pub applied_ids: Vec<u64>,
+}
+
+/// Collects all active replacement effect records in the game.
+pub fn collect_active_replacement_effects(
+    game: &Game,
+    _self_object: Option<(GroupId, &TokenDef)>,
+) -> Vec<ReplacementEffectRecord> {
+    let mut records = game.replacement_effects.clone();
+
+    // Collect from permanents on the battlefield
+    for group in &game.battlefield.groups {
+        let chars = game.compute_characteristics(group);
+        for ab in &chars.abilities {
+            if let Ability::Static(sa) = ab {
+                if let Some(ref repl) = sa.replacement {
+                    if let Some(ref cond) = sa.condition {
+                        let mut temp_chars = std::collections::HashMap::new();
+                        temp_chars.insert(group.id, chars.clone());
+                        if !crate::layers::eval_condition(
+                            cond,
+                            chars.controller,
+                            &game.battlefield.groups,
+                            &temp_chars,
+                        ) {
+                            continue;
+                        }
+                    }
+                    records.push(ReplacementEffectRecord {
+                        id: 10_000_000 + group.id.0,
+                        source: group.id,
+                        source_name: chars.name.clone(),
+                        controller: chars.controller,
+                        effect: repl.clone(),
+                        duration: EffectDuration::WhileSourceOnBattlefield,
+                        remaining_shield: None,
+                    });
+                }
+            }
+        }
+    }
+
+    records
+}
+
+/// Checks whether damage prevention is disabled by Rule 615.12 ("Damage can't be prevented").
+pub fn is_damage_prevention_disabled(game: &Game) -> bool {
+    let active = collect_active_replacement_effects(game, None);
+    active
+        .iter()
+        .any(|r| matches!(r.effect.kind, ReplacementKind::DamageCantBePrevented))
+}
+
+/// Evaluates whether a replacement effect record applies to a pending event (Rule 614).
+pub fn replacement_applies_to_event(
+    game: &Game,
+    rec: &ReplacementEffectRecord,
+    event: &PendingEvent,
+) -> bool {
+    match (&rec.effect.kind, event) {
+        (
+            ReplacementKind::EntersTapped { filter },
+            PendingEvent::EntersBattlefield {
+                object,
+                controller: _,
+                ..
+            },
+        ) => {
+            if rec.effect.is_self {
+                *object == rec.source
+            } else if let Some(f) = filter {
+                if let Some(g) = game.battlefield.find(*object) {
+                    let chars = game.compute_characteristics(g);
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        g,
+                        f,
+                        rec.source,
+                        rec.controller,
+                        &game.battlefield.groups,
+                    )
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+        }
+        (
+            ReplacementKind::EntersWithCounters { filter, .. },
+            PendingEvent::EntersBattlefield {
+                object,
+                controller: _,
+                ..
+            },
+        ) => {
+            if rec.effect.is_self {
+                *object == rec.source
+            } else if let Some(f) = filter {
+                if let Some(g) = game.battlefield.find(*object) {
+                    let chars = game.compute_characteristics(g);
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        g,
+                        f,
+                        rec.source,
+                        rec.controller,
+                        &game.battlefield.groups,
+                    )
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+        }
+        (
+            ReplacementKind::AsEntersChoose { .. },
+            PendingEvent::EntersBattlefield { object, .. },
+        ) => rec.effect.is_self && *object == rec.source,
+        (
+            ReplacementKind::ZoneChange {
+                filter, from, to, ..
+            },
+            PendingEvent::ZoneChange {
+                object,
+                from: ev_from,
+                to: ev_to,
+                ..
+            },
+        ) => {
+            if let Some(from_zk) = from {
+                if ev_from.kind() != *from_zk {
+                    return false;
+                }
+            }
+            if ev_to.kind() != *to {
+                return false;
+            }
+            if rec.effect.is_self {
+                *object == rec.source
+            } else if let Some(f) = filter {
+                if let Some(g) = game.battlefield.find(*object) {
+                    let chars = game.compute_characteristics(g);
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        g,
+                        f,
+                        rec.source,
+                        rec.controller,
+                        &game.battlefield.groups,
+                    )
+                } else if let Some(snap) = game
+                    .snapshot_object(*object, *ev_from)
+                    .or_else(|| game.lki.get(*object).cloned())
+                {
+                    game.snapshot_matches_filter(&snap, f, rec.source, rec.controller)
+                } else {
+                    false
+                }
+            } else {
+                true
+            }
+        }
+        (
+            ReplacementKind::Draw { player, step, .. },
+            PendingEvent::Draw {
+                player: ev_player,
+                step: ev_step,
+                ..
+            },
+        ) => {
+            if !player_matches(rec.controller, player, *ev_player) {
+                return false;
+            }
+            if let Some(req_step) = step {
+                if ev_step.as_ref() != Some(req_step) {
+                    return false;
+                }
+            }
+            true
+        }
+        (
+            ReplacementKind::Damage {
+                source_filter,
+                target_filter,
+                is_combat,
+                modification,
+            },
+            PendingEvent::Damage {
+                source,
+                target,
+                is_combat: ev_combat,
+                ..
+            },
+        ) => {
+            if is_damage_prevention_disabled(game)
+                && matches!(
+                    modification,
+                    DamageModification::PreventAll | DamageModification::PreventNext(_)
+                )
+            {
+                return false;
+            }
+            if let Some(req_combat) = is_combat {
+                if *req_combat != *ev_combat {
+                    return false;
+                }
+            }
+            if rec.effect.is_self && target_is_object(target, rec.source) {
+                return true;
+            }
+            if let Some(f) = source_filter {
+                if let Some(src_g) = game.battlefield.find(*source) {
+                    let chars = game.compute_characteristics(src_g);
+                    if !crate::layers::chars_match_filter(
+                        &chars,
+                        src_g,
+                        f,
+                        rec.source,
+                        rec.controller,
+                        &game.battlefield.groups,
+                    ) {
+                        return false;
+                    }
+                } else {
+                    return false;
+                }
+            }
+            if let Some(tf) = target_filter {
+                match (tf, target) {
+                    (DamageTargetFilter::Any, _) => true,
+                    (DamageTargetFilter::Player(pf), TargetChoice::Player(p)) => {
+                        player_matches(rec.controller, pf, p.0)
+                    }
+                    (DamageTargetFilter::Creature(opt_filter), TargetChoice::Object(gid)) => {
+                        if let Some(g) = game.battlefield.find(*gid) {
+                            let chars = game.compute_characteristics(g);
+                            if !chars.card_types.contains(&mtg_ir::CardType::Creature) {
+                                return false;
+                            }
+                            if let Some(f) = opt_filter {
+                                crate::layers::chars_match_filter(
+                                    &chars,
+                                    g,
+                                    f,
+                                    rec.source,
+                                    rec.controller,
+                                    &game.battlefield.groups,
+                                )
+                            } else {
+                                true
+                            }
+                        } else {
+                            false
+                        }
+                    }
+                    (DamageTargetFilter::Planeswalker, TargetChoice::Object(gid)) => {
+                        if let Some(g) = game.battlefield.find(*gid) {
+                            let chars = game.compute_characteristics(g);
+                            chars.card_types.contains(&mtg_ir::CardType::Planeswalker)
+                        } else {
+                            false
+                        }
+                    }
+                    (DamageTargetFilter::Battle, TargetChoice::Object(gid)) => {
+                        if let Some(g) = game.battlefield.find(*gid) {
+                            let chars = game.compute_characteristics(g);
+                            chars.card_types.contains(&mtg_ir::CardType::Battle)
+                        } else {
+                            false
+                        }
+                    }
+                    _ => false,
+                }
+            } else {
+                true
+            }
+        }
+        (
+            ReplacementKind::TokenCreation { player, .. },
+            PendingEvent::CreateTokens { seat, .. },
+        ) => player_matches(rec.controller, player, *seat),
+        (
+            ReplacementKind::LifeGain { player, .. },
+            PendingEvent::LifeGain {
+                player: ev_player, ..
+            },
+        ) => player_matches(rec.controller, player, *ev_player),
+        _ => false,
+    }
+}
+
+fn target_is_object(target: &TargetChoice, gid: GroupId) -> bool {
+    match target {
+        TargetChoice::Object(id) => *id == gid,
+        _ => false,
+    }
+}
+
+fn player_matches(source_controller: usize, filter: &PlayerFilter, candidate_seat: usize) -> bool {
+    match filter {
+        PlayerFilter::You => candidate_seat == source_controller,
+        PlayerFilter::Opponent => candidate_seat != source_controller,
+        PlayerFilter::Any => true,
+        PlayerFilter::Defending => true,
+        PlayerFilter::Triggering => true,
+        PlayerFilter::ControllerOf(_) => true,
+    }
+}
+
+/// Applies a single chosen replacement effect to mutate the pending event (Rule 614.5).
+pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut PendingEvent) {
+    let active = collect_active_replacement_effects(game, None);
+    let Some(rec) = active.into_iter().find(|r| r.id == rec_id) else {
+        return;
+    };
+
+    match (&rec.effect.kind, event) {
+        (ReplacementKind::EntersTapped { .. }, PendingEvent::EntersBattlefield { tapped, .. }) => {
+            *tapped = true;
+        }
+        (
+            ReplacementKind::EntersWithCounters { counter, count, .. },
+            PendingEvent::EntersBattlefield { counters, .. },
+        ) => {
+            let val = match count {
+                Value::Fixed(q) => q.clone(),
+                _ => Qty::ONE,
+            };
+            counters.push((*counter, val));
+        }
+        (
+            ReplacementKind::AsEntersChoose { choice },
+            PendingEvent::EntersBattlefield {
+                as_enters_choice, ..
+            },
+        ) => {
+            *as_enters_choice = Some(*choice);
+        }
+        (
+            ReplacementKind::ZoneChange { replacement_to, .. },
+            PendingEvent::ZoneChange { object, to, .. },
+        ) => {
+            let owner = match *to {
+                ZoneId::Graveyard(s) | ZoneId::Hand(s) | ZoneId::Library(s) => s,
+                _ => game
+                    .battlefield
+                    .find(*object)
+                    .or_else(|| game.stack.find(*object))
+                    .map(|g| g.state.owner.0)
+                    .or_else(|| game.lki.get(*object).map(|s| s.state.owner.0))
+                    .unwrap_or(0),
+            };
+            *to = match replacement_to {
+                ZoneKind::Exile => ZoneId::Exile,
+                ZoneKind::Battlefield => ZoneId::Battlefield,
+                ZoneKind::Graveyard => ZoneId::Graveyard(owner),
+                ZoneKind::Hand => ZoneId::Hand(owner),
+                ZoneKind::Library => ZoneId::Library(owner),
+                ZoneKind::Command => ZoneId::Command,
+                ZoneKind::Stack => ZoneId::Stack,
+            };
+        }
+        (
+            ReplacementKind::Draw { action, .. },
+            PendingEvent::Draw {
+                action: ev_action, ..
+            },
+        ) => {
+            *ev_action = Some(*action);
+        }
+        (ReplacementKind::Damage { modification, .. }, PendingEvent::Damage { amount, .. }) => {
+            match modification {
+                DamageModification::Double => {
+                    *amount = amount.clone() * Qty::from(2);
+                }
+                DamageModification::Add(val) => {
+                    let add_amt = match val {
+                        Value::Fixed(q) => q.clone(),
+                        _ => Qty::ONE,
+                    };
+                    *amount = amount.clone() + add_amt;
+                }
+                DamageModification::PreventAll => {
+                    *amount = Qty::ZERO;
+                }
+                DamageModification::PreventNext(val) => {
+                    let shield_cap = match val {
+                        Value::Fixed(q) => q.clone(),
+                        _ => Qty::ZERO,
+                    };
+                    // Check if shield record exists in game.replacement_effects
+                    if let Some(r) = game.replacement_effects.iter_mut().find(|r| r.id == rec_id) {
+                        let cur_shield = r.remaining_shield.clone().unwrap_or(shield_cap);
+                        if *amount <= cur_shield {
+                            r.remaining_shield = Some(&cur_shield - &*amount);
+                            *amount = Qty::ZERO;
+                        } else {
+                            *amount = amount.clone() - cur_shield;
+                            r.remaining_shield = Some(Qty::ZERO);
+                        }
+                    } else if *amount <= shield_cap {
+                        *amount = Qty::ZERO;
+                    } else {
+                        *amount = amount.clone() - shield_cap;
+                    }
+                }
+            }
+        }
+        (
+            ReplacementKind::TokenCreation { multiplier, .. },
+            PendingEvent::CreateTokens { qty, .. },
+        ) => {
+            *qty = qty.clone() * Qty::from(*multiplier as i64);
+        }
+        (ReplacementKind::LifeGain { modification, .. }, PendingEvent::LifeGain { amount, .. }) => {
+            match modification {
+                LifeGainModification::Add(val) => {
+                    let add_amt = match val {
+                        Value::Fixed(q) => q.clone(),
+                        _ => Qty::ONE,
+                    };
+                    *amount = amount.clone() + add_amt;
+                }
+                LifeGainModification::Double => {
+                    *amount = amount.clone() * Qty::from(2);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Runs the Rule 616.1 replacement loop on a pending event until either it completes or requires a player choice.
+pub fn apply_replacement_chain(
+    game: &mut Game,
+    mut event: PendingEvent,
+    mut applied_ids: Vec<u64>,
+) -> Result<PendingEvent, Box<PendingReplacementChoice>> {
+    loop {
+        let active = collect_active_replacement_effects(game, None);
+        let candidates: Vec<ReplacementEffectRecord> = active
+            .into_iter()
+            .filter(|r| {
+                !applied_ids.contains(&r.id) && replacement_applies_to_event(game, r, &event)
+            })
+            .collect();
+
+        if candidates.is_empty() {
+            return Ok(event);
+        }
+
+        // Rule 616.1a: Self-replacement effects must be applied before other replacement effects.
+        let self_candidates: Vec<ReplacementEffectRecord> = candidates
+            .iter()
+            .filter(|c| c.effect.is_self)
+            .cloned()
+            .collect();
+
+        let viable_candidates = if !self_candidates.is_empty() {
+            self_candidates
+        } else {
+            candidates
+        };
+
+        if viable_candidates.len() == 1 {
+            let chosen = &viable_candidates[0];
+            applied_ids.push(chosen.id);
+            apply_replacement_to_event(game, chosen.id, &mut event);
+        } else {
+            // Rule 616.1: Affected player chooses which replacement effect to apply.
+            let seat = event.affected_player(game);
+            return Err(Box::new(PendingReplacementChoice {
+                seat,
+                event,
+                candidate_ids: viable_candidates.iter().map(|c| c.id).collect(),
+                applied_ids,
+            }));
+        }
+    }
+}

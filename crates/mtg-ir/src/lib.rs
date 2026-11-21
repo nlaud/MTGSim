@@ -12,6 +12,7 @@ pub mod mana;
 pub mod mana_production;
 pub mod obj_ref;
 pub mod qty;
+pub mod replacement;
 pub mod target;
 pub mod trigger;
 pub mod zone;
@@ -28,6 +29,10 @@ pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;
 pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 pub use qty::Qty;
+pub use replacement::{
+    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    ReplacementEffect, ReplacementKind,
+};
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,

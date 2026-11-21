@@ -6,6 +6,8 @@ use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::{Color, ManaColor, ManaCost};
 use mtg_ir::mana_production::ChoiceMode;
 use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty};
+use mtg_ir::replacement::{AsEntersChoice, DrawReplacementAction};
+use mtg_ir::zone::ZoneKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeterminerAst {
@@ -230,6 +232,10 @@ pub enum VerbAst {
     ReflexiveTrigger {
         ability: Box<TriggeredAbilityAst>,
     },
+    CreateReplacement {
+        replacement: ReplacementEffectAst,
+        duration: DurationAst,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -274,6 +280,77 @@ pub struct StaticAbilityAst {
     pub filter: NounPhraseAst,
     pub modifications: Vec<ContinuousModificationAst>,
     pub condition: Option<ConditionAst>,
+    pub replacement: Option<ReplacementEffectAst>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReplacementEffectAst {
+    pub is_self: bool,
+    pub kind: ReplacementKindAst,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReplacementKindAst {
+    EntersTapped {
+        filter: Option<NounPhraseAst>,
+    },
+    EntersWithCounters {
+        filter: Option<NounPhraseAst>,
+        counter: CounterKind,
+        count: ValueAst,
+    },
+    AsEntersChoose {
+        choice: AsEntersChoice,
+    },
+    ZoneChange {
+        filter: Option<NounPhraseAst>,
+        from: Option<ZoneKind>,
+        to: ZoneKind,
+        replacement_to: ZoneKind,
+    },
+    Draw {
+        player: SubjectAst,
+        step: Option<mtg_ir::trigger::StepPattern>,
+        action: DrawReplacementAction,
+    },
+    Damage {
+        source_filter: Option<NounPhraseAst>,
+        target_filter: Option<DamageTargetFilterAst>,
+        is_combat: Option<bool>,
+        modification: DamageModificationAst,
+    },
+    DamageCantBePrevented,
+    TokenCreation {
+        player: SubjectAst,
+        multiplier: u32,
+    },
+    LifeGain {
+        player: SubjectAst,
+        modification: LifeGainModificationAst,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DamageTargetFilterAst {
+    Any,
+    Player(SubjectAst),
+    Creature(Option<NounPhraseAst>),
+    Planeswalker,
+    Battle,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DamageModificationAst {
+    Double,
+    Add(ValueAst),
+    PreventAll,
+    PreventNext(ValueAst),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifeGainModificationAst {
+    Add(ValueAst),
+    Double,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

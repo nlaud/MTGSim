@@ -113,6 +113,12 @@ pub enum DecisionRequest {
         seat: usize,
         groups: Vec<TriggerGroupView>,
     },
+    /// A choice of which replacement or prevention effect to apply to an event (rule 616.1).
+    ChooseReplacement {
+        seat: usize,
+        event: crate::events::GameEvent,
+        options: Vec<ReplacementOption>,
+    },
     GameOver(GameOver),
 }
 
@@ -130,6 +136,7 @@ impl DecisionRequest {
             DecisionRequest::DeclareBlockers { seat, .. } => Some(*seat),
             DecisionRequest::AssignCombatDamage { seat, .. } => Some(*seat),
             DecisionRequest::OrderTriggers { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseReplacement { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -165,6 +172,16 @@ pub struct TriggerGroupView {
     pub source_name: String,
     pub ability_index: usize,
     pub qty: Qty,
+}
+
+/// An option presented to a player when choosing between replacement/prevention effects (rule 616.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct ReplacementOption {
+    pub effect_id: u64,
+    pub description: String,
+    pub source_name: String,
 }
 
 /// A decision submitted by a player or sandbox tool.
@@ -238,6 +255,10 @@ pub enum Decision {
     OrderTriggers {
         order: Vec<usize>,
     },
+    /// Chooses which replacement effect from the request's options to apply (rule 616.1).
+    ChooseReplacement {
+        option_index: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
@@ -245,6 +266,8 @@ pub enum Decision {
 pub enum DecisionError {
     #[error("Invalid decision: {0}")]
     InvalidDecision(String),
+    #[error("Invalid replacement choice")]
+    InvalidReplacementChoice,
     #[error("Wrong player acted: expected {expected}, got {got}")]
     WrongPlayer { expected: usize, got: usize },
     #[error("Object not found: {0}")]

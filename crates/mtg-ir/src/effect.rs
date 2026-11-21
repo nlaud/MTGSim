@@ -5,6 +5,7 @@ use crate::keyword::KeywordId;
 use crate::mana::Color;
 use crate::mana_production::ManaProduction;
 use crate::obj_ref::{CounterKind, PlayerRef, Value};
+use crate::replacement::ReplacementEffect;
 use crate::target::TargetSpec;
 use crate::trigger::TriggeredAbility;
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,10 @@ pub enum Effect {
     },
     ReflexiveTrigger {
         ability: Box<TriggeredAbility>,
+    },
+    CreateReplacement {
+        replacement: Box<ReplacementEffect>,
+        duration: EffectDuration,
     },
 }
 

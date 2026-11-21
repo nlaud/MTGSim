@@ -154,10 +154,16 @@ pub fn lower_ability(
                 .as_ref()
                 .map(|c| lower_condition(c, &mut ctx))
                 .transpose()?;
+            let replacement = sa
+                .replacement
+                .as_ref()
+                .map(|r| lower_replacement(r, &mut ctx))
+                .transpose()?;
             Ok(Ability::Static(mtg_ir::StaticAbility {
                 filter,
                 modifications: mods,
                 condition,
+                replacement,
             }))
         }
     }
@@ -703,6 +709,162 @@ pub fn lower_verb(
                 ability: Box::new(ir_ability),
             })
         }
+        VerbAst::CreateReplacement {
+            replacement,
+            duration: DurationAst::UntilEndOfTurn,
+        } => {
+            let repl = lower_replacement(replacement, ctx)?;
+            Ok(Effect::CreateReplacement {
+                replacement: Box::new(repl),
+                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+            })
+        }
+    }
+}
+
+pub fn lower_replacement(
+    r: &ReplacementEffectAst,
+    ctx: &mut LoweringContext,
+) -> Result<mtg_ir::replacement::ReplacementEffect, ParseError> {
+    let kind = match &r.kind {
+        ReplacementKindAst::EntersTapped { filter } => {
+            let f = filter.as_ref().map(lower_filter).transpose()?;
+            mtg_ir::replacement::ReplacementKind::EntersTapped { filter: f }
+        }
+        ReplacementKindAst::EntersWithCounters {
+            filter,
+            counter,
+            count,
+        } => {
+            let f = filter.as_ref().map(lower_filter).transpose()?;
+            let cnt = lower_value(count, ctx)?;
+            mtg_ir::replacement::ReplacementKind::EntersWithCounters {
+                filter: f,
+                counter: *counter,
+                count: cnt,
+            }
+        }
+        ReplacementKindAst::AsEntersChoose { choice } => {
+            mtg_ir::replacement::ReplacementKind::AsEntersChoose { choice: *choice }
+        }
+        ReplacementKindAst::ZoneChange {
+            filter,
+            from,
+            to,
+            replacement_to,
+        } => {
+            let f = filter.as_ref().map(lower_filter).transpose()?;
+            mtg_ir::replacement::ReplacementKind::ZoneChange {
+                filter: f,
+                from: *from,
+                to: *to,
+                replacement_to: *replacement_to,
+            }
+        }
+        ReplacementKindAst::Draw {
+            player,
+            step,
+            action,
+        } => {
+            let p = lower_player_filter(player)?;
+            mtg_ir::replacement::ReplacementKind::Draw {
+                player: p,
+                step: *step,
+                action: *action,
+            }
+        }
+        ReplacementKindAst::Damage {
+            source_filter,
+            target_filter,
+            is_combat,
+            modification,
+        } => {
+            let sf = source_filter.as_ref().map(lower_filter).transpose()?;
+            let tf = target_filter
+                .as_ref()
+                .map(|t| match t {
+                    DamageTargetFilterAst::Any => Ok(mtg_ir::DamageTargetFilter::Any),
+                    DamageTargetFilterAst::Player(p) => {
+                        Ok(mtg_ir::DamageTargetFilter::Player(lower_player_filter(p)?))
+                    }
+                    DamageTargetFilterAst::Creature(opt_np) => {
+                        let opt_f = opt_np.as_ref().map(lower_filter).transpose()?;
+                        Ok(mtg_ir::DamageTargetFilter::Creature(opt_f))
+                    }
+                    DamageTargetFilterAst::Planeswalker => {
+                        Ok(mtg_ir::DamageTargetFilter::Planeswalker)
+                    }
+                    DamageTargetFilterAst::Battle => Ok(mtg_ir::DamageTargetFilter::Battle),
+                })
+                .transpose()?;
+            let modif = match modification {
+                DamageModificationAst::Double => mtg_ir::replacement::DamageModification::Double,
+                DamageModificationAst::Add(v) => {
+                    mtg_ir::replacement::DamageModification::Add(lower_value(v, ctx)?)
+                }
+                DamageModificationAst::PreventAll => {
+                    mtg_ir::replacement::DamageModification::PreventAll
+                }
+                DamageModificationAst::PreventNext(v) => {
+                    mtg_ir::replacement::DamageModification::PreventNext(lower_value(v, ctx)?)
+                }
+            };
+            mtg_ir::replacement::ReplacementKind::Damage {
+                source_filter: sf,
+                target_filter: tf,
+                is_combat: *is_combat,
+                modification: modif,
+            }
+        }
+        ReplacementKindAst::DamageCantBePrevented => {
+            mtg_ir::replacement::ReplacementKind::DamageCantBePrevented
+        }
+        ReplacementKindAst::TokenCreation { player, multiplier } => {
+            let p = lower_player_filter(player)?;
+            mtg_ir::replacement::ReplacementKind::TokenCreation {
+                player: p,
+                multiplier: *multiplier,
+            }
+        }
+        ReplacementKindAst::LifeGain {
+            player,
+            modification,
+        } => {
+            let p = lower_player_filter(player)?;
+            let modif = match modification {
+                LifeGainModificationAst::Add(v) => {
+                    mtg_ir::replacement::LifeGainModification::Add(lower_value(v, ctx)?)
+                }
+                LifeGainModificationAst::Double => {
+                    mtg_ir::replacement::LifeGainModification::Double
+                }
+            };
+            mtg_ir::replacement::ReplacementKind::LifeGain {
+                player: p,
+                modification: modif,
+            }
+        }
+    };
+    Ok(mtg_ir::replacement::ReplacementEffect {
+        is_self: r.is_self,
+        condition: None,
+        kind,
+    })
+}
+
+fn lower_player_filter(subj: &SubjectAst) -> Result<mtg_ir::trigger::PlayerFilter, ParseError> {
+    match subj {
+        SubjectAst::You => Ok(mtg_ir::trigger::PlayerFilter::You),
+        SubjectAst::TargetOpponent | SubjectAst::EachOpponent => {
+            Ok(mtg_ir::trigger::PlayerFilter::Opponent)
+        }
+        SubjectAst::EachPlayer | SubjectAst::TargetPlayer(_) => {
+            Ok(mtg_ir::trigger::PlayerFilter::Any)
+        }
+        SubjectAst::ItsController => Ok(mtg_ir::trigger::PlayerFilter::ControllerOf(
+            mtg_ir::obj_ref::ObjRef::Triggering,
+        )),
+        _ => Ok(mtg_ir::trigger::PlayerFilter::You),
     }
 }
 

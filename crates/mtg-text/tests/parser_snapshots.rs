@@ -1476,3 +1476,408 @@ fn test_phase4_static_ability_parsing() {
         _ => panic!("expected static"),
     }
 }
+
+#[test]
+fn test_phase4_replacement_ability_parsing() {
+    // 1. Enters tapped
+    let card = mtg_text::parse_card(
+        "Test Slumber Stone",
+        Some("{1}"),
+        "Artifact",
+        Some("~ enters the battlefield tapped."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse slumber stone");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(repl.is_self);
+            assert!(matches!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::EntersTapped { filter: None }
+            ));
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 2. Enters with counters
+    let card = mtg_text::parse_card(
+        "Test Sprouting Core",
+        Some("{2}{G}"),
+        "Creature - Plant",
+        Some("~ enters the battlefield with 2 +1/+1 counters."),
+        Some("0"),
+        Some("0"),
+        None,
+        None,
+    )
+    .expect("parse sprouting core");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(repl.is_self);
+            match &repl.kind {
+                mtg_ir::replacement::ReplacementKind::EntersWithCounters {
+                    counter, count, ..
+                } => {
+                    assert_eq!(*counter, mtg_ir::obj_ref::CounterKind::P1P1);
+                    assert_eq!(*count, mtg_ir::obj_ref::Value::Fixed(Qty::from(2)));
+                }
+                _ => panic!("expected EntersWithCounters"),
+            }
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 3. As enters choose
+    let card = mtg_text::parse_card(
+        "Test Prism Banner",
+        Some("{2}"),
+        "Artifact",
+        Some("As ~ enters the battlefield, choose a color."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse prism banner");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(repl.is_self);
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::AsEntersChoose {
+                    choice: mtg_ir::replacement::AsEntersChoice::Color
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 4. If ~ would die, exile it instead
+    let card = mtg_text::parse_card(
+        "Test Ephemeral Geist",
+        Some("{1}{W}"),
+        "Creature - Spirit",
+        Some("If ~ would die, exile it instead."),
+        Some("2"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse ephemeral geist");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(repl.is_self);
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::ZoneChange {
+                    filter: None,
+                    from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    to: mtg_ir::zone::ZoneKind::Graveyard,
+                    replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 5. If a creature would die, exile it instead
+    let card = mtg_text::parse_card(
+        "Test Void Ward",
+        Some("{2}{W}"),
+        "Enchantment",
+        Some("If a creature would die, exile it instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse void ward");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(!repl.is_self);
+            assert!(matches!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::ZoneChange {
+                    filter: Some(_),
+                    from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    to: mtg_ir::zone::ZoneKind::Graveyard,
+                    replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                }
+            ));
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 6. If a card would be put into a graveyard from anywhere, exile it instead
+    let card = mtg_text::parse_card(
+        "Test Complete Void",
+        Some("{1}{W}"),
+        "Enchantment",
+        Some("If a card would be put into a graveyard from anywhere, exile it instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse complete void");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(!repl.is_self);
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::ZoneChange {
+                    filter: None,
+                    from: None,
+                    to: mtg_ir::zone::ZoneKind::Graveyard,
+                    replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 7. If you would draw a card during your draw step, skip that draw instead
+    let card = mtg_text::parse_card(
+        "Test Stagnant Pool",
+        Some("{2}{U}"),
+        "Enchantment",
+        Some("If you would draw a card during your draw step, skip that draw instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse stagnant pool");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(!repl.is_self);
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::Draw {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    step: Some(mtg_ir::trigger::StepPattern::BeginningOfDraw),
+                    action: mtg_ir::replacement::DrawReplacementAction::Skip,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 8. If you would draw a card, exile the top card of your library instead
+    let card = mtg_text::parse_card(
+        "Test Thought Sifter",
+        Some("{1}{U}"),
+        "Artifact",
+        Some("If you would draw a card, exile the top card of your library instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse thought sifter");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::Draw {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    step: None,
+                    action: mtg_ir::replacement::DrawReplacementAction::ExileTopCard,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 9. If a source would deal damage to ~, it deals double that damage instead
+    let card = mtg_text::parse_card(
+        "Test Fragile Giant",
+        Some("{3}{R}"),
+        "Creature - Giant",
+        Some("If a source would deal damage to ~, it deals double that damage instead."),
+        Some("5"),
+        Some("5"),
+        None,
+        None,
+    )
+    .expect("parse fragile giant");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert!(repl.is_self);
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::Damage {
+                    source_filter: None,
+                    target_filter: None,
+                    is_combat: None,
+                    modification: mtg_ir::replacement::DamageModification::Double,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 10. If one or more tokens would be created, twice that many tokens are created instead
+    let card = mtg_text::parse_card(
+        "Test Multiplier Matrix",
+        Some("{4}{G}"),
+        "Enchantment",
+        Some("If one or more tokens would be created, twice that many tokens are created instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse multiplier matrix");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::TokenCreation {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    multiplier: 2,
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 11. If you would gain life, you gain that much life plus 5 instead
+    let card = mtg_text::parse_card(
+        "Test Vitality Font",
+        Some("{1}{W}"),
+        "Artifact",
+        Some("If you would gain life, you gain that much life plus 5 instead."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse vitality font");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::LifeGain {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    modification: mtg_ir::replacement::LifeGainModification::Add(
+                        mtg_ir::obj_ref::Value::Fixed(Qty::from(5))
+                    ),
+                }
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 12. Damage can't be prevented
+    let card = mtg_text::parse_card(
+        "Test Unstoppable Surge",
+        Some("{2}{R}"),
+        "Enchantment",
+        Some("Damage can't be prevented."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse unstoppable surge");
+    match &card.abilities[0] {
+        Ability::Static(sa) => {
+            let repl = sa.replacement.as_ref().expect("replacement");
+            assert_eq!(
+                repl.kind,
+                mtg_ir::replacement::ReplacementKind::DamageCantBePrevented
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 13. Prevent all combat damage dealt this turn
+    let card = mtg_text::parse_card(
+        "Test Peaceful Fog",
+        Some("{1}{G}"),
+        "Instant",
+        Some("Prevent all combat damage dealt this turn."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse peaceful fog");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CreateReplacement {
+                replacement,
+                duration,
+            } => {
+                assert_eq!(
+                    *duration,
+                    mtg_ir::continuous::EffectDuration::UntilEndOfTurn
+                );
+                assert_eq!(
+                    replacement.kind,
+                    mtg_ir::replacement::ReplacementKind::Damage {
+                        source_filter: None,
+                        target_filter: None,
+                        is_combat: Some(true),
+                        modification: mtg_ir::replacement::DamageModification::PreventAll,
+                    }
+                );
+            }
+            _ => panic!("expected CreateReplacement"),
+        },
+        _ => panic!("expected spell"),
+    }
+
+    // 14. Prevent the next 7 damage that would be dealt to target creature this turn
+    let card = mtg_text::parse_card(
+        "Test Shielding Light",
+        Some("{W}"),
+        "Instant",
+        Some("Prevent the next 7 damage that would be dealt to target creature this turn."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse shielding light");
+    match &card.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            mtg_ir::Effect::CreateReplacement {
+                replacement,
+                duration,
+            } => {
+                assert_eq!(
+                    *duration,
+                    mtg_ir::continuous::EffectDuration::UntilEndOfTurn
+                );
+                match &replacement.kind {
+                    mtg_ir::replacement::ReplacementKind::Damage {
+                        modification: mtg_ir::replacement::DamageModification::PreventNext(val),
+                        target_filter: Some(mtg_ir::DamageTargetFilter::Creature(_)),
+                        ..
+                    } => {
+                        assert_eq!(*val, mtg_ir::obj_ref::Value::Fixed(Qty::from(7)));
+                    }
+                    _ => panic!("expected PreventNext with Creature target"),
+                }
+            }
+            _ => panic!("expected CreateReplacement"),
+        },
+        _ => panic!("expected spell"),
+    }
+}

@@ -3,6 +3,7 @@ use crate::cost::Cost;
 use crate::effect::Effect;
 use crate::filter::Filter;
 use crate::keyword::KeywordId;
+use crate::replacement::ReplacementEffect;
 pub use crate::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
     Trigger, TriggerLimit, TriggeredAbility,
@@ -32,6 +33,9 @@ pub struct StaticAbility {
     /// Optional condition required for the ability to function (e.g. "as long as it's your turn").
     #[serde(default)]
     pub condition: Option<Condition>,
+    /// Optional replacement or prevention effect carried by this static ability (rules 614-616).
+    #[serde(default)]
+    pub replacement: Option<ReplacementEffect>,
 }
 
 /// An ability on an object (rule 113).

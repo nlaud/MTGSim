@@ -1558,7 +1558,7 @@ impl Game {
     }
 
     /// Snapshot an object in a zone for trigger context / lookback.
-    fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
+    pub fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
         let state = match zone {
             ZoneId::Battlefield => self.battlefield.find(id).map(|g| g.state.clone()),
             ZoneId::Stack => self.stack.find(id).map(|g| g.state.clone()),
@@ -1587,7 +1587,7 @@ impl Game {
     }
 
     /// Tests if a snapshot matches a filter.
-    fn snapshot_matches_filter(
+    pub fn snapshot_matches_filter(
         &self,
         snapshot: &ObjectSnapshot,
         filter: &Filter,

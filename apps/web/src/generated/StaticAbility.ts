@@ -2,6 +2,7 @@
 import type { Condition } from "./Condition";
 import type { ContinuousModification } from "./ContinuousModification";
 import type { Filter } from "./Filter";
+import type { ReplacementEffect } from "./ReplacementEffect";
 
 /**
  * A static ability that continuously modifies the game state (rule 113.3d, 604).
@@ -18,4 +19,8 @@ modifications: Array<ContinuousModification>,
 /**
  * Optional condition required for the ability to function (e.g. "as long as it's your turn").
  */
-condition: Condition | null, };
+condition: Condition | null, 
+/**
+ * Optional replacement or prevention effect carried by this static ability (rules 614-616).
+ */
+replacement: ReplacementEffect | null, };

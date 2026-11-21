@@ -18,6 +18,7 @@ pub mod priority;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
+pub mod replacement;
 pub mod replay;
 pub mod resolution;
 pub mod rng;
@@ -37,6 +38,7 @@ pub use game::{Game, GameStage, PlayerState};
 pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
 pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+pub use replacement::{PendingEvent, ReplacementEffectRecord};
 pub use replay::{FormatConfig, ReplayFile, replay};
 pub use resolution::{ResolutionContext, StepResult, StepResultItem};
 pub use rng::Rng;
