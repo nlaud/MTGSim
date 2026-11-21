@@ -204,6 +204,9 @@ fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
         return Some(DeterminerAst::All);
     }
     if stream.match_word("another") {
+        if stream.match_word("target") {
+            return Some(DeterminerAst::AnotherTarget);
+        }
         return Some(DeterminerAst::Another);
     }
     if stream.match_word("other") {

@@ -21,6 +21,8 @@ pub mod priority;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
+pub mod batch;
+pub mod loops;
 pub mod replacement;
 pub mod replay;
 pub mod resolution;

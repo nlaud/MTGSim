@@ -598,6 +598,34 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     _ => {}
                 }
             }
+            ScenarioCmd::Record { start } => {
+                if game.pending_request.is_none() {
+                    let _ = game.advance();
+                }
+                let decision = if start {
+                    Decision::StartRecording
+                } else {
+                    Decision::StopRecording
+                };
+                game.submit(decision)
+                    .map_err(|e| anyhow!("Failed to change the recording: {e}"))?;
+            }
+            ScenarioCmd::Repeat(times) => {
+                if game.pending_request.is_none() {
+                    let _ = game.advance();
+                }
+                game.submit(Decision::RepeatRecorded { times })
+                    .map_err(|e| anyhow!("Failed to repeat the recording: {e}"))?;
+                let _ = game.advance();
+            }
+            ScenarioCmd::ExpectDraw => match &game.stage {
+                GameStage::Over(go) if go.winner.is_none() => {}
+                other => {
+                    return Err(anyhow!(
+                        "Expected the game to be a draw, but it is {other:?}"
+                    ));
+                }
+            },
             ScenarioCmd::CancelCast => {
                 game.submit(Decision::CancelCast)
                     .map_err(|e| anyhow!("Failed to cancel the cast: {e}"))?;

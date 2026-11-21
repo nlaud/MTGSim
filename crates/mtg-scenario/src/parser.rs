@@ -240,6 +240,24 @@ pub enum ScenarioCmd {
         winner: Option<usize>,
     },
     OrderTriggers(Vec<usize>),
+    /// Starts or stops recording the decisions of one loop iteration (rule 733).
+    Record {
+        start: bool,
+    },
+    /// Repeats the recorded decisions this many times (rule 733).
+    Repeat(mtg_core::Qty),
+    /// The game ended in a draw.
+    ExpectDraw,
+}
+
+/// A repeat count: a whole number, or a power of ten written `10^N`.
+fn parse_repeat_count(text: &str) -> Result<mtg_core::Qty> {
+    if let Some(exp) = text.strip_prefix("10^") {
+        let exp: usize = exp.parse()?;
+        let digits = format!("1{}", "0".repeat(exp));
+        return digits.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"));
+    }
+    text.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"))
 }
 
 pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
@@ -476,6 +494,26 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if line == "cancel cast" {
             cmds.push(ScenarioCmd::CancelCast);
+            continue;
+        }
+
+        if line == "record start" || line == "record stop" {
+            cmds.push(ScenarioCmd::Record {
+                start: line == "record start",
+            });
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("repeat ") {
+            cmds.push(ScenarioCmd::Repeat(
+                parse_repeat_count(rest.trim())
+                    .map_err(|e| anyhow!("Invalid repeat count on line {line_num}: {e}"))?,
+            ));
+            continue;
+        }
+
+        if line == "expect draw" {
+            cmds.push(ScenarioCmd::ExpectDraw);
             continue;
         }
 
@@ -779,4 +817,21 @@ fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
         }
     }
     Ok(pairs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeat_counts_take_whole_numbers_and_powers_of_ten() {
+        let cmds = parse_scenario("repeat 25\nrepeat 10^30\nrecord start\nrecord stop\n").unwrap();
+        assert_eq!(cmds[0], ScenarioCmd::Repeat(mtg_core::Qty::from(25)));
+        assert_eq!(
+            cmds[1],
+            ScenarioCmd::Repeat("1000000000000000000000000000000".parse().unwrap())
+        );
+        assert_eq!(cmds[2], ScenarioCmd::Record { start: true });
+        assert_eq!(cmds[3], ScenarioCmd::Record { start: false });
+    }
 }

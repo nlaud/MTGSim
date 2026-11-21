@@ -1,0 +1,16 @@
+# 104.4b - A loop of mandatory actions that repeats a game state is a draw.
+# One watcher makes you lose 1 life whenever you gain life, and the other makes you gain
+# 1 life whenever you lose life, so any life gain starts a loop nobody can stop.
+card "Test Forest" Land - Forest
+card "Test Sip" {G} Instant: You gain 1 life.
+card "Test Wane" {2}{B} Enchantment: Whenever you gain life, you lose 1 life.
+card "Test Wax" {2}{W} Enchantment: Whenever you lose life, you gain 1 life.
+
+seat 1 battlefield: Test Forest x1, Test Wane x1, Test Wax x1
+seat 1 hand: Test Sip x1
+turn 1 main1 seat 1
+
+cast "Test Sip"
+auto pay
+pass all
+expect draw

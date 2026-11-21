@@ -253,6 +253,11 @@ pub struct Game {
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
     pub blocked_attackers: std::collections::HashSet<GroupId>,
 
+    /// Loop recording state for decision shortcuts (rule 733).
+    pub loop_recorder: crate::loops::LoopRecorder,
+    /// Mandatory loop detector (rule 104.4b).
+    pub loop_detector: crate::loops::MandatoryLoopDetector,
+
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
     pub pending_request: Option<DecisionRequest>,
@@ -367,6 +372,8 @@ impl Game {
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
             blocked_attackers: std::collections::HashSet::new(),
+            loop_recorder: crate::loops::LoopRecorder::default(),
+            loop_detector: crate::loops::MandatoryLoopDetector::new(),
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -606,6 +613,7 @@ impl Game {
                     power: t.power,
                     toughness: t.toughness,
                     keywords: t.keywords.clone(),
+                    abilities: t.abilities.clone(),
                     ..Default::default()
                 };
                 Some(crate::catalog::CardDef::from_face(t.name.clone(), face))
@@ -1118,6 +1126,17 @@ impl Game {
         seat: usize,
         filter: &TargetFilter,
     ) -> Vec<TargetChoice> {
+        self.get_legal_target_choices_from(seat, filter, None)
+    }
+
+    /// Legal targets for a spell or ability. `source` is the object the target is chosen for,
+    /// which "another" in the filter excludes; without it every object is its own source.
+    pub fn get_legal_target_choices_from(
+        &self,
+        seat: usize,
+        filter: &TargetFilter,
+        source: Option<GroupId>,
+    ) -> Vec<TargetChoice> {
         let mut choices = Vec::new();
         match filter {
             TargetFilter::AnyTarget => {
@@ -1155,7 +1174,7 @@ impl Game {
             }
             TargetFilter::Permanent(f) => {
                 for g in &self.battlefield.groups {
-                    if self.matches_filter_static(g, f, seat) {
+                    if self.matches_static_ability_filter(g, f, source.unwrap_or(g.id), seat) {
                         let chars = self.compute_characteristics(g);
                         let is_opp = chars.controller != seat;
                         if !is_hexproof_against(&chars.keywords, is_opp) {
@@ -1192,7 +1211,11 @@ impl Game {
                             }
                             other => other.clone(),
                         };
-                        choices.extend(self.get_legal_target_choices(seat, &opp_filter));
+                        choices.extend(self.get_legal_target_choices_from(
+                            seat,
+                            &opp_filter,
+                            source,
+                        ));
                     }
                 }
             }
@@ -1301,10 +1324,13 @@ impl Game {
         let saved_ids = self.next_group_id;
         let saved_log_len = self.log_events.len();
         let old_req = self.pending_request.clone();
+        // Recording decisions do not answer the pending request.
+        let answers_request =
+            !matches!(decision, Decision::StartRecording | Decision::StopRecording);
         let result = self.apply(decision);
         match result {
             Ok(()) => {
-                if self.pending_request == old_req {
+                if answers_request && self.pending_request == old_req {
                     self.pending_request = None;
                 }
             }
@@ -1321,7 +1347,15 @@ impl Game {
             return Err(DecisionError::GameAlreadyOver);
         }
 
+        // Only passing priority keeps a chain of automatic steps a mandatory loop (rule 104.4b).
+        if !matches!(decision, Decision::PassPriority) {
+            self.loop_detector.reset();
+        }
+
         match decision {
+            Decision::StartRecording => self.start_recording(),
+            Decision::StopRecording => self.stop_recording(),
+            Decision::RepeatRecorded { times } => self.repeat_recorded(times),
             Decision::Keep => {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
@@ -1469,6 +1503,9 @@ impl Game {
                                 self.collect_triggers();
                                 self.process_pending_triggers_apnap();
                                 self.priority_player = Some(self.active_player);
+                                if self.check_mandatory_loop() {
+                                    return Ok(());
+                                }
                             } else {
                                 // Stack is empty: advance to next step
                                 for p in &mut self.players {
@@ -1860,7 +1897,11 @@ impl Game {
                     if !targets.is_empty() {
                         let mut legal_choices = Vec::new();
                         for spec in &targets {
-                            legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
+                            legal_choices.push(self.get_legal_target_choices_from(
+                                seat,
+                                &spec.filter,
+                                Some(group_id),
+                            ));
                         }
                         let pending_act = PendingActivation {
                             source_group_id: group_id,

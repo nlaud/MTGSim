@@ -3,7 +3,7 @@
 use crate::catalog::TokenDef;
 use crate::combat::CombatMove;
 use crate::continuous::ContinuousEffectRecord;
-use crate::decision::{Decision, DecisionRequest};
+use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
@@ -997,11 +997,6 @@ impl Game {
                 let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
                 self.bump_characteristics_generation();
                 self.apply_enters_battlefield_replacements(actual_gid, seat);
-                self.decision_log.push(Decision::CreateTokens {
-                    seat,
-                    definition: definition.clone(),
-                    qty: qty.clone(),
-                });
                 self.log_events.push(LogEvent::CreateTokens {
                     seat,
                     name: definition.name,
@@ -1011,6 +1006,15 @@ impl Game {
                     kind: GameEventKind::TokenCreated {
                         object: actual_gid,
                         player: seat,
+                    },
+                    qty: qty.clone(),
+                });
+                // A token enters the battlefield from outside every zone (rule 111.1).
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::ZoneChange {
+                        object: actual_gid,
+                        from: ZoneId::Command,
+                        to: ZoneId::Battlefield,
                     },
                     qty,
                 });

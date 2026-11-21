@@ -152,6 +152,18 @@ impl ResolutionContext {
 
 impl Game {
     pub fn resolve_top_of_stack(&mut self) {
+        // A run of identical objects resolves in one step only when that provably equals
+        // resolving them one by one. Otherwise one object is split off the run and resolves
+        // alone, and the rest of the run waits below it.
+        if let Some(top) = self.stack.runs.first().cloned()
+            && top.qty > Qty::ONE
+            && !crate::batch::can_batch_resolve(self, &top)
+        {
+            let single_id = self.gen_group_id();
+            if let Some(single) = self.stack.split_off(top.id, &Qty::ONE, single_id) {
+                self.stack.runs.insert(0, single);
+            }
+        }
         // The object stays on the stack while it resolves, so it shows there while its
         // controller makes a choice it asks for (rule 608.2).
         let Some(spell_group) = self.stack.runs.first().cloned() else {
@@ -492,7 +504,7 @@ impl Game {
 
         match eff {
             Effect::DealDamage { target: _, amount } => {
-                let amt = self.eval_context_value(amount, context);
+                let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
                 for target in &context.targets {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                         source: context.source,
@@ -624,7 +636,7 @@ impl Game {
                 keywords,
                 player,
             } => {
-                let cnt = self.eval_context_value(count, context);
+                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
                 let recipients = self.eval_context_player(player, controller, context);
                 for p in recipients {
                     let token_def = crate::catalog::TokenDef {
@@ -784,7 +796,7 @@ impl Game {
                 counter,
                 count,
             } => {
-                let cnt = self.eval_context_value(count, context);
+                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
                 for target in &context.targets {
                     if let TargetChoice::Object(gid) = target {
                         if self
@@ -914,7 +926,9 @@ impl Game {
                 for p in recipients {
                     match mana {
                         ManaProduction::Fixed(cost) => {
-                            self.players[p].mana_pool.add_cost(cost);
+                            self.players[p]
+                                .mana_pool
+                                .add_cost_times(cost, &context.batch_qty);
                         }
                         ManaProduction::Flexible {
                             amount,

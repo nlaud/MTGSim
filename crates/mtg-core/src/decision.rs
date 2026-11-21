@@ -319,6 +319,15 @@ pub enum Decision {
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
     },
+    /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
+    StartRecording,
+    /// Stop recording decisions.
+    StopRecording,
+    /// Replay the recorded sequence of decisions N times (rule 733).
+    /// `times` may be very large (e.g. 10^30).
+    RepeatRecorded {
+        times: Qty,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
