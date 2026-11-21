@@ -1,0 +1,187 @@
+//! Invented cards for the table UI tests: attachments, a Vehicle, a Saga, a battle, modes, X,
+//! kicker, flashback, a sacrifice cost, control, and per-opponent targets.
+//! Most cost {0}, so a test can cast them without lands.
+//! Synthetic Surge has X in its cost, which asks for the value of X, and gains a fixed life.
+
+/// One invented card. `number` makes its ids: 41 gives the card id
+/// `41414141-4141-4141-4141-414141414141` and the oracle id `...000000000041`.
+fn table_ui_card(
+    base_url: &str,
+    number: u32,
+    name: &str,
+    mana_cost: &str,
+    type_line: &str,
+    oracle_text: &str,
+    extra: serde_json::Value,
+) -> serde_json::Value {
+    let h = format!("{number:02x}");
+    let id = format!("{h}{h}{h}{h}-{h}{h}-{h}{h}-{h}{h}-{h}{h}{h}{h}{h}{h}");
+    let image = |size: &str| format!("{base_url}/images/{id}/0/{size}.png?t=1700000000");
+    let mut card = serde_json::json!({
+        "id": id,
+        "oracle_id": format!("00000000-0000-0000-0000-{number:012}"),
+        "name": name,
+        "layout": "normal",
+        "mana_cost": mana_cost,
+        "cmc": 0.0,
+        "type_line": type_line,
+        "oracle_text": oracle_text,
+        "colors": [],
+        "color_identity": [],
+        "keywords": [],
+        "legalities": {
+            "standard": "legal",
+            "pioneer": "legal",
+            "modern": "legal",
+            "legacy": "legal",
+            "vintage": "legal",
+            "pauper": "legal",
+            "commander": "legal"
+        },
+        "games": ["paper"],
+        "set": "syn",
+        "collector_number": number.to_string(),
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "image_uris": {
+            "grid": image("grid"),
+            "display": image("display"),
+            "normal": image("normal"),
+            "large": image("large"),
+            "art_crop": image("art_crop")
+        },
+        "artist": format!("Synthetic Artist {number}")
+    });
+    if let (Some(card), Some(extra)) = (card.as_object_mut(), extra.as_object()) {
+        for (key, value) in extra {
+            card.insert(key.clone(), value.clone());
+        }
+    }
+    card
+}
+
+pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
+    let card = |number, name, mana_cost, type_line, text, extra| {
+        table_ui_card(base_url, number, name, mana_cost, type_line, text, extra)
+    };
+    vec![
+        card(
+            41,
+            "Synthetic Rampart",
+            "{0}",
+            "Enchantment - Aura",
+            "Enchant creature\nEnchanted creature gets +2/+2.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            42,
+            "Synthetic Blade",
+            "{0}",
+            "Artifact - Equipment",
+            "Equipped creature gets +1/+1.\nEquip {0}",
+            serde_json::json!({}),
+        ),
+        card(
+            43,
+            "Synthetic Skiff",
+            "{0}",
+            "Artifact - Vehicle",
+            "Crew 1",
+            serde_json::json!({ "power": "3", "toughness": "3" }),
+        ),
+        card(
+            44,
+            "Synthetic Chronicle",
+            "{0}",
+            "Enchantment - Saga",
+            "I - Draw a card.\nII - You gain 2 life.\nIII - Draw a card.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            45,
+            "Synthetic Bastion",
+            "{0}",
+            "Battle - Siege",
+            "When Synthetic Bastion is defeated, draw a card.",
+            serde_json::json!({ "defense": "4", "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            46,
+            "Synthetic Charm",
+            "{0}",
+            "Sorcery",
+            "Choose one -\n* Draw a card.\n* You gain 3 life.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            47,
+            "Synthetic Duet",
+            "{0}",
+            "Sorcery",
+            "Choose two -\n* Draw a card.\n* You gain 3 life.\n* Synthetic Duet deals 1 damage to any target.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
+        card(
+            48,
+            "Synthetic Surge",
+            "{X}{G}",
+            "Sorcery",
+            "You gain 3 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
+        ),
+        card(
+            49,
+            "Synthetic Flare",
+            "{R}",
+            "Instant",
+            "Kicker {1}\nFlashback {1}{R}\nSynthetic Flare deals 2 damage to any target.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            50,
+            "Synthetic Altar",
+            "{0}",
+            "Sorcery",
+            "As an additional cost to cast Synthetic Altar, sacrifice a creature.\nDraw two cards.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
+        card(
+            51,
+            "Synthetic Seizure",
+            "{0}",
+            "Sorcery",
+            "Gain control of target creature until end of turn.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            52,
+            "Synthetic Purge",
+            "{0}",
+            "Sorcery",
+            "For each opponent, destroy target creature that player controls.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
+        card(
+            53,
+            "Synthetic Squire",
+            "{0}",
+            "Creature - Human Soldier",
+            "",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["W"],
+                "color_identity": ["W"]
+            }),
+        ),
+        card(
+            54,
+            "Synthetic Dominion",
+            "{0}",
+            "Enchantment - Aura",
+            "Enchant creature\nYou control enchanted creature.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+    ]
+}

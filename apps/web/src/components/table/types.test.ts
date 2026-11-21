@@ -48,6 +48,10 @@ function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
       supertypes: [],
       subtypes: ['Elephant'],
       colors: ['green'],
+      xValue: null,
+      chosenModes: [],
+      kickerPaid: false,
+      castWithFlashback: false,
       ...overrides,
     },
   };

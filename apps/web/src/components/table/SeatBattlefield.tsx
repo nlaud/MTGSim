@@ -10,6 +10,7 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
+import { attachmentsByHost, tuckedIds } from './attachments';
 import { getGroupCardInfo } from './types';
 import type { CardZoomHandler, PendingPart } from './types';
 
@@ -37,6 +38,11 @@ interface SeatBattlefieldProps {
   /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
+  /** The planeswalkers and battles that the attacker being placed can attack. */
+  attackTargetIds?: GroupId[] | undefined;
+  /** Cards in this seat's graveyard that can be cast now, such as with flashback. */
+  castableGraveyardIds?: GroupId[] | undefined;
+  onCastFromGraveyard?: ((groupId: GroupId) => void) | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
@@ -67,6 +73,9 @@ export function SeatBattlefield({
   legalBlockerIds,
   selectedBlockerId,
   clickableManaSourceIds,
+  attackTargetIds,
+  castableGraveyardIds,
+  onCastFromGraveyard,
   onTileClick,
   onPlayerTargetClick,
   onSetLife,
@@ -82,7 +91,12 @@ export function SeatBattlefield({
   // Filter permanents controlled by this seat
   const seatRef = useRef<HTMLDivElement>(null);
   usePartReturn(seatRef);
-  const seatPermanents = battlefield.filter((g) => g.state.controller === seatIndex);
+  // An attachment is drawn tucked under its host, whoever controls it.
+  const attachments = attachmentsByHost(battlefield);
+  const tucked = tuckedIds(attachments);
+  const seatPermanents = battlefield.filter(
+    (g) => g.state.controller === seatIndex && !tucked.has(g.id),
+  );
 
   // Group permanents into Creatures, Lands, Others
   const creatures: (GroupView | Group)[] = [];
@@ -214,6 +228,9 @@ export function SeatBattlefield({
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      isAttackTarget={attackTargetIds?.includes(g.id)}
+      attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
+      legalTargetIds={legalTargetIds}
       onTileClick={onTileClick}
       onHoverCard={onHoverCard}
       onLeaveCard={onLeaveCard}
@@ -287,6 +304,8 @@ export function SeatBattlefield({
         libraryCount={libraryCount}
         graveyard={graveyard}
         cardCache={cardCache}
+        castableIds={castableGraveyardIds}
+        onCast={onCastFromGraveyard}
         onHoverCard={onHoverCard}
         onLeaveCard={onLeaveCard}
         onContextMenuCard={onContextMenuCard}

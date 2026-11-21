@@ -89,7 +89,11 @@ impl Ability {
                         if let Some(mode) = modes.modes.get(idx) {
                             targets.extend(mode.targets.iter().cloned());
                             for mode_eff in &mode.effects {
-                                if let Some(spec) = mode_eff.target_spec() {
+                                // A parsed mode lists the targets of its effects in `targets`
+                                // too, and a target is asked for once.
+                                if let Some(spec) = mode_eff.target_spec()
+                                    && !mode.targets.contains(spec)
+                                {
                                     targets.push(spec.clone());
                                 }
                             }

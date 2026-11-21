@@ -101,5 +101,20 @@ describe('abilitySummary', () => {
         activated: { costs: ['tap'], effects: [], is_mana_ability: false, restrictions: [] },
       }),
     ).toBe('Activated');
+    expect(
+      abilityKindLabel({
+        activated: { costs: [{ crew: 2 }], effects: [], is_mana_ability: false, restrictions: [] },
+      }),
+    ).toBe('Crew');
+    expect(
+      abilityKindLabel({
+        activated: {
+          costs: [{ mana: { generic: 1 } as never }],
+          effects: [{ attach: { target: {} as never } }],
+          is_mana_ability: false,
+          restrictions: [],
+        },
+      }),
+    ).toBe('Equip');
   });
 });

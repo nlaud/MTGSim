@@ -31,6 +31,10 @@ function sampleGroup(): GroupView {
       supertypes: [],
       subtypes: ['Bear'],
       colors: ['green'],
+      xValue: null,
+      chosenModes: [],
+      kickerPaid: false,
+      castWithFlashback: false,
       trace: [
         {
           layer: 'copy',

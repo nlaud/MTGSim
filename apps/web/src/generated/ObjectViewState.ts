@@ -20,4 +20,20 @@ export type ObjectViewState = { kind: ObjectKind | null, owner: number, controll
 /**
  * The face in use, for a card with more than one face.
  */
-currentFace?: number, };
+currentFace?: number, 
+/**
+ * The value of X announced for a spell on the stack (rule 107.3).
+ */
+xValue: Qty | null, 
+/**
+ * The indexes of the modes chosen for a spell on the stack (rule 700.2).
+ */
+chosenModes: Array<number>, 
+/**
+ * Whether the spell on the stack was cast with its kicker paid (rule 702.33).
+ */
+kickerPaid: boolean, 
+/**
+ * Whether the spell on the stack was cast with flashback (rule 702.34).
+ */
+castWithFlashback: boolean, };

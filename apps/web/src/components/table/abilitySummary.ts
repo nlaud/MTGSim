@@ -176,6 +176,8 @@ export function abilityKindLabel(ab: Ability): string {
       return 'Loyalty';
     }
     if (ab.activated.is_mana_ability) return 'Mana';
+    if (ab.activated.costs.some((c) => typeof c === 'object' && 'crew' in c)) return 'Crew';
+    if (ab.activated.effects.some((e) => typeof e === 'object' && 'attach' in e)) return 'Equip';
     return 'Activated';
   }
   if ('triggered' in ab) return 'Triggered';

@@ -9,6 +9,7 @@ import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
 import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
 import { summarizeEffects } from './abilitySummary';
+import { castNotes } from './castNotes';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
@@ -149,6 +150,7 @@ export function StackPanel({
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
             const effectSummary = abilityData ? summarizeEffects(abilityData.effects) : null;
+            const notes = castNotes(group);
 
             return (
               <div
@@ -198,6 +200,15 @@ export function StackPanel({
                     </b>
                   </div>
                   {effectSummary && <div className="stk-effect">{effectSummary}</div>}
+                  {notes.length > 0 && (
+                    <div className="stk-notes">
+                      {notes.map((note) => (
+                        <span key={note} className="stk-note">
+                          {note}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <small>{controllerName}</small>
                 </div>
               </div>

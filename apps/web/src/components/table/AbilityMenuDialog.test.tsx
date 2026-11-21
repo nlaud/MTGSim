@@ -57,6 +57,10 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       supertypes: [],
       subtypes: [],
       colors: [],
+      xValue: null,
+      chosenModes: [],
+      kickerPaid: false,
+      castWithFlashback: false,
       ...overrides,
     },
   };

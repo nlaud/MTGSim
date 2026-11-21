@@ -82,6 +82,8 @@ export function AbilityMenuDialog({
         } else {
           disabledReason = 'Only one loyalty ability per turn';
         }
+      } else if (kindLabel === 'Crew') {
+        disabledReason = 'Not enough untapped creature power to crew';
       } else if (act.costs.includes('tap') && group.state.tapped) {
         disabledReason = 'Already tapped';
       } else if (
@@ -121,8 +123,10 @@ export function AbilityMenuDialog({
       setQty('');
       return;
     }
-    const n = Math.max(1, Math.min(Number(group.qty), Number(raw)));
-    setQty(n.toString());
+    // A pile can hold more than a number can count exactly, so the limit is checked as a BigInt.
+    const max = BigInt(group.qty);
+    const n = BigInt(raw);
+    setQty((n < 1n ? 1n : n > max ? max : n).toString());
   };
 
   const handleActivate = (abilityIndex: number) => {

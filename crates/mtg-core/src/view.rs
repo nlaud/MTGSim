@@ -2,7 +2,7 @@ use crate::continuous::{ComputedCharacteristics, EffectId};
 use crate::events::CombatDamageEvent;
 use crate::game::{Game, LogEvent};
 use crate::mana_pool::ManaPool;
-use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replay::ReplayFile;
 use crate::turn::{Phase, Step};
@@ -56,6 +56,18 @@ pub struct ObjectViewState {
     #[serde(default)]
     #[ts(optional)]
     pub current_face: Option<usize>,
+    /// The value of X announced for a spell on the stack (rule 107.3).
+    #[serde(default)]
+    pub x_value: Option<Qty>,
+    /// The indexes of the modes chosen for a spell on the stack (rule 700.2).
+    #[serde(default)]
+    pub chosen_modes: Vec<usize>,
+    /// Whether the spell on the stack was cast with its kicker paid (rule 702.33).
+    #[serde(default)]
+    pub kicker_paid: bool,
+    /// Whether the spell on the stack was cast with flashback (rule 702.34).
+    #[serde(default)]
+    pub cast_with_flashback: bool,
 }
 
 /// Sanitized view of a counted group.
@@ -111,6 +123,10 @@ impl GroupView {
                 subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
                 colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
                 current_face: Some(g.state.current_face),
+                x_value: g.state.x_value.clone(),
+                chosen_modes: g.state.chosen_modes.clone(),
+                kicker_paid: g.state.kicker_paid,
+                cast_with_flashback: g.state.cast_with_flashback,
             },
         }
     }
@@ -297,7 +313,17 @@ impl Game {
             phase: self.phase,
             step: self.step,
             players,
-            battlefield: self.battlefield.groups.clone(),
+            // Control effects change who controls a permanent, so each shows its controller now.
+            battlefield: self
+                .battlefield
+                .groups
+                .iter()
+                .map(|g| {
+                    let mut shown = g.clone();
+                    shown.state.controller = PlayerId(self.effective_controller(g));
+                    shown
+                })
+                .collect(),
             stack: self.stack.runs.clone(),
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),

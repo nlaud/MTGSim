@@ -44,6 +44,8 @@ interface PassPriorityControlProps {
   isTargeting?: boolean | undefined;
   targetCount?: number | undefined;
   totalTargets?: number | undefined;
+  /** What the target to choose can be, such as "a creature controlled by Seat 2". */
+  targetText?: string | undefined;
 }
 
 export function PassPriorityControl({
@@ -73,6 +75,7 @@ export function PassPriorityControl({
   isTargeting = false,
   targetCount = 0,
   totalTargets = 1,
+  targetText,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
 
@@ -88,7 +91,8 @@ export function PassPriorityControl({
   } else if (isDeclareBlockers) {
     status = 'Declare blockers';
   } else if (isTargeting) {
-    status = `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
+    status =
+      targetText ?? `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
   } else if (priorityPlayerName) {
     status = `${priorityPlayerName} has priority`;
   } else {

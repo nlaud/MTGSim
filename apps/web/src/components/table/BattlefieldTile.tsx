@@ -11,6 +11,7 @@ import {
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo } from './types';
+import { tileBadges } from './tileBadges';
 import { kindKey } from './zoneAnimation';
 import type { CardZoomHandler, PendingPart } from './types';
 
@@ -33,6 +34,12 @@ interface BattlefieldTileProps {
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
   isManaClickable?: boolean | undefined;
+  /** The attacker being placed can attack this planeswalker or battle. */
+  isAttackTarget?: boolean | undefined;
+  /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
+  attachments?: readonly (GroupView | Group)[] | undefined;
+  /** The ids of permanents that the spell or ability being cast can target. */
+  legalTargetIds?: readonly number[] | undefined;
   /** `part` tells the picked part of a pile from the rest of it. */
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
@@ -72,6 +79,9 @@ export function BattlefieldTile({
   isLegalBlocker = false,
   isSelectedBlocker = false,
   isManaClickable = false,
+  isAttackTarget = false,
+  attachments = [],
+  legalTargetIds = [],
   onTileClick,
   onHoverCard,
   onLeaveCard,
@@ -87,9 +97,10 @@ export function BattlefieldTile({
   const displayUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'display') : null;
   const artUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
 
+  const notes = activeEffects(group, info);
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     if (onHoverCard) {
-      onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect(), activeEffects(group, info));
+      onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect(), notes);
     }
   };
 
@@ -119,6 +130,13 @@ export function BattlefieldTile({
     }
   };
 
+  /** The zoom follows the pointer between the tile and an attachment tucked under it. */
+  const showHostZoom = () => {
+    if (onHoverCard && (displayUrl || notes.length > 0)) {
+      onHoverCard(displayUrl, rootRef.current?.getBoundingClientRect() ?? null, notes);
+    }
+  };
+
   // Like the deck view, a pile shows its count only when it holds more copies than it draws.
   const showCount = isCountGreaterThan(group.qty, MAX_STACKED_COPIES);
 
@@ -128,6 +146,7 @@ export function BattlefieldTile({
     isLegalAttacker ||
     isLegalBlocker ||
     isManaClickable ||
+    isAttackTarget ||
     isAttacking ||
     Boolean(onTileClick);
 
@@ -177,6 +196,8 @@ export function BattlefieldTile({
     isSelectedBlocker ? 'selected-blocker' : '',
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
+    isAttackTarget ? 'attack-target' : '',
+    attachments.length > 0 ? 'has-attachments' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -190,6 +211,7 @@ export function BattlefieldTile({
       data-part-key={part?.key}
       data-kind={kindKey(group.state.kind)}
       data-qty={group.qty}
+      data-attachments={attachments.length > 0 ? attachments.length : undefined}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}
@@ -199,10 +221,39 @@ export function BattlefieldTile({
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
       aria-label={`${formatQty(group.qty)} ${info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
-      style={{ cursor: isClickable ? (isTargetCandidate ? 'crosshair' : 'pointer') : 'default' }}
+      style={
+        {
+          cursor: isClickable
+            ? isTargetCandidate || isAttackTarget
+              ? 'crosshair'
+              : 'pointer'
+            : 'default',
+          '--att-n': attachments.length,
+        } as CSSProperties
+      }
     >
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">
+        {attachments.length > 0 && (
+          <div className="bf-attachments">
+            {attachments.map((attached, index) => (
+              <AttachedStrip
+                key={attached.id}
+                group={attached}
+                index={index}
+                hostName={info.name}
+                cardCache={cardCache}
+                tokenArt={tokenArt}
+                isSandbox={isSandbox}
+                isTargetCandidate={legalTargetIds.includes(attached.id)}
+                onTileClick={onTileClick}
+                onMoveClick={onMoveClick}
+                onHoverCard={onHoverCard}
+                onHostHover={showHostZoom}
+              />
+            ))}
+          </div>
+        )}
         {/* The copies behind the front card, deepest first. Each shows the art too. */}
         {Array.from({ length: layers - 1 }, (_, i) => layers - 1 - i).map((depth) => (
           <i
@@ -232,6 +283,11 @@ export function BattlefieldTile({
                 [{group.state.counters.loyalty}]
               </span>
             )}
+            {tileBadges(group).map((badge) => (
+              <span key={badge.kind} className={`badge badge-${badge.kind}`} title={badge.title}>
+                {badge.text}
+              </span>
+            ))}
             {group.state.counters.p1P1 && (
               <span
                 className="badge badge-counter badge-plus"
@@ -266,6 +322,87 @@ export function BattlefieldTile({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+interface AttachedStripProps {
+  group: GroupView | Group;
+  index: number;
+  hostName: string;
+  cardCache: Record<string, CardDetail>;
+  tokenArt?: Record<string, string | null> | undefined;
+  isSandbox: boolean;
+  isTargetCandidate: boolean;
+  onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
+  onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
+  /** Puts the zoom back on the host when the pointer leaves the strip. */
+  onHostHover: () => void;
+}
+
+/**
+ * An Aura, Equipment or other permanent tucked under its host: a strip of its art and name
+ * that shows below the host. A pile of them shows its count. Hovering it outlines the host.
+ */
+function AttachedStrip({
+  group,
+  index,
+  hostName,
+  cardCache,
+  tokenArt,
+  isSandbox,
+  isTargetCandidate,
+  onTileClick,
+  onMoveClick,
+  onHoverCard,
+  onHostHover,
+}: AttachedStripProps) {
+  const info = getGroupCardInfo(group, cardCache, tokenArt);
+  const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
+  const artUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'art') : null;
+  const pile = group.qty !== '1';
+  const activate = (e: MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    if (isSandbox) {
+      onMoveClick?.(group, info.name, e.currentTarget.getBoundingClientRect());
+    } else {
+      onTileClick?.(group);
+    }
+  };
+  return (
+    <div
+      className={isTargetCandidate ? 'bf-attach target-legal' : 'bf-attach'}
+      style={{ '--i': index } as CSSProperties}
+      data-group-id={group.id.toString()}
+      data-attached-to={group.state.attachedTo ?? undefined}
+      data-qty={group.qty}
+      role="button"
+      tabIndex={0}
+      title={`${info.name}, attached to ${hostName}`}
+      aria-label={`${formatQty(group.qty)} ${info.name}, attached to ${hostName}`}
+      onClick={activate}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          onTileClick?.(group);
+        }
+      }}
+      onMouseEnter={(e) => {
+        if (displayUrl) {
+          onHoverCard?.(
+            displayUrl,
+            e.currentTarget.getBoundingClientRect(),
+            activeEffects(group, info),
+          );
+        }
+      }}
+      onMouseLeave={onHostHover}
+    >
+      {artUrl ? <img src={artUrl} alt="" /> : <span className="art-ph" aria-hidden="true" />}
+      <span className="bf-attach-name">{info.name}</span>
+      {pile && <span className="bf-attach-count">x{formatQty(group.qty)}</span>}
     </div>
   );
 }
