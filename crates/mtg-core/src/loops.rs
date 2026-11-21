@@ -561,6 +561,20 @@ fn canonical(text: &str) -> String {
     out
 }
 
+/// The state as it matters for what happens next: the per-turn counters only decide whether
+/// an ability was used this turn (a limit of once each turn), so they count as zero or one.
+fn behavior_state(state: &ObjectState) -> ObjectState {
+    let mut s = state.clone();
+    for v in s
+        .activations_this_turn
+        .values_mut()
+        .chain(s.triggers_this_turn.values_mut())
+    {
+        *v = (*v).min(1);
+    }
+    s
+}
+
 /// A hash of everything that decides what the game does next, for mandatory loop detection.
 pub fn state_hash(game: &Game) -> u64 {
     use std::fmt::Write;
@@ -591,7 +605,7 @@ pub fn state_hash(game: &Game) -> u64 {
     for (tag, seat) in zone_list(game) {
         let mut parts: Vec<String> = zone_groups(game, tag, seat)
             .iter()
-            .map(|g| format!("{:?}x{}", g.state, g.qty))
+            .map(|g| format!("{:?}x{}", behavior_state(&g.state), g.qty))
             .collect();
         if tag != ZONE_STACK && tag != ZONE_LIBRARY && tag != ZONE_GRAVEYARD {
             parts.sort();

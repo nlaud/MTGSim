@@ -18,6 +18,8 @@ pub enum DeterminerAst {
     All,
     A,
     Another,
+    /// "another target": a target other than the source.
+    AnotherTarget,
     Other,
     Any,
 }

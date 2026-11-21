@@ -1698,7 +1698,11 @@ impl Game {
         let mut chosen_targets = Vec::new();
         if !target_specs.is_empty() {
             for spec in &target_specs {
-                let choices = self.get_legal_target_choices(pt.controller, &spec.filter);
+                let choices = self.get_legal_target_choices_from(
+                    pt.controller,
+                    &spec.filter,
+                    Some(pt.source_group_id),
+                );
                 if choices.is_empty() {
                     // Rule 603.3d: no legal target, ability is removed from stack
                     return;

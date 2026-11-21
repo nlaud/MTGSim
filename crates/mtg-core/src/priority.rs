@@ -270,7 +270,9 @@ impl Game {
                 let mut targets_ok = true;
                 for eff in effects {
                     if let Some(spec) = eff.target_spec()
-                        && self.get_legal_target_choices(seat, &spec.filter).is_empty()
+                        && self
+                            .get_legal_target_choices_from(seat, &spec.filter, Some(group.id))
+                            .is_empty()
                     {
                         targets_ok = false;
                         break;

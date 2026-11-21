@@ -1076,6 +1076,7 @@ pub fn is_targeted(np: &NounPhraseAst) -> bool {
     matches!(
         np.determiner,
         Some(DeterminerAst::Target)
+            | Some(DeterminerAst::AnotherTarget)
             | Some(DeterminerAst::UpToTarget(_))
             | Some(DeterminerAst::NTarget(_))
     ) || matches!(np.head, HeadNounAst::AnyTarget)
@@ -1150,8 +1151,10 @@ fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
 pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
     let mut parts = Vec::new();
 
-    if np.determiner == Some(DeterminerAst::Other) || np.determiner == Some(DeterminerAst::Another)
-    {
+    if matches!(
+        np.determiner,
+        Some(DeterminerAst::Other | DeterminerAst::Another | DeterminerAst::AnotherTarget)
+    ) {
         parts.push(Filter::Not(Box::new(Filter::SelfRef)));
     }
 
