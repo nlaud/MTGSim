@@ -146,9 +146,39 @@ pub struct ObjectState {
     pub cast_with_flashback: bool,
     #[serde(default)]
     pub kicker_paid: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub current_face: usize,
+    #[serde(default)]
+    #[ts(skip)]
+    pub cast_prototyped: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub cast_as_adventure: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub on_an_adventure: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub is_fused: bool,
+    /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
+    #[serde(default)]
+    #[ts(skip)]
+    pub half_chosen: bool,
 }
 
 impl ObjectState {
+    /// Forgets which face or half was chosen when casting, as the object leaves the stack or
+    /// battlefield for another zone (rules 709.4, 712.8a, 718.3).
+    pub fn reset_face(&mut self) {
+        self.current_face = 0;
+        self.cast_prototyped = false;
+        self.cast_as_adventure = false;
+        self.is_fused = false;
+        self.half_chosen = false;
+        self.on_an_adventure = false;
+    }
+
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
         Self {
             kind: ObjectKind::Card(card_id.into()),
@@ -175,6 +205,12 @@ impl ObjectState {
             x_value: None,
             cast_with_flashback: false,
             kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
         }
     }
 
@@ -204,6 +240,12 @@ impl ObjectState {
             x_value: None,
             cast_with_flashback: false,
             kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
         }
     }
 
@@ -233,6 +275,12 @@ impl ObjectState {
             x_value: None,
             cast_with_flashback: false,
             kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
         }
     }
 

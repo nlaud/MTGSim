@@ -99,26 +99,64 @@ impl ComputedCharacteristics {
         match &state.kind {
             ObjectKind::Card(card_id) => {
                 if let Some(def) = catalog.get(card_id) {
-                    let mut keywords = Vec::new();
-                    for ab in &def.face.abilities {
+                    let active = def.active_face(state);
+                    let mut keywords = active.keywords.clone();
+                    for ab in &active.abilities {
                         if let Ability::Keyword(kw) = ab {
                             if !keywords.contains(kw) {
                                 keywords.push(*kw);
                             }
                         }
                     }
+
+                    // Rule 712.8e: While a transforming double-faced card is on the stack or
+                    // battlefield with its back face up, it has no mana cost, but its mana value
+                    // is the mana value of its front face.
+                    let mana_value =
+                        if def.layout == mtg_ir::CardLayout::Transform && state.current_face == 1 {
+                            def.faces
+                                .first()
+                                .and_then(|f| f.mana_cost.as_ref())
+                                .map_or(0, |c| c.mana_value())
+                        } else {
+                            active.mana_cost.as_ref().map_or(0, |c| c.mana_value())
+                        };
+
+                    // Rule 718.3 & 718.4: Prototyped card has prototype cost, colors, power, and toughness;
+                    // retains card types, supertypes, subtypes, and abilities from normal face.
+                    let (card_types, supertypes, subtypes, abilities) = if def.layout
+                        == mtg_ir::CardLayout::Prototype
+                        && state.cast_prototyped
+                        && !def.faces.is_empty()
+                    {
+                        let base = &def.faces[0];
+                        (
+                            base.card_types.clone(),
+                            base.supertypes.clone(),
+                            base.subtypes.clone(),
+                            base.abilities.clone(),
+                        )
+                    } else {
+                        (
+                            active.card_types.clone(),
+                            active.supertypes.clone(),
+                            active.subtypes.clone(),
+                            active.abilities.clone(),
+                        )
+                    };
+
                     Self {
-                        name: def.face.name.clone(),
-                        card_types: def.face.card_types.clone(),
-                        supertypes: def.face.supertypes.clone(),
-                        subtypes: def.face.subtypes.clone(),
-                        colors: def.face.colors(),
+                        name: def.active_name(state).to_string(),
+                        card_types,
+                        supertypes,
+                        subtypes,
+                        colors: active.colors(),
                         controller: state.controller.0,
                         keywords,
-                        abilities: def.face.abilities.clone(),
-                        power: def.face.power,
-                        toughness: def.face.toughness,
-                        mana_value: def.face.mana_cost.as_ref().map_or(0, |c| c.mana_value()),
+                        abilities,
+                        power: active.power,
+                        toughness: active.toughness,
+                        mana_value,
                         cant_attack: false,
                         cant_block: false,
                         cant_be_blocked: false,

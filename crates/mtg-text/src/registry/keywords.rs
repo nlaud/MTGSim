@@ -18,6 +18,7 @@ pub fn parse_keyword(word: &str) -> Option<KeywordId> {
         "hexproof" => Some(KeywordId::Hexproof),
         "indestructible" => Some(KeywordId::Indestructible),
         "flash" => Some(KeywordId::Flash),
+        "fuse" => Some(KeywordId::Fuse),
         _ => None,
     }
 }

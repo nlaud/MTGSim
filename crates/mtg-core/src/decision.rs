@@ -141,7 +141,26 @@ pub enum DecisionRequest {
         count: Qty,
         options: Vec<(GroupId, Qty)>,
     },
+    /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
+    ChooseFace {
+        seat: usize,
+        spell_group_id: GroupId,
+        options: Vec<FaceOption>,
+    },
     GameOver(GameOver),
+}
+
+/// An available option when choosing which face or characteristics to cast or play.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct FaceOption {
+    pub face_index: usize,
+    pub name: String,
+    pub mana_cost: Option<mtg_ir::mana::ManaCost>,
+    pub is_land: bool,
+    pub is_fused: bool,
+    pub is_prototyped: bool,
 }
 
 impl DecisionRequest {
@@ -162,6 +181,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
             DecisionRequest::ChooseX { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -247,6 +267,9 @@ pub enum Decision {
     },
     ChooseColorChoice {
         choices: Vec<(ManaColor, Qty)>,
+    },
+    ChooseFace {
+        choice_index: usize,
     },
     DeclareAttackers {
         attacks: Vec<(GroupId, Qty, crate::combat::AttackTarget)>,

@@ -21,6 +21,7 @@ pub enum KeywordId {
     Reach,
     Trample,
     Vigilance,
+    Fuse,
 }
 
 impl KeywordId {
@@ -41,6 +42,7 @@ impl KeywordId {
             Self::Reach => "702.17",
             Self::Trample => "702.19",
             Self::Vigilance => "702.20",
+            Self::Fuse => "702.102",
         }
     }
 
@@ -61,6 +63,7 @@ impl KeywordId {
             Self::Reach => "reach",
             Self::Trample => "trample",
             Self::Vigilance => "vigilance",
+            Self::Fuse => "fuse",
         }
     }
 
@@ -94,6 +97,8 @@ impl KeywordId {
             Some(Self::Trample)
         } else if trimmed.eq_ignore_ascii_case("vigilance") {
             Some(Self::Vigilance)
+        } else if trimmed.eq_ignore_ascii_case("fuse") {
+            Some(Self::Fuse)
         } else {
             None
         }

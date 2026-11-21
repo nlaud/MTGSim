@@ -3,4 +3,4 @@
 /**
  * Evergreen keyword abilities (rule 702).
  */
-export type KeywordId = "deathtouch" | "defender" | "doubleStrike" | "firstStrike" | "flash" | "flying" | "haste" | "hexproof" | "indestructible" | "lifelink" | "menace" | "reach" | "trample" | "vigilance";
+export type KeywordId = "deathtouch" | "defender" | "doubleStrike" | "firstStrike" | "flash" | "flying" | "haste" | "hexproof" | "indestructible" | "lifelink" | "menace" | "reach" | "trample" | "vigilance" | "fuse";

@@ -52,6 +52,10 @@ pub struct ObjectViewState {
     pub subtypes: Vec<String>,
     #[serde(default)]
     pub colors: Vec<Color>,
+    /// The face in use, for a card with more than one face.
+    #[serde(default)]
+    #[ts(optional)]
+    pub current_face: Option<usize>,
 }
 
 /// Sanitized view of a counted group.
@@ -106,6 +110,7 @@ impl GroupView {
                 supertypes: chars.map(|c| c.supertypes.clone()).unwrap_or_default(),
                 subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
                 colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
+                current_face: Some(g.state.current_face),
             },
         }
     }

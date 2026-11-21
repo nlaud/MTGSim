@@ -19,6 +19,7 @@ export interface CardInfo {
   vigilance: boolean;
   /** Damage marked on the object this turn (rule 120.3). */
   damage: number;
+  faceIndex?: number;
 }
 
 /**
@@ -148,25 +149,30 @@ export function getGroupCardInfo(
       printingId: null,
       vigilance: false,
       damage: group.state.markedDamage,
+      faceIndex: 0,
     };
   }
 
-  const typeLine = detail.typeLine;
+  const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
+  const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
+
+  const name = face ? face.name : detail.name;
+  const typeLine = face ? face.typeLine : detail.typeLine;
   const isCreature = typeLine.includes('Creature');
   const isLand = typeLine.includes('Land');
-  const pt =
-    detail.power && detail.toughness
-      ? currentPowerToughness(detail.power, detail.toughness, group.state)
-      : null;
+  const power = face ? face.power : detail.power;
+  const toughness = face ? face.toughness : detail.toughness;
+  const pt = power && toughness ? currentPowerToughness(power, toughness, group.state) : null;
 
   return {
-    name: detail.name,
+    name,
     isCreature,
     isLand,
     powerToughness: pt,
     printingId: detail.defaultPrintingId,
     vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
     damage: group.state.markedDamage,
+    faceIndex,
   };
 }
 
@@ -197,6 +203,7 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   doubleStrike: 'Double strike',
   firstStrike: 'First strike',
   flash: 'Flash',
+  fuse: 'Fuse',
   flying: 'Flying',
   haste: 'Haste',
   hexproof: 'Hexproof',

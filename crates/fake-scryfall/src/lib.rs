@@ -1485,7 +1485,172 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 36"
         }),
+        // 37. Transforming card with a transform ability
+        multiface_card(
+            base_url,
+            "37373737-3737-3737-3737-373737373737",
+            "00000000-0000-0000-0000-000000000037",
+            "Synthetic Dawn // Synthetic Dusk",
+            "transform",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Dawn",
+                    "mana_cost": "{0}",
+                    "type_line": "Creature - Human",
+                    "oracle_text": "{0}: Transform ~.",
+                    "power": "2",
+                    "toughness": "2",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Dusk",
+                    "mana_cost": "",
+                    "type_line": "Creature - Werewolf",
+                    "oracle_text": "",
+                    "power": "4",
+                    "toughness": "4",
+                }),
+            ],
+            true,
+        ),
+        // 38. Modal double-faced card: a sorcery, or a land
+        multiface_card(
+            base_url,
+            "38383838-3838-3838-3838-383838383838",
+            "00000000-0000-0000-0000-000000000038",
+            "Synthetic Burst // Synthetic Haven",
+            "modal_dfc",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Burst",
+                    "mana_cost": "{0}",
+                    "type_line": "Sorcery",
+                    "oracle_text": "~ deals 2 damage to any target.",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Haven",
+                    "mana_cost": "",
+                    "type_line": "Land",
+                    "oracle_text": "",
+                }),
+            ],
+            true,
+        ),
+        // 39. Split card with two instant halves
+        multiface_card(
+            base_url,
+            "39393939-3939-3939-3939-393939393939",
+            "00000000-0000-0000-0000-000000000039",
+            "Synthetic Spark // Synthetic Mend",
+            "split",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Spark",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant",
+                    "oracle_text": "~ deals 2 damage to any target.",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Mend",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant",
+                    "oracle_text": "You gain 3 life.",
+                }),
+            ],
+            false,
+        ),
+        // 40. Adventure card: a creature with an instant Adventure
+        multiface_card(
+            base_url,
+            "40404040-4040-4040-4040-404040404040",
+            "00000000-0000-0000-0000-000000000040",
+            "Synthetic Paladin // Synthetic Oath",
+            "adventure",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Paladin",
+                    "mana_cost": "{0}",
+                    "type_line": "Creature - Human Knight",
+                    "oracle_text": "",
+                    "power": "2",
+                    "toughness": "2",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Oath",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant - Adventure",
+                    "oracle_text": "You gain 2 life.",
+                }),
+            ],
+            false,
+        ),
     ]
+}
+
+/// Builds a two-faced synthetic card. Cards with `face_images` have an image per face, like
+/// transforming cards; the others have one image on the card, like split and Adventure cards.
+fn multiface_card(
+    base_url: &str,
+    id: &str,
+    oracle_id: &str,
+    name: &str,
+    layout: &str,
+    faces: &[serde_json::Value],
+    face_images: bool,
+) -> serde_json::Value {
+    let images = |face: usize| {
+        serde_json::json!({
+            "grid": format!("{base_url}/images/{id}/{face}/grid.png?t=1700000000"),
+            "display": format!("{base_url}/images/{id}/{face}/display.png?t=1700000000"),
+            "normal": format!("{base_url}/images/{id}/{face}/normal.png?t=1700000000"),
+            "large": format!("{base_url}/images/{id}/{face}/large.png?t=1700000000"),
+            "art_crop": format!("{base_url}/images/{id}/{face}/art_crop.png?t=1700000000"),
+        })
+    };
+    let card_faces: Vec<serde_json::Value> = faces
+        .iter()
+        .enumerate()
+        .map(|(index, face)| {
+            let mut face = face.clone();
+            face["object"] = serde_json::json!("card_face");
+            if face_images {
+                face["image_uris"] = images(index);
+            }
+            face
+        })
+        .collect();
+    let type_line = faces
+        .iter()
+        .map(|f| f["type_line"].as_str().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" // ");
+    let mut card = serde_json::json!({
+        "id": id,
+        "oracle_id": oracle_id,
+        "name": name,
+        "layout": layout,
+        "cmc": 0.0,
+        "type_line": type_line,
+        "colors": [],
+        "color_identity": [],
+        "keywords": [],
+        "legalities": {
+            "standard": "legal",
+            "modern": "legal",
+            "commander": "legal"
+        },
+        "games": ["paper"],
+        "set": "syn",
+        "collector_number": &id[..2],
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "card_faces": card_faces,
+        "artist": "Synthetic Artist Faces"
+    });
+    if !face_images {
+        card["image_uris"] = images(0);
+    }
+    card
 }
 
 // 11. Secret single card (only through single card route)

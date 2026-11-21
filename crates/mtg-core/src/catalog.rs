@@ -1,5 +1,6 @@
 pub use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::keyword::KeywordId;
+pub use mtg_ir::layout::CardLayout;
 use mtg_ir::mana::{Color, ManaCost};
 use mtg_ir::{Ability, CardFace};
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,10 @@ pub struct CardDef {
     pub name: String,
     pub card_types: Vec<CardType>,
     pub face: CardFace,
+    #[serde(default)]
+    pub faces: Vec<CardFace>,
+    #[serde(default)]
+    pub layout: CardLayout,
 }
 
 impl CardDef {
@@ -23,15 +28,18 @@ impl CardDef {
         card_types: Vec<CardType>,
     ) -> Self {
         let name_str = name.into();
-        Self {
-            card_id: card_id.into(),
+        let face = CardFace {
             name: name_str.clone(),
             card_types: card_types.clone(),
-            face: CardFace {
-                name: name_str,
-                card_types,
-                ..Default::default()
-            },
+            ..Default::default()
+        };
+        Self {
+            card_id: card_id.into(),
+            name: name_str,
+            card_types,
+            face: face.clone(),
+            faces: vec![face],
+            layout: CardLayout::Normal,
         }
     }
 
@@ -40,7 +48,106 @@ impl CardDef {
             card_id: card_id.into(),
             name: face.name.clone(),
             card_types: face.card_types.clone(),
-            face,
+            face: face.clone(),
+            faces: vec![face],
+            layout: CardLayout::Normal,
+        }
+    }
+
+    pub fn with_faces(
+        card_id: impl Into<String>,
+        layout: CardLayout,
+        faces: Vec<CardFace>,
+    ) -> Self {
+        let primary_face = if layout == CardLayout::Split && faces.len() >= 2 {
+            CardFace::combine_split(&faces[0], &faces[1])
+        } else {
+            faces
+                .first()
+                .cloned()
+                .unwrap_or_else(|| CardFace::inert("Unknown"))
+        };
+        let card_types = primary_face.card_types.clone();
+        let name = primary_face.name.clone();
+        Self {
+            card_id: card_id.into(),
+            name,
+            card_types,
+            face: primary_face,
+            faces,
+            layout,
+        }
+    }
+
+    /// The name of the face in use. A prototyped permanent keeps the name of the card (rule 718.3b).
+    pub fn active_name(&self, state: &crate::object::ObjectState) -> &str {
+        if self.layout == CardLayout::Prototype && !self.faces.is_empty() {
+            return &self.faces[0].name;
+        }
+        &self.active_face(state).name
+    }
+
+    pub fn active_face<'a>(&'a self, state: &crate::object::ObjectState) -> &'a CardFace {
+        match self.layout {
+            CardLayout::Prototype => {
+                if state.cast_prototyped && self.faces.len() > 1 {
+                    &self.faces[1]
+                } else if !self.faces.is_empty() {
+                    &self.faces[0]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::Split => {
+                if state.is_fused || !state.half_chosen {
+                    &self.face
+                } else if state.current_face < self.faces.len() {
+                    &self.faces[state.current_face]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::Adventure => {
+                if state.cast_as_adventure && self.faces.len() > 1 {
+                    &self.faces[1]
+                } else if !self.faces.is_empty() {
+                    &self.faces[0]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::Flip => {
+                if state.current_face == 1 && self.faces.len() > 1 {
+                    &self.faces[1]
+                } else if !self.faces.is_empty() {
+                    &self.faces[0]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::Transform => {
+                if state.current_face == 1 && self.faces.len() > 1 {
+                    &self.faces[1]
+                } else if !self.faces.is_empty() {
+                    &self.faces[0]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::ModalDfc => {
+                if state.current_face < self.faces.len() {
+                    &self.faces[state.current_face]
+                } else {
+                    &self.face
+                }
+            }
+            _ => {
+                if !self.faces.is_empty() && state.current_face < self.faces.len() {
+                    &self.faces[state.current_face]
+                } else {
+                    &self.face
+                }
+            }
         }
     }
 

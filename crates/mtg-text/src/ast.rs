@@ -268,6 +268,12 @@ pub enum VerbAst {
         target: NounPhraseAst,
     },
     Unattach,
+    Transform {
+        target: NounPhraseAst,
+    },
+    Flip {
+        target: NounPhraseAst,
+    },
     BecomesArtifactCreatureUntilEndOfTurn,
     GainControl {
         target: NounPhraseAst,

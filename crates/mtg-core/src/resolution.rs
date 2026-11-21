@@ -242,21 +242,18 @@ impl Game {
         });
 
         // Permanent spells enter the battlefield
-        if def.is_permanent() {
+        let face = def.active_face(&spell_group.state).clone();
+        if face.is_permanent() {
             let controller = spell_group.state.controller.0;
-            let is_aura = def
-                .face
-                .subtypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("Aura"))
-                || def.face.enchant_filter.is_some();
+            let is_aura = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
+                || face.enchant_filter.is_some();
 
             if is_aura {
                 let target = spell_group.state.targets.first().cloned();
                 let mut legal_target = None;
                 if let Some(TargetChoice::Object(target_gid)) = target {
                     if let Some(target_group) = self.battlefield.find(target_gid) {
-                        let ok = if let Some(ref filter) = def.face.enchant_filter {
+                        let ok = if let Some(ref filter) = face.enchant_filter {
                             self.matches_filter_static(target_group, filter, controller)
                         } else {
                             true
@@ -271,10 +268,12 @@ impl Game {
                     self.stack.pop_top_group();
                     let owner = spell_group.state.owner.0;
                     let new_gid = self.gen_group_id();
+                    let mut state = spell_group.state;
+                    state.reset_face();
                     self.players[owner].graveyard.push_top(Group::new(
                         new_gid,
                         spell_group.qty,
-                        spell_group.state,
+                        state,
                     ));
                     return;
                 }
@@ -300,25 +299,20 @@ impl Game {
                     .unwrap_or(target_gid);
                 state.attached_to = Some(actual_target);
             }
-            if let Some(loyalty) = def.face.loyalty {
+            if let Some(loyalty) = face.loyalty {
                 state
                     .counters
                     .insert(CounterKind::Loyalty, Qty::Small(loyalty as i64));
             }
-            if let Some(defense) = def.face.defense {
+            if let Some(defense) = face.defense {
                 state
                     .counters
                     .insert(CounterKind::Defense, Qty::Small(defense as i64));
             }
-            if def
-                .face
-                .subtypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("Saga"))
-            {
+            if face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga")) {
                 state.counters.insert(CounterKind::Lore, Qty::ONE);
             }
-            if def.face.card_types.contains(&CardType::Battle) {
+            if face.card_types.contains(&CardType::Battle) {
                 let protector = (controller + 1) % self.players.len();
                 state.protector = Some(protector);
             }
@@ -392,11 +386,11 @@ impl Game {
                 self.stack.pop_top_group();
                 let owner = spell_group.state.owner.0;
                 let new_gid = self.gen_group_id();
-                self.players[owner].graveyard.push_top(Group::new(
-                    new_gid,
-                    spell_group.qty,
-                    spell_group.state,
-                ));
+                let mut state = spell_group.state;
+                state.reset_face();
+                self.players[owner]
+                    .graveyard
+                    .push_top(Group::new(new_gid, spell_group.qty, state));
                 return;
             }
         }
@@ -412,13 +406,29 @@ impl Game {
             state: spell_group.state.clone(),
             zone: ZoneId::Stack,
         });
+        let spell_effects: Vec<Effect> = if spell_group.state.is_fused && def.faces.len() >= 2 {
+            let mut effs = def.faces[0]
+                .spell_effects()
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>();
+            effs.extend(def.faces[1].spell_effects().into_iter().cloned());
+            effs
+        } else {
+            def.active_face(&spell_group.state)
+                .spell_effects()
+                .into_iter()
+                .cloned()
+                .collect()
+        };
+
         self.pending_resolution = Some(PendingResolution {
             spell: spell_group.id,
             card_id,
             controller,
             next: 0,
             context,
-            effects: Vec::new(),
+            effects: spell_effects,
         });
         self.continue_resolution();
     }
@@ -456,15 +466,18 @@ impl Game {
         if !spell_group.state.is_copy && !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
             let owner = spell_group.state.owner.0;
             let new_gid = self.gen_group_id();
-            if spell_group.state.cast_with_flashback {
-                self.exile
-                    .insert(spell_group.state, spell_group.qty, false, new_gid);
+            let adventure = spell_group.state.cast_as_adventure;
+            let mut state = spell_group.state;
+            state.reset_face();
+            if state.cast_with_flashback {
+                self.exile.insert(state, spell_group.qty, false, new_gid);
+            } else if adventure {
+                state.on_an_adventure = true;
+                self.exile.insert(state, spell_group.qty, false, new_gid);
             } else {
-                self.players[owner].graveyard.push_top(Group::new(
-                    new_gid,
-                    spell_group.qty,
-                    spell_group.state,
-                ));
+                self.players[owner]
+                    .graveyard
+                    .push_top(Group::new(new_gid, spell_group.qty, state));
             }
         }
     }
@@ -799,11 +812,11 @@ impl Game {
                     let spell = self.stack.runs.remove(pos);
                     let owner = spell.state.owner.0;
                     let new_gid = self.gen_group_id();
-                    self.players[owner].graveyard.push_top(Group::new(
-                        new_gid,
-                        spell.qty,
-                        spell.state,
-                    ));
+                    let mut state = spell.state;
+                    state.reset_face();
+                    self.players[owner]
+                        .graveyard
+                        .push_top(Group::new(new_gid, spell.qty, state));
                 }
             }
             Effect::ContinuousMod {
@@ -1075,6 +1088,18 @@ impl Game {
                     });
                 }
             }
+            Effect::Transform { target } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, _qty, _state) in affected {
+                    let _ = crate::multiface::transform_permanent(self, gid);
+                }
+            }
+            Effect::Flip { target } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, _qty, _state) in affected {
+                    let _ = crate::multiface::flip_permanent(self, gid);
+                }
+            }
             Effect::Modal(modes) => {
                 for mode_idx in &context.chosen_modes.clone() {
                     if let Some(m) = modes.modes.get(*mode_idx) {
@@ -1182,12 +1207,16 @@ impl Game {
     pub fn get_object_property(&self, state: &ObjectState, prop: ObjProperty) -> i64 {
         let def = self.get_card_def(&state.kind);
         match prop {
-            ObjProperty::Power => {
-                state.effective_power(def.as_ref().and_then(|d| d.face.power).unwrap_or(0)) as i64
-            }
-            ObjProperty::Toughness => state
-                .effective_toughness(def.as_ref().and_then(|d| d.face.toughness).unwrap_or(0))
-                as i64,
+            ObjProperty::Power => state.effective_power(
+                def.as_ref()
+                    .and_then(|d| d.active_face(state).power)
+                    .unwrap_or(0),
+            ) as i64,
+            ObjProperty::Toughness => state.effective_toughness(
+                def.as_ref()
+                    .and_then(|d| d.active_face(state).toughness)
+                    .unwrap_or(0),
+            ) as i64,
             ObjProperty::ManaValue => {
                 let x_val = state
                     .x_value
@@ -1196,7 +1225,7 @@ impl Game {
                     .unwrap_or(0)
                     .max(0) as u32;
                 def.as_ref()
-                    .and_then(|d| d.face.mana_cost.as_ref())
+                    .and_then(|d| d.active_face(state).mana_cost.as_ref())
                     .map_or(0, |c| c.mana_value_with_x(x_val)) as i64
             }
             _ => 0,

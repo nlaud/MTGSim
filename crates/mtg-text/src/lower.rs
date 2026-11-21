@@ -487,6 +487,8 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                             | VerbAst::PutCounters { .. }
                             | VerbAst::PumpAndKeywords { .. }
                             | VerbAst::GainControl { .. }
+                            | VerbAst::Transform { .. }
+                            | VerbAst::Flip { .. }
                     )
                 });
                 if !has_target {
@@ -822,6 +824,12 @@ pub fn lower_verb(
             })
         }
         VerbAst::Unattach => Ok(Effect::Unattach),
+        VerbAst::Transform { target } => Ok(Effect::Transform {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::Flip { target } => Ok(Effect::Flip {
+            target: lower_affected(target, ctx)?,
+        }),
         VerbAst::BecomesArtifactCreatureUntilEndOfTurn => Ok(Effect::Continuous {
             affected: mtg_ir::effect::Affected::Filtered(Filter::SelfRef),
             modifications: vec![mtg_ir::continuous::ContinuousModification::AddType(

@@ -690,6 +690,73 @@ impl CardDatabase {
         Ok((face, status))
     }
 
+    /// Looks up a card and returns its full engine `CardDef` with all parsed faces and layout.
+    pub fn get_or_parse_card_def(
+        &self,
+        oracle_id: &str,
+    ) -> Result<(mtg_core::CardDef, SupportStatus), rusqlite::Error> {
+        let detail = match self.get_card(oracle_id)? {
+            Some(d) => d,
+            None => {
+                let inert = mtg_core::CardDef::new(oracle_id, oracle_id, Vec::new());
+                return Ok((
+                    inert,
+                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                ));
+            }
+        };
+
+        let layout = mtg_ir::CardLayout::from_scryfall_layout(&detail.layout);
+
+        if detail.faces.len() > 1 {
+            let mut parsed_faces = Vec::new();
+            let mut all_ok = true;
+            let mut first_err = None;
+
+            for f in &detail.faces {
+                match mtg_text::parse_single_face(
+                    &f.name,
+                    if f.mana_cost.is_empty() {
+                        None
+                    } else {
+                        Some(&f.mana_cost)
+                    },
+                    &f.type_line,
+                    if f.oracle_text.is_empty() {
+                        None
+                    } else {
+                        Some(&f.oracle_text)
+                    },
+                    f.power.as_deref(),
+                    f.toughness.as_deref(),
+                    None,
+                    None,
+                ) {
+                    Ok(parsed) => parsed_faces.push(parsed),
+                    Err(e) => {
+                        all_ok = false;
+                        if first_err.is_none() {
+                            first_err = Some(e.to_string());
+                        }
+                        parsed_faces.push(mtg_ir::CardFace::inert(&f.name));
+                    }
+                }
+            }
+
+            let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
+            let status = if all_ok {
+                SupportStatus::Implemented
+            } else {
+                SupportStatus::Unimplemented(first_err.unwrap_or_default())
+            };
+            return Ok((card_def, status));
+        }
+
+        let (face, status) = self.get_or_parse_card(oracle_id)?;
+        let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![face]);
+        Ok((card_def, status))
+    }
+
     /// Fetches the remote image URL for a printing, face index, and size.
     pub fn get_image_url(
         &self,

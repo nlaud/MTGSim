@@ -90,7 +90,7 @@ impl Game {
                 continue;
             };
 
-            for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -206,7 +206,7 @@ impl Game {
                 continue;
             };
 
-            for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -255,7 +255,12 @@ impl Game {
                     _ => None,
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
-                    for (ab_idx, ab) in def.face.abilities.iter().enumerate() {
+                    for (ab_idx, ab) in def
+                        .active_face(&snapshot.state)
+                        .abilities
+                        .iter()
+                        .enumerate()
+                    {
                         let mtg_ir::Ability::Triggered(ta) = ab else {
                             continue;
                         };
@@ -741,7 +746,11 @@ impl Game {
                             DamageTargetFilter::Planeswalker => {
                                 let s = snap.as_ref()?;
                                 let def = self.get_card_def(&s.state.kind)?;
-                                if !def.face.card_types.contains(&CardType::Planeswalker) {
+                                if !def
+                                    .active_face(&s.state)
+                                    .card_types
+                                    .contains(&CardType::Planeswalker)
+                                {
                                     return None;
                                 }
                                 (snap.map(Box::new), None)

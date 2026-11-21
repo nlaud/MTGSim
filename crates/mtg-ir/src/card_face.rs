@@ -161,4 +161,72 @@ impl CardFace {
         self.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
             || self.spell_effects().iter().any(|e| e.references_x())
     }
+
+    /// Combines two split card faces into one combined set of characteristics (Rule 709.4).
+    pub fn combine_split(left: &CardFace, right: &CardFace) -> Self {
+        let name = format!("{} // {}", left.name, right.name);
+        let mana_cost = match (&left.mana_cost, &right.mana_cost) {
+            (Some(l), Some(r)) => Some(l.add(r)),
+            (Some(l), None) => Some(l.clone()),
+            (None, Some(r)) => Some(r.clone()),
+            (None, None) => None,
+        };
+
+        let mut card_types = left.card_types.clone();
+        for t in &right.card_types {
+            if !card_types.contains(t) {
+                card_types.push(*t);
+            }
+        }
+
+        let mut supertypes = left.supertypes.clone();
+        for s in &right.supertypes {
+            if !supertypes.contains(s) {
+                supertypes.push(*s);
+            }
+        }
+
+        let mut subtypes = left.subtypes.clone();
+        for s in &right.subtypes {
+            if !subtypes.contains(s) {
+                subtypes.push(s.clone());
+            }
+        }
+
+        let mut keywords = left.keywords.clone();
+        for k in &right.keywords {
+            if !keywords.contains(k) {
+                keywords.push(*k);
+            }
+        }
+
+        let mut abilities = left.abilities.clone();
+        abilities.extend(right.abilities.iter().cloned());
+
+        let mut additional_costs = left.additional_costs.clone();
+        additional_costs.extend(right.additional_costs.iter().cloned());
+
+        let mut alternative_costs = left.alternative_costs.clone();
+        alternative_costs.extend(right.alternative_costs.iter().cloned());
+
+        Self {
+            name,
+            mana_cost,
+            additional_costs,
+            alternative_costs,
+            card_types,
+            supertypes,
+            subtypes,
+            power: left.power.or(right.power),
+            toughness: left.toughness.or(right.toughness),
+            loyalty: left.loyalty.or(right.loyalty),
+            defense: left.defense.or(right.defense),
+            enchant_filter: left
+                .enchant_filter
+                .clone()
+                .or_else(|| right.enchant_filter.clone()),
+            keywords,
+            abilities,
+        }
+    }
 }

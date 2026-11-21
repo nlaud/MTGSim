@@ -18,6 +18,7 @@ const testForest = {
   loyalty: null,
   defense: null,
   defaultPrintingId: 'test-forest-printing',
+  faces: [],
 } as unknown as CardDetail;
 
 const cardCache: Record<string, CardDetail> = { 'test-forest-id': testForest };

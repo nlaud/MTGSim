@@ -43,6 +43,24 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
         return Ok(VerbAst::Exile { target });
     }
 
+    if stream.match_word("transform") {
+        let target = if !stream.has_more() || stream.peek_token() == Some(&Token::Period) {
+            NounPhraseAst::self_ref()
+        } else {
+            parse_noun_phrase(stream).unwrap_or(NounPhraseAst::self_ref())
+        };
+        return Ok(VerbAst::Transform { target });
+    }
+
+    if stream.match_word("flip") {
+        let target = if !stream.has_more() || stream.peek_token() == Some(&Token::Period) {
+            NounPhraseAst::self_ref()
+        } else {
+            parse_noun_phrase(stream).unwrap_or(NounPhraseAst::self_ref())
+        };
+        return Ok(VerbAst::Flip { target });
+    }
+
     if stream.match_word("counter") {
         let target = parse_noun_phrase(stream)?;
         return Ok(VerbAst::CounterSpell { target });

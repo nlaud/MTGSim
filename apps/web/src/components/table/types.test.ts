@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { ObjectViewState } from '../../generated/ObjectViewState';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
@@ -80,6 +81,43 @@ describe('getGroupCardInfo token art', () => {
 describe('getGroupCardInfo damage', () => {
   it('reports the damage marked this turn', () => {
     expect(getGroupCardInfo(tokenGroup({ markedDamage: 2 }), {}).damage).toBe(2);
+  });
+});
+
+describe('getGroupCardInfo faces', () => {
+  const face = (faceIndex: number, name: string, typeLine: string, power: string | null) => ({
+    faceIndex,
+    name,
+    manaCost: '',
+    typeLine,
+    oracleText: '',
+    power,
+    toughness: power,
+  });
+  const detail = {
+    oracleId: 'two-faced',
+    name: 'Test Day // Test Night',
+    typeLine: 'Creature - Human // Creature - Werewolf',
+    keywords: [],
+    defaultPrintingId: 'printing',
+    power: '2',
+    toughness: '2',
+    faces: [
+      face(0, 'Test Day', 'Creature - Human', '2'),
+      face(1, 'Test Night', 'Creature - Werewolf', '4'),
+    ],
+  } as unknown as CardDetail;
+  const cardGroup = (currentFace: number): GroupView => {
+    const group = tokenGroup({ currentFace });
+    group.state.kind = { kind: 'card', value: 'two-faced' };
+    return group;
+  };
+
+  it('shows the face that is up', () => {
+    const front = getGroupCardInfo(cardGroup(0), { 'two-faced': detail });
+    expect(front).toMatchObject({ name: 'Test Day', faceIndex: 0, powerToughness: '2/2' });
+    const back = getGroupCardInfo(cardGroup(1), { 'two-faced': detail });
+    expect(back).toMatchObject({ name: 'Test Night', faceIndex: 1, powerToughness: '4/4' });
   });
 });
 

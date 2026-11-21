@@ -122,7 +122,10 @@ impl Game {
             // Rule 704.5i: Planeswalker with loyalty 0 is put into its owner's graveyard
             for group in &self.battlefield.groups {
                 if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def.face.card_types.contains(&CardType::Planeswalker)
+                    && def
+                        .active_face(&group.state)
+                        .card_types
+                        .contains(&CardType::Planeswalker)
                 {
                     let loyalty = group
                         .state
@@ -139,11 +142,11 @@ impl Game {
             // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
                 let is_aura = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                    d.face
+                    d.active_face(&group.state)
                         .subtypes
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Aura"))
-                        || d.face.enchant_filter.is_some()
+                        || d.active_face(&group.state).enchant_filter.is_some()
                 });
                 if is_aura {
                     let dies = match group.state.attached_to {
@@ -152,7 +155,9 @@ impl Game {
                             None => true,
                             Some(target_group) => {
                                 if let Some(def) = self.get_card_def(&group.state.kind) {
-                                    if let Some(ref filter) = def.face.enchant_filter {
+                                    if let Some(ref filter) =
+                                        def.active_face(&group.state).enchant_filter
+                                    {
                                         !self.matches_filter_static(
                                             target_group,
                                             filter,
@@ -177,7 +182,7 @@ impl Game {
             let mut unattach_equip = Vec::new();
             for group in &self.battlefield.groups {
                 let is_equipment = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                    d.face
+                    d.active_face(&group.state)
                         .subtypes
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Equipment"))
@@ -212,7 +217,10 @@ impl Game {
             // Rule 704.5v: Battle with 0 defense counters is put into its owner's graveyard
             for group in &self.battlefield.groups {
                 if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def.face.card_types.contains(&CardType::Battle)
+                    && def
+                        .active_face(&group.state)
+                        .card_types
+                        .contains(&CardType::Battle)
                 {
                     let defense = group
                         .state

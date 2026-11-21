@@ -83,8 +83,9 @@ export function BattlefieldTile({
   // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
   const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);
-  const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
-  const artUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'art') : null;
+  const faceIndex = info.faceIndex ?? 0;
+  const displayUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'display') : null;
+  const artUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
 
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     if (onHoverCard) {

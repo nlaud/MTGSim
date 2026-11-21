@@ -19,6 +19,9 @@ static RE_MANA_SET: LazyLock<Regex> =
 static RE_TURN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^turn\s+(\d+)\s+([a-zA-Z0-9_]+)\s+seat\s+(\d+)$"#).unwrap());
 
+static RE_MULTIFACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^multiface\s+([a-z_]+)\s+"([^"]+)"\s*=\s*(".+")$"#).unwrap());
+
 static RE_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^cast\s+(unpaid\s+)?"([^"]+)"(?:\s+(.+))?$"#).unwrap());
 
@@ -132,6 +135,12 @@ pub struct ScenarioBlock {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioCmd {
     Card(CardDefLine),
+    /// `multiface <layout> "Name" = "Face one" + "Face two"`: a card made of faces defined above.
+    MultiFace {
+        layout: String,
+        name: String,
+        faces: Vec<String>,
+    },
     SetLife {
         seat: usize,
         life: i64,
@@ -263,6 +272,19 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 defense,
                 oracle_text,
             }));
+            continue;
+        }
+
+        if let Some(caps) = RE_MULTIFACE.captures(line) {
+            let faces = caps[3]
+                .split('+')
+                .map(|f| f.trim().trim_matches('"').to_string())
+                .collect();
+            cmds.push(ScenarioCmd::MultiFace {
+                layout: caps[1].to_string(),
+                name: caps[2].to_string(),
+                faces,
+            });
             continue;
         }
 

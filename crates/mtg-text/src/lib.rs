@@ -44,12 +44,184 @@ pub fn parse_card(
     loyalty: Option<&str>,
     defense: Option<&str>,
 ) -> Result<CardFace, ParseError> {
-    if type_line.contains("//") || mana_cost.is_some_and(|c| c.contains("//")) {
-        return Err(ParseError::Unparsed(
-            "Multi-face card not supported".to_string(),
-        ));
+    if type_line.contains("//")
+        || mana_cost.is_some_and(|c| c.contains("//"))
+        || name.contains("//")
+    {
+        let faces = parse_card_faces(
+            name,
+            mana_cost,
+            type_line,
+            oracle_text,
+            power,
+            toughness,
+            loyalty,
+            defense,
+        )?;
+        if faces.len() >= 2 {
+            let is_split = faces.iter().all(|f| f.is_instant() || f.is_sorcery());
+            if is_split {
+                return Ok(CardFace::combine_split(&faces[0], &faces[1]));
+            }
+        }
+        return Ok(faces
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| CardFace::inert(name)));
     }
 
+    parse_single_face(
+        name,
+        mana_cost,
+        type_line,
+        oracle_text,
+        power,
+        toughness,
+        loyalty,
+        defense,
+    )
+}
+
+/// Parses multi-face card fields into individual `CardFace`s.
+#[allow(clippy::too_many_arguments)]
+pub fn parse_card_faces(
+    name: &str,
+    mana_cost: Option<&str>,
+    type_line: &str,
+    oracle_text: Option<&str>,
+    power: Option<&str>,
+    toughness: Option<&str>,
+    loyalty: Option<&str>,
+    defense: Option<&str>,
+) -> Result<Vec<CardFace>, ParseError> {
+    if !type_line.contains("//")
+        && !mana_cost.is_some_and(|c| c.contains("//"))
+        && !name.contains("//")
+    {
+        let face = parse_single_face(
+            name,
+            mana_cost,
+            type_line,
+            oracle_text,
+            power,
+            toughness,
+            loyalty,
+            defense,
+        )?;
+        return Ok(vec![face]);
+    }
+
+    let names: Vec<&str> = name.split("//").map(str::trim).collect();
+    let num_faces = names.len().max(2);
+
+    let split_costs: Vec<Option<&str>> = match mana_cost {
+        Some(c) => c
+            .split("//")
+            .map(|s| {
+                let s = s.trim();
+                if s.is_empty() { None } else { Some(s) }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    let split_types: Vec<&str> = type_line.split("//").map(str::trim).collect();
+
+    let split_texts: Vec<Option<&str>> = match oracle_text {
+        Some(t) => {
+            let parts: Vec<&str> = if t.contains("\n//\n") {
+                t.split("\n//\n").map(str::trim).collect()
+            } else if t.contains("\n----\n") {
+                t.split("\n----\n").map(str::trim).collect()
+            } else if t.contains("//") {
+                t.split("//").map(str::trim).collect()
+            } else {
+                vec![t.trim()]
+            };
+            parts
+                .into_iter()
+                .map(|s| if s.is_empty() { None } else { Some(s) })
+                .collect()
+        }
+        None => Vec::new(),
+    };
+
+    let split_powers: Vec<Option<&str>> = match power {
+        Some(p) => p
+            .split("//")
+            .map(|s| {
+                let s = s.trim();
+                if s.is_empty() { None } else { Some(s) }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    let split_toughnesses: Vec<Option<&str>> = match toughness {
+        Some(t) => t
+            .split("//")
+            .map(|s| {
+                let s = s.trim();
+                if s.is_empty() { None } else { Some(s) }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    let split_loyalties: Vec<Option<&str>> = match loyalty {
+        Some(l) => l
+            .split("//")
+            .map(|s| {
+                let s = s.trim();
+                if s.is_empty() { None } else { Some(s) }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    let split_defenses: Vec<Option<&str>> = match defense {
+        Some(d) => d
+            .split("//")
+            .map(|s| {
+                let s = s.trim();
+                if s.is_empty() { None } else { Some(s) }
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+
+    let mut faces = Vec::new();
+    for i in 0..num_faces {
+        let face_name = names.get(i).copied().unwrap_or(name);
+        let face_cost = split_costs.get(i).copied().flatten();
+        let face_type = split_types.get(i).copied().unwrap_or(type_line);
+        let face_text = split_texts.get(i).copied().flatten();
+        let face_p = split_powers.get(i).copied().flatten();
+        let face_t = split_toughnesses.get(i).copied().flatten();
+        let face_l = split_loyalties.get(i).copied().flatten();
+        let face_d = split_defenses.get(i).copied().flatten();
+
+        let face = parse_single_face(
+            face_name, face_cost, face_type, face_text, face_p, face_t, face_l, face_d,
+        )?;
+        faces.push(face);
+    }
+
+    Ok(faces)
+}
+
+/// Parses a single card face into a typed `CardFace`.
+#[allow(clippy::too_many_arguments)]
+pub fn parse_single_face(
+    name: &str,
+    mana_cost: Option<&str>,
+    type_line: &str,
+    oracle_text: Option<&str>,
+    power: Option<&str>,
+    toughness: Option<&str>,
+    loyalty: Option<&str>,
+    defense: Option<&str>,
+) -> Result<CardFace, ParseError> {
     let parsed_cost = match mana_cost {
         Some(s) => parse_mana_cost(s)?,
         None => None,

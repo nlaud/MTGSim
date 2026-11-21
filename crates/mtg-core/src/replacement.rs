@@ -832,7 +832,10 @@ impl Game {
                     }
                 };
 
-                if let Some(group) = moved_group {
+                if let Some(mut group) = moved_group {
+                    if !(from == ZoneId::Stack && to == ZoneId::Battlefield) {
+                        group.state.reset_face();
+                    }
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
@@ -915,14 +918,28 @@ impl Game {
                             let is_planeswalker = self
                                 .battlefield
                                 .find(gid)
-                                .and_then(|g| self.get_card_def(&g.state.kind))
-                                .map(|d| d.face.card_types.contains(&CardType::Planeswalker))
+                                .map(|g| {
+                                    self.get_card_def(&g.state.kind)
+                                        .map(|d| {
+                                            d.active_face(&g.state)
+                                                .card_types
+                                                .contains(&CardType::Planeswalker)
+                                        })
+                                        .unwrap_or(false)
+                                })
                                 .unwrap_or(false);
                             let is_battle = self
                                 .battlefield
                                 .find(gid)
-                                .and_then(|g| self.get_card_def(&g.state.kind))
-                                .map(|d| d.face.card_types.contains(&CardType::Battle))
+                                .map(|g| {
+                                    self.get_card_def(&g.state.kind)
+                                        .map(|d| {
+                                            d.active_face(&g.state)
+                                                .card_types
+                                                .contains(&CardType::Battle)
+                                        })
+                                        .unwrap_or(false)
+                                })
                                 .unwrap_or(false);
 
                             let modified = if is_planeswalker {

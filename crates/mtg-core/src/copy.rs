@@ -42,7 +42,7 @@ impl Game {
             ObjectKind::Card(card_id) => self
                 .catalog
                 .get(card_id)
-                .and_then(|c| c.face.mana_cost.clone()),
+                .and_then(|c| c.active_face(&group.state).mana_cost.clone()),
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
         };

@@ -69,7 +69,7 @@ impl Game {
         for g in &self.battlefield.groups {
             let ctrl = g.state.controller.0;
             if let Some(def) = self.get_card_def(&g.state.kind) {
-                for ab in &def.face.abilities {
+                for ab in &def.active_face(&g.state).abilities {
                     if let Ability::Static(sa) = ab {
                         if let Some(ref cond) = sa.condition {
                             if !self.eval_condition(cond, ctrl) {
@@ -213,6 +213,8 @@ impl Game {
         let kicker_paid = pending.kicker_paid;
         let group = if is_flashback {
             self.players[seat].graveyard.find(group_id)
+        } else if let Some(g) = self.exile.find(group_id) {
+            Some(g)
         } else {
             self.players[seat].hand.find(group_id)
         }
@@ -231,8 +233,46 @@ impl Game {
             .get(&card_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
+        // 0. Check face choice
+        if pending.face_index.is_none() {
+            let options = crate::multiface::available_face_options(
+                &def,
+                seat,
+                is_flashback,
+                group.state.on_an_adventure,
+            );
+            if options.len() > 1 {
+                self.pending_request = Some(DecisionRequest::ChooseFace {
+                    seat,
+                    spell_group_id: group_id,
+                    options,
+                });
+                return Ok(());
+            } else if let Some(opt) = options.first() {
+                if let Some(ref mut p) = self.pending_cast {
+                    p.face_index = Some(opt.face_index);
+                    p.is_fused = opt.is_fused;
+                    p.is_prototyped = opt.is_prototyped;
+                }
+            }
+        }
+
+        let pending = self
+            .pending_cast
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+        let chosen_face_idx = pending.face_index.unwrap_or(0);
+        let is_fused = pending.is_fused;
+        let is_prototyped = pending.is_prototyped;
+
+        let active_face = if is_fused && def.faces.len() >= 2 {
+            &def.face
+        } else {
+            def.faces.get(chosen_face_idx).unwrap_or(&def.face)
+        };
+
         // 1. Check modes
-        if let Some(modes) = def.face.modal_modes() {
+        if let Some(modes) = active_face.modal_modes() {
             if pending.chosen_modes.is_empty() {
                 let (min_m, max_m) = modes.min_max();
                 if min_m > 0 {
@@ -249,7 +289,7 @@ impl Game {
         }
 
         // 2. Check X value
-        if def.face.has_x() && pending.x_value.is_none() {
+        if active_face.has_x() && pending.x_value.is_none() {
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
@@ -260,7 +300,13 @@ impl Game {
         }
 
         // 3. Check targets
-        let raw_targets = def.face.targets_for_modes(&pending.chosen_modes);
+        let raw_targets = if is_fused && def.faces.len() >= 2 {
+            let mut t = def.faces[0].targets_for_modes(&pending.chosen_modes);
+            t.extend(def.faces[1].targets_for_modes(&pending.chosen_modes));
+            t
+        } else {
+            active_face.targets_for_modes(&pending.chosen_modes)
+        };
         let mut targets = Vec::new();
         for spec in raw_targets {
             if let TargetFilter::PerOpponent(ref inner) = spec.filter {
@@ -298,7 +344,7 @@ impl Game {
 
         // 4. Check sacrifice cost
         if !pending.sacrifice_done {
-            for cost in &def.face.additional_costs {
+            for cost in &active_face.additional_costs {
                 if let Cost::Sacrifice { filter, count } = cost {
                     let options: Vec<(GroupId, Qty)> = self
                         .battlefield
@@ -331,21 +377,30 @@ impl Game {
         }
 
         // 5. Total cost determination (Rule 601.2f)
-        let base_cost = if is_flashback {
-            def.face
+        let base_cost = if is_fused && def.faces.len() >= 2 {
+            match (&def.faces[0].mana_cost, &def.faces[1].mana_cost) {
+                (Some(l), Some(r)) => l.add(r),
+                (Some(l), None) => l.clone(),
+                (None, Some(r)) => r.clone(),
+                (None, None) => ManaCost::default(),
+            }
+        } else if is_flashback {
+            active_face
                 .alternative_costs
                 .iter()
                 .find_map(|c| match c {
                     Cost::Flashback(mc) => Some(mc.clone()),
                     _ => None,
                 })
-                .unwrap_or_else(|| def.face.mana_cost.clone().unwrap_or_default())
+                .unwrap_or_else(|| active_face.mana_cost.clone().unwrap_or_default())
+        } else if is_prototyped && def.faces.len() >= 2 {
+            def.faces[1].mana_cost.clone().unwrap_or_default()
         } else {
-            def.face.mana_cost.clone().unwrap_or_default()
+            active_face.mana_cost.clone().unwrap_or_default()
         };
 
         let kicker_cost = if kicker_paid {
-            def.face.additional_costs.iter().find_map(|c| match c {
+            active_face.additional_costs.iter().find_map(|c| match c {
                 Cost::Kicker(mc) => Some(mc),
                 _ => None,
             })
@@ -443,7 +498,7 @@ impl Game {
             let Some(def) = self.get_card_def(&g.state.kind) else {
                 continue;
             };
-            for ab in &def.face.abilities {
+            for ab in &def.active_face(&g.state).abilities {
                 let Ability::Activated {
                     costs,
                     effects,
@@ -547,12 +602,19 @@ impl Game {
             .as_ref()
             .map(|p| p.is_flashback)
             .unwrap_or(false);
+        let is_exile = self.exile.find(spell_group_id).is_some();
         let (split_group, from_zone) = if is_flashback {
             let sg = self.players[seat]
                 .graveyard
                 .split_off(spell_group_id, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
             (sg, ZoneId::Graveyard(seat))
+        } else if is_exile {
+            let sg = self
+                .exile
+                .split_off(spell_group_id, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
+            (sg, ZoneId::Exile)
         } else {
             let sg = self.players[seat]
                 .hand
@@ -580,6 +642,16 @@ impl Game {
             stack_state.x_value = pending.x_value.clone();
             stack_state.cast_with_flashback = pending.is_flashback;
             stack_state.kicker_paid = pending.kicker_paid;
+            stack_state.current_face = pending.face_index.unwrap_or(0);
+            stack_state.is_fused = pending.is_fused;
+            stack_state.half_chosen = !pending.is_fused;
+            stack_state.on_an_adventure = false;
+            stack_state.cast_prototyped = pending.is_prototyped;
+            if let Some(def) = self.catalog.get(&card_id) {
+                if def.layout == mtg_ir::CardLayout::Adventure && pending.face_index == Some(1) {
+                    stack_state.cast_as_adventure = true;
+                }
+            }
         }
 
         let new_gid = self.gen_group_id();
@@ -832,6 +904,9 @@ impl Game {
                 sacrifice_done: false,
                 cost: mana_cost,
                 activation: Some(pending_activation),
+                face_index: None,
+                is_fused: false,
+                is_prototyped: false,
             });
         }
 

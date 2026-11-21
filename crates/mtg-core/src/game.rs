@@ -61,6 +61,9 @@ pub struct PendingCast {
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
     pub activation: Option<PendingActivation>,
+    pub face_index: Option<usize>,
+    pub is_fused: bool,
+    pub is_prototyped: bool,
 }
 
 /// Events recorded in the game event log.
@@ -1091,7 +1094,7 @@ impl Game {
                 let colors = match &state.kind {
                     ObjectKind::Token(t) => t.colors.clone(),
                     ObjectKind::Card(_) => def
-                        .face
+                        .active_face(state)
                         .mana_cost
                         .as_ref()
                         .map(|c| c.colors())
@@ -1099,9 +1102,9 @@ impl Game {
                     ObjectKind::Ability(_) => Vec::new(),
                 };
                 leaf.matches_static(
-                    &def.face.card_types,
-                    &def.face.supertypes,
-                    &def.face.subtypes,
+                    &def.active_face(state).card_types,
+                    &def.active_face(state).supertypes,
+                    &def.active_face(state).subtypes,
                     &colors,
                     state.tapped,
                     state.controller.0 == viewer,
@@ -1543,10 +1546,21 @@ impl Game {
                             .record(group_id, split_group.state.clone(), ZoneId::Hand(seat));
 
                         let mut battlefield_state = split_group.state;
+                        if let Some(def) = self.catalog.get(&card_id) {
+                            if def.layout == mtg_ir::CardLayout::ModalDfc
+                                && def.faces.len() >= 2
+                                && def.faces[1].is_land()
+                                && !def.faces[0].is_land()
+                            {
+                                battlefield_state.current_face = 1;
+                            }
+                        }
                         // A land that is also a creature, such as a land creature, has
                         // summoning sickness like any creature (rule 302.6).
-                        battlefield_state.summoning_sick =
-                            self.catalog.get(&card_id).is_some_and(|d| d.is_creature());
+                        battlefield_state.summoning_sick = self
+                            .catalog
+                            .get(&card_id)
+                            .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
 
                         let new_gid = self.gen_group_id();
                         let actual_gid =
@@ -1610,9 +1624,15 @@ impl Game {
                             _ => None,
                         })
                 } else {
+                    // A card on an adventure is cast from exile (rule 715.3d).
                     self.players[seat]
                         .hand
                         .find(group_id)
+                        .or_else(|| {
+                            self.exile.find(group_id).filter(|g| {
+                                g.state.on_an_adventure && g.state.owner == PlayerId(seat)
+                            })
+                        })
                         .and_then(|g| match &g.state.kind {
                             ObjectKind::Card(id) => Some(id.clone()),
                             _ => None,
@@ -1643,6 +1663,9 @@ impl Game {
                     sacrifice_done: false,
                     cost: ManaCost::default(),
                     activation: None,
+                    face_index: None,
+                    is_fused: false,
+                    is_prototyped: false,
                 });
                 self.advance_cast(seat)?;
                 self.decision_log.push(Decision::CastSpell { group_id });
@@ -1802,9 +1825,13 @@ impl Game {
                 let def = self
                     .get_card_def(&group.state.kind)
                     .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-                let ability = def.face.abilities.get(ability_index).ok_or_else(|| {
-                    DecisionError::InvalidDecision("Ability not found".to_string())
-                })?;
+                let ability = def
+                    .active_face(&group.state)
+                    .abilities
+                    .get(ability_index)
+                    .ok_or_else(|| {
+                        DecisionError::InvalidDecision("Ability not found".to_string())
+                    })?;
                 let Ability::Activated {
                     costs,
                     effects,
@@ -1859,6 +1886,9 @@ impl Game {
                             sacrifice_done: false,
                             cost: ManaCost::default(),
                             activation: Some(pending_act),
+                            face_index: None,
+                            is_fused: false,
+                            is_prototyped: false,
                         });
                         self.pending_request = Some(DecisionRequest::ChooseTargets {
                             seat,
@@ -1900,6 +1930,9 @@ impl Game {
                         sacrifice_done: false,
                         cost: ManaCost::default(),
                         activation: Some(pending_act),
+                        face_index: None,
+                        is_fused: false,
+                        is_prototyped: false,
                     });
                     self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
                     self.decision_log.push(Decision::ActivateAbility {
@@ -2833,6 +2866,31 @@ impl Game {
                 }
                 self.decision_log
                     .push(Decision::ChooseSacrifice { choices });
+                self.advance_cast(seat)?;
+                Ok(())
+            }
+            Decision::ChooseFace { choice_index } => {
+                let req = self.pending_request.as_ref().ok_or_else(|| {
+                    DecisionError::InvalidDecision("No pending request".to_string())
+                })?;
+                let seat = req.seat().ok_or_else(|| {
+                    DecisionError::InvalidDecision("Request has no seat".to_string())
+                })?;
+                let DecisionRequest::ChooseFace { options, .. } = req else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not expecting ChooseFace".to_string(),
+                    ));
+                };
+                let opt = options.get(choice_index).ok_or_else(|| {
+                    DecisionError::InvalidDecision("Face choice index out of bounds".to_string())
+                })?;
+                if let Some(ref mut pending) = self.pending_cast {
+                    pending.face_index = Some(opt.face_index);
+                    pending.is_fused = opt.is_fused;
+                    pending.is_prototyped = opt.is_prototyped;
+                }
+                self.decision_log
+                    .push(Decision::ChooseFace { choice_index });
                 self.advance_cast(seat)?;
                 Ok(())
             }

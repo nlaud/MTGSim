@@ -128,6 +128,12 @@ pub enum Effect {
         target: TargetSpec,
     },
     Unattach,
+    Transform {
+        target: Affected,
+    },
+    Flip {
+        target: Affected,
+    },
     /// Modal effect with branches (rule 700.2).
     Modal(crate::mode::Modes),
 }
@@ -165,6 +171,12 @@ impl Effect {
             | Self::GrantTrigger {
                 target: Affected::Target(target),
                 ..
+            }
+            | Self::Transform {
+                target: Affected::Target(target),
+            }
+            | Self::Flip {
+                target: Affected::Target(target),
             } => Some(target),
             _ => None,
         }
@@ -202,6 +214,12 @@ impl Effect {
             | Self::GrantTrigger {
                 target: Affected::Target(target),
                 ..
+            }
+            | Self::Transform {
+                target: Affected::Target(target),
+            }
+            | Self::Flip {
+                target: Affected::Target(target),
             } => Some(target),
             _ => None,
         }

@@ -3,6 +3,7 @@ use crate::game::Game;
 use crate::object::ObjectKind;
 use crate::turn::Step;
 use mtg_ir::Ability;
+use mtg_ir::CardFace;
 use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::obj_ref::{CounterKind, Value};
@@ -19,9 +20,12 @@ impl Game {
         if main_phase && is_active && stack_empty && self.lands_played_this_turn < 1 {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
-                    && self.catalog.get(card_id).is_some_and(|d| d.is_land())
+                    && let Some(def) = self.catalog.get(card_id)
                 {
-                    actions.push(PriorityAction::PlayLand { group_id: group.id });
+                    let can_play_land = def.is_land() || def.faces.iter().any(|f| f.is_land());
+                    if can_play_land {
+                        actions.push(PriorityAction::PlayLand { group_id: group.id });
+                    }
                 }
             }
         }
@@ -31,56 +35,90 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
             {
-                if def.is_land() {
-                    continue;
-                }
-                let Some(ref cost) = def.face.mana_cost else {
-                    // Rule 118.6: A card without a mana cost cannot be cast.
-                    continue;
+                let faces_to_check: Vec<&CardFace> = if def.faces.is_empty() {
+                    vec![&def.face]
+                } else {
+                    def.faces.iter().collect()
                 };
-                let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-                if !self.can_afford(seat, &total_cost) {
-                    continue;
-                }
-                // Timing check
-                let is_instant_speed = def.is_instant() || def.has_flash();
-                let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
-                if !timing_ok {
-                    continue;
-                }
 
-                // Target check: each target must have >= 1 legal choice
-                let targets = def.face.spell_targets_owned();
-                let mut targets_ok = true;
-                for spec in &targets {
-                    if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
-                        targets_ok = false;
-                        break;
+                let mut can_cast_any = false;
+                for face in faces_to_check {
+                    if face.is_land() {
+                        continue;
                     }
-                }
-                if !targets_ok {
-                    continue;
-                }
+                    let Some(ref cost) = face.mana_cost else {
+                        // Rule 118.6: A card without a mana cost cannot be cast.
+                        continue;
+                    };
+                    let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+                    if !self.can_afford(seat, &total_cost) {
+                        continue;
+                    }
+                    // Timing check
+                    let is_instant_speed = face.is_instant() || face.has_flash();
+                    let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
+                    if !timing_ok {
+                        continue;
+                    }
 
-                // Additional costs check
-                let mut add_costs_ok = true;
-                for cost in &def.face.additional_costs {
-                    if let Cost::Sacrifice { filter, .. } = cost {
-                        let has_sac = self.battlefield.groups.iter().any(|g| {
-                            self.effective_controller(g) == seat
-                                && self.matches_filter_static(g, filter, seat)
-                        });
-                        if !has_sac {
-                            add_costs_ok = false;
+                    // Target check: each target must have >= 1 legal choice
+                    let targets = face.spell_targets_owned();
+                    let mut targets_ok = true;
+                    for spec in &targets {
+                        if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
+                            targets_ok = false;
                             break;
                         }
                     }
-                }
-                if !add_costs_ok {
-                    continue;
+                    if !targets_ok {
+                        continue;
+                    }
+
+                    // Additional costs check
+                    let mut add_costs_ok = true;
+                    for cost in &face.additional_costs {
+                        if let Cost::Sacrifice { filter, .. } = cost {
+                            let has_sac = self.battlefield.groups.iter().any(|g| {
+                                self.effective_controller(g) == seat
+                                    && self.matches_filter_static(g, filter, seat)
+                            });
+                            if !has_sac {
+                                add_costs_ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if !add_costs_ok {
+                        continue;
+                    }
+
+                    can_cast_any = true;
+                    break;
                 }
 
-                actions.push(PriorityAction::CastSpell { group_id: group.id });
+                if can_cast_any {
+                    actions.push(PriorityAction::CastSpell { group_id: group.id });
+                }
+            }
+        }
+
+        // 2b. Adventure creature face from exile (rule 715.3d)
+        for group in &self.exile.groups {
+            if group.state.owner.0 == seat
+                && group.state.on_an_adventure
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && def.layout == mtg_ir::CardLayout::Adventure
+            {
+                let creature_face = def.faces.first().unwrap_or(&def.face);
+                if let Some(ref cost) = creature_face.mana_cost {
+                    let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+                    let is_instant_speed = creature_face.is_instant() || creature_face.has_flash();
+                    let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
+                    if timing_ok && self.can_afford(seat, &total_cost) {
+                        actions.push(PriorityAction::CastSpell { group_id: group.id });
+                    }
+                }
             }
         }
 
@@ -131,7 +169,7 @@ impl Game {
             let Some(def) = self.get_card_def(&group.state.kind) else {
                 continue;
             };
-            for (idx, ab) in def.face.abilities.iter().enumerate() {
+            for (idx, ab) in def.active_face(&group.state).abilities.iter().enumerate() {
                 let Ability::Activated {
                     costs,
                     effects,
@@ -301,7 +339,7 @@ impl Game {
             if self.effective_controller(group) == seat
                 && let Some(def) = self.get_card_def(&group.state.kind)
             {
-                for (idx, ab) in def.face.abilities.iter().enumerate() {
+                for (idx, ab) in def.active_face(&group.state).abilities.iter().enumerate() {
                     if let Ability::Activated {
                         costs,
                         is_mana_ability: true,

@@ -16,6 +16,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
     let mut catalog = SimpleCatalog::new();
     let mut card_name_to_id: HashMap<String, String> = HashMap::new();
     let mut max_seat = 2usize;
+    let mut faces_by_name: HashMap<String, mtg_ir::CardFace> = HashMap::new();
 
     for cmd in &cmds {
         match cmd {
@@ -34,8 +35,30 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 )
                 .map_err(|e| anyhow!("Failed to parse card '{}': {e}", c.name))?;
 
+                faces_by_name.insert(c.name.clone(), face.clone());
                 catalog.add(CardDef::from_face(card_id.clone(), face));
                 card_name_to_id.insert(c.name.clone(), card_id);
+            }
+            ScenarioCmd::MultiFace {
+                layout,
+                name,
+                faces,
+            } => {
+                let card_id = name.to_lowercase().replace(' ', "-");
+                let layout = mtg_ir::CardLayout::from_scryfall_layout(layout);
+                let parts = faces
+                    .iter()
+                    .map(|f| {
+                        faces_by_name
+                            .get(f)
+                            .cloned()
+                            .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let mut def = CardDef::with_faces(card_id.clone(), layout, parts);
+                def.name = name.clone();
+                catalog.add(def);
+                card_name_to_id.insert(name.clone(), card_id);
             }
             ScenarioCmd::SetLife { seat, .. }
             | ScenarioCmd::SetMana { seat, .. }
@@ -80,7 +103,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
     // 3. Second pass: execute scenario commands
     for cmd in cmds {
         match cmd {
-            ScenarioCmd::Card(_) => {}
+            ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } => {}
             ScenarioCmd::SetLife { seat, life } => {
                 let s = seat - 1;
                 game.players[s].life = Qty::from(life);
@@ -205,8 +228,19 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     let _ = game.advance();
                 }
                 let seat = game.priority_player.unwrap_or(game.active_player);
-                let gid = find_card_in_hand(&game, seat, &name)
-                    .ok_or_else(|| anyhow!("Spell '{name}' not found in seat {} hand", seat + 1))?;
+                // A fused or prototyped cast names the choice, such as "Left // Right (Fuse)".
+                let lookup = name
+                    .trim_end_matches(" (Fuse)")
+                    .trim_end_matches(" (Prototype)")
+                    .to_string();
+                let gid = find_card_in_hand(&game, seat, &lookup)
+                    .or_else(|| find_card_in_exile(&game, seat, &lookup))
+                    .ok_or_else(|| {
+                        anyhow!(
+                            "Spell '{name}' not found in seat {} hand or exile",
+                            seat + 1
+                        )
+                    })?;
 
                 game.submit(Decision::CastSpell { group_id: gid })
                     .map_err(|e| anyhow!("Failed to cast spell '{name}': {e}"))?;
@@ -214,6 +248,17 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 let mut req = game.advance();
                 loop {
                     match req {
+                        DecisionRequest::ChooseFace { ref options, .. } => {
+                            let chosen_idx = options
+                                .iter()
+                                .position(|opt| opt.name.eq_ignore_ascii_case(&name))
+                                .unwrap_or(0);
+                            game.submit(Decision::ChooseFace {
+                                choice_index: chosen_idx,
+                            })
+                            .map_err(|e| anyhow!("Failed to choose face for '{name}': {e}"))?;
+                            req = game.advance();
+                        }
                         DecisionRequest::ChooseTargets { .. } => {
                             let mut chosen = Vec::new();
                             for t in &targets {
@@ -837,7 +882,24 @@ fn find_card_in_hand(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     for g in &game.players[seat].hand.groups {
         if let ObjectKind::Card(ref cid) = g.state.kind
             && let Some(def) = game.catalog.get(cid)
-            && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+            && (def_has_name(&def, name)
+                || cid.eq_ignore_ascii_case(name)
+                || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
+        {
+            return Some(g.id);
+        }
+    }
+    None
+}
+
+fn find_card_in_exile(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
+    for g in &game.exile.groups {
+        if g.state.owner.0 == seat
+            && let ObjectKind::Card(ref cid) = g.state.kind
+            && let Some(def) = game.catalog.get(cid)
+            && (def_has_name(&def, name)
+                || cid.eq_ignore_ascii_case(name)
+                || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
         {
             return Some(g.id);
         }
@@ -849,7 +911,10 @@ fn find_card_in_hand(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
 fn group_name(game: &Game, id: GroupId) -> Option<String> {
     let g = game.battlefield.find(id)?;
     match &g.state.kind {
-        ObjectKind::Card(cid) => game.catalog.get(cid).map(|def| def.face.name.clone()),
+        ObjectKind::Card(cid) => game
+            .catalog
+            .get(cid)
+            .map(|def| def.active_name(&g.state).to_string()),
         ObjectKind::Token(t) => Some(t.name.clone()),
         ObjectKind::Ability(ab) => ab
             .source_card_id
@@ -865,7 +930,7 @@ fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<Grou
             match &g.state.kind {
                 ObjectKind::Card(cid) => {
                     if let Some(def) = game.catalog.get(cid)
-                        && (def.face.name.eq_ignore_ascii_case(name)
+                        && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                             || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(g.id);
@@ -879,7 +944,7 @@ fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<Grou
                 ObjectKind::Ability(ab) => {
                     if let Some(ref cid) = ab.source_card_id
                         && let Some(def) = game.catalog.get(cid)
-                        && (def.face.name.eq_ignore_ascii_case(name)
+                        && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                             || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(g.id);
@@ -897,8 +962,7 @@ fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
             match &r.state.kind {
                 ObjectKind::Card(cid) => {
                     if let Some(def) = game.catalog.get(cid)
-                        && (def.face.name.eq_ignore_ascii_case(name)
-                            || cid.eq_ignore_ascii_case(name))
+                        && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(r.id);
                     }
@@ -911,8 +975,7 @@ fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
                 ObjectKind::Ability(ab) => {
                     if let Some(ref cid) = ab.source_card_id
                         && let Some(def) = game.catalog.get(cid)
-                        && (def.face.name.eq_ignore_ascii_case(name)
-                            || cid.eq_ignore_ascii_case(name))
+                        && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(r.id);
                     }
@@ -926,13 +989,14 @@ fn find_card_on_stack(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
 fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool {
     match &group.state.kind {
         ObjectKind::Card(cid) => game.catalog.get(cid).is_some_and(|def| {
-            def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name)
+            def.active_name(&group.state).eq_ignore_ascii_case(name)
+                || cid.eq_ignore_ascii_case(name)
         }),
         ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(name),
         ObjectKind::Ability(ab) => ab.source_card_id.as_deref().is_some_and(|cid| {
-            game.catalog.get(cid).is_some_and(|def| {
-                def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name)
-            })
+            game.catalog
+                .get(cid)
+                .is_some_and(|def| def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
         }),
     }
 }
@@ -946,7 +1010,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                     match &g.state.kind {
                         ObjectKind::Card(cid) => {
                             if let Some(def) = game.catalog.get(cid)
-                                && (def.face.name.eq_ignore_ascii_case(name)
+                                && (def.active_name(&g.state).eq_ignore_ascii_case(name)
                                     || cid.eq_ignore_ascii_case(name))
                             {
                                 count += &g.qty;
@@ -960,8 +1024,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                         ObjectKind::Ability(ab) => {
                             if let Some(ref cid) = ab.source_card_id
                                 && let Some(def) = game.catalog.get(cid)
-                                && (def.face.name.eq_ignore_ascii_case(name)
-                                    || cid.eq_ignore_ascii_case(name))
+                                && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                             {
                                 count += &g.qty;
                             }
@@ -974,7 +1037,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.players[seat].hand.groups {
                 if let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -984,7 +1047,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.players[seat].graveyard.runs {
                 if let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -994,7 +1057,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.players[seat].library.runs {
                 if let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -1005,7 +1068,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                 if g.state.controller.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -1016,7 +1079,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                 if g.state.owner.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def.face.name.eq_ignore_ascii_case(name) || cid.eq_ignore_ascii_case(name))
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -1058,4 +1121,11 @@ fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
         }
         _ => Qty::ZERO,
     }
+}
+
+/// Whether a card definition is called `name`, as a whole card or by any of its faces.
+fn def_has_name(def: &CardDef, name: &str) -> bool {
+    def.face.name.eq_ignore_ascii_case(name)
+        || def.name.eq_ignore_ascii_case(name)
+        || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name))
 }
