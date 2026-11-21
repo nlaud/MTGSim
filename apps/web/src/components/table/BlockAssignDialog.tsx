@@ -290,7 +290,13 @@ export function BlockAssignDialog({
             <button type="button" className="btn2" onClick={onCancel}>
               Cancel
             </button>
-            <button type="submit" className="btn2 pri" data-space-primary="" disabled={!valid}>
+            <button
+              type="submit"
+              className="btn2 pri"
+              data-space-primary=""
+              data-sound="confirm"
+              disabled={!valid}
+            >
               {valid ? `Block with ${formatQty(total.toString())}` : 'Block'}
             </button>
           </span>

@@ -121,7 +121,13 @@ export function PileQuantityDialog({
             <button type="button" className="btn2" onClick={onCancel}>
               Cancel
             </button>
-            <button type="submit" className="btn2 pri" data-space-primary="" disabled={!valid}>
+            <button
+              type="submit"
+              className="btn2 pri"
+              data-space-primary=""
+              data-sound="confirm"
+              disabled={!valid}
+            >
               {valid ? `${verb} with ${formatQty(count.toString())}` : verb}
             </button>
           </span>

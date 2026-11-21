@@ -25,6 +25,7 @@ function spell(id: number, name: string, controller: number): Group {
           source: null,
         },
       },
+      isCopy: false,
       owner: controller,
       controller,
       tapped: false,

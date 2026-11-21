@@ -120,7 +120,13 @@ export function DecklistEditor({
             {problemCount > 0 &&
               `${problemCount.toString()} ${problemCount === 1 ? 'problem' : 'problems'}`}
           </span>
-          <button ref={saveRef} type="button" className="btn2 pri" onClick={onClose}>
+          <button
+            ref={saveRef}
+            type="button"
+            className="btn2 pri"
+            data-sound="confirm"
+            onClick={onClose}
+          >
             Save
           </button>
         </div>

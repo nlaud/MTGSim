@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { DecksScreen } from './components/DecksScreen';
 import { Footer } from './components/Footer';
@@ -6,11 +6,16 @@ import { TableScreen } from './components/TableScreen';
 import { TopBar } from './components/TopBar';
 import { TopBarSlotContext } from './components/topBarSlot';
 import { useCardData } from './hooks/useCardData';
+import { initSoundListeners } from './sound';
 import './app.css';
 
 export function App() {
   const cardData = useCardData();
   const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    return initSoundListeners();
+  }, []);
 
   return (
     <BrowserRouter>
