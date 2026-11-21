@@ -2,7 +2,6 @@
 
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::object::PlayerId;
 use crate::qty::Qty;
 use mtg_ir::obj_ref::CounterKind;
 
@@ -10,10 +9,9 @@ impl Game {
     /// Rule 714.3b: As a player's precombat main phase begins, that player puts a lore counter
     /// on each Saga they control.
     pub fn advance_sagas(&mut self) {
-        let active = PlayerId(self.active_player);
         let mut updates = Vec::new();
         for g in &self.battlefield.groups {
-            if g.state.controller == active {
+            if self.effective_controller(g) == self.active_player {
                 if let Some(def) = self.get_card_def(&g.state.kind) {
                     if def
                         .face

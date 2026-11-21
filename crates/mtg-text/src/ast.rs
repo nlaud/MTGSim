@@ -163,6 +163,8 @@ pub enum ManaProductionAst {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DurationAst {
     UntilEndOfTurn,
+    WhileSourceOnBattlefield,
+    Indefinite,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -267,6 +269,10 @@ pub enum VerbAst {
     },
     Unattach,
     BecomesArtifactCreatureUntilEndOfTurn,
+    GainControl {
+        target: NounPhraseAst,
+        duration: DurationAst,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

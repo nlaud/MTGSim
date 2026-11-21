@@ -474,10 +474,40 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
 
 pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Result<(), ParseError> {
     if let Some(ForEachAst::Leading(subject)) = &sentence.for_each {
-        return Err(match subject {
-            SubjectAst::EachOpponent => unsupported("\"For each opponent\" repetition"),
-            _ => unsupported("\"For each player\" repetition"),
-        });
+        match subject {
+            SubjectAst::EachOpponent => {
+                let has_target = sentence.verbs.iter().any(|v| {
+                    matches!(
+                        v,
+                        VerbAst::Destroy { .. }
+                            | VerbAst::Exile { .. }
+                            | VerbAst::Tap { .. }
+                            | VerbAst::Untap { .. }
+                            | VerbAst::DealDamage { .. }
+                            | VerbAst::PutCounters { .. }
+                            | VerbAst::PumpAndKeywords { .. }
+                            | VerbAst::GainControl { .. }
+                    )
+                });
+                if !has_target {
+                    return Err(unsupported("\"For each opponent\" repetition"));
+                }
+                ctx.x_binding = match &sentence.where_x {
+                    Some(value) => Some(lower_value(value, ctx)?),
+                    None => None,
+                };
+                for verb in &sentence.verbs {
+                    let mut eff = lower_verb(verb, sentence, ctx)?;
+                    if let Some(spec) = eff.target_spec_mut() {
+                        spec.filter = TargetFilter::PerOpponent(Box::new(spec.filter.clone()));
+                    }
+                    ctx.steps.push(eff);
+                }
+                ctx.x_binding = None;
+                return Ok(());
+            }
+            _ => return Err(unsupported("\"For each player\" repetition")),
+        }
     }
 
     ctx.x_binding = match &sentence.where_x {
@@ -526,7 +556,7 @@ pub fn lower_verb(
     sentence: &SentenceAst,
     ctx: &mut LoweringContext,
 ) -> Result<Effect, ParseError> {
-    if sentence.for_each.is_some() && !takes_for_each(verb) {
+    if matches!(sentence.for_each, Some(ForEachAst::Trailing(_))) && !takes_for_each(verb) {
         return Err(unsupported("\"for each\" on this effect"));
     }
     match verb {
@@ -730,12 +760,19 @@ pub fn lower_verb(
         }
         VerbAst::CreateReplacement {
             replacement,
-            duration: DurationAst::UntilEndOfTurn,
+            duration,
         } => {
             let repl = lower_replacement(replacement, ctx)?;
+            let dur = match duration {
+                DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                DurationAst::WhileSourceOnBattlefield => {
+                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield
+                }
+                DurationAst::Indefinite => mtg_ir::continuous::EffectDuration::Indefinite,
+            };
             Ok(Effect::CreateReplacement {
                 replacement: Box::new(repl),
-                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                duration: dur,
             })
         }
         VerbAst::CreateTokenCopy {
@@ -792,6 +829,23 @@ pub fn lower_verb(
             )],
             duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
         }),
+        VerbAst::GainControl { target, duration } => {
+            let target_spec = lower_target_spec(target, ctx)?;
+            let dur = match duration {
+                DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                DurationAst::WhileSourceOnBattlefield => {
+                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield
+                }
+                DurationAst::Indefinite => mtg_ir::continuous::EffectDuration::Indefinite,
+            };
+            Ok(Effect::Continuous {
+                affected: mtg_ir::effect::Affected::Target(target_spec),
+                modifications: vec![
+                    mtg_ir::continuous::ContinuousModification::ChangeController(0),
+                ],
+                duration: dur,
+            })
+        }
     }
 }
 

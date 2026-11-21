@@ -480,11 +480,11 @@ impl Game {
         match eff {
             Effect::DealDamage { target: _, amount } => {
                 let amt = self.eval_context_value(amount, context);
-                if let Some(first_target) = context.targets.first() {
+                for target in &context.targets {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                         source: context.source,
-                        target: *first_target,
-                        amount: amt,
+                        target: *target,
+                        amount: amt.clone(),
                         is_combat: false,
                     });
                 }
@@ -772,21 +772,24 @@ impl Game {
                 count,
             } => {
                 let cnt = self.eval_context_value(count, context);
-                if let Some(TargetChoice::Object(gid)) = context.targets.first()
-                    && self
-                        .modify_battlefield_state(*gid, &Qty::ONE, |state| {
-                            *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
-                        })
-                        .is_some()
-                {
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Counters {
-                            object: *gid,
-                            counter: *counter,
-                            count: cnt,
-                        },
-                        qty: Qty::ONE,
-                    });
+                for target in &context.targets {
+                    if let TargetChoice::Object(gid) = target {
+                        if self
+                            .modify_battlefield_state(*gid, &Qty::ONE, |state| {
+                                *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
+                            })
+                            .is_some()
+                        {
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::Counters {
+                                    object: *gid,
+                                    counter: *counter,
+                                    count: cnt.clone(),
+                                },
+                                qty: Qty::ONE,
+                            });
+                        }
+                    }
                 }
             }
             Effect::CounterSpell { target: _ } => {
@@ -862,20 +865,34 @@ impl Game {
                 let source_gid = context.source;
                 for m in modifications {
                     let eff_id = self.gen_effect_id();
+                    let mod_to_apply = match m {
+                        ContinuousModification::ChangeController(_) => {
+                            ContinuousModification::ChangeController(controller)
+                        }
+                        other => other.clone(),
+                    };
+                    let is_control_change =
+                        matches!(mod_to_apply, ContinuousModification::ChangeController(_));
                     self.continuous_effects.push(ContinuousEffectRecord {
                         id: eff_id,
                         timestamp: ts,
                         source: source_gid,
                         controller,
                         duration: *duration,
-                        modification: m.clone(),
+                        modification: mod_to_apply,
                         filter: None,
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
                         let _ = self.modify_battlefield_state(*gid, qty, |state| {
                             state.applied_effects.push(eff_id);
+                            if is_control_change {
+                                state.summoning_sick = true;
+                            }
                         });
+                        if is_control_change {
+                            self.battlefield.pin(*gid, *gid);
+                        }
                     }
                 }
             }
@@ -1258,12 +1275,15 @@ impl Game {
         match affected {
             Affected::Target(_) => {
                 // A target is one object, even when it sits in a counted pile of equal objects.
-                if let Some(TargetChoice::Object(gid)) = context.targets.first()
-                    && let Some(g) = self.battlefield.find(*gid)
-                {
-                    return vec![(g.id, Qty::ONE, g.state.clone())];
+                let mut list = Vec::new();
+                for t in &context.targets {
+                    if let TargetChoice::Object(gid) = t
+                        && let Some(g) = self.battlefield.find(*gid)
+                    {
+                        list.push((g.id, Qty::ONE, g.state.clone()));
+                    }
                 }
-                vec![]
+                list
             }
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();

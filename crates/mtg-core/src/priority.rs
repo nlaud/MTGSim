@@ -67,7 +67,7 @@ impl Game {
                 for cost in &def.face.additional_costs {
                     if let Cost::Sacrifice { filter, .. } = cost {
                         let has_sac = self.battlefield.groups.iter().any(|g| {
-                            g.state.controller.0 == seat
+                            self.effective_controller(g) == seat
                                 && self.matches_filter_static(g, filter, seat)
                         });
                         if !has_sac {
@@ -125,7 +125,7 @@ impl Game {
 
         // 3. Activate non-mana ability (rule 602, 606)
         for group in &self.battlefield.groups {
-            if group.state.controller.0 != seat {
+            if self.effective_controller(group) != seat {
                 continue;
             }
             let Some(def) = self.get_card_def(&group.state.kind) else {
@@ -216,7 +216,7 @@ impl Game {
                         Cost::Crew(power) => {
                             let mut total_power = 0;
                             for g in &self.battlefield.groups {
-                                if g.state.controller.0 == seat && !g.state.tapped {
+                                if self.effective_controller(g) == seat && !g.state.tapped {
                                     let chars = self.compute_characteristics(g);
                                     if chars.card_types.contains(&CardType::Creature) {
                                         if let Some(p) = chars.power {
@@ -298,7 +298,7 @@ impl Game {
     pub fn mana_ability_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for group in &self.battlefield.groups {
-            if group.state.controller.0 == seat
+            if self.effective_controller(group) == seat
                 && let Some(def) = self.get_card_def(&group.state.kind)
             {
                 for (idx, ab) in def.face.abilities.iter().enumerate() {

@@ -170,6 +170,43 @@ impl Effect {
         }
     }
 
+    pub fn target_spec_mut(&mut self) -> Option<&mut TargetSpec> {
+        match self {
+            Self::DealDamage { target, .. }
+            | Self::PutCounters { target, .. }
+            | Self::CounterSpell { target }
+            | Self::CreateTokenCopy { target, .. }
+            | Self::CopySpell { target, .. }
+            | Self::CopyAbility { target, .. }
+            | Self::Attach { target } => Some(target),
+            Self::Destroy {
+                target: Affected::Target(target),
+            }
+            | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::Tap {
+                target: Affected::Target(target),
+            }
+            | Self::Untap {
+                target: Affected::Target(target),
+            }
+            | Self::ContinuousMod {
+                affected: Affected::Target(target),
+                ..
+            }
+            | Self::Continuous {
+                affected: Affected::Target(target),
+                ..
+            }
+            | Self::GrantTrigger {
+                target: Affected::Target(target),
+                ..
+            } => Some(target),
+            _ => None,
+        }
+    }
+
     pub fn references_x(&self) -> bool {
         match self {
             Self::DealDamage { amount, .. }

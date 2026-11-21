@@ -91,7 +91,12 @@ pub fn compute_battlefield_characteristics(
                                     source: src.id,
                                     controller: src_ctrl,
                                     duration: EffectDuration::WhileSourceOnBattlefield,
-                                    modification: m.clone(),
+                                    modification: match m {
+                                        ContinuousModification::ChangeController(_) => {
+                                            ContinuousModification::ChangeController(src_ctrl)
+                                        }
+                                        other => other.clone(),
+                                    },
                                     filter: Some(sa.filter.clone()),
                                     condition: sa.condition.clone(),
                                 });
@@ -455,6 +460,7 @@ pub fn apply_continuous_modification(
             chars.toughness = values.toughness;
             chars.keywords = values.keywords.clone();
             chars.abilities = values.abilities.clone();
+            chars.mana_value = values.mana_cost.as_ref().map_or(0, |c| c.mana_value());
             for ex in exceptions {
                 apply_continuous_modification(chars, ex, None, None);
             }
@@ -646,7 +652,7 @@ pub fn chars_match_filter(
             let actual = match prop {
                 ObjProperty::Power => chars.power.unwrap_or(0) as i64,
                 ObjProperty::Toughness => chars.toughness.unwrap_or(0) as i64,
-                ObjProperty::ManaValue => 0,
+                ObjProperty::ManaValue => chars.mana_value as i64,
                 _ => 0,
             };
             cmp.compare_i64(actual, wanted)

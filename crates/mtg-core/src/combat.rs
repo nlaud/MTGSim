@@ -666,8 +666,8 @@ impl Game {
                 .collect();
             let mut legal_blockers = Vec::new();
             for g in &self.battlefield.groups {
-                if g.state.controller.0 == seat && !g.state.tapped {
-                    let chars = self.compute_characteristics(g);
+                let chars = self.compute_characteristics(g);
+                if chars.controller == seat && !g.state.tapped {
                     if chars
                         .card_types
                         .contains(&mtg_ir::card_type::CardType::Creature)

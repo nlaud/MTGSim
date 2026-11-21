@@ -9,4 +9,4 @@ import type { SuperType } from "./SuperType";
 /**
  * The fully computed characteristics of an object after applying the Comprehensive Rules layer system (Rule 613).
  */
-export type ComputedCharacteristics = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<Ability>, power: number | null, toughness: number | null, cantAttack: boolean, cantBlock: boolean, cantBeBlocked: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };
+export type ComputedCharacteristics = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, controller: number, keywords: Array<KeywordId>, abilities: Array<Ability>, power: number | null, toughness: number | null, manaValue: number, cantAttack: boolean, cantBlock: boolean, cantBeBlocked: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };

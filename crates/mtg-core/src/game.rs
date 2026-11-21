@@ -483,6 +483,10 @@ impl Game {
             .map(|g| self.compute_characteristics(g).trace)
     }
 
+    pub fn effective_controller(&self, group: &Group) -> usize {
+        self.compute_characteristics(group).controller
+    }
+
     pub fn eval_condition(&self, cond: &Condition, controller: usize) -> bool {
         self.evaluate_condition(cond, controller, &crate::events::TriggerContext::default())
     }
@@ -568,12 +572,9 @@ impl Game {
         if group.state.tapped {
             return false;
         }
-        let is_creature = self
-            .get_card_def(&group.state.kind)
-            .is_some_and(|d| d.is_creature());
-        !(is_creature
-            && group.state.summoning_sick
-            && !self.has_keyword(&group.state, KeywordId::Haste))
+        let chars = self.compute_characteristics(group);
+        let is_creature = chars.card_types.contains(&CardType::Creature);
+        !(is_creature && group.state.summoning_sick && !chars.keywords.contains(&KeywordId::Haste))
     }
 
     /// The keywords an object has: printed on its card or token, and granted by effects.
@@ -724,9 +725,16 @@ impl Game {
 
             match self.step {
                 Step::Untap => {
-                    let active = PlayerId(self.active_player);
+                    let active = self.active_player;
+                    let matching_ids: Vec<GroupId> = self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| self.effective_controller(g) == active)
+                        .map(|g| g.id)
+                        .collect();
                     for group in &mut self.battlefield.groups {
-                        if group.state.controller == active {
+                        if matching_ids.contains(&group.id) {
                             group.state.tapped = false;
                             group.state.summoning_sick = false;
                         }
@@ -780,11 +788,11 @@ impl Game {
                 }
                 Step::DeclareAttackers => {
                     if !self.declared_attackers_this_step {
-                        let active = PlayerId(self.active_player);
+                        let active = self.active_player;
                         let mut legal_attackers = Vec::new();
                         for g in &self.battlefield.groups {
-                            if g.state.controller == active && !g.state.tapped {
-                                let chars = self.compute_characteristics(g);
+                            let chars = self.compute_characteristics(g);
+                            if chars.controller == active && !g.state.tapped {
                                 if chars
                                     .card_types
                                     .contains(&mtg_ir::card_type::CardType::Creature)
@@ -916,6 +924,20 @@ impl Game {
                     }
 
                     // Rule 514.2: Damage wears off and until end of turn effects end
+                    let expired_control_effects: std::collections::HashSet<
+                        crate::continuous::EffectId,
+                    > = self
+                        .continuous_effects
+                        .iter()
+                        .filter(|e| {
+                            e.duration == mtg_ir::continuous::EffectDuration::UntilEndOfTurn
+                                && matches!(
+                                    e.modification,
+                                    mtg_ir::continuous::ContinuousModification::ChangeController(_)
+                                )
+                        })
+                        .map(|e| e.id)
+                        .collect();
                     let expired_ids: std::collections::HashSet<crate::continuous::EffectId> = self
                         .continuous_effects
                         .iter()
@@ -937,6 +959,13 @@ impl Game {
                     for g in &mut self.battlefield.groups {
                         g.state.marked_damage = 0;
                         g.state.deathtouch_damage = false;
+                        if g.state
+                            .applied_effects
+                            .iter()
+                            .any(|id| expired_control_effects.contains(id))
+                        {
+                            g.state.summoning_sick = true;
+                        }
                         g.state
                             .applied_effects
                             .retain(|id| !expired_ids.contains(id));
@@ -1001,7 +1030,15 @@ impl Game {
     }
 
     pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
-        self.state_matches_filter(&group.state, filter, viewer)
+        let chars = self.compute_characteristics(group);
+        crate::layers::chars_match_filter(
+            &chars,
+            group,
+            filter,
+            group.id,
+            viewer,
+            &self.battlefield.groups,
+        )
     }
 
     pub fn matches_static_ability_filter(
@@ -1082,13 +1119,13 @@ impl Game {
         match filter {
             TargetFilter::AnyTarget => {
                 for g in &self.battlefield.groups {
-                    if let Some(def) = self.get_card_def(&g.state.kind)
-                        && (def.is_creature()
-                            || def.face.card_types.contains(&CardType::Planeswalker)
-                            || def.face.card_types.contains(&CardType::Battle))
+                    let chars = self.compute_characteristics(g);
+                    if chars.card_types.contains(&CardType::Creature)
+                        || chars.card_types.contains(&CardType::Planeswalker)
+                        || chars.card_types.contains(&CardType::Battle)
                     {
-                        let is_opp = g.state.controller.0 != seat;
-                        if !is_hexproof_against(&self.keywords_of(&g.state), is_opp) {
+                        let is_opp = chars.controller != seat;
+                        if !is_hexproof_against(&chars.keywords, is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }
@@ -1116,8 +1153,9 @@ impl Game {
             TargetFilter::Permanent(f) => {
                 for g in &self.battlefield.groups {
                     if self.matches_filter_static(g, f, seat) {
-                        let is_opp = g.state.controller.0 != seat;
-                        if !is_hexproof_against(&self.keywords_of(&g.state), is_opp) {
+                        let chars = self.compute_characteristics(g);
+                        let is_opp = chars.controller != seat;
+                        if !is_hexproof_against(&chars.keywords, is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }

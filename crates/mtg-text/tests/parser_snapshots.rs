@@ -2265,3 +2265,69 @@ fn test_invented_cost_reduction_and_increase() {
         _ => panic!("expected static ability"),
     }
 }
+
+#[test]
+fn test_phase4_m9_control_and_per_opponent_parsing() {
+    let card_threaten = parse_card(
+        "Test Rebel Seizure",
+        Some("{2}{R}"),
+        "Sorcery",
+        Some("Gain control of target creature with mana value 7 or less until end of turn."),
+        None,
+        None,
+    )
+    .expect("parse threaten");
+
+    match &card_threaten.abilities[0] {
+        Ability::Spell(effects) => {
+            assert!(matches!(
+                &effects[0],
+                Effect::Continuous {
+                    duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                    ..
+                }
+            ));
+        }
+        _ => panic!("expected spell ability"),
+    }
+
+    let card_aura = parse_card(
+        "Test Will Seizure",
+        Some("{3}{U}{U}"),
+        "Enchantment - Aura",
+        Some("Enchant creature\nYou control enchanted creature."),
+        None,
+        None,
+    )
+    .expect("parse will seizure");
+
+    assert!(card_aura.abilities.iter().any(|ab| match ab {
+        Ability::Static(sa) => sa.modifications.iter().any(|m| matches!(
+            m,
+            mtg_ir::continuous::ContinuousModification::ChangeController(_)
+        )),
+        _ => false,
+    }));
+
+    let card_per_opp = parse_card(
+        "Test Opponent Purge",
+        Some("{3}{B}{B}"),
+        "Sorcery",
+        Some("For each opponent, destroy target creature that player controls."),
+        None,
+        None,
+    )
+    .expect("parse per opponent purge");
+
+    match &card_per_opp.abilities[0] {
+        Ability::Spell(effects) => match &effects[0] {
+            Effect::Destroy {
+                target: mtg_ir::effect::Affected::Target(spec),
+            } => {
+                assert!(matches!(&spec.filter, TargetFilter::PerOpponent(_)));
+            }
+            _ => panic!("expected destroy effect with per opponent target"),
+        },
+        _ => panic!("expected spell ability"),
+    }
+}

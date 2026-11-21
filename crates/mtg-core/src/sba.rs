@@ -188,8 +188,9 @@ impl Game {
                             None => true,
                             Some(target_group) => {
                                 let chars = self.compute_characteristics(target_group);
+                                let eq_chars = self.compute_characteristics(group);
                                 !chars.card_types.contains(&CardType::Creature)
-                                    || target_group.state.controller != group.state.controller
+                                    || chars.controller != eq_chars.controller
                             }
                         };
                         if unattach {

@@ -874,6 +874,23 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_other_et);
 
+    // Check for "You control <noun phrase>" (static ability)
+    let cp_you_ctrl = stream.checkpoint();
+    if stream.match_word("you") && stream.match_word("control") {
+        if let Ok(np) = parse_noun_phrase(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: np,
+                    modifications: vec![ContinuousModificationAst::ChangeController(0)],
+                    condition: None,
+                    replacement: None,
+                })));
+            }
+        }
+        stream.restore(cp_you_ctrl);
+    }
+
     // Try parsing the subject noun phrase
     let cp_subj = stream.checkpoint();
     let subject = match parse_noun_phrase(stream) {

@@ -93,6 +93,28 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
     }
 
     if stream.match_word("gain") || stream.match_word("gains") {
+        if stream.match_word("control") {
+            let _ = stream.match_word("of");
+            let target = parse_noun_phrase(stream)?;
+            let duration = if stream.match_word("until")
+                && stream.match_word("end")
+                && stream.match_word("of")
+                && stream.match_word("turn")
+            {
+                DurationAst::UntilEndOfTurn
+            } else if stream.match_word("for")
+                && stream.match_word("as")
+                && stream.match_word("long")
+                && stream.match_word("as")
+            {
+                let _ = stream.match_word("you") && stream.match_word("control");
+                let _ = stream.match_exact_token(&Token::SelfRef);
+                DurationAst::WhileSourceOnBattlefield
+            } else {
+                DurationAst::Indefinite
+            };
+            return Ok(VerbAst::GainControl { target, duration });
+        }
         let _ = stream.match_word("life");
         let amount = parse_value(stream)?;
         let _ = stream.match_word("life");
