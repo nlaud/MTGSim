@@ -309,6 +309,7 @@ pub enum CostAst {
     Discard(ValueAst),
     Kicker(ManaCost),
     Flashback(ManaCost),
+    Alternative(ManaCost),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

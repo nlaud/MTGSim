@@ -32,6 +32,29 @@ use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::{Ability, CardFace};
 
+/// Parses a prototype characteristic line ("Prototype {cost} - P/T").
+pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
+    let s = line.trim();
+    let lower = s.to_ascii_lowercase();
+    if !lower.starts_with("prototype ") {
+        return None;
+    }
+    let rest = s["prototype ".len()..].trim();
+    let brace_end = rest.rfind('}')?;
+    let cost_str = &rest[..=brace_end];
+    let pt_str = rest[brace_end + 1..].trim();
+    let pt_part = pt_str
+        .trim_start_matches(|c: char| c == '-' || c as u32 == 0x2013 || c as u32 == 0x2014)
+        .trim();
+    let (p_str, t_str) = pt_part.split_once('/')?;
+    let power = p_str.trim().parse::<i32>().ok()?;
+    let toughness = t_str.trim().parse::<i32>().ok()?;
+    let cost = crate::mana::parse_mana_cost(cost_str)
+        .ok()?
+        .unwrap_or_default();
+    Some((cost, power, toughness))
+}
+
 /// Parses card fields into a typed `CardFace`.
 #[allow(clippy::too_many_arguments)]
 pub fn parse_card(
@@ -98,6 +121,15 @@ pub fn parse_card_faces(
         && !mana_cost.is_some_and(|c| c.contains("//"))
         && !name.contains("//")
     {
+        let proto_info = oracle_text.and_then(|t| {
+            for l in t.lines() {
+                if let Some(res) = parse_prototype_line(l.trim()) {
+                    return Some(res);
+                }
+            }
+            None
+        });
+
         let face = parse_single_face(
             name,
             mana_cost,
@@ -108,6 +140,16 @@ pub fn parse_card_faces(
             loyalty,
             defense,
         )?;
+
+        if let Some((proto_cost, proto_power, proto_toughness)) = proto_info {
+            let mut proto_face = face.clone();
+            proto_face.name = format!("{} (Prototype)", face.name);
+            proto_face.mana_cost = Some(proto_cost);
+            proto_face.power = Some(proto_power);
+            proto_face.toughness = Some(proto_toughness);
+            return Ok(vec![face, proto_face]);
+        }
+
         return Ok(vec![face]);
     }
 
@@ -339,7 +381,7 @@ pub fn parse_single_face(
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
             let line = raw_line.trim();
-            if line.is_empty() {
+            if line.is_empty() || parse_prototype_line(line).is_some() {
                 continue;
             }
 
@@ -474,6 +516,7 @@ pub fn parse_single_face(
     for c in additional_costs {
         match c {
             Cost::Flashback(mc) => alternative_costs.push(Cost::Flashback(mc)),
+            Cost::Mana(mc) => alternative_costs.push(Cost::Mana(mc)),
             other => real_additional.push(other),
         }
     }

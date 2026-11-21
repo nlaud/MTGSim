@@ -469,6 +469,7 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         }
         CostAst::Kicker(mc) => Ok(Cost::Kicker(mc.clone())),
         CostAst::Flashback(mc) => Ok(Cost::Flashback(mc.clone())),
+        CostAst::Alternative(mc) => Ok(Cost::Mana(mc.clone())),
     }
 }
 

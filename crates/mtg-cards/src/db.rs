@@ -708,9 +708,42 @@ impl CardDatabase {
 
         let layout = mtg_ir::CardLayout::from_scryfall_layout(&detail.layout);
 
+        if layout == mtg_ir::CardLayout::Prototype && detail.faces.len() <= 1 {
+            let parsed = mtg_text::parse_card_faces(
+                &detail.name,
+                if detail.mana_cost.is_empty() {
+                    None
+                } else {
+                    Some(&detail.mana_cost)
+                },
+                &detail.type_line,
+                if detail.oracle_text.is_empty() {
+                    None
+                } else {
+                    Some(&detail.oracle_text)
+                },
+                detail.power.as_deref(),
+                detail.toughness.as_deref(),
+                None,
+                None,
+            );
+            match parsed {
+                Ok(faces) => {
+                    let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, faces);
+                    return Ok((card_def, SupportStatus::Implemented));
+                }
+                Err(e) => {
+                    let inert = mtg_ir::CardFace::inert(&detail.name);
+                    let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![inert]);
+                    return Ok((card_def, SupportStatus::Unimplemented(e.to_string())));
+                }
+            }
+        }
+
         if detail.faces.len() > 1 {
             let mut parsed_faces = Vec::new();
             let mut all_ok = true;
+            let mut used_override = false;
             let mut first_err = None;
 
             for f in &detail.faces {
@@ -734,20 +767,28 @@ impl CardDatabase {
                 ) {
                     Ok(parsed) => parsed_faces.push(parsed),
                     Err(e) => {
-                        all_ok = false;
-                        if first_err.is_none() {
-                            first_err = Some(e.to_string());
+                        if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
+                            override_face.name = f.name.clone();
+                            used_override = true;
+                            parsed_faces.push(override_face);
+                        } else {
+                            all_ok = false;
+                            if first_err.is_none() {
+                                first_err = Some(e.to_string());
+                            }
+                            parsed_faces.push(mtg_ir::CardFace::inert(&f.name));
                         }
-                        parsed_faces.push(mtg_ir::CardFace::inert(&f.name));
                     }
                 }
             }
 
             let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
-            let status = if all_ok {
-                SupportStatus::Implemented
-            } else {
+            let status = if !all_ok {
                 SupportStatus::Unimplemented(first_err.unwrap_or_default())
+            } else if used_override {
+                SupportStatus::Partial("Card uses an override".to_string())
+            } else {
+                SupportStatus::Implemented
             };
             return Ok((card_def, status));
         }

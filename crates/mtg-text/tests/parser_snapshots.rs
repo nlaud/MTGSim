@@ -2331,3 +2331,39 @@ fn test_phase4_m9_control_and_per_opponent_parsing() {
         _ => panic!("expected spell ability"),
     }
 }
+
+#[test]
+fn test_invented_prototype_card() {
+    let faces = mtg_text::parse_card_faces(
+        "Test Prototype Automaton",
+        Some("{7}"),
+        "Artifact Creature - Construct",
+        Some("Prototype {2}{G} - 3/3\nVigilance"),
+        Some("7"),
+        Some("7"),
+        None,
+        None,
+    )
+    .expect("parse prototype card faces");
+
+    assert_eq!(faces.len(), 2);
+    let base = &faces[0];
+    assert_eq!(base.name, "Test Prototype Automaton");
+    assert_eq!(base.power, Some(7));
+    assert_eq!(base.toughness, Some(7));
+    assert!(base.keywords.contains(&KeywordId::Vigilance));
+
+    let proto = &faces[1];
+    assert_eq!(proto.name, "Test Prototype Automaton (Prototype)");
+    assert_eq!(
+        proto.mana_cost,
+        Some(ManaCost {
+            generic: 2,
+            green: 1,
+            ..Default::default()
+        })
+    );
+    assert_eq!(proto.power, Some(3));
+    assert_eq!(proto.toughness, Some(3));
+    assert!(proto.keywords.contains(&KeywordId::Vigilance));
+}

@@ -253,6 +253,10 @@ impl Game {
                     p.face_index = Some(opt.face_index);
                     p.is_fused = opt.is_fused;
                     p.is_prototyped = opt.is_prototyped;
+                    p.kicker_paid = opt.is_kicked;
+                    if opt.is_alternative {
+                        p.alternative_cost = opt.mana_cost.clone();
+                    }
                 }
             }
         }
@@ -377,7 +381,9 @@ impl Game {
         }
 
         // 5. Total cost determination (Rule 601.2f)
-        let base_cost = if is_fused && def.faces.len() >= 2 {
+        let base_cost = if let Some(ref alt) = pending.alternative_cost {
+            alt.clone()
+        } else if is_fused && def.faces.len() >= 2 {
             match (&def.faces[0].mana_cost, &def.faces[1].mana_cost) {
                 (Some(l), Some(r)) => l.add(r),
                 (Some(l), None) => l.clone(),
@@ -902,6 +908,7 @@ impl Game {
                 is_flashback: false,
                 kicker_paid: false,
                 sacrifice_done: false,
+                alternative_cost: None,
                 cost: mana_cost,
                 activation: Some(pending_activation),
                 face_index: None,

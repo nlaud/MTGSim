@@ -205,6 +205,7 @@ pub enum ScenarioCmd {
     CancelCast,
     Pass,
     PassAll,
+    ChooseTargets(Vec<TargetArg>),
     ChooseColor(String),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
@@ -519,6 +520,16 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if line == "pass all" {
             cmds.push(ScenarioCmd::PassAll);
+            continue;
+        }
+
+        if line.starts_with("target ")
+            || line.starts_with("targets ")
+            || line.starts_with("choose target ")
+            || line.starts_with("choose targets ")
+        {
+            let (targets, _) = parse_cast_args(line)?;
+            cmds.push(ScenarioCmd::ChooseTargets(targets));
             continue;
         }
 

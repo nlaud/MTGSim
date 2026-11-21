@@ -232,12 +232,15 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 let lookup = name
                     .trim_end_matches(" (Fuse)")
                     .trim_end_matches(" (Prototype)")
+                    .trim_end_matches(" (Kicked)")
+                    .trim_end_matches(" (Alternative)")
                     .to_string();
                 let gid = find_card_in_hand(&game, seat, &lookup)
                     .or_else(|| find_card_in_exile(&game, seat, &lookup))
+                    .or_else(|| find_card_in_graveyard(&game, seat, &lookup))
                     .ok_or_else(|| {
                         anyhow!(
-                            "Spell '{name}' not found in seat {} hand or exile",
+                            "Spell '{name}' not found in seat {} hand, exile, or graveyard",
                             seat + 1
                         )
                     })?;
@@ -665,6 +668,27 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         .map_err(|e| anyhow!("Failed to pass priority: {e}"))?;
                 }
             }
+            ScenarioCmd::ChooseTargets(targets) => {
+                let mut chosen = Vec::new();
+                for t in &targets {
+                    match t {
+                        TargetArg::Object {
+                            seat: t_seat,
+                            name: t_name,
+                        } => {
+                            let t_gid = find_card_on_battlefield(&game, t_seat - 1, t_name)
+                                .or_else(|| find_card_on_stack(&game, t_seat - 1, t_name))
+                                .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
+                            chosen.push(TargetChoice::Object(t_gid));
+                        }
+                        TargetArg::Player(p_seat) => {
+                            chosen.push(TargetChoice::Player(PlayerId(p_seat - 1)));
+                        }
+                    }
+                }
+                game.submit(Decision::ChooseTargets { targets: chosen })
+                    .map_err(|e| anyhow!("Failed to choose targets: {e}"))?;
+            }
             ScenarioCmd::PassAll => {
                 let had_stack = !game.stack.runs.is_empty();
                 let had_combat = !game.attacks.is_empty() || game.step.phase() == Phase::Combat;
@@ -930,6 +954,20 @@ fn find_card_in_exile(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
                 || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
         {
             return Some(g.id);
+        }
+    }
+    None
+}
+
+fn find_card_in_graveyard(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
+    for r in &game.players[seat].graveyard.runs {
+        if let ObjectKind::Card(ref cid) = r.state.kind
+            && let Some(def) = game.catalog.get(cid)
+            && (def_has_name(&def, name)
+                || cid.eq_ignore_ascii_case(name)
+                || def.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
+        {
+            return Some(r.id);
         }
     }
     None

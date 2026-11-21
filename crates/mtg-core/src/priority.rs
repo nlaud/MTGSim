@@ -46,12 +46,20 @@ impl Game {
                     if face.is_land() {
                         continue;
                     }
-                    let Some(ref cost) = face.mana_cost else {
-                        // Rule 118.6: A card without a mana cost cannot be cast.
-                        continue;
-                    };
-                    let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-                    if !self.can_afford(seat, &total_cost) {
+                    let can_afford_base = face.mana_cost.as_ref().is_some_and(|cost| {
+                        let total_cost =
+                            self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+                        self.can_afford(seat, &total_cost)
+                    });
+                    let can_afford_alt = face.alternative_costs.iter().any(|c| match c {
+                        Cost::Mana(mc) => {
+                            let total_cost =
+                                self.compute_spell_cost(seat, mc, Some(card_id), 0, None);
+                            self.can_afford(seat, &total_cost)
+                        }
+                        _ => false,
+                    });
+                    if !can_afford_base && !can_afford_alt {
                         continue;
                     }
                     // Timing check

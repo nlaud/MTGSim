@@ -5,6 +5,7 @@ use crate::game::Game;
 use crate::object::{GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use mtg_ir::CardFace;
+use mtg_ir::cost::Cost;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::layout::CardLayout;
 
@@ -111,6 +112,8 @@ pub fn available_face_options(
             is_land: face.is_land(),
             is_fused: false,
             is_prototyped: false,
+            is_kicked: false,
+            is_alternative: false,
         }];
     }
 
@@ -124,6 +127,8 @@ pub fn available_face_options(
                     is_land: def.faces[0].is_land(),
                     is_fused: false,
                     is_prototyped: false,
+                    is_kicked: false,
+                    is_alternative: false,
                 },
                 FaceOption {
                     face_index: 1,
@@ -132,6 +137,8 @@ pub fn available_face_options(
                     is_land: def.faces[1].is_land(),
                     is_fused: false,
                     is_prototyped: false,
+                    is_kicked: false,
+                    is_alternative: false,
                 },
             ];
 
@@ -154,6 +161,8 @@ pub fn available_face_options(
                     is_land: false,
                     is_fused: true,
                     is_prototyped: false,
+                    is_kicked: false,
+                    is_alternative: false,
                 });
             }
 
@@ -172,6 +181,8 @@ pub fn available_face_options(
                 is_land: f.is_land(),
                 is_fused: false,
                 is_prototyped: false,
+                is_kicked: false,
+                is_alternative: false,
             })
             .collect(),
         CardLayout::Adventure if def.faces.len() >= 2 => vec![
@@ -182,6 +193,8 @@ pub fn available_face_options(
                 is_land: def.faces[0].is_land(),
                 is_fused: false,
                 is_prototyped: false,
+                is_kicked: false,
+                is_alternative: false,
             },
             FaceOption {
                 face_index: 1,
@@ -190,6 +203,8 @@ pub fn available_face_options(
                 is_land: def.faces[1].is_land(),
                 is_fused: false,
                 is_prototyped: false,
+                is_kicked: false,
+                is_alternative: false,
             },
         ],
         CardLayout::Prototype if def.faces.len() >= 2 => vec![
@@ -200,6 +215,8 @@ pub fn available_face_options(
                 is_land: def.faces[0].is_land(),
                 is_fused: false,
                 is_prototyped: false,
+                is_kicked: false,
+                is_alternative: false,
             },
             FaceOption {
                 face_index: 1,
@@ -208,18 +225,58 @@ pub fn available_face_options(
                 is_land: def.faces[1].is_land(),
                 is_fused: false,
                 is_prototyped: true,
+                is_kicked: false,
+                is_alternative: false,
             },
         ],
         _ => {
             let face = def.faces.first().unwrap_or(&def.face);
-            vec![FaceOption {
+            let mut opts = vec![FaceOption {
                 face_index: 0,
                 name: face.name.clone(),
                 mana_cost: face.mana_cost.clone(),
                 is_land: face.is_land(),
                 is_fused: false,
                 is_prototyped: false,
-            }]
+                is_kicked: false,
+                is_alternative: false,
+            }];
+
+            for cost in &face.additional_costs {
+                if let Cost::Kicker(kc) = cost {
+                    let kicked_cost = match &face.mana_cost {
+                        Some(base) => Some(base.add(kc)),
+                        None => Some(kc.clone()),
+                    };
+                    opts.push(FaceOption {
+                        face_index: 0,
+                        name: format!("{} (Kicked)", face.name),
+                        mana_cost: kicked_cost,
+                        is_land: face.is_land(),
+                        is_fused: false,
+                        is_prototyped: false,
+                        is_kicked: true,
+                        is_alternative: false,
+                    });
+                }
+            }
+
+            for cost in &face.alternative_costs {
+                if let Cost::Mana(mc) = cost {
+                    opts.push(FaceOption {
+                        face_index: 0,
+                        name: format!("{} (Alternative)", face.name),
+                        mana_cost: Some(mc.clone()),
+                        is_land: face.is_land(),
+                        is_fused: false,
+                        is_prototyped: false,
+                        is_kicked: false,
+                        is_alternative: true,
+                    });
+                }
+            }
+
+            opts
         }
     }
 }

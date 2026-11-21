@@ -58,6 +58,7 @@ pub struct PendingCast {
     pub is_flashback: bool,
     pub kicker_paid: bool,
     pub sacrifice_done: bool,
+    pub alternative_cost: Option<ManaCost>,
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
     pub activation: Option<PendingActivation>,
@@ -243,6 +244,7 @@ pub struct Game {
     pub delayed_triggers: Vec<crate::triggers::DelayedTrigger>,
     pub granted_triggers: Vec<crate::triggers::GrantedTrigger>,
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
+    pub pending_trigger: Option<crate::triggers::PendingTrigger>,
     pub continuous_effects: Vec<ContinuousEffectRecord>,
     pub replacement_effects: Vec<crate::replacement::ReplacementEffectRecord>,
     pub next_effect_id: u64,
@@ -363,6 +365,7 @@ impl Game {
             delayed_triggers: Vec::new(),
             granted_triggers: Vec::new(),
             pending_triggers: Vec::new(),
+            pending_trigger: None,
             continuous_effects: Vec::new(),
             replacement_effects: Vec::new(),
             next_effect_id: 1,
@@ -1501,7 +1504,11 @@ impl Game {
                                     return Ok(());
                                 }
                                 self.collect_triggers();
-                                self.process_pending_triggers_apnap();
+                                if let Some(req) = self.process_pending_triggers_apnap() {
+                                    self.pending_request = Some(req);
+                                    self.priority_player = Some(self.active_player);
+                                    return Ok(());
+                                }
                                 self.priority_player = Some(self.active_player);
                                 if self.check_mandatory_loop() {
                                     return Ok(());
@@ -1698,6 +1705,7 @@ impl Game {
                     is_flashback,
                     kicker_paid: false,
                     sacrifice_done: false,
+                    alternative_cost: None,
                     cost: ManaCost::default(),
                     activation: None,
                     face_index: None,
@@ -1742,6 +1750,13 @@ impl Game {
                 self.decision_log.push(Decision::ChooseTargets {
                     targets: targets.clone(),
                 });
+                if let Some(pt) = self.pending_trigger.take() {
+                    self.put_triggered_ability_on_stack_with_targets(pt, targets);
+                    if let Some(req) = self.process_pending_triggers_apnap() {
+                        self.pending_request = Some(req);
+                    }
+                    return Ok(());
+                }
                 if let Some(ref pending) = self.pending_cast
                     && let Some(ref act) = pending.activation
                 {
@@ -1925,6 +1940,7 @@ impl Game {
                             is_flashback: false,
                             kicker_paid: false,
                             sacrifice_done: false,
+                            alternative_cost: None,
                             cost: ManaCost::default(),
                             activation: Some(pending_act),
                             face_index: None,
@@ -1969,6 +1985,7 @@ impl Game {
                         is_flashback: false,
                         kicker_paid: false,
                         sacrifice_done: false,
+                        alternative_cost: None,
                         cost: ManaCost::default(),
                         activation: Some(pending_act),
                         face_index: None,
@@ -2715,14 +2732,19 @@ impl Game {
                         other_triggers.push(pt);
                     }
                 }
-                self.pending_triggers = other_triggers;
-
+                let mut ordered_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
                 for &idx in &order {
-                    let pt = player_triggers[idx].clone();
-                    self.put_triggered_ability_on_stack(pt);
+                    let mut pt = player_triggers[idx].clone();
+                    pt.ordered = true;
+                    ordered_triggers.push(pt);
                 }
+                ordered_triggers.extend(other_triggers);
+                self.pending_triggers = ordered_triggers;
 
                 self.decision_log.push(Decision::OrderTriggers { order });
+                if let Some(req) = self.process_pending_triggers_apnap() {
+                    self.pending_request = Some(req);
+                }
                 Ok(())
             }
             Decision::ChooseReplacement { option_index } => {
@@ -2929,6 +2951,10 @@ impl Game {
                     pending.face_index = Some(opt.face_index);
                     pending.is_fused = opt.is_fused;
                     pending.is_prototyped = opt.is_prototyped;
+                    pending.kicker_paid = opt.is_kicked;
+                    if opt.is_alternative {
+                        pending.alternative_cost = opt.mana_cost.clone();
+                    }
                 }
                 self.decision_log
                     .push(Decision::ChooseFace { choice_index });

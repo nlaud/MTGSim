@@ -161,6 +161,10 @@ pub struct FaceOption {
     pub is_land: bool,
     pub is_fused: bool,
     pub is_prototyped: bool,
+    #[serde(default)]
+    pub is_kicked: bool,
+    #[serde(default)]
+    pub is_alternative: bool,
 }
 
 impl DecisionRequest {

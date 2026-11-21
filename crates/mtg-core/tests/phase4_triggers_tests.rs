@@ -1,8 +1,8 @@
 use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Group, GroupId, ObjectState,
-    PlayerId, Qty, SimpleCatalog, TokenDef, ZoneId,
+    PlayerId, Qty, SimpleCatalog, TargetChoice, TokenDef, ZoneId,
 };
-use mtg_ir::effect::Effect;
+use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::ManaProduction;
@@ -279,6 +279,7 @@ fn test_rule_603_3d_legal_target_check() {
         controller: 0,
         trigger_context: Default::default(),
         qty: Qty::ONE,
+        ordered: false,
     };
 
     let cat = SimpleCatalog::new();
@@ -317,6 +318,7 @@ fn test_rule_605_1b_mana_triggers() {
         controller: 0,
         trigger_context: Default::default(),
         qty: Qty::ONE,
+        ordered: false,
     };
 
     let cat = SimpleCatalog::new();
@@ -785,4 +787,135 @@ fn test_second_spell_and_second_draw_counts() {
     });
     game.collect_triggers();
     assert_eq!(game.pending_triggers.len(), 1);
+}
+
+#[test]
+fn test_trigger_targeting_player_choice() {
+    let cat = SimpleCatalog::new();
+    let mut game = setup_game(Arc::new(cat));
+
+    // Put two creatures on the battlefield for seat 0
+    let gid1 = game.gen_group_id();
+    let state1 = ObjectState::new_token(
+        TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
+        PlayerId(0),
+    );
+    game.battlefield.insert(state1, Qty::ONE, false, gid1);
+
+    let gid2 = game.gen_group_id();
+    let state2 = ObjectState::new_token(
+        TokenDef::new("Bear 2", vec![CardType::Creature], Some(2), Some(2)),
+        PlayerId(0),
+    );
+    game.battlefield.insert(state2, Qty::ONE, false, gid2);
+
+    let pt = mtg_core::PendingTrigger {
+        source_group_id: GroupId(10),
+        source_card_id: Some("test-restorer".to_string()),
+        source_snapshot: None,
+        ability_index: 0,
+        ability: TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::ZoneChange {
+                    filter: Filter::SelfRef,
+                    from: None,
+                    to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                },
+                one_or_more: false,
+            },
+            effects: vec![Effect::Untap {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                    Filter::HasType(CardType::Creature),
+                ))),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        },
+        controller: 0,
+        trigger_context: Default::default(),
+        qty: Qty::ONE,
+        ordered: false,
+    };
+    game.pending_triggers.push(pt);
+
+    // Because there are 2 legal targets, it should request DecisionRequest::ChooseTargets
+    let req = game.process_pending_triggers_apnap();
+    match req {
+        Some(DecisionRequest::ChooseTargets {
+            seat,
+            targets,
+            legal_choices,
+            ..
+        }) => {
+            assert_eq!(seat, 0);
+            assert_eq!(targets.len(), 1);
+            assert_eq!(legal_choices[0].len(), 2);
+            // Submit choice for gid2
+            game.submit(Decision::ChooseTargets {
+                targets: vec![TargetChoice::Object(gid2)],
+            })
+            .expect("choose targets");
+        }
+        other => panic!("expected ChooseTargets request, got {other:?}"),
+    }
+
+    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(
+        game.stack.runs[0].state.targets,
+        vec![TargetChoice::Object(gid2)]
+    );
+}
+
+#[test]
+fn test_trigger_targeting_autopick_single_choice() {
+    let cat = SimpleCatalog::new();
+    let mut game = setup_game(Arc::new(cat));
+
+    // Exactly one creature on battlefield
+    let gid1 = game.gen_group_id();
+    let state1 = ObjectState::new_token(
+        TokenDef::new("Bear 1", vec![CardType::Creature], Some(2), Some(2)),
+        PlayerId(0),
+    );
+    game.battlefield.insert(state1, Qty::ONE, false, gid1);
+
+    let pt = mtg_core::PendingTrigger {
+        source_group_id: GroupId(10),
+        source_card_id: Some("test-restorer".to_string()),
+        source_snapshot: None,
+        ability_index: 0,
+        ability: TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::ZoneChange {
+                    filter: Filter::SelfRef,
+                    from: None,
+                    to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                },
+                one_or_more: false,
+            },
+            effects: vec![Effect::Untap {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                    Filter::HasType(CardType::Creature),
+                ))),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        },
+        controller: 0,
+        trigger_context: Default::default(),
+        qty: Qty::ONE,
+        ordered: false,
+    };
+    game.pending_triggers.push(pt);
+
+    // Because there is exactly 1 legal choice and not optional, it should auto-pick and put on stack!
+    let req = game.process_pending_triggers_apnap();
+    assert!(req.is_none());
+    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(
+        game.stack.runs[0].state.targets,
+        vec![TargetChoice::Object(gid1)]
+    );
 }

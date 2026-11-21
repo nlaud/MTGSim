@@ -513,3 +513,152 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
     assert_eq!(game.exile.groups.len(), 1);
     assert_eq!(game.players[0].hand.groups.len(), 1);
 }
+
+#[test]
+fn test_kicker_cast_choice_and_cost() {
+    let kicker_card = CardDef::from_face(
+        "test-burst",
+        CardFace {
+            name: "Test Burst".to_string(),
+            mana_cost: Some(ManaCost {
+                red: 1,
+                ..Default::default()
+            }),
+            additional_costs: vec![Cost::Kicker(ManaCost {
+                generic: 2,
+                ..Default::default()
+            })],
+            alternative_costs: Vec::new(),
+            card_types: vec![CardType::Instant],
+            supertypes: Vec::new(),
+            subtypes: Vec::new(),
+            power: None,
+            toughness: None,
+            loyalty: None,
+            defense: None,
+            enchant_filter: None,
+            keywords: Vec::new(),
+            abilities: vec![Ability::Spell(vec![Effect::GainLife {
+                amount: Value::Fixed(Qty::from(2)),
+                player: PlayerRef::You,
+            }])],
+        },
+    );
+
+    let mut game = make_test_game(vec![kicker_card]);
+    let gid = game.gen_group_id();
+    game.players[0].hand.insert(
+        ObjectState::new_card("test-burst", PlayerId(0)),
+        Qty::ONE,
+        false,
+        gid,
+    );
+    // Provide {2}{R} for kicked cast
+    game.players[0]
+        .mana_pool
+        .add(mtg_ir::mana::ManaColor::Red, &Qty::ONE);
+    game.players[0]
+        .mana_pool
+        .add(mtg_ir::mana::ManaColor::Colorless, &Qty::from(2));
+
+    game.advance();
+    game.submit(Decision::CastSpell { group_id: gid })
+        .expect("cast spell");
+
+    // Face choice: option 0 is unkicked, option 1 is kicked
+    let req = game.advance();
+    match req {
+        DecisionRequest::ChooseFace { options, .. } => {
+            assert_eq!(options.len(), 2);
+            assert_eq!(options[0].name, "Test Burst");
+            assert!(!options[0].is_kicked);
+            assert_eq!(options[1].name, "Test Burst (Kicked)");
+            assert!(options[1].is_kicked);
+            assert_eq!(
+                options[1].mana_cost,
+                Some(ManaCost {
+                    generic: 2,
+                    red: 1,
+                    ..Default::default()
+                })
+            );
+
+            game.submit(Decision::ChooseFace { choice_index: 1 })
+                .expect("choose kicked");
+        }
+        other => panic!("expected ChooseFace request, got {other:?}"),
+    }
+
+    // Spell is on stack and kicked
+    assert_eq!(game.stack.runs.len(), 1);
+    assert!(game.stack.runs[0].state.kicker_paid);
+    // Spent 2 colorless and 1 red
+    assert_eq!(game.players[0].mana_pool.colorless, Qty::ZERO);
+    assert_eq!(game.players[0].mana_pool.red, Qty::ZERO);
+}
+
+#[test]
+fn test_alternative_cost_cast_choice_and_cost() {
+    let alt_card = CardDef::from_face(
+        "test-free-spell",
+        CardFace {
+            name: "Test Free Spell".to_string(),
+            mana_cost: Some(ManaCost {
+                generic: 3,
+                blue: 2,
+                ..Default::default()
+            }),
+            additional_costs: Vec::new(),
+            alternative_costs: vec![Cost::Mana(ManaCost::default())],
+            card_types: vec![CardType::Instant],
+            supertypes: Vec::new(),
+            subtypes: Vec::new(),
+            power: None,
+            toughness: None,
+            loyalty: None,
+            defense: None,
+            enchant_filter: None,
+            keywords: Vec::new(),
+            abilities: vec![Ability::Spell(vec![Effect::GainLife {
+                amount: Value::Fixed(Qty::from(3)),
+                player: PlayerRef::You,
+            }])],
+        },
+    );
+
+    let mut game = make_test_game(vec![alt_card]);
+    let gid = game.gen_group_id();
+    game.players[0].hand.insert(
+        ObjectState::new_card("test-free-spell", PlayerId(0)),
+        Qty::ONE,
+        false,
+        gid,
+    );
+    // Pool has 0 mana, but card has alternative cost of {0}!
+    let actions = game.legal_priority_actions(0);
+    assert!(actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: gid }));
+
+    game.advance();
+    game.submit(Decision::CastSpell { group_id: gid })
+        .expect("cast spell");
+
+    // Face choice: option 0 is base, option 1 is alternative
+    let req = game.advance();
+    match req {
+        DecisionRequest::ChooseFace { options, .. } => {
+            assert_eq!(options.len(), 2);
+            assert_eq!(options[0].name, "Test Free Spell");
+            assert!(!options[0].is_alternative);
+            assert_eq!(options[1].name, "Test Free Spell (Alternative)");
+            assert!(options[1].is_alternative);
+            assert_eq!(options[1].mana_cost, Some(ManaCost::default()));
+
+            game.submit(Decision::ChooseFace { choice_index: 1 })
+                .expect("choose alternative");
+        }
+        other => panic!("expected ChooseFace request, got {other:?}"),
+    }
+
+    // Spell is on stack without paying {3}{U}{U}
+    assert_eq!(game.stack.runs.len(), 1);
+}

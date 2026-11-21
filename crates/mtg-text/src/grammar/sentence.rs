@@ -210,12 +210,13 @@ pub fn parse_line(
             let cost = mc.clone();
             stream.next();
             let _ = stream.match_exact_token(&Token::Period);
+            additional_costs.push(CostAst::Kicker(cost));
             if !stream.has_more() {
-                additional_costs.push(CostAst::Kicker(cost));
                 return Ok(None);
             }
+        } else {
+            stream.restore(cp_kicker);
         }
-        stream.restore(cp_kicker);
     }
 
     // Check for "Flashback <cost>"
@@ -225,12 +226,43 @@ pub fn parse_line(
             let cost = mc.clone();
             stream.next();
             let _ = stream.match_exact_token(&Token::Period);
+            additional_costs.push(CostAst::Flashback(cost));
             if !stream.has_more() {
-                additional_costs.push(CostAst::Flashback(cost));
                 return Ok(None);
             }
+        } else {
+            stream.restore(cp_flashback);
         }
-        stream.restore(cp_flashback);
+    }
+
+    // Check for "You may pay <cost> rather than pay this spell's mana cost"
+    let cp_alt = stream.checkpoint();
+    let is_alt = stream.match_word("you") && stream.match_word("may") && stream.match_word("pay");
+    if is_alt {
+        if let Some(Token::Mana(mc)) = stream.peek_token() {
+            let cost = mc.clone();
+            stream.next();
+            if stream.match_word("rather") && stream.match_word("than") && stream.match_word("pay")
+            {
+                while stream.has_more() {
+                    if stream.peek_token() == Some(&Token::Period) {
+                        stream.next();
+                        break;
+                    }
+                    stream.next();
+                }
+                additional_costs.push(CostAst::Alternative(cost));
+                if !stream.has_more() {
+                    return Ok(None);
+                }
+            } else {
+                stream.restore(cp_alt);
+            }
+        } else {
+            stream.restore(cp_alt);
+        }
+    } else {
+        stream.restore(cp_alt);
     }
 
     // Check for Saga Chapter lines: "I, II - <effect>"

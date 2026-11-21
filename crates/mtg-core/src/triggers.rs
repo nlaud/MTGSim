@@ -47,6 +47,7 @@ pub struct PendingTrigger {
     pub controller: usize,
     pub trigger_context: TriggerContext,
     pub qty: Qty,
+    pub ordered: bool,
 }
 
 impl Game {
@@ -290,6 +291,7 @@ impl Game {
                                 controller: ctrl,
                                 trigger_context: ctx,
                                 qty: trigger_qty,
+                                ordered: false,
                             };
                             self.pending_triggers.push(pt);
                         }
@@ -422,6 +424,7 @@ impl Game {
                 controller,
                 trigger_context,
                 qty,
+                ordered: false,
             });
         }
     }
@@ -1641,23 +1644,28 @@ impl Game {
                 continue;
             }
 
-            // Group into distinct trigger sources / abilities
-            let mut distinct_groups: Vec<TriggerGroupView> = Vec::new();
-            for &idx in &indices {
-                let pt = &self.pending_triggers[idx];
-                let name = pt
-                    .source_card_id
-                    .clone()
-                    .unwrap_or_else(|| "Ability".to_string());
-                distinct_groups.push(TriggerGroupView {
-                    source_id: pt.source_group_id,
-                    source_name: name,
-                    ability_index: pt.ability_index,
-                    qty: pt.qty.clone(),
-                });
-            }
+            let need_ordering = indices.len() >= 2
+                && !indices
+                    .iter()
+                    .all(|&idx| self.pending_triggers[idx].ordered);
 
-            if distinct_groups.len() >= 2 {
+            if need_ordering {
+                // Group into distinct trigger sources / abilities
+                let mut distinct_groups: Vec<TriggerGroupView> = Vec::new();
+                for &idx in &indices {
+                    let pt = &self.pending_triggers[idx];
+                    let name = pt
+                        .source_card_id
+                        .clone()
+                        .unwrap_or_else(|| "Ability".to_string());
+                    distinct_groups.push(TriggerGroupView {
+                        source_id: pt.source_group_id,
+                        source_name: name,
+                        ability_index: pt.ability_index,
+                        qty: pt.qty.clone(),
+                    });
+                }
+
                 // Request player choice for ordering
                 let req = DecisionRequest::OrderTriggers {
                     seat,
@@ -1667,20 +1675,86 @@ impl Game {
                 return Some(req);
             }
 
-            // Exactly 1 trigger group: put it on the stack directly
             let pt_idx = indices[0];
             let pt = self.pending_triggers.remove(pt_idx);
-            self.put_triggered_ability_on_stack(pt);
 
-            // Re-check if any triggers remain
-            return self.process_pending_triggers_apnap();
+            // Mana triggers (rule 605.1b): resolve immediately without using the stack
+            let is_mana_trigger = pt
+                .ability
+                .effects
+                .iter()
+                .all(|e| matches!(e, Effect::AddMana { .. }));
+            if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
+                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
+                ctx.trigger_context = Some(pt.trigger_context);
+                for eff in &pt.ability.effects {
+                    self.execute_effect(eff, pt.controller, &mut ctx);
+                }
+                return self.process_pending_triggers_apnap();
+            }
+
+            // Rule 603.3d: check legal targets.
+            let mut target_specs = Vec::new();
+            for eff in &pt.ability.effects {
+                if let Some(ts) = eff.target_spec() {
+                    target_specs.push(ts.clone());
+                }
+            }
+
+            if target_specs.is_empty() {
+                self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
+                return self.process_pending_triggers_apnap();
+            }
+
+            let mut legal_choices = Vec::new();
+            let mut no_legal = false;
+            for spec in &target_specs {
+                let choices = self.get_legal_target_choices_from(
+                    pt.controller,
+                    &spec.filter,
+                    Some(pt.source_group_id),
+                );
+                if choices.is_empty() {
+                    no_legal = true;
+                    break;
+                }
+                legal_choices.push(choices);
+            }
+
+            if no_legal {
+                // Rule 603.3d: no legal target, ability is removed from stack
+                return self.process_pending_triggers_apnap();
+            }
+
+            // Auto-pick only when there is exactly one legal choice and the ability is not optional
+            if !pt.ability.optional && legal_choices.iter().all(|c| c.len() == 1) {
+                let chosen_targets: Vec<TargetChoice> =
+                    legal_choices.into_iter().map(|c| c[0]).collect();
+                self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
+                return self.process_pending_triggers_apnap();
+            }
+
+            // Otherwise, controller must choose targets
+            let req = DecisionRequest::ChooseTargets {
+                seat: pt.controller,
+                spell_group_id: pt.source_group_id,
+                targets: target_specs,
+                legal_choices,
+            };
+            self.pending_trigger = Some(pt);
+            self.pending_request = Some(req.clone());
+            return Some(req);
         }
 
         None
     }
 
-    /// Puts a single triggered ability onto the stack (rules 603.3, 603.3d, 605.1b).
-    pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
+    /// Puts a single triggered ability onto the stack with chosen targets (rules 603.3, 603.3d, 605.1b).
+    pub fn put_triggered_ability_on_stack_with_targets(
+        &mut self,
+        pt: PendingTrigger,
+        chosen_targets: Vec<TargetChoice>,
+    ) {
         // Mana triggers (rule 605.1b): resolve immediately without using the stack
         let is_mana_trigger = pt
             .ability
@@ -1694,31 +1768,6 @@ impl Game {
                 self.execute_effect(eff, pt.controller, &mut ctx);
             }
             return;
-        }
-
-        // Rule 603.3d: check legal targets. If a target is required and none is legal, remove trigger.
-        let mut target_specs = Vec::new();
-        for eff in &pt.ability.effects {
-            if let Some(ts) = eff.target_spec() {
-                target_specs.push(ts.clone());
-            }
-        }
-
-        let mut chosen_targets = Vec::new();
-        if !target_specs.is_empty() {
-            for spec in &target_specs {
-                let choices = self.get_legal_target_choices_from(
-                    pt.controller,
-                    &spec.filter,
-                    Some(pt.source_group_id),
-                );
-                if choices.is_empty() {
-                    // Rule 603.3d: no legal target, ability is removed from stack
-                    return;
-                }
-                // Default to first legal choice
-                chosen_targets.push(choices[0]);
-            }
         }
 
         let ab_on_stack = AbilityOnStack {
@@ -1745,5 +1794,30 @@ impl Game {
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
+    }
+
+    /// Puts a single triggered ability onto the stack (rules 603.3, 603.3d, 605.1b).
+    pub fn put_triggered_ability_on_stack(&mut self, pt: PendingTrigger) {
+        let mut target_specs = Vec::new();
+        for eff in &pt.ability.effects {
+            if let Some(ts) = eff.target_spec() {
+                target_specs.push(ts.clone());
+            }
+        }
+        let mut chosen_targets = Vec::new();
+        if !target_specs.is_empty() {
+            for spec in &target_specs {
+                let choices = self.get_legal_target_choices_from(
+                    pt.controller,
+                    &spec.filter,
+                    Some(pt.source_group_id),
+                );
+                if choices.is_empty() {
+                    return;
+                }
+                chosen_targets.push(choices[0]);
+            }
+        }
+        self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
     }
 }

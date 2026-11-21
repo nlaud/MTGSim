@@ -4,4 +4,4 @@ import type { ManaCost } from "./ManaCost";
 /**
  * An available option when choosing which face or characteristics to cast or play.
  */
-export type FaceOption = { faceIndex: number, name: string, manaCost: ManaCost | null, isLand: boolean, isFused: boolean, isPrototyped: boolean, };
+export type FaceOption = { faceIndex: number, name: string, manaCost: ManaCost | null, isLand: boolean, isFused: boolean, isPrototyped: boolean, isKicked: boolean, isAlternative: boolean, };

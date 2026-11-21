@@ -1012,6 +1012,7 @@ impl Game {
                     controller,
                     trigger_context: context.trigger_context.clone().unwrap_or_default(),
                     qty: Qty::ONE,
+                    ordered: false,
                 });
             }
             Effect::CreateReplacement {
