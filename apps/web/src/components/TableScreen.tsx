@@ -10,6 +10,7 @@ import {
   parseServerMessage,
   startReplayGame,
 } from '../api';
+import type { AttackTarget } from '../generated/AttackTarget';
 import type { CardDetail } from '../generated/CardDetail';
 import type { Decision } from '../generated/Decision';
 import type { DecisionRequest } from '../generated/DecisionRequest';
@@ -234,11 +235,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   // Combat declarations state
   const [pendingAttacks, setPendingAttacks] = useState<
-    Map<GroupId, { qty: Qty; defender: number }>
+    Map<GroupId, { qty: Qty; defender: AttackTarget }>
   >(new Map());
   // The pile that is choosing how many of its objects attack or block.
   const [pileDialog, setPileDialog] = useState<
-    | { kind: 'attack'; groupId: GroupId; groupName: string; maxQty: Qty; defenders: number[] }
+    | {
+        kind: 'attack';
+        groupId: GroupId;
+        groupName: string;
+        maxQty: Qty;
+        defenders: AttackTarget[];
+      }
     | {
         kind: 'block';
         blockerId: GroupId;
@@ -841,9 +848,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const handleTargetPlayer = (seat: number) => {
     // A creature in hand attacks the player clicked.
     if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
-      if (activeRequest.defenders.includes(seat)) {
+      const match = activeRequest.defenders.find((d) => d.kind === 'player' && d.value === seat);
+      if (match) {
         const next = new Map(pendingAttacks);
-        next.set(aimingAttackerId, { qty: '1', defender: seat });
+        next.set(aimingAttackerId, { qty: '1', defender: match });
         setPendingAttacks(next);
       }
       setAimingAttackerId(null);
@@ -879,6 +887,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
 
     if (activeRequest?.kind === 'declareAttackers') {
+      if (aimingAttackerId !== null) {
+        const match = activeRequest.defenders.find(
+          (d) => (d.kind === 'planeswalker' || d.kind === 'battle') && d.value === group.id,
+        );
+        if (match) {
+          const next = new Map(pendingAttacks);
+          next.set(aimingAttackerId, { qty: '1', defender: match });
+          setPendingAttacks(next);
+          setAimingAttackerId(null);
+          return;
+        }
+      }
       if (activeRequest.legalAttackers.includes(group.id)) {
         if (pendingAttacks.has(group.id)) {
           const next = new Map(pendingAttacks);
@@ -900,7 +920,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             setAimingAttackerId((prev) => (prev === group.id ? null : group.id));
           } else {
             const next = new Map(pendingAttacks);
-            next.set(group.id, { qty: '1', defender: activeRequest.defenders[0] ?? 0 });
+            const defaultTarget = activeRequest.defenders[0] ?? { kind: 'player', value: 0 };
+            next.set(group.id, { qty: '1', defender: defaultTarget });
             setPendingAttacks(next);
           }
         }
@@ -999,7 +1020,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   const handleConfirmAttackers = () => {
     const attacks = Array.from(pendingAttacks.entries()).map(
-      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, number],
+      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, AttackTarget],
     );
     // The picks stay on screen until the declared view replaces them, so the attackers do not
     // turn back upright and tap again while the game answers. A new request clears them.
@@ -1150,7 +1171,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           legalTargetSeats.includes(seatIdx) ||
           (aimingAttack &&
             activeRequest?.kind === 'declareAttackers' &&
-            activeRequest.defenders.includes(seatIdx))
+            activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx))
         }
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined

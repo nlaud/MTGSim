@@ -241,10 +241,62 @@ impl Game {
         // Permanent spells enter the battlefield
         if def.is_permanent() {
             let controller = spell_group.state.controller.0;
+            let is_aura = def
+                .face
+                .subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("Aura"))
+                || def.face.enchant_filter.is_some();
+
+            if is_aura {
+                let target = spell_group.state.targets.first().cloned();
+                let mut legal_target = None;
+                if let Some(TargetChoice::Object(target_gid)) = target {
+                    if let Some(target_group) = self.battlefield.find(target_gid) {
+                        let ok = if let Some(ref filter) = def.face.enchant_filter {
+                            self.matches_filter_static(target_group, filter, controller)
+                        } else {
+                            true
+                        };
+                        if ok {
+                            legal_target = Some(target_gid);
+                        }
+                    }
+                }
+                if legal_target.is_none() {
+                    // Rule 303.4c: Aura fizzles and goes to graveyard
+                    self.stack.pop_top_group();
+                    let owner = spell_group.state.owner.0;
+                    let new_gid = self.gen_group_id();
+                    self.players[owner].graveyard.push_top(Group::new(
+                        new_gid,
+                        spell_group.qty,
+                        spell_group.state,
+                    ));
+                    return;
+                }
+            }
+
             self.stack.pop_top_group();
             let mut state = spell_group.state;
+            let aura_target = if is_aura {
+                state.targets.first().and_then(|t| match t {
+                    TargetChoice::Object(gid) => Some(*gid),
+                    _ => None,
+                })
+            } else {
+                None
+            };
             state.targets.clear();
             state.summoning_sick = true;
+            if let Some(target_gid) = aura_target {
+                let new_pin_id = self.gen_group_id();
+                let actual_target = self
+                    .battlefield
+                    .pin(target_gid, new_pin_id)
+                    .unwrap_or(target_gid);
+                state.attached_to = Some(actual_target);
+            }
             if let Some(loyalty) = def.face.loyalty {
                 state
                     .counters
@@ -254,6 +306,18 @@ impl Game {
                 state
                     .counters
                     .insert(CounterKind::Defense, Qty::Small(defense as i64));
+            }
+            if def
+                .face
+                .subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("Saga"))
+            {
+                state.counters.insert(CounterKind::Lore, Qty::ONE);
+            }
+            if def.face.card_types.contains(&CardType::Battle) {
+                let protector = (controller + 1) % self.players.len();
+                state.protector = Some(protector);
             }
             let new_gid = self.gen_group_id();
             let actual_gid =
@@ -269,6 +333,29 @@ impl Game {
                 },
                 qty: spell_group.qty,
             });
+            if def
+                .face
+                .subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case("Saga"))
+            {
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::SagaChapter {
+                        saga: actual_gid,
+                        chapter: Some(1),
+                    },
+                    qty: Qty::ONE,
+                });
+            }
+            if let Some(target_gid) = aura_target {
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::Attached {
+                        attachment: actual_gid,
+                        target: Some(target_gid),
+                    },
+                    qty: Qty::ONE,
+                });
+            }
             return;
         }
 
@@ -907,6 +994,59 @@ impl Game {
                     duration: *duration,
                     remaining_shield: initial_shield,
                 });
+            }
+            Effect::Attach { target: _ } => {
+                if let Some(TargetChoice::Object(target_gid)) = context.targets.first().cloned() {
+                    if let Some(target_group) = self.battlefield.find(target_gid) {
+                        let chars = self.compute_characteristics(target_group);
+                        if chars.card_types.contains(&CardType::Creature)
+                            && target_group.state.controller.0 == controller
+                        {
+                            let source_gid = context
+                                .source_snapshot
+                                .as_ref()
+                                .map(|s| s.old_group_id)
+                                .unwrap_or(context.source);
+                            if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
+                                let new_pin_id = self.gen_group_id();
+                                let actual_target = self
+                                    .battlefield
+                                    .pin(target_gid, new_pin_id)
+                                    .unwrap_or(target_gid);
+                                self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
+                                    state.attached_to = Some(actual_target);
+                                });
+                                self.bump_characteristics_generation();
+                                self.game_events.push(GameEvent {
+                                    kind: GameEventKind::Attached {
+                                        attachment: source_gid,
+                                        target: Some(actual_target),
+                                    },
+                                    qty: Qty::ONE,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            Effect::Unattach => {
+                let source_gid = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|s| s.old_group_id)
+                    .unwrap_or(context.source);
+                if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
+                    self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
+                        state.attached_to = None;
+                    });
+                    self.bump_characteristics_generation();
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Unattached {
+                            attachment: source_gid,
+                        },
+                        qty: Qty::ONE,
+                    });
+                }
             }
         }
 

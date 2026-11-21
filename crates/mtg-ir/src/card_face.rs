@@ -22,6 +22,8 @@ pub struct CardFace {
     pub toughness: Option<i32>,
     pub loyalty: Option<i32>,
     pub defense: Option<i32>,
+    #[serde(default)]
+    pub enchant_filter: Option<crate::filter::Filter>,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
 }
@@ -39,6 +41,7 @@ impl CardFace {
             toughness: None,
             loyalty: None,
             defense: None,
+            enchant_filter: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
         }
@@ -97,6 +100,16 @@ impl CardFace {
             if let Some(spec) = eff.target_spec() {
                 targets.push(spec);
             }
+        }
+        targets
+    }
+
+    pub fn spell_targets_owned(&self) -> Vec<TargetSpec> {
+        let mut targets: Vec<TargetSpec> = self.spell_targets().into_iter().cloned().collect();
+        if let Some(filter) = &self.enchant_filter {
+            targets.push(TargetSpec::single(crate::target::TargetFilter::Permanent(
+                filter.clone(),
+            )));
         }
         targets
     }

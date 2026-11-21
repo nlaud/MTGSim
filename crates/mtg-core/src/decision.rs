@@ -93,7 +93,7 @@ pub enum DecisionRequest {
     DeclareAttackers {
         seat: usize,
         legal_attackers: Vec<GroupId>,
-        defenders: Vec<usize>,
+        defenders: Vec<crate::combat::AttackTarget>,
     },
     DeclareBlockers {
         seat: usize,
@@ -224,7 +224,7 @@ pub enum Decision {
         choices: Vec<(ManaColor, Qty)>,
     },
     DeclareAttackers {
-        attacks: Vec<(GroupId, Qty, usize)>,
+        attacks: Vec<(GroupId, Qty, crate::combat::AttackTarget)>,
     },
     DeclareBlockers {
         blocks: Vec<BlockAssignment>,

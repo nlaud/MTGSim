@@ -110,6 +110,7 @@ pub fn parse_card(
     let mut keywords: Vec<KeywordId> = Vec::new();
     let mut abilities: Vec<Ability> = Vec::new();
     let mut additional_costs: Vec<Cost> = Vec::new();
+    let mut enchant_filter = None;
 
     // Basic land intrinsic mana ability (rule 305.6)
     if parsed_types.card_types.contains(&CardType::Land) {
@@ -198,13 +199,20 @@ pub fn parse_card(
 
             if let Some(ast) = parsed_ab {
                 // Step 4: Lower AST to IR with reference resolver
-                let ab = lower::lower_ability(&ast, &mut additional_costs)?;
-                if let Ability::Keyword(kw) = ab
-                    && !keywords.contains(&kw)
-                {
-                    keywords.push(kw);
+                for a in ast.flatten() {
+                    if let ast::AbilityAst::Enchant(np) = a {
+                        let filter = lower::lower_filter(&np)?;
+                        enchant_filter = Some(filter);
+                    } else {
+                        let ab = lower::lower_ability(&a, &mut additional_costs)?;
+                        if let Ability::Keyword(kw) = ab
+                            && !keywords.contains(&kw)
+                        {
+                            keywords.push(kw);
+                        }
+                        abilities.push(ab);
+                    }
                 }
-                abilities.push(ab);
             }
         }
     }
@@ -220,6 +228,7 @@ pub fn parse_card(
         toughness: parsed_toughness,
         loyalty: parsed_loyalty,
         defense: parsed_defense,
+        enchant_filter,
         keywords,
         abilities,
     })

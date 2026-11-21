@@ -2014,3 +2014,144 @@ fn test_phase4_copy_effects_parsing() {
         _ => panic!("expected spell"),
     }
 }
+
+#[test]
+fn test_phase4_m7_mechanics_parsing() {
+    use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+    use mtg_ir::effect::Affected;
+    use mtg_ir::{Cost, EventPattern, Trigger};
+
+    // 1. Aura: Enchant creature
+    let card = mtg_text::parse_card(
+        "Test Holy Armor",
+        Some("{W}"),
+        "Enchantment - Aura",
+        Some("Enchant creature"),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse aura");
+    assert_eq!(
+        card.enchant_filter,
+        Some(Filter::HasType(CardType::Creature))
+    );
+
+    // 2. Equipment: Equip {2}
+    let card = mtg_text::parse_card(
+        "Test Blade",
+        Some("{1}"),
+        "Artifact - Equipment",
+        Some("Equip {2}"),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse equip");
+    match &card.abilities[0] {
+        Ability::Activated { costs, effects, .. } => {
+            assert_eq!(
+                costs[0],
+                Cost::Mana(mtg_ir::mana::ManaCost {
+                    generic: 2,
+                    ..Default::default()
+                })
+            );
+            match &effects[0] {
+                Effect::Attach { .. } => {}
+                _ => panic!("expected Effect::Attach"),
+            }
+        }
+        _ => panic!("expected activated ability"),
+    }
+
+    // 3. Vehicle: Crew 2
+    let card = mtg_text::parse_card(
+        "Test Skyship",
+        Some("{3}"),
+        "Artifact - Vehicle",
+        Some("Crew 2"),
+        Some("4"),
+        Some("4"),
+        None,
+        None,
+    )
+    .expect("parse vehicle");
+    match &card.abilities[0] {
+        Ability::Activated { costs, effects, .. } => {
+            assert_eq!(costs[0], Cost::Crew(2));
+            assert_eq!(
+                effects[0],
+                Effect::Continuous {
+                    affected: Affected::Filtered(Filter::SelfRef),
+                    modifications: vec![ContinuousModification::AddType(CardType::Creature)],
+                    duration: EffectDuration::UntilEndOfTurn,
+                }
+            );
+        }
+        _ => panic!("expected activated ability"),
+    }
+
+    // 4. Saga: I, II - Draw a card.
+    let card = mtg_text::parse_card(
+        "Test Tale",
+        Some("{1}{U}"),
+        "Enchantment - Saga",
+        Some("I, II - Draw a card."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse saga");
+    assert_eq!(card.abilities.len(), 2);
+    match &card.abilities[0] {
+        Ability::Triggered(t) => match &t.trigger {
+            Trigger::Event {
+                event: EventPattern::SagaChapter { chapter, .. },
+                ..
+            } => {
+                assert_eq!(*chapter, Some(1));
+            }
+            _ => panic!("expected SagaChapter"),
+        },
+        _ => panic!("expected triggered"),
+    }
+    match &card.abilities[1] {
+        Ability::Triggered(t) => match &t.trigger {
+            Trigger::Event {
+                event: EventPattern::SagaChapter { chapter, .. },
+                ..
+            } => {
+                assert_eq!(*chapter, Some(2));
+            }
+            _ => panic!("expected SagaChapter"),
+        },
+        _ => panic!("expected triggered"),
+    }
+
+    // 5. Battle: When ~ is defeated, draw a card.
+    let card = mtg_text::parse_card(
+        "Test Siege",
+        Some("{2}{R}"),
+        "Battle - Siege",
+        Some("When ~ is defeated, draw a card."),
+        None,
+        None,
+        None,
+        Some("4"),
+    )
+    .expect("parse battle");
+    match &card.abilities[0] {
+        Ability::Triggered(t) => match &t.trigger {
+            Trigger::Event {
+                event: EventPattern::BattleDefeated { .. },
+                ..
+            } => {}
+            _ => panic!("expected BattleDefeated"),
+        },
+        _ => panic!("expected triggered"),
+    }
+}

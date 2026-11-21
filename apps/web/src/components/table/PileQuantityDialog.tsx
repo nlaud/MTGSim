@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import type { AttackTarget } from '../../generated/AttackTarget';
 import type { Qty } from '../../generated/Qty';
 import { formatQty, parseCount } from '../cardStackUtils';
 import { TableDialog } from './TableDialog';
@@ -13,10 +14,10 @@ interface PileQuantityDialogProps {
   objectName?: string;
   maxQty: Qty;
   initialQty?: Qty;
-  /** The players the pile can attack. A choice appears only when there is more than one. */
-  defenders?: number[];
+  /** The targets the pile can attack. A choice appears only when there is more than one. */
+  defenders?: AttackTarget[];
   playerNames?: string[];
-  onConfirm: (qty: Qty, defender: number) => void;
+  onConfirm: (qty: Qty, defender: AttackTarget) => void;
   onCancel: () => void;
 }
 
@@ -33,18 +34,28 @@ export function PileQuantityDialog({
   onCancel,
 }: PileQuantityDialogProps) {
   const [text, setText] = useState(formatQty(initialQty ?? maxQty));
-  const [defender, setDefender] = useState<number>(defenders[0] ?? 0);
+  const [defenderIndex, setDefenderIndex] = useState<number>(0);
   const max = BigInt(maxQty);
   const count = parseCount(text);
   const valid = count !== null && count >= 1n && count <= max;
 
+  const target = defenders[defenderIndex] ?? defenders[0] ?? { kind: 'player', value: 0 };
+
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (valid) onConfirm(count.toString(), defender);
+    if (valid) onConfirm(count.toString(), target);
   };
 
   const title = objectName ? `${verb} ${objectName}` : `${verb} with ${groupName}`;
-  const seatName = (d: number) => playerNames[d] ?? `Seat ${(d + 1).toString()}`;
+  const defenderLabel = (d: AttackTarget) => {
+    if (d.kind === 'player') {
+      return playerNames[d.value] ?? `Seat ${(d.value + 1).toString()}`;
+    }
+    if (d.kind === 'planeswalker') {
+      return `Planeswalker (Group ${d.value.toString()})`;
+    }
+    return `Battle (Group ${d.value.toString()})`;
+  };
 
   return (
     <TableDialog title={title} className="pile-quantity-dialog" onCancel={onCancel}>
@@ -83,19 +94,19 @@ export function PileQuantityDialog({
         {defenders.length > 1 && (
           <>
             <label className="table-dialog-label" htmlFor="pile-defender">
-              Defending player
+              Defending player or permanent
             </label>
             <select
               id="pile-defender"
               className="table-dialog-input"
-              value={defender}
+              value={defenderIndex}
               onChange={(e) => {
-                setDefender(parseInt(e.target.value, 10));
+                setDefenderIndex(parseInt(e.target.value, 10));
               }}
             >
-              {defenders.map((d) => (
-                <option key={d} value={d}>
-                  {seatName(d)}
+              {defenders.map((d, idx) => (
+                <option key={idx} value={idx}>
+                  {defenderLabel(d)}
                 </option>
               ))}
             </select>

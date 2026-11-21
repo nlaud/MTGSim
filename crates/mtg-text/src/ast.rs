@@ -111,6 +111,15 @@ impl NounPhraseAst {
             qualifiers: Vec::new(),
         }
     }
+
+    pub fn target_creature_you_control() -> Self {
+        Self {
+            determiner: Some(DeterminerAst::Target),
+            adjectives: Vec::new(),
+            head: HeadNounAst::Creature,
+            qualifiers: vec![QualifierAst::YouControl],
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -253,6 +262,11 @@ pub enum VerbAst {
         target: NounPhraseAst,
         choose_new_targets: bool,
     },
+    Attach {
+        target: NounPhraseAst,
+    },
+    Unattach,
+    BecomesArtifactCreatureUntilEndOfTurn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,6 +291,7 @@ pub enum CostAst {
     Sacrifice(NounPhraseAst),
     PayLife(ValueAst),
     Loyalty(i64),
+    Crew(u32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -290,6 +305,17 @@ pub enum AbilityAst {
     },
     Triggered(TriggeredAbilityAst),
     Static(StaticAbilityAst),
+    Enchant(NounPhraseAst),
+    Multiple(Vec<AbilityAst>),
+}
+
+impl AbilityAst {
+    pub fn flatten(self) -> Vec<Self> {
+        match self {
+            Self::Multiple(list) => list.into_iter().flat_map(|a| a.flatten()).collect(),
+            single => vec![single],
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

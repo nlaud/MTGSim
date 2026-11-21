@@ -124,10 +124,12 @@ pub struct ObjectState {
     #[serde(default)]
     pub timestamp: u64,
     pub targets: Vec<TargetChoice>,
-    pub attacking: Option<usize>,
+    pub attacking: Option<crate::combat::AttackTarget>,
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
+    #[serde(default)]
+    pub protector: Option<usize>,
     #[serde(default)]
     pub activations_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
@@ -156,6 +158,7 @@ impl ObjectState {
             attacking: None,
             blocking: None,
             attached_to: None,
+            protector: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -180,6 +183,7 @@ impl ObjectState {
             attacking: None,
             blocking: None,
             attached_to: None,
+            protector: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -204,6 +208,7 @@ impl ObjectState {
             attacking: None,
             blocking: None,
             attached_to: None,
+            protector: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),

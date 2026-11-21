@@ -72,6 +72,19 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
     }
 }
 
+fn parse_roman_numeral(word: &str) -> Option<u32> {
+    match word.to_uppercase().as_str() {
+        "I" => Some(1),
+        "II" => Some(2),
+        "III" => Some(3),
+        "IV" => Some(4),
+        "V" => Some(5),
+        "VI" => Some(6),
+        "VII" => Some(7),
+        _ => None,
+    }
+}
+
 /// Parses an oracle text line into an `AbilityAst`.
 /// A pure keyword line goes through `try_parse_keyword_line` first, which keeps every keyword.
 pub fn parse_line(
@@ -102,6 +115,135 @@ pub fn parse_line(
         }
     } else {
         stream.restore(cp_add_cost);
+    }
+
+    // Check for "Enchant <filter>"
+    let cp_enchant = stream.checkpoint();
+    if stream.match_word("enchant") {
+        if let Ok(np) = parse_noun_phrase(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::Enchant(np)));
+            }
+        }
+        stream.restore(cp_enchant);
+    }
+
+    // Check for "Equip <cost>" or "Equip <target> <cost>"
+    let cp_equip = stream.checkpoint();
+    if stream.match_word("equip") {
+        let cp_cost_first = stream.checkpoint();
+        if let Ok(costs) = parse_costs(stream) {
+            if !costs.is_empty() {
+                let _ = stream.match_exact_token(&Token::Period);
+                if !stream.has_more() {
+                    let target = NounPhraseAst::target_creature_you_control();
+                    return Ok(Some(AbilityAst::Activated {
+                        costs,
+                        effects: vec![SentenceAst {
+                            verbs: vec![VerbAst::Attach { target }],
+                            for_each: None,
+                            where_x: None,
+                        }],
+                        is_mana_ability: false,
+                        restrictions: vec![mtg_ir::ability::ActivationRestriction::SorcerySpeed],
+                    }));
+                }
+            }
+        }
+        stream.restore(cp_cost_first);
+        if let Ok(np) = parse_noun_phrase(stream) {
+            if let Ok(costs) = parse_costs(stream) {
+                if !costs.is_empty() {
+                    let _ = stream.match_exact_token(&Token::Period);
+                    if !stream.has_more() {
+                        return Ok(Some(AbilityAst::Activated {
+                            costs,
+                            effects: vec![SentenceAst {
+                                verbs: vec![VerbAst::Attach { target: np }],
+                                for_each: None,
+                                where_x: None,
+                            }],
+                            is_mana_ability: false,
+                            restrictions: vec![
+                                mtg_ir::ability::ActivationRestriction::SorcerySpeed,
+                            ],
+                        }));
+                    }
+                }
+            }
+        }
+        stream.restore(cp_equip);
+    }
+
+    // Check for "Crew <N>"
+    let cp_crew = stream.checkpoint();
+    if stream.match_word("crew") {
+        let n_opt = match stream.peek_token() {
+            Some(Token::Number(n)) => Some(*n as u32),
+            Some(Token::Word(w)) => w.parse::<u32>().ok(),
+            _ => None,
+        };
+        if let Some(n) = n_opt {
+            stream.next();
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::Activated {
+                    costs: vec![CostAst::Crew(n)],
+                    effects: vec![SentenceAst {
+                        verbs: vec![VerbAst::BecomesArtifactCreatureUntilEndOfTurn],
+                        for_each: None,
+                        where_x: None,
+                    }],
+                    is_mana_ability: false,
+                    restrictions: Vec::new(),
+                }));
+            }
+        }
+        stream.restore(cp_crew);
+    }
+
+    // Check for Saga Chapter lines: "I, II - <effect>"
+    let cp_saga = stream.checkpoint();
+    let mut chapters = Vec::new();
+    while let Some(w) = stream.peek_word() {
+        if let Some(ch) = parse_roman_numeral(w) {
+            stream.next();
+            chapters.push(ch);
+            let _ = stream.match_exact_token(&Token::Comma) || stream.match_word("and");
+        } else {
+            break;
+        }
+    }
+    if !chapters.is_empty()
+        && (stream.match_exact_token(&Token::Minus)
+            || stream.match_exact_token(&Token::Colon)
+            || stream.match_exact_token(&Token::Comma)
+            || stream.match_word("-"))
+    {
+        let sentences = parse_sentences(stream)?;
+        let abilities: Vec<AbilityAst> = chapters
+            .into_iter()
+            .map(|ch| {
+                AbilityAst::Triggered(TriggeredAbilityAst {
+                    trigger: TriggerAst::When(EventPatternAst::SagaChapter {
+                        saga: NounPhraseAst::self_ref(),
+                        chapter: Some(ch),
+                    }),
+                    intervening_if: None,
+                    limit: None,
+                    optional: false,
+                    effects: sentences.clone(),
+                })
+            })
+            .collect();
+        if abilities.len() == 1 {
+            return Ok(Some(abilities.into_iter().next().unwrap()));
+        } else {
+            return Ok(Some(AbilityAst::Multiple(abilities)));
+        }
+    } else {
+        stream.restore(cp_saga);
     }
 
     // 2. Check for activated ability containing colon ':'
@@ -854,6 +996,10 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         from: Some(mtg_ir::zone::ZoneKind::Battlefield),
                         to: None,
                     })
+                } else if stream.match_word("is") && stream.match_word("defeated") {
+                    TriggerAst::When(EventPatternAst::BattleDefeated {
+                        filter: NounPhraseAst::self_ref(),
+                    })
                 } else {
                     return Ok(None);
                 }
@@ -869,6 +1015,8 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         from: None,
                         to: Some(mtg_ir::zone::ZoneKind::Battlefield),
                     })
+                } else if stream.match_word("is") && stream.match_word("defeated") {
+                    TriggerAst::When(EventPatternAst::BattleDefeated { filter: np })
                 } else {
                     return Ok(None);
                 }
@@ -994,6 +1142,10 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         && stream.match_word("up")
                     {
                         EventPatternAst::TurnedFaceUp {
+                            filter: NounPhraseAst::self_ref(),
+                        }
+                    } else if stream.match_word("defeated") {
+                        EventPatternAst::BattleDefeated {
                             filter: NounPhraseAst::self_ref(),
                         }
                     } else {
@@ -1211,6 +1363,8 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         && stream.match_word("up")
                     {
                         EventPatternAst::TurnedFaceUp { filter: np }
+                    } else if stream.match_word("defeated") {
+                        EventPatternAst::BattleDefeated { filter: np }
                     } else if stream.match_word("countered") {
                         EventPatternAst::CounterSpell { target: np }
                     } else if stream.match_word("put") {

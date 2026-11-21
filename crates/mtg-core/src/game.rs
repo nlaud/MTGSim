@@ -1,7 +1,7 @@
 use crate::catalog::CardCatalog;
 use crate::combat::{
-    AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
-    CombatantInfo, DamageAssignment, assign_combat_damage, check_assignment, damage_choice,
+    AttackDeclaration, BlockDeclaration, CombatDamageEvent, DamageAssignment, check_assignment,
+    damage_choice,
 };
 use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
 use crate::decision::{
@@ -13,18 +13,16 @@ use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
-use crate::replay::{FormatConfig, ReplayFile};
+use crate::replay::FormatConfig;
 use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::{Phase, Step};
-use crate::view::{FullView, GroupView, PlayerFullView, PlayerSeatView, SeatView};
 use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
-use mtg_ir::obj_ref::{CounterKind, Value};
-use mtg_ir::replacement::DrawReplacementAction;
+use mtg_ir::obj_ref::Value;
 use mtg_ir::target::TargetFilter;
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardType, Filter, KeywordId};
@@ -254,32 +252,7 @@ pub struct Game {
     pub log_events: Vec<LogEvent>,
 }
 
-fn zone_name(zone: &ZoneId) -> String {
-    match zone {
-        ZoneId::Library(seat) => format!("Seat {}'s library", seat + 1),
-        ZoneId::Hand(seat) => format!("Seat {}'s hand", seat + 1),
-        ZoneId::Graveyard(seat) => format!("Seat {}'s graveyard", seat + 1),
-        ZoneId::Battlefield => "the battlefield".to_string(),
-        ZoneId::Stack => "the stack".to_string(),
-        ZoneId::Exile => "exile".to_string(),
-        ZoneId::Command => "the command zone".to_string(),
-    }
-}
-
-fn is_zone_visible_to(zone: &ZoneId, viewer: Option<usize>) -> bool {
-    let Some(viewer_seat) = viewer else {
-        return true;
-    };
-    match zone {
-        ZoneId::Library(_) => false,
-        ZoneId::Hand(seat) => *seat == viewer_seat,
-        ZoneId::Graveyard(_)
-        | ZoneId::Battlefield
-        | ZoneId::Stack
-        | ZoneId::Exile
-        | ZoneId::Command => true,
-    }
-}
+pub use crate::combat::CombatMove;
 
 impl Game {
     pub fn new(
@@ -515,61 +488,6 @@ impl Game {
         self.compute_characteristics(group).toughness
     }
 
-    /// Extracts the copiable values of an object on the battlefield (Rule 707.2).
-    /// These are the base characteristics modified only by Layer 1 copy effects.
-    pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
-        let group = self.battlefield.find(group_id)?;
-        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
-        for rec in &self.continuous_effects {
-            if rec.modification.layer() == mtg_ir::Layer::Copy {
-                if let Some(ref filter) = rec.filter {
-                    if crate::layers::chars_match_filter(
-                        &chars,
-                        group,
-                        filter,
-                        group.id,
-                        chars.controller,
-                        &self.battlefield.groups,
-                    ) {
-                        crate::layers::apply_continuous_modification(
-                            &mut chars,
-                            &rec.modification,
-                            None,
-                            None,
-                        );
-                    }
-                } else if group.state.applied_effects.contains(&rec.id) {
-                    crate::layers::apply_continuous_modification(
-                        &mut chars,
-                        &rec.modification,
-                        None,
-                        None,
-                    );
-                }
-            }
-        }
-        let mana_cost = match &group.state.kind {
-            ObjectKind::Card(card_id) => self
-                .catalog
-                .get(card_id)
-                .and_then(|c| c.face.mana_cost.clone()),
-            ObjectKind::Token(token) => token.mana_cost.clone(),
-            _ => None,
-        };
-        Some(mtg_ir::CopiableValues {
-            name: chars.name,
-            card_types: chars.card_types,
-            supertypes: chars.supertypes,
-            subtypes: chars.subtypes,
-            colors: chars.colors,
-            power: chars.power,
-            toughness: chars.toughness,
-            keywords: chars.keywords,
-            abilities: chars.abilities,
-            mana_cost,
-        })
-    }
-
     pub fn gen_group_id(&mut self) -> GroupId {
         let id = GroupId(self.next_group_id);
         self.next_group_id += 1;
@@ -635,548 +553,6 @@ impl Game {
                 qty: Qty::from(total),
             });
         }
-    }
-
-    /// Applies replacement effects (Rule 616.1) to an event and executes the final result.
-    pub fn apply_and_execute_event(&mut self, event: PendingEvent) {
-        match crate::replacement::apply_replacement_chain(self, event, Vec::new()) {
-            Ok(final_ev) => {
-                self.execute_final_event(final_ev);
-            }
-            Err(pending_choice) => {
-                let active = crate::replacement::collect_active_replacement_effects(self, None);
-                let options = pending_choice
-                    .candidate_ids
-                    .iter()
-                    .map(|&cid| {
-                        let rec = active.iter().find(|r| r.id == cid);
-                        crate::decision::ReplacementOption {
-                            effect_id: cid,
-                            description: rec
-                                .map(|r| format!("{:?}", r.effect.kind))
-                                .unwrap_or_default(),
-                            source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
-                        }
-                    })
-                    .collect();
-                let seat = pending_choice.seat;
-                let game_ev = pending_choice.event.to_game_event();
-                self.pending_replacement = Some(*pending_choice);
-                self.pending_request = Some(DecisionRequest::ChooseReplacement {
-                    seat,
-                    event: game_ev,
-                    options,
-                });
-            }
-        }
-    }
-
-    /// Executes an event after all applicable replacement effects have been applied.
-    pub fn execute_final_event(&mut self, event: PendingEvent) {
-        match event {
-            PendingEvent::EntersBattlefield {
-                object,
-                controller,
-                tapped,
-                counters,
-                copy_of,
-                ..
-            } => {
-                if let Some((copiable, exceptions)) = copy_of {
-                    let eid = self.gen_effect_id();
-                    let ts = self.gen_timestamp();
-                    self.continuous_effects.push(ContinuousEffectRecord {
-                        id: eid,
-                        timestamp: ts,
-                        source: object,
-                        controller,
-                        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
-                        modification: mtg_ir::continuous::ContinuousModification::Copy {
-                            values: Box::new(copiable),
-                            exceptions,
-                        },
-                        filter: None,
-                        condition: None,
-                    });
-                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
-                        state.applied_effects.push(eid);
-                    });
-                    self.bump_characteristics_generation();
-                }
-                if tapped {
-                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
-                        state.tapped = true;
-                    });
-                }
-                for (counter_kind, count) in counters {
-                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
-                        let cur = state
-                            .counters
-                            .get(&counter_kind)
-                            .cloned()
-                            .unwrap_or(Qty::ZERO);
-                        state.counters.insert(counter_kind, &cur + &count);
-                    });
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Counters {
-                            object,
-                            counter: counter_kind,
-                            count: count.clone(),
-                        },
-                        qty: Qty::ONE,
-                    });
-                }
-            }
-            PendingEvent::ZoneChange {
-                object,
-                from,
-                to,
-                qty,
-            } => {
-                let moved_group = match from {
-                    ZoneId::Battlefield => {
-                        let new_split_id = self.gen_group_id();
-                        let g = self.battlefield.split_off(object, &qty, new_split_id);
-                        if g.is_some() {
-                            self.bump_characteristics_generation();
-                            self.move_combat_members(object, CombatMove::Left(new_split_id), &qty);
-                        }
-                        g
-                    }
-                    ZoneId::Stack => {
-                        let pos = self.stack.runs.iter().position(|r| r.id == object);
-                        pos.map(|i| self.stack.runs.remove(i))
-                    }
-                    ZoneId::Hand(s) => {
-                        let new_split_id = self.gen_group_id();
-                        self.players[s].hand.split_off(object, &qty, new_split_id)
-                    }
-                    ZoneId::Graveyard(s) => {
-                        let new_split_id = self.gen_group_id();
-                        self.players[s]
-                            .graveyard
-                            .split_off(object, &qty, new_split_id)
-                    }
-                    ZoneId::Library(s) => {
-                        let new_split_id = self.gen_group_id();
-                        self.players[s]
-                            .library
-                            .split_off(object, &qty, new_split_id)
-                    }
-                    ZoneId::Exile => {
-                        let new_split_id = self.gen_group_id();
-                        self.exile.split_off(object, &qty, new_split_id)
-                    }
-                    ZoneId::Command => {
-                        let new_split_id = self.gen_group_id();
-                        self.command.split_off(object, &qty, new_split_id)
-                    }
-                };
-
-                if let Some(group) = moved_group {
-                    match to {
-                        ZoneId::Exile => {
-                            let exile_gid = self.gen_group_id();
-                            self.exile.insert(group.state, group.qty, false, exile_gid);
-                        }
-                        ZoneId::Graveyard(owner) => {
-                            self.players[owner].graveyard.push_top(group);
-                        }
-                        ZoneId::Hand(owner) => {
-                            let new_gid = self.gen_group_id();
-                            self.players[owner]
-                                .hand
-                                .insert(group.state, group.qty, false, new_gid);
-                        }
-                        ZoneId::Library(owner) => {
-                            self.players[owner].library.push_top(group);
-                        }
-                        ZoneId::Battlefield => {
-                            let ctrl = group.state.controller.0;
-                            let new_gid = self.gen_group_id();
-                            let actual_gid =
-                                self.battlefield
-                                    .insert(group.state, group.qty, false, new_gid);
-                            self.bump_characteristics_generation();
-                            self.apply_enters_battlefield_replacements(actual_gid, ctrl);
-                        }
-                        _ => {}
-                    }
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::ZoneChange { object, from, to },
-                        qty,
-                    });
-                }
-            }
-            PendingEvent::Draw {
-                player,
-                count,
-                action,
-                ..
-            } => match action {
-                None => self.raw_draw_cards(player, count),
-                Some(DrawReplacementAction::Skip) => {
-                    // Draw skipped
-                }
-                Some(DrawReplacementAction::ExileTopCard) => {
-                    let mut next_gid = self.next_group_id;
-                    let cards = self.players[player].library.pop_top(count, || {
-                        let id = GroupId(next_gid);
-                        next_gid += 1;
-                        id
-                    });
-                    self.next_group_id = next_gid;
-                    for g in cards {
-                        let gid = self.gen_group_id();
-                        self.exile.insert(g.state, g.qty, false, gid);
-                    }
-                }
-            },
-            PendingEvent::Damage {
-                source,
-                target,
-                amount,
-                ..
-            } => {
-                if amount > Qty::ZERO {
-                    match target {
-                        TargetChoice::Player(p) => {
-                            self.players[p.0].life -= &amount;
-                            self.game_events.push(GameEvent {
-                                kind: GameEventKind::Damage {
-                                    source,
-                                    target,
-                                    amount,
-                                },
-                                qty: Qty::ONE,
-                            });
-                        }
-                        TargetChoice::Object(gid) => {
-                            let dmg = amount.to_i64().unwrap_or(0) as i32;
-                            let is_planeswalker = self
-                                .battlefield
-                                .find(gid)
-                                .and_then(|g| self.get_card_def(&g.state.kind))
-                                .map(|d| d.face.card_types.contains(&CardType::Planeswalker))
-                                .unwrap_or(false);
-
-                            let modified = if is_planeswalker {
-                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
-                                    let current = state
-                                        .counters
-                                        .get(&CounterKind::Loyalty)
-                                        .cloned()
-                                        .unwrap_or(Qty::ZERO);
-                                    let remove = current.clone().min(Qty::Small(dmg as i64));
-                                    state
-                                        .counters
-                                        .insert(CounterKind::Loyalty, &current - &remove);
-                                })
-                            } else {
-                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
-                                    state.marked_damage += dmg;
-                                })
-                            };
-
-                            if modified.is_some() {
-                                self.game_events.push(GameEvent {
-                                    kind: GameEventKind::Damage {
-                                        source,
-                                        target,
-                                        amount,
-                                    },
-                                    qty: Qty::ONE,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            PendingEvent::CreateTokens {
-                seat,
-                definition,
-                qty,
-            } => {
-                let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
-                state.summoning_sick = false;
-                let gid = self.gen_group_id();
-                let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
-                self.bump_characteristics_generation();
-                self.apply_enters_battlefield_replacements(actual_gid, seat);
-                self.decision_log.push(Decision::CreateTokens {
-                    seat,
-                    definition: definition.clone(),
-                    qty: qty.clone(),
-                });
-                self.log_events.push(LogEvent::CreateTokens {
-                    seat,
-                    name: definition.name,
-                    qty: qty.clone(),
-                });
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::TokenCreated {
-                        object: actual_gid,
-                        player: seat,
-                    },
-                    qty,
-                });
-            }
-            PendingEvent::LifeGain { player, amount } => {
-                self.players[player].life += &amount;
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::LifeChange {
-                        player,
-                        delta: amount.to_i64().unwrap_or(0),
-                    },
-                    qty: Qty::ONE,
-                });
-            }
-        }
-    }
-
-    /// Evaluates entering-the-battlefield replacement effects (enters tapped, enters with counters, etc.)
-    pub fn apply_enters_battlefield_replacements(&mut self, gid: GroupId, controller: usize) {
-        let mut ev = PendingEvent::EntersBattlefield {
-            object: gid,
-            controller,
-            tapped: false,
-            counters: Vec::new(),
-            as_enters_choice: None,
-            copy_of: None,
-        };
-
-        let mut active = crate::replacement::collect_active_replacement_effects(self, None);
-        if let Some(g) = self.battlefield.find(gid) {
-            let chars = self.compute_characteristics(g);
-            for ab in &chars.abilities {
-                if let Ability::Static(sa) = ab {
-                    if let Some(ref repl) = sa.replacement {
-                        if repl.is_self {
-                            active.push(crate::replacement::ReplacementEffectRecord {
-                                id: 9_999_999,
-                                source: gid,
-                                source_name: chars.name.clone(),
-                                controller,
-                                effect: repl.clone(),
-                                duration:
-                                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
-                                remaining_shield: None,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
-        for r in active {
-            if crate::replacement::replacement_applies_to_event(self, &r, &ev) {
-                crate::replacement::apply_replacement_to_event(self, r.id, &mut ev);
-            }
-        }
-
-        self.execute_final_event(ev);
-    }
-
-    /// State-based actions check loop (rule 704).
-    pub fn check_state_based_actions(&mut self) -> Option<GameOver> {
-        let player_count = self.players.len();
-
-        loop {
-            let mut changed = false;
-
-            // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
-            let mut newly_lost = Vec::new();
-            for player in &mut self.players {
-                if !player.lost && (player.life <= Qty::ZERO || player.drew_from_empty) {
-                    player.lost = true;
-                    changed = true;
-                    let seat = player.seat;
-                    let reason = if player.drew_from_empty {
-                        "Drew from empty library".to_string()
-                    } else {
-                        "Life total reached 0 or less".to_string()
-                    };
-                    self.log_events.push(LogEvent::PlayerLoss { seat, reason });
-                    newly_lost.push(seat);
-                }
-            }
-            // Rule 800.4a: a player who loses leaves the game with everything they own, but only
-            // when the game goes on. When it ends (rule 104.2a), the table stays as it was.
-            let still_playing = self.players.iter().filter(|p| !p.lost).count();
-            if still_playing >= 2 {
-                for seat in newly_lost {
-                    self.remove_player_objects(seat);
-                }
-            }
-
-            // Rule 704.5d: Tokens in zones other than battlefield cease to exist
-            for player in &mut self.players {
-                player
-                    .hand
-                    .groups
-                    .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-                player
-                    .library
-                    .runs
-                    .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-                player
-                    .graveyard
-                    .runs
-                    .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-            }
-            self.exile
-                .groups
-                .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-            self.command
-                .groups
-                .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-            self.stack
-                .runs
-                .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-
-            // Rule 704.5q: +1/+1 and -1/-1 counter cancelation
-            for group in &mut self.battlefield.groups {
-                let p1 = group
-                    .state
-                    .counters
-                    .get(&CounterKind::P1P1)
-                    .cloned()
-                    .unwrap_or(Qty::ZERO);
-                let m1 = group
-                    .state
-                    .counters
-                    .get(&CounterKind::M1M1)
-                    .cloned()
-                    .unwrap_or(Qty::ZERO);
-                if p1.is_positive() && m1.is_positive() {
-                    let cancel = p1.clone().min(m1.clone());
-                    group
-                        .state
-                        .counters
-                        .insert(CounterKind::P1P1, &p1 - &cancel);
-                    group
-                        .state
-                        .counters
-                        .insert(CounterKind::M1M1, &m1 - &cancel);
-                    changed = true;
-                }
-            }
-
-            // Rule 704.5f & 704.5g & 704.5h: Creature death from toughness <= 0, lethal damage, or deathtouch damage
-            let mut dead_groups = Vec::new();
-            for group in &self.battlefield.groups {
-                let chars = self.compute_characteristics(group);
-                if chars.card_types.contains(&CardType::Creature) {
-                    let eff_toughness = chars.toughness.unwrap_or(0);
-                    let indestructible = is_indestructible(&chars.keywords);
-
-                    let dies_zero_toughness = eff_toughness <= 0;
-                    let dies_damage = !indestructible
-                        && (group.state.marked_damage >= eff_toughness
-                            || group.state.deathtouch_damage);
-
-                    if dies_zero_toughness || dies_damage {
-                        dead_groups.push((group.id, group.qty.clone(), group.state.clone()));
-                    }
-                }
-            }
-
-            // Rule 704.5i: Planeswalker with loyalty 0 is put into its owner's graveyard
-            for group in &self.battlefield.groups {
-                if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def.face.card_types.contains(&CardType::Planeswalker)
-                {
-                    let loyalty = group
-                        .state
-                        .counters
-                        .get(&CounterKind::Loyalty)
-                        .cloned()
-                        .unwrap_or(Qty::ZERO);
-                    if loyalty.is_zero() {
-                        dead_groups.push((group.id, group.qty.clone(), group.state.clone()));
-                    }
-                }
-            }
-
-            for (gid, qty, state) in dead_groups {
-                changed = true;
-                self.lki.record(gid, state.clone(), ZoneId::Battlefield);
-                let owner = state.owner.0;
-                self.apply_and_execute_event(PendingEvent::ZoneChange {
-                    object: gid,
-                    from: ZoneId::Battlefield,
-                    to: ZoneId::Graveyard(owner),
-                    qty,
-                });
-            }
-
-            if !changed {
-                break;
-            }
-        }
-
-        // Check victory / loss condition
-        let alive: Vec<usize> = self
-            .players
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| !p.lost)
-            .map(|(i, _)| i)
-            .collect();
-
-        if alive.len() == 1 && player_count > 1 {
-            let winner = alive[0];
-            Some(GameOver {
-                winner: Some(winner),
-                reason: format!("Seat {} won: all other players lost.", winner + 1),
-            })
-        } else if alive.is_empty() {
-            Some(GameOver {
-                winner: None,
-                reason: "Game drawn: all players lost simultaneously.".to_string(),
-            })
-        } else {
-            None
-        }
-    }
-
-    /// Rule 511.3: as the combat phase ends, creatures stop attacking and blocking, and the
-    /// combat damage of this combat is history.
-    fn end_combat(&mut self) {
-        for g in &mut self.battlefield.groups {
-            g.state.attacking = None;
-            g.state.blocking = None;
-        }
-        self.attacks.clear();
-        self.blocks.clear();
-        self.blocked_attackers.clear();
-        self.combat_damage_events.clear();
-        self.release_pins();
-    }
-
-    /// Pins keep a group's id while a spell on the stack or a combat refers to it. Once
-    /// nothing does, the pins go, and identical groups merge into piles again.
-    fn release_pins(&mut self) {
-        if !self.stack.runs.is_empty() || !self.attacks.is_empty() || !self.blocks.is_empty() {
-            return;
-        }
-        for g in &mut self.battlefield.groups {
-            g.pinned = false;
-        }
-        self.battlefield.merge_equal_unpinned();
-    }
-
-    /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).
-    fn remove_player_objects(&mut self, seat: usize) {
-        let player = &mut self.players[seat];
-        player.hand.groups.clear();
-        player.library.runs.clear();
-        player.graveyard.runs.clear();
-        let owner = PlayerId(seat);
-        self.battlefield.groups.retain(|g| g.state.owner != owner);
-        self.exile.groups.retain(|g| g.state.owner != owner);
-        self.command.groups.retain(|g| g.state.owner != owner);
-        self.stack.runs.retain(|g| g.state.owner != owner);
     }
 
     /// Whether a permanent can pay a {T} cost now: it is untapped, and a creature among them
@@ -1422,9 +798,24 @@ impl Game {
                             continue;
                         }
 
-                        let defenders: Vec<usize> = (0..player_count)
+                        let mut defenders: Vec<crate::combat::AttackTarget> = (0..player_count)
                             .filter(|&s| s != self.active_player && !self.players[s].lost)
+                            .map(crate::combat::AttackTarget::Player)
                             .collect();
+
+                        for g in &self.battlefield.groups {
+                            if g.state.controller.0 != self.active_player {
+                                let chars = self.compute_characteristics(g);
+                                if chars.card_types.contains(&CardType::Planeswalker) {
+                                    defenders.push(crate::combat::AttackTarget::Planeswalker(g.id));
+                                }
+                                if chars.card_types.contains(&CardType::Battle)
+                                    && g.state.protector != Some(self.active_player)
+                                {
+                                    defenders.push(crate::combat::AttackTarget::Battle(g.id));
+                                }
+                            }
+                        }
 
                         let req = DecisionRequest::DeclareAttackers {
                             seat: self.active_player,
@@ -2034,6 +1425,9 @@ impl Game {
                                     }
                                     self.step = next_step;
                                     self.phase = self.step.phase();
+                                    if self.step == Step::PreCombatMain {
+                                        self.advance_sagas();
+                                    }
                                     self.check_step_triggers(self.step);
                                     if self.step.receives_priority() {
                                         self.priority_player = Some(self.active_player);
@@ -2168,7 +1562,7 @@ impl Game {
                 checkpoint.decision_log = Vec::new();
                 self.cast_checkpoint = Some(Box::new(checkpoint));
 
-                let targets = def.face.spell_targets();
+                let targets = def.face.spell_targets_owned();
                 if !targets.is_empty() {
                     let mut legal_choices = Vec::new();
                     for spec in &targets {
@@ -2184,7 +1578,7 @@ impl Game {
                     self.pending_request = Some(DecisionRequest::ChooseTargets {
                         seat,
                         spell_group_id: group_id,
-                        targets: targets.into_iter().cloned().collect(),
+                        targets,
                         legal_choices,
                     });
                     self.decision_log.push(Decision::CastSpell { group_id });
@@ -2522,6 +1916,42 @@ impl Game {
                             }
                         }
                         Cost::Loyalty(_) => {}
+                        Cost::Crew(power) => {
+                            let mut needed = power as i32;
+                            let mut to_tap: Vec<(GroupId, Qty)> = Vec::new();
+                            for g in &self.battlefield.groups {
+                                if needed <= 0 {
+                                    break;
+                                }
+                                if g.state.controller.0 == seat && !g.state.tapped {
+                                    let chars = self.compute_characteristics(g);
+                                    if chars.card_types.contains(&CardType::Creature) {
+                                        if let Some(p) = chars.power {
+                                            if p > 0 {
+                                                let count = ((needed + p - 1) / p) as i64;
+                                                let avail = g.qty.to_i64().unwrap_or(1);
+                                                let take = count.min(avail);
+                                                to_tap.push((g.id, Qty::Small(take)));
+                                                needed -= p * (take as i32);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            for (gid, q) in to_tap {
+                                self.modify_battlefield_state(gid, &q, |s| s.tapped = true);
+                                self.game_events.push(crate::events::GameEvent {
+                                    kind: crate::events::GameEventKind::BecomesTapped {
+                                        object: gid,
+                                    },
+                                    qty: q,
+                                });
+                            }
+                            self.game_events.push(crate::events::GameEvent {
+                                kind: crate::events::GameEventKind::Crew { vehicle: group_id },
+                                qty: Qty::ONE,
+                            });
+                        }
                     }
                 }
 
@@ -2620,7 +2050,20 @@ impl Game {
                     }
                 }
 
-                for (gid, qty, def_seat) in &attacks {
+                for (gid, qty, target) in &attacks {
+                    let def_seat = match *target {
+                        crate::combat::AttackTarget::Player(seat) => seat,
+                        crate::combat::AttackTarget::Planeswalker(pw_gid) => self
+                            .battlefield
+                            .find(pw_gid)
+                            .map(|g| g.state.controller.0)
+                            .unwrap_or(0),
+                        crate::combat::AttackTarget::Battle(b_gid) => self
+                            .battlefield
+                            .find(b_gid)
+                            .and_then(|g| g.state.protector)
+                            .unwrap_or(0),
+                    };
                     let new_split_id = self.gen_group_id();
                     let mut split = self
                         .battlefield
@@ -2629,19 +2072,20 @@ impl Game {
                     if taps_on_attack(&self.keywords_of(&split.state)) {
                         split.state.tapped = true;
                     }
-                    split.state.attacking = Some(*def_seat);
+                    split.state.attacking = Some(*target);
                     let new_gid = self.gen_group_id();
                     self.battlefield
                         .insert(split.state, qty.clone(), false, new_gid);
                     self.attacks.push(AttackDeclaration {
                         attacker_group: new_gid,
                         qty: qty.clone(),
-                        defender_seat: *def_seat,
+                        target: *target,
+                        defender_seat: def_seat,
                     });
                     self.game_events.push(crate::events::GameEvent {
                         kind: crate::events::GameEventKind::Attacks {
                             attacker: new_gid,
-                            defender_seat: *def_seat,
+                            defender_seat: def_seat,
                         },
                         qty: qty.clone(),
                     });
@@ -2803,10 +2247,12 @@ impl Game {
                             .position(|a| a.attacker_group == block.attacker)
                         {
                             self.attacks[pos].qty = &self.attacks[pos].qty - &block.attackers;
+                            let target = self.attacks[pos].target;
                             let def_seat = self.attacks[pos].defender_seat;
                             self.attacks.push(AttackDeclaration {
                                 attacker_group: new_att_gid,
                                 qty: block.attackers.clone(),
+                                target,
                                 defender_seat: def_seat,
                             });
                         }
@@ -3207,590 +2653,6 @@ impl Game {
         self.bump_characteristics_generation();
         Some(new_gid)
     }
-
-    /// Moves `qty` members of an attacking or blocking group to another group, or out of the
-    /// game's combat when they leave the battlefield, so that declarations never name more
-    /// creatures than a group holds.
-    ///
-    /// Blockers follow the attackers they block: when attackers move to a new group, their share
-    /// of each blocking pile moves with them and blocks the new group, because a blocked creature
-    /// stays blocked (rule 509.1h). When attackers leave, their share of blockers keeps blocking
-    /// the creatures that left, so it deals no damage to the attackers that stay.
-    pub(crate) fn move_combat_members(&mut self, from: GroupId, to: CombatMove, qty: &Qty) {
-        // The attacker pile held this many before the move.
-        let before = &self
-            .battlefield
-            .find(from)
-            .map(|g| g.qty.clone())
-            .unwrap_or(Qty::ZERO)
-            + qty;
-
-        if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
-            let take = self.attacks[pos].qty.clone().min(qty.clone());
-            let defender_seat = self.attacks[pos].defender_seat;
-            self.attacks[pos].qty = &self.attacks[pos].qty - &take;
-            if self.attacks[pos].qty.is_zero() {
-                self.attacks.remove(pos);
-            }
-            if let CombatMove::To(to) = to {
-                if self.blocked_attackers.contains(&from) {
-                    self.blocked_attackers.insert(to);
-                }
-                if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
-                    other.qty += &take;
-                } else {
-                    self.attacks.push(AttackDeclaration {
-                        attacker_group: to,
-                        qty: take,
-                        defender_seat,
-                    });
-                }
-            }
-            let now = match to {
-                CombatMove::To(id) | CombatMove::Left(id) => id,
-            };
-            self.move_blockers_of(from, now, qty, &before);
-        }
-
-        if let Some(pos) = self.blocks.iter().position(|b| b.blocker_group == from) {
-            let take = self.blocks[pos].qty.clone().min(qty.clone());
-            let attacker_group = self.blocks[pos].attacker_group;
-            self.blocks[pos].qty = &self.blocks[pos].qty - &take;
-            if self.blocks[pos].qty.is_zero() {
-                self.blocks.remove(pos);
-            }
-            if let CombatMove::To(to) = to {
-                self.add_block(to, take, attacker_group);
-            }
-        }
-    }
-
-    /// Moves the share of blockers that blocks `moved` of the `before` attackers in `from` so
-    /// that they block `to` instead, splitting each blocking pile as needed.
-    fn move_blockers_of(&mut self, from: GroupId, to: GroupId, moved: &Qty, before: &Qty) {
-        let blocking: Vec<(GroupId, Qty)> = self
-            .blocks
-            .iter()
-            .filter(|b| b.attacker_group == from)
-            .map(|b| (b.blocker_group, b.qty.clone()))
-            .collect();
-        for (blocker, block_qty) in blocking {
-            let share = match (block_qty.to_i64(), moved.to_i64(), before.to_i64()) {
-                (Some(b), Some(m), Some(t)) if t > 0 => Qty::from(b * m / t),
-                _ => block_qty.clone(),
-            };
-            if share.is_zero() {
-                continue;
-            }
-            let spare = self.gen_group_id();
-            let Some(new_blocker) = self.battlefield.modify_state(
-                blocker,
-                &share,
-                |state| state.blocking = Some(to),
-                spare,
-            ) else {
-                continue;
-            };
-            if let Some(pos) = self
-                .blocks
-                .iter()
-                .position(|b| b.blocker_group == blocker && b.attacker_group == from)
-            {
-                self.blocks[pos].qty = &self.blocks[pos].qty - &share;
-                if self.blocks[pos].qty.is_zero() {
-                    self.blocks.remove(pos);
-                }
-            }
-            self.add_block(new_blocker, share, to);
-        }
-    }
-
-    fn add_block(&mut self, blocker_group: GroupId, qty: Qty, attacker_group: GroupId) {
-        self.blocked_attackers.insert(attacker_group);
-        if let Some(other) = self
-            .blocks
-            .iter_mut()
-            .find(|b| b.blocker_group == blocker_group && b.attacker_group == attacker_group)
-        {
-            other.qty += &qty;
-        } else {
-            self.blocks.push(BlockDeclaration {
-                blocker_group,
-                qty,
-                attacker_group,
-            });
-        }
-    }
-
-    fn has_first_strike_combatants(&self) -> bool {
-        let attackers = self.attacks.iter().map(|a| a.attacker_group);
-        let blockers = self.blocks.iter().map(|b| b.blocker_group);
-        attackers.chain(blockers).any(|id| {
-            self.battlefield
-                .find(id)
-                .is_some_and(|g| has_first_strike_damage(&self.keywords_of(&g.state)))
-        })
-    }
-
-    /// The request for the next defending player who has not declared blockers, in turn order
-    /// from the active player (rule 802.4). Each blocks only creatures attacking them, with
-    /// creatures they control (rule 802.4a). A player with nothing that can block those
-    /// attackers has nothing to decide and is passed over.
-    fn next_block_request(&mut self) -> Option<DecisionRequest> {
-        let count = self.players.len();
-        for offset in 1..count {
-            let seat = (self.active_player + offset) % count;
-            if self.players[seat].lost || self.blockers_declared_by.contains(&seat) {
-                continue;
-            }
-            let attackers: Vec<GroupId> = self
-                .attacks
-                .iter()
-                .filter(|a| a.defender_seat == seat)
-                .map(|a| a.attacker_group)
-                .collect();
-            if attackers.is_empty() {
-                continue;
-            }
-            let attacker_info: Vec<(Vec<KeywordId>, bool)> = attackers
-                .iter()
-                .filter_map(|id| self.battlefield.find(*id))
-                .map(|g| {
-                    let chars = self.compute_characteristics(g);
-                    (chars.keywords, chars.cant_be_blocked)
-                })
-                .collect();
-            let mut legal_blockers = Vec::new();
-            for g in &self.battlefield.groups {
-                if g.state.controller.0 == seat && !g.state.tapped {
-                    let chars = self.compute_characteristics(g);
-                    if chars
-                        .card_types
-                        .contains(&mtg_ir::card_type::CardType::Creature)
-                        && !chars.cant_block
-                    {
-                        if attacker_info.iter().any(|(a_kw, cant_be_blocked)| {
-                            !cant_be_blocked && can_block(a_kw, &chars.keywords)
-                        }) {
-                            legal_blockers.push(g.id);
-                        }
-                    }
-                }
-            }
-            if legal_blockers.is_empty() {
-                self.blockers_declared_by.push(seat);
-                continue;
-            }
-            return Some(DecisionRequest::DeclareBlockers {
-                seat,
-                legal_blockers,
-                attackers,
-            });
-        }
-        None
-    }
-
-    /// The request for the attacking player to divide combat damage in this step, unless no
-    /// attacker has a choice or the player has divided it already.
-    fn damage_assignment_request(&self, is_first_strike: bool) -> Option<DecisionRequest> {
-        if self.damage_assignments.is_some() {
-            return None;
-        }
-        let choices: Vec<_> = self
-            .combat_attackers()
-            .iter()
-            .filter_map(|a| damage_choice(a, is_first_strike))
-            .collect();
-        if choices.is_empty() {
-            return None;
-        }
-        Some(DecisionRequest::AssignCombatDamage {
-            seat: self.active_player,
-            first_strike: is_first_strike,
-            choices,
-        })
-    }
-
-    /// Each attacking group still on the battlefield, with its blockers still there.
-    fn combat_attackers(&self) -> Vec<AttackerInCombat> {
-        let combatant = |g: &Group| -> Option<CombatantInfo> {
-            let chars = self.compute_characteristics(g);
-            Some(CombatantInfo {
-                group_id: g.id,
-                qty: g.qty.clone(),
-                power: chars.power.unwrap_or(0),
-                toughness: chars.toughness.unwrap_or(0),
-                keywords: chars.keywords,
-                marked_damage: g.state.marked_damage,
-            })
-        };
-
-        let mut attackers = Vec::new();
-        for att in &self.attacks {
-            // An attacker that left the battlefield deals and takes no damage.
-            let Some(info) = self
-                .battlefield
-                .find(att.attacker_group)
-                .and_then(combatant)
-            else {
-                continue;
-            };
-            let blocks: Vec<&BlockDeclaration> = self
-                .blocks
-                .iter()
-                .filter(|b| b.attacker_group == att.attacker_group)
-                .collect();
-            let blockers = blocks
-                .iter()
-                .filter_map(|b| self.battlefield.find(b.blocker_group).and_then(combatant))
-                .collect();
-            attackers.push(AttackerInCombat {
-                info,
-                defender_seat: att.defender_seat,
-                blocked: self.blocked_attackers.contains(&att.attacker_group) || !blocks.is_empty(),
-                blockers,
-                assignment: None,
-            });
-        }
-        attackers
-    }
-
-    fn perform_combat_damage(&mut self, is_first_strike: bool) {
-        // Each attacker divides its damage as its controller chose, if it had a choice.
-        let chosen = self.damage_assignments.take().unwrap_or_default();
-        let mut attackers = self.combat_attackers();
-        for attacker in &mut attackers {
-            attacker.assignment = chosen
-                .iter()
-                .find(|a| a.attacker == attacker.info.group_id)
-                .cloned();
-        }
-
-        let damage = assign_combat_damage(&attackers, is_first_strike);
-
-        let mut final_events = Vec::new();
-        for evt in &damage.events {
-            let target_choice = match evt.target {
-                CombatDamageTarget::Player(seat) => TargetChoice::Player(PlayerId(seat)),
-                CombatDamageTarget::Group(gid) => TargetChoice::Object(gid),
-            };
-            let ev = PendingEvent::Damage {
-                source: evt.source,
-                target: target_choice,
-                amount: evt.amount.clone(),
-                is_combat: true,
-            };
-            let applied_ids = Vec::new();
-            if let Ok(final_ev) = crate::replacement::apply_replacement_chain(self, ev, applied_ids)
-            {
-                if let PendingEvent::Damage { amount, .. } = final_ev {
-                    if amount > Qty::ZERO {
-                        final_events.push(CombatDamageEvent {
-                            source: evt.source,
-                            target: evt.target,
-                            amount,
-                        });
-                    }
-                }
-            } else {
-                final_events.push(evt.clone());
-            }
-        }
-
-        let mut original_total_for_target: std::collections::HashMap<GroupId, Qty> =
-            std::collections::HashMap::new();
-        for evt in &damage.events {
-            if let CombatDamageTarget::Group(gid) = evt.target {
-                *original_total_for_target.entry(gid).or_insert(Qty::ZERO) += &evt.amount;
-            }
-        }
-        let mut new_total_for_target: std::collections::HashMap<GroupId, Qty> =
-            std::collections::HashMap::new();
-        for evt in &final_events {
-            if let CombatDamageTarget::Group(gid) = evt.target {
-                *new_total_for_target.entry(gid).or_insert(Qty::ZERO) += &evt.amount;
-            }
-        }
-
-        // Mark damage object by object: a pile whose objects take different damage splits.
-        for mark in &damage.marks {
-            let Some(group) = self.battlefield.find(mark.target) else {
-                continue;
-            };
-            let orig = original_total_for_target
-                .get(&mark.target)
-                .cloned()
-                .unwrap_or(Qty::ZERO);
-            let new_tot = new_total_for_target
-                .get(&mark.target)
-                .cloned()
-                .unwrap_or(Qty::ZERO);
-            if new_tot.is_zero() && !orig.is_zero() {
-                continue;
-            }
-            let (each, deathtouch) = (mark.each, mark.deathtouch);
-            let dmg_to_mark = if orig == new_tot {
-                each
-            } else if let (Some(o), Some(n)) = (orig.to_i64(), new_tot.to_i64()) {
-                if o > 0 {
-                    ((each as i64 * n) / o) as i32
-                } else {
-                    each
-                }
-            } else {
-                each
-            };
-            let count = group.qty.clone().min(mark.count.clone());
-            self.modify_battlefield_state(mark.target, &count, |state| {
-                state.marked_damage += dmg_to_mark;
-                if deathtouch {
-                    state.deathtouch_damage = true;
-                }
-            });
-        }
-
-        for evt in &final_events {
-            if let CombatDamageTarget::Player(seat) = evt.target {
-                self.players[seat].life -= &evt.amount;
-            }
-            // Lifelink (rule 702.15b): the source's controller gains the damage it dealt.
-            if let Some(src_group) = self.battlefield.find(evt.source)
-                && self.has_keyword(&src_group.state, KeywordId::Lifelink)
-            {
-                let ctrl = src_group.state.controller.0;
-                self.players[ctrl].life += &evt.amount;
-            }
-        }
-
-        for evt in &final_events {
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::CombatDamage(evt.clone()),
-                qty: Qty::ONE,
-            });
-        }
-        self.combat_damage_events.extend(final_events);
-    }
-
-    pub fn seat_view(&self, viewer_seat: usize) -> SeatView {
-        let players = self
-            .players
-            .iter()
-            .map(|p| PlayerSeatView {
-                seat: p.seat,
-                life: p.life.clone(),
-                mana_pool: p.mana_pool.clone(),
-                hand_count: p.hand.total_count(),
-                hand: if p.seat == viewer_seat {
-                    Some(p.hand.groups.iter().map(GroupView::from_group).collect())
-                } else {
-                    None
-                },
-                library_count: p.library.total_count(),
-                graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
-            })
-            .collect();
-
-        SeatView {
-            viewer_seat,
-            turn_number: self.turn_number,
-            active_player: self.active_player,
-            priority_player: self.priority_player,
-            phase: self.phase,
-            step: self.step,
-            players,
-            battlefield: self
-                .battlefield
-                .groups
-                .iter()
-                .map(|g| {
-                    GroupView::from_group_with_characteristics(
-                        g,
-                        Some(&self.compute_characteristics(g)),
-                    )
-                })
-                .collect(),
-            stack: self.stack.runs.iter().map(GroupView::from_group).collect(),
-            exile: self
-                .exile
-                .groups
-                .iter()
-                .map(GroupView::from_group)
-                .collect(),
-            command: self
-                .command
-                .groups
-                .iter()
-                .map(GroupView::from_group)
-                .collect(),
-            combat_damage_events: self.combat_damage_events.clone(),
-            stack_just_resolved: self.stack_just_resolved,
-            log: self.seat_log(viewer_seat),
-            decision_index: self.decision_log.len(),
-        }
-    }
-
-    pub fn full_view(&self) -> FullView {
-        let players = self
-            .players
-            .iter()
-            .map(|p| PlayerFullView {
-                seat: p.seat,
-                life: p.life.clone(),
-                mana_pool: p.mana_pool.clone(),
-                hand: p.hand.groups.clone(),
-                library: p.library.runs.clone(),
-                graveyard: p.graveyard.runs.clone(),
-            })
-            .collect();
-
-        FullView {
-            turn_number: self.turn_number,
-            active_player: self.active_player,
-            priority_player: self.priority_player,
-            phase: self.phase,
-            step: self.step,
-            players,
-            battlefield: self.battlefield.groups.clone(),
-            stack: self.stack.runs.clone(),
-            exile: self.exile.groups.clone(),
-            command: self.command.groups.clone(),
-            combat_damage_events: self.combat_damage_events.clone(),
-            stack_just_resolved: self.stack_just_resolved,
-            log: self.full_log(),
-            decision_index: self.decision_log.len(),
-        }
-    }
-
-    pub fn card_name(&self, card_id: &str) -> String {
-        self.catalog
-            .get(card_id)
-            .map(|d| d.name)
-            .unwrap_or_else(|| card_id.to_string())
-    }
-
-    pub fn format_event(&self, event: &LogEvent, viewer: Option<usize>) -> String {
-        match event {
-            LogEvent::TurnStart {
-                turn_number,
-                active_player,
-            } => {
-                format!(
-                    "Turn {turn_number} begins (Seat {} active)",
-                    active_player + 1
-                )
-            }
-            LogEvent::Draw {
-                seat,
-                count,
-                card_ids: _,
-            } => {
-                let s = seat + 1;
-                if *count == 1 {
-                    format!("Seat {s} draws a card")
-                } else {
-                    format!("Seat {s} draws {count} cards")
-                }
-            }
-            LogEvent::PlayLand { seat, card_id } => {
-                format!("Seat {} plays {}", seat + 1, self.card_name(card_id))
-            }
-            LogEvent::CastSpell { seat, card_id } => {
-                format!("Seat {} casts {}", seat + 1, self.card_name(card_id))
-            }
-            LogEvent::ResolveSpell { card_id } => {
-                format!("{} resolves", self.card_name(card_id))
-            }
-            LogEvent::Mulligan { seat, count } => {
-                if *count <= 1 {
-                    format!("Seat {} mulligans", seat + 1)
-                } else {
-                    format!("Seat {} mulligans again ({count} in all)", seat + 1)
-                }
-            }
-            LogEvent::Keep { seat } => {
-                format!("Seat {} keeps", seat + 1)
-            }
-            LogEvent::BottomCards {
-                seat,
-                count,
-                card_ids,
-            } => {
-                let s = seat + 1;
-                if viewer.is_none() || viewer == Some(*seat) {
-                    let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
-                    format!("Seat {s} puts {} on the bottom", names.join(", "))
-                } else {
-                    format!(
-                        "Seat {s} puts {count} card{} on the bottom",
-                        if *count == 1 { "" } else { "s" }
-                    )
-                }
-            }
-            LogEvent::Discard { seat, card_ids } => {
-                let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
-                format!("Seat {} discards {}", seat + 1, names.join(", "))
-            }
-            LogEvent::CreateTokens { seat, name, qty } => {
-                format!(
-                    "Seat {} creates {qty} {name} token{}",
-                    seat + 1,
-                    if *qty == Qty::ONE { "" } else { "s" }
-                )
-            }
-            LogEvent::MoveObjects {
-                from_zone,
-                to_zone,
-                card_name,
-                qty,
-            } => {
-                let from_str = zone_name(from_zone);
-                let to_str = zone_name(to_zone);
-                let both_visible =
-                    is_zone_visible_to(from_zone, viewer) && is_zone_visible_to(to_zone, viewer);
-                if both_visible {
-                    format!("Moved {qty} {card_name} from {from_str} to {to_str}")
-                } else {
-                    let card_desc = if qty == &Qty::ONE {
-                        "1 card".to_string()
-                    } else {
-                        format!("{qty} cards")
-                    };
-                    format!("Moved {card_desc} from {from_str} to {to_str}")
-                }
-            }
-            LogEvent::SetLife { seat, life } => {
-                format!("Seat {} life set to {life}", seat + 1)
-            }
-            LogEvent::PlayerLoss { seat, reason } => {
-                format!("Seat {} lost: {reason}", seat + 1)
-            }
-        }
-    }
-
-    pub fn seat_log(&self, viewer_seat: usize) -> Vec<String> {
-        self.log_events
-            .iter()
-            .map(|e| self.format_event(e, Some(viewer_seat)))
-            .collect()
-    }
-
-    pub fn full_log(&self) -> Vec<String> {
-        self.log_events
-            .iter()
-            .map(|e| self.format_event(e, None))
-            .collect()
-    }
-
-    pub fn to_replay_file(&self) -> ReplayFile {
-        ReplayFile {
-            format_version: 1,
-            engine_version: crate::ENGINE_VERSION.to_string(),
-            config: self.config.clone(),
-            decks: self.decks.clone(),
-            seed: self.seed,
-            decisions: self.decision_log.clone(),
-        }
-    }
 }
 
 /// Checks a player's mana color choices against the options, the amount and the choice mode.
@@ -3824,13 +2686,4 @@ fn validate_color_choices(
         ));
     }
     Ok(())
-}
-
-/// Where members of a combat group go when an effect splits or removes them.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum CombatMove {
-    /// Into another group on the battlefield.
-    To(GroupId),
-    /// Off the battlefield, under the id of the group that left.
-    Left(GroupId),
 }

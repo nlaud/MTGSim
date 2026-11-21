@@ -432,3 +432,77 @@ fn test_copy_ability_on_stack() {
     assert_eq!(game.players[0].life, Qty::from(30));
     assert!(game.stack.runs.is_empty());
 }
+
+/// M6 requirement: Copying a creature K times in one effect creates exactly one counted pile
+/// of K tokens (not K individual groups).
+#[test]
+fn test_copy_creature_k_times_makes_one_counted_pile() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-bear",
+        CardFace {
+            name: "Test Bear".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            ..CardFace::default()
+        },
+    ));
+    cat.add(CardDef::from_face(
+        "test-replicate",
+        CardFace {
+            name: "Test Replicate".to_string(),
+            card_types: vec![CardType::Sorcery],
+            abilities: vec![Ability::Spell(vec![Effect::CreateTokenCopy {
+                target: TargetSpec::new(
+                    TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
+                    1,
+                ),
+                count: Value::Fixed(Qty::from(5)),
+                exceptions: Vec::new(),
+                player: PlayerRef::You,
+            }])],
+            ..CardFace::default()
+        },
+    ));
+
+    let cat = Arc::new(cat);
+    let mut game = setup_game(cat);
+
+    let bear_id = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-bear", PlayerId(0)),
+        Qty::ONE,
+        false,
+        bear_id,
+    );
+
+    let rep_id = game.gen_group_id();
+    let mut rep_state = ObjectState::new_card("test-replicate", PlayerId(0));
+    rep_state.targets = vec![TargetChoice::Object(bear_id)];
+    game.stack.push_top(Group::new(rep_id, Qty::ONE, rep_state));
+
+    game.resolve_top_of_stack();
+
+    // Verify battlefield groups:
+    // 1 original bear (qty 1)
+    // 1 token copy group with qty 5 (one counted pile!)
+    let token_groups: Vec<_> = game
+        .battlefield
+        .groups
+        .iter()
+        .filter(|g| matches!(g.state.kind, ObjectKind::Token(_)))
+        .collect();
+
+    assert_eq!(
+        token_groups.len(),
+        1,
+        "Creating K token copies in one effect must produce exactly one counted pile"
+    );
+    assert_eq!(token_groups[0].qty, Qty::from(5));
+
+    let chars = game.compute_characteristics(token_groups[0]);
+    assert_eq!(chars.name, "Test Bear");
+    assert_eq!(chars.power, Some(2));
+    assert_eq!(chars.toughness, Some(2));
+}

@@ -3,6 +3,7 @@ use crate::game::Game;
 use crate::object::ObjectKind;
 use crate::turn::Step;
 use mtg_ir::Ability;
+use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::obj_ref::{CounterKind, Value};
 
@@ -48,9 +49,9 @@ impl Game {
                 }
 
                 // Target check: each target must have >= 1 legal choice
-                let targets = def.face.spell_targets();
+                let targets = def.face.spell_targets_owned();
                 let mut targets_ok = true;
-                for spec in targets {
+                for spec in &targets {
                     if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
                         targets_ok = false;
                         break;
@@ -172,6 +173,27 @@ impl Game {
                                 break;
                             }
                         }
+                        Cost::Crew(power) => {
+                            let mut total_power = 0;
+                            for g in &self.battlefield.groups {
+                                if g.state.controller.0 == seat && !g.state.tapped {
+                                    let chars = self.compute_characteristics(g);
+                                    if chars.card_types.contains(&CardType::Creature) {
+                                        if let Some(p) = chars.power {
+                                            if p > 0 {
+                                                let qty_i =
+                                                    g.qty.to_i64().unwrap_or(1).max(1) as i32;
+                                                total_power += p * qty_i;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if total_power < *power as i32 {
+                                can_pay = false;
+                                break;
+                            }
+                        }
                     }
                 }
                 if !can_pay {
@@ -254,7 +276,7 @@ impl Game {
                                         break;
                                     }
                                 }
-                                Cost::Loyalty(_) => {
+                                Cost::Loyalty(_) | Cost::Crew(_) => {
                                     can_pay = false;
                                     break;
                                 }

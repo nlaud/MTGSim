@@ -7,6 +7,7 @@ use crate::object::{
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Ability;
+use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaCost;
@@ -432,6 +433,40 @@ impl Game {
                     mana_cost.red += mc.red;
                     mana_cost.green += mc.green;
                     mana_cost.colorless += mc.colorless;
+                }
+                Cost::Crew(power) => {
+                    let mut needed = *power as i32;
+                    let mut to_tap: Vec<(GroupId, Qty)> = Vec::new();
+                    for g in &self.battlefield.groups {
+                        if needed <= 0 {
+                            break;
+                        }
+                        if g.state.controller.0 == seat && !g.state.tapped {
+                            let chars = self.compute_characteristics(g);
+                            if chars.card_types.contains(&CardType::Creature) {
+                                if let Some(p) = chars.power {
+                                    if p > 0 {
+                                        let count = ((needed + p - 1) / p) as i64;
+                                        let avail = g.qty.to_i64().unwrap_or(1);
+                                        let take = count.min(avail);
+                                        to_tap.push((g.id, Qty::Small(take)));
+                                        needed -= p * (take as i32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (gid, qty) in to_tap {
+                        self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
+                        self.game_events.push(crate::events::GameEvent {
+                            kind: crate::events::GameEventKind::BecomesTapped { object: gid },
+                            qty,
+                        });
+                    }
+                    self.game_events.push(crate::events::GameEvent {
+                        kind: crate::events::GameEventKind::Crew { vehicle: group_id },
+                        qty: Qty::ONE,
+                    });
                 }
             }
         }

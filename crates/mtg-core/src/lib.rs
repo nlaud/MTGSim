@@ -2,10 +2,12 @@
 
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+pub mod attachments;
 pub mod casting;
 pub mod catalog;
 pub mod combat;
 pub mod continuous;
+pub mod copy;
 pub mod decision;
 pub mod events;
 pub mod game;
@@ -22,13 +24,16 @@ pub mod replacement;
 pub mod replay;
 pub mod resolution;
 pub mod rng;
+pub mod sba;
 pub mod triggers;
 pub mod turn;
 pub mod view;
 pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
-pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
+pub use combat::{
+    AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
+};
 pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,

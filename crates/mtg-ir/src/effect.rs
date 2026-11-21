@@ -124,6 +124,10 @@ pub enum Effect {
         target: TargetSpec,
         choose_new_targets: bool,
     },
+    Attach {
+        target: TargetSpec,
+    },
+    Unattach,
 }
 
 impl Effect {
@@ -134,7 +138,8 @@ impl Effect {
             | Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
             | Self::CopySpell { target, .. }
-            | Self::CopyAbility { target, .. } => Some(target),
+            | Self::CopyAbility { target, .. }
+            | Self::Attach { target } => Some(target),
             Self::Destroy {
                 target: Affected::Target(target),
             }

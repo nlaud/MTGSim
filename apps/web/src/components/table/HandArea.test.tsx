@@ -44,6 +44,7 @@ function forestGroup(id: number, qty: string): GroupView {
       attacking: null,
       blocking: null,
       attachedTo: null,
+      protector: null,
       trace: [],
     },
   };

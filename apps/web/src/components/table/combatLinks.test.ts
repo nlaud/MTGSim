@@ -3,7 +3,15 @@ import type { Group } from '../../generated/Group';
 import { combatLinks } from './combatLinks';
 
 const creature = (id: number, attacking: number | null, blocking: number | null, qty = '1') =>
-  ({ id, qty, pinned: false, state: { attacking, blocking } }) as unknown as Group;
+  ({
+    id,
+    qty,
+    pinned: false,
+    state: {
+      attacking: attacking !== null ? { kind: 'player', value: attacking } : null,
+      blocking,
+    },
+  }) as unknown as Group;
 
 let nextId = 0;
 const block = (
@@ -23,7 +31,11 @@ describe('combatLinks', () => {
       creature(5, 1, null),
     ];
     const picked = block(4, '1', 1, '1');
-    const links = combatLinks(battlefield, new Map([[3, { defender: 1 }]]), [picked]);
+    const links = combatLinks(
+      battlefield,
+      new Map([[3, { defender: { kind: 'player', value: 1 } }]]),
+      [picked],
+    );
     // Attacker 1 is blocked, so only its blockers point at it.
     expect(links).toEqual([
       { from: 2, to: { kind: 'group', id: 1 }, role: 'block', pending: false },

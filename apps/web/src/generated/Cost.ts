@@ -6,4 +6,4 @@ import type { Value } from "./Value";
 /**
  * Cost to cast a spell or activate an ability (rules 118, 601.2h).
  */
-export type Cost = { "mana": ManaCost } | "tap" | "sacrificeSelf" | { "sacrifice": { filter: Filter, count: Value, } } | { "payLife": Value } | { "loyalty": bigint };
+export type Cost = { "mana": ManaCost } | "tap" | "sacrificeSelf" | { "sacrifice": { filter: Filter, count: Value, } } | { "payLife": Value } | { "loyalty": bigint } | { "crew": number };

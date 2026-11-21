@@ -783,6 +783,7 @@ fn test_prevent_all_combat_damage() {
     game.attacks.push(mtg_core::AttackDeclaration {
         attacker_group: att_gid,
         qty: Qty::ONE,
+        target: mtg_core::AttackTarget::Player(0),
         defender_seat: 0,
     });
     game.phase = mtg_core::Phase::Combat;

@@ -166,6 +166,18 @@ pub fn lower_ability(
                 replacement,
             }))
         }
+        AbilityAst::Enchant(np) => {
+            let filter = lower_filter(np)?;
+            Ok(Ability::Static(mtg_ir::StaticAbility {
+                filter,
+                modifications: Vec::new(),
+                condition: None,
+                replacement: None,
+            }))
+        }
+        AbilityAst::Multiple(_) => Err(unsupported(
+            "Multiple abilities must be flattened before lowering",
+        )),
     }
 }
 
@@ -450,6 +462,7 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
             Ok(Cost::PayLife(v))
         }
         CostAst::Loyalty(amt) => Ok(Cost::Loyalty(*amt)),
+        CostAst::Crew(power) => Ok(Cost::Crew(*power)),
     }
 }
 
@@ -759,6 +772,20 @@ pub fn lower_verb(
                 choose_new_targets: *choose_new_targets,
             })
         }
+        VerbAst::Attach { target } => {
+            let target_spec = lower_target_spec(target, ctx)?;
+            Ok(Effect::Attach {
+                target: target_spec,
+            })
+        }
+        VerbAst::Unattach => Ok(Effect::Unattach),
+        VerbAst::BecomesArtifactCreatureUntilEndOfTurn => Ok(Effect::Continuous {
+            affected: mtg_ir::effect::Affected::Filtered(Filter::SelfRef),
+            modifications: vec![mtg_ir::continuous::ContinuousModification::AddType(
+                mtg_ir::card_type::CardType::Creature,
+            )],
+            duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+        }),
     }
 }
 

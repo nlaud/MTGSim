@@ -368,7 +368,11 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                             seat + 1
                         )
                     })?;
-                    attacks.push((gid, Qty::from(*qty), defender_seat - 1));
+                    attacks.push((
+                        gid,
+                        Qty::from(*qty),
+                        mtg_core::AttackTarget::Player(defender_seat - 1),
+                    ));
                 }
                 match (refused, game.submit(Decision::DeclareAttackers { attacks })) {
                     (false, Err(e)) => return Err(anyhow!("Failed to declare attackers: {e}")),

@@ -1,12 +1,16 @@
 //! Implementation of Magic: The Gathering replacement and prevention effects (Rules 614-616).
 
 use crate::catalog::TokenDef;
+use crate::combat::CombatMove;
+use crate::continuous::ContinuousEffectRecord;
+use crate::decision::{Decision, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
-use crate::game::Game;
-use crate::object::{GroupId, TargetChoice};
+use crate::game::{Game, LogEvent};
+use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
 use mtg_ir::ability::Ability;
+use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::EffectDuration;
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::replacement::{
@@ -688,5 +692,365 @@ pub fn apply_replacement_chain(
                 applied_ids,
             }));
         }
+    }
+}
+
+impl Game {
+    /// Applies replacement effects (Rule 616.1) to an event and executes the final result.
+    pub fn apply_and_execute_event(&mut self, event: PendingEvent) {
+        match apply_replacement_chain(self, event, Vec::new()) {
+            Ok(final_ev) => {
+                self.execute_final_event(final_ev);
+            }
+            Err(pending_choice) => {
+                let active = collect_active_replacement_effects(self, None);
+                let options = pending_choice
+                    .candidate_ids
+                    .iter()
+                    .map(|&cid| {
+                        let rec = active.iter().find(|r| r.id == cid);
+                        crate::decision::ReplacementOption {
+                            effect_id: cid,
+                            description: rec
+                                .map(|r| format!("{:?}", r.effect.kind))
+                                .unwrap_or_default(),
+                            source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
+                        }
+                    })
+                    .collect();
+                let seat = pending_choice.seat;
+                let game_ev = pending_choice.event.to_game_event();
+                self.pending_replacement = Some(*pending_choice);
+                self.pending_request = Some(DecisionRequest::ChooseReplacement {
+                    seat,
+                    event: game_ev,
+                    options,
+                });
+            }
+        }
+    }
+
+    /// Executes an event after all applicable replacement effects have been applied.
+    pub fn execute_final_event(&mut self, event: PendingEvent) {
+        match event {
+            PendingEvent::EntersBattlefield {
+                object,
+                controller,
+                tapped,
+                counters,
+                copy_of,
+                ..
+            } => {
+                if let Some((copiable, exceptions)) = copy_of {
+                    let eid = self.gen_effect_id();
+                    let ts = self.gen_timestamp();
+                    self.continuous_effects.push(ContinuousEffectRecord {
+                        id: eid,
+                        timestamp: ts,
+                        source: object,
+                        controller,
+                        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+                        modification: mtg_ir::continuous::ContinuousModification::Copy {
+                            values: Box::new(copiable),
+                            exceptions,
+                        },
+                        filter: None,
+                        condition: None,
+                    });
+                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                        state.applied_effects.push(eid);
+                    });
+                    self.bump_characteristics_generation();
+                }
+                if tapped {
+                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                        state.tapped = true;
+                    });
+                }
+                for (counter_kind, count) in counters {
+                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                        let cur = state
+                            .counters
+                            .get(&counter_kind)
+                            .cloned()
+                            .unwrap_or(Qty::ZERO);
+                        state.counters.insert(counter_kind, &cur + &count);
+                    });
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Counters {
+                            object,
+                            counter: counter_kind,
+                            count: count.clone(),
+                        },
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            PendingEvent::ZoneChange {
+                object,
+                from,
+                to,
+                qty,
+            } => {
+                let moved_group = match from {
+                    ZoneId::Battlefield => {
+                        let new_split_id = self.gen_group_id();
+                        let g = self.battlefield.split_off(object, &qty, new_split_id);
+                        if g.is_some() {
+                            self.bump_characteristics_generation();
+                            self.move_combat_members(object, CombatMove::Left(new_split_id), &qty);
+                        }
+                        g
+                    }
+                    ZoneId::Stack => {
+                        let pos = self.stack.runs.iter().position(|r| r.id == object);
+                        pos.map(|i| self.stack.runs.remove(i))
+                    }
+                    ZoneId::Hand(s) => {
+                        let new_split_id = self.gen_group_id();
+                        self.players[s].hand.split_off(object, &qty, new_split_id)
+                    }
+                    ZoneId::Graveyard(s) => {
+                        let new_split_id = self.gen_group_id();
+                        self.players[s]
+                            .graveyard
+                            .split_off(object, &qty, new_split_id)
+                    }
+                    ZoneId::Library(s) => {
+                        let new_split_id = self.gen_group_id();
+                        self.players[s]
+                            .library
+                            .split_off(object, &qty, new_split_id)
+                    }
+                    ZoneId::Exile => {
+                        let new_split_id = self.gen_group_id();
+                        self.exile.split_off(object, &qty, new_split_id)
+                    }
+                    ZoneId::Command => {
+                        let new_split_id = self.gen_group_id();
+                        self.command.split_off(object, &qty, new_split_id)
+                    }
+                };
+
+                if let Some(group) = moved_group {
+                    match to {
+                        ZoneId::Exile => {
+                            let exile_gid = self.gen_group_id();
+                            self.exile.insert(group.state, group.qty, false, exile_gid);
+                        }
+                        ZoneId::Graveyard(owner) => {
+                            self.players[owner].graveyard.push_top(group);
+                        }
+                        ZoneId::Hand(owner) => {
+                            let new_gid = self.gen_group_id();
+                            self.players[owner]
+                                .hand
+                                .insert(group.state, group.qty, false, new_gid);
+                        }
+                        ZoneId::Library(owner) => {
+                            self.players[owner].library.push_top(group);
+                        }
+                        ZoneId::Battlefield => {
+                            let ctrl = group.state.controller.0;
+                            let new_gid = self.gen_group_id();
+                            let actual_gid =
+                                self.battlefield
+                                    .insert(group.state, group.qty, false, new_gid);
+                            self.bump_characteristics_generation();
+                            self.apply_enters_battlefield_replacements(actual_gid, ctrl);
+                        }
+                        _ => {}
+                    }
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::ZoneChange { object, from, to },
+                        qty,
+                    });
+                }
+            }
+            PendingEvent::Draw {
+                player,
+                count,
+                action,
+                ..
+            } => match action {
+                None => self.raw_draw_cards(player, count),
+                Some(DrawReplacementAction::Skip) => {
+                    // Draw skipped
+                }
+                Some(DrawReplacementAction::ExileTopCard) => {
+                    let mut next_gid = self.next_group_id;
+                    let cards = self.players[player].library.pop_top(count, || {
+                        let id = GroupId(next_gid);
+                        next_gid += 1;
+                        id
+                    });
+                    self.next_group_id = next_gid;
+                    for g in cards {
+                        let gid = self.gen_group_id();
+                        self.exile.insert(g.state, g.qty, false, gid);
+                    }
+                }
+            },
+            PendingEvent::Damage {
+                source,
+                target,
+                amount,
+                ..
+            } => {
+                if amount > Qty::ZERO {
+                    match target {
+                        TargetChoice::Player(p) => {
+                            self.players[p.0].life -= &amount;
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::Damage {
+                                    source,
+                                    target,
+                                    amount,
+                                },
+                                qty: Qty::ONE,
+                            });
+                        }
+                        TargetChoice::Object(gid) => {
+                            let dmg = amount.to_i64().unwrap_or(0) as i32;
+                            let is_planeswalker = self
+                                .battlefield
+                                .find(gid)
+                                .and_then(|g| self.get_card_def(&g.state.kind))
+                                .map(|d| d.face.card_types.contains(&CardType::Planeswalker))
+                                .unwrap_or(false);
+                            let is_battle = self
+                                .battlefield
+                                .find(gid)
+                                .and_then(|g| self.get_card_def(&g.state.kind))
+                                .map(|d| d.face.card_types.contains(&CardType::Battle))
+                                .unwrap_or(false);
+
+                            let modified = if is_planeswalker {
+                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                    let current = state
+                                        .counters
+                                        .get(&CounterKind::Loyalty)
+                                        .cloned()
+                                        .unwrap_or(Qty::ZERO);
+                                    let remove = current.clone().min(Qty::Small(dmg as i64));
+                                    state
+                                        .counters
+                                        .insert(CounterKind::Loyalty, &current - &remove);
+                                })
+                            } else if is_battle {
+                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                    let current = state
+                                        .counters
+                                        .get(&CounterKind::Defense)
+                                        .cloned()
+                                        .unwrap_or(Qty::ZERO);
+                                    let remove = current.clone().min(Qty::Small(dmg as i64));
+                                    state
+                                        .counters
+                                        .insert(CounterKind::Defense, &current - &remove);
+                                })
+                            } else {
+                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                    state.marked_damage += dmg;
+                                })
+                            };
+
+                            if modified.is_some() {
+                                self.game_events.push(GameEvent {
+                                    kind: GameEventKind::Damage {
+                                        source,
+                                        target,
+                                        amount,
+                                    },
+                                    qty: Qty::ONE,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            PendingEvent::CreateTokens {
+                seat,
+                definition,
+                qty,
+            } => {
+                let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
+                state.summoning_sick = false;
+                let gid = self.gen_group_id();
+                let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
+                self.bump_characteristics_generation();
+                self.apply_enters_battlefield_replacements(actual_gid, seat);
+                self.decision_log.push(Decision::CreateTokens {
+                    seat,
+                    definition: definition.clone(),
+                    qty: qty.clone(),
+                });
+                self.log_events.push(LogEvent::CreateTokens {
+                    seat,
+                    name: definition.name,
+                    qty: qty.clone(),
+                });
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::TokenCreated {
+                        object: actual_gid,
+                        player: seat,
+                    },
+                    qty,
+                });
+            }
+            PendingEvent::LifeGain { player, amount } => {
+                self.players[player].life += &amount;
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::LifeChange {
+                        player,
+                        delta: amount.to_i64().unwrap_or(0),
+                    },
+                    qty: Qty::ONE,
+                });
+            }
+        }
+    }
+
+    /// Evaluates entering-the-battlefield replacement effects (enters tapped, enters with counters, etc.)
+    pub fn apply_enters_battlefield_replacements(&mut self, gid: GroupId, controller: usize) {
+        let mut ev = PendingEvent::EntersBattlefield {
+            object: gid,
+            controller,
+            tapped: false,
+            counters: Vec::new(),
+            as_enters_choice: None,
+            copy_of: None,
+        };
+
+        let mut active = collect_active_replacement_effects(self, None);
+        if let Some(g) = self.battlefield.find(gid) {
+            let chars = self.compute_characteristics(g);
+            for ab in &chars.abilities {
+                if let Ability::Static(sa) = ab {
+                    if let Some(ref repl) = sa.replacement {
+                        if repl.is_self {
+                            active.push(ReplacementEffectRecord {
+                                id: 9_999_999,
+                                source: gid,
+                                source_name: chars.name.clone(),
+                                controller,
+                                effect: repl.clone(),
+                                duration:
+                                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+                                remaining_shield: None,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        for r in active {
+            if replacement_applies_to_event(self, &r, &ev) {
+                apply_replacement_to_event(self, r.id, &mut ev);
+            }
+        }
+
+        self.execute_final_event(ev);
     }
 }

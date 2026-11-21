@@ -20,4 +20,6 @@ pub enum Cost {
     PayLife(Value),
     /// Put or remove loyalty counters (rule 606.4). Positive puts counters (+N), negative removes counters (-N).
     Loyalty(i64),
+    /// Crew N: Tap any number of untapped creatures you control with total power N or more (rule 702.122).
+    Crew(u32),
 }
