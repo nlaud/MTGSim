@@ -107,6 +107,8 @@ pub enum EventPattern {
         filter: Filter,
         caster: PlayerFilter,
         order: Option<u32>,
+        #[serde(default)]
+        from_zone: Option<ZoneKind>,
     },
     SpellCopied {
         filter: Filter,
@@ -166,6 +168,80 @@ pub enum EventPattern {
     CounterRemoved {
         filter: Filter,
         counter: Option<CounterKind>,
+    },
+    TokenCreated {
+        filter: Filter,
+        player: PlayerFilter,
+    },
+    Sacrificed {
+        filter: Filter,
+    },
+    LandPlayed {
+        player: PlayerFilter,
+    },
+    BecomesTarget {
+        target: Filter,
+        targeter: Option<Filter>,
+    },
+    Unblocked {
+        attacker: Filter,
+    },
+    CounterSpell {
+        target: Filter,
+    },
+    SearchesLibrary {
+        player: PlayerFilter,
+    },
+    Shuffles {
+        player: PlayerFilter,
+    },
+    LosesGame {
+        player: PlayerFilter,
+    },
+    Transforms {
+        filter: Filter,
+    },
+    TurnedFaceUp {
+        filter: Filter,
+    },
+    Attached {
+        attachment: Filter,
+        target: Option<Filter>,
+    },
+    Unattached {
+        attachment: Filter,
+    },
+    SagaChapter {
+        saga: Filter,
+        chapter: Option<u32>,
+    },
+    BattleDefeated {
+        filter: Filter,
+    },
+    Scry {
+        player: PlayerFilter,
+    },
+    Surveil {
+        player: PlayerFilter,
+    },
+    Explore {
+        filter: Filter,
+    },
+    Cycle {
+        player: PlayerFilter,
+        filter: Filter,
+    },
+    Crew {
+        vehicle: Filter,
+    },
+    Equip {
+        equipment: Filter,
+    },
+    Fight {
+        filter: Filter,
+    },
+    Proliferate {
+        player: PlayerFilter,
     },
 }
 

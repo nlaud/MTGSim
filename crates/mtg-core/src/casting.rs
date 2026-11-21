@@ -281,11 +281,13 @@ impl Game {
             seat,
             card_id: card_id.clone(),
         });
+        self.players[seat].spells_cast_this_turn += 1;
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::SpellCast {
                 spell: new_gid,
                 card_id: Some(card_id),
                 caster: seat,
+                from_zone: Some(ZoneId::Hand(seat)),
             },
             qty: Qty::ONE,
         });

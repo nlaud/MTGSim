@@ -75,6 +75,7 @@ impl LoweringContext {
                 let r = self.resolve_ref(&HeadNounAst::Its)?;
                 Ok(PlayerRef::Controller(r))
             }
+            SubjectAst::ThatPlayer => Ok(PlayerRef::TriggeringPlayer),
             SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent => {
                 Err(unsupported("A targeted player as the subject"))
             }
@@ -186,10 +187,12 @@ pub fn lower_event_pattern(
             filter,
             caster,
             order,
+            from_zone,
         } => Ok(mtg_ir::trigger::EventPattern::SpellCast {
             filter: lower_filter(filter)?,
             caster: caster.clone(),
             order: *order,
+            from_zone: *from_zone,
         }),
         EventPatternAst::SpellCopied { filter } => Ok(mtg_ir::trigger::EventPattern::SpellCopied {
             filter: lower_filter(filter)?,
@@ -277,6 +280,100 @@ pub fn lower_event_pattern(
                 counter: *counter,
             })
         }
+        EventPatternAst::TokenCreated { filter, player } => {
+            Ok(mtg_ir::trigger::EventPattern::TokenCreated {
+                filter: lower_filter(filter)?,
+                player: player.clone(),
+            })
+        }
+        EventPatternAst::Sacrificed { filter } => Ok(mtg_ir::trigger::EventPattern::Sacrificed {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::LandPlayed { player } => Ok(mtg_ir::trigger::EventPattern::LandPlayed {
+            player: player.clone(),
+        }),
+        EventPatternAst::BecomesTarget { target, targeter } => {
+            let trg = targeter.as_ref().map(lower_filter).transpose()?;
+            Ok(mtg_ir::trigger::EventPattern::BecomesTarget {
+                target: lower_filter(target)?,
+                targeter: trg,
+            })
+        }
+        EventPatternAst::Unblocked { attacker } => Ok(mtg_ir::trigger::EventPattern::Unblocked {
+            attacker: lower_filter(attacker)?,
+        }),
+        EventPatternAst::CounterSpell { target } => {
+            Ok(mtg_ir::trigger::EventPattern::CounterSpell {
+                target: lower_filter(target)?,
+            })
+        }
+        EventPatternAst::SearchesLibrary { player } => {
+            Ok(mtg_ir::trigger::EventPattern::SearchesLibrary {
+                player: player.clone(),
+            })
+        }
+        EventPatternAst::Shuffles { player } => Ok(mtg_ir::trigger::EventPattern::Shuffles {
+            player: player.clone(),
+        }),
+        EventPatternAst::LosesGame { player } => Ok(mtg_ir::trigger::EventPattern::LosesGame {
+            player: player.clone(),
+        }),
+        EventPatternAst::Transforms { filter } => Ok(mtg_ir::trigger::EventPattern::Transforms {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::TurnedFaceUp { filter } => {
+            Ok(mtg_ir::trigger::EventPattern::TurnedFaceUp {
+                filter: lower_filter(filter)?,
+            })
+        }
+        EventPatternAst::Attached { attachment, target } => {
+            let trg = target.as_ref().map(lower_filter).transpose()?;
+            Ok(mtg_ir::trigger::EventPattern::Attached {
+                attachment: lower_filter(attachment)?,
+                target: trg,
+            })
+        }
+        EventPatternAst::Unattached { attachment } => {
+            Ok(mtg_ir::trigger::EventPattern::Unattached {
+                attachment: lower_filter(attachment)?,
+            })
+        }
+        EventPatternAst::SagaChapter { saga, chapter } => {
+            Ok(mtg_ir::trigger::EventPattern::SagaChapter {
+                saga: lower_filter(saga)?,
+                chapter: *chapter,
+            })
+        }
+        EventPatternAst::BattleDefeated { filter } => {
+            Ok(mtg_ir::trigger::EventPattern::BattleDefeated {
+                filter: lower_filter(filter)?,
+            })
+        }
+        EventPatternAst::Scry { player } => Ok(mtg_ir::trigger::EventPattern::Scry {
+            player: player.clone(),
+        }),
+        EventPatternAst::Surveil { player } => Ok(mtg_ir::trigger::EventPattern::Surveil {
+            player: player.clone(),
+        }),
+        EventPatternAst::Explore { filter } => Ok(mtg_ir::trigger::EventPattern::Explore {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::Cycle { player, filter } => Ok(mtg_ir::trigger::EventPattern::Cycle {
+            player: player.clone(),
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::Crew { vehicle } => Ok(mtg_ir::trigger::EventPattern::Crew {
+            vehicle: lower_filter(vehicle)?,
+        }),
+        EventPatternAst::Equip { equipment } => Ok(mtg_ir::trigger::EventPattern::Equip {
+            equipment: lower_filter(equipment)?,
+        }),
+        EventPatternAst::Fight { filter } => Ok(mtg_ir::trigger::EventPattern::Fight {
+            filter: lower_filter(filter)?,
+        }),
+        EventPatternAst::Proliferate { player } => Ok(mtg_ir::trigger::EventPattern::Proliferate {
+            player: player.clone(),
+        }),
     }
 }
 
@@ -505,6 +602,88 @@ pub fn lower_verb(
             keywords: keywords.clone(),
         }),
         VerbAst::Sacrifice { .. } => Err(unsupported("Sacrifice effect")),
+        VerbAst::CreateDelayedTrigger {
+            ability,
+            one_shot,
+            until_end_of_turn,
+        } => {
+            let mut sub_ctx = LoweringContext::new();
+            sub_ctx.is_triggered = true;
+            for s in &ability.effects {
+                lower_sentence(s, &mut sub_ctx)?;
+            }
+            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
+            let i_if = ability
+                .intervening_if
+                .as_ref()
+                .map(|c| lower_condition(c, &mut sub_ctx))
+                .transpose()?;
+            let ir_ability = mtg_ir::trigger::TriggeredAbility {
+                trigger: trig,
+                effects: sub_ctx.steps,
+                optional: ability.optional,
+                intervening_if: i_if,
+                limit: ability.limit,
+            };
+            Ok(Effect::CreateDelayedTrigger {
+                ability: Box::new(ir_ability),
+                one_shot: *one_shot,
+                until_end_of_turn: *until_end_of_turn,
+            })
+        }
+        VerbAst::GrantTrigger {
+            target,
+            ability,
+            until_end_of_turn,
+        } => {
+            let aff = lower_affected(target, ctx)?;
+            let mut sub_ctx = LoweringContext::new();
+            sub_ctx.is_triggered = true;
+            for s in &ability.effects {
+                lower_sentence(s, &mut sub_ctx)?;
+            }
+            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
+            let i_if = ability
+                .intervening_if
+                .as_ref()
+                .map(|c| lower_condition(c, &mut sub_ctx))
+                .transpose()?;
+            let ir_ability = mtg_ir::trigger::TriggeredAbility {
+                trigger: trig,
+                effects: sub_ctx.steps,
+                optional: ability.optional,
+                intervening_if: i_if,
+                limit: ability.limit,
+            };
+            Ok(Effect::GrantTrigger {
+                target: aff,
+                ability: Box::new(ir_ability),
+                until_end_of_turn: *until_end_of_turn,
+            })
+        }
+        VerbAst::ReflexiveTrigger { ability } => {
+            let mut sub_ctx = LoweringContext::new();
+            sub_ctx.is_triggered = true;
+            for s in &ability.effects {
+                lower_sentence(s, &mut sub_ctx)?;
+            }
+            let trig = lower_trigger(&ability.trigger, &mut sub_ctx)?;
+            let i_if = ability
+                .intervening_if
+                .as_ref()
+                .map(|c| lower_condition(c, &mut sub_ctx))
+                .transpose()?;
+            let ir_ability = mtg_ir::trigger::TriggeredAbility {
+                trigger: trig,
+                effects: sub_ctx.steps,
+                optional: ability.optional,
+                intervening_if: i_if,
+                limit: ability.limit,
+            };
+            Ok(Effect::ReflexiveTrigger {
+                ability: Box::new(ir_ability),
+            })
+        }
     }
 }
 
@@ -617,15 +796,21 @@ pub fn lower_target_spec(
 
 fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
-        HeadNounAst::Permanent | HeadNounAst::Spell => None,
+        HeadNounAst::Permanent | HeadNounAst::Spell | HeadNounAst::Card => None,
         HeadNounAst::SelfToken => Some(Filter::SelfRef),
-        HeadNounAst::Creature => Some(Filter::HasType(CardType::Creature)),
+        HeadNounAst::Creature | HeadNounAst::ThatCreature | HeadNounAst::ThoseCreatures => {
+            Some(Filter::HasType(CardType::Creature))
+        }
         HeadNounAst::Artifact => Some(Filter::HasType(CardType::Artifact)),
         HeadNounAst::Enchantment => Some(Filter::HasType(CardType::Enchantment)),
         HeadNounAst::Land => Some(Filter::HasType(CardType::Land)),
         HeadNounAst::Planeswalker => Some(Filter::HasType(CardType::Planeswalker)),
         HeadNounAst::Battle => Some(Filter::HasType(CardType::Battle)),
         HeadNounAst::Subtype(st) => Some(Filter::HasSubtype(st.clone())),
+        HeadNounAst::ThatPermanent
+        | HeadNounAst::ThatSpell
+        | HeadNounAst::It
+        | HeadNounAst::Its => None,
         HeadNounAst::CompoundOr(heads) => {
             let mut parts = Vec::new();
             for h in heads {
@@ -714,6 +899,7 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
 pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, ParseError> {
     Ok(match val {
         ValueAst::Fixed(n) => Value::Fixed(Qty::from(*n)),
+        ValueAst::EventAmount => Value::EventAmount,
         ValueAst::Variable(_) => ctx
             .x_binding
             .clone()

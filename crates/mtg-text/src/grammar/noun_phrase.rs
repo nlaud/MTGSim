@@ -510,6 +510,14 @@ fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), P
 }
 
 pub fn parse_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    let cp_that = stream.checkpoint();
+    if stream.match_word("that") {
+        if stream.match_word("much") || stream.match_word("many") {
+            return Ok(ValueAst::EventAmount);
+        }
+        stream.restore(cp_that);
+    }
+
     if let Some(tok) = stream.peek_token() {
         if let Some(n) = tok.as_amount() {
             stream.next();

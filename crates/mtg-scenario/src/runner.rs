@@ -182,6 +182,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 }
                 game.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
                 game.granted_triggers.retain(|gt| !gt.until_end_of_turn);
+                game.check_step_triggers(st);
                 let _ = game.advance();
             }
             ScenarioCmd::PlayLand { name } => {
@@ -544,6 +545,15 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     game.submit(Decision::PayMana { auto: true })
                         .map_err(|e| anyhow!("Failed to auto-pay: {e}"))?;
                 }
+            }
+            ScenarioCmd::OrderTriggers(order) => {
+                if game.pending_request.is_none() {
+                    let _ = game.advance();
+                }
+                game.submit(Decision::OrderTriggers {
+                    order: order.clone(),
+                })
+                .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
             }
             ScenarioCmd::Pass => {
                 if game.pending_request.is_none() {

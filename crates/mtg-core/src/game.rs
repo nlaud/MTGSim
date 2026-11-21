@@ -129,6 +129,8 @@ pub struct PlayerState {
     pub mulligan_count: u32,
     pub mulligan_pending: bool,
     pub bottom_done: bool,
+    pub spells_cast_this_turn: usize,
+    pub cards_drawn_this_turn: usize,
 }
 
 impl PlayerState {
@@ -146,6 +148,8 @@ impl PlayerState {
             mulligan_count: 0,
             mulligan_pending: false,
             bottom_done: false,
+            spells_cast_this_turn: 0,
+            cards_drawn_this_turn: 0,
         }
     }
 }
@@ -412,10 +416,15 @@ impl Game {
         // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
         if total > 0 {
+            self.players[seat].cards_drawn_this_turn += total;
             self.log_events.push(LogEvent::Draw {
                 seat,
                 count: total,
                 card_ids,
+            });
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::DrawCard { player: seat },
+                qty: Qty::from(total),
             });
         }
     }
@@ -555,10 +564,6 @@ impl Game {
                     .graveyard
                     .push_top(Group::new(new_gid, qty.clone(), state));
 
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::Death { object: gid },
-                    qty: qty.clone(),
-                });
                 self.game_events.push(GameEvent {
                     kind: GameEventKind::ZoneChange {
                         object: gid,
@@ -997,9 +1002,11 @@ impl Game {
                     self.attacks.clear();
                     self.blocks.clear();
 
-                    // Empty all mana pools
+                    // Empty all mana pools and reset per-turn counters
                     for p in &mut self.players {
                         p.mana_pool.empty();
+                        p.spells_cast_this_turn = 0;
+                        p.cards_drawn_this_turn = 0;
                     }
 
                     // Turn transition
@@ -1516,6 +1523,13 @@ impl Game {
                                 object: new_gid,
                                 from: ZoneId::Hand(seat),
                                 to: ZoneId::Battlefield,
+                            },
+                            qty: Qty::ONE,
+                        });
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::LandPlayed {
+                                player: seat,
+                                land: new_gid,
                             },
                             qty: Qty::ONE,
                         });
@@ -2829,6 +2843,12 @@ impl Game {
             }
         }
 
+        for evt in &damage.events {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::CombatDamage(evt.clone()),
+                qty: Qty::ONE,
+            });
+        }
         self.combat_damage_events.extend(damage.events);
     }
 

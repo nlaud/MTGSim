@@ -16,6 +16,7 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
 
     // Check for leading subject (e.g. "Its controller", "You", "Target player", "~")
     let (subject, has_explicit_subject) = try_parse_subject(stream);
+    let _ = stream.match_word("may");
 
     // Now look for the verb
     if stream.match_word("destroy") {
@@ -138,7 +139,7 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
     Err(ParseError::Unparsed(stream.remaining_span()))
 }
 
-fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
+pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     if stream.match_word("you") {
         return (SubjectAst::You, true);
     }
@@ -147,6 +148,12 @@ fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
         return (SubjectAst::ItsController, true);
     }
     stream.restore(cp_its);
+
+    let cp_tp = stream.checkpoint();
+    if stream.match_word("that") && stream.match_word("player") {
+        return (SubjectAst::ThatPlayer, true);
+    }
+    stream.restore(cp_tp);
 
     let cp_that = stream.checkpoint();
     if stream.match_word("that")
@@ -469,6 +476,35 @@ fn parse_pump_and_keywords(
         }
 
         if stream.match_word("gains") || stream.match_word("gain") {
+            let cp_quote = stream.checkpoint();
+            let has_quote = stream.peek_token() == Some(&Token::Symbol('"'))
+                || stream.peek_token() == Some(&Token::Symbol('\''));
+            if has_quote {
+                stream.next();
+            }
+            if let Some(w) = stream.peek_word() {
+                let w_lower = w.to_lowercase();
+                if w_lower == "whenever" || w_lower == "when" || w_lower == "at" {
+                    if let Ok(Some(AbilityAst::Triggered(ta))) =
+                        crate::grammar::sentence::parse_triggered_line(stream)
+                    {
+                        if has_quote {
+                            let _ = stream.match_exact_token(&Token::Symbol('"'))
+                                || stream.match_exact_token(&Token::Symbol('\''));
+                        }
+                        if stream.match_word("until") && stream.match_word("end") {
+                            let _ = stream.match_word("of") && stream.match_word("turn");
+                        }
+                        return Ok(VerbAst::GrantTrigger {
+                            target,
+                            ability: Box::new(ta),
+                            until_end_of_turn: true,
+                        });
+                    }
+                }
+            }
+            stream.restore(cp_quote);
+
             while stream.has_more() {
                 if stream.peek_word() == Some("until") {
                     break;

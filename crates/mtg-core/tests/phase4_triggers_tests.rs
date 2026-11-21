@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GroupId, ObjectState,
-    PlayerId, Qty, SimpleCatalog, TokenDef,
+    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Group, GroupId, ObjectState,
+    PlayerId, Qty, SimpleCatalog, TokenDef, ZoneId,
 };
 use mtg_ir::effect::Effect;
 use mtg_ir::filter::{Filter, TargetController};
@@ -9,6 +9,7 @@ use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{PlayerRef, Value};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 use mtg_ir::trigger::{Condition, EventPattern, Trigger, TriggerLimit, TriggeredAbility};
+use mtg_ir::zone::ZoneKind;
 use mtg_ir::{Ability, CardFace};
 use std::sync::Arc;
 
@@ -341,6 +342,7 @@ fn test_once_each_turn_limit() {
                         filter: Filter::HasType(CardType::Creature),
                         caster: mtg_ir::trigger::PlayerFilter::You,
                         order: None,
+                        from_zone: None,
                     },
                     one_or_more: false,
                 },
@@ -388,6 +390,7 @@ fn test_once_each_turn_limit() {
             spell: GroupId(10),
             card_id: Some("c1".to_string()),
             caster: 0,
+            from_zone: None,
         },
         qty: Qty::ONE,
     });
@@ -399,7 +402,385 @@ fn test_once_each_turn_limit() {
             spell: GroupId(11),
             card_id: Some("c2".to_string()),
             caster: 0,
+            from_zone: None,
         },
+        qty: Qty::ONE,
+    });
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+}
+
+#[test]
+fn test_counted_entering_tokens_1000() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-soul",
+        CardFace {
+            name: "Test Essence Soul".to_string(),
+            card_types: vec![CardType::Creature],
+            abilities: vec![Ability::Triggered(TriggeredAbility {
+                trigger: Trigger::Event {
+                    event: EventPattern::ZoneChange {
+                        filter: Filter::SelfRef,
+                        from: None,
+                        to: Some(ZoneKind::Battlefield),
+                    },
+                    one_or_more: false,
+                },
+                effects: vec![Effect::GainLife {
+                    player: PlayerRef::You,
+                    amount: Value::Fixed(Qty::from(1)),
+                }],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            })],
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    let gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-soul", PlayerId(0)),
+        Qty::from(1000),
+        false,
+        gid,
+    );
+
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::ZoneChange {
+            object: gid,
+            from: ZoneId::Command,
+            to: ZoneId::Battlefield,
+        },
+        qty: Qty::from(1000),
+    });
+
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+    assert_eq!(game.pending_triggers[0].qty, Qty::from(1000));
+
+    game.process_pending_triggers_apnap();
+    assert_eq!(game.stack.runs.len(), 1);
+    assert_eq!(game.stack.runs[0].qty, Qty::from(1000));
+
+    let initial_life = game.players[0].life.clone();
+    game.resolve_top_of_stack();
+    assert_eq!(game.players[0].life, &initial_life + &Qty::from(1000));
+}
+
+#[test]
+fn test_counted_dies_pile_500_and_one_or_more() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-dies-500",
+        CardFace {
+            name: "Test Dying Pile".to_string(),
+            card_types: vec![CardType::Creature],
+            abilities: vec![Ability::Triggered(TriggeredAbility {
+                trigger: Trigger::Event {
+                    event: EventPattern::Dies {
+                        filter: Filter::SelfRef,
+                    },
+                    one_or_more: false,
+                },
+                effects: vec![Effect::LoseLife {
+                    player: PlayerRef::Controller(mtg_ir::obj_ref::ObjRef::Target(0)),
+                    amount: Value::Fixed(Qty::from(1)),
+                }],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            })],
+            ..Default::default()
+        },
+    ));
+
+    cat.add(CardDef::from_face(
+        "test-watcher",
+        CardFace {
+            name: "Test One Or More Watcher".to_string(),
+            card_types: vec![CardType::Enchantment],
+            abilities: vec![Ability::Triggered(TriggeredAbility {
+                trigger: Trigger::Event {
+                    event: EventPattern::Dies {
+                        filter: Filter::HasType(CardType::Creature),
+                    },
+                    one_or_more: true,
+                },
+                effects: vec![Effect::GainLife {
+                    player: PlayerRef::You,
+                    amount: Value::Fixed(Qty::from(1)),
+                }],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            })],
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    let watcher_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-watcher", PlayerId(0)),
+        Qty::ONE,
+        false,
+        watcher_gid,
+    );
+
+    let dying_gid = game.gen_group_id();
+    let dying_state = ObjectState::new_card("test-dies-500", PlayerId(0));
+    // Record LKI
+    game.lki.record(dying_gid, dying_state, ZoneId::Battlefield);
+
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::Death { object: dying_gid },
+        qty: Qty::from(500),
+    });
+
+    game.collect_triggers();
+    // 2 triggers: one for the 500 dying creatures (qty 500) and one for watcher (qty 1)
+    assert_eq!(game.pending_triggers.len(), 2);
+
+    let dying_trig = game
+        .pending_triggers
+        .iter()
+        .find(|pt| pt.source_group_id == dying_gid)
+        .expect("dying trigger found");
+    assert_eq!(dying_trig.qty, Qty::from(500));
+
+    let watcher_trig = game
+        .pending_triggers
+        .iter()
+        .find(|pt| pt.source_group_id == watcher_gid)
+        .expect("watcher trigger found");
+    assert_eq!(watcher_trig.qty, Qty::from(1));
+}
+
+#[test]
+fn test_combat_damage_its_controller_draws() {
+    let face = CardFace {
+        name: "Test Shared Tactics".to_string(),
+        card_types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered(TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::DealsDamage {
+                    source: Filter::HasType(CardType::Creature),
+                    target: mtg_ir::trigger::DamageTargetFilter::Player(
+                        mtg_ir::trigger::PlayerFilter::Opponent,
+                    ),
+                    combat_only: true,
+                },
+                one_or_more: false,
+            },
+            effects: vec![Effect::Draw {
+                player: PlayerRef::Controller(mtg_ir::obj_ref::ObjRef::Triggering),
+                count: Value::Fixed(Qty::ONE),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        })],
+        ..Default::default()
+    };
+
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face("tactics", face));
+    cat.add(CardDef::from_face(
+        "attacker-card",
+        CardFace {
+            name: "Test Attacker".to_string(),
+            card_types: vec![CardType::Creature],
+            ..Default::default()
+        },
+    ));
+    cat.add(CardDef::from_face(
+        "deck-filler",
+        CardFace {
+            name: "Test Filler".to_string(),
+            card_types: vec![CardType::Land],
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    // Give player 1 some cards in library to draw
+    for _ in 0..5 {
+        let gid = game.gen_group_id();
+        game.players[1].library.push_top(Group::new(
+            gid,
+            Qty::ONE,
+            ObjectState::new_card("deck-filler", PlayerId(1)),
+        ));
+    }
+
+    // Player 0 controls Test Shared Tactics
+    let tactics_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("tactics", PlayerId(0)),
+        Qty::ONE,
+        false,
+        tactics_gid,
+    );
+
+    // Player 1 controls an attacker
+    let att_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("attacker-card", PlayerId(1)),
+        Qty::ONE,
+        false,
+        att_gid,
+    );
+
+    // Attacker deals combat damage to player 1's opponent (say seat 0 is opponent, or seat 1 attacks seat 0)
+    // Wait: player 0 controls tactics, player 1 is an opponent of player 0!
+    // So if player 0 attacks player 1 (an opponent of player 0), or if a 3rd party attacks player 1:
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::CombatDamage(mtg_core::events::CombatDamageEvent {
+            source: att_gid,
+            target: mtg_core::events::CombatDamageTarget::Player(1), // seat 1 is an opponent of seat 0!
+            amount: Qty::from(2),
+        }),
+        qty: Qty::ONE,
+    });
+
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+    let pt = game.pending_triggers.remove(0);
+    assert_eq!(pt.controller, 0); // Controller of tactics is seat 0
+
+    // Resolve on stack
+    game.put_triggered_ability_on_stack(pt);
+    assert_eq!(game.stack.runs.len(), 1);
+
+    let p1_hand_before = game.players[1].hand.total_count();
+    game.resolve_top_of_stack();
+    let p1_hand_after = game.players[1].hand.total_count();
+
+    // Player 1 (its controller) drew a card!
+    assert_eq!(p1_hand_after, p1_hand_before + Qty::ONE);
+}
+
+#[test]
+fn test_second_spell_and_second_draw_counts() {
+    let cast_face = CardFace {
+        name: "Test Double Caster".to_string(),
+        card_types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered(TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::SpellCast {
+                    filter: Filter::And(Vec::new()),
+                    caster: mtg_ir::trigger::PlayerFilter::You,
+                    order: Some(2),
+                    from_zone: None,
+                },
+                one_or_more: false,
+            },
+            effects: vec![Effect::GainLife {
+                player: PlayerRef::You,
+                amount: Value::Fixed(Qty::from(2)),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        })],
+        ..Default::default()
+    };
+
+    let draw_face = CardFace {
+        name: "Test Second Seeker".to_string(),
+        card_types: vec![CardType::Creature],
+        abilities: vec![Ability::Triggered(TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::DrawCard {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    order: Some(2),
+                },
+                one_or_more: false,
+            },
+            effects: vec![Effect::GainLife {
+                player: PlayerRef::You,
+                amount: Value::Fixed(Qty::from(3)),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        })],
+        ..Default::default()
+    };
+
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face("caster", cast_face));
+    cat.add(CardDef::from_face("seeker", draw_face));
+    cat.add(CardDef::from_face(
+        "filler",
+        CardFace {
+            name: "Test Card".to_string(),
+            card_types: vec![CardType::Sorcery],
+            ..Default::default()
+        },
+    ));
+
+    let mut game = setup_game(Arc::new(cat));
+    let c_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("caster", PlayerId(0)),
+        Qty::ONE,
+        false,
+        c_gid,
+    );
+    let s_gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("seeker", PlayerId(0)),
+        Qty::ONE,
+        false,
+        s_gid,
+    );
+
+    // 1st spell
+    game.players[0].spells_cast_this_turn = 1;
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::SpellCast {
+            spell: GroupId(101),
+            card_id: Some("filler".to_string()),
+            caster: 0,
+            from_zone: None,
+        },
+        qty: Qty::ONE,
+    });
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 0);
+
+    // 2nd spell
+    game.players[0].spells_cast_this_turn = 2;
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::SpellCast {
+            spell: GroupId(102),
+            card_id: Some("filler".to_string()),
+            caster: 0,
+            from_zone: None,
+        },
+        qty: Qty::ONE,
+    });
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 1);
+    game.pending_triggers.clear();
+
+    // 1st draw
+    game.players[0].cards_drawn_this_turn = 1;
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::DrawCard { player: 0 },
+        qty: Qty::ONE,
+    });
+    game.collect_triggers();
+    assert_eq!(game.pending_triggers.len(), 0);
+
+    // 2nd draw
+    game.players[0].cards_drawn_this_turn = 2;
+    game.game_events.push(mtg_core::events::GameEvent {
+        kind: mtg_core::events::GameEventKind::DrawCard { player: 0 },
         qty: Qty::ONE,
     });
     game.collect_triggers();

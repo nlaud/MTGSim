@@ -35,6 +35,7 @@ pub struct ResolutionContext {
     pub steps: Vec<StepResult>,
     pub trigger_context: Option<crate::events::TriggerContext>,
     pub x_value: Option<u32>,
+    pub batch_qty: Qty,
 }
 
 impl ResolutionContext {
@@ -46,6 +47,7 @@ impl ResolutionContext {
             steps: Vec::new(),
             trigger_context: None,
             x_value: None,
+            batch_qty: Qty::ONE,
         }
     }
 
@@ -145,7 +147,7 @@ impl ResolutionContext {
 }
 
 impl Game {
-    pub(crate) fn resolve_top_of_stack(&mut self) {
+    pub fn resolve_top_of_stack(&mut self) {
         // The object stays on the stack while it resolves, so it shows there while its
         // controller makes a choice it asks for (rule 608.2).
         let Some(spell_group) = self.stack.runs.first().cloned() else {
@@ -204,6 +206,7 @@ impl Game {
             context.source_snapshot = ab.source_snapshot.as_deref().cloned();
             context.trigger_context = ab.trigger_context.clone();
             context.x_value = ab.x_value;
+            context.batch_qty = spell_group.qty.clone();
             let effects = ab.effects.clone();
             self.pending_resolution = Some(PendingResolution {
                 spell: spell_group.id,
@@ -306,6 +309,7 @@ impl Game {
         // Execute spell effects
         let controller = spell_group.state.controller.0;
         let mut context = ResolutionContext::new(spell_group.id, targets);
+        context.batch_qty = spell_group.qty.clone();
         context.source_snapshot = Some(ObjectSnapshot {
             old_group_id: spell_group.id,
             state: spell_group.state.clone(),
@@ -434,36 +438,39 @@ impl Game {
                     .eval_context_value(count, context)
                     .to_usize()
                     .unwrap_or(1);
+                let total_cnt = cnt * context.batch_qty.to_usize().unwrap_or(1);
                 let targets = self.eval_context_player(player, controller, context);
                 for p in targets {
-                    self.draw_cards(p, cnt);
+                    self.draw_cards(p, total_cnt);
                 }
             }
             Effect::GainLife { amount, player } => {
                 let amt = self.eval_context_value(amount, context);
+                let total_amt = &amt * &context.batch_qty;
                 let targets = self.eval_context_player(player, controller, context);
                 for p in targets {
-                    self.players[p].life += &amt;
+                    self.players[p].life += &total_amt;
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::LifeChange {
                             player: p,
-                            delta: amt.to_i64().unwrap_or(0),
+                            delta: total_amt.to_i64().unwrap_or(0),
                         },
-                        qty: Qty::ONE,
+                        qty: context.batch_qty.clone(),
                     });
                 }
             }
             Effect::LoseLife { amount, player } => {
                 let amt = self.eval_context_value(amount, context);
+                let total_amt = &amt * &context.batch_qty;
                 let targets = self.eval_context_player(player, controller, context);
                 for p in targets {
-                    self.players[p].life -= &amt;
+                    self.players[p].life -= &total_amt;
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::LifeChange {
                             player: p,
-                            delta: -amt.to_i64().unwrap_or(0),
+                            delta: -total_amt.to_i64().unwrap_or(0),
                         },
-                        qty: Qty::ONE,
+                        qty: context.batch_qty.clone(),
                     });
                 }
             }
@@ -497,7 +504,11 @@ impl Game {
                         .push_top(Group::new(new_gid, qty.clone(), state));
 
                     self.game_events.push(GameEvent {
-                        kind: GameEventKind::Death { object: gid },
+                        kind: GameEventKind::ZoneChange {
+                            object: gid,
+                            from: ZoneId::Battlefield,
+                            to: ZoneId::Graveyard(owner),
+                        },
                         qty,
                     });
                 }
@@ -589,7 +600,10 @@ impl Game {
                     let new_gid = self.gen_group_id();
                     let actual_gid = self.battlefield.insert(state, cnt.clone(), false, new_gid);
                     self.game_events.push(GameEvent {
-                        kind: GameEventKind::TokenCreated { object: actual_gid },
+                        kind: GameEventKind::TokenCreated {
+                            object: actual_gid,
+                            player: p,
+                        },
                         qty: cnt.clone(),
                     });
                     self.game_events.push(GameEvent {
@@ -682,6 +696,47 @@ impl Game {
                         }
                     }
                 }
+            }
+            Effect::CreateDelayedTrigger {
+                ability,
+                one_shot,
+                until_end_of_turn,
+            } => {
+                let id = self.gen_group_id().0;
+                self.delayed_triggers.push(crate::triggers::DelayedTrigger {
+                    id,
+                    source: context.source,
+                    controller,
+                    ability: (**ability).clone(),
+                    one_shot: *one_shot,
+                    until_end_of_turn: *until_end_of_turn,
+                });
+            }
+            Effect::GrantTrigger {
+                target,
+                ability,
+                until_end_of_turn,
+            } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, _qty, _state) in affected {
+                    self.granted_triggers.push(crate::triggers::GrantedTrigger {
+                        target: gid,
+                        ability: (**ability).clone(),
+                        until_end_of_turn: *until_end_of_turn,
+                    });
+                }
+            }
+            Effect::ReflexiveTrigger { ability } => {
+                self.pending_triggers.push(crate::triggers::PendingTrigger {
+                    source_group_id: context.source,
+                    source_card_id: None,
+                    source_snapshot: None,
+                    ability_index: 0,
+                    ability: (**ability).clone(),
+                    controller,
+                    trigger_context: context.trigger_context.clone().unwrap_or_default(),
+                    qty: Qty::ONE,
+                });
             }
         }
 

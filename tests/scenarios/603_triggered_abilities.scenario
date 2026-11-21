@@ -29,3 +29,29 @@ pass all
 
 expect seat 1 graveyard: Test Phoenix x1
 expect seat 2 life: 18
+
+# 3. Player ordering: seat 1 controls two distinct upkeep triggers and orders them
+card "Test Spring Font" {G} Enchantment: At the beginning of your upkeep, you gain 3 life.
+card "Test Summer Font" {R} Enchantment: At the beginning of your upkeep, you gain 4 life.
+
+seat 1 battlefield: Test Spring Font x1, Test Summer Font x1
+seat 1 life: 10
+turn 3 upkeep seat 1
+order triggers 0, 1
+pass all
+expect seat 1 life: 17
+
+# 4. APNAP ordering across both seats (Rule 603.3b)
+# Active player (seat 1) and non-active player (seat 2) both trigger at end step
+card "Test Evening Ward" {W} Enchantment: At the beginning of each end step, you gain 1 life.
+card "Test Night Watch" {B} Enchantment: At the beginning of each end step, you gain 2 life.
+
+seat 1 battlefield: Test Evening Ward x1
+seat 2 battlefield: Test Night Watch x1
+seat 1 life: 17
+seat 2 life: 18
+turn 3 end seat 1
+# Active player seat 1 puts trigger on stack first, then non-active seat 2 puts on top
+pass all
+expect seat 1 life: 18
+expect seat 2 life: 20

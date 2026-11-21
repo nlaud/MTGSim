@@ -5,6 +5,7 @@ use crate::mana::Color;
 use crate::mana_production::ManaProduction;
 use crate::obj_ref::{CounterKind, PlayerRef, Value};
 use crate::target::TargetSpec;
+use crate::trigger::TriggeredAbility;
 use serde::{Deserialize, Serialize};
 
 /// The set of objects affected by an effect (rule 611.2c).
@@ -83,6 +84,19 @@ pub enum Effect {
         player: PlayerRef,
         mana: ManaProduction,
     },
+    CreateDelayedTrigger {
+        ability: Box<TriggeredAbility>,
+        one_shot: bool,
+        until_end_of_turn: bool,
+    },
+    GrantTrigger {
+        target: Affected,
+        ability: Box<TriggeredAbility>,
+        until_end_of_turn: bool,
+    },
+    ReflexiveTrigger {
+        ability: Box<TriggeredAbility>,
+    },
 }
 
 impl Effect {
@@ -105,6 +119,10 @@ impl Effect {
             }
             | Self::ContinuousMod {
                 affected: Affected::Target(target),
+                ..
+            }
+            | Self::GrantTrigger {
+                target: Affected::Target(target),
                 ..
             } => Some(target),
             _ => None,

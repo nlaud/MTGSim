@@ -230,6 +230,7 @@ pub enum ScenarioCmd {
     ExpectGameOver {
         winner: Option<usize>,
     },
+    OrderTriggers(Vec<usize>),
 }
 
 pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
@@ -458,6 +459,19 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if line == "pass all" {
             cmds.push(ScenarioCmd::PassAll);
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("order triggers ") {
+            let indices: std::result::Result<Vec<usize>, _> = rest
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|s| !s.is_empty())
+                .map(|s| s.parse::<usize>())
+                .collect();
+            let order = indices.map_err(|e| {
+                anyhow!("Invalid indices for order triggers on line {line_num}: {e}")
+            })?;
+            cmds.push(ScenarioCmd::OrderTriggers(order));
             continue;
         }
 

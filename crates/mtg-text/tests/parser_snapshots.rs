@@ -1012,3 +1012,244 @@ fn test_triggered_abilities_parsing() {
         _ => panic!("expected triggered ability"),
     }
 }
+
+#[test]
+fn test_phase4_all_trigger_patterns() {
+    // 1. "When ~ enters," (current Oracle wording without "the battlefield")
+    let enters_short = mtg_text::parse_card(
+        "Test Quick Enters",
+        Some("{W}"),
+        "Creature - Scout",
+        Some("When ~ enters, you gain 1 life."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse enters short");
+    assert!(matches!(
+        &enters_short.abilities[0],
+        Ability::Triggered(ta) if matches!(ta.trigger, mtg_ir::trigger::Trigger::Event {
+            event: mtg_ir::trigger::EventPattern::ZoneChange { to: Some(mtg_ir::zone::ZoneKind::Battlefield), .. },
+            ..
+        })
+    ));
+
+    // 2. "When ~ enters the battlefield," (classic wording)
+    let enters_long = mtg_text::parse_card(
+        "Test Classic Enters",
+        Some("{W}"),
+        "Creature - Scout",
+        Some("When ~ enters the battlefield, you gain 1 life."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse enters long");
+    assert!(matches!(
+        &enters_long.abilities[0],
+        Ability::Triggered(ta) if matches!(ta.trigger, mtg_ir::trigger::Trigger::Event {
+            event: mtg_ir::trigger::EventPattern::ZoneChange { to: Some(mtg_ir::zone::ZoneKind::Battlefield), .. },
+            ..
+        })
+    ));
+
+    // 3. Delayed trigger: "At the beginning of the next end step, you gain 1 life."
+    let delayed = mtg_text::parse_card(
+        "Test Delayed Boon",
+        Some("{1}{W}"),
+        "Instant",
+        Some("At the beginning of the next end step, you gain 2 life."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse delayed");
+    assert!(matches!(
+        &delayed.abilities[0],
+        Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: true, .. })
+    ));
+
+    // 4. Delayed leaves trigger: "When that creature leaves the battlefield, you gain 1 life."
+    let leaves_delayed = mtg_text::parse_card(
+        "Test Delayed Leaves",
+        Some("{1}{U}"),
+        "Instant",
+        Some("When that creature leaves the battlefield, you gain 3 life."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse leaves delayed");
+    assert!(matches!(
+        &leaves_delayed.abilities[0],
+        Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: false, .. })
+    ));
+
+    // 5. Duration trigger: "Until end of turn, whenever a creature dies, you gain 1 life."
+    let duration_trig = mtg_text::parse_card(
+        "Test Mortuary Song",
+        Some("{B}"),
+        "Instant",
+        Some("Until end of turn, whenever a creature dies, you gain 1 life."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse duration trig");
+    assert!(matches!(
+        &duration_trig.abilities[0],
+        Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: false, until_end_of_turn: true, .. })
+    ));
+
+    // 6. Granted trigger: "<target> gains '<ability>' until end of turn"
+    let grant_trig = mtg_text::parse_card(
+        "Test Inspire Valor",
+        Some("{1}{R}"),
+        "Instant",
+        Some("Target creature gains \"Whenever ~ attacks, you gain 1 life\" until end of turn."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse granted trig");
+    assert!(matches!(
+        &grant_trig.abilities[0],
+        Ability::Spell(effects) if matches!(&effects[0], Effect::GrantTrigger { until_end_of_turn: true, .. })
+    ));
+
+    // 7. Reflexive trigger: "When you do, you gain 1 life."
+    let reflexive = mtg_text::parse_card(
+        "Test Reflex Act",
+        Some("{2}{B}"),
+        "Sorcery",
+        Some("When you do, you gain 4 life."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse reflexive");
+    assert!(matches!(
+        &reflexive.abilities[0],
+        Ability::Spell(effects) if matches!(&effects[0], Effect::ReflexiveTrigger { .. })
+    ));
+
+    // 8. Trigger references: "its controller may draw a card"
+    let combat_draw = mtg_text::parse_card(
+        "Test Combat Boon",
+        Some("{1}{G}{U}"),
+        "Creature - Sage",
+        Some("Whenever a creature deals combat damage to one of your opponents, its controller may draw two cards."),
+        Some("1"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse combat draw");
+    match &combat_draw.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(ta.optional);
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::DealsDamage {
+                        combat_only: true,
+                        target: mtg_ir::trigger::DamageTargetFilter::Player(
+                            mtg_ir::trigger::PlayerFilter::Opponent
+                        ),
+                        ..
+                    },
+                    ..
+                }
+            ));
+            assert!(matches!(
+                &ta.effects[0],
+                Effect::Draw {
+                    player: PlayerRef::Controller(mtg_ir::obj_ref::ObjRef::Triggering),
+                    count: Value::Fixed(q),
+                } if *q == Qty::from(2)
+            ));
+        }
+        _ => panic!("expected triggered"),
+    }
+
+    // 9. "that much life"
+    let that_much = mtg_text::parse_card(
+        "Test Echo Life",
+        Some("{W}"),
+        "Creature - Cleric",
+        Some("Whenever you gain life, you gain that much life."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse echo life");
+    match &that_much.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                &ta.effects[0],
+                Effect::GainLife {
+                    amount: Value::EventAmount,
+                    ..
+                }
+            ));
+        }
+        _ => panic!("expected triggered"),
+    }
+
+    // 10. SpellCast with order & zone, and DrawCard with order
+    let second_spell = mtg_text::parse_card(
+        "Test Double Burst",
+        Some("{1}{R}"),
+        "Creature - Goblin",
+        Some("Whenever you cast your second spell each turn, you gain 1 life."),
+        Some("2"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse second spell");
+    match &second_spell.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::SpellCast { order: Some(2), .. },
+                    ..
+                }
+            ));
+        }
+        _ => panic!("expected triggered"),
+    }
+
+    let second_draw = mtg_text::parse_card(
+        "Test Second Wind",
+        Some("{1}{U}"),
+        "Creature - Bird",
+        Some("Whenever you draw your second card each turn, you gain 1 life."),
+        Some("1"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse second draw");
+    match &second_draw.abilities[0] {
+        Ability::Triggered(ta) => {
+            assert!(matches!(
+                ta.trigger,
+                mtg_ir::trigger::Trigger::Event {
+                    event: mtg_ir::trigger::EventPattern::DrawCard { order: Some(2), .. },
+                    ..
+                }
+            ));
+        }
+        _ => panic!("expected triggered"),
+    }
+}

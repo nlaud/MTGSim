@@ -20,6 +20,12 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
             stream.next();
             continue;
         }
+
+        if stream.peek_token() == Some(&Token::Symbol('"'))
+            || stream.peek_token() == Some(&Token::Symbol('\''))
+        {
+            break;
+        }
         if stream.peek_token() == Some(&Token::Comma) {
             stream.next();
             continue;
@@ -156,8 +162,7 @@ pub fn parse_line(
             let cp_trig = stream.checkpoint();
             match parse_triggered_line(stream) {
                 Ok(Some(ab)) => return Ok(Some(ab)),
-                Ok(None) => stream.restore(cp_trig),
-                Err(e) => return Err(e),
+                _ => stream.restore(cp_trig),
             }
         }
     }
@@ -237,10 +242,19 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
 
             let pattern = if stream.match_exact_token(&Token::SelfRef) {
                 if stream.match_word("attacks") {
-                    let alone = stream.match_word("alone");
-                    EventPatternAst::Attacks {
-                        filter: NounPhraseAst::self_ref(),
-                        alone,
+                    if stream.match_word("and")
+                        && (stream.match_word("isn't") || stream.match_word("isnt"))
+                        && stream.match_word("blocked")
+                    {
+                        EventPatternAst::Unblocked {
+                            attacker: NounPhraseAst::self_ref(),
+                        }
+                    } else {
+                        let alone = stream.match_word("alone");
+                        EventPatternAst::Attacks {
+                            filter: NounPhraseAst::self_ref(),
+                            alone,
+                        }
                     }
                 } else if stream.match_word("blocks") {
                     EventPatternAst::Blocks {
@@ -251,14 +265,24 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                     let combat_only = stream.match_word("combat");
                     let _ = stream.match_word("damage");
                     let target = if stream.match_word("to") {
-                        if stream.match_word("a") || stream.match_word("any") {
+                        if (stream.match_word("an") && stream.match_word("opponent"))
+                            || ((stream.match_word("one")
+                                || stream.match_exact_token(&Token::Number(1)))
+                                && stream.match_word("of")
+                                && stream.match_word("your")
+                                && (stream.match_word("opponents")
+                                    || stream.match_word("opponent")))
+                            || (stream.match_word("your")
+                                && (stream.match_word("opponents")
+                                    || stream.match_word("opponent")))
+                        {
+                            mtg_ir::trigger::DamageTargetFilter::Player(
+                                mtg_ir::trigger::PlayerFilter::Opponent,
+                            )
+                        } else if stream.match_word("a") || stream.match_word("any") {
                             let _ = stream.match_word("player");
                             mtg_ir::trigger::DamageTargetFilter::Player(
                                 mtg_ir::trigger::PlayerFilter::Any,
-                            )
-                        } else if stream.match_word("an") && stream.match_word("opponent") {
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Opponent,
                             )
                         } else {
                             mtg_ir::trigger::DamageTargetFilter::Any
@@ -280,31 +304,171 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         EventPatternAst::BecomesUntapped {
                             filter: NounPhraseAst::self_ref(),
                         }
+                    } else if stream.match_word("the") && stream.match_word("target") {
+                        let _ = stream.match_word("of");
+                        let _ = stream.match_word("a");
+                        let _ = stream.match_word("spell");
+                        let _ = stream.match_word("or");
+                        let _ = stream.match_word("ability");
+                        EventPatternAst::BecomesTarget {
+                            target: NounPhraseAst::self_ref(),
+                            targeter: None,
+                        }
+                    } else if stream.match_word("attached") {
+                        EventPatternAst::Attached {
+                            attachment: NounPhraseAst::self_ref(),
+                            target: None,
+                        }
+                    } else if stream.match_word("unattached") {
+                        EventPatternAst::Unattached {
+                            attachment: NounPhraseAst::self_ref(),
+                        }
                     } else {
                         return Ok(None);
+                    }
+                } else if stream.match_word("is") {
+                    if stream.match_word("exiled") {
+                        EventPatternAst::ZoneChange {
+                            filter: NounPhraseAst::self_ref(),
+                            from: None,
+                            to: Some(mtg_ir::zone::ZoneKind::Exile),
+                        }
+                    } else if stream.match_word("sacrificed") {
+                        EventPatternAst::Sacrificed {
+                            filter: NounPhraseAst::self_ref(),
+                        }
+                    } else if stream.match_word("unblocked") {
+                        EventPatternAst::Unblocked {
+                            attacker: NounPhraseAst::self_ref(),
+                        }
+                    } else if stream.match_word("turned")
+                        && stream.match_word("face")
+                        && stream.match_word("up")
+                    {
+                        EventPatternAst::TurnedFaceUp {
+                            filter: NounPhraseAst::self_ref(),
+                        }
+                    } else {
+                        return Ok(None);
+                    }
+                } else if stream.match_word("transforms") {
+                    EventPatternAst::Transforms {
+                        filter: NounPhraseAst::self_ref(),
+                    }
+                } else if stream.match_word("enters") {
+                    let _ = stream.match_word("the");
+                    let _ = stream.match_word("battlefield");
+                    EventPatternAst::ZoneChange {
+                        filter: NounPhraseAst::self_ref(),
+                        from: None,
+                        to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    }
+                } else if stream.match_word("dies") {
+                    EventPatternAst::Dies {
+                        filter: NounPhraseAst::self_ref(),
                     }
                 } else {
                     return Ok(None);
                 }
             } else if stream.match_word("you") {
                 if stream.match_word("cast") {
-                    let np = parse_noun_phrase(stream)?;
+                    let mut order = None;
+                    if stream.match_word("your") {
+                        if stream.match_word("first") {
+                            order = Some(1);
+                        } else if stream.match_word("second") {
+                            order = Some(2);
+                        }
+                        let _ = stream.match_word("spell");
+                        let _ = stream.match_word("each");
+                        let _ = stream.match_word("turn");
+                    }
+                    let np = if order.is_some() {
+                        NounPhraseAst {
+                            determiner: None,
+                            adjectives: Vec::new(),
+                            head: HeadNounAst::Spell,
+                            qualifiers: Vec::new(),
+                        }
+                    } else {
+                        parse_noun_phrase(stream)?
+                    };
+
+                    let mut from_zone = None;
+                    let cp_fz = stream.checkpoint();
+                    if stream.match_word("from") {
+                        if stream.match_word("your") && stream.match_word("graveyard") {
+                            from_zone = Some(mtg_ir::zone::ZoneKind::Graveyard);
+                        } else if stream.match_word("exile") {
+                            from_zone = Some(mtg_ir::zone::ZoneKind::Exile);
+                        } else {
+                            stream.restore(cp_fz);
+                        }
+                    }
+
                     EventPatternAst::SpellCast {
                         filter: np,
                         caster: mtg_ir::trigger::PlayerFilter::You,
-                        order: None,
+                        order,
+                        from_zone,
                     }
                 } else if stream.match_word("draw") {
-                    let _ = stream.match_word("a");
-                    let _ = stream.match_word("card");
+                    let mut order = None;
+                    if stream.match_word("your") && stream.match_word("second") {
+                        order = Some(2);
+                        let _ = stream.match_word("card");
+                        let _ = stream.match_word("each");
+                        let _ = stream.match_word("turn");
+                    } else {
+                        let _ = stream.match_word("a");
+                        let _ = stream.match_word("card");
+                    }
                     EventPatternAst::DrawCard {
                         player: mtg_ir::trigger::PlayerFilter::You,
-                        order: None,
+                        order,
                     }
                 } else if stream.match_word("gain") || stream.match_word("gains") {
                     let _ = stream.match_word("life");
                     EventPatternAst::LifeGained {
                         player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("lose") || stream.match_word("loses") {
+                    let _ = stream.match_word("life");
+                    EventPatternAst::LifeLost {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("create") || stream.match_word("creates") {
+                    let np = parse_noun_phrase(stream)?;
+                    EventPatternAst::TokenCreated {
+                        filter: np,
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("sacrifice") || stream.match_word("sacrifices") {
+                    let np = parse_noun_phrase(stream)?;
+                    EventPatternAst::Sacrificed { filter: np }
+                } else if stream.match_word("play") || stream.match_word("plays") {
+                    let _ = stream.match_word("a");
+                    let _ = stream.match_word("land");
+                    EventPatternAst::LandPlayed {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("scry") || stream.match_word("scries") {
+                    EventPatternAst::Scry {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("surveil") || stream.match_word("surveils") {
+                    EventPatternAst::Surveil {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("proliferate") || stream.match_word("proliferates") {
+                    EventPatternAst::Proliferate {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                    }
+                } else if stream.match_word("cycle") || stream.match_word("cycles") {
+                    let np = parse_noun_phrase(stream)?;
+                    EventPatternAst::Cycle {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                        filter: np,
                     }
                 } else {
                     return Ok(None);
@@ -313,6 +477,14 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 let np = parse_noun_phrase(stream)?;
                 if stream.match_word("dies") || stream.match_word("die") {
                     EventPatternAst::Dies { filter: np }
+                } else if stream.match_word("enters") {
+                    let _ = stream.match_word("the");
+                    let _ = stream.match_word("battlefield");
+                    EventPatternAst::ZoneChange {
+                        filter: np,
+                        from: None,
+                        to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    }
                 } else if stream.match_word("attacks") || stream.match_word("attack") {
                     let alone = stream.match_word("alone");
                     EventPatternAst::Attacks { filter: np, alone }
@@ -320,14 +492,24 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                     let combat_only = stream.match_word("combat");
                     let _ = stream.match_word("damage");
                     let target = if stream.match_word("to") {
-                        if stream.match_word("a") || stream.match_word("any") {
+                        if (stream.match_word("an") && stream.match_word("opponent"))
+                            || ((stream.match_word("one")
+                                || stream.match_exact_token(&Token::Number(1)))
+                                && stream.match_word("of")
+                                && stream.match_word("your")
+                                && (stream.match_word("opponents")
+                                    || stream.match_word("opponent")))
+                            || (stream.match_word("your")
+                                && (stream.match_word("opponents")
+                                    || stream.match_word("opponent")))
+                        {
+                            mtg_ir::trigger::DamageTargetFilter::Player(
+                                mtg_ir::trigger::PlayerFilter::Opponent,
+                            )
+                        } else if stream.match_word("a") || stream.match_word("any") {
                             let _ = stream.match_word("player");
                             mtg_ir::trigger::DamageTargetFilter::Player(
                                 mtg_ir::trigger::PlayerFilter::Any,
-                            )
-                        } else if stream.match_word("an") && stream.match_word("opponent") {
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Opponent,
                             )
                         } else {
                             mtg_ir::trigger::DamageTargetFilter::Any
@@ -340,6 +522,69 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         target,
                         combat_only,
                     }
+                } else if stream.match_word("becomes") {
+                    if stream.match_word("tapped") {
+                        EventPatternAst::BecomesTapped { filter: np }
+                    } else if stream.match_word("untapped") {
+                        EventPatternAst::BecomesUntapped { filter: np }
+                    } else if stream.match_word("the") && stream.match_word("target") {
+                        let _ = stream.match_word("of");
+                        let _ = stream.match_word("a");
+                        let _ = stream.match_word("spell");
+                        let _ = stream.match_word("or");
+                        let _ = stream.match_word("ability");
+                        EventPatternAst::BecomesTarget {
+                            target: np,
+                            targeter: None,
+                        }
+                    } else if stream.match_word("attached") {
+                        EventPatternAst::Attached {
+                            attachment: np,
+                            target: None,
+                        }
+                    } else if stream.match_word("unattached") {
+                        EventPatternAst::Unattached { attachment: np }
+                    } else {
+                        return Ok(None);
+                    }
+                } else if stream.match_word("is") {
+                    if stream.match_word("exiled") {
+                        EventPatternAst::ZoneChange {
+                            filter: np,
+                            from: None,
+                            to: Some(mtg_ir::zone::ZoneKind::Exile),
+                        }
+                    } else if stream.match_word("sacrificed") {
+                        EventPatternAst::Sacrificed { filter: np }
+                    } else if stream.match_word("unblocked") {
+                        EventPatternAst::Unblocked { attacker: np }
+                    } else if stream.match_word("turned")
+                        && stream.match_word("face")
+                        && stream.match_word("up")
+                    {
+                        EventPatternAst::TurnedFaceUp { filter: np }
+                    } else if stream.match_word("countered") {
+                        EventPatternAst::CounterSpell { target: np }
+                    } else if stream.match_word("put") {
+                        let _ = stream.match_word("into");
+                        let _ = stream.match_word("a");
+                        let _ = stream.match_word("graveyard");
+                        let _ = stream.match_word("from");
+                        let _ = stream.match_word("anywhere");
+                        EventPatternAst::ZoneChange {
+                            filter: np,
+                            from: None,
+                            to: Some(mtg_ir::zone::ZoneKind::Graveyard),
+                        }
+                    } else {
+                        return Ok(None);
+                    }
+                } else if stream.match_word("explores") {
+                    EventPatternAst::Explore { filter: np }
+                } else if stream.match_word("fights") {
+                    EventPatternAst::Fight { filter: np }
+                } else if stream.match_word("transforms") {
+                    EventPatternAst::Transforms { filter: np }
                 } else {
                     return Ok(None);
                 }
@@ -436,13 +681,20 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         }
     }
 
-    // Optional "you may"
+    // Optional "you may" or "<subject> may"
     let cp_opt = stream.checkpoint();
     let optional = if stream.match_word("you") && stream.match_word("may") {
         true
     } else {
-        stream.restore(cp_opt);
-        false
+        let cp_sub = stream.checkpoint();
+        let (_sub, has_sub) = crate::grammar::verb::try_parse_subject(stream);
+        if has_sub && stream.peek_word() == Some("may") {
+            stream.restore(cp_sub);
+            true
+        } else {
+            stream.restore(cp_opt);
+            false
+        }
     };
 
     // Parse effect sentences
@@ -453,6 +705,12 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         if stream.peek_token() == Some(&Token::Period) {
             stream.next();
             continue;
+        }
+
+        if stream.peek_token() == Some(&Token::Symbol('"'))
+            || stream.peek_token() == Some(&Token::Symbol('\''))
+        {
+            break;
         }
 
         // Check for limit: "This ability triggers only once each turn."
@@ -498,6 +756,12 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
         if stream.peek_token() == Some(&Token::Period) {
             stream.next();
             continue;
+        }
+
+        if stream.peek_token() == Some(&Token::Symbol('"'))
+            || stream.peek_token() == Some(&Token::Symbol('\''))
+        {
+            break;
         }
 
         // "It can't be regenerated." changes nothing here: the game has no regeneration.
@@ -573,6 +837,137 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     let mut for_each: Option<ForEachAst> = None;
     let mut where_x: Option<ValueAst> = None;
     let mut verbs = Vec::new();
+
+    // 1. Check for "At the beginning of the next end step,"
+    let cp_delayed = stream.checkpoint();
+    if stream.match_word("at")
+        && stream.match_word("the")
+        && stream.match_word("beginning")
+        && stream.match_word("of")
+        && stream.match_word("the")
+        && stream.match_word("next")
+        && stream.match_word("end")
+        && stream.match_word("step")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::At {
+                step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
+                whose: mtg_ir::trigger::PlayerFilter::Any,
+            },
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::CreateDelayedTrigger {
+            ability: Box::new(ability),
+            one_shot: true,
+            until_end_of_turn: true,
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_delayed);
+
+    // 2. Check for "When that creature leaves the battlefield,"
+    let cp_ltb = stream.checkpoint();
+    if stream.match_word("when")
+        && stream.match_word("that")
+        && (stream.match_word("creature") || stream.match_word("permanent"))
+        && stream.match_word("leaves")
+    {
+        let _ = stream.match_word("the");
+        let _ = stream.match_word("battlefield");
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let that_np = NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::ThatCreature,
+            qualifiers: Vec::new(),
+        };
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::When(EventPatternAst::ZoneChange {
+                filter: that_np,
+                from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                to: None,
+            }),
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::CreateDelayedTrigger {
+            ability: Box::new(ability),
+            one_shot: true,
+            until_end_of_turn: false,
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_ltb);
+
+    // 3. Check for "Until end of turn, whenever <event>, <effects>"
+    let cp_dur = stream.checkpoint();
+    if stream.match_word("until")
+        && stream.match_word("end")
+        && stream.match_word("of")
+        && stream.match_word("turn")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if let Some(w) = stream.peek_word() {
+            let w_lower = w.to_lowercase();
+            if w_lower == "whenever" || w_lower == "when" {
+                if let Some(AbilityAst::Triggered(ta)) = parse_triggered_line(stream)? {
+                    verbs.push(VerbAst::CreateDelayedTrigger {
+                        ability: Box::new(ta),
+                        one_shot: false,
+                        until_end_of_turn: true,
+                    });
+                    return Ok(SentenceAst {
+                        verbs,
+                        for_each: None,
+                        where_x: None,
+                    });
+                }
+            }
+        }
+    }
+    stream.restore(cp_dur);
+
+    // 4. Check for "When you do, <effects>"
+    let cp_ref = stream.checkpoint();
+    if stream.match_word("when") && stream.match_word("you") && stream.match_word("do") {
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::When(EventPatternAst::AbilityActivated {
+                filter: NounPhraseAst::self_ref(),
+                not_mana: false,
+            }),
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::ReflexiveTrigger {
+            ability: Box::new(ability),
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_ref);
 
     // Check for leading "For each opponent," or "For each player,"
     let cp_lead = stream.checkpoint();

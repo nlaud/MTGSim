@@ -66,6 +66,8 @@ pub enum GameEventKind {
     },
     TokenCreated {
         object: GroupId,
+        #[serde(default)]
+        player: usize,
     },
     Death {
         object: GroupId,
@@ -75,6 +77,8 @@ pub enum GameEventKind {
         spell: GroupId,
         card_id: Option<String>,
         caster: usize,
+        #[serde(default)]
+        from_zone: Option<ZoneId>,
     },
     SpellCopied {
         spell: GroupId,
@@ -103,6 +107,77 @@ pub enum GameEventKind {
     Discard {
         player: usize,
         card: Option<GroupId>,
+    },
+    Sacrificed {
+        object: GroupId,
+    },
+    LandPlayed {
+        player: usize,
+        land: GroupId,
+    },
+    BecomesTarget {
+        target: GroupId,
+        targeter: Option<GroupId>,
+    },
+    Unblocked {
+        attacker: GroupId,
+    },
+    CounterSpell {
+        spell: GroupId,
+    },
+    SearchesLibrary {
+        player: usize,
+    },
+    Shuffles {
+        player: usize,
+    },
+    LosesGame {
+        player: usize,
+    },
+    Transforms {
+        object: GroupId,
+    },
+    TurnedFaceUp {
+        object: GroupId,
+    },
+    Attached {
+        attachment: GroupId,
+        target: Option<GroupId>,
+    },
+    Unattached {
+        attachment: GroupId,
+    },
+    SagaChapter {
+        saga: GroupId,
+        chapter: Option<u32>,
+    },
+    BattleDefeated {
+        battle: GroupId,
+    },
+    Scry {
+        player: usize,
+    },
+    Surveil {
+        player: usize,
+    },
+    Explore {
+        object: GroupId,
+    },
+    Cycle {
+        player: usize,
+        card: GroupId,
+    },
+    Crew {
+        vehicle: GroupId,
+    },
+    Equip {
+        equipment: GroupId,
+    },
+    Fight {
+        object: GroupId,
+    },
+    Proliferate {
+        player: usize,
     },
 }
 

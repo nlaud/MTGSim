@@ -114,6 +114,7 @@ pub enum SubjectAst {
     EachPlayer,
     EachOpponent,
     ItsController,
+    ThatPlayer,
     SelfToken,
     NounPhrase(Box<NounPhraseAst>),
 }
@@ -122,6 +123,7 @@ pub enum SubjectAst {
 pub enum ValueAst {
     Fixed(i64),
     Variable(char),
+    EventAmount,
     Property {
         of: Box<NounPhraseAst>,
         prop: ObjProperty,
@@ -212,6 +214,19 @@ pub enum VerbAst {
     Sacrifice {
         player: SubjectAst,
         target: NounPhraseAst,
+    },
+    CreateDelayedTrigger {
+        ability: Box<TriggeredAbilityAst>,
+        one_shot: bool,
+        until_end_of_turn: bool,
+    },
+    GrantTrigger {
+        target: NounPhraseAst,
+        ability: Box<TriggeredAbilityAst>,
+        until_end_of_turn: bool,
+    },
+    ReflexiveTrigger {
+        ability: Box<TriggeredAbilityAst>,
     },
 }
 
@@ -304,6 +319,7 @@ pub enum EventPatternAst {
         filter: NounPhraseAst,
         caster: mtg_ir::trigger::PlayerFilter,
         order: Option<u32>,
+        from_zone: Option<mtg_ir::zone::ZoneKind>,
     },
     SpellCopied {
         filter: NounPhraseAst,
@@ -363,5 +379,79 @@ pub enum EventPatternAst {
     CounterRemoved {
         filter: NounPhraseAst,
         counter: Option<CounterKind>,
+    },
+    TokenCreated {
+        filter: NounPhraseAst,
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Sacrificed {
+        filter: NounPhraseAst,
+    },
+    LandPlayed {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    BecomesTarget {
+        target: NounPhraseAst,
+        targeter: Option<NounPhraseAst>,
+    },
+    Unblocked {
+        attacker: NounPhraseAst,
+    },
+    CounterSpell {
+        target: NounPhraseAst,
+    },
+    SearchesLibrary {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Shuffles {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    LosesGame {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Transforms {
+        filter: NounPhraseAst,
+    },
+    TurnedFaceUp {
+        filter: NounPhraseAst,
+    },
+    Attached {
+        attachment: NounPhraseAst,
+        target: Option<NounPhraseAst>,
+    },
+    Unattached {
+        attachment: NounPhraseAst,
+    },
+    SagaChapter {
+        saga: NounPhraseAst,
+        chapter: Option<u32>,
+    },
+    BattleDefeated {
+        filter: NounPhraseAst,
+    },
+    Scry {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Surveil {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Explore {
+        filter: NounPhraseAst,
+    },
+    Cycle {
+        player: mtg_ir::trigger::PlayerFilter,
+        filter: NounPhraseAst,
+    },
+    Crew {
+        vehicle: NounPhraseAst,
+    },
+    Equip {
+        equipment: NounPhraseAst,
+    },
+    Fight {
+        filter: NounPhraseAst,
+    },
+    Proliferate {
+        player: mtg_ir::trigger::PlayerFilter,
     },
 }

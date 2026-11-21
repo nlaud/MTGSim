@@ -7,6 +7,7 @@ import type { KeywordId } from "./KeywordId";
 import type { ManaProduction } from "./ManaProduction";
 import type { PlayerRef } from "./PlayerRef";
 import type { TargetSpec } from "./TargetSpec";
+import type { TriggeredAbility } from "./TriggeredAbility";
 import type { Value } from "./Value";
 
 /**
@@ -20,4 +21,4 @@ card_types: Array<CardType>,
 /**
  * Keywords the token has.
  */
-keywords: Array<KeywordId>, player: PlayerRef, } } | { "putCounters": { target: TargetSpec, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } };
+keywords: Array<KeywordId>, player: PlayerRef, } } | { "putCounters": { target: TargetSpec, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } };
