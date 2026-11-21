@@ -118,7 +118,10 @@ test.describe('Phase 4: multi-face cards', () => {
     expect(before.players[0]?.life).toBe('20');
     const split = await handGroup(page, '0039');
     await sendDecision(page, { action: 'castSpell', groupId: split.id });
-    await sendDecision(page, { action: 'chooseFace', choiceIndex: 1 });
+    const dialog = page.getByRole('dialog', { name: /Choose face/i });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: /Synthetic Mend/i }).click();
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 5000 });
     await passPriority(page);
     await expect(page.locator('.stack-empty')).toBeVisible({ timeout: 5000 });
@@ -132,7 +135,10 @@ test.describe('Phase 4: multi-face cards', () => {
     await startGame(page, 'Paladin Deck');
     const card = await handGroup(page, '0040');
     await sendDecision(page, { action: 'castSpell', groupId: card.id });
-    await sendDecision(page, { action: 'chooseFace', choiceIndex: 1 });
+    const dialog = page.getByRole('dialog', { name: /Choose face/i });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: /Synthetic Oath/i }).click();
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
     await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 5000 });
     await passPriority(page);
     await expect(page.locator('.stack-empty')).toBeVisible({ timeout: 5000 });

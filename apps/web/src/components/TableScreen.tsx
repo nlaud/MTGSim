@@ -55,6 +55,7 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
 import { XValueDialog } from './table/XValueDialog';
@@ -135,6 +136,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} chooses X`;
     case 'chooseSacrifice':
       return `${name} chooses what to sacrifice`;
+    case 'chooseFace':
+      return `${name} chooses a face`;
     default:
       return null;
   }
@@ -298,6 +301,29 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   // the game answers and the damage plays.
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
   const nextBlockId = useRef(0);
+
+  // Loop shortcut recording and error state (rule 733)
+  const [isRecording, setIsRecording] = useState(false);
+  const [loopError, setLoopError] = useState<string | null>(null);
+  const pendingRepeatRef = useRef(false);
+
+  const handleStartRecording = () => {
+    sendDecision({ action: 'startRecording' });
+    setIsRecording(true);
+    setLoopError(null);
+  };
+
+  const handleStopRecording = () => {
+    sendDecision({ action: 'stopRecording' });
+    setIsRecording(false);
+    setLoopError(null);
+  };
+
+  const handleRepeatRecorded = (times: string) => {
+    pendingRepeatRef.current = true;
+    sendDecision({ action: 'repeatRecorded', times });
+    setLoopError(null);
+  };
   // Adds blocks of the selected blocker to the plan.
   const addBlocks = (
     blocker: GroupId,
@@ -644,6 +670,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       try {
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
+          if (pendingRepeatRef.current) {
+            pendingRepeatRef.current = false;
+            setLoopError(msg.message);
+            return;
+          }
           onErrorRef.current(msg.message);
           // A refused division of damage asks again.
           setDamageSentAt(null);
@@ -664,7 +695,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           seatWs.onmessage = (event) => {
             try {
               const sMsg = parseServerMessage(event.data as string);
+              if (sMsg.type === 'error') {
+                if (pendingRepeatRef.current) {
+                  pendingRepeatRef.current = false;
+                  setLoopError(sMsg.message);
+                }
+                return;
+              }
               if (sMsg.type === 'seatView') {
+                pendingRepeatRef.current = false;
                 receive(s, sMsg);
               }
             } catch {
@@ -1333,6 +1372,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                     : (playerNames[activeRequest.winner] ??
                       `Seat ${(activeRequest.winner + 1).toString()}`)
                 }
+                reason={activeRequest.reason}
                 details={currentView.log.filter((line) => line.includes(' lost: '))}
                 onNewGame={onLeaveGame}
               />
@@ -1448,6 +1488,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   ? targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)
                   : undefined
               }
+              isRecording={isRecording}
+              onStartRecording={handleStartRecording}
+              onStopRecording={handleStopRecording}
+              onRepeatRecorded={handleRepeatRecorded}
+              loopError={loopError}
+              onClearLoopError={() => {
+                setLoopError(null);
+              }}
             />
           </aside>
         </div>
@@ -1545,6 +1593,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(order) => {
             sendDecision({ action: 'orderTriggers', order });
           }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseFace' && canViewerAct && (
+        <FaceChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          onConfirm={(choiceIndex) => {
+            sendDecision({ action: 'chooseFace', choiceIndex });
+          }}
+          onCancel={handleCancelCast}
         />
       )}
 
