@@ -51,6 +51,10 @@ function forestGroup(id: number, qty: string): GroupView {
       supertypes: [],
       subtypes: [],
       colors: [],
+      xValue: null,
+      chosenModes: [],
+      kickerPaid: false,
+      castWithFlashback: false,
     },
   };
 }

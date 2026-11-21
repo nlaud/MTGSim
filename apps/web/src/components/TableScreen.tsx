@@ -55,6 +55,10 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { ModeChoiceDialog } from './table/ModeChoiceDialog';
+import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
+import { XValueDialog } from './table/XValueDialog';
+import { targetPromptText } from './table/targetPrompt';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
@@ -125,6 +129,12 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} orders triggers`;
     case 'chooseReplacement':
       return `${name} chooses replacement effect`;
+    case 'chooseModes':
+      return `${name} chooses modes`;
+    case 'chooseX':
+      return `${name} chooses X`;
+    case 'chooseSacrifice':
+      return `${name} chooses what to sacrifice`;
     default:
       return null;
   }
@@ -1060,6 +1070,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     };
   }, [aimingBlock, aimingAttack]);
 
+  const handleCancelCast = () => {
+    setChosenTargets([]);
+    sendDecision({ action: 'cancelCast' });
+  };
+
   const handleAutoPay = () => {
     sendDecision({ action: 'payMana', auto: true });
   };
@@ -1190,6 +1205,30 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
 
+  // While an attacker waits for its target, the planeswalkers and battles it can attack light up.
+  const attackTargetIds =
+    aimingAttack && activeRequest?.kind === 'declareAttackers'
+      ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
+      : [];
+
+  // Cards in a graveyard that the player with priority can cast, such as with flashback.
+  const castableGraveyardIds =
+    activeRequest?.kind === 'priority' && canViewerAct && !autoPassing
+      ? activeRequest.actions.flatMap((a) => (a.kind === 'castSpell' ? [a.groupId] : []))
+      : [];
+
+  /** The name of a card or permanent that the table can see, for the prompts about it. */
+  const nameOfGroup = (id: GroupId): string | undefined => {
+    const found =
+      currentView.battlefield.find((g) => g.id === id) ??
+      currentView.stack.find((g) => g.id === id) ??
+      viewerHand?.find((g) => g.id === id) ??
+      currentView.players
+        .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
+        .find((g) => g.id === id);
+    return found ? getGroupCardInfo(found, cardCache, tokenArt).name : undefined;
+  };
+
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
     if (!player) {
@@ -1228,6 +1267,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
+        attackTargetIds={attackTargetIds}
+        castableGraveyardIds={castableGraveyardIds}
+        onCastFromGraveyard={handleCastSpell}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
@@ -1387,14 +1429,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   ? { onKeep: handleKeep, onMulligan: handleMulligan }
                   : undefined
               }
-              onCancelCast={
-                canViewerAct
-                  ? () => {
-                      setChosenTargets([]);
-                      sendDecision({ action: 'cancelCast' });
-                    }
-                  : undefined
-              }
+              onCancelCast={canViewerAct ? handleCancelCast : undefined}
               isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
               attackCount={Array.from(pendingAttacks.values())
                 .reduce((sum, a) => sum + BigInt(a.qty), 0n)
@@ -1407,6 +1442,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               targetCount={chosenTargets.length}
               totalTargets={
                 activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+              }
+              targetText={
+                activeRequest?.kind === 'chooseTargets'
+                  ? targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)
+                  : undefined
               }
             />
           </aside>
@@ -1442,6 +1482,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           maxQty={pileDialog.maxQty}
           defenders={pileDialog.defenders}
           playerNames={playerNames}
+          defenderName={(id) => nameOfGroup(id)}
           onConfirm={(qty, defender) => {
             const next = new Map(pendingAttacks);
             next.set(pileDialog.groupId, { qty, defender });
@@ -1504,6 +1545,46 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(order) => {
             sendDecision({ action: 'orderTriggers', order });
           }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseModes' && canViewerAct && (
+        <ModeChoiceDialog
+          key={currentView.decisionIndex}
+          modes={activeRequest.modes}
+          minModes={activeRequest.minModes}
+          maxModes={activeRequest.maxModes}
+          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          onConfirm={(modes) => {
+            sendDecision({ action: 'chooseModes', modes });
+          }}
+          onCancel={handleCancelCast}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseX' && canViewerAct && (
+        <XValueDialog
+          key={currentView.decisionIndex}
+          min={activeRequest.min}
+          max={activeRequest.max}
+          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          onConfirm={(xValue) => {
+            sendDecision({ action: 'chooseX', xValue });
+          }}
+          onCancel={handleCancelCast}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseSacrifice' && canViewerAct && (
+        <SacrificeChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          count={activeRequest.count}
+          nameOf={(id) => nameOfGroup(id) ?? 'Permanent'}
+          onConfirm={(choices) => {
+            sendDecision({ action: 'chooseSacrifice', choices });
+          }}
+          onCancel={handleCancelCast}
         />
       )}
 

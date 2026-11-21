@@ -16,4 +16,20 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * Sanitized view of an object's state where hidden information is obscured.
  */
-export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, };
+export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, 
+/**
+ * The value of X announced for a spell on the stack (rule 107.3).
+ */
+xValue: Qty | null, 
+/**
+ * The indexes of the modes chosen for a spell on the stack (rule 700.2).
+ */
+chosenModes: Array<number>, 
+/**
+ * Whether the spell on the stack was cast with its kicker paid (rule 702.33).
+ */
+kickerPaid: boolean, 
+/**
+ * Whether the spell on the stack was cast with flashback (rule 702.34).
+ */
+castWithFlashback: boolean, };

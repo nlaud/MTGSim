@@ -1,0 +1,244 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import {
+  CARD,
+  clickHandCard,
+  currentView,
+  makeTokens,
+  moveCard,
+  passOnce,
+  seedDeck,
+  startSandboxGame,
+  syncCards,
+  takeScreenshot,
+  takeSeat,
+  tile,
+} from './table_helpers';
+import type { SeatView } from '../src/generated/SeatView';
+
+const MODES_DECK = 'UI2 Modes Deck';
+const X_DECK = 'UI2 X Deck';
+const FLASHBACK_DECK = 'UI2 Flashback Deck';
+const SACRIFICE_DECK = 'UI2 Sacrifice Deck';
+const CONTROL_DECK = 'UI2 Control Deck';
+const PURGE_DECK = 'UI2 Purge Deck';
+
+/** Waits for Main 1 of the first turn, then gives a seat every priority. */
+async function sitDown(page: Page, seat: number) {
+  await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
+    timeout: 10000,
+  });
+  await takeSeat(page, seat);
+}
+
+async function life(page: Page, seat: number): Promise<string | undefined> {
+  const view = (await currentView(page)) as SeatView | null;
+  return view?.players[seat]?.life;
+}
+
+test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets', () => {
+  test.beforeAll(async ({ request }) => {
+    await syncCards(request);
+    await seedDeck(request, MODES_DECK, ['20 Synthetic Charm', '20 Synthetic Duet'].join('\n'));
+    await seedDeck(request, X_DECK, ['20 Synthetic Surge', '20 Synthetic Forest'].join('\n'));
+    await seedDeck(
+      request,
+      FLASHBACK_DECK,
+      ['20 Synthetic Flare', '20 Synthetic Mountain'].join('\n'),
+    );
+    await seedDeck(
+      request,
+      SACRIFICE_DECK,
+      ['20 Synthetic Altar', '20 Synthetic Squire'].join('\n'),
+    );
+    await seedDeck(
+      request,
+      CONTROL_DECK,
+      ['20 Synthetic Seizure', '20 Synthetic Squire'].join('\n'),
+    );
+    await seedDeck(request, PURGE_DECK, ['20 Synthetic Purge', '20 Synthetic Squire'].join('\n'));
+  });
+
+  test('a modal spell asks for one mode, or for two of three', async ({ page }) => {
+    const { me, opp } = await startSandboxGame(page, [MODES_DECK, MODES_DECK], {
+      needs: [CARD.charm, CARD.duet],
+    });
+    await sitDown(page, me);
+
+    // Choose one: the dialog names the rule and cannot confirm before a mode is picked.
+    await clickHandCard(page, 'Synthetic Charm');
+    const dialog = page.getByRole('dialog', { name: 'Modes: Synthetic Charm' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Choose one', { exact: true })).toBeVisible();
+    const confirm = dialog.getByRole('button', { name: 'Confirm' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('radio', { name: /gain 3 life/ }).click();
+    await takeScreenshot(page, 'phase4-modes-choose-one.png');
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
+    const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Charm' });
+    await expect(stackEntry.locator('.stk-note')).toHaveText('Mode 2');
+    await passOnce(page);
+    await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('23');
+
+    // Choose two: a third pick is refused, and the second mode has a target.
+    await clickHandCard(page, 'Synthetic Duet');
+    const duet = page.getByRole('dialog', { name: 'Modes: Synthetic Duet' });
+    await expect(duet.getByText('Choose two', { exact: true })).toBeVisible();
+    await duet.getByRole('checkbox', { name: /deals 1 damage/ }).click();
+    await duet.getByRole('checkbox', { name: /Draw a card/ }).click();
+    await expect(duet.getByRole('checkbox', { name: /gain 3 life/ })).toBeDisabled();
+    await takeScreenshot(page, 'phase4-modes-choose-two.png');
+    await page.keyboard.press('Space');
+    await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
+    await page.locator('.other-seats .who.target-legal').click();
+    await expect(
+      page.locator('.stack-panel .stk', { hasText: 'Synthetic Duet' }).locator('.stk-note'),
+    ).toHaveText('Modes 1, 3');
+    await passOnce(page);
+    await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('19');
+  });
+
+  test('an X spell asks for X as a very large number and pays it', async ({ page }) => {
+    const { me } = await startSandboxGame(page, [X_DECK, X_DECK], {
+      needs: [CARD.surge, [CARD.forest, 2]],
+    });
+    await moveCard(page, CARD.forest, 'hand', 'battlefield', me, '2');
+    await sitDown(page, me);
+
+    await clickHandCard(page, 'Synthetic Surge');
+    const dialog = page.getByRole('dialog', { name: 'Choose X: Synthetic Surge' });
+    await expect(dialog).toBeVisible();
+    const input = dialog.getByLabel('X', { exact: true });
+    await input.fill('123456789012345678901234567890');
+    await expect(dialog.getByRole('status')).toHaveText(
+      'X = 123,456,789,012,345,678,901,234,567,890',
+    );
+    await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeEnabled();
+    await takeScreenshot(page, 'phase4-x-large.png');
+    await input.fill('12x');
+    await expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await input.fill('1');
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+
+    // The cost is {1}{G} for X = 1: the two Forests pay it.
+    await page.getByRole('button', { name: 'Auto pay' }).click();
+    const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Surge' });
+    await expect(stackEntry.locator('.stk-note')).toHaveText('X = 1');
+    await takeScreenshot(page, 'phase4-x-on-stack.png');
+    await passOnce(page);
+    await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('23');
+  });
+
+  test('flashback casts a card from the graveyard', async ({ page }) => {
+    const { me, opp } = await startSandboxGame(page, [FLASHBACK_DECK, FLASHBACK_DECK], {
+      needs: [CARD.flare, [CARD.mountain, 3]],
+    });
+    await moveCard(page, CARD.mountain, 'hand', 'battlefield', me, '3');
+    await sitDown(page, me);
+
+    await clickHandCard(page, 'Synthetic Flare');
+    await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
+    await page.locator('.other-seats .who.target-legal').click();
+    await page.getByRole('button', { name: 'Auto pay' }).click();
+    await passOnce(page);
+    await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('18');
+
+    // The spell is in the graveyard, and the graveyard shows that it can be cast.
+    const pile = page.locator('.viewer-seat-area .graveyard-zone .pile');
+    await expect(pile).toHaveClass(/has-castable/);
+    await pile.click();
+    await takeScreenshot(page, 'phase4-flashback-graveyard.png');
+    await page.getByRole('button', { name: 'Cast Synthetic Flare from the graveyard' }).click();
+    await page.locator('.other-seats .who.target-legal').click();
+    await page.getByRole('button', { name: 'Auto pay' }).click();
+    const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Flare' });
+    await expect(stackEntry.locator('.stk-note')).toHaveText('Flashback');
+    await passOnce(page);
+    await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('16');
+    // Flashback exiles the card instead of putting it back in the graveyard.
+    await expect(page.locator('.viewer-seat-area .graveyard-zone')).toContainText('Graveyard 0');
+  });
+
+  test('a sacrifice cost takes a quantity from a pile', async ({ page }) => {
+    const { me } = await startSandboxGame(page, [SACRIFICE_DECK, SACRIFICE_DECK], {
+      needs: [CARD.altar],
+    });
+    await makeTokens(page, 'Synthetic Squire', me, '5');
+    await sitDown(page, me);
+
+    await clickHandCard(page, 'Synthetic Altar');
+    const dialog = page.getByRole('dialog', { name: 'Choose what to sacrifice' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('pile of 5')).toBeVisible();
+    const confirm = dialog.getByRole('button', { name: 'Sacrifice', exact: true });
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByRole('status')).toHaveText('0 of 1 chosen');
+    await dialog.getByLabel('Quantity of Synthetic Squire').fill('2');
+    await expect(dialog.getByRole('status')).toHaveText('1 too many');
+    await takeScreenshot(page, 'phase4-sacrifice-too-many.png');
+    await dialog.getByLabel('Quantity of Synthetic Squire').fill('1');
+    await expect(dialog.getByRole('status')).toHaveText('1 of 1 chosen');
+    await takeScreenshot(page, 'phase4-sacrifice-pile.png');
+    await confirm.click();
+    await passOnce(page);
+    await expect(tile(page, 'viewer', 'Synthetic Squire')).toHaveAttribute('data-qty', '4', {
+      timeout: 10000,
+    });
+  });
+
+  test('gaining control moves a creature to the new controller', async ({ page }) => {
+    const { me, opp } = await startSandboxGame(page, [CONTROL_DECK, CONTROL_DECK], {
+      needs: [CARD.seizure],
+      otherNeeds: [CARD.squire],
+    });
+    await moveCard(page, CARD.squire, 'hand', 'battlefield', opp);
+    await sitDown(page, me);
+    await expect(tile(page, 'other', 'Synthetic Squire')).toBeVisible();
+
+    await clickHandCard(page, 'Synthetic Seizure');
+    await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature/);
+    await tile(page, 'other', 'Synthetic Squire').click();
+    await passOnce(page);
+
+    // The creature moves to this player's side, and says who owns it.
+    const stolen = tile(page, 'viewer', 'Synthetic Squire');
+    await expect(stolen).toBeVisible({ timeout: 10000 });
+    await expect(stolen.locator('.badge-control')).toHaveText(`Of S${(opp + 1).toString()}`);
+    await expect(
+      page.locator('.other-seats .bf-tile', { hasText: 'Synthetic Squire' }),
+    ).toHaveCount(0);
+    await takeScreenshot(page, 'phase4-gain-control.png');
+  });
+
+  test('a spell with a target for each opponent asks for one per opponent', async ({ page }) => {
+    const { me, opp, third } = await startSandboxGame(page, [PURGE_DECK, PURGE_DECK, PURGE_DECK], {
+      needs: [CARD.purge],
+      otherNeeds: [CARD.squire],
+      thirdNeeds: [CARD.squire],
+    });
+    await moveCard(page, CARD.squire, 'hand', 'battlefield', opp);
+    await moveCard(page, CARD.squire, 'hand', 'battlefield', third);
+    await sitDown(page, me);
+
+    await clickHandCard(page, 'Synthetic Purge');
+    const seat = (index: number) => page.locator(`.seat[data-seat="${index.toString()}"]`);
+    await expect(page.locator('.pass-status')).toHaveText(
+      `Choose target (1/2): a creature controlled by Seat ${(opp + 1).toString()}`,
+    );
+    // Only the creature of that opponent can be picked for the first target.
+    await expect(seat(opp).locator('.bf-tile.target-legal')).toHaveCount(1);
+    await expect(seat(third).locator('.bf-tile.target-legal')).toHaveCount(0);
+    await takeScreenshot(page, 'phase4-per-opponent-first.png');
+    await seat(opp).locator('.bf-tile').click();
+    await expect(page.locator('.pass-status')).toHaveText(
+      `Choose target (2/2): a creature controlled by Seat ${(third + 1).toString()}`,
+    );
+    await expect(seat(third).locator('.bf-tile.target-legal')).toHaveCount(1);
+    await takeScreenshot(page, 'phase4-per-opponent-second.png');
+    await seat(third).locator('.bf-tile').click();
+    await passOnce(page);
+    await expect(seat(opp).locator('.bf-tile')).toHaveCount(0, { timeout: 10000 });
+    await expect(seat(third).locator('.bf-tile')).toHaveCount(0);
+  });
+});

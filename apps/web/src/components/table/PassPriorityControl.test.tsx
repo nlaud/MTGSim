@@ -215,4 +215,21 @@ describe('PassPriorityControl', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(confirm).toHaveBeenCalledOnce();
   });
+
+  it('says what the target to choose can be', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        targetCount={1}
+        totalTargets={2}
+        targetText="Choose target (2/2): a creature controlled by Seat 3"
+      />,
+    );
+    expect(
+      screen.getByText('Choose target (2/2): a creature controlled by Seat 3'),
+    ).toBeInTheDocument();
+  });
 });

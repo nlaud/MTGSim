@@ -152,8 +152,10 @@ export function getGroupCardInfo(
   }
 
   const typeLine = detail.typeLine;
-  const isCreature = typeLine.includes('Creature');
-  const isLand = typeLine.includes('Land');
+  // The types in play now count when the game sent them: a crewed Vehicle is a creature.
+  const types = 'cardTypes' in group.state ? group.state.cardTypes : [];
+  const isCreature = types.length > 0 ? types.includes('creature') : typeLine.includes('Creature');
+  const isLand = types.length > 0 ? types.includes('land') : typeLine.includes('Land');
   const pt =
     detail.power && detail.toughness
       ? currentPowerToughness(detail.power, detail.toughness, group.state)

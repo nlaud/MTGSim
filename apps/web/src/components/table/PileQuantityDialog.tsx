@@ -17,6 +17,8 @@ interface PileQuantityDialogProps {
   /** The targets the pile can attack. A choice appears only when there is more than one. */
   defenders?: AttackTarget[];
   playerNames?: string[];
+  /** The name of a planeswalker or battle by its group, to say which one is attacked. */
+  defenderName?: ((groupId: number) => string | undefined) | undefined;
   onConfirm: (qty: Qty, defender: AttackTarget) => void;
   onCancel: () => void;
 }
@@ -30,6 +32,7 @@ export function PileQuantityDialog({
   initialQty,
   defenders = [],
   playerNames = [],
+  defenderName,
   onConfirm,
   onCancel,
 }: PileQuantityDialogProps) {
@@ -51,10 +54,8 @@ export function PileQuantityDialog({
     if (d.kind === 'player') {
       return playerNames[d.value] ?? `Seat ${(d.value + 1).toString()}`;
     }
-    if (d.kind === 'planeswalker') {
-      return `Planeswalker (Group ${d.value.toString()})`;
-    }
-    return `Battle (Group ${d.value.toString()})`;
+    const name = defenderName?.(d.value) ?? `Group ${d.value.toString()}`;
+    return d.kind === 'planeswalker' ? `${name} (planeswalker)` : `${name} (battle)`;
   };
 
   return (
