@@ -1,0 +1,689 @@
+//! Shortcuts and loops (rules 733, 104.4b).
+//!
+//! - A player records the decisions of one iteration (`StartRecording`, `StopRecording`) and
+//!   repeats them any number of times (`RepeatRecorded`), even 10^30.
+//! - Fast path: run two iterations on clones. When the second one changes the state by exactly
+//!   the counted amounts the first one did, and nothing else differs, the change times the
+//!   remaining count is applied in one step. Otherwise the iterations run one by one, and the
+//!   shortcut stops with a clear message when an iteration becomes illegal.
+//! - A mandatory loop (a state that repeats through actions with no player choice) is a draw.
+
+use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
+use crate::game::{Game, GameStage};
+use crate::object::{Group, ObjectState};
+use crate::qty::Qty;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashSet};
+use std::hash::{Hash, Hasher};
+
+/// The most iterations the slow path runs one by one before it gives up.
+pub const SLOW_PATH_LIMIT: u64 = 1_000_000;
+
+/// The state of the decision recorder (rule 733).
+#[derive(Clone, Debug, Default)]
+pub struct LoopRecorder {
+    /// Whether decisions are being recorded now.
+    pub recording: bool,
+    /// The index into the decision log where the recording started.
+    pub start_index: usize,
+    /// The last finished recording.
+    pub recorded: Vec<Decision>,
+}
+
+/// Why a shortcut stopped.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum LoopError {
+    #[error("Iteration {iteration} became illegal: {reason}")]
+    IllegalIteration { iteration: u64, reason: String },
+    #[error("The shortcut is too long to run one iteration at a time ({0} iterations)")]
+    TooLongToRunOneByOne(Qty),
+}
+
+// ---------------------------------------------------------------------------------------
+// Census: the counted part of a game.
+// ---------------------------------------------------------------------------------------
+
+const ZONE_BATTLEFIELD: u8 = 0;
+const ZONE_STACK: u8 = 1;
+const ZONE_EXILE: u8 = 2;
+const ZONE_COMMAND: u8 = 3;
+const ZONE_HAND: u8 = 4;
+const ZONE_GRAVEYARD: u8 = 5;
+const ZONE_LIBRARY: u8 = 6;
+
+/// Zone tag, seat and the Debug text of the object state, with the per-turn counters removed.
+type Key = (u8, usize, String);
+
+fn zone_list(game: &Game) -> Vec<(u8, usize)> {
+    let mut zones = vec![
+        (ZONE_BATTLEFIELD, 0),
+        (ZONE_STACK, 0),
+        (ZONE_EXILE, 0),
+        (ZONE_COMMAND, 0),
+    ];
+    for seat in 0..game.players.len() {
+        zones.push((ZONE_HAND, seat));
+        zones.push((ZONE_GRAVEYARD, seat));
+        zones.push((ZONE_LIBRARY, seat));
+    }
+    zones
+}
+
+fn zone_groups(game: &Game, tag: u8, seat: usize) -> &Vec<Group> {
+    match tag {
+        ZONE_BATTLEFIELD => &game.battlefield.groups,
+        ZONE_STACK => &game.stack.runs,
+        ZONE_EXILE => &game.exile.groups,
+        ZONE_COMMAND => &game.command.groups,
+        ZONE_HAND => &game.players[seat].hand.groups,
+        ZONE_GRAVEYARD => &game.players[seat].graveyard.runs,
+        _ => &game.players[seat].library.runs,
+    }
+}
+
+fn zone_groups_mut(game: &mut Game, tag: u8, seat: usize) -> &mut Vec<Group> {
+    match tag {
+        ZONE_BATTLEFIELD => &mut game.battlefield.groups,
+        ZONE_STACK => &mut game.stack.runs,
+        ZONE_EXILE => &mut game.exile.groups,
+        ZONE_COMMAND => &mut game.command.groups,
+        ZONE_HAND => &mut game.players[seat].hand.groups,
+        ZONE_GRAVEYARD => &mut game.players[seat].graveyard.runs,
+        _ => &mut game.players[seat].library.runs,
+    }
+}
+
+/// The per-turn counters of an object, which grow with every iteration.
+type TurnCounts = BTreeMap<usize, u32>;
+
+/// An object state with its per-turn counters taken out.
+fn normalize(state: &ObjectState) -> (ObjectState, TurnCounts, TurnCounts) {
+    let mut s = state.clone();
+    let acts = std::mem::take(&mut s.activations_this_turn);
+    let trigs = std::mem::take(&mut s.triggers_this_turn);
+    (s, acts, trigs)
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    qty: Qty,
+    acts: TurnCounts,
+    trigs: TurnCounts,
+}
+
+/// A snapshot of every counted quantity of a game, plus a text of everything else (the shape).
+struct Census {
+    life: Vec<Qty>,
+    mana: Vec<[Qty; 6]>,
+    turn_counters: Vec<(i64, i64)>,
+    entries: BTreeMap<Key, Entry>,
+    /// Two groups of one zone hold the same state, so a count cannot be told apart.
+    ambiguous: bool,
+    shape: String,
+}
+
+fn request_kind(req: &Option<DecisionRequest>) -> String {
+    match req {
+        None => "None".to_string(),
+        Some(r) => format!("{r:?}")
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect(),
+    }
+}
+
+impl Census {
+    fn take(game: &Game) -> Self {
+        let mut entries: BTreeMap<Key, Entry> = BTreeMap::new();
+        let mut ambiguous = false;
+        for (tag, seat) in zone_list(game) {
+            for g in zone_groups(game, tag, seat) {
+                let (state, acts, trigs) = normalize(&g.state);
+                let key = (tag, seat, format!("{state:?}"));
+                if entries.contains_key(&key) {
+                    ambiguous = true;
+                    continue;
+                }
+                entries.insert(
+                    key,
+                    Entry {
+                        qty: g.qty.clone(),
+                        acts,
+                        trigs,
+                    },
+                );
+            }
+        }
+        let mut shape = String::new();
+        use std::fmt::Write;
+        let _ = write!(
+            shape,
+            "{:?}|{:?}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}",
+            game.stage,
+            game.phase,
+            game.step,
+            game.active_player,
+            game.priority_player,
+            game.consecutive_passes,
+            request_kind(&game.pending_request),
+            game.pending_triggers.len(),
+            game.delayed_triggers.len(),
+            game.granted_triggers.len(),
+            game.continuous_effects.len(),
+            game.replacement_effects.len(),
+            game.pending_resolution.is_some() as u8 + 2 * game.pending_cast.is_some() as u8,
+        );
+        for p in &game.players {
+            let _ = write!(shape, "|{}{}", p.lost as u8, p.drew_from_empty as u8);
+        }
+        Self {
+            life: game.players.iter().map(|p| p.life.clone()).collect(),
+            mana: game
+                .players
+                .iter()
+                .map(|p| {
+                    let m = &p.mana_pool;
+                    [
+                        m.white.clone(),
+                        m.blue.clone(),
+                        m.black.clone(),
+                        m.red.clone(),
+                        m.green.clone(),
+                        m.colorless.clone(),
+                    ]
+                })
+                .collect(),
+            turn_counters: game
+                .players
+                .iter()
+                .map(|p| {
+                    (
+                        p.spells_cast_this_turn as i64,
+                        p.cards_drawn_this_turn as i64,
+                    )
+                })
+                .collect(),
+            entries,
+            ambiguous,
+            shape,
+        }
+    }
+}
+
+type CountDelta = BTreeMap<usize, i64>;
+
+/// What one iteration changes, in counted amounts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Delta {
+    life: Vec<Qty>,
+    mana: Vec<[Qty; 6]>,
+    turn_counters: Vec<(i64, i64)>,
+    /// Quantity change and per-turn counter changes of every object state that changed.
+    entries: BTreeMap<Key, (Qty, CountDelta, CountDelta)>,
+}
+
+fn count_diff(after: &TurnCounts, before: &TurnCounts) -> CountDelta {
+    let mut out = BTreeMap::new();
+    for k in after.keys().chain(before.keys()) {
+        let d = *after.get(k).unwrap_or(&0) as i64 - *before.get(k).unwrap_or(&0) as i64;
+        if d != 0 {
+            out.insert(*k, d);
+        }
+    }
+    out
+}
+
+impl Delta {
+    /// `after - before`.
+    fn between(before: &Census, after: &Census) -> Self {
+        let mut entries = BTreeMap::new();
+        let empty = Entry {
+            qty: Qty::ZERO,
+            acts: TurnCounts::new(),
+            trigs: TurnCounts::new(),
+        };
+        for key in before.entries.keys().chain(after.entries.keys()) {
+            let b = before.entries.get(key).unwrap_or(&empty);
+            let a = after.entries.get(key).unwrap_or(&empty);
+            let dq = &a.qty - &b.qty;
+            let da = count_diff(&a.acts, &b.acts);
+            let dt = count_diff(&a.trigs, &b.trigs);
+            if !dq.is_zero() || !da.is_empty() || !dt.is_empty() {
+                entries.insert(key.clone(), (dq, da, dt));
+            }
+        }
+        Self {
+            life: after
+                .life
+                .iter()
+                .zip(&before.life)
+                .map(|(a, b)| a - b)
+                .collect(),
+            mana: after
+                .mana
+                .iter()
+                .zip(&before.mana)
+                .map(|(a, b)| std::array::from_fn(|i| &a[i] - &b[i]))
+                .collect(),
+            turn_counters: after
+                .turn_counters
+                .iter()
+                .zip(&before.turn_counters)
+                .map(|(a, b)| (a.0 - b.0, a.1 - b.1))
+                .collect(),
+            entries,
+        }
+    }
+}
+
+fn saturating_add_count(base: u32, delta: i64, times: &Qty) -> u32 {
+    let sum = &Qty::from(base) + &(&Qty::from(delta) * times);
+    if sum.is_negative() {
+        0
+    } else {
+        sum.to_i64()
+            .map(|v| v.min(u32::MAX as i64) as u32)
+            .unwrap_or(u32::MAX)
+    }
+}
+
+fn saturating_add_usize(base: usize, delta: i64, times: &Qty) -> usize {
+    let sum = &Qty::from(base) + &(&Qty::from(delta) * times);
+    if sum.is_negative() {
+        0
+    } else {
+        sum.to_usize().unwrap_or(usize::MAX)
+    }
+}
+
+/// Applies `delta * times` to a game that already has the shape the delta was measured on.
+/// Returns `false` (leaving the game untouched) when the result would leave the range the two
+/// measured iterations prove legal, for example a quantity below zero or a player dying.
+fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) -> bool {
+    // Check first, so a refusal changes nothing.
+    for (i, d) in delta.life.iter().enumerate() {
+        if d.is_negative() && !(&current.life[i] + &(d * times)).is_positive() {
+            return false;
+        }
+    }
+    for (i, ds) in delta.mana.iter().enumerate() {
+        for (c, d) in ds.iter().enumerate() {
+            if d.is_negative() && (&current.mana[i][c] + &(d * times)).is_negative() {
+                return false;
+            }
+        }
+    }
+    for (key, (dq, _, _)) in &delta.entries {
+        let Some(entry) = current.entries.get(key) else {
+            return false;
+        };
+        if dq.is_negative() && (&entry.qty + &(dq * times)).is_negative() {
+            return false;
+        }
+    }
+
+    for (i, d) in delta.life.iter().enumerate() {
+        game.players[i].life += &(d * times);
+    }
+    for (i, ds) in delta.mana.iter().enumerate() {
+        let pool = &mut game.players[i].mana_pool;
+        pool.white += &(&ds[0] * times);
+        pool.blue += &(&ds[1] * times);
+        pool.black += &(&ds[2] * times);
+        pool.red += &(&ds[3] * times);
+        pool.green += &(&ds[4] * times);
+        pool.colorless += &(&ds[5] * times);
+    }
+    for (i, (spells, draws)) in delta.turn_counters.iter().enumerate() {
+        let p = &mut game.players[i];
+        p.spells_cast_this_turn = saturating_add_usize(p.spells_cast_this_turn, *spells, times);
+        p.cards_drawn_this_turn = saturating_add_usize(p.cards_drawn_this_turn, *draws, times);
+    }
+    for ((tag, seat, text), (dq, da, dt)) in &delta.entries {
+        let groups = zone_groups_mut(game, *tag, *seat);
+        let Some(g) = groups.iter_mut().find(|g| {
+            let (s, _, _) = normalize(&g.state);
+            format!("{s:?}") == *text
+        }) else {
+            continue;
+        };
+        g.qty += &(dq * times);
+        for (k, d) in da {
+            let slot = g.state.activations_this_turn.entry(*k).or_insert(0);
+            *slot = saturating_add_count(*slot, *d, times);
+        }
+        for (k, d) in dt {
+            let slot = g.state.triggers_this_turn.entry(*k).or_insert(0);
+            *slot = saturating_add_count(*slot, *d, times);
+        }
+    }
+    for (tag, seat) in zone_list(game) {
+        zone_groups_mut(game, tag, seat).retain(|g| g.qty.is_positive());
+    }
+    game.bump_characteristics_generation();
+    true
+}
+
+// ---------------------------------------------------------------------------------------
+// Replaying a recording.
+// ---------------------------------------------------------------------------------------
+
+/// Plays the recorded decisions once. Returns `Ok(true)` when the game ended during them.
+fn replay_once(game: &mut Game, seq: &[Decision], iteration: u64) -> Result<bool, LoopError> {
+    for decision in seq {
+        if matches!(game.stage, GameStage::Over(_)) {
+            return Ok(true);
+        }
+        if game.pending_request.is_none() {
+            game.advance();
+        }
+        game.submit(decision.clone())
+            .map_err(|e| LoopError::IllegalIteration {
+                iteration,
+                reason: e.to_string(),
+            })?;
+    }
+    if matches!(game.stage, GameStage::Over(_)) {
+        return Ok(true);
+    }
+    // Reach the next decision, as the player would see it.
+    game.advance();
+    Ok(matches!(game.stage, GameStage::Over(_)))
+}
+
+/// Repeats the recorded decisions `times` times from the state of `start`.
+/// Returns the game after all iterations (or after the game ended).
+pub fn repeat_recorded(
+    start: &Game,
+    seq: &[Decision],
+    times: &Qty,
+    allow_fast_path: bool,
+) -> Result<Game, LoopError> {
+    let mut game = start.clone();
+    if !times.is_positive() {
+        return Ok(game);
+    }
+
+    // The first two iterations always run for real.
+    let c0 = Census::take(&game);
+    if replay_once(&mut game, seq, 1)? || *times == Qty::ONE {
+        return Ok(game);
+    }
+    let c1 = Census::take(&game);
+    if replay_once(&mut game, seq, 2)? || *times == Qty::from(2) {
+        return Ok(game);
+    }
+    let c2 = Census::take(&game);
+    let remaining = times - &Qty::from(2);
+
+    let same_shape = allow_fast_path
+        && !c1.ambiguous
+        && !c2.ambiguous
+        && c1.shape == c2.shape
+        && c1.entries.keys().eq(c2.entries.keys());
+    if same_shape {
+        let d1 = Delta::between(&c0, &c1);
+        let d2 = Delta::between(&c1, &c2);
+        if d1 == d2 && apply_delta(&mut game, &c2, &d2, &remaining) {
+            return Ok(game);
+        }
+    }
+
+    // Slow path: one iteration at a time.
+    match remaining.to_i64() {
+        Some(n) if n as u64 <= SLOW_PATH_LIMIT => {
+            for i in 0..n as u64 {
+                if replay_once(&mut game, seq, 3 + i)? {
+                    break;
+                }
+            }
+            Ok(game)
+        }
+        _ => Err(LoopError::TooLongToRunOneByOne(times.clone())),
+    }
+}
+
+impl Game {
+    /// `Decision::StartRecording`.
+    pub(crate) fn start_recording(&mut self) -> Result<(), DecisionError> {
+        if self.loop_recorder.recording {
+            return Err(DecisionError::InvalidDecision(
+                "Already recording".to_string(),
+            ));
+        }
+        if self.pending_cast.is_some() || self.pending_resolution.is_some() {
+            return Err(DecisionError::InvalidDecision(
+                "Finish the action in progress before recording".to_string(),
+            ));
+        }
+        self.decision_log.push(Decision::StartRecording);
+        self.loop_recorder = LoopRecorder {
+            recording: true,
+            start_index: self.decision_log.len(),
+            recorded: Vec::new(),
+        };
+        Ok(())
+    }
+
+    /// `Decision::StopRecording`.
+    pub(crate) fn stop_recording(&mut self) -> Result<(), DecisionError> {
+        if !self.loop_recorder.recording {
+            return Err(DecisionError::InvalidDecision("Not recording".to_string()));
+        }
+        if self.pending_cast.is_some() || self.pending_resolution.is_some() {
+            return Err(DecisionError::InvalidDecision(
+                "Finish the action in progress before stopping the recording".to_string(),
+            ));
+        }
+        let start = self.loop_recorder.start_index.min(self.decision_log.len());
+        let recorded = self.decision_log[start..].to_vec();
+        if recorded.is_empty() {
+            return Err(DecisionError::InvalidDecision(
+                "Nothing was recorded".to_string(),
+            ));
+        }
+        self.loop_recorder.recording = false;
+        self.loop_recorder.recorded = recorded;
+        self.decision_log.push(Decision::StopRecording);
+        Ok(())
+    }
+
+    /// `Decision::RepeatRecorded`.
+    pub(crate) fn repeat_recorded(&mut self, times: Qty) -> Result<(), DecisionError> {
+        self.repeat_recorded_with(times, true)
+    }
+
+    /// Repeats the recording, with or without the fast path (tests compare both).
+    pub fn repeat_recorded_with(
+        &mut self,
+        times: Qty,
+        allow_fast_path: bool,
+    ) -> Result<(), DecisionError> {
+        if self.loop_recorder.recording {
+            return Err(DecisionError::InvalidDecision(
+                "Stop recording before repeating".to_string(),
+            ));
+        }
+        if self.loop_recorder.recorded.is_empty() {
+            return Err(DecisionError::InvalidDecision(
+                "Nothing is recorded".to_string(),
+            ));
+        }
+        if !times.is_positive() {
+            return Err(DecisionError::InvalidDecision(
+                "Repeat at least once".to_string(),
+            ));
+        }
+        let seq = self.loop_recorder.recorded.clone();
+        let log_len = self.decision_log.len();
+        let events_len = self.log_events.len();
+        let mut result = repeat_recorded(self, &seq, &times, allow_fast_path)
+            .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
+        result.decision_log.truncate(log_len);
+        result.decision_log.push(Decision::RepeatRecorded { times });
+        result.log_events.truncate(events_len);
+        result.loop_recorder = self.loop_recorder.clone();
+        result.loop_detector.reset();
+        *self = result;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Mandatory loops (rule 104.4b).
+// ---------------------------------------------------------------------------------------
+
+/// Replaces the numbers that name objects by their order of appearance, so the same state
+/// reached through different fresh ids has the same text.
+fn canonical(text: &str) -> String {
+    const PREFIXES: [&str; 3] = ["GroupId(", "EffectId(", "timestamp: "];
+    let mut out = String::with_capacity(text.len());
+    let mut maps: Vec<BTreeMap<String, usize>> = vec![BTreeMap::new(); PREFIXES.len()];
+    let mut rest = text;
+    'outer: while !rest.is_empty() {
+        for (i, prefix) in PREFIXES.iter().enumerate() {
+            if let Some(after) = rest.strip_prefix(prefix) {
+                let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if !digits.is_empty() {
+                    let next = maps[i].len();
+                    let n = *maps[i].entry(digits.clone()).or_insert(next);
+                    out.push_str(prefix);
+                    out.push_str(&format!("#{n}"));
+                    rest = &after[digits.len()..];
+                    continue 'outer;
+                }
+            }
+        }
+        let ch = rest.chars().next().unwrap_or(' ');
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
+}
+
+/// A hash of everything that decides what the game does next, for mandatory loop detection.
+pub fn state_hash(game: &Game) -> u64 {
+    use std::fmt::Write;
+    let mut text = String::new();
+    let _ = write!(
+        text,
+        "{:?}|{:?}|{:?}|{}|{}|{:?}|{}",
+        game.stage,
+        game.phase,
+        game.step,
+        game.turn_number,
+        game.active_player,
+        game.priority_player,
+        game.consecutive_passes,
+    );
+    for p in &game.players {
+        let _ = write!(
+            text,
+            "|{}:{:?}:{}:{}:{}:{}",
+            p.life,
+            p.mana_pool,
+            p.lost,
+            p.drew_from_empty,
+            p.spells_cast_this_turn,
+            p.cards_drawn_this_turn
+        );
+    }
+    for (tag, seat) in zone_list(game) {
+        let mut parts: Vec<String> = zone_groups(game, tag, seat)
+            .iter()
+            .map(|g| format!("{:?}x{}", g.state, g.qty))
+            .collect();
+        if tag != ZONE_STACK && tag != ZONE_LIBRARY && tag != ZONE_GRAVEYARD {
+            parts.sort();
+        }
+        let _ = write!(text, "|{tag}:{seat}:{}", parts.join(","));
+    }
+    let _ = write!(
+        text,
+        "|{:?}|{:?}|{:?}|{:?}|{:?}",
+        game.delayed_triggers,
+        game.granted_triggers,
+        game.continuous_effects,
+        game.replacement_effects,
+        game.pending_triggers.len(),
+    );
+    let text = canonical(&text);
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Remembers the states reached since the last player choice.
+#[derive(Clone, Debug, Default)]
+pub struct MandatoryLoopDetector {
+    seen: HashSet<u64>,
+}
+
+impl MandatoryLoopDetector {
+    const WINDOW: usize = 100_000;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Notes a state. Returns `true` when this state was already reached since the last choice.
+    pub fn record(&mut self, hash: u64) -> bool {
+        if self.seen.len() >= Self::WINDOW {
+            self.seen.clear();
+        }
+        !self.seen.insert(hash)
+    }
+
+    /// A player made a choice, so earlier states cannot start a mandatory loop.
+    pub fn reset(&mut self) {
+        self.seen.clear();
+    }
+}
+
+impl Game {
+    /// Called after an object resolved. When the game has returned to a state it was in since
+    /// the last player choice, nothing can change any more and the game is a draw (104.4b).
+    pub(crate) fn check_mandatory_loop(&mut self) -> bool {
+        let hash = state_hash(self);
+        if !self.loop_detector.record(hash) {
+            return false;
+        }
+        let go = GameOver {
+            winner: None,
+            reason: "Game drawn: a mandatory loop repeated a game state (rule 104.4b).".to_string(),
+        };
+        self.stage = GameStage::Over(go.clone());
+        self.pending_request = Some(DecisionRequest::GameOver(go));
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_renumbers_ids_by_first_appearance() {
+        let a = canonical("x GroupId(40) y GroupId(41) GroupId(40)");
+        let b = canonical("x GroupId(7) y GroupId(9) GroupId(7)");
+        assert_eq!(a, b);
+        assert_ne!(a, canonical("x GroupId(7) y GroupId(7) GroupId(9)"));
+    }
+
+    #[test]
+    fn detector_sees_a_repeat_until_reset() {
+        let mut d = MandatoryLoopDetector::new();
+        assert!(!d.record(1));
+        assert!(!d.record(2));
+        assert!(d.record(1));
+        d.reset();
+        assert!(!d.record(1));
+    }
+
+    #[test]
+    fn saturating_counts_do_not_wrap() {
+        let huge: Qty = "1000000000000000000000000000000".parse().unwrap();
+        assert_eq!(saturating_add_count(1, 1, &huge), u32::MAX);
+        assert_eq!(saturating_add_count(5, 2, &Qty::from(3)), 11);
+    }
+}
