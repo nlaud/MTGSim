@@ -128,6 +128,8 @@ pub enum Effect {
         target: TargetSpec,
     },
     Unattach,
+    /// Modal effect with branches (rule 700.2).
+    Modal(crate::mode::Modes),
 }
 
 impl Effect {
@@ -165,6 +167,23 @@ impl Effect {
                 ..
             } => Some(target),
             _ => None,
+        }
+    }
+
+    pub fn references_x(&self) -> bool {
+        match self {
+            Self::DealDamage { amount, .. }
+            | Self::Draw { count: amount, .. }
+            | Self::GainLife { amount, .. }
+            | Self::LoseLife { amount, .. }
+            | Self::CreateToken { count: amount, .. }
+            | Self::PutCounters { count: amount, .. }
+            | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),
+            Self::Modal(modes) => modes
+                .modes
+                .iter()
+                .any(|m| m.effects.iter().any(|e| e.references_x())),
+            _ => false,
         }
     }
 }

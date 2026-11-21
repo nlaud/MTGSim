@@ -119,6 +119,28 @@ pub enum DecisionRequest {
         event: crate::events::GameEvent,
         options: Vec<ReplacementOption>,
     },
+    /// Choice of modes for a modal spell or ability (rule 700.2).
+    ChooseModes {
+        seat: usize,
+        spell_group_id: GroupId,
+        min_modes: usize,
+        max_modes: usize,
+        modes: Vec<String>,
+    },
+    /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
+    ChooseX {
+        seat: usize,
+        spell_group_id: GroupId,
+        min: Qty,
+        max: Option<Qty>,
+    },
+    /// Choice of permanents to sacrifice for a sacrifice cost (rules 118, 601.2h).
+    ChooseSacrifice {
+        seat: usize,
+        filter: mtg_ir::Filter,
+        count: Qty,
+        options: Vec<(GroupId, Qty)>,
+    },
     GameOver(GameOver),
 }
 
@@ -137,6 +159,9 @@ impl DecisionRequest {
             DecisionRequest::AssignCombatDamage { seat, .. } => Some(*seat),
             DecisionRequest::OrderTriggers { seat, .. } => Some(*seat),
             DecisionRequest::ChooseReplacement { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseX { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -258,6 +283,18 @@ pub enum Decision {
     /// Chooses which replacement effect from the request's options to apply (rule 616.1).
     ChooseReplacement {
         option_index: usize,
+    },
+    /// Chooses modes for a modal spell or ability (rule 700.2).
+    ChooseModes {
+        modes: Vec<usize>,
+    },
+    /// Announces X value for a spell or ability (rule 107.3).
+    ChooseX {
+        x_value: Qty,
+    },
+    /// Chooses permanents to sacrifice for a sacrifice cost.
+    ChooseSacrifice {
+        choices: Vec<(GroupId, Qty)>,
     },
 }
 

@@ -22,4 +22,10 @@ pub enum Cost {
     Loyalty(i64),
     /// Crew N: Tap any number of untapped creatures you control with total power N or more (rule 702.122).
     Crew(u32),
+    /// Discard cards matching an amount.
+    DiscardCard(Value),
+    /// Kicker cost (rule 702.33).
+    Kicker(ManaCost),
+    /// Flashback alternative cost (rule 702.34).
+    Flashback(ManaCost),
 }

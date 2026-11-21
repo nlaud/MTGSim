@@ -4,4 +4,4 @@ import type { Filter } from "./Filter";
 /**
  * What kind of object or entity can be targeted (rule 115).
  */
-export type TargetFilter = "anyTarget" | "player" | "opponent" | { "permanent": Filter } | { "spell": Filter } | { "ability": Filter };
+export type TargetFilter = "anyTarget" | "player" | "opponent" | { "permanent": Filter } | { "spell": Filter } | { "ability": Filter } | { "perOpponent": TargetFilter };

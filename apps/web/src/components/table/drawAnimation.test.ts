@@ -30,6 +30,10 @@ function pile(qty: string): Group[] {
         activationsThisTurn: {},
         loyaltyActivatedThisTurn: false,
         triggersThisTurn: {},
+        chosenModes: [],
+        xValue: null,
+        castWithFlashback: false,
+        kickerPaid: false,
       },
     },
   ];

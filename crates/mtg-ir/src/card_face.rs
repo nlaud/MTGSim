@@ -15,6 +15,8 @@ pub struct CardFace {
     pub name: String,
     pub mana_cost: Option<ManaCost>,
     pub additional_costs: Vec<Cost>,
+    #[serde(default)]
+    pub alternative_costs: Vec<Cost>,
     pub card_types: Vec<CardType>,
     pub supertypes: Vec<SuperType>,
     pub subtypes: Vec<String>,
@@ -34,6 +36,7 @@ impl CardFace {
             name: name.to_string(),
             mana_cost: None,
             additional_costs: Vec::new(),
+            alternative_costs: Vec::new(),
             card_types: Vec::new(),
             supertypes: Vec::new(),
             subtypes: Vec::new(),
@@ -112,5 +115,50 @@ impl CardFace {
             )));
         }
         targets
+    }
+
+    pub fn modal_modes(&self) -> Option<&crate::mode::Modes> {
+        for eff in self.spell_effects() {
+            if let Effect::Modal(modes) = eff {
+                return Some(modes);
+            }
+        }
+        None
+    }
+
+    pub fn targets_for_modes(&self, chosen_modes: &[usize]) -> Vec<TargetSpec> {
+        let mut targets = Vec::new();
+        for eff in self.spell_effects() {
+            match eff {
+                Effect::Modal(modes) => {
+                    for &idx in chosen_modes {
+                        if let Some(mode) = modes.modes.get(idx) {
+                            targets.extend(mode.targets.iter().cloned());
+                            for mode_eff in &mode.effects {
+                                if let Some(spec) = mode_eff.target_spec() {
+                                    targets.push(spec.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                other => {
+                    if let Some(spec) = other.target_spec() {
+                        targets.push(spec.clone());
+                    }
+                }
+            }
+        }
+        if let Some(filter) = &self.enchant_filter {
+            targets.push(TargetSpec::single(crate::target::TargetFilter::Permanent(
+                filter.clone(),
+            )));
+        }
+        targets
+    }
+
+    pub fn has_x(&self) -> bool {
+        self.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
+            || self.spell_effects().iter().any(|e| e.references_x())
     }
 }

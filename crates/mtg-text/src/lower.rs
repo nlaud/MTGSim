@@ -463,6 +463,12 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         }
         CostAst::Loyalty(amt) => Ok(Cost::Loyalty(*amt)),
         CostAst::Crew(power) => Ok(Cost::Crew(*power)),
+        CostAst::Discard(val) => {
+            let v = lower_value(val, ctx)?;
+            Ok(Cost::DiscardCard(v))
+        }
+        CostAst::Kicker(mc) => Ok(Cost::Kicker(mc.clone())),
+        CostAst::Flashback(mc) => Ok(Cost::Flashback(mc.clone())),
     }
 }
 
@@ -1277,6 +1283,12 @@ fn lower_continuous_modification(
         ContinuousModificationAst::CantBeBlocked => Ok(ContinuousModification::CantBeBlocked),
         ContinuousModificationAst::AttacksEachCombatIfAble => {
             Ok(ContinuousModification::AttacksEachCombatIfAble)
+        }
+        ContinuousModificationAst::CostReduction(mc) => {
+            Ok(ContinuousModification::CostReduction(mc.clone()))
+        }
+        ContinuousModificationAst::CostIncrease(mc) => {
+            Ok(ContinuousModification::CostIncrease(mc.clone()))
         }
     }
 }

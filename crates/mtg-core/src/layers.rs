@@ -621,6 +621,7 @@ pub fn chars_match_filter(
 ) -> bool {
     match filter {
         Filter::SelfRef => group.id == source_id,
+        Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::AttachedToSelf => {
             let src_attached = battlefield
                 .iter()

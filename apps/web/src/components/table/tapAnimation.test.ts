@@ -29,6 +29,10 @@ function land(id: number, qty: string, tapped: boolean, card = 'forest'): Group 
       activationsThisTurn: {},
       loyaltyActivatedThisTurn: false,
       triggersThisTurn: {},
+      chosenModes: [],
+      xValue: null,
+      castWithFlashback: false,
+      kickerPaid: false,
     },
   };
 }

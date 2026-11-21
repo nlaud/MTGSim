@@ -77,7 +77,7 @@ pub struct AbilityOnStack {
     #[serde(default)]
     pub chosen_modes: Vec<usize>,
     #[serde(default)]
-    pub x_value: Option<u32>,
+    pub x_value: Option<Qty>,
     #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
     #[serde(default)]
@@ -138,6 +138,14 @@ pub struct ObjectState {
     pub triggers_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
     pub is_copy: bool,
+    #[serde(default)]
+    pub chosen_modes: Vec<usize>,
+    #[serde(default)]
+    pub x_value: Option<Qty>,
+    #[serde(default)]
+    pub cast_with_flashback: bool,
+    #[serde(default)]
+    pub kicker_paid: bool,
 }
 
 impl ObjectState {
@@ -163,6 +171,10 @@ impl ObjectState {
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
         }
     }
 
@@ -188,6 +200,10 @@ impl ObjectState {
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
         }
     }
 
@@ -213,6 +229,10 @@ impl ObjectState {
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
             is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
         }
     }
 

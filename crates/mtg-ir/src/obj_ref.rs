@@ -116,3 +116,15 @@ pub enum Value {
     /// Arithmetic difference of two values (lhs - rhs).
     Difference(Box<Value>, Box<Value>),
 }
+
+impl Value {
+    pub fn references_x(&self) -> bool {
+        match self {
+            Self::X => true,
+            Self::Sum(a, b) | Self::Product(a, b) | Self::Difference(a, b) => {
+                a.references_x() || b.references_x()
+            }
+            _ => false,
+        }
+    }
+}

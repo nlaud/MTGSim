@@ -2155,3 +2155,113 @@ fn test_phase4_m7_mechanics_parsing() {
         _ => panic!("expected triggered"),
     }
 }
+
+#[test]
+fn test_invented_modal_spell() {
+    let card = parse_card(
+        "Test Charm",
+        Some("{1}{U}"),
+        "Instant",
+        Some("Choose one -\n* Draw a card.\n* Gain 3 life."),
+        None,
+        None,
+    )
+    .expect("parse modal spell");
+
+    match &card.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::Modal(modes) => {
+                assert_eq!(modes.selection, mtg_ir::mode::ModeSelection::Exact(1));
+                assert_eq!(modes.modes.len(), 2);
+            }
+            _ => panic!("expected modal effect"),
+        },
+        _ => panic!("expected spell ability"),
+    }
+}
+
+#[test]
+fn test_invented_kicker_and_flashback() {
+    let card = parse_card(
+        "Test Burst",
+        Some("{R}"),
+        "Instant",
+        Some("Kicker {2}.\nFlashback {1}{R}.\nDeal 2 damage to any target."),
+        None,
+        None,
+    )
+    .expect("parse kicker and flashback");
+
+    assert!(
+        card.additional_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Kicker(_)))
+    );
+    assert!(
+        card.alternative_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Flashback(_)))
+    );
+}
+
+#[test]
+fn test_invented_additional_costs() {
+    let card = parse_card(
+        "Test Altar",
+        Some("{1}{B}"),
+        "Sorcery",
+        Some("As an additional cost to cast ~, sacrifice a creature.\nDraw two cards."),
+        None,
+        None,
+    )
+    .expect("parse sacrifice additional cost");
+
+    assert!(
+        card.additional_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Sacrifice { .. }))
+    );
+}
+
+#[test]
+fn test_invented_cost_reduction_and_increase() {
+    let card_red = parse_card(
+        "Test Medallion",
+        Some("{2}"),
+        "Artifact",
+        Some("Spells you cast cost {1} less to cast."),
+        None,
+        None,
+    )
+    .expect("parse cost reduction");
+
+    match &card_red.abilities[0] {
+        Ability::Static(sa) => {
+            assert!(sa.modifications.iter().any(|m| matches!(
+                m,
+                mtg_ir::continuous::ContinuousModification::CostReduction(_)
+            )));
+        }
+        _ => panic!("expected static ability"),
+    }
+
+    let card_inc = parse_card(
+        "Test Tax",
+        Some("{2}"),
+        "Artifact",
+        Some("Spells you cast cost {1} more to cast."),
+        None,
+        None,
+    )
+    .expect("parse cost increase");
+
+    match &card_inc.abilities[0] {
+        Ability::Static(sa) => {
+            assert!(sa.modifications.iter().any(|m| matches!(
+                m,
+                mtg_ir::continuous::ContinuousModification::CostIncrease(_)
+            )));
+        }
+        _ => panic!("expected static ability"),
+    }
+}

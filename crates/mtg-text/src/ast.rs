@@ -292,6 +292,9 @@ pub enum CostAst {
     PayLife(ValueAst),
     Loyalty(i64),
     Crew(u32),
+    Discard(ValueAst),
+    Kicker(ManaCost),
+    Flashback(ManaCost),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -430,6 +433,8 @@ pub enum ContinuousModificationAst {
     CantBlock,
     CantBeBlocked,
     AttacksEachCombatIfAble,
+    CostReduction(ManaCost),
+    CostIncrease(ManaCost),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

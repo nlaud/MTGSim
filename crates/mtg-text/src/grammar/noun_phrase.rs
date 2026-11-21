@@ -355,6 +355,7 @@ fn is_qualifier_start(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     if stream.match_word("you") {
         if stream.match_word("control")
+            || stream.match_word("cast")
             || (stream.match_word("don't") && stream.match_word("control"))
             || (stream.match_word("dont") && stream.match_word("control"))
         {
@@ -363,6 +364,10 @@ fn is_qualifier_start(stream: &mut TokenStream) -> bool {
         }
     }
     if stream.match_word("an") && stream.match_word("opponent") && stream.match_word("controls") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls") {
         stream.restore(cp);
         return true;
     }
@@ -391,7 +396,7 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
 
     while stream.has_more() {
         if stream.match_word("you") {
-            if stream.match_word("control") {
+            if stream.match_word("control") || stream.match_word("cast") {
                 qualifiers.push(QualifierAst::YouControl);
                 continue;
             }
@@ -403,6 +408,11 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             }
         }
         if stream.match_word("an") && stream.match_word("opponent") && stream.match_word("controls")
+        {
+            qualifiers.push(QualifierAst::AnOpponentControls);
+            continue;
+        }
+        if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls")
         {
             qualifiers.push(QualifierAst::AnOpponentControls);
             continue;

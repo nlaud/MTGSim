@@ -164,10 +164,90 @@ pub fn parse_card(
         // Step 1: Normalize (strip reminder text, replace card name and self references across ALL abilities)
         let normalized = normalize_oracle_text(text, name);
 
-        for raw_line in normalized.lines() {
+        let mut lines = normalized.lines().peekable();
+        while let Some(raw_line) = lines.next() {
             let line = raw_line.trim();
             if line.is_empty() {
                 continue;
+            }
+
+            let line_lower = line.to_lowercase();
+            // Check for modal header
+            let modal_selection = if line_lower.starts_with("choose one or both") {
+                Some(mtg_ir::mode::ModeSelection::OneOrBoth)
+            } else if line_lower.starts_with("choose one or more") {
+                Some(mtg_ir::mode::ModeSelection::OneOrMore)
+            } else if line_lower.starts_with("choose one") {
+                Some(mtg_ir::mode::ModeSelection::Exact(1))
+            } else if line_lower.starts_with("choose two") {
+                Some(mtg_ir::mode::ModeSelection::Exact(2))
+            } else {
+                None
+            };
+
+            if let Some(selection) = modal_selection {
+                let mut modes = Vec::new();
+                let mut mode_texts: Vec<String> = Vec::new();
+                if let Some((_, rest)) = line.split_once('-') {
+                    let rest = rest.trim();
+                    if !rest.is_empty() {
+                        for part in rest.split("; or ") {
+                            let p = part.trim().trim_start_matches(['•', '*', '-', ' ']);
+                            if !p.is_empty() {
+                                mode_texts.push(p.to_string());
+                            }
+                        }
+                    }
+                }
+                while let Some(&next_line) = lines.peek() {
+                    let trimmed = next_line.trim();
+                    if trimmed.starts_with('•')
+                        || trimmed.starts_with('*')
+                        || (trimmed.starts_with('-') && !trimmed.starts_with("--"))
+                    {
+                        let mode_text = trimmed.trim_start_matches(['•', '*', '-', ' ']).trim();
+                        mode_texts.push(mode_text.to_string());
+                        lines.next();
+                    } else {
+                        break;
+                    }
+                }
+
+                for m_text in mode_texts {
+                    let m_tokens = tokenize::tokenize(&m_text);
+                    let mut m_stream = grammar::TokenStream::new(&m_tokens, &m_text);
+                    let mut m_additional_ast = Vec::new();
+                    if let Ok(Some(m_ast)) =
+                        grammar::parse_line(&mut m_stream, &mut m_additional_ast)
+                    {
+                        let mut m_effects = Vec::new();
+                        let mut m_targets = Vec::new();
+                        let mut dummy_costs = Vec::new();
+                        if let Ok(Ability::Spell(effs)) =
+                            lower::lower_ability(&m_ast, &mut dummy_costs)
+                        {
+                            for eff in effs {
+                                if let Some(spec) = eff.target_spec() {
+                                    m_targets.push(spec.clone());
+                                }
+                                m_effects.push(eff);
+                            }
+                        }
+                        modes.push(mtg_ir::mode::Mode {
+                            description: m_text,
+                            effects: m_effects,
+                            targets: m_targets,
+                        });
+                    }
+                }
+
+                if !modes.is_empty() {
+                    abilities.push(Ability::Spell(vec![Effect::Modal(mtg_ir::mode::Modes {
+                        selection,
+                        modes,
+                    })]));
+                    continue;
+                }
             }
 
             // Step 2: Tokenize
@@ -217,10 +297,20 @@ pub fn parse_card(
         }
     }
 
+    let mut real_additional = Vec::new();
+    let mut alternative_costs = Vec::new();
+    for c in additional_costs {
+        match c {
+            Cost::Flashback(mc) => alternative_costs.push(Cost::Flashback(mc)),
+            other => real_additional.push(other),
+        }
+    }
+
     Ok(CardFace {
         name: name.to_string(),
         mana_cost: parsed_cost,
-        additional_costs,
+        additional_costs: real_additional,
+        alternative_costs,
         card_types: parsed_types.card_types,
         supertypes: parsed_types.supertypes,
         subtypes: parsed_types.subtypes,

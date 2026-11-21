@@ -211,43 +211,56 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 game.submit(Decision::CastSpell { group_id: gid })
                     .map_err(|e| anyhow!("Failed to cast spell '{name}': {e}"))?;
 
-                let req = game.advance();
-                match req {
-                    DecisionRequest::ChooseTargets { .. } => {
-                        let mut chosen = Vec::new();
-                        for t in targets {
-                            match t {
-                                TargetArg::Object {
-                                    seat: t_seat,
-                                    name: t_name,
-                                } => {
-                                    let t_gid = find_card_on_battlefield(&game, t_seat - 1, &t_name)
-                                        .or_else(|| find_card_on_stack(&game, t_seat - 1, &t_name))
-                                        .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
-                                    chosen.push(TargetChoice::Object(t_gid));
-                                }
-                                TargetArg::Player(p_seat) => {
-                                    chosen.push(TargetChoice::Player(PlayerId(p_seat - 1)));
+                let mut req = game.advance();
+                loop {
+                    match req {
+                        DecisionRequest::ChooseTargets { .. } => {
+                            let mut chosen = Vec::new();
+                            for t in &targets {
+                                match t {
+                                    TargetArg::Object {
+                                        seat: t_seat,
+                                        name: t_name,
+                                    } => {
+                                        let t_gid = find_card_on_battlefield(&game, t_seat - 1, t_name)
+                                            .or_else(|| find_card_on_stack(&game, t_seat - 1, t_name))
+                                            .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
+                                        chosen.push(TargetChoice::Object(t_gid));
+                                    }
+                                    TargetArg::Player(p_seat) => {
+                                        chosen.push(TargetChoice::Player(PlayerId(p_seat - 1)));
+                                    }
                                 }
                             }
+                            game.submit(Decision::ChooseTargets { targets: chosen })
+                                .map_err(|e| {
+                                    anyhow!("Failed to choose targets for '{name}': {e}")
+                                })?;
+                            req = game.advance();
                         }
-                        game.submit(Decision::ChooseTargets { targets: chosen })
-                            .map_err(|e| anyhow!("Failed to choose targets for '{name}': {e}"))?;
-
-                        // May trigger PayMana next
-                        let req2 = game.advance();
-                        if auto_pay && let DecisionRequest::PayMana { .. } = req2 {
+                        DecisionRequest::ChooseSacrifice { count, .. } => {
+                            if let Some(ref sac_name) = sacrifice {
+                                let sac_gid = find_card_on_battlefield(&game, seat, sac_name)
+                                    .ok_or_else(|| anyhow!("Sacrifice target '{sac_name}' not found on seat {} battlefield", seat + 1))?;
+                                game.submit(Decision::ChooseSacrifice {
+                                    choices: vec![(sac_gid, count)],
+                                })
+                                .map_err(|e| {
+                                    anyhow!("Failed to choose sacrifice for '{name}': {e}")
+                                })?;
+                                req = game.advance();
+                            } else {
+                                break;
+                            }
+                        }
+                        DecisionRequest::PayMana { .. } if auto_pay => {
                             game.submit(Decision::PayMana { auto: true }).map_err(|e| {
                                 anyhow!("Failed to auto-pay mana for '{name}': {e}")
                             })?;
+                            break;
                         }
+                        _ => break,
                     }
-                    DecisionRequest::PayMana { .. } if auto_pay => {
-                        let _ = sacrifice;
-                        game.submit(Decision::PayMana { auto: true })
-                            .map_err(|e| anyhow!("Failed to auto-pay mana for '{name}': {e}"))?;
-                    }
-                    _ => {}
                 }
             }
             ScenarioCmd::Activate {

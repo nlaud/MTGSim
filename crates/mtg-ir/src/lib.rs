@@ -11,6 +11,7 @@ pub mod filter;
 pub mod keyword;
 pub mod mana;
 pub mod mana_production;
+pub mod mode;
 pub mod obj_ref;
 pub mod qty;
 pub mod replacement;
@@ -29,6 +30,7 @@ pub use filter::{Filter, SubtypeBatchKind, TargetController};
 pub use keyword::KeywordId;
 pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;
+pub use mode::{Mode, ModeSelection, Modes};
 pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 pub use qty::Qty;
 pub use replacement::{

@@ -37,6 +37,7 @@ pub enum Filter {
     HasSubtype(String),
     SubtypeBatch(SubtypeBatchKind),
     Controller(TargetController),
+    ControlledByPlayer(usize),
     Color(Color),
     Tapped,
     PropertyCompare {
@@ -69,6 +70,7 @@ impl Filter {
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
             Self::Controller(TargetController::You) => is_owned_by_viewer,
             Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,
+            Self::ControlledByPlayer(_) => true,
             Self::Color(c) => colors.contains(c),
             Self::Tapped => is_tapped,
             Self::PropertyCompare { .. } => true, // Resolved in engine

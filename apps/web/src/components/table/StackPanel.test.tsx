@@ -44,6 +44,10 @@ function spell(id: number, name: string, controller: number): Group {
       activationsThisTurn: {},
       loyaltyActivatedThisTurn: false,
       triggersThisTurn: {},
+      chosenModes: [],
+      xValue: null,
+      castWithFlashback: false,
+      kickerPaid: false,
     },
   };
 }

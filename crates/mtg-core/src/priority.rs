@@ -38,7 +38,8 @@ impl Game {
                     // Rule 118.6: A card without a mana cost cannot be cast.
                     continue;
                 };
-                if !self.can_afford(seat, cost) {
+                let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+                if !self.can_afford(seat, &total_cost) {
                     continue;
                 }
                 // Timing check
@@ -79,6 +80,45 @@ impl Game {
                     continue;
                 }
 
+                actions.push(PriorityAction::CastSpell { group_id: group.id });
+            }
+        }
+
+        // Flashback from graveyard (rule 702.34)
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+            {
+                if def.is_land() {
+                    continue;
+                }
+                let fb_cost = def.face.alternative_costs.iter().find_map(|c| match c {
+                    Cost::Flashback(mc) => Some(mc),
+                    _ => None,
+                });
+                let Some(fb_cost) = fb_cost else {
+                    continue;
+                };
+                let total_cost = self.compute_spell_cost(seat, fb_cost, Some(card_id), 0, None);
+                if !self.can_afford(seat, &total_cost) {
+                    continue;
+                }
+                let is_instant_speed = def.is_instant() || def.has_flash();
+                let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
+                if !timing_ok {
+                    continue;
+                }
+                let targets = def.face.spell_targets_owned();
+                let mut targets_ok = true;
+                for spec in &targets {
+                    if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
+                        targets_ok = false;
+                        break;
+                    }
+                }
+                if !targets_ok {
+                    continue;
+                }
                 actions.push(PriorityAction::CastSpell { group_id: group.id });
             }
         }
@@ -194,6 +234,32 @@ impl Game {
                                 break;
                             }
                         }
+                        Cost::DiscardCard(val) => {
+                            let req = match val {
+                                Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
+                                _ => 1,
+                            };
+                            let hand_count = self.players[seat]
+                                .hand
+                                .groups
+                                .iter()
+                                .map(|g| g.qty.to_i64().unwrap_or(1).max(1) as usize)
+                                .sum::<usize>();
+                            if hand_count < req {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::Kicker(mc) => {
+                            if !self.can_afford(seat, mc) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::Flashback(_) => {
+                            can_pay = false;
+                            break;
+                        }
                     }
                 }
                 if !can_pay {
@@ -276,7 +342,11 @@ impl Game {
                                         break;
                                     }
                                 }
-                                Cost::Loyalty(_) | Cost::Crew(_) => {
+                                Cost::Loyalty(_)
+                                | Cost::Crew(_)
+                                | Cost::DiscardCard(_)
+                                | Cost::Kicker(_)
+                                | Cost::Flashback(_) => {
                                     can_pay = false;
                                     break;
                                 }

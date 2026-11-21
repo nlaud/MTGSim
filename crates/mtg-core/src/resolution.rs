@@ -36,7 +36,8 @@ pub struct ResolutionContext {
     pub targets: Vec<TargetChoice>,
     pub steps: Vec<StepResult>,
     pub trigger_context: Option<crate::events::TriggerContext>,
-    pub x_value: Option<u32>,
+    pub x_value: Option<Qty>,
+    pub chosen_modes: Vec<usize>,
     pub batch_qty: Qty,
 }
 
@@ -49,6 +50,7 @@ impl ResolutionContext {
             steps: Vec::new(),
             trigger_context: None,
             x_value: None,
+            chosen_modes: Vec::new(),
             batch_qty: Qty::ONE,
         }
     }
@@ -82,7 +84,7 @@ impl ResolutionContext {
     {
         match val {
             Value::Fixed(q) => q.clone(),
-            Value::X => Qty::from(self.x_value.unwrap_or(0) as usize),
+            Value::X => self.x_value.clone().unwrap_or(Qty::ZERO),
             Value::EventAmount => self
                 .trigger_context
                 .as_ref()
@@ -207,7 +209,8 @@ impl Game {
             let mut context = ResolutionContext::new(spell_group.id, targets);
             context.source_snapshot = ab.source_snapshot.as_deref().cloned();
             context.trigger_context = ab.trigger_context.clone();
-            context.x_value = ab.x_value;
+            context.x_value = ab.x_value.clone();
+            context.chosen_modes = ab.chosen_modes.clone();
             context.batch_qty = spell_group.qty.clone();
             let effects = ab.effects.clone();
             self.pending_resolution = Some(PendingResolution {
@@ -402,6 +405,8 @@ impl Game {
         let controller = spell_group.state.controller.0;
         let mut context = ResolutionContext::new(spell_group.id, targets);
         context.batch_qty = spell_group.qty.clone();
+        context.x_value = spell_group.state.x_value.clone();
+        context.chosen_modes = spell_group.state.chosen_modes.clone();
         context.source_snapshot = Some(ObjectSnapshot {
             old_group_id: spell_group.id,
             state: spell_group.state.clone(),
@@ -451,11 +456,16 @@ impl Game {
         if !spell_group.state.is_copy && !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
             let owner = spell_group.state.owner.0;
             let new_gid = self.gen_group_id();
-            self.players[owner].graveyard.push_top(Group::new(
-                new_gid,
-                spell_group.qty,
-                spell_group.state,
-            ));
+            if spell_group.state.cast_with_flashback {
+                self.exile
+                    .insert(spell_group.state, spell_group.qty, false, new_gid);
+            } else {
+                self.players[owner].graveyard.push_top(Group::new(
+                    new_gid,
+                    spell_group.qty,
+                    spell_group.state,
+                ));
+            }
         }
     }
 
@@ -1048,6 +1058,15 @@ impl Game {
                     });
                 }
             }
+            Effect::Modal(modes) => {
+                for mode_idx in &context.chosen_modes.clone() {
+                    if let Some(m) = modes.modes.get(*mode_idx) {
+                        for sub_eff in &m.effects {
+                            self.execute_effect(sub_eff, controller, context);
+                        }
+                    }
+                }
+            }
         }
 
         context.steps.push(step_res);
@@ -1143,7 +1162,7 @@ impl Game {
         total
     }
 
-    pub(crate) fn get_object_property(&self, state: &ObjectState, prop: ObjProperty) -> i64 {
+    pub fn get_object_property(&self, state: &ObjectState, prop: ObjProperty) -> i64 {
         let def = self.get_card_def(&state.kind);
         match prop {
             ObjProperty::Power => {
@@ -1152,10 +1171,17 @@ impl Game {
             ObjProperty::Toughness => state
                 .effective_toughness(def.as_ref().and_then(|d| d.face.toughness).unwrap_or(0))
                 as i64,
-            ObjProperty::ManaValue => def
-                .as_ref()
-                .and_then(|d| d.face.mana_cost.as_ref())
-                .map_or(0, |c| c.mana_value()) as i64,
+            ObjProperty::ManaValue => {
+                let x_val = state
+                    .x_value
+                    .as_ref()
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0)
+                    .max(0) as u32;
+                def.as_ref()
+                    .and_then(|d| d.face.mana_cost.as_ref())
+                    .map_or(0, |c| c.mana_value_with_x(x_val)) as i64
+            }
             _ => 0,
         }
     }

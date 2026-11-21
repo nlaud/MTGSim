@@ -104,6 +104,38 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
             continue;
         }
 
+        if stream.match_word("discard") {
+            let amt = if stream.match_word("a") || stream.match_word("an") {
+                ValueAst::Fixed(1)
+            } else {
+                parse_value(stream)?
+            };
+            let _ = stream.match_word("card") || stream.match_word("cards");
+            costs.push(CostAst::Discard(amt));
+            let _ = stream.match_exact_token(&Token::Comma);
+            continue;
+        }
+
+        if stream.match_word("kicker") {
+            if let Some(Token::Mana(mc)) = stream.peek_token() {
+                let cost = mc.clone();
+                stream.next();
+                costs.push(CostAst::Kicker(cost));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
+        if stream.match_word("flashback") {
+            if let Some(Token::Mana(mc)) = stream.peek_token() {
+                let cost = mc.clone();
+                stream.next();
+                costs.push(CostAst::Flashback(cost));
+                let _ = stream.match_exact_token(&Token::Comma);
+                continue;
+            }
+        }
+
         break;
     }
 

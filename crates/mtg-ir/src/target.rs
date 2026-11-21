@@ -18,6 +18,8 @@ pub enum TargetFilter {
     Spell(Filter),
     /// Target ability on the stack matching filter.
     Ability(Filter),
+    /// Per-opponent target slot: expanded to one slot per opponent at cast time (Rule 115.1c).
+    PerOpponent(Box<TargetFilter>),
 }
 
 /// A target specification for a spell or ability.

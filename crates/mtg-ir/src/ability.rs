@@ -60,3 +60,63 @@ pub enum Ability {
     /// Static ability that generates continuous effects (rule 113.3d, 604).
     Static(StaticAbility),
 }
+
+impl Ability {
+    pub fn effects(&self) -> &[Effect] {
+        match self {
+            Self::Spell(effs) => effs.as_slice(),
+            Self::Activated { effects, .. } => effects.as_slice(),
+            Self::Triggered(ta) => ta.effects.as_slice(),
+            _ => &[],
+        }
+    }
+
+    pub fn modal_modes(&self) -> Option<&crate::mode::Modes> {
+        for eff in self.effects() {
+            if let Effect::Modal(modes) = eff {
+                return Some(modes);
+            }
+        }
+        None
+    }
+
+    pub fn targets_for_modes(&self, chosen_modes: &[usize]) -> Vec<crate::target::TargetSpec> {
+        let mut targets = Vec::new();
+        for eff in self.effects() {
+            match eff {
+                Effect::Modal(modes) => {
+                    for &idx in chosen_modes {
+                        if let Some(mode) = modes.modes.get(idx) {
+                            targets.extend(mode.targets.iter().cloned());
+                            for mode_eff in &mode.effects {
+                                if let Some(spec) = mode_eff.target_spec() {
+                                    targets.push(spec.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                other => {
+                    if let Some(spec) = other.target_spec() {
+                        targets.push(spec.clone());
+                    }
+                }
+            }
+        }
+        targets
+    }
+
+    pub fn has_x(&self) -> bool {
+        match self {
+            Self::Activated { costs, effects, .. } => {
+                costs.iter().any(|c| match c {
+                    Cost::Mana(mc) => mc.x > 0,
+                    _ => false,
+                }) || effects.iter().any(|e| e.references_x())
+            }
+            Self::Spell(effs) => effs.iter().any(|e| e.references_x()),
+            Self::Triggered(ta) => ta.effects.iter().any(|e| e.references_x()),
+            _ => false,
+        }
+    }
+}

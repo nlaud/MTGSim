@@ -203,6 +203,36 @@ pub fn parse_line(
         stream.restore(cp_crew);
     }
 
+    // Check for "Kicker <cost>"
+    let cp_kicker = stream.checkpoint();
+    if stream.match_word("kicker") {
+        if let Some(Token::Mana(mc)) = stream.peek_token() {
+            let cost = mc.clone();
+            stream.next();
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                additional_costs.push(CostAst::Kicker(cost));
+                return Ok(None);
+            }
+        }
+        stream.restore(cp_kicker);
+    }
+
+    // Check for "Flashback <cost>"
+    let cp_flashback = stream.checkpoint();
+    if stream.match_word("flashback") {
+        if let Some(Token::Mana(mc)) = stream.peek_token() {
+            let cost = mc.clone();
+            stream.next();
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                additional_costs.push(CostAst::Flashback(cost));
+                return Ok(None);
+            }
+        }
+        stream.restore(cp_flashback);
+    }
+
     // Check for Saga Chapter lines: "I, II - <effect>"
     let cp_saga = stream.checkpoint();
     let mut chapters = Vec::new();
@@ -918,6 +948,25 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
         }
         if modifications.is_empty() {
+            stream.restore(cp_start);
+            return Ok(None);
+        }
+    }
+    // 6. "cost" / "costs" <mana> less / more [to cast]
+    else if stream.match_word("cost") || stream.match_word("costs") {
+        if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+            stream.next();
+            if stream.match_word("less") {
+                let _ = stream.match_word("to") && stream.match_word("cast");
+                modifications.push(ContinuousModificationAst::CostReduction(mc));
+            } else if stream.match_word("more") {
+                let _ = stream.match_word("to") && stream.match_word("cast");
+                modifications.push(ContinuousModificationAst::CostIncrease(mc));
+            } else {
+                stream.restore(cp_start);
+                return Ok(None);
+            }
+        } else {
             stream.restore(cp_start);
             return Ok(None);
         }
