@@ -20,6 +20,8 @@ function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
           power: 3,
           toughness: 3,
           keywords: [],
+          abilities: [],
+          manaCost: null,
           source: 'maker-oracle-id',
         },
       },

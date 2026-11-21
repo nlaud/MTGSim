@@ -28,6 +28,7 @@ function pile(qty: string): Group[] {
         activationsThisTurn: {},
         loyaltyActivatedThisTurn: false,
         triggersThisTurn: {},
+        isCopy: false,
       },
     },
   ];
