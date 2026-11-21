@@ -73,6 +73,13 @@ impl CardFace {
         self.keywords.contains(&KeywordId::Flash)
     }
 
+    pub fn colors(&self) -> Vec<crate::mana::Color> {
+        self.mana_cost
+            .as_ref()
+            .map(|mc| mc.colors())
+            .unwrap_or_default()
+    }
+
     pub fn spell_effects(&self) -> Vec<&Effect> {
         self.abilities
             .iter()

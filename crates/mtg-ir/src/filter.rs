@@ -31,6 +31,7 @@ pub enum SubtypeBatchKind {
 #[ts(export, rename_all = "camelCase")]
 pub enum Filter {
     SelfRef,
+    AttachedToSelf,
     HasType(CardType),
     HasSupertype(SuperType),
     HasSubtype(String),
@@ -61,6 +62,7 @@ impl Filter {
     ) -> bool {
         match self {
             Self::SelfRef => true,
+            Self::AttachedToSelf => true, // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
             Self::HasSubtype(st) => subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)),

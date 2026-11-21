@@ -2,7 +2,9 @@
 import type { Affected } from "./Affected";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { ContinuousModification } from "./ContinuousModification";
 import type { CounterKind } from "./CounterKind";
+import type { EffectDuration } from "./EffectDuration";
 import type { KeywordId } from "./KeywordId";
 import type { ManaProduction } from "./ManaProduction";
 import type { PlayerRef } from "./PlayerRef";
@@ -21,4 +23,4 @@ card_types: Array<CardType>,
 /**
  * Keywords the token has.
  */
-keywords: Array<KeywordId>, player: PlayerRef, } } | { "putCounters": { target: TargetSpec, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } };
+keywords: Array<KeywordId>, player: PlayerRef, } } | { "putCounters": { target: TargetSpec, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "continuous": { affected: Affected, modifications: Array<ContinuousModification>, duration: EffectDuration, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } };

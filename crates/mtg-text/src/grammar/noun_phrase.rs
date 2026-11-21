@@ -305,6 +305,8 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "nontoken" => return Some(AdjectiveAst::Nontoken),
         "attacking" => return Some(AdjectiveAst::Attacking),
         "blocking" => return Some(AdjectiveAst::Blocking),
+        "enchanted" => return Some(AdjectiveAst::Enchanted),
+        "equipped" => return Some(AdjectiveAst::Equipped),
         _ => {}
     }
     if let Some(c) = parse_color(word) {

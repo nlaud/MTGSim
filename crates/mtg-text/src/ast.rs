@@ -32,6 +32,8 @@ pub enum AdjectiveAst {
     Nontoken,
     Attacking,
     Blocking,
+    Enchanted,
+    Equipped,
     CardType(CardType),
     SuperType(SuperType),
     Subtype(String),
@@ -264,6 +266,46 @@ pub enum AbilityAst {
         restrictions: Vec<mtg_ir::ability::ActivationRestriction>,
     },
     Triggered(TriggeredAbilityAst),
+    Static(StaticAbilityAst),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaticAbilityAst {
+    pub filter: NounPhraseAst,
+    pub modifications: Vec<ContinuousModificationAst>,
+    pub condition: Option<ConditionAst>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContinuousModificationAst {
+    ModifyPt {
+        power: i32,
+        toughness: i32,
+    },
+    SetPt {
+        power: ValueAst,
+        toughness: ValueAst,
+    },
+    SetPtCda {
+        power: ValueAst,
+        toughness: ValueAst,
+    },
+    SwitchPt,
+    AddKeyword(KeywordId),
+    RemoveKeyword(KeywordId),
+    AddAbility(Box<AbilityAst>),
+    LoseAllAbilities,
+    AddType(CardType),
+    SetType(CardType),
+    AddSubtype(String),
+    SetSubtype(String),
+    AddColor(Color),
+    SetColors(Vec<Color>),
+    ChangeController(usize),
+    CantAttack,
+    CantBlock,
+    CantBeBlocked,
+    AttacksEachCombatIfAble,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

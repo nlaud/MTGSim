@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Group } from '../../generated/Group';
+import type { GroupView } from '../../generated/GroupView';
+import type { ObjectViewState } from '../../generated/ObjectViewState';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
 
-function tokenGroup(overrides: Partial<Group['state']>): Group {
+function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
   return {
     id: 1,
     qty: '1',
@@ -29,15 +30,17 @@ function tokenGroup(overrides: Partial<Group['state']>): Group {
       summoningSick: false,
       counters: {},
       markedDamage: 0,
-      powerModifier: 0,
-      toughnessModifier: 0,
-      grantedKeywords: [],
+      effectivePower: null,
+      effectiveToughness: null,
+      effectiveKeywords: [],
+      appliedEffects: [],
       targets: [],
       attacking: null,
       blocking: null,
+      attachedTo: null,
       ...overrides,
     },
-  } as unknown as Group;
+  };
 }
 
 describe('getGroupCardInfo power and toughness', () => {
@@ -46,7 +49,7 @@ describe('getGroupCardInfo power and toughness', () => {
   });
 
   it('adds until end of turn changes and counters', () => {
-    const group = tokenGroup({ powerModifier: 3, toughnessModifier: 3, counters: { p1P1: '2' } });
+    const group = tokenGroup({ effectivePower: 8, effectiveToughness: 8, counters: { p1P1: '2' } });
     expect(getGroupCardInfo(group, {}).powerToughness).toBe('8/8');
   });
 });
@@ -55,7 +58,7 @@ describe('getGroupCardInfo token art', () => {
   it('uses the printing found for the token definition', () => {
     const group = tokenGroup({});
     const kind = group.state.kind;
-    if (kind.kind !== 'token') throw new Error('expected a token');
+    if (kind?.kind !== 'token') throw new Error('expected a token');
     const art = { [tokenArtKey(kind.value)]: 'elephant-printing' };
     expect(getGroupCardInfo(group, {}, art).printingId).toBe('elephant-printing');
   });

@@ -3,9 +3,10 @@ import type { ActivationRestriction } from "./ActivationRestriction";
 import type { Cost } from "./Cost";
 import type { Effect } from "./Effect";
 import type { KeywordId } from "./KeywordId";
+import type { StaticAbility } from "./StaticAbility";
 import type { TriggeredAbility } from "./TriggeredAbility";
 
 /**
  * An ability on an object (rule 113).
  */
-export type Ability = { "spell": Array<Effect> } | { "activated": { costs: Array<Cost>, effects: Array<Effect>, is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId };
+export type Ability = { "spell": Array<Effect> } | { "activated": { costs: Array<Cost>, effects: Array<Effect>, is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId } | { "static": StaticAbility };

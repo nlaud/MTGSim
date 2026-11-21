@@ -3,6 +3,7 @@
 pub mod ability;
 pub mod card_face;
 pub mod card_type;
+pub mod continuous;
 pub mod cost;
 pub mod effect;
 pub mod filter;
@@ -15,9 +16,10 @@ pub mod target;
 pub mod trigger;
 pub mod zone;
 
-pub use ability::Ability;
+pub use ability::{Ability, ActivationRestriction, StaticAbility};
 pub use card_face::CardFace;
 pub use card_type::{CardType, OUTLAW_SUBTYPES, SuperType, is_outlaw};
+pub use continuous::{ContinuousModification, EffectDuration, Layer};
 pub use cost::Cost;
 pub use effect::{Affected, Effect};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};

@@ -1,3 +1,4 @@
+use crate::continuous::ContinuousEffectRecord;
 use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{CombatMove, Game, LogEvent, PendingResolution};
@@ -7,6 +8,7 @@ use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Filter;
 use mtg_ir::card_type::CardType;
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
@@ -660,16 +662,73 @@ impl Game {
                 keywords,
             } => {
                 let target_groups = self.get_affected_groups(affected, controller, context);
-                for (gid, qty, _) in target_groups {
-                    let _ = self.modify_battlefield_state(gid, &qty, |state| {
-                        state.power_modifier += power_mod;
-                        state.toughness_modifier += toughness_mod;
-                        for kw in keywords {
-                            if !state.granted_keywords.contains(kw) {
-                                state.granted_keywords.push(*kw);
-                            }
-                        }
+                let ts = self.gen_timestamp();
+                let source_gid = context.source;
+                if *power_mod != 0 || *toughness_mod != 0 {
+                    let eff_id = self.gen_effect_id();
+                    self.continuous_effects.push(ContinuousEffectRecord {
+                        id: eff_id,
+                        timestamp: ts,
+                        source: source_gid,
+                        controller,
+                        duration: EffectDuration::UntilEndOfTurn,
+                        modification: ContinuousModification::ModifyPt {
+                            power: *power_mod,
+                            toughness: *toughness_mod,
+                        },
+                        filter: None,
+                        condition: None,
                     });
+                    for (gid, qty, _) in &target_groups {
+                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                            state.applied_effects.push(eff_id);
+                        });
+                    }
+                }
+                for kw in keywords {
+                    let eff_id = self.gen_effect_id();
+                    self.continuous_effects.push(ContinuousEffectRecord {
+                        id: eff_id,
+                        timestamp: ts,
+                        source: source_gid,
+                        controller,
+                        duration: EffectDuration::UntilEndOfTurn,
+                        modification: ContinuousModification::AddKeyword(*kw),
+                        filter: None,
+                        condition: None,
+                    });
+                    for (gid, qty, _) in &target_groups {
+                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                            state.applied_effects.push(eff_id);
+                        });
+                    }
+                }
+            }
+            Effect::Continuous {
+                affected,
+                modifications,
+                duration,
+            } => {
+                let target_groups = self.get_affected_groups(affected, controller, context);
+                let ts = self.gen_timestamp();
+                let source_gid = context.source;
+                for m in modifications {
+                    let eff_id = self.gen_effect_id();
+                    self.continuous_effects.push(ContinuousEffectRecord {
+                        id: eff_id,
+                        timestamp: ts,
+                        source: source_gid,
+                        controller,
+                        duration: *duration,
+                        modification: m.clone(),
+                        filter: None,
+                        condition: None,
+                    });
+                    for (gid, qty, _) in &target_groups {
+                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                            state.applied_effects.push(eff_id);
+                        });
+                    }
                 }
             }
             Effect::AddMana { player, mana } => {
@@ -718,6 +777,31 @@ impl Game {
                 until_end_of_turn,
             } => {
                 let affected = self.get_affected_groups(target, controller, context);
+                let ts = self.gen_timestamp();
+                let source_gid = context.source;
+                let eff_id = self.gen_effect_id();
+                let duration = if *until_end_of_turn {
+                    EffectDuration::UntilEndOfTurn
+                } else {
+                    EffectDuration::Indefinite
+                };
+                self.continuous_effects.push(ContinuousEffectRecord {
+                    id: eff_id,
+                    timestamp: ts,
+                    source: source_gid,
+                    controller,
+                    duration,
+                    modification: ContinuousModification::AddAbility(Box::new(
+                        mtg_ir::Ability::Triggered(*ability.clone()),
+                    )),
+                    filter: None,
+                    condition: None,
+                });
+                for (gid, qty, _) in &affected {
+                    let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                        state.applied_effects.push(eff_id);
+                    });
+                }
                 for (gid, _qty, _state) in affected {
                     self.granted_triggers.push(crate::triggers::GrantedTrigger {
                         target: gid,

@@ -30,6 +30,14 @@ function currentPowerToughness(
   toughness: string,
   state: GroupView['state'] | Group['state'],
 ): string {
+  if (
+    'effectivePower' in state &&
+    state.effectivePower !== null &&
+    'effectiveToughness' in state &&
+    state.effectiveToughness !== null
+  ) {
+    return `${state.effectivePower.toString()}/${state.effectiveToughness.toString()}`;
+  }
   const p = Number(power);
   const t = Number(toughness);
   if (!Number.isInteger(p) || !Number.isInteger(t)) {
@@ -38,9 +46,7 @@ function currentPowerToughness(
   const plus = Number(state.counters.p1P1 ?? '0');
   const minus = Number(state.counters.m1M1 ?? '0');
   const bonus = plus - minus;
-  const nextPower = p + state.powerModifier + bonus;
-  const nextToughness = t + state.toughnessModifier + bonus;
-  return `${nextPower.toString()}/${nextToughness.toString()}`;
+  return `${(p + bonus).toString()}/${(t + bonus).toString()}`;
 }
 
 /**
@@ -82,7 +88,8 @@ export function getGroupCardInfo(
   tokenArt: Record<string, string | null> = {},
 ): CardInfo {
   const kind = group.state.kind;
-  const granted = group.state.grantedKeywords.includes('vigilance');
+  const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
+  const granted = effectiveKeywords.includes('vigilance');
   if (!kind) {
     return {
       name: 'Face-down card',
@@ -210,11 +217,39 @@ const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
-  if (s.powerModifier !== 0 || s.toughnessModifier !== 0) {
-    notes.push(`${signed(s.powerModifier)}/${signed(s.toughnessModifier)} until end of turn`);
+  if (
+    'effectivePower' in s &&
+    s.effectivePower !== null &&
+    'effectiveToughness' in s &&
+    s.effectiveToughness !== null &&
+    info.powerToughness
+  ) {
+    const parts = info.powerToughness.split('/').map(Number);
+    const baseP = parts[0];
+    const baseT = parts[1];
+    if (
+      baseP !== undefined &&
+      baseT !== undefined &&
+      !Number.isNaN(baseP) &&
+      !Number.isNaN(baseT)
+    ) {
+      const plus = Number(s.counters.p1P1 ?? '0');
+      const minus = Number(s.counters.m1M1 ?? '0');
+      const bonus = plus - minus;
+      const diffP = s.effectivePower - (baseP + bonus);
+      const diffT = s.effectiveToughness - (baseT + bonus);
+      if (diffP !== 0 || diffT !== 0) {
+        notes.push(`${signed(diffP)}/${signed(diffT)} until end of turn`);
+      }
+    }
   }
-  for (const keyword of s.grantedKeywords) {
-    notes.push(`${KEYWORD_NAMES[keyword]} until end of turn`);
+  if ('effectiveKeywords' in s && Array.isArray(s.effectiveKeywords)) {
+    for (const keyword of s.effectiveKeywords) {
+      const name = KEYWORD_NAMES[keyword];
+      if (name) {
+        notes.push(`${name} until end of turn`);
+      }
+    }
   }
   const plus = s.counters.p1P1;
   if (plus !== undefined && plus !== '0') {

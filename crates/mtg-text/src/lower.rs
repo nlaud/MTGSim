@@ -4,6 +4,7 @@ use crate::ast::*;
 use crate::error::ParseError;
 use mtg_ir::Ability;
 use mtg_ir::card_type::CardType;
+use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::{Filter, TargetController};
@@ -139,6 +140,24 @@ pub fn lower_ability(
                 optional: ta.optional,
                 intervening_if,
                 limit: ta.limit,
+            }))
+        }
+        AbilityAst::Static(sa) => {
+            let mut ctx = LoweringContext::new();
+            let filter = lower_filter(&sa.filter)?;
+            let mut mods = Vec::new();
+            for m in &sa.modifications {
+                mods.push(lower_continuous_modification(m, &mut ctx)?);
+            }
+            let condition = sa
+                .condition
+                .as_ref()
+                .map(|c| lower_condition(c, &mut ctx))
+                .transpose()?;
+            Ok(Ability::Static(mtg_ir::StaticAbility {
+                filter,
+                modifications: mods,
+                condition,
             }))
         }
     }
@@ -828,6 +847,11 @@ fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
 pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
     let mut parts = Vec::new();
 
+    if np.determiner == Some(DeterminerAst::Other) || np.determiner == Some(DeterminerAst::Another)
+    {
+        parts.push(Filter::Not(Box::new(Filter::SelfRef)));
+    }
+
     if let Some(f) = head_filter(&np.head)? {
         parts.push(f);
     }
@@ -876,6 +900,7 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Color(c) => Filter::Color(*c),
         AdjectiveAst::Tapped => Filter::Tapped,
         AdjectiveAst::Untapped => Filter::Not(Box::new(Filter::Tapped)),
+        AdjectiveAst::Enchanted | AdjectiveAst::Equipped => Filter::AttachedToSelf,
         AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
         AdjectiveAst::SuperType(st) => Filter::HasSupertype(*st),
         AdjectiveAst::Subtype(s) => Filter::HasSubtype(s.clone()),
@@ -951,5 +976,63 @@ fn apply_for_each(
             }
         }
         ForEachAst::Leading(_) => Err(unsupported("Leading \"for each\"")),
+    }
+}
+
+fn lower_continuous_modification(
+    m: &ContinuousModificationAst,
+    ctx: &mut LoweringContext,
+) -> Result<ContinuousModification, ParseError> {
+    match m {
+        ContinuousModificationAst::ModifyPt { power, toughness } => {
+            Ok(ContinuousModification::ModifyPt {
+                power: *power,
+                toughness: *toughness,
+            })
+        }
+        ContinuousModificationAst::SetPt { power, toughness } => {
+            Ok(ContinuousModification::SetPt {
+                power: lower_value(power, ctx)?,
+                toughness: lower_value(toughness, ctx)?,
+            })
+        }
+        ContinuousModificationAst::SetPtCda { power, toughness } => {
+            Ok(ContinuousModification::SetPtCda {
+                power: lower_value(power, ctx)?,
+                toughness: lower_value(toughness, ctx)?,
+            })
+        }
+        ContinuousModificationAst::SwitchPt => Ok(ContinuousModification::SwitchPt),
+        ContinuousModificationAst::AddKeyword(kw) => Ok(ContinuousModification::AddKeyword(*kw)),
+        ContinuousModificationAst::RemoveKeyword(kw) => {
+            Ok(ContinuousModification::RemoveKeyword(*kw))
+        }
+        ContinuousModificationAst::AddAbility(ab) => {
+            let mut sub_costs = Vec::new();
+            let lowered_ab = lower_ability(ab, &mut sub_costs)?;
+            Ok(ContinuousModification::AddAbility(Box::new(lowered_ab)))
+        }
+        ContinuousModificationAst::LoseAllAbilities => Ok(ContinuousModification::LoseAllAbilities),
+        ContinuousModificationAst::AddType(t) => Ok(ContinuousModification::AddType(*t)),
+        ContinuousModificationAst::SetType(t) => Ok(ContinuousModification::SetType(*t)),
+        ContinuousModificationAst::AddSubtype(s) => {
+            Ok(ContinuousModification::AddSubtype(s.clone()))
+        }
+        ContinuousModificationAst::SetSubtype(s) => {
+            Ok(ContinuousModification::SetSubtype(s.clone()))
+        }
+        ContinuousModificationAst::AddColor(c) => Ok(ContinuousModification::AddColor(*c)),
+        ContinuousModificationAst::SetColors(colors) => {
+            Ok(ContinuousModification::SetColors(colors.clone()))
+        }
+        ContinuousModificationAst::ChangeController(p) => {
+            Ok(ContinuousModification::ChangeController(*p))
+        }
+        ContinuousModificationAst::CantAttack => Ok(ContinuousModification::CantAttack),
+        ContinuousModificationAst::CantBlock => Ok(ContinuousModification::CantBlock),
+        ContinuousModificationAst::CantBeBlocked => Ok(ContinuousModification::CantBeBlocked),
+        ContinuousModificationAst::AttacksEachCombatIfAble => {
+            Ok(ContinuousModification::AttacksEachCombatIfAble)
+        }
     }
 }

@@ -33,12 +33,12 @@ function obj(id: number, name: string, qty = '1', token = false): Group {
       counters: {},
       markedDamage: 0,
       deathtouchDamage: false,
-      powerModifier: 0,
-      toughnessModifier: 0,
-      grantedKeywords: [],
+      appliedEffects: [],
+      timestamp: 0n,
       targets: [],
       attacking: null,
       blocking: null,
+      attachedTo: null,
     },
   } as unknown as Group;
 }

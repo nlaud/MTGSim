@@ -1,3 +1,4 @@
+use crate::continuous::{ComputedCharacteristics, EffectId};
 use crate::events::CombatDamageEvent;
 use crate::mana_pool::ManaPool;
 use crate::object::{Group, GroupId, ObjectKind, TargetChoice};
@@ -21,12 +22,16 @@ pub struct ObjectViewState {
     pub summoning_sick: bool,
     pub counters: BTreeMap<CounterKind, Qty>,
     pub marked_damage: i32,
-    pub power_modifier: i32,
-    pub toughness_modifier: i32,
-    pub granted_keywords: Vec<KeywordId>,
+    pub effective_power: Option<i32>,
+    pub effective_toughness: Option<i32>,
+    pub effective_keywords: Vec<KeywordId>,
+    #[serde(default)]
+    pub applied_effects: Vec<EffectId>,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<usize>,
     pub blocking: Option<GroupId>,
+    #[serde(default)]
+    pub attached_to: Option<GroupId>,
 }
 
 /// Sanitized view of a counted group.
@@ -42,6 +47,13 @@ pub struct GroupView {
 
 impl GroupView {
     pub fn from_group(g: &Group) -> Self {
+        Self::from_group_with_characteristics(g, None)
+    }
+
+    pub fn from_group_with_characteristics(
+        g: &Group,
+        chars: Option<&ComputedCharacteristics>,
+    ) -> Self {
         Self {
             id: g.id,
             qty: g.qty.clone(),
@@ -53,18 +65,20 @@ impl GroupView {
                     Some(g.state.kind.clone())
                 },
                 owner: g.state.owner.0,
-                controller: g.state.controller.0,
+                controller: chars.map(|c| c.controller).unwrap_or(g.state.controller.0),
                 tapped: g.state.tapped,
                 face_down: g.state.face_down,
                 summoning_sick: g.state.summoning_sick,
                 counters: g.state.counters.clone(),
                 marked_damage: g.state.marked_damage,
-                power_modifier: g.state.power_modifier,
-                toughness_modifier: g.state.toughness_modifier,
-                granted_keywords: g.state.granted_keywords.clone(),
+                effective_power: chars.and_then(|c| c.power),
+                effective_toughness: chars.and_then(|c| c.toughness),
+                effective_keywords: chars.map(|c| c.keywords.clone()).unwrap_or_default(),
+                applied_effects: g.state.applied_effects.clone(),
                 targets: g.state.targets.clone(),
                 attacking: g.state.attacking,
                 blocking: g.state.blocking,
+                attached_to: g.state.attached_to,
             },
         }
     }

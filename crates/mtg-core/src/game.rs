@@ -3,6 +3,9 @@ use crate::combat::{
     AttackDeclaration, AttackerInCombat, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
     CombatantInfo, DamageAssignment, assign_combat_damage, check_assignment, damage_choice,
 };
+use crate::continuous::{
+    ComputedCharacteristics, ContinuousEffectRecord, EffectId, sort_layer_records,
+};
 use crate::decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
 };
@@ -17,12 +20,14 @@ use crate::rng::Rng;
 use crate::turn::{Phase, Step};
 use crate::view::{FullView, GroupView, PlayerFullView, PlayerSeatView, SeatView};
 use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
+use mtg_ir::continuous::{ContinuousModification, EffectDuration, Layer};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::target::TargetFilter;
+use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardType, Filter, KeywordId};
 use std::sync::Arc;
 
@@ -215,6 +220,9 @@ pub struct Game {
     pub delayed_triggers: Vec<crate::triggers::DelayedTrigger>,
     pub granted_triggers: Vec<crate::triggers::GrantedTrigger>,
     pub pending_triggers: Vec<crate::triggers::PendingTrigger>,
+    pub continuous_effects: Vec<ContinuousEffectRecord>,
+    pub next_effect_id: u64,
+    pub next_timestamp: u64,
 
     pub stage: GameStage,
     pub decision_log: Vec<Decision>,
@@ -346,6 +354,9 @@ impl Game {
             delayed_triggers: Vec::new(),
             granted_triggers: Vec::new(),
             pending_triggers: Vec::new(),
+            continuous_effects: Vec::new(),
+            next_effect_id: 1,
+            next_timestamp: 1,
             stage: GameStage::Mulligan,
             decision_log: Vec::new(),
             pending_request: None,
@@ -377,6 +388,235 @@ impl Game {
         }
 
         Ok(game)
+    }
+
+    pub fn gen_effect_id(&mut self) -> EffectId {
+        let id = EffectId(self.next_effect_id);
+        self.next_effect_id += 1;
+        id
+    }
+
+    pub fn gen_timestamp(&mut self) -> u64 {
+        let ts = self.next_timestamp;
+        self.next_timestamp += 1;
+        ts
+    }
+
+    /// Computes characteristics for a group applying the Comprehensive Rules layer system (Rule 613).
+    pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
+        let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
+
+        // Gather all applicable continuous effect records for this object
+        let mut applicable_records: Vec<ContinuousEffectRecord> = Vec::new();
+
+        // 1. Game-level continuous effects (from spells and activated abilities)
+        for rec in &self.continuous_effects {
+            if let Some(ref filter) = rec.filter {
+                if let Some(ref cond) = rec.condition {
+                    if !self.eval_condition(cond, rec.controller) {
+                        continue;
+                    }
+                }
+                if self.matches_static_ability_filter(group, filter, rec.source, rec.controller) {
+                    applicable_records.push(rec.clone());
+                }
+            } else {
+                // Locked-in effect (Rule 611.2c)
+                if group.state.applied_effects.contains(&rec.id) {
+                    applicable_records.push(rec.clone());
+                }
+            }
+        }
+
+        // 2. Static abilities from permanents on the battlefield (Rule 611.3)
+        for src in &self.battlefield.groups {
+            let src_ctrl = src.state.controller.0;
+            if let Some(def) = self.get_card_def(&src.state.kind) {
+                for ab in &def.face.abilities {
+                    if let mtg_ir::Ability::Static(sa) = ab {
+                        if let Some(ref cond) = sa.condition {
+                            if !self.eval_condition(cond, src_ctrl) {
+                                continue;
+                            }
+                        }
+                        let applies =
+                            self.matches_static_ability_filter(group, &sa.filter, src.id, src_ctrl);
+                        if applies {
+                            for m in &sa.modifications {
+                                applicable_records.push(ContinuousEffectRecord {
+                                    id: EffectId(0),
+                                    timestamp: src.state.timestamp,
+                                    source: src.id,
+                                    controller: src_ctrl,
+                                    duration: EffectDuration::WhileSourceOnBattlefield,
+                                    modification: m.clone(),
+                                    filter: Some(sa.filter.clone()),
+                                    condition: sa.condition.clone(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group records by layer and sort each layer by dependency and timestamp
+        let layers = [
+            Layer::Copy,
+            Layer::Control,
+            Layer::Text,
+            Layer::Type,
+            Layer::Color,
+            Layer::Ability,
+            Layer::Pt7aCda,
+            Layer::Pt7bSet,
+            Layer::Pt7cModify,
+            Layer::Pt7dSwitch,
+            Layer::Rules,
+        ];
+
+        for layer in layers {
+            let mut layer_records: Vec<ContinuousEffectRecord> = applicable_records
+                .iter()
+                .filter(|r| r.modification.layer() == layer)
+                .cloned()
+                .collect();
+
+            sort_layer_records(&mut layer_records);
+
+            for rec in layer_records {
+                self.apply_continuous_modification(&mut chars, &rec.modification);
+            }
+
+            // At the end of Layer 7c, apply counters (Rule 613.4c)
+            if layer == Layer::Pt7cModify && chars.power.is_some() && chars.toughness.is_some() {
+                let p1 = group
+                    .state
+                    .counters
+                    .get(&CounterKind::P1P1)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0) as i32;
+                let m1 = group
+                    .state
+                    .counters
+                    .get(&CounterKind::M1M1)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0) as i32;
+                let counter_mod = p1 - m1;
+                if let Some(ref mut p) = chars.power {
+                    *p += counter_mod;
+                }
+                if let Some(ref mut t) = chars.toughness {
+                    *t += counter_mod;
+                }
+            }
+        }
+
+        chars
+    }
+
+    fn apply_continuous_modification(
+        &self,
+        chars: &mut ComputedCharacteristics,
+        m: &ContinuousModification,
+    ) {
+        match m {
+            ContinuousModification::ChangeController(p) => {
+                chars.controller = *p;
+            }
+            ContinuousModification::AddType(t) => {
+                if !chars.card_types.contains(t) {
+                    chars.card_types.push(*t);
+                }
+            }
+            ContinuousModification::SetType(t) => {
+                chars.card_types = vec![*t];
+            }
+            ContinuousModification::AddSubtype(st) => {
+                if !chars.subtypes.contains(st) {
+                    chars.subtypes.push(st.clone());
+                }
+            }
+            ContinuousModification::SetSubtype(st) => {
+                chars.subtypes = vec![st.clone()];
+            }
+            ContinuousModification::AddColor(c) => {
+                if !chars.colors.contains(c) {
+                    chars.colors.push(*c);
+                }
+            }
+            ContinuousModification::SetColors(colors) => {
+                chars.colors = colors.clone();
+            }
+            ContinuousModification::AddKeyword(kw) => {
+                if !chars.keywords.contains(kw) {
+                    chars.keywords.push(*kw);
+                }
+            }
+            ContinuousModification::RemoveKeyword(kw) => {
+                chars.keywords.retain(|k| k != kw);
+            }
+            ContinuousModification::AddAbility(ab) => {
+                chars.abilities.push(*ab.clone());
+                if let Ability::Keyword(kw) = ab.as_ref() {
+                    if !chars.keywords.contains(kw) {
+                        chars.keywords.push(*kw);
+                    }
+                }
+            }
+            ContinuousModification::LoseAllAbilities => {
+                chars.abilities.clear();
+                chars.keywords.clear();
+            }
+            ContinuousModification::SetPtCda { power, toughness }
+            | ContinuousModification::SetPt { power, toughness } => {
+                chars.power = Some(self.eval_val_simple(power));
+                chars.toughness = Some(self.eval_val_simple(toughness));
+            }
+            ContinuousModification::ModifyPt { power, toughness } => {
+                if let Some(ref mut p) = chars.power {
+                    *p += power;
+                }
+                if let Some(ref mut t) = chars.toughness {
+                    *t += toughness;
+                }
+            }
+            ContinuousModification::SwitchPt => {
+                std::mem::swap(&mut chars.power, &mut chars.toughness);
+            }
+            ContinuousModification::CantAttack => {
+                chars.cant_attack = true;
+            }
+            ContinuousModification::CantBlock => {
+                chars.cant_block = true;
+            }
+            ContinuousModification::CantBeBlocked => {
+                chars.cant_be_blocked = true;
+            }
+            ContinuousModification::AttacksEachCombatIfAble => {
+                chars.attacks_each_combat_if_able = true;
+            }
+            ContinuousModification::CostReduction(_) | ContinuousModification::CostIncrease(_) => {}
+        }
+    }
+
+    fn eval_val_simple(&self, val: &Value) -> i32 {
+        match val {
+            Value::Fixed(q) => q.to_i64().unwrap_or(0) as i32,
+            _ => 0,
+        }
+    }
+
+    pub fn eval_condition(&self, cond: &Condition, controller: usize) -> bool {
+        self.evaluate_condition(cond, controller, &crate::events::TriggerContext::default())
+    }
+
+    pub fn effective_power(&self, group: &Group) -> Option<i32> {
+        self.compute_characteristics(group).power
+    }
+
+    pub fn effective_toughness(&self, group: &Group) -> Option<i32> {
+        self.compute_characteristics(group).toughness
     }
 
     pub fn gen_group_id(&mut self) -> GroupId {
@@ -517,13 +757,10 @@ impl Game {
             // Rule 704.5f & 704.5g & 704.5h: Creature death from toughness <= 0, lethal damage, or deathtouch damage
             let mut dead_groups = Vec::new();
             for group in &self.battlefield.groups {
-                if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def.is_creature()
-                {
-                    let eff_toughness = group
-                        .state
-                        .effective_toughness(def.face.toughness.unwrap_or(0));
-                    let indestructible = is_indestructible(&self.keywords_of(&group.state));
+                let chars = self.compute_characteristics(group);
+                if chars.card_types.contains(&CardType::Creature) {
+                    let eff_toughness = chars.toughness.unwrap_or(0);
+                    let indestructible = is_indestructible(&chars.keywords);
 
                     let dies_zero_toughness = eff_toughness <= 0;
                     let dies_damage = !indestructible
@@ -658,24 +895,16 @@ impl Game {
 
     /// The keywords an object has: printed on its card or token, and granted by effects.
     pub fn keywords_of(&self, state: &ObjectState) -> Vec<KeywordId> {
-        let mut keywords = self
-            .get_card_def(&state.kind)
-            .map(|d| d.face.keywords)
-            .unwrap_or_default();
-        for kw in &state.granted_keywords {
-            if !keywords.contains(kw) {
-                keywords.push(*kw);
-            }
+        if let Some(g) = self.battlefield.groups.iter().find(|g| &g.state == state) {
+            return self.compute_characteristics(g).keywords;
         }
-        keywords
+        let dummy = Group::new(GroupId(0), Qty::ONE, state.clone());
+        self.compute_characteristics(&dummy).keywords
     }
 
     /// Whether an object has a keyword, printed or granted.
     pub fn has_keyword(&self, state: &ObjectState, keyword: KeywordId) -> bool {
-        state.granted_keywords.contains(&keyword)
-            || self
-                .get_card_def(&state.kind)
-                .is_some_and(|d| d.face.keywords.contains(&keyword))
+        self.keywords_of(state).contains(&keyword)
     }
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
@@ -871,13 +1100,16 @@ impl Game {
                         let active = PlayerId(self.active_player);
                         let mut legal_attackers = Vec::new();
                         for g in &self.battlefield.groups {
-                            if g.state.controller == active
-                                && !g.state.tapped
-                                && let Some(def) = self.get_card_def(&g.state.kind)
-                                && def.is_creature()
-                                && can_attack(g.state.summoning_sick, &self.keywords_of(&g.state))
-                            {
-                                legal_attackers.push(g.id);
+                            if g.state.controller == active && !g.state.tapped {
+                                let chars = self.compute_characteristics(g);
+                                if chars
+                                    .card_types
+                                    .contains(&mtg_ir::card_type::CardType::Creature)
+                                    && !chars.cant_attack
+                                    && can_attack(g.state.summoning_sick, &chars.keywords)
+                                {
+                                    legal_attackers.push(g.id);
+                                }
                             }
                         }
 
@@ -986,12 +1218,24 @@ impl Game {
                     }
 
                     // Rule 514.2: Damage wears off and until end of turn effects end
+                    let expired_ids: std::collections::HashSet<crate::continuous::EffectId> = self
+                        .continuous_effects
+                        .iter()
+                        .filter(|e| {
+                            e.duration == mtg_ir::continuous::EffectDuration::UntilEndOfTurn
+                        })
+                        .map(|e| e.id)
+                        .collect();
+                    self.continuous_effects.retain(|e| {
+                        e.duration != mtg_ir::continuous::EffectDuration::UntilEndOfTurn
+                    });
+
                     for g in &mut self.battlefield.groups {
                         g.state.marked_damage = 0;
                         g.state.deathtouch_damage = false;
-                        g.state.power_modifier = 0;
-                        g.state.toughness_modifier = 0;
-                        g.state.granted_keywords.clear();
+                        g.state
+                            .applied_effects
+                            .retain(|id| !expired_ids.contains(id));
                         g.state.attacking = None;
                         g.state.blocking = None;
                         g.state.triggers_this_turn.clear();
@@ -1053,6 +1297,33 @@ impl Game {
 
     pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
         self.state_matches_filter(&group.state, filter, viewer)
+    }
+
+    pub fn matches_static_ability_filter(
+        &self,
+        group: &Group,
+        filter: &Filter,
+        source_id: GroupId,
+        viewer: usize,
+    ) -> bool {
+        match filter {
+            Filter::SelfRef => group.id == source_id,
+            Filter::AttachedToSelf => {
+                let src_group = self.battlefield.find(source_id);
+                src_group.is_some_and(|s| s.state.attached_to == Some(group.id))
+                    || group.state.attached_to == Some(source_id)
+            }
+            Filter::And(filters) => filters
+                .iter()
+                .all(|f| self.matches_static_ability_filter(group, f, source_id, viewer)),
+            Filter::Or(filters) => filters
+                .iter()
+                .any(|f| self.matches_static_ability_filter(group, f, source_id, viewer)),
+            Filter::Not(inner) => {
+                !self.matches_static_ability_filter(group, inner, source_id, viewer)
+            }
+            other => self.state_matches_filter(&group.state, other, viewer),
+        }
     }
 
     /// Evaluates a filter against one object, including mana value, power and toughness
@@ -2703,24 +2974,28 @@ impl Game {
             if attackers.is_empty() {
                 continue;
             }
-            let attacker_keywords: Vec<Vec<KeywordId>> = attackers
+            let attacker_info: Vec<(Vec<KeywordId>, bool)> = attackers
                 .iter()
                 .filter_map(|id| self.battlefield.find(*id))
-                .map(|g| self.keywords_of(&g.state))
+                .map(|g| {
+                    let chars = self.compute_characteristics(g);
+                    (chars.keywords, chars.cant_be_blocked)
+                })
                 .collect();
             let mut legal_blockers = Vec::new();
             for g in &self.battlefield.groups {
-                if g.state.controller.0 == seat
-                    && !g.state.tapped
-                    && let Some(def) = self.get_card_def(&g.state.kind)
-                    && def.is_creature()
-                {
-                    let blocker_keywords = self.keywords_of(&g.state);
-                    if attacker_keywords
-                        .iter()
-                        .any(|a| can_block(a, &blocker_keywords))
+                if g.state.controller.0 == seat && !g.state.tapped {
+                    let chars = self.compute_characteristics(g);
+                    if chars
+                        .card_types
+                        .contains(&mtg_ir::card_type::CardType::Creature)
+                        && !chars.cant_block
                     {
-                        legal_blockers.push(g.id);
+                        if attacker_info.iter().any(|(a_kw, cant_be_blocked)| {
+                            !cant_be_blocked && can_block(a_kw, &chars.keywords)
+                        }) {
+                            legal_blockers.push(g.id);
+                        }
                     }
                 }
             }
@@ -2761,13 +3036,13 @@ impl Game {
     /// Each attacking group still on the battlefield, with its blockers still there.
     fn combat_attackers(&self) -> Vec<AttackerInCombat> {
         let combatant = |g: &Group| -> Option<CombatantInfo> {
-            let def = self.get_card_def(&g.state.kind)?;
+            let chars = self.compute_characteristics(g);
             Some(CombatantInfo {
                 group_id: g.id,
                 qty: g.qty.clone(),
-                power: g.state.effective_power(def.face.power.unwrap_or(0)),
-                toughness: g.state.effective_toughness(def.face.toughness.unwrap_or(0)),
-                keywords: self.keywords_of(&g.state),
+                power: chars.power.unwrap_or(0),
+                toughness: chars.toughness.unwrap_or(0),
+                keywords: chars.keywords,
                 marked_damage: g.state.marked_damage,
             })
         };
@@ -2883,7 +3158,12 @@ impl Game {
                 .battlefield
                 .groups
                 .iter()
-                .map(GroupView::from_group)
+                .map(|g| {
+                    GroupView::from_group_with_characteristics(
+                        g,
+                        Some(&self.compute_characteristics(g)),
+                    )
+                })
                 .collect(),
             stack: self.stack.runs.iter().map(GroupView::from_group).collect(),
             exile: self

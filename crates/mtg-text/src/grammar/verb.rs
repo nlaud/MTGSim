@@ -546,7 +546,7 @@ fn parse_pump_and_keywords(
     })
 }
 
-fn try_parse_next_keyword(stream: &mut TokenStream) -> Option<mtg_ir::keyword::KeywordId> {
+pub fn try_parse_next_keyword(stream: &mut TokenStream) -> Option<mtg_ir::keyword::KeywordId> {
     if let Some(w1) = stream.peek_word() {
         let w1_lower = w1.to_lowercase();
         if let Some(w2_tok) = stream.peek_at(1) {

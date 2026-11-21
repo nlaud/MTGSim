@@ -5,6 +5,7 @@
 pub mod casting;
 pub mod catalog;
 pub mod combat;
+pub mod continuous;
 pub mod decision;
 pub mod events;
 pub mod game;
@@ -26,6 +27,7 @@ pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
+pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
 pub use decision::{
     BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
 };

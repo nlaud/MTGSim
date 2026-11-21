@@ -1253,3 +1253,226 @@ fn test_phase4_all_trigger_patterns() {
         _ => panic!("expected triggered"),
     }
 }
+
+#[test]
+fn test_phase4_static_ability_parsing() {
+    mtg_text::registry::register_subtype("Plains");
+    mtg_text::registry::register_subtype("Beast");
+
+    // 1. Mass pump
+    let anthem = mtg_text::parse_card(
+        "Test Glorious Anthem",
+        Some("{1}{W}{W}"),
+        "Enchantment",
+        Some("Creatures you control get +1/+1."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse anthem");
+    match &anthem.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::ModifyPt {
+                    power: 1,
+                    toughness: 1
+                }]
+            );
+            assert!(sa.condition.is_none());
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 2. Lord pump (other creatures)
+    let lord = mtg_text::parse_card(
+        "Test Elven Chief",
+        Some("{1}{G}{G}"),
+        "Creature - Elf",
+        Some("Other creatures you control get +1/+1."),
+        Some("2"),
+        Some("2"),
+        None,
+        None,
+    )
+    .expect("parse lord");
+    match &lord.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::ModifyPt {
+                    power: 1,
+                    toughness: 1
+                }]
+            );
+            assert!(matches!(
+                sa.filter,
+                mtg_ir::filter::Filter::And(ref parts) if parts.contains(&mtg_ir::filter::Filter::Not(Box::new(mtg_ir::filter::Filter::SelfRef)))
+            ));
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 3. Keyword grant
+    let vigilance_grant = mtg_text::parse_card(
+        "Test Brave Banner",
+        Some("{2}{W}"),
+        "Enchantment",
+        Some("Creatures you control have vigilance."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse banner");
+    match &vigilance_grant.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::AddKeyword(
+                    mtg_ir::keyword::KeywordId::Vigilance
+                )]
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 4. Condition: you control a Plains
+    let conditional_pump = mtg_text::parse_card(
+        "Test Plains Charger",
+        Some("{1}{W}"),
+        "Creature - Human",
+        Some("~ gets +2/+2 as long as you control a Plains."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse conditional pump");
+    match &conditional_pump.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::ModifyPt {
+                    power: 2,
+                    toughness: 2
+                }]
+            );
+            assert!(matches!(
+                sa.condition,
+                Some(mtg_ir::trigger::Condition::YouControl(_))
+            ));
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 5. Condition: your turn
+    let turn_pump = mtg_text::parse_card(
+        "Test Sun Fighter",
+        Some("{R}"),
+        "Creature - Goblin",
+        Some("~ gets +1/+1 as long as it's your turn."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse turn pump");
+    match &turn_pump.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(sa.condition, Some(mtg_ir::trigger::Condition::YourTurn));
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 6. Rules modifications: can't attack, can't block, can't be blocked
+    let pacifism_shape = mtg_text::parse_card(
+        "Test Peace Ward",
+        Some("{1}{W}"),
+        "Enchantment - Aura",
+        Some("Enchanted creature can't attack or block."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse peace ward");
+    match &pacifism_shape.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![
+                    mtg_ir::continuous::ContinuousModification::CantAttack,
+                    mtg_ir::continuous::ContinuousModification::CantBlock
+                ]
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    let unblockable = mtg_text::parse_card(
+        "Test Shadow Lurker",
+        Some("{U}"),
+        "Creature - Rogue",
+        Some("~ can't be blocked."),
+        Some("1"),
+        Some("1"),
+        None,
+        None,
+    )
+    .expect("parse unblockable");
+    match &unblockable.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::CantBeBlocked]
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 7. Lose all abilities
+    let humility_shape = mtg_text::parse_card(
+        "Test Quiet Field",
+        Some("{2}{W}{W}"),
+        "Enchantment",
+        Some("Creatures you control lose all abilities."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse quiet field");
+    match &humility_shape.abilities[0] {
+        Ability::Static(sa) => {
+            assert_eq!(
+                sa.modifications,
+                vec![mtg_ir::continuous::ContinuousModification::LoseAllAbilities]
+            );
+        }
+        _ => panic!("expected static"),
+    }
+
+    // 8. CDA
+    let cda_beast = mtg_text::parse_card(
+        "Test Collective Beast",
+        Some("{3}{G}"),
+        "Creature - Beast",
+        Some("~'s power and toughness are each equal to the number of creatures you control."),
+        Some("*"),
+        Some("*"),
+        None,
+        None,
+    )
+    .expect("parse cda beast");
+    match &cda_beast.abilities[0] {
+        Ability::Static(sa) => {
+            assert!(matches!(
+                sa.modifications[0],
+                mtg_ir::continuous::ContinuousModification::SetPtCda { .. }
+            ));
+        }
+        _ => panic!("expected static"),
+    }
+}

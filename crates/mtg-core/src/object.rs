@@ -1,7 +1,7 @@
 use crate::catalog::TokenDef;
+use crate::continuous::EffectId;
 use crate::qty::Qty;
 use crate::zone::ObjectSnapshot;
-use mtg_ir::keyword::KeywordId;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -119,12 +119,15 @@ pub struct ObjectState {
     pub counters: BTreeMap<CounterKind, Qty>,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
-    pub power_modifier: i32,
-    pub toughness_modifier: i32,
-    pub granted_keywords: Vec<KeywordId>,
+    #[serde(default)]
+    pub applied_effects: Vec<EffectId>,
+    #[serde(default)]
+    pub timestamp: u64,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<usize>,
     pub blocking: Option<GroupId>,
+    #[serde(default)]
+    pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub activations_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
@@ -145,12 +148,12 @@ impl ObjectState {
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
-            power_modifier: 0,
-            toughness_modifier: 0,
-            granted_keywords: Vec::new(),
+            applied_effects: Vec::new(),
+            timestamp: 0,
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            attached_to: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -168,12 +171,12 @@ impl ObjectState {
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
-            power_modifier: 0,
-            toughness_modifier: 0,
-            granted_keywords: Vec::new(),
+            applied_effects: Vec::new(),
+            timestamp: 0,
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            attached_to: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -191,12 +194,12 @@ impl ObjectState {
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
-            power_modifier: 0,
-            toughness_modifier: 0,
-            granted_keywords: Vec::new(),
+            applied_effects: Vec::new(),
+            timestamp: 0,
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            attached_to: None,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -214,7 +217,7 @@ impl ObjectState {
             .get(&CounterKind::M1M1)
             .and_then(|q| q.to_i64())
             .unwrap_or(0) as i32;
-        base_power + self.power_modifier + p1 - m1
+        base_power + p1 - m1
     }
 
     pub fn effective_toughness(&self, base_toughness: i32) -> i32 {
@@ -228,7 +231,7 @@ impl ObjectState {
             .get(&CounterKind::M1M1)
             .and_then(|q| q.to_i64())
             .unwrap_or(0) as i32;
-        base_toughness + self.toughness_modifier + p1 - m1
+        base_toughness + p1 - m1
     }
 }
 

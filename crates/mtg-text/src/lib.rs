@@ -59,20 +59,28 @@ pub fn parse_card(
 
     let parsed_power = match power {
         Some(s) if !s.trim().is_empty() => {
-            let p = s.trim().parse::<i32>().map_err(|_| {
-                ParseError::InvalidPowerToughness(format!("Non-integer power: '{s}'"))
-            })?;
-            Some(p)
+            if s.trim() == "*" {
+                Some(0)
+            } else {
+                let p = s.trim().parse::<i32>().map_err(|_| {
+                    ParseError::InvalidPowerToughness(format!("Non-integer power: '{s}'"))
+                })?;
+                Some(p)
+            }
         }
         _ => None,
     };
 
     let parsed_toughness = match toughness {
         Some(s) if !s.trim().is_empty() => {
-            let t = s.trim().parse::<i32>().map_err(|_| {
-                ParseError::InvalidPowerToughness(format!("Non-integer toughness: '{s}'"))
-            })?;
-            Some(t)
+            if s.trim() == "*" {
+                Some(0)
+            } else {
+                let t = s.trim().parse::<i32>().map_err(|_| {
+                    ParseError::InvalidPowerToughness(format!("Non-integer toughness: '{s}'"))
+                })?;
+                Some(t)
+            }
         }
         _ => None,
     };

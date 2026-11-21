@@ -1,5 +1,7 @@
+use crate::continuous::ContinuousModification;
 use crate::cost::Cost;
 use crate::effect::Effect;
+use crate::filter::Filter;
 use crate::keyword::KeywordId;
 pub use crate::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
@@ -16,6 +18,20 @@ pub enum ActivationRestriction {
     SorcerySpeed,
     /// "Activate only once each turn."
     OncePerTurn,
+}
+
+/// A static ability that continuously modifies the game state (rule 113.3d, 604).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct StaticAbility {
+    /// The objects or players this static ability affects.
+    pub filter: Filter,
+    /// The modifications applied while the ability is active.
+    pub modifications: Vec<ContinuousModification>,
+    /// Optional condition required for the ability to function (e.g. "as long as it's your turn").
+    #[serde(default)]
+    pub condition: Option<Condition>,
 }
 
 /// An ability on an object (rule 113).
@@ -37,4 +53,6 @@ pub enum Ability {
     Triggered(TriggeredAbility),
     /// Keyword ability (rule 113.3c).
     Keyword(KeywordId),
+    /// Static ability that generates continuous effects (rule 113.3d, 604).
+    Static(StaticAbility),
 }
