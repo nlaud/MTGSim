@@ -578,6 +578,22 @@ impl CardDatabase {
                                 ));
                             }
                         } else {
+                            if let Some(mut override_face) =
+                                crate::overrides::get_override(oracle_id)
+                            {
+                                let name: String = conn
+                                    .query_row(
+                                        "SELECT name FROM cards WHERE oracle_id = ?1",
+                                        params![oracle_id],
+                                        |row| row.get(0),
+                                    )
+                                    .unwrap_or_else(|_| oracle_id.to_string());
+                                override_face.name = name;
+                                return Ok((
+                                    override_face,
+                                    SupportStatus::Partial("Card uses an override".to_string()),
+                                ));
+                            }
                             let name: String = conn
                                 .query_row(
                                     "SELECT name FROM cards WHERE oracle_id = ?1",
@@ -638,14 +654,25 @@ impl CardDatabase {
         let (face, status, status_str, reason) = match parse_result {
             Ok(face) => (face, SupportStatus::Implemented, "implemented", None),
             Err(e) => {
-                let reason = e.to_string();
-                let inert = mtg_ir::CardFace::inert(&detail.name);
-                (
-                    inert,
-                    SupportStatus::Unimplemented(reason.clone()),
-                    "unimplemented",
-                    Some(reason),
-                )
+                if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
+                    override_face.name = detail.name.clone();
+                    let reason = "Card uses an override".to_string();
+                    (
+                        override_face,
+                        SupportStatus::Partial(reason.clone()),
+                        "partial",
+                        Some(reason),
+                    )
+                } else {
+                    let reason = e.to_string();
+                    let inert = mtg_ir::CardFace::inert(&detail.name);
+                    (
+                        inert,
+                        SupportStatus::Unimplemented(reason.clone()),
+                        "unimplemented",
+                        Some(reason),
+                    )
+                }
             }
         };
 

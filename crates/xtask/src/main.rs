@@ -35,6 +35,10 @@ enum Commands {
         /// Print up to five example cards whose unparsed span equals this text
         #[arg(long)]
         sample: Option<String>,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
     },
 
     /// Downloads and imports Scryfall card data into local SQLite database
@@ -68,8 +72,8 @@ fn main() -> anyhow::Result<()> {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
         }
-        Commands::ParseCoverage { sample } => {
-            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref())?;
+        Commands::ParseCoverage { sample, db } => {
+            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref(), db.as_deref())?;
         }
         Commands::CardsUpdate { api_base } => {
             cards_update::run_cards_update(&repo_root(), api_base.as_deref())?;
