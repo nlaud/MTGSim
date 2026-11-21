@@ -6,6 +6,7 @@ pub mod deck_store;
 pub mod decklist;
 pub mod format;
 pub mod names;
+pub mod overrides;
 pub mod scryfall;
 pub mod support;
 pub mod validate;
@@ -16,6 +17,7 @@ pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedC
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
 pub use format::{FormatKey, card_copy_limit};
 pub use names::{fold_name, is_ignored_layout};
+pub use overrides::{get_override, has_override, load_overrides};
 pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{

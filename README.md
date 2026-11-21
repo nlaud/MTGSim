@@ -62,7 +62,7 @@ cargo xtask parse-coverage --db <path-to-cards.sqlite>
 cargo xtask parse-coverage --sample "<unparsed span>"
 ```
 
-The first command prints the overall share of fully parsed cards, a breakdown of legal cards and coverage per format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Pauper), and the 30 most common unparsed spans.
+The first command prints the overall share of fully parsed cards, the count of cards using an override, a breakdown of legal cards and coverage per format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Pauper), and the 30 most common unparsed spans.
 The `--db` option reads an alternate SQLite card database file.
 The `--sample` command prints example cards for one span.
 The report reads local data only and is never committed.

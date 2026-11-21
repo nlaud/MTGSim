@@ -187,7 +187,292 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         });
     }
 
+    // 5. Override file checks
+    if (normalized_path == "crates/mtg-cards/overrides/overrides.json"
+        || normalized_path.ends_with("/overrides.json"))
+        && let Some(v) = check_overrides_file(path, bytes)
+    {
+        return Some(v);
+    }
+
     None
+}
+
+pub fn check_overrides_file(path: &str, bytes: &[u8]) -> Option<Violation> {
+    let json: serde_json::Value = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Override file".to_string(),
+                reason: format!("Invalid JSON: {e}"),
+            });
+        }
+    };
+
+    let obj = match json.as_object() {
+        Some(o) => o,
+        None => {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Override file".to_string(),
+                reason: "Root of overrides.json must be an object".to_string(),
+            });
+        }
+    };
+
+    for (key, val) in obj {
+        if !is_valid_id(key) {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Override file".to_string(),
+                reason: format!("Disallowed Oracle ID key: '{key}'"),
+            });
+        }
+
+        if let Some(reason) = validate_override_val(val) {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "Override file".to_string(),
+                reason,
+            });
+        }
+    }
+
+    None
+}
+
+fn is_valid_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn is_valid_field_name(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+const KNOWN_IR_ENUM_TAGS: &[&str] = &[
+    "spell",
+    "activated",
+    "triggered",
+    "keyword",
+    "static",
+    "mana",
+    "tap",
+    "sacrificeSelf",
+    "sacrifice",
+    "payLife",
+    "loyalty",
+    "sorcerySpeed",
+    "oncePerTurn",
+    "dealDamage",
+    "draw",
+    "gainLife",
+    "loseLife",
+    "destroy",
+    "exile",
+    "createToken",
+    "putCounters",
+    "counterSpell",
+    "untap",
+    "continuousMod",
+    "addMana",
+    "copy",
+    "target",
+    "filtered",
+    "hasType",
+    "hasSupertype",
+    "hasSubtype",
+    "subtypeBatch",
+    "controller",
+    "color",
+    "tapped",
+    "propertyCompare",
+    "and",
+    "or",
+    "not",
+    "object",
+    "player",
+    "anyTarget",
+    "filter",
+    "upTo",
+    "exactly",
+    "between",
+    "source",
+    "result",
+    "triggering",
+    "you",
+    "owner",
+    "targetPlayer",
+    "each",
+    "triggeringPlayer",
+    "p1p1",
+    "m1m1",
+    "defense",
+    "lore",
+    "power",
+    "toughness",
+    "manaValue",
+    "colors",
+    "cardTypes",
+    "subtypes",
+    "counterCount",
+    "equal",
+    "lessOrEqual",
+    "greaterOrEqual",
+    "less",
+    "greater",
+    "fixed",
+    "x",
+    "eventAmount",
+    "property",
+    "count",
+    "countMatching",
+    "sum",
+    "product",
+    "difference",
+    "untilEndOfTurn",
+    "whileOnBattlefield",
+    "untilYourNextTurn",
+    "indefinite",
+    "artifact",
+    "battle",
+    "creature",
+    "enchantment",
+    "instant",
+    "land",
+    "planeswalker",
+    "sorcery",
+    "basic",
+    "legendary",
+    "snow",
+    "world",
+    "white",
+    "blue",
+    "black",
+    "red",
+    "green",
+    "colorless",
+    "flying",
+    "firstStrike",
+    "doubleStrike",
+    "deathtouch",
+    "haste",
+    "lifelink",
+    "trample",
+    "vigilance",
+    "flash",
+    "defender",
+    "reach",
+    "ward",
+    "menace",
+    "indestructible",
+    "hexproof",
+    "shroud",
+];
+
+const KNOWN_SUBTYPES: &[&str] = &[
+    "Bear",
+    "Elf",
+    "Goblin",
+    "Human",
+    "Zombie",
+    "Wizard",
+    "Warrior",
+    "Knight",
+    "Dragon",
+    "Angel",
+    "Demon",
+    "Beast",
+    "Bird",
+    "Cat",
+    "Dog",
+    "Fish",
+    "Snake",
+    "Spider",
+    "Treefolk",
+    "Vampire",
+    "Sliver",
+    "Merfolk",
+    "Aura",
+    "Equipment",
+    "Vehicle",
+    "Forest",
+    "Island",
+    "Mountain",
+    "Swamp",
+    "Plains",
+    "Saga",
+];
+
+fn is_allowed_override_string(s: &str) -> bool {
+    if s.is_empty() {
+        return true;
+    }
+    if s.parse::<i64>().is_ok() || s.parse::<f64>().is_ok() {
+        return true;
+    }
+    if is_valid_id(s) && (s.contains('-') || s.starts_with("test") || s.starts_with("synthetic")) {
+        return true;
+    }
+    if KNOWN_IR_ENUM_TAGS.contains(&s) {
+        return true;
+    }
+    if KNOWN_SUBTYPES.contains(&s)
+        || mtg_text::registry::lookup_subtype(s).is_some()
+        || mtg_text::registry::parse_color(s).is_some()
+        || mtg_text::registry::parse_mana_color(s).is_some()
+        || mtg_text::registry::parse_card_type(s).is_some()
+        || mtg_text::registry::parse_supertype(s).is_some()
+        || mtg_text::registry::parse_keyword(s).is_some()
+    {
+        return true;
+    }
+    if is_valid_field_name(s) {
+        return true;
+    }
+    false
+}
+
+fn validate_override_val(val: &serde_json::Value) -> Option<String> {
+    match val {
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => None,
+        serde_json::Value::String(s) => {
+            if !is_allowed_override_string(s) {
+                Some(format!("Disallowed value in overrides: '{s}'"))
+            } else {
+                None
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for elem in arr {
+                if let Some(err) = validate_override_val(elem) {
+                    return Some(err);
+                }
+            }
+            None
+        }
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                if !is_valid_field_name(k) {
+                    return Some(format!("Disallowed field name: '{k}'"));
+                }
+                if k == "name"
+                    && let serde_json::Value::String(name_val) = v
+                    && !name_val.is_empty()
+                {
+                    return Some(format!(
+                        "Overrides must hold no card names: 'name' must be empty, found '{name_val}'"
+                    ));
+                }
+                if let Some(err) = validate_override_val(v) {
+                    return Some(err);
+                }
+            }
+            None
+        }
+    }
 }
 
 /// Runs content check on all tracked files in the git repository at `root`.
@@ -398,5 +683,52 @@ mod tests {
         let sqlite_bytes = b"SQLite format 3\0\x04\x00\x01\x01";
         let v_magic = check_file("doc.txt", sqlite_bytes).expect("expected SQLite magic violation");
         assert_eq!(v_magic.kind, "Database");
+    }
+
+    #[test]
+    fn test_overrides_file_validation() {
+        let clean = br#"{
+            "00000000-0000-0000-0000-000000000001": {
+                "name": "",
+                "manaCost": null,
+                "additionalCosts": [],
+                "cardTypes": ["creature"],
+                "supertypes": [],
+                "subtypes": ["Bear"],
+                "power": 2,
+                "toughness": 2,
+                "loyalty": null,
+                "defense": null,
+                "keywords": [],
+                "abilities": []
+            }
+        }"#;
+        assert_eq!(
+            check_file("crates/mtg-cards/overrides/overrides.json", clean),
+            None
+        );
+
+        // Disallow card names in name field
+        let with_name = br#"{
+            "00000000-0000-0000-0000-000000000001": {
+                "name": "Synthetic Bear"
+            }
+        }"#;
+        let v_name = check_file("crates/mtg-cards/overrides/overrides.json", with_name)
+            .expect("expected violation for name");
+        assert_eq!(v_name.kind, "Override file");
+        assert!(v_name.reason.contains("Overrides must hold no card names"));
+
+        // Disallow rules text
+        let with_text = br#"{
+            "00000000-0000-0000-0000-000000000001": {
+                "name": "",
+                "abilities": ["Whenever this creature attacks, draw a card."]
+            }
+        }"#;
+        let v_text = check_file("crates/mtg-cards/overrides/overrides.json", with_text)
+            .expect("expected violation for text");
+        assert_eq!(v_text.kind, "Override file");
+        assert!(v_text.reason.contains("Disallowed value in overrides"));
     }
 }

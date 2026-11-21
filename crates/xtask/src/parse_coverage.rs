@@ -28,6 +28,7 @@ pub struct FormatCoverage {
 pub struct CoverageReport {
     pub total_cards: usize,
     pub parsed_cards: usize,
+    pub override_cards: usize,
     pub format_coverage: Vec<FormatCoverage>,
     pub unparsed_spans: HashMap<String, usize>,
     pub sample_cards: Vec<(String, String)>,
@@ -52,6 +53,7 @@ pub fn evaluate_coverage(
 
     let mut total_cards = 0usize;
     let mut parsed_cards = 0usize;
+    let mut override_cards = 0usize;
     let mut unparsed_spans: HashMap<String, usize> = HashMap::new();
     let mut sample_cards = Vec::new();
 
@@ -78,7 +80,7 @@ pub fn evaluate_coverage(
 
     for row in rows {
         let (
-            _oracle_id,
+            oracle_id,
             name,
             layout,
             mana_cost,
@@ -123,11 +125,17 @@ pub fn evaluate_coverage(
                 if !trimmed.is_empty() {
                     *unparsed_spans.entry(trimmed).or_insert(0) += 1;
                 }
+                if mtg_cards::has_override(&oracle_id) {
+                    override_cards += 1;
+                }
                 false
             }
             Err(e) => {
                 let msg = format!("{e}");
                 *unparsed_spans.entry(msg).or_insert(0) += 1;
+                if mtg_cards::has_override(&oracle_id) {
+                    override_cards += 1;
+                }
                 false
             }
         };
@@ -161,6 +169,7 @@ pub fn evaluate_coverage(
     Ok(CoverageReport {
         total_cards,
         parsed_cards,
+        override_cards,
         format_coverage,
         unparsed_spans,
         sample_cards,
@@ -184,6 +193,7 @@ pub fn print_coverage_report(report: &CoverageReport) {
         "Fully parsed cards:    {} ({percentage:.2}%)",
         report.parsed_cards
     );
+    println!("Cards using override:  {}", report.override_cards);
     println!(
         "Unparsed cards:        {}",
         report.total_cards - report.parsed_cards
@@ -323,7 +333,7 @@ mod tests {
             "INSERT INTO cards (oracle_id, name, layout, mana_cost, cmc, type_line, oracle_text, colors, color_identity, keywords, legalities, power, toughness, loyalty, defense, default_printing_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             rusqlite::params![
-                "card-3",
+                "00000000-0000-0000-0000-000000000001",
                 "Synthetic Complex",
                 "normal",
                 "{U}",
@@ -396,6 +406,7 @@ mod tests {
         let report = evaluate_coverage(&conn, None).expect("evaluate");
         assert_eq!(report.total_cards, 3);
         assert_eq!(report.parsed_cards, 2);
+        assert_eq!(report.override_cards, 1);
 
         let by_key: HashMap<String, &FormatCoverage> = report
             .format_coverage
