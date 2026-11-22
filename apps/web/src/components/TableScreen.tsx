@@ -56,6 +56,7 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { CopyChoiceDialog } from './table/CopyChoiceDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
@@ -139,6 +140,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} chooses what to sacrifice`;
     case 'chooseFace':
       return `${name} chooses a face`;
+    case 'chooseCopy':
+      return `${name} chooses what to copy`;
     default:
       return null;
   }
@@ -1616,12 +1619,27 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         />
       )}
 
+      {activeRequest?.kind === 'chooseCopy' && canViewerAct && (
+        <CopyChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.candidates.map((id) => ({
+            id,
+            name: nameOfGroup(id) ?? 'Permanent',
+          }))}
+          sourceName={nameOfGroup(activeRequest.object)}
+          onConfirm={(choice) => {
+            sendDecision({ action: 'chooseCopy', choice });
+          }}
+        />
+      )}
+
       {activeRequest?.kind === 'chooseModes' && canViewerAct && (
         <ModeChoiceDialog
           key={currentView.decisionIndex}
           modes={activeRequest.modes}
           minModes={activeRequest.minModes}
           maxModes={activeRequest.maxModes}
+          legalModes={activeRequest.legalModes}
           sourceName={nameOfGroup(activeRequest.spellGroupId)}
           onConfirm={(modes) => {
             sendDecision({ action: 'chooseModes', modes });

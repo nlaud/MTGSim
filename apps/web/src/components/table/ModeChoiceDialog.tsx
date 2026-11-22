@@ -9,6 +9,8 @@ interface ModeChoiceDialogProps {
   modes: string[];
   minModes: number;
   maxModes: number;
+  /** The modes with a legal target; the others cannot be chosen (rules 700.2a, 601.2c). */
+  legalModes?: number[] | undefined;
   /** The name of the spell or ability that has the modes. */
   sourceName?: string | undefined;
   onConfirm: (modes: number[]) => void;
@@ -24,6 +26,7 @@ export function ModeChoiceDialog({
   modes,
   minModes,
   maxModes,
+  legalModes,
   sourceName,
   onConfirm,
   onCancel,
@@ -59,7 +62,8 @@ export function ModeChoiceDialog({
         <div className="choice-list" role={single ? 'radiogroup' : 'group'} aria-label="Modes">
           {modes.map((description, index) => {
             const on = picked.includes(index);
-            const locked = !on && !single && atMax;
+            const illegal = legalModes !== undefined && !legalModes.includes(index);
+            const locked = illegal || (!on && !single && atMax);
             return (
               <button
                 key={index}
