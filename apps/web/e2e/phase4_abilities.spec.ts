@@ -20,6 +20,13 @@ const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 
 async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  // Wait for view transitions and dialog fades to finish, so the screenshot shows the settled table.
+  // Endless animations, such as the marching dashes of a hover arrow, never finish and are skipped.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
+  );
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
 }
 

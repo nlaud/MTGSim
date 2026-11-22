@@ -1656,6 +1656,10 @@ html.vt-pov .modal-backdrop {
   view-transition-name: table-dialog;
 }
 
+::view-transition-group(table-dialog) {
+  z-index: 100;
+}
+
 /* The dock clips the folded hand, so its snapshot never reaches past the battlefield. */
 html.vt-pov .hand-dock {
   view-transition-name: hand;

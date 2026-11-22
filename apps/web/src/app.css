@@ -723,7 +723,8 @@ button.problem-target:focus-visible {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* Above the combat arrows (50), popovers (60) and lifted tiles, below the game over banner (70). */
+  z-index: 65;
   display: grid;
   place-items: center;
   padding: 24px;
