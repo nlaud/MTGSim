@@ -141,6 +141,21 @@ pub enum DecisionRequest {
         count: Qty,
         options: Vec<(GroupId, Qty)>,
     },
+    /// The creatures to tap to crew a Vehicle (rule 702.122a). Each option is a pile of
+    /// creatures with the power of each one; the chosen creatures need a total power of at
+    /// least `power`.
+    ChooseCrew {
+        seat: usize,
+        vehicle: GroupId,
+        power: u32,
+        options: Vec<(GroupId, Qty, i32)>,
+    },
+    /// A "you may" triggered ability is resolving: the controller says whether to do it
+    /// (rule 603.5). `ability` is the ability on the stack.
+    ChooseOptional {
+        seat: usize,
+        ability: GroupId,
+    },
     /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
     ChooseFace {
         seat: usize,
@@ -185,6 +200,8 @@ impl DecisionRequest {
             DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
             DecisionRequest::ChooseX { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseCrew { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseOptional { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
@@ -322,6 +339,14 @@ pub enum Decision {
     /// Chooses permanents to sacrifice for a sacrifice cost.
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
+    },
+    /// Chooses the creatures to tap to crew a Vehicle.
+    ChooseCrew {
+        choices: Vec<(GroupId, Qty)>,
+    },
+    /// Says whether to do what a "you may" triggered ability offers.
+    ChooseOptional {
+        accept: bool,
     },
     /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
     StartRecording,

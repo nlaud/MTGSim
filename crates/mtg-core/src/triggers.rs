@@ -58,8 +58,21 @@ impl Game {
         }
 
         let events = std::mem::take(&mut self.game_events);
+        // Permanents that left the battlefield together see each other leave (rule 603.10a).
+        let mut left: Vec<GroupId> = Vec::new();
         for event in &events {
-            self.collect_event_triggers(event);
+            if let GameEventKind::ZoneChange {
+                object,
+                from: ZoneId::Battlefield,
+                ..
+            } = &event.kind
+                && !left.contains(object)
+            {
+                left.push(*object);
+            }
+        }
+        for event in &events {
+            self.collect_event_triggers(event, &left);
         }
     }
 
@@ -185,7 +198,7 @@ impl Game {
     }
 
     /// Evaluates game events against battlefield, graveyard, delayed, and granted triggers.
-    fn collect_event_triggers(&mut self, event: &GameEvent) {
+    fn collect_event_triggers(&mut self, event: &GameEvent, left: &[GroupId]) {
         // 1. Permanents on the battlefield
         for g_idx in 0..self.battlefield.groups.len() {
             let (gid, ctrl, card_id, state, qty) = {
@@ -248,8 +261,17 @@ impl Game {
             GameEventKind::Death { object } => Some(*object),
             _ => None,
         };
-        if let Some(object) = lki_object {
-            if let Some(snapshot) = self.lki.get(object).cloned() {
+        let mut lki_sources: Vec<GroupId> = left.to_vec();
+        if let Some(object) = lki_object
+            && !lki_sources.contains(&object)
+        {
+            lki_sources.push(object);
+        }
+        if lki_object.is_some() {
+            for object in lki_sources {
+                let Some(snapshot) = self.lki.get(object).cloned() else {
+                    continue;
+                };
                 let ctrl = snapshot.state.controller.0;
                 let cid = match &snapshot.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
@@ -586,7 +608,8 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(*source) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -611,7 +634,8 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(*attacker) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -633,7 +657,12 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_filter_static(g, attacker, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        attacker,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -664,13 +693,23 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.battlefield.find(*blk) {
-                    if !self.matches_filter_static(g, blocker, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        blocker,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
                 if let Some(att_filter) = attacker {
                     if let Some(g) = self.battlefield.find(*att) {
-                        if !self.matches_filter_static(g, att_filter, source_controller) {
+                        if !self.matches_static_ability_filter(
+                            g,
+                            att_filter,
+                            source_gid,
+                            source_controller,
+                        ) {
                             return None;
                         }
                     }
@@ -717,7 +756,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(src) {
-                    if !self.matches_filter_static(g, source, source_controller) {
+                    if !self.matches_static_ability_filter(g, source, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -809,7 +849,12 @@ impl Game {
                                 return None;
                             }
                         } else if let Some(g) = self.battlefield.find(gid) {
-                            if !self.matches_filter_static(g, target, source_controller) {
+                            if !self.matches_static_ability_filter(
+                                g,
+                                target,
+                                source_gid,
+                                source_controller,
+                            ) {
                                 return None;
                             }
                         }
@@ -903,7 +948,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -925,7 +971,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -957,7 +1004,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -989,7 +1037,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1011,7 +1060,8 @@ impl Game {
                     return None;
                 }
                 if let Some(g) = self.battlefield.find(obj) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1072,7 +1122,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*tgt) {
-                    if !self.matches_filter_static(g, target, source_controller) {
+                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1083,7 +1134,12 @@ impl Game {
                             .find(*trg_id)
                             .or_else(|| self.stack.find(*trg_id))
                         {
-                            if !self.matches_filter_static(g, trg_filter, source_controller) {
+                            if !self.matches_static_ability_filter(
+                                g,
+                                trg_filter,
+                                source_gid,
+                                source_controller,
+                            ) {
                                 return None;
                             }
                         }
@@ -1109,7 +1165,12 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_filter_static(g, attacker, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        attacker,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1127,7 +1188,8 @@ impl Game {
                     return None;
                 };
                 if let Some(g) = self.stack.find(*spell) {
-                    if !self.matches_filter_static(g, target, source_controller) {
+                    if !self.matches_static_ability_filter(g, target, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1189,7 +1251,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1211,7 +1274,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1237,14 +1301,24 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_filter_static(g, attachment, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        attachment,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
                 if let Some(tgt_f) = target {
                     if let Some(tgt_id) = tgt {
                         if let Some(g) = self.battlefield.find(*tgt_id) {
-                            if !self.matches_filter_static(g, tgt_f, source_controller) {
+                            if !self.matches_static_ability_filter(
+                                g,
+                                tgt_f,
+                                source_gid,
+                                source_controller,
+                            ) {
                                 return None;
                             }
                         }
@@ -1270,7 +1344,12 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*att) {
-                    if !self.matches_filter_static(g, attachment, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        attachment,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1301,7 +1380,7 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*s) {
-                    if !self.matches_filter_static(g, saga, source_controller) {
+                    if !self.matches_static_ability_filter(g, saga, source_gid, source_controller) {
                         return None;
                     }
                 }
@@ -1321,7 +1400,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*battle) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1371,7 +1451,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1414,7 +1495,12 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*v) {
-                    if !self.matches_filter_static(g, vehicle, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        vehicle,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1434,7 +1520,12 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*eq) {
-                    if !self.matches_filter_static(g, equipment, source_controller) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        equipment,
+                        source_gid,
+                        source_controller,
+                    ) {
                         return None;
                     }
                 }
@@ -1454,7 +1545,8 @@ impl Game {
                         return None;
                     }
                 } else if let Some(g) = self.battlefield.find(*object) {
-                    if !self.matches_filter_static(g, filter, source_controller) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
                         return None;
                     }
                 }
@@ -1608,10 +1700,30 @@ impl Game {
     ) -> bool {
         match filter {
             Filter::SelfRef => snapshot.old_group_id == source_gid,
+            Filter::AttachedToSelf => {
+                // The source may have left the battlefield together with the object.
+                let source_attached = self
+                    .battlefield
+                    .find(source_gid)
+                    .map(|g| g.state.attached_to)
+                    .or_else(|| self.lki.get(source_gid).map(|s| s.state.attached_to))
+                    .flatten();
+                snapshot.state.attached_to == Some(source_gid)
+                    || source_attached == Some(snapshot.old_group_id)
+            }
             Filter::Controller(tc) => match tc {
                 TargetController::You => snapshot.state.controller.0 == source_controller,
                 TargetController::Opponent => snapshot.state.controller.0 != source_controller,
             },
+            Filter::And(parts) => parts
+                .iter()
+                .all(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+            Filter::Or(parts) => parts
+                .iter()
+                .any(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
+            Filter::Not(inner) => {
+                !self.snapshot_matches_filter(snapshot, inner, source_gid, source_controller)
+            }
             _ => self.state_matches_filter(&snapshot.state, filter, source_controller),
         }
     }
@@ -1789,6 +1901,10 @@ impl Game {
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));
         stack_state.targets = chosen_targets;
 
+        let trigger_name = self.object_name(&stack_state);
+        self.log_events.push(crate::game::LogEvent::Note(format!(
+            "{trigger_name} triggers"
+        )));
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));

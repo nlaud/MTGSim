@@ -340,6 +340,37 @@ impl Game {
         }
     }
 
+    /// The name of an object for the log: a card's name, or a token's name.
+    pub fn object_name(&self, state: &crate::object::ObjectState) -> String {
+        match &state.kind {
+            ObjectKind::Card(id) => self.card_name(id),
+            ObjectKind::Token(t) => t.name.clone(),
+            ObjectKind::Ability(ab) => ab
+                .source_card_id
+                .as_deref()
+                .map(|id| self.card_name(id))
+                .unwrap_or_else(|| "Ability".to_string()),
+        }
+    }
+
+    /// The name of a permanent in a group, also after it left the battlefield.
+    pub fn group_name(&self, gid: GroupId) -> String {
+        self.battlefield
+            .find(gid)
+            .map(|g| self.object_name(&g.state))
+            .or_else(|| self.lki.get(gid).map(|s| self.object_name(&s.state)))
+            .unwrap_or_else(|| "a permanent".to_string())
+    }
+
+    /// "3 Soldier" or just the name, for a pile in the log.
+    pub fn pile_text(&self, name: &str, qty: &Qty) -> String {
+        if *qty == Qty::ONE {
+            name.to_string()
+        } else {
+            format!("{qty} {name}")
+        }
+    }
+
     pub fn card_name(&self, card_id: &str) -> String {
         self.catalog
             .get(card_id)
@@ -445,6 +476,7 @@ impl Game {
             LogEvent::PlayerLoss { seat, reason } => {
                 format!("Seat {} lost: {reason}", seat + 1)
             }
+            LogEvent::Note(text) => text.clone(),
         }
     }
 

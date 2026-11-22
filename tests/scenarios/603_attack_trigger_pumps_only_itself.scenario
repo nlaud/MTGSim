@@ -1,0 +1,9 @@
+# 603.2 - An attack trigger resolves once and affects only the creature it names
+card "Test Charger" {1}{R} Creature - Human 2/2: Whenever this creature attacks, it gets +0/+2 until end of turn.
+card "Test Bystander" {1}{R} Creature - Human 1/1
+seat 1 battlefield: Test Charger x1, Test Bystander x1
+seat 2 life: 20
+turn 1 declareattackers seat 1
+attack "Test Charger" defender seat 2
+pass all
+expect seat 2 life: 18

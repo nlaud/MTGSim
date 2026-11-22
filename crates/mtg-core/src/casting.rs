@@ -155,16 +155,7 @@ impl Game {
             if !pending.sacrifice_done {
                 for cost in &costs {
                     if let Cost::Sacrifice { filter, count } = cost {
-                        let options: Vec<(GroupId, Qty)> = self
-                            .battlefield
-                            .groups
-                            .iter()
-                            .filter(|g| {
-                                g.state.controller.0 == seat
-                                    && self.matches_filter_static(g, filter, seat)
-                            })
-                            .map(|g| (g.id, g.qty.clone()))
-                            .collect();
+                        let options = self.sacrifice_options(seat, pending.spell_group_id, filter);
                         if options.is_empty() {
                             return Err(DecisionError::InvalidDecision(
                                 "No sacrifice targets available".to_string(),
@@ -350,16 +341,7 @@ impl Game {
         if !pending.sacrifice_done {
             for cost in &active_face.additional_costs {
                 if let Cost::Sacrifice { filter, count } = cost {
-                    let options: Vec<(GroupId, Qty)> = self
-                        .battlefield
-                        .groups
-                        .iter()
-                        .filter(|g| {
-                            g.state.controller.0 == seat
-                                && self.matches_filter_static(g, filter, seat)
-                        })
-                        .map(|g| (g.id, g.qty.clone()))
-                        .collect();
+                    let options = self.sacrifice_options(seat, group_id, filter);
                     if options.is_empty() {
                         return Err(DecisionError::InvalidDecision(
                             "No sacrifice targets available".to_string(),
@@ -745,6 +727,8 @@ impl Game {
 
         let mut mana_cost = ManaCost::default();
         let mut sacrificed = false;
+        let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
+        let mut crew_power: Option<u32> = None;
 
         // Track activation on this permanent
         *split_group
@@ -782,33 +766,9 @@ impl Game {
                 Cost::SacrificeSelf => {
                     sacrificed = true;
                 }
-                Cost::Sacrifice { filter, .. } => {
-                    let match_id = self
-                        .battlefield
-                        .groups
-                        .iter()
-                        .find(|g| {
-                            g.state.controller.0 == seat
-                                && self.matches_filter_static(g, filter, seat)
-                        })
-                        .map(|g| g.id)
-                        .ok_or_else(|| {
-                            DecisionError::InvalidDecision("No sacrifice target".to_string())
-                        })?;
-
-                    let sac_split_id = self.gen_group_id();
-                    let sac_group = self
-                        .battlefield
-                        .split_off(match_id, &Qty::ONE, sac_split_id)
-                        .ok_or(DecisionError::ObjectNotFound(match_id.0))?;
-                    self.lki
-                        .record(match_id, sac_group.state.clone(), ZoneId::Battlefield);
-                    let new_gid = self.gen_group_id();
-                    self.players[seat].graveyard.push_top(Group::new(
-                        new_gid,
-                        Qty::ONE,
-                        sac_group.state,
-                    ));
+                Cost::Sacrifice { filter, count } => {
+                    let chosen = self.take_sacrifice_choice(seat, group_id, filter, count)?;
+                    sacrifices.extend(chosen);
                 }
                 Cost::PayLife(val) => {
                     if let Value::Fixed(q) = val {
@@ -825,57 +785,25 @@ impl Game {
                     mana_cost.colorless += mc.colorless;
                 }
                 Cost::Crew(power) => {
-                    let mut needed = *power as i32;
-                    let mut to_tap: Vec<(GroupId, Qty)> = Vec::new();
-                    for g in &self.battlefield.groups {
-                        if needed <= 0 {
-                            break;
-                        }
-                        if g.state.controller.0 == seat && !g.state.tapped {
-                            let chars = self.compute_characteristics(g);
-                            if chars.card_types.contains(&CardType::Creature) {
-                                if let Some(p) = chars.power {
-                                    if p > 0 {
-                                        let count = ((needed + p - 1) / p) as i64;
-                                        let avail = g.qty.to_i64().unwrap_or(1);
-                                        let take = count.min(avail);
-                                        to_tap.push((g.id, Qty::Small(take)));
-                                        needed -= p * (take as i32);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    for (gid, qty) in to_tap {
-                        self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
-                        self.game_events.push(crate::events::GameEvent {
-                            kind: crate::events::GameEventKind::BecomesTapped { object: gid },
-                            qty,
-                        });
-                    }
-                    self.game_events.push(crate::events::GameEvent {
-                        kind: crate::events::GameEventKind::Crew { vehicle: group_id },
-                        qty: Qty::ONE,
-                    });
+                    crew_power = Some(*power);
                 }
                 Cost::DiscardCard(_) | Cost::Kicker(_) | Cost::Flashback(_) => {}
             }
         }
 
+        let keep_id = split_group.id;
+        let actual = self
+            .battlefield
+            .insert(split_group.state, qty.clone(), false, keep_id);
+        if let Some(power) = crew_power {
+            self.pay_crew(seat, actual, power)?;
+        }
+        for (gid, q) in sacrifices {
+            self.sacrifice_permanent(gid, &q);
+        }
         if sacrificed {
-            self.lki
-                .record(group_id, split_group.state.clone(), ZoneId::Battlefield);
-            let new_gid = self.gen_group_id();
-            self.players[seat].graveyard.push_top(Group::new(
-                new_gid,
-                qty.clone(),
-                split_group.state,
-            ));
+            self.sacrifice_permanent(actual, &qty);
         } else {
-            let keep_id = split_group.id;
-            let actual = self
-                .battlefield
-                .insert(split_group.state, qty.clone(), false, keep_id);
             // The ability's source is the group the permanent is in now.
             source_group_id = actual;
             source_snapshot.old_group_id = actual;
@@ -925,6 +853,249 @@ impl Game {
         self.continue_payment()
     }
 
+    /// The permanents the player may sacrifice for a cost: those they control that match the
+    /// filter, where "another" leaves out `source`.
+    pub(crate) fn sacrifice_options(
+        &self,
+        seat: usize,
+        source: GroupId,
+        filter: &Filter,
+    ) -> Vec<(GroupId, Qty)> {
+        self.battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                self.effective_controller(g) == seat
+                    && self.matches_static_ability_filter(g, filter, source, seat)
+            })
+            .map(|g| (g.id, g.qty.clone()))
+            .collect()
+    }
+
+    /// Whether the player can pay a sacrifice cost for an ability of `source`.
+    pub(crate) fn can_pay_sacrifice(
+        &self,
+        seat: usize,
+        source: GroupId,
+        filter: &Filter,
+        count: &Value,
+    ) -> bool {
+        let needed = match count {
+            Value::Fixed(q) => q.clone(),
+            _ => Qty::ONE,
+        };
+        let available = self
+            .sacrifice_options(seat, source, filter)
+            .iter()
+            .fold(Qty::ZERO, |acc, (_, q)| acc + q);
+        available >= needed
+    }
+
+    /// Asks the player what to sacrifice for the cost of an activation, unless it was chosen or
+    /// only one choice exists. Returns whether a question is now pending, in which case the
+    /// activation is submitted again once it is answered.
+    pub(crate) fn begin_activation_sacrifice(
+        &mut self,
+        seat: usize,
+        source: GroupId,
+        costs: &[Cost],
+        activation: crate::decision::Decision,
+    ) -> Result<bool, DecisionError> {
+        if self.activation_sacrifice.is_some() {
+            return Ok(false);
+        }
+        let Some((filter, count)) = costs.iter().find_map(|c| match c {
+            Cost::Sacrifice { filter, count } => Some((filter, count)),
+            _ => None,
+        }) else {
+            return Ok(false);
+        };
+        let options = self.sacrifice_options(seat, source, filter);
+        let count_qty = match count {
+            Value::Fixed(q) => q.clone(),
+            _ => Qty::ONE,
+        };
+        let available = options.iter().fold(Qty::ZERO, |acc, (_, q)| acc + q);
+        if available < count_qty {
+            return Err(DecisionError::InvalidDecision(
+                "No sacrifice target".to_string(),
+            ));
+        }
+        if available == count_qty {
+            self.activation_sacrifice = Some(options);
+            return Ok(false);
+        }
+        let prior = self
+            .pending_request
+            .clone()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        self.pending_activation = Some((activation, prior));
+        self.pending_request = Some(DecisionRequest::ChooseSacrifice {
+            seat,
+            filter: filter.clone(),
+            count: count_qty,
+            options,
+        });
+        Ok(true)
+    }
+
+    /// The permanents chosen to sacrifice for an activation's cost. Without a choice, such as
+    /// when the activation was not asked, the first permanents that fit are taken.
+    pub(crate) fn take_sacrifice_choice(
+        &mut self,
+        seat: usize,
+        source: GroupId,
+        filter: &Filter,
+        count: &Value,
+    ) -> Result<Vec<(GroupId, Qty)>, DecisionError> {
+        if let Some(chosen) = self.activation_sacrifice.take() {
+            return Ok(chosen);
+        }
+        let mut needed = match count {
+            Value::Fixed(q) => q.clone(),
+            _ => Qty::ONE,
+        };
+        let mut chosen = Vec::new();
+        for (gid, q) in self.sacrifice_options(seat, source, filter) {
+            if !needed.is_positive() {
+                break;
+            }
+            let take = q.min(needed.clone());
+            needed -= &take;
+            chosen.push((gid, take));
+        }
+        if needed.is_positive() {
+            return Err(DecisionError::InvalidDecision(
+                "No sacrifice target".to_string(),
+            ));
+        }
+        Ok(chosen)
+    }
+
+    /// The untapped creatures the player may tap to crew, as piles with the power of each
+    /// creature (rule 702.122a). A creature that is summoning sick can crew.
+    pub(crate) fn crew_options(&self, seat: usize, vehicle: GroupId) -> Vec<(GroupId, Qty, i32)> {
+        self.battlefield
+            .groups
+            .iter()
+            .filter(|g| g.id != vehicle && !g.state.tapped)
+            .filter_map(|g| {
+                let chars = self.compute_characteristics(g);
+                if chars.controller != seat || !chars.card_types.contains(&CardType::Creature) {
+                    return None;
+                }
+                let power = chars.power.filter(|p| *p > 0)?;
+                Some((g.id, g.qty.clone(), power))
+            })
+            .collect()
+    }
+
+    /// Asks which creatures to tap to crew, unless they were chosen. Returns whether a question
+    /// is now pending, in which case the activation is submitted again once it is answered.
+    pub(crate) fn begin_activation_crew(
+        &mut self,
+        seat: usize,
+        vehicle: GroupId,
+        costs: &[Cost],
+        activation: crate::decision::Decision,
+    ) -> Result<bool, DecisionError> {
+        if self.activation_crew.is_some() {
+            return Ok(false);
+        }
+        let Some(power) = costs.iter().find_map(|c| match c {
+            Cost::Crew(p) => Some(*p),
+            _ => None,
+        }) else {
+            return Ok(false);
+        };
+        let options = self.crew_options(seat, vehicle);
+        let available = options.iter().fold(0i64, |acc, (_, q, p)| {
+            acc.saturating_add(q.to_i64().unwrap_or(i64::MAX).saturating_mul(*p as i64))
+        });
+        if available < power as i64 {
+            return Err(DecisionError::InvalidDecision(
+                "Not enough power to crew".to_string(),
+            ));
+        }
+        let prior = self
+            .pending_request
+            .clone()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        self.pending_activation = Some((activation, prior));
+        self.pending_request = Some(DecisionRequest::ChooseCrew {
+            seat,
+            vehicle,
+            power,
+            options,
+        });
+        Ok(true)
+    }
+
+    /// Taps the creatures chosen to crew a Vehicle (rule 702.122a).
+    fn pay_crew(&mut self, seat: usize, vehicle: GroupId, power: u32) -> Result<(), DecisionError> {
+        let chosen = match self.activation_crew.take() {
+            Some(chosen) => chosen,
+            None => {
+                // Nothing was asked: tap the first creatures with enough power.
+                let mut needed = power as i64;
+                let mut picked = Vec::new();
+                for (gid, qty, each) in self.crew_options(seat, vehicle) {
+                    if needed <= 0 {
+                        break;
+                    }
+                    let each = each as i64;
+                    let take = qty
+                        .to_i64()
+                        .unwrap_or(i64::MAX)
+                        .min((needed + each - 1) / each);
+                    picked.push((gid, Qty::Small(take)));
+                    needed -= take * each;
+                }
+                if needed > 0 {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not enough power to crew".to_string(),
+                    ));
+                }
+                picked
+            }
+        };
+        for (gid, qty) in chosen {
+            let new_gid = self.modify_battlefield_state(gid, &qty, |s| s.tapped = true);
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesTapped {
+                    object: new_gid.unwrap_or(gid),
+                },
+                qty,
+            });
+        }
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::Crew { vehicle },
+            qty: Qty::ONE,
+        });
+        Ok(())
+    }
+
+    /// Sacrifices `qty` of a permanent: it moves to its owner's graveyard, so "dies" triggers
+    /// see it, and sacrifice triggers fire (rule 701.17).
+    pub(crate) fn sacrifice_permanent(&mut self, gid: GroupId, qty: &Qty) {
+        let Some(group) = self.battlefield.find(gid) else {
+            return;
+        };
+        let state = group.state.clone();
+        let owner = state.owner.0;
+        self.lki.record(gid, state, ZoneId::Battlefield);
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::Sacrificed { object: gid },
+            qty: qty.clone(),
+        });
+        self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+            object: gid,
+            from: ZoneId::Battlefield,
+            to: ZoneId::Graveyard(owner),
+            qty: qty.clone(),
+        });
+    }
+
     pub(crate) fn put_ability_on_stack(
         &mut self,
         seat: usize,
@@ -961,6 +1132,11 @@ impl Game {
         stack_state.chosen_modes = activation.chosen_modes;
         stack_state.x_value = activation.x_value;
 
+        let ability_name = self.object_name(&stack_state);
+        self.log_events.push(crate::game::LogEvent::Note(format!(
+            "Seat {} activates {ability_name}",
+            seat + 1
+        )));
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));

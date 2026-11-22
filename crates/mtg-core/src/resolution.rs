@@ -227,6 +227,19 @@ impl Game {
                 }
             }
 
+            // A "you may" ability asks its controller when it resolves (rule 603.5).
+            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+                && ta.optional
+                && self.optional_accepted.take() != Some(spell_group.id)
+            {
+                self.pending_optional = Some(spell_group.id);
+                self.pending_request = Some(DecisionRequest::ChooseOptional {
+                    seat: controller,
+                    ability: spell_group.id,
+                });
+                return;
+            }
+
             let mut context = ResolutionContext::new(spell_group.id, targets);
             context.source_snapshot = ab.source_snapshot.as_deref().cloned();
             context.trigger_context = ab.trigger_context.clone();

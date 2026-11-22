@@ -320,6 +320,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 targets,
                 color,
                 colors,
+                sacrifice,
             } => {
                 if game.pending_request.is_none() {
                     let _ = game.advance();
@@ -375,6 +376,44 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     color_choices,
                 })
                 .map_err(|e| anyhow!("Failed to activate ability on '{name}': {e}"))?;
+
+                if let Some(DecisionRequest::ChooseCrew { power, options, .. }) =
+                    game.pending_request.clone()
+                {
+                    // Tap the first creatures with enough power between them.
+                    let mut needed = i64::from(power);
+                    let mut choices = Vec::new();
+                    for (gid, qty, each) in options {
+                        if needed <= 0 {
+                            break;
+                        }
+                        let each = i64::from(each);
+                        let take = qty
+                            .to_i64()
+                            .unwrap_or(i64::MAX)
+                            .min((needed + each - 1) / each);
+                        choices.push((gid, Qty::from(take)));
+                        needed -= take * each;
+                    }
+                    game.submit(Decision::ChooseCrew { choices })
+                        .map_err(|e| anyhow!("Failed to choose a crew for '{name}': {e}"))?;
+                }
+
+                if let Some(DecisionRequest::ChooseSacrifice { count, .. }) =
+                    game.pending_request.clone()
+                {
+                    let sac_name = sacrifice
+                        .as_ref()
+                        .ok_or_else(|| anyhow!("'{name}' asks what to sacrifice"))?;
+                    let sac_gid =
+                        find_card_on_battlefield(&game, s, sac_name).ok_or_else(|| {
+                            anyhow!("Sacrifice target '{sac_name}' not found on seat {seat}")
+                        })?;
+                    game.submit(Decision::ChooseSacrifice {
+                        choices: vec![(sac_gid, count)],
+                    })
+                    .map_err(|e| anyhow!("Failed to choose sacrifice for '{name}': {e}"))?;
+                }
 
                 if let Some(DecisionRequest::ChooseTargets { .. }) = &game.pending_request {
                     let mut chosen_targets = Vec::new();
@@ -742,6 +781,11 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     }
                 }
                 // Let the game run its state-based actions, as it does before any real decision.
+                let _ = game.advance();
+            }
+            ScenarioCmd::ChooseOptional(accept) => {
+                game.submit(Decision::ChooseOptional { accept })
+                    .map_err(|e| anyhow!("Failed to answer the optional ability: {e}"))?;
                 let _ = game.advance();
             }
             ScenarioCmd::ChooseColor(color) => {

@@ -125,6 +125,8 @@ pub enum LogEvent {
         seat: usize,
         reason: String,
     },
+    /// A public line of the log, such as an attack, a block, damage, an activation or a trigger.
+    Note(String),
 }
 
 /// State of an individual seat / player in the game.
@@ -266,6 +268,17 @@ pub struct Game {
     pub pending_cast: Option<PendingCast>,
     /// The game as it was when the pending cast began, so the cast can be undone.
     pub cast_checkpoint: Option<Box<Game>>,
+    /// An activation waiting for the player to choose what to sacrifice for its cost, with the
+    /// request that was pending when it began.
+    pub pending_activation: Option<(Decision, DecisionRequest)>,
+    /// The permanents the player chose to sacrifice for the cost of the activation in progress.
+    pub activation_sacrifice: Option<Vec<(GroupId, Qty)>>,
+    /// The creatures the player chose to tap to crew in the activation in progress.
+    pub activation_crew: Option<Vec<(GroupId, Qty)>>,
+    /// The "you may" ability on the stack that waits for its controller's answer, and the
+    /// ability that was answered yes and now resolves.
+    pub pending_optional: Option<GroupId>,
+    pub optional_accepted: Option<GroupId>,
     pub log_events: Vec<LogEvent>,
 }
 
@@ -382,6 +395,11 @@ impl Game {
             pending_request: None,
             pending_cast: None,
             cast_checkpoint: None,
+            pending_activation: None,
+            activation_sacrifice: None,
+            activation_crew: None,
+            pending_optional: None,
+            optional_accepted: None,
             log_events: Vec::new(),
         };
 
@@ -1476,6 +1494,9 @@ impl Game {
                 let log = std::mem::take(&mut self.decision_log);
                 *self = *checkpoint;
                 self.decision_log = log;
+                self.pending_activation = None;
+                self.activation_sacrifice = None;
+                self.activation_crew = None;
                 self.decision_log.push(Decision::CancelCast);
                 Ok(())
             }
@@ -1872,7 +1893,8 @@ impl Game {
                 let group = self
                     .battlefield
                     .find(group_id)
-                    .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+                    .ok_or(DecisionError::ObjectNotFound(group_id.0))?
+                    .clone();
                 if group.qty < qty {
                     return Err(DecisionError::InsufficientQuantity);
                 }
@@ -1898,6 +1920,20 @@ impl Game {
                         "Not an activated ability".to_string(),
                     ));
                 };
+
+                // A sacrifice cost asks which permanent to sacrifice before anything is paid.
+                let again = Decision::ActivateAbility {
+                    group_id,
+                    ability_index,
+                    qty: qty.clone(),
+                    color_choices: color_choices.clone(),
+                };
+                if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone())? {
+                    return Ok(());
+                }
+                if self.begin_activation_crew(seat, group_id, &costs, again)? {
+                    return Ok(());
+                }
 
                 if !is_mana_ability {
                     let mut checkpoint = self.clone();
@@ -2035,6 +2071,7 @@ impl Game {
 
                 // Pay costs
                 let mut sacrificed = false;
+                let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
                 for cost in costs {
                     match cost {
                         Cost::Tap => {
@@ -2043,35 +2080,10 @@ impl Game {
                         Cost::SacrificeSelf => {
                             sacrificed = true;
                         }
-                        Cost::Sacrifice { filter, count: _ } => {
-                            let match_id = self
-                                .battlefield
-                                .groups
-                                .iter()
-                                .find(|g| {
-                                    g.state.controller.0 == seat
-                                        && self.matches_filter_static(g, &filter, seat)
-                                })
-                                .map(|g| g.id)
-                                .ok_or_else(|| {
-                                    DecisionError::InvalidDecision(
-                                        "No permanent to sacrifice".to_string(),
-                                    )
-                                })?;
-
-                            let sac_split_id = self.gen_group_id();
-                            let sac_group = self
-                                .battlefield
-                                .split_off(match_id, &Qty::ONE, sac_split_id)
-                                .ok_or(DecisionError::ObjectNotFound(match_id.0))?;
-                            self.lki
-                                .record(match_id, sac_group.state.clone(), ZoneId::Battlefield);
-                            let new_gid = self.gen_group_id();
-                            self.players[seat].graveyard.push_top(Group::new(
-                                new_gid,
-                                Qty::ONE,
-                                sac_group.state,
-                            ));
+                        Cost::Sacrifice { filter, count } => {
+                            let chosen =
+                                self.take_sacrifice_choice(seat, group_id, &filter, &count)?;
+                            sacrifices.extend(chosen);
                         }
                         Cost::PayLife(val) => {
                             if let Value::Fixed(q) = val {
@@ -2126,19 +2138,15 @@ impl Game {
                     }
                 }
 
-                if sacrificed {
-                    self.lki
-                        .record(group_id, split_group.state.clone(), ZoneId::Battlefield);
-                    let new_gid = self.gen_group_id();
-                    self.players[seat].graveyard.push_top(Group::new(
-                        new_gid,
-                        qty.clone(),
-                        split_group.state,
-                    ));
-                } else {
-                    let keep_id = split_group.id;
+                let keep_id = split_group.id;
+                let source_now =
                     self.battlefield
                         .insert(split_group.state, qty.clone(), false, keep_id);
+                for (gid, q) in sacrifices {
+                    self.sacrifice_permanent(gid, &q);
+                }
+                if sacrificed {
+                    self.sacrifice_permanent(source_now, &qty);
                 }
 
                 // If mana ability: resolve immediately
@@ -2256,6 +2264,13 @@ impl Game {
                         target: *target,
                         defender_seat: def_seat,
                     });
+                    let attacker_name = self.group_name(new_gid);
+                    self.log_events.push(LogEvent::Note(format!(
+                        "Seat {} attacks Seat {} with {}",
+                        self.active_player + 1,
+                        def_seat + 1,
+                        self.pile_text(&attacker_name, qty)
+                    )));
                     self.game_events.push(crate::events::GameEvent {
                         kind: crate::events::GameEventKind::Attacks {
                             attacker: new_gid,
@@ -2448,6 +2463,14 @@ impl Game {
                         attacker_group: target_att_gid,
                     });
                     self.blocked_attackers.insert(target_att_gid);
+                    let (blocker_name, attacker_name) =
+                        (self.group_name(new_gid), self.group_name(target_att_gid));
+                    self.log_events.push(LogEvent::Note(format!(
+                        "Seat {} blocks {} with {}",
+                        block_seat + 1,
+                        attacker_name,
+                        self.pile_text(&blocker_name, &block.blockers)
+                    )));
                     self.game_events.push(crate::events::GameEvent {
                         kind: crate::events::GameEventKind::Blocks {
                             blocker: new_gid,
@@ -2902,32 +2925,23 @@ impl Game {
                     ));
                 }
 
+                // The sacrifice is the cost of an ability: pay it with the activation, which
+                // goes on with the permanents chosen.
+                if let Some((activation, prior_request)) = self.pending_activation.take() {
+                    self.activation_sacrifice = Some(choices.clone());
+                    self.pending_request = Some(prior_request);
+                    let result = self.submit(activation);
+                    if result.is_err() {
+                        self.activation_sacrifice = None;
+                        return result;
+                    }
+                    self.decision_log
+                        .push(Decision::ChooseSacrifice { choices });
+                    return Ok(());
+                }
+
                 for (gid, qty) in &choices {
-                    let new_split_id = self.gen_group_id();
-                    let sac_group = self
-                        .battlefield
-                        .split_off(*gid, qty, new_split_id)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-                    self.lki
-                        .record(*gid, sac_group.state.clone(), ZoneId::Battlefield);
-                    let new_gid = self.gen_group_id();
-                    self.players[seat].graveyard.push_top(Group::new(
-                        new_gid,
-                        qty.clone(),
-                        sac_group.state,
-                    ));
-                    self.game_events.push(crate::events::GameEvent {
-                        kind: crate::events::GameEventKind::Sacrificed { object: new_gid },
-                        qty: qty.clone(),
-                    });
-                    self.game_events.push(crate::events::GameEvent {
-                        kind: crate::events::GameEventKind::ZoneChange {
-                            object: new_gid,
-                            from: ZoneId::Battlefield,
-                            to: ZoneId::Graveyard(seat),
-                        },
-                        qty: qty.clone(),
-                    });
+                    self.sacrifice_permanent(*gid, qty);
                 }
 
                 if let Some(ref mut pending) = self.pending_cast {
@@ -2936,6 +2950,77 @@ impl Game {
                 self.decision_log
                     .push(Decision::ChooseSacrifice { choices });
                 self.advance_cast(seat)?;
+                Ok(())
+            }
+            Decision::ChooseCrew { choices } => {
+                let Some(DecisionRequest::ChooseCrew { power, options, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not expecting ChooseCrew".to_string(),
+                    ));
+                };
+                let mut total = 0i64;
+                for (gid, qty) in &choices {
+                    let (_, avail, each) = options
+                        .iter()
+                        .find(|(ogid, _, _)| ogid == gid)
+                        .ok_or_else(|| {
+                            DecisionError::InvalidDecision(
+                                "Chosen creature cannot crew".to_string(),
+                            )
+                        })?;
+                    if qty > avail || !qty.is_positive() {
+                        return Err(DecisionError::InvalidDecision(
+                            "Crewing with more creatures than there are".to_string(),
+                        ));
+                    }
+                    total = total.saturating_add(
+                        qty.to_i64()
+                            .unwrap_or(i64::MAX)
+                            .saturating_mul(*each as i64),
+                    );
+                }
+                if total < power as i64 {
+                    return Err(DecisionError::InvalidDecision(
+                        "The creatures do not have enough power to crew".to_string(),
+                    ));
+                }
+                let Some((activation, prior_request)) = self.pending_activation.take() else {
+                    return Err(DecisionError::InvalidDecision(
+                        "No activation is waiting for a crew".to_string(),
+                    ));
+                };
+                self.activation_crew = Some(choices.clone());
+                self.pending_request = Some(prior_request);
+                let result = self.submit(activation);
+                if result.is_err() {
+                    self.activation_crew = None;
+                    return result;
+                }
+                self.decision_log.push(Decision::ChooseCrew { choices });
+                Ok(())
+            }
+            Decision::ChooseOptional { accept } => {
+                let Some(DecisionRequest::ChooseOptional { ability, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not expecting ChooseOptional".to_string(),
+                    ));
+                };
+                self.pending_optional = None;
+                self.pending_request = None;
+                self.decision_log.push(Decision::ChooseOptional { accept });
+                if accept {
+                    // The ability resolves now; it already waited for the answer.
+                    self.optional_accepted = Some(ability);
+                    self.resolve_top_of_stack();
+                } else {
+                    // Declined: the ability does nothing and leaves the stack.
+                    self.stack.pop_top_group();
+                }
+                self.release_pins();
                 Ok(())
             }
             Decision::ChooseFace { choice_index } => {

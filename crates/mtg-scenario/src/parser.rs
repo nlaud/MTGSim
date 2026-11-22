@@ -179,6 +179,8 @@ pub enum ScenarioCmd {
         targets: Vec<TargetArg>,
         color: Option<String>,
         colors: Vec<(String, i64)>,
+        /// The permanent the activation sacrifices, when it asks.
+        sacrifice: Option<String>,
     },
     /// One declaration of attackers: each attack names the attacker, how many of its pile
     /// attack, and the seat they attack.
@@ -207,6 +209,8 @@ pub enum ScenarioCmd {
     PassAll,
     ChooseTargets(Vec<TargetArg>),
     ChooseColor(String),
+    /// Answers a "you may" ability: do it or not.
+    ChooseOptional(bool),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
@@ -378,6 +382,7 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 targets: act_args.targets,
                 color: act_args.color,
                 colors: act_args.colors,
+                sacrifice: act_args.sacrifice,
             });
             continue;
         }
@@ -543,6 +548,20 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 anyhow!("Invalid indices for order triggers on line {line_num}: {e}")
             })?;
             cmds.push(ScenarioCmd::OrderTriggers(order));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose optional ") {
+            let accept = match rest.trim() {
+                "yes" => true,
+                "no" => false,
+                other => {
+                    return Err(anyhow!(
+                        "Line {line_num}: expected yes or no, got '{other}'"
+                    ));
+                }
+            };
+            cmds.push(ScenarioCmd::ChooseOptional(accept));
             continue;
         }
 
@@ -740,6 +759,7 @@ pub struct ActivateArgs {
     pub targets: Vec<TargetArg>,
     pub color: Option<String>,
     pub colors: Vec<(String, i64)>,
+    pub sacrifice: Option<String>,
 }
 
 fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
@@ -749,6 +769,7 @@ fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
     let mut color = None;
     let mut colors = Vec::new();
     let mut targets = Vec::new();
+    let mut sacrifice = None;
 
     let s = rest.trim();
     if s.is_empty() {
@@ -759,7 +780,13 @@ fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
             targets,
             color,
             colors,
+            sacrifice,
         });
+    }
+
+    let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
+    if let Some(caps) = re_sacrifice.captures(s) {
+        sacrifice = Some(caps.get(1).unwrap().as_str().to_string());
     }
 
     let re_qty = Regex::new(r#"x(\d+)"#).unwrap();
@@ -816,6 +843,7 @@ fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
         targets,
         color,
         colors,
+        sacrifice,
     })
 }
 

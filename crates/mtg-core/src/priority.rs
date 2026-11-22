@@ -85,12 +85,8 @@ impl Game {
                     // Additional costs check
                     let mut add_costs_ok = true;
                     for cost in &face.additional_costs {
-                        if let Cost::Sacrifice { filter, .. } = cost {
-                            let has_sac = self.battlefield.groups.iter().any(|g| {
-                                self.effective_controller(g) == seat
-                                    && self.matches_filter_static(g, filter, seat)
-                            });
-                            if !has_sac {
+                        if let Cost::Sacrifice { filter, count } = cost {
+                            if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                 add_costs_ok = false;
                                 break;
                             }
@@ -235,12 +231,8 @@ impl Game {
                             }
                         }
                         Cost::SacrificeSelf => {}
-                        Cost::Sacrifice { filter, .. } => {
-                            let has_match = self.battlefield.groups.iter().any(|g| {
-                                g.state.controller.0 == seat
-                                    && self.matches_filter_static(g, filter, seat)
-                            });
-                            if !has_match {
+                        Cost::Sacrifice { filter, count } => {
+                            if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                 can_pay = false;
                                 break;
                             }
@@ -366,12 +358,8 @@ impl Game {
                                     }
                                 }
                                 Cost::SacrificeSelf => {}
-                                Cost::Sacrifice { filter, .. } => {
-                                    let has_match = self.battlefield.groups.iter().any(|g| {
-                                        g.state.controller.0 == seat
-                                            && self.matches_filter_static(g, filter, seat)
-                                    });
-                                    if !has_match {
+                                Cost::Sacrifice { filter, count } => {
+                                    if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                         can_pay = false;
                                         break;
                                     }

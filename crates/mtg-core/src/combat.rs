@@ -851,6 +851,15 @@ impl Game {
         }
 
         for evt in &final_events {
+            let source_name = self.group_name(evt.source);
+            let target_name = match evt.target {
+                CombatDamageTarget::Player(seat) => format!("Seat {}", seat + 1),
+                CombatDamageTarget::Group(gid) => self.group_name(gid),
+            };
+            self.log_events.push(crate::game::LogEvent::Note(format!(
+                "{source_name} deals {} combat damage to {target_name}",
+                evt.amount
+            )));
             match evt.target {
                 CombatDamageTarget::Player(seat) => {
                     self.players[seat].life -= &evt.amount;

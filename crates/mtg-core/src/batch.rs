@@ -136,6 +136,12 @@ pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
     if group.qty <= crate::qty::Qty::ONE {
         return true;
     }
+    // Each "you may" ability asks its controller on its own.
+    if let ObjectKind::Ability(ab) = &group.state.kind
+        && matches!(&ab.ability, Some(Ability::Triggered(ta)) if ta.optional)
+    {
+        return false;
+    }
     let Some(effects) = stack_effects(game, group) else {
         return false;
     };
