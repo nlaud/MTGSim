@@ -3,6 +3,7 @@
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
+mod card_smoke;
 mod cards_update;
 mod content_check;
 mod oracle_text_check;
@@ -63,6 +64,29 @@ enum Commands {
         /// Path to the newer rules text file
         new: PathBuf,
     },
+
+    /// Runs smoke test over cards in local SQLite database
+    CardSmoke {
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// Limit the number of cards to test
+        #[arg(long)]
+        limit: Option<usize>,
+
+        /// Specific card name to test
+        #[arg(long)]
+        card: Option<String>,
+
+        /// Random seed for game setup and decisions
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+
+        /// Number of decision steps to play per card
+        #[arg(long, default_value_t = 30)]
+        steps: usize,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -83,6 +107,22 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RulesDiff { old, new } => {
             rules::run_rules_diff(&old, &new)?;
+        }
+        Commands::CardSmoke {
+            db,
+            limit,
+            card,
+            seed,
+            steps,
+        } => {
+            card_smoke::run_card_smoke(
+                &repo_root(),
+                db.as_deref(),
+                limit,
+                card.as_deref(),
+                seed,
+                steps,
+            )?;
         }
     }
 
