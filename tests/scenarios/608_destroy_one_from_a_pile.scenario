@@ -9,5 +9,5 @@ turn 1 main1 seat 1
 cast "Test Gift" target seat 2 "Test Obelisk"
 auto pay
 pass all
-expect seat 2 battlefield: Test Obelisk x4, Elephant token x1
+expect seat 2 battlefield: Test Obelisk x4, Elephant x1
 expect seat 2 graveyard: Test Obelisk x1

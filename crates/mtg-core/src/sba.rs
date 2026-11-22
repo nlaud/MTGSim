@@ -15,12 +15,38 @@ use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::trigger::EventPattern;
 
 impl Game {
+    /// A permanent that comes under another player's control, or returns to its controller,
+    /// has not been under that control since the turn began (rule 302.6). This covers every
+    /// way control changes, including an Aura that grants control.
+    fn track_control_changes(&mut self) {
+        let shifts: Vec<(crate::object::GroupId, bool)> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter_map(|g| {
+                let shifted = self.effective_controller(g) != g.state.controller.0;
+                (shifted != g.state.control_shifted).then_some((g.id, shifted))
+            })
+            .collect();
+        if shifts.is_empty() {
+            return;
+        }
+        for (gid, shifted) in shifts {
+            if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == gid) {
+                g.state.control_shifted = shifted;
+                g.state.summoning_sick = true;
+            }
+        }
+        self.bump_characteristics_generation();
+    }
+
     /// State-based actions check loop (rule 704).
     pub fn check_state_based_actions(&mut self) -> Option<GameOver> {
         let player_count = self.players.len();
 
         loop {
             let mut changed = false;
+            self.track_control_changes();
 
             // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
             let mut newly_lost = Vec::new();

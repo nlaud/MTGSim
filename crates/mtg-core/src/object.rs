@@ -116,6 +116,11 @@ pub struct ObjectState {
     pub tapped: bool,
     pub face_down: bool,
     pub summoning_sick: bool,
+    /// Another player's effect controls this permanent, so it became summoning sick the moment
+    /// control changed (rule 302.6).
+    #[serde(default)]
+    #[ts(skip)]
+    pub control_shifted: bool,
     pub counters: BTreeMap<CounterKind, Qty>,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
@@ -187,6 +192,7 @@ impl ObjectState {
             tapped: false,
             face_down: false,
             summoning_sick: false,
+            control_shifted: false,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
@@ -222,6 +228,7 @@ impl ObjectState {
             tapped: false,
             face_down: false,
             summoning_sick: true,
+            control_shifted: false,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
@@ -257,6 +264,7 @@ impl ObjectState {
             tapped: false,
             face_down: false,
             summoning_sick: false,
+            control_shifted: false,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,

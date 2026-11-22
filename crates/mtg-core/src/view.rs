@@ -104,7 +104,13 @@ impl GroupView {
                 controller: chars.map(|c| c.controller).unwrap_or(g.state.controller.0),
                 tapped: g.state.tapped,
                 face_down: g.state.face_down,
-                summoning_sick: g.state.summoning_sick,
+                // Only a creature without haste is held back by summoning sickness (rule 302.6).
+                summoning_sick: g.state.summoning_sick
+                    && chars.is_none_or(|c| {
+                        c.card_types
+                            .contains(&mtg_ir::card_type::CardType::Creature)
+                            && !c.keywords.contains(&mtg_ir::keyword::KeywordId::Haste)
+                    }),
                 counters: g.state.counters.clone(),
                 marked_damage: g.state.marked_damage,
                 effective_power: chars.and_then(|c| c.power),
@@ -404,6 +410,8 @@ impl Game {
                 format!("Seat {} discards {}", seat + 1, names.join(", "))
             }
             LogEvent::CreateTokens { seat, name, qty } => {
+                // A token's name is its subtypes, so the log adds the word "token" once.
+                let name = name.trim_end_matches(" token");
                 format!(
                     "Seat {} creates {qty} {name} token{}",
                     seat + 1,

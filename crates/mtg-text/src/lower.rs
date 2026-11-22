@@ -639,6 +639,7 @@ pub fn lower_verb(
                 subtypes: subtypes.clone(),
                 card_types: card_types.clone(),
                 keywords: keywords.clone(),
+                abilities: Vec::new(),
                 player: p_ref,
             })
         }

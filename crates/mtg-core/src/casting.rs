@@ -736,11 +736,12 @@ impl Game {
             .battlefield
             .split_off(group_id, &qty, new_split_id)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-        let source_snapshot = ObjectSnapshot {
+        let mut source_snapshot = ObjectSnapshot {
             old_group_id: group_id,
             state: split_group.state.clone(),
             zone: ZoneId::Battlefield,
         };
+        let mut source_group_id = group_id;
 
         let mut mana_cost = ManaCost::default();
         let mut sacrificed = false;
@@ -872,12 +873,16 @@ impl Game {
             ));
         } else {
             let keep_id = split_group.id;
-            self.battlefield
+            let actual = self
+                .battlefield
                 .insert(split_group.state, qty.clone(), false, keep_id);
+            // The ability's source is the group the permanent is in now.
+            source_group_id = actual;
+            source_snapshot.old_group_id = actual;
         }
 
         let pending_activation = PendingActivation {
-            source_group_id: group_id,
+            source_group_id,
             ability_index,
             qty: qty.clone(),
             ability: Ability::Activated {

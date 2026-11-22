@@ -217,6 +217,7 @@ fn test_invented_destroy_with_replacement_token() {
                 subtypes: vec!["Beast".to_string()],
                 card_types: vec![CardType::Creature],
                 keywords: vec![],
+                abilities: vec![],
                 player: PlayerRef::Controller(ObjRef::Target(0)),
             },
         ])]

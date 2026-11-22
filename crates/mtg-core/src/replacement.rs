@@ -991,8 +991,8 @@ impl Game {
                 definition,
                 qty,
             } => {
-                let mut state = ObjectState::new_token(definition.clone(), PlayerId(seat));
-                state.summoning_sick = false;
+                // A token is summoning sick like any permanent that just arrived (rule 302.6).
+                let state = ObjectState::new_token(definition.clone(), PlayerId(seat));
                 let gid = self.gen_group_id();
                 let actual_gid = self.battlefield.insert(state, qty.clone(), false, gid);
                 self.bump_characteristics_generation();

@@ -60,6 +60,9 @@ pub enum Effect {
         /// Keywords the token has.
         #[serde(default)]
         keywords: Vec<KeywordId>,
+        /// Abilities the token has, such as "crew 2" or a quoted ability (rule 111.3).
+        #[serde(default)]
+        abilities: Vec<crate::ability::Ability>,
         player: PlayerRef,
     },
     PutCounters {

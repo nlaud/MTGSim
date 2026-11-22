@@ -796,7 +796,6 @@ impl Game {
                     self.first_strike_damage_done = false;
                     self.regular_damage_done = false;
                     self.damage_assignments = None;
-                    self.check_step_triggers(Step::BeginningOfCombat);
                     let seat = self.priority_player.unwrap_or(self.active_player);
                     return self.priority_request_or_triggers(seat);
                 }
@@ -2245,9 +2244,12 @@ impl Game {
                         split.state.tapped = true;
                     }
                     split.state.attacking = Some(*target);
-                    let new_gid = self.gen_group_id();
-                    self.battlefield
-                        .insert(split.state, qty.clone(), false, new_gid);
+                    // The attackers keep their group id when the whole group attacks, so the
+                    // Auras and Equipment attached to it stay attached.
+                    let (keep_id, was_pinned) = (split.id, split.pinned);
+                    let new_gid =
+                        self.battlefield
+                            .insert(split.state, qty.clone(), was_pinned, keep_id);
                     self.attacks.push(AttackDeclaration {
                         attacker_group: new_gid,
                         qty: qty.clone(),
@@ -2404,7 +2406,7 @@ impl Game {
                             .battlefield
                             .split_off(block.attacker, &block.attackers, new_att_split_id)
                             .ok_or(DecisionError::ObjectNotFound(block.attacker.0))?;
-                        let new_att_gid = self.gen_group_id();
+                        let new_att_gid = split_att.id;
                         self.battlefield.insert(
                             split_att.state,
                             block.attackers.clone(),
@@ -2437,7 +2439,7 @@ impl Game {
                         .split_off(block.blocker, &block.blockers, new_split_id)
                         .ok_or(DecisionError::ObjectNotFound(block.blocker.0))?;
                     split.state.blocking = Some(target_att_gid);
-                    let new_gid = self.gen_group_id();
+                    let new_gid = split.id;
                     self.battlefield
                         .insert(split.state, block.blockers.clone(), true, new_gid);
                     self.blocks.push(BlockDeclaration {

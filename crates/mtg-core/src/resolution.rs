@@ -55,6 +55,15 @@ impl ResolutionContext {
         }
     }
 
+    /// The permanent that is the source of the ability, for "itself" and "another" in filters.
+    /// An ability on the stack has its own group id, so the permanent comes from the snapshot.
+    pub fn source_permanent(&self) -> GroupId {
+        self.source_snapshot
+            .as_ref()
+            .map(|s| s.old_group_id)
+            .unwrap_or(self.source)
+    }
+
     /// Evaluates the total count of objects referenced by an `ObjRef`.
     pub fn eval_count(&self, obj_ref: &ObjRef) -> Qty {
         match obj_ref {
@@ -634,29 +643,43 @@ impl Game {
                 subtypes,
                 card_types,
                 keywords,
+                abilities,
                 player,
             } => {
                 let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
                 let recipients = self.eval_context_player(player, controller, context);
+                // A Treasure, Food or Clue is a noncreature artifact with its own ability
+                // (rules 111.10a to 111.10c), whatever else the effect says about it.
+                let predefined = predefined_artifact_token(subtypes);
                 for p in recipients {
                     let token_def = crate::catalog::TokenDef {
+                        // A token is named for its subtypes (rule 111.4).
                         name: if subtypes.is_empty() {
-                            format!("{power}/{toughness} token")
+                            format!("{power}/{toughness}")
                         } else {
-                            format!("{} token", subtypes.join(" "))
+                            subtypes.join(" ")
                         },
-                        card_types: if card_types.is_empty() {
+                        card_types: if predefined.is_some() {
+                            vec![CardType::Artifact]
+                        } else if card_types.is_empty() {
                             vec![CardType::Creature]
                         } else {
                             card_types.clone()
                         },
                         supertypes: Vec::new(),
                         subtypes: subtypes.clone(),
-                        colors: colors.clone(),
-                        power: Some(*power),
-                        toughness: Some(*toughness),
+                        colors: if predefined.is_some() {
+                            Vec::new()
+                        } else {
+                            colors.clone()
+                        },
+                        power: predefined.is_none().then_some(*power),
+                        toughness: predefined.is_none().then_some(*toughness),
                         keywords: keywords.clone(),
-                        abilities: Vec::new(),
+                        abilities: match &predefined {
+                            Some(ability) => vec![ability.clone()],
+                            None => abilities.clone(),
+                        },
                         mana_cost: None,
                         source: context.source_snapshot.as_ref().and_then(|snap| {
                             match &snap.state.kind {
@@ -909,14 +932,20 @@ impl Game {
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
-                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                        let changed = self.modify_battlefield_state(*gid, qty, |state| {
                             state.applied_effects.push(eff_id);
                             if is_control_change {
                                 state.summoning_sick = true;
                             }
                         });
-                        if is_control_change {
-                            self.battlefield.pin(*gid, *gid);
+                        // The permanents that changed hands stay in a group of their own, which
+                        // is the group modifying them returned, not the pile they came from.
+                        if is_control_change
+                            && let Some(new_gid) = changed
+                            && let Some(g) =
+                                self.battlefield.groups.iter_mut().find(|g| g.id == new_gid)
+                        {
+                            g.pinned = true;
                         }
                     }
                 }
@@ -1192,7 +1221,7 @@ impl Game {
                     .as_ref()
                     .map(|snap| snap.state.controller.0)
                     .unwrap_or(0);
-                self.count_matching(filter, controller)
+                self.count_matching(filter, controller, context.source_permanent())
             }
             Value::Sum(a, b) => {
                 &self.eval_context_value(a, context) + &self.eval_context_value(b, context)
@@ -1209,10 +1238,10 @@ impl Game {
 
     /// Counts the permanents on the battlefield matching a filter, with counted groups
     /// contributing their whole quantity.
-    pub(crate) fn count_matching(&self, filter: &Filter, viewer: usize) -> Qty {
+    pub(crate) fn count_matching(&self, filter: &Filter, viewer: usize, source: GroupId) -> Qty {
         let mut total = Qty::ZERO;
         for g in &self.battlefield.groups {
-            if self.matches_filter_static(g, filter, viewer) {
+            if self.matches_static_ability_filter(g, filter, source, viewer) {
                 total += &g.qty;
             }
         }
@@ -1332,7 +1361,12 @@ impl Game {
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();
                 for g in &self.battlefield.groups {
-                    if self.matches_filter_static(g, filter, controller) {
+                    if self.matches_static_ability_filter(
+                        g,
+                        filter,
+                        context.source_permanent(),
+                        controller,
+                    ) {
                         list.push((g.id, g.qty.clone(), g.state.clone()));
                     }
                 }
@@ -1340,4 +1374,63 @@ impl Game {
             }
         }
     }
+}
+
+/// The ability of a predefined artifact token named by its subtype (rules 111.10a to 111.10c).
+fn predefined_artifact_token(subtypes: &[String]) -> Option<mtg_ir::Ability> {
+    use mtg_ir::cost::Cost;
+    use mtg_ir::mana::{ManaColor, ManaCost};
+    use mtg_ir::mana_production::ManaProduction;
+    use mtg_ir::obj_ref::{PlayerRef, Value};
+    let named = |name: &str| subtypes.iter().any(|s| s.eq_ignore_ascii_case(name));
+    if named("Treasure") {
+        return Some(mtg_ir::Ability::Activated {
+            costs: vec![Cost::Tap, Cost::SacrificeSelf],
+            effects: vec![Effect::AddMana {
+                player: PlayerRef::You,
+                mana: ManaProduction::any_combination(
+                    Value::Fixed(Qty::ONE),
+                    ManaColor::FIVE.to_vec(),
+                ),
+            }],
+            is_mana_ability: true,
+            restrictions: Vec::new(),
+        });
+    }
+    if named("Food") {
+        return Some(mtg_ir::Ability::Activated {
+            costs: vec![
+                Cost::Mana(ManaCost {
+                    generic: 2,
+                    ..ManaCost::default()
+                }),
+                Cost::Tap,
+                Cost::SacrificeSelf,
+            ],
+            effects: vec![Effect::GainLife {
+                amount: Value::Fixed(Qty::Small(3)),
+                player: PlayerRef::You,
+            }],
+            is_mana_ability: false,
+            restrictions: Vec::new(),
+        });
+    }
+    if named("Clue") {
+        return Some(mtg_ir::Ability::Activated {
+            costs: vec![
+                Cost::Mana(ManaCost {
+                    generic: 2,
+                    ..ManaCost::default()
+                }),
+                Cost::SacrificeSelf,
+            ],
+            effects: vec![Effect::Draw {
+                count: Value::Fixed(Qty::ONE),
+                player: PlayerRef::You,
+            }],
+            is_mana_ability: false,
+            restrictions: Vec::new(),
+        });
+    }
+    None
 }
