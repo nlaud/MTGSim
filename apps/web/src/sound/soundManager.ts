@@ -73,7 +73,7 @@ export function playSound(kind: SoundKind): SoundParams | null {
   return synthesizeSound(ctx, kind);
 }
 
-/** Target selectors for hover and click sounds. */
+/** Target selectors for interactive click sounds. */
 export const INTERACTIVE_SELECTOR = [
   'button',
   '[role="button"]',
@@ -108,41 +108,6 @@ export function isConfirmElement(el: Element): boolean {
   return el.closest('[data-sound="confirm"], [data-space-primary]') !== null;
 }
 
-let lastHoveredElement: Element | null = null;
-let lastHoverTime = 0;
-
-/** Pointerover handler for hover tick sound. */
-export function handlePointerOver(e: Event): void {
-  const target = e.target as Element | null;
-  if (!target) return;
-  const interactive = target.closest(INTERACTIVE_SELECTOR);
-  if (!interactive || isElementDisabled(interactive)) {
-    lastHoveredElement = null;
-    return;
-  }
-  if (interactive === lastHoveredElement) {
-    return;
-  }
-  lastHoveredElement = interactive;
-  const now = performance.now();
-  if (now - lastHoverTime < 40) {
-    return;
-  }
-  lastHoverTime = now;
-  playSound('hover');
-}
-
-/** Pointerout handler to clear hovered element when leaving. */
-export function handlePointerOut(e: Event): void {
-  const me = e as MouseEvent;
-  const related = me.relatedTarget as Element | null;
-  if (!related || !lastHoveredElement?.contains(related)) {
-    if (e.target && lastHoveredElement?.contains(e.target as Node)) {
-      lastHoveredElement = null;
-    }
-  }
-}
-
 /** Click handler to play confirm or click sound. */
 export function handleClick(e: MouseEvent): void {
   const target = e.target as Element | null;
@@ -165,8 +130,6 @@ export function handleUserGesture(): void {
 
 /** Resets sound manager state, for unit tests. */
 export function resetSoundManagerStateForTesting(): void {
-  lastHoveredElement = null;
-  lastHoverTime = 0;
   isMuted = false;
   muteListeners.clear();
 }
@@ -177,22 +140,15 @@ export function resetSoundManagerStateForTesting(): void {
  */
 export function initSoundListeners(): () => void {
   const hasPointer = 'PointerEvent' in window;
-  const overEvent = hasPointer ? 'pointerover' : 'mouseover';
-  const outEvent = hasPointer ? 'pointerout' : 'mouseout';
   const downEvent = hasPointer ? 'pointerdown' : 'mousedown';
 
-  document.addEventListener(overEvent, handlePointerOver, { passive: true });
-  document.addEventListener(outEvent, handlePointerOut, { passive: true });
   document.addEventListener('click', handleClick, true);
   document.addEventListener(downEvent, handleUserGesture, { passive: true });
   document.addEventListener('keydown', handleUserGesture, { passive: true });
 
   return () => {
-    document.removeEventListener(overEvent, handlePointerOver);
-    document.removeEventListener(outEvent, handlePointerOut);
     document.removeEventListener('click', handleClick, true);
     document.removeEventListener(downEvent, handleUserGesture);
     document.removeEventListener('keydown', handleUserGesture);
-    lastHoveredElement = null;
   };
 }

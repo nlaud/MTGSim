@@ -3,7 +3,6 @@ import {
   generateVariation,
   getMuted,
   handleClick,
-  handlePointerOver,
   handleUserGesture,
   initSoundListeners,
   isConfirmElement,
@@ -118,7 +117,7 @@ describe('sound module', () => {
   });
 
   describe('variation', () => {
-    const kinds: SoundKind[] = ['hover', 'click', 'confirm'];
+    const kinds: SoundKind[] = ['click', 'confirm'];
 
     it.each(kinds)('generates factors within expected bounds for %s', (kind) => {
       for (let i = 0; i < 30; i++) {
@@ -141,12 +140,12 @@ describe('sound module', () => {
       }
     });
 
-    it('synthesizes hover sound with fast fade and high pitch', () => {
-      const params = synthesizeSound(fakeCtx as unknown as AudioContext, 'hover');
+    it('synthesizes click sound with fast fade and high pitch', () => {
+      const params = synthesizeSound(fakeCtx as unknown as AudioContext, 'click');
       expect(params).not.toBeNull();
       if (!params) throw new Error('Expected params to be non-null');
-      expect(params.kind).toBe('hover');
-      // Hover: ~25 ms base duration (0.025s * lengthFactor)
+      expect(params.kind).toBe('click');
+      // Click tick: ~25 ms base duration (0.025s * lengthFactor)
       expect(params.duration).toBeGreaterThanOrEqual(0.025 * 0.9);
       expect(params.duration).toBeLessThanOrEqual(0.025 * 1.1);
       // High pitch: ~1200 Hz
@@ -160,29 +159,6 @@ describe('sound module', () => {
       expect(osc.type).toBe('sine');
       expect(osc.start).toHaveBeenCalledWith(fakeCtx.currentTime);
       expect(osc.stop).toHaveBeenCalledWith(fakeCtx.currentTime + params.duration);
-    });
-
-    it('synthesizes click sound with pitch drop and short duration', () => {
-      const params = synthesizeSound(fakeCtx as unknown as AudioContext, 'click');
-      expect(params).not.toBeNull();
-      if (!params) throw new Error('Expected params to be non-null');
-      expect(params.kind).toBe('click');
-      // Click: ~50 ms base duration (0.050s * lengthFactor)
-      expect(params.duration).toBeGreaterThanOrEqual(0.05 * 0.9);
-      expect(params.duration).toBeLessThanOrEqual(0.05 * 1.1);
-      // Pitch drop: start ~480 Hz, end ~360 Hz
-      const startPitch = params.pitches[0];
-      const endPitch = params.pitches[1];
-      expect(startPitch).toBeDefined();
-      expect(endPitch).toBeDefined();
-      if (startPitch !== undefined && endPitch !== undefined) {
-        expect(startPitch).toBeGreaterThan(endPitch);
-      }
-
-      expect(fakeCtx.createdOscillators).toHaveLength(1);
-      const osc = fakeCtx.createdOscillators[0];
-      expect(osc).toBeDefined();
-      expect(osc?.type).toBe('triangle');
     });
 
     it('synthesizes confirm sound with two rising notes and ~180 ms duration', () => {
@@ -210,7 +186,7 @@ describe('sound module', () => {
   });
 
   describe('no exact repeat', () => {
-    it.each(['hover', 'click', 'confirm'] as SoundKind[])(
+    it.each(['click', 'confirm'] as SoundKind[])(
       'never repeats the exact same values twice in a row for %s',
       (kind) => {
         let prev = generateVariation(kind);
@@ -228,54 +204,18 @@ describe('sound module', () => {
     );
   });
 
-  describe('throttle', () => {
-    it('plays hover sound once per element entered and throttles within 40 ms', () => {
-      const btn1 = document.createElement('button');
-      btn1.textContent = 'Button 1';
-      const btn2 = document.createElement('button');
-      btn2.textContent = 'Button 2';
-      document.body.appendChild(btn1);
-      document.body.appendChild(btn2);
+  describe('hovering', () => {
+    it('makes no sound when pointer hovers over interactive elements', () => {
+      const cleanup = initSoundListeners();
+      const btn = document.createElement('button');
+      btn.textContent = 'Button';
+      document.body.appendChild(btn);
 
-      let mockTime = 1000;
-      vi.spyOn(performance, 'now').mockImplementation(() => mockTime);
+      btn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      btn.dispatchEvent(new Event('pointerover', { bubbles: true }));
 
-      // Enter btn1: should play hover
-      handlePointerOver({ target: btn1 } as unknown as Event);
-      expect(fakeCtx.createdOscillators).toHaveLength(1);
-
-      // Stay/re-enter btn1 without leaving: should NOT play again
-      handlePointerOver({ target: btn1 } as unknown as Event);
-      expect(fakeCtx.createdOscillators).toHaveLength(1);
-
-      // Move to btn2 within 20 ms (< 40 ms throttle): should NOT play
-      mockTime += 20;
-      handlePointerOver({ target: btn2 } as unknown as Event);
-      expect(fakeCtx.createdOscillators).toHaveLength(1);
-
-      // Move to btn1 after > 40 ms: should play
-      mockTime += 50;
-      handlePointerOver({ target: btn1 } as unknown as Event);
-      expect(fakeCtx.createdOscillators).toHaveLength(2);
-    });
-
-    it('does not play hover sound on disabled elements', () => {
-      const disabledBtn = document.createElement('button');
-      disabledBtn.disabled = true;
-      document.body.appendChild(disabledBtn);
-
-      handlePointerOver({ target: disabledBtn } as unknown as Event);
       expect(fakeCtx.createdOscillators).toHaveLength(0);
-    });
-
-    it('does not play hover sound on aria-disabled elements', () => {
-      const ariaDisabledLink = document.createElement('a');
-      ariaDisabledLink.setAttribute('aria-disabled', 'true');
-      ariaDisabledLink.setAttribute('href', '#');
-      document.body.appendChild(ariaDisabledLink);
-
-      handlePointerOver({ target: ariaDisabledLink } as unknown as Event);
-      expect(fakeCtx.createdOscillators).toHaveLength(0);
+      cleanup();
     });
   });
 
@@ -288,13 +228,11 @@ describe('sound module', () => {
       setMuted(true);
       expect(getMuted()).toBe(true);
 
-      const p1 = playSound('hover');
-      const p2 = playSound('click');
-      const p3 = playSound('confirm');
+      const p1 = playSound('click');
+      const p2 = playSound('confirm');
 
       expect(p1).toBeNull();
       expect(p2).toBeNull();
-      expect(p3).toBeNull();
       expect(fakeCtx.createdOscillators).toHaveLength(0);
     });
 
@@ -335,8 +273,8 @@ describe('sound module', () => {
     });
   });
 
-  describe('confirm replaces click', () => {
-    it('plays confirm sound on elements with data-sound="confirm" and does not play click', () => {
+  describe('click and confirm interactions', () => {
+    it('plays confirm sound on elements with data-sound="confirm" and does not play click tick', () => {
       const confirmBtn = document.createElement('button');
       confirmBtn.setAttribute('data-sound', 'confirm');
       document.body.appendChild(confirmBtn);
@@ -344,8 +282,10 @@ describe('sound module', () => {
       handleClick({ target: confirmBtn } as unknown as MouseEvent);
 
       expect(fakeCtx.createdOscillators).toHaveLength(1);
-      // Confirm uses sine wave and two rising notes
-      expect(fakeCtx.createdOscillators[0]?.type).toBe('sine');
+      const osc = fakeCtx.createdOscillators[0];
+      expect(osc?.type).toBe('sine');
+      // Confirm duration is ~180 ms, not ~25 ms tick
+      expect(osc?.stop).toHaveBeenCalledWith(expect.closeTo(fakeCtx.currentTime + 0.18, 0.05));
     });
 
     it('plays confirm sound on elements with data-space-primary', () => {
@@ -357,9 +297,12 @@ describe('sound module', () => {
 
       expect(fakeCtx.createdOscillators).toHaveLength(1);
       expect(fakeCtx.createdOscillators[0]?.type).toBe('sine');
+      expect(fakeCtx.createdOscillators[0]?.stop).toHaveBeenCalledWith(
+        expect.closeTo(fakeCtx.currentTime + 0.18, 0.05),
+      );
     });
 
-    it('plays normal click sound on regular buttons', () => {
+    it('plays click tick sound on regular buttons', () => {
       const normalBtn = document.createElement('button');
       normalBtn.textContent = 'Regular';
       document.body.appendChild(normalBtn);
@@ -367,8 +310,10 @@ describe('sound module', () => {
       handleClick({ target: normalBtn } as unknown as MouseEvent);
 
       expect(fakeCtx.createdOscillators).toHaveLength(1);
-      // Regular click uses triangle wave
-      expect(fakeCtx.createdOscillators[0]?.type).toBe('triangle');
+      const osc = fakeCtx.createdOscillators[0];
+      // Click plays the soft tick (~25 ms sine wave)
+      expect(osc?.type).toBe('sine');
+      expect(osc?.stop).toHaveBeenCalledWith(expect.closeTo(fakeCtx.currentTime + 0.025, 0.01));
     });
 
     it('plays no sound on disabled buttons', () => {
@@ -378,6 +323,17 @@ describe('sound module', () => {
       document.body.appendChild(disabledBtn);
 
       handleClick({ target: disabledBtn } as unknown as MouseEvent);
+
+      expect(fakeCtx.createdOscillators).toHaveLength(0);
+    });
+
+    it('plays no sound on aria-disabled elements', () => {
+      const ariaDisabledLink = document.createElement('a');
+      ariaDisabledLink.setAttribute('aria-disabled', 'true');
+      ariaDisabledLink.setAttribute('href', '#');
+      document.body.appendChild(ariaDisabledLink);
+
+      handleClick({ target: ariaDisabledLink } as unknown as MouseEvent);
 
       expect(fakeCtx.createdOscillators).toHaveLength(0);
     });

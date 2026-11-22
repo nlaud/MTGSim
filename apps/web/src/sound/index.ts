@@ -18,8 +18,6 @@ export {
   initSoundListeners,
   isElementDisabled,
   isConfirmElement,
-  handlePointerOver,
-  handlePointerOut,
   handleClick,
   handleUserGesture,
   resetSoundManagerStateForTesting,

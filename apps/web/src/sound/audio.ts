@@ -1,4 +1,4 @@
-export type SoundKind = 'hover' | 'click' | 'confirm';
+export type SoundKind = 'click' | 'confirm';
 
 export interface SoundVariation {
   pitchFactor: number;
@@ -76,8 +76,7 @@ export function generateVariation(kind: SoundKind): SoundVariation {
 
 /**
  * Synthesizes a soft, short sound using the Web Audio API.
- * - Hover: quiet tick, ~25 ms, high pitch, sine wave.
- * - Click: short blip, ~50 ms, small pitch drop, triangle wave.
+ * - Click: quiet tick, ~25 ms, high pitch, sine wave.
  * - Confirm: two rising notes, ~180 ms, sine wave.
  */
 export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams | null {
@@ -100,8 +99,8 @@ export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams
     let filterCutoff: number;
     const pitches: number[] = [];
 
-    if (kind === 'hover') {
-      // Hover: very quiet tick, about 25 ms, high pitch, sine wave
+    if (kind === 'click') {
+      // Click: very quiet tick, about 25 ms, high pitch, sine wave
       duration = 0.025 * variation.lengthFactor;
       volume = 0.04 * variation.volumeFactor;
       filterCutoff = 3500 * variation.cutoffFactor;
@@ -115,24 +114,6 @@ export function synthesizeSound(ctx: AudioContext, kind: SoundKind): SoundParams
 
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.linearRampToValueAtTime(volume, t0 + 0.002);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    } else if (kind === 'click') {
-      // Click: short blip, about 50 ms, small pitch drop, triangle wave
-      duration = 0.05 * variation.lengthFactor;
-      volume = 0.08 * variation.volumeFactor;
-      filterCutoff = 2500 * variation.cutoffFactor;
-      const startPitch = 480 * variation.pitchFactor;
-      const endPitch = 360 * variation.pitchFactor;
-      pitches.push(startPitch, endPitch);
-
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(startPitch, t0);
-      osc.frequency.exponentialRampToValueAtTime(endPitch, t0 + duration);
-
-      filter.frequency.setValueAtTime(filterCutoff, t0);
-
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(volume, t0 + 0.003);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     } else {
       // Confirm: two rising notes, about 180 ms, sine wave
