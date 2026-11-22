@@ -689,6 +689,19 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 game.submit(Decision::ChooseTargets { targets: chosen })
                     .map_err(|e| anyhow!("Failed to choose targets: {e}"))?;
             }
+            ScenarioCmd::ChooseCopy(choice) => {
+                let choice = match choice {
+                    Some((seat, name)) => Some(
+                        find_card_on_battlefield(&game, seat - 1, &name).ok_or_else(|| {
+                            anyhow!("Permanent '{name}' to copy not found on seat {seat}")
+                        })?,
+                    ),
+                    None => None,
+                };
+                game.submit(Decision::ChooseCopy { choice })
+                    .map_err(|e| anyhow!("Failed to choose what to copy: {e}"))?;
+                let _ = game.advance();
+            }
             ScenarioCmd::PassAll => {
                 let had_stack = !game.stack.runs.is_empty();
                 let had_combat = !game.attacks.is_empty() || game.step.phase() == Phase::Combat;

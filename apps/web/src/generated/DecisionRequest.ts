@@ -36,4 +36,13 @@ mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers
 /**
  * The first strike damage step, rather than the regular one (rule 510.4).
  */
-firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers", seat: number, groups: Array<TriggerGroupView>, } | { "kind": "chooseReplacement", seat: number, event: GameEvent, options: Array<ReplacementOption>, } | { "kind": "chooseModes", seat: number, spellGroupId: GroupId, minModes: number, maxModes: number, modes: Array<string>, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, } | { "kind": "gameOver" } & GameOver;
+firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers", seat: number, groups: Array<TriggerGroupView>, } | { "kind": "chooseReplacement", seat: number, event: GameEvent, options: Array<ReplacementOption>, } | { "kind": "chooseModes", seat: number, spellGroupId: GroupId, minModes: number, maxModes: number, modes: Array<string>, 
+/**
+ * The modes that can be chosen: a mode whose targets have no legal choice cannot
+ * be chosen (rules 700.2a, 601.2c).
+ */
+legalModes: Array<number>, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, } | { "kind": "chooseCopy", seat: number, 
+/**
+ * The permanent that is entering.
+ */
+object: GroupId, candidates: Array<GroupId>, } | { "kind": "gameOver" } & GameOver;

@@ -17,6 +17,10 @@ use mtg_ir::trigger::EventPattern;
 impl Game {
     /// State-based actions check loop (rule 704).
     pub fn check_state_based_actions(&mut self) -> Option<GameOver> {
+        // A permanent that is still choosing what it copies is not a 0/0 yet (rule 614.12).
+        if self.pending_enter_copy.is_some() {
+            return None;
+        }
         let player_count = self.players.len();
 
         loop {
@@ -281,7 +285,15 @@ impl Game {
                             .pending_triggers
                             .iter()
                             .any(|pt| pt.source_group_id == group.id);
-                        if !has_stack && !has_pending {
+                        // The chapter event of the last lore counter may not have become a
+                        // trigger yet (rule 714.4: the saga stays until that ability is gone).
+                        let has_event = self.game_events.iter().any(|ev| {
+                            matches!(
+                                &ev.kind,
+                                GameEventKind::SagaChapter { saga, .. } if *saga == group.id
+                            )
+                        });
+                        if !has_stack && !has_pending && !has_event {
                             dead_groups.push((group.id, group.qty.clone(), group.state.clone()));
                         }
                     }

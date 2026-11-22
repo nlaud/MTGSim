@@ -126,6 +126,10 @@ pub enum DecisionRequest {
         min_modes: usize,
         max_modes: usize,
         modes: Vec<String>,
+        /// The modes that can be chosen: a mode whose targets have no legal choice cannot
+        /// be chosen (rules 700.2a, 601.2c).
+        #[serde(default)]
+        legal_modes: Vec<usize>,
     },
     /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {
@@ -146,6 +150,13 @@ pub enum DecisionRequest {
         seat: usize,
         spell_group_id: GroupId,
         options: Vec<FaceOption>,
+    },
+    /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
+    ChooseCopy {
+        seat: usize,
+        /// The permanent that is entering.
+        object: GroupId,
+        candidates: Vec<GroupId>,
     },
     GameOver(GameOver),
 }
@@ -186,6 +197,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseX { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -322,6 +334,10 @@ pub enum Decision {
     /// Chooses permanents to sacrifice for a sacrifice cost.
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
+    },
+    /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).
+    ChooseCopy {
+        choice: Option<GroupId>,
     },
     /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
     StartRecording,

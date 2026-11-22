@@ -709,6 +709,9 @@ impl Game {
                                         final_copiable.subtypes.push(st.clone());
                                     }
                                 }
+                                mtg_ir::ContinuousModification::AddAbility(ability) => {
+                                    final_copiable.abilities.push((**ability).clone());
+                                }
                                 mtg_ir::ContinuousModification::SetPt { power, toughness } => {
                                     if let Value::Fixed(p) = power {
                                         final_copiable.power = p.to_i64().map(|v| v as i32);
@@ -753,42 +756,65 @@ impl Game {
             }
             Effect::CopySpell {
                 target: _,
-                choose_new_targets: _,
+                choose_new_targets,
+            }
+            | Effect::CopyAbility {
+                target: _,
+                choose_new_targets,
             } => {
                 let target_gid = context.targets.first().and_then(|t| match t {
                     TargetChoice::Object(gid) => Some(*gid),
                     _ => None,
                 });
-                if let Some(tgid) = target_gid {
-                    if let Some(target_run) = self.stack.find(tgid).cloned() {
-                        let new_gid = self.gen_group_id();
-                        let mut new_state = target_run.state.clone();
-                        new_state.controller = PlayerId(controller);
-                        new_state.is_copy = true;
-                        self.stack
-                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
-                        self.bump_characteristics_generation();
+                if let Some(tgid) = target_gid
+                    && let Some(target_run) = self.stack.find(tgid).cloned()
+                {
+                    let new_gid = self.gen_group_id();
+                    let mut new_state = target_run.state.clone();
+                    new_state.controller = PlayerId(controller);
+                    new_state.is_copy = true;
+                    self.stack
+                        .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
+                    self.bump_characteristics_generation();
+                    if *choose_new_targets {
+                        self.offer_new_targets(new_gid, controller);
                     }
                 }
             }
-            Effect::CopyAbility {
-                target: _,
-                choose_new_targets: _,
-            } => {
-                let target_gid = context.targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => Some(*gid),
-                    _ => None,
-                });
-                if let Some(tgid) = target_gid {
-                    if let Some(target_run) = self.stack.find(tgid).cloned() {
-                        let new_gid = self.gen_group_id();
-                        let mut new_state = target_run.state.clone();
-                        new_state.controller = PlayerId(controller);
-                        new_state.is_copy = true;
-                        self.stack
-                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
-                        self.bump_characteristics_generation();
+            Effect::Sacrifice { target } => {
+                let affected = match target {
+                    Affected::Filtered(Filter::SelfRef) => {
+                        let source = context
+                            .source_snapshot
+                            .as_ref()
+                            .map(|s| s.old_group_id)
+                            .unwrap_or(context.source);
+                        self.battlefield
+                            .find(source)
+                            .map(|g| vec![(g.id, g.qty.clone(), g.state.clone())])
+                            .unwrap_or_default()
                     }
+                    Affected::Filtered(filter) => self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| {
+                            self.effective_controller(g) == controller
+                                && self.matches_filter_static(g, filter, controller)
+                        })
+                        .map(|g| (g.id, g.qty.clone(), g.state.clone()))
+                        .collect(),
+                    Affected::Target(_) => self.get_affected_groups(target, controller, context),
+                };
+                for (gid, qty, state) in affected {
+                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    let owner = state.owner.0;
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(owner),
+                        qty,
+                    });
                 }
             }
             Effect::PutCounters {
@@ -1127,6 +1153,55 @@ impl Game {
         }
 
         context.steps.push(step_res);
+    }
+
+    /// The target slots of a spell or ability on the stack, one for each target it has.
+    fn stack_object_target_slots(&self, state: &ObjectState) -> Vec<mtg_ir::target::TargetSpec> {
+        let specs = match &state.kind {
+            ObjectKind::Card(card_id) => self
+                .catalog
+                .get(card_id)
+                .map(|def| {
+                    def.active_face(state)
+                        .targets_for_modes(&state.chosen_modes)
+                })
+                .unwrap_or_default(),
+            ObjectKind::Ability(ab) => ab
+                .effects
+                .iter()
+                .filter_map(|e| e.target_spec().cloned())
+                .collect(),
+            ObjectKind::Token(_) => Vec::new(),
+        };
+        mtg_ir::target::TargetSpec::into_slots(specs)
+    }
+
+    /// Lets the controller of a copy of a spell or ability on the stack choose new targets for
+    /// it (rule 707.10c). Choosing the same targets keeps them. Nothing is asked when no choice
+    /// exists.
+    pub(crate) fn offer_new_targets(&mut self, copy: GroupId, controller: usize) {
+        let Some(run) = self.stack.find(copy) else {
+            return;
+        };
+        let slots = self.stack_object_target_slots(&run.state);
+        if slots.is_empty() || slots.len() != run.state.targets.len() {
+            return;
+        }
+        let legal_choices: Vec<Vec<TargetChoice>> = slots
+            .iter()
+            .map(|spec| self.get_legal_target_choices(controller, &spec.filter))
+            .collect();
+        if legal_choices.iter().any(|c| c.is_empty()) || legal_choices.iter().all(|c| c.len() == 1)
+        {
+            return;
+        }
+        self.pending_retarget = Some(copy);
+        self.pending_request = Some(DecisionRequest::ChooseTargets {
+            seat: controller,
+            spell_group_id: copy,
+            targets: slots,
+            legal_choices,
+        });
     }
 
     /// The context for an ability of a permanent that resolves at once, such as a mana ability.

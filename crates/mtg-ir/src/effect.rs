@@ -70,6 +70,11 @@ pub enum Effect {
     CounterSpell {
         target: TargetSpec,
     },
+    /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
+    /// source, such as "sacrifice this token".
+    Sacrifice {
+        target: Affected,
+    },
     Tap {
         target: Affected,
     },
@@ -154,6 +159,9 @@ impl Effect {
             | Self::Exile {
                 target: Affected::Target(target),
             }
+            | Self::Sacrifice {
+                target: Affected::Target(target),
+            }
             | Self::Tap {
                 target: Affected::Target(target),
             }
@@ -195,6 +203,9 @@ impl Effect {
                 target: Affected::Target(target),
             }
             | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::Sacrifice {
                 target: Affected::Target(target),
             }
             | Self::Tap {

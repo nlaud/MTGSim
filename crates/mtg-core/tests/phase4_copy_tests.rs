@@ -1,6 +1,6 @@
 use mtg_core::{
-    CardDef, CardType, FormatConfig, Game, Group, GroupId, ObjectKind, ObjectState, PlayerId, Qty,
-    SimpleCatalog, TargetChoice,
+    CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, Group, GroupId, ObjectKind,
+    ObjectState, PlayerId, Qty, SimpleCatalog, TargetChoice,
 };
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::Effect;
@@ -240,6 +240,17 @@ fn test_enters_as_copy_clone() {
         .push_top(Group::new(mimic_stack_id, Qty::ONE, mimic_state));
 
     game.resolve_top_of_stack();
+    // The mimic's controller chooses what it copies (rule 614.12).
+    match game.pending_request.clone() {
+        Some(DecisionRequest::ChooseCopy { candidates, .. }) => {
+            assert_eq!(candidates, vec![col_id]);
+        }
+        other => panic!("expected a copy choice, got {other:?}"),
+    }
+    game.submit(Decision::ChooseCopy {
+        choice: Some(col_id),
+    })
+    .expect("choose copy");
 
     // Mimic entered and copied Colossus
     let mimic_bf: Vec<&Group> = game
@@ -310,8 +321,17 @@ fn test_copy_spell_on_stack() {
     game.stack
         .push_top(Group::new(echo_id, Qty::ONE, echo_state));
 
-    // Resolve echo: creates a copy of shock on top of stack
+    // Resolve echo: creates a copy of shock on top of stack, and its controller may choose
+    // new targets for the copy (rule 707.10c). Keeping the target is a choice too.
     game.resolve_top_of_stack();
+    assert!(matches!(
+        game.pending_request,
+        Some(DecisionRequest::ChooseTargets { .. })
+    ));
+    game.submit(Decision::ChooseTargets {
+        targets: vec![TargetChoice::Player(PlayerId(1))],
+    })
+    .expect("keep the target");
     assert_eq!(
         game.stack.runs.len(),
         2,

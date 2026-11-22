@@ -253,6 +253,11 @@ pub struct Game {
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
+    /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
+    pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
+    /// A copy of a spell or ability on the stack whose controller may choose new targets for it
+    /// (rule 707.10c).
+    pub pending_retarget: Option<GroupId>,
     pub blocked_attackers: std::collections::HashSet<GroupId>,
 
     /// Loop recording state for decision shortcuts (rule 733).
@@ -374,6 +379,8 @@ impl Game {
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
+            pending_enter_copy: None,
+            pending_retarget: None,
             blocked_attackers: std::collections::HashSet::new(),
             loop_recorder: crate::loops::LoopRecorder::default(),
             loop_detector: crate::loops::MandatoryLoopDetector::new(),
@@ -920,8 +927,10 @@ impl Game {
                         .total_count()
                         .to_usize()
                         .unwrap_or(0);
-                    if hand_count > 7 && !self.has_discarded_in_cleanup {
-                        let excess = hand_count - 7;
+                    // Rule 402.2: the maximum hand size comes from the game configuration.
+                    let max_hand = self.config.max_hand_size;
+                    if hand_count > max_hand && !self.has_discarded_in_cleanup {
+                        let excess = hand_count - max_hand;
                         let cards = self.players[self.active_player]
                             .hand
                             .groups
@@ -1754,6 +1763,20 @@ impl Game {
                 self.decision_log.push(Decision::ChooseTargets {
                     targets: targets.clone(),
                 });
+                if let Some(copy) = self.pending_retarget.take() {
+                    // New targets for a copy of a spell or ability (rule 707.10c).
+                    if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                        run.state.targets = targets;
+                    }
+                    self.pending_request = None;
+                    self.priority_player = Some(self.active_player);
+                    self.consecutive_passes = 0;
+                    if self.pending_resolution.is_some() {
+                        self.continue_resolution();
+                        self.release_pins();
+                    }
+                    return Ok(());
+                }
                 if let Some(pt) = self.pending_trigger.take() {
                     self.put_triggered_ability_on_stack_with_targets(pt, targets);
                     if let Some(req) = self.process_pending_triggers_apnap() {
@@ -1899,6 +1922,9 @@ impl Game {
                         "Not an activated ability".to_string(),
                     ));
                 };
+                // A loyalty ability is never a mana ability (rule 605.1a).
+                let is_mana_ability =
+                    is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
 
                 if !is_mana_ability {
                     let mut checkpoint = self.clone();
@@ -1912,6 +1938,7 @@ impl Game {
                             targets.push(spec.clone());
                         }
                     }
+                    let targets = mtg_ir::target::TargetSpec::into_slots(targets);
 
                     if !targets.is_empty() {
                         let mut legal_choices = Vec::new();
@@ -2808,6 +2835,19 @@ impl Game {
                     }
                 }
             }
+            Decision::ChooseCopy { choice } => {
+                if !matches!(
+                    self.pending_request,
+                    Some(DecisionRequest::ChooseCopy { .. })
+                ) {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not choosing what to copy".to_string(),
+                    ));
+                }
+                self.finish_enter_copy(choice)?;
+                self.decision_log.push(Decision::ChooseCopy { choice });
+                Ok(())
+            }
             Decision::ChooseModes { modes } => {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
@@ -2818,6 +2858,8 @@ impl Game {
                 let DecisionRequest::ChooseModes {
                     min_modes,
                     max_modes,
+                    legal_modes,
+                    modes: mode_names,
                     ..
                 } = req
                 else {
@@ -2832,6 +2874,18 @@ impl Game {
                         min_modes,
                         max_modes
                     )));
+                }
+                for (i, m) in modes.iter().enumerate() {
+                    if *m >= mode_names.len() || modes[..i].contains(m) {
+                        return Err(DecisionError::InvalidDecision(format!(
+                            "Mode {m} does not exist or is chosen twice"
+                        )));
+                    }
+                    if !legal_modes.contains(m) {
+                        return Err(DecisionError::InvalidDecision(format!(
+                            "Mode {m} has no legal target"
+                        )));
+                    }
                 }
                 if let Some(ref mut pending) = self.pending_cast {
                     pending.chosen_modes = modes.clone();

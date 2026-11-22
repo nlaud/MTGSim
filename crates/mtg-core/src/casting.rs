@@ -27,6 +27,28 @@ pub(crate) enum SourceUse {
 }
 
 impl Game {
+    /// The modes of a modal spell or ability whose targets all have a legal choice.
+    pub(crate) fn legal_mode_indices(
+        &self,
+        seat: usize,
+        modes: &mtg_ir::mode::Modes,
+    ) -> Vec<usize> {
+        modes
+            .modes
+            .iter()
+            .enumerate()
+            .filter(|(_, mode)| {
+                let mut specs: Vec<&TargetSpec> = mode.targets.iter().collect();
+                specs.extend(mode.effects.iter().filter_map(|e| e.target_spec()));
+                specs.iter().all(|spec| match &spec.filter {
+                    TargetFilter::PerOpponent(_) => true,
+                    filter => !self.get_legal_target_choices(seat, filter).is_empty(),
+                })
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     pub fn compute_spell_cost(
         &self,
         seat: usize,
@@ -117,6 +139,7 @@ impl Game {
                             min_modes: min_m,
                             max_modes: max_m,
                             modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
+                            legal_modes: self.legal_mode_indices(seat, modes),
                         });
                         return Ok(());
                     }
@@ -133,7 +156,8 @@ impl Game {
                 return Ok(());
             }
 
-            let targets = activation.ability.targets_for_modes(&pending.chosen_modes);
+            let targets =
+                TargetSpec::into_slots(activation.ability.targets_for_modes(&pending.chosen_modes));
             if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
                 let mut legal_choices = Vec::new();
                 for spec in &targets {
@@ -286,6 +310,7 @@ impl Game {
                         min_modes: min_m,
                         max_modes: max_m,
                         modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
+                        legal_modes: self.legal_mode_indices(seat, modes),
                     });
                     return Ok(());
                 }
@@ -312,7 +337,7 @@ impl Game {
             active_face.targets_for_modes(&pending.chosen_modes)
         };
         let mut targets = Vec::new();
-        for spec in raw_targets {
+        for spec in TargetSpec::into_slots(raw_targets) {
             if let TargetFilter::PerOpponent(ref inner) = spec.filter {
                 for (other_seat, _) in self.players.iter().enumerate() {
                     if other_seat != seat {

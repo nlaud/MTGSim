@@ -51,6 +51,17 @@ pub struct PendingTrigger {
 }
 
 impl Game {
+    /// The abilities a permanent has now, after copy effects, granted abilities and lost
+    /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
+    /// of what it copies, so its enters triggers fire.
+    fn battlefield_abilities(&self, index: usize) -> Vec<mtg_ir::Ability> {
+        let group = &self.battlefield.groups[index];
+        match self.get_card_def(&group.state.kind) {
+            Some(_) => self.compute_characteristics(group).abilities,
+            None => Vec::new(),
+        }
+    }
+
     /// Collects all triggers that match recent game events and step transitions.
     pub fn collect_triggers(&mut self) {
         if self.game_events.is_empty() {
@@ -78,20 +89,18 @@ impl Game {
 
         // Check battlefield permanents
         for g_idx in 0..self.battlefield.groups.len() {
-            let (gid, ctrl, card_id, state) = {
+            let (gid, ctrl, card_id) = {
                 let g = &self.battlefield.groups[g_idx];
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (g.id, g.state.controller.0, cid, g.state.clone())
+                (g.id, g.state.controller.0, cid)
             };
 
-            let Some(def) = self.get_card_def(&state.kind) else {
-                continue;
-            };
+            let abilities = self.battlefield_abilities(g_idx);
 
-            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
+            for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -203,11 +212,9 @@ impl Game {
                 )
             };
 
-            let Some(def) = self.get_card_def(&state.kind) else {
-                continue;
-            };
+            let abilities = self.battlefield_abilities(g_idx);
 
-            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
+            for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -1702,6 +1709,7 @@ impl Game {
                 }
             }
 
+            let target_specs = mtg_ir::target::TargetSpec::into_slots(target_specs);
             if target_specs.is_empty() {
                 self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
