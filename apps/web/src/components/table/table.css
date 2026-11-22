@@ -244,7 +244,10 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  max-width: var(--side-w);
   overflow: hidden;
+  position: relative;
+  z-index: 10;
 }
 
 .side-scroll {
@@ -1107,6 +1110,9 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   background: var(--t-surface);
   border-left: 1px solid var(--t-line);
   color: var(--t-muted);
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .pass-btn {
@@ -1130,7 +1136,10 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 
 /* The key that presses the button, as a quiet hint beside the label. */
 .pass-btn kbd,
-.auto-pay-btn kbd {
+.auto-pay-btn kbd,
+.btn-confirm kbd,
+.modal-foot button kbd,
+.dialog-btn kbd {
   margin-left: 8px;
   padding: 0 4px;
   border: 1px solid rgb(6 20 28 / 0.35);
@@ -2497,9 +2506,9 @@ html.vt-pov .hand-dock {
 /* Why button on battlefield tile */
 .why-btn {
   position: absolute;
-  bottom: 2px;
-  left: 2px;
-  background: rgb(27 33 41 / 0.85);
+  top: 4px;
+  left: 4px;
+  background: rgb(27 33 41 / 0.9);
   color: var(--t-muted);
   border: 1px solid var(--t-line);
   border-radius: 3px;
@@ -2508,14 +2517,23 @@ html.vt-pov .hand-dock {
   padding: 1px 4px;
   cursor: pointer;
   z-index: 6;
-  opacity: 0.65;
+  opacity: 0;
+  pointer-events: none;
   transition:
     opacity 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-.why-btn:hover {
+.bf-tile:hover .why-btn,
+.bf-tile:focus-within .why-btn,
+.why-btn:focus-visible {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.why-btn:hover,
+.why-btn:focus-visible {
   color: var(--t-accent);
   border-color: var(--t-accent);
 }
@@ -2714,7 +2732,8 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-width: 340px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .trigger-order-list {
@@ -2790,7 +2809,8 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-width: 360px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .replacement-option-list {
@@ -2849,8 +2869,8 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  min-width: 520px;
-  max-width: 680px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .why-summary-row {
@@ -3076,10 +3096,16 @@ html.vt-pov .hand-dock {
   border: 1px solid #5b4fa8;
 }
 
-/* Prompts for modes, X and sacrifice choices */
+/* Prompts for modes, X, triggers, replacement and sacrifice choices */
 .modal.table-dialog.mode-choice-dialog,
-.modal.table-dialog.sacrifice-choice-dialog {
+.modal.table-dialog.sacrifice-choice-dialog,
+.modal.table-dialog.trigger-order-dialog,
+.modal.table-dialog.replacement-choice-dialog {
   width: min(440px, 100%);
+}
+
+.modal.table-dialog.why-inspector-dialog {
+  width: min(640px, 100%);
 }
 
 .choice-list {
@@ -3277,17 +3303,21 @@ html.vt-pov .hand-dock {
   border: 1px solid var(--t-line);
   border-radius: 6px;
   margin-top: 4px;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .loop-record-row {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
 }
 
 .loop-record-btn,
 .loop-stop-btn {
   flex: 1;
+  min-width: 0;
   font-size: 12px;
   padding: 5px 8px;
   text-align: center;
@@ -3323,11 +3353,19 @@ html.vt-pov .hand-dock {
 
 .loop-repeat-form {
   display: flex;
+  flex-direction: column;
   gap: 6px;
+  width: 100%;
+}
+
+.loop-times-row {
+  display: flex;
+  width: 100%;
 }
 
 .loop-times-input {
-  width: 90px;
+  width: 100%;
+  box-sizing: border-box;
   font: inherit;
   font-size: 12px;
   color: var(--t-text);
@@ -3338,9 +3376,12 @@ html.vt-pov .hand-dock {
 }
 
 .loop-repeat-btn {
-  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
   font-size: 12px;
   padding: 5px 8px;
+  text-overflow: ellipsis;
+  overflow: hidden;
   white-space: nowrap;
 }
 

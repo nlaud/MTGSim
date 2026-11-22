@@ -75,6 +75,10 @@ describe('WhyInspectorDialog', () => {
     );
 
     expect(screen.getByText('Characteristics Trace: Synthetic Bear')).toBeInTheDocument();
+    expect(
+      screen.getByText('Rule 613 layer evaluation trace (3 steps recorded)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Printed')).toBeInTheDocument();
     expect(screen.getAllByText('3/3').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Synthetic Anthem').length).toBeGreaterThan(0);
     expect(screen.getByText('Layer 7c (Modify P/T)')).toBeInTheDocument();

@@ -785,10 +785,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   useEffect(() => {
     (window as unknown as { __currentView?: typeof currentView }).__currentView = currentView;
+    (window as unknown as { __activeRequest?: typeof activeRequest }).__activeRequest =
+      activeRequest;
     return () => {
       delete (window as unknown as { __currentView?: typeof currentView }).__currentView;
+      delete (window as unknown as { __activeRequest?: typeof activeRequest }).__activeRequest;
     };
-  }, [currentView]);
+  }, [currentView, activeRequest]);
 
   // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
   // The full socket carries every request, so its decision index keys each pass once.

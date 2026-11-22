@@ -38,7 +38,7 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
   if (defense !== undefined) {
     badges.push({
       kind: 'defense',
-      text: `Def ${formatQty(defense)}`,
+      text: `Defense ${formatQty(defense)}`,
       title: `Defense: ${formatQty(defense)}`,
     });
   }
@@ -50,7 +50,7 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       text:
         chapters === null
           ? `Lore ${formatQty(lore)}`
-          : `Ch ${formatQty(lore)}/${chapters.toString()}`,
+          : `Lore ${formatQty(lore)}/${chapters.toString()}`,
       title:
         chapters === null
           ? `Lore counters: ${formatQty(lore)}`
@@ -60,8 +60,8 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
   if (state.protector !== null) {
     badges.push({
       kind: 'protector',
-      text: `Prot S${(state.protector + 1).toString()}`,
-      title: `Protector: ${seatLabel(state.protector)} defends this battle`,
+      text: `Prot Seat ${(state.protector + 1).toString()}`,
+      title: `Protected by ${seatLabel(state.protector)}`,
     });
   }
   if (state.controller !== state.owner) {

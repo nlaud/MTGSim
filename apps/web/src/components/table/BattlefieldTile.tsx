@@ -266,6 +266,18 @@ export function BattlefieldTile({
           </i>
         ))}
         <div className="face">
+          <button
+            type="button"
+            className="why-btn"
+            title="Inspect layer trace (Why?)"
+            aria-label={`Inspect layer trace for ${info.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspectWhy?.(group);
+            }}
+          >
+            Why?
+          </button>
           {artUrl ? (
             <img src={artUrl} alt={info.name} />
           ) : (
@@ -280,7 +292,7 @@ export function BattlefieldTile({
                 className="badge badge-loyalty"
                 title={`Loyalty: ${group.state.counters.loyalty}`}
               >
-                [{group.state.counters.loyalty}]
+                Loyalty {group.state.counters.loyalty}
               </span>
             )}
             {tileBadges(group).map((badge) => (
@@ -308,18 +320,6 @@ export function BattlefieldTile({
           {info.powerToughness && (
             <PowerToughness text={info.powerToughness} damage={info.damage} />
           )}
-          <button
-            type="button"
-            className="why-btn"
-            title="Inspect layer trace (Why?)"
-            aria-label={`Inspect layer trace for ${info.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspectWhy?.(group);
-            }}
-          >
-            Why?
-          </button>
         </div>
       </div>
     </div>

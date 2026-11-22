@@ -15,7 +15,7 @@ interface WhyInspectorDialogProps {
 type FilterCategory = 'all' | 'pt' | 'type' | 'color' | 'ability' | 'control';
 
 const LAYER_LABELS: Record<Layer, string> = {
-  copy: 'Layer 1 (Copy / Base)',
+  copy: 'Layer 1 (Copy)',
   control: 'Layer 2 (Control)',
   text: 'Layer 3 (Text)',
   type: 'Layer 4 (Type)',
@@ -27,6 +27,13 @@ const LAYER_LABELS: Record<Layer, string> = {
   pt7dSwitch: 'Layer 7d (Switch P/T)',
   rules: 'Rules',
 };
+
+function layerLabel(step: LayerTraceStep): string {
+  if (step.characteristic === 'base' || step.effectId === null) {
+    return 'Printed';
+  }
+  return LAYER_LABELS[step.layer];
+}
 
 function matchesCategory(step: LayerTraceStep, category: FilterCategory): boolean {
   if (category === 'all') return true;
@@ -79,10 +86,14 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
       ? `${effectivePower.toString()}/${effectiveToughness.toString()}`
       : null;
 
+  const stepCount = trace.length;
+  const stepsLabel = `${stepCount.toString()} step${stepCount === 1 ? '' : 's'} recorded`;
+
   return (
     <TableDialog
       title={`Characteristics Trace: ${cardName}`}
-      subtitle={`Rule 613 layer evaluation trace (${trace.length.toString()} steps recorded)`}
+      subtitle={`Rule 613 layer evaluation trace (${stepsLabel})`}
+      className="why-inspector-dialog"
       onCancel={onClose}
     >
       <div className="why-inspector-body">
@@ -190,7 +201,7 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
               {filteredSteps.map((step, idx) => (
                 <tr key={`${step.layer}-${idx.toString()}`}>
                   <td className="col-layer">
-                    <span className="layer-pill">{LAYER_LABELS[step.layer]}</span>
+                    <span className="layer-pill">{layerLabel(step)}</span>
                   </td>
                   <td className="col-source">{step.sourceName ?? 'Base'}</td>
                   <td className="col-char">{step.characteristic}</td>
@@ -203,16 +214,21 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
           </table>
         )}
 
-        <div className="why-dialog-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-space-primary="true"
-            onClick={onClose}
-            aria-label="Close inspector"
-          >
-            Close (Space/Esc)
-          </button>
+        <div className="modal-foot">
+          <span className="modal-hint" role="status" />
+          <span className="table-dialog-buttons">
+            <button
+              type="button"
+              className="btn2 pri"
+              data-space-primary="true"
+              data-sound="confirm"
+              onClick={onClose}
+              aria-label="Close inspector"
+            >
+              Close
+              <kbd>Space</kbd>
+            </button>
+          </span>
         </div>
       </div>
     </TableDialog>

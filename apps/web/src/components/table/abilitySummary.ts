@@ -185,3 +185,10 @@ export function abilityKindLabel(ab: Ability): string {
   if ('static' in ab) return 'Static';
   return 'Ability';
 }
+
+/** Replaces '~' card self-references with the card name. */
+export function formatCardText(text: string, cardName?: string | null): string {
+  if (!text) return '';
+  const name = cardName && cardName.trim() !== '' ? cardName.trim() : 'this card';
+  return text.replaceAll('~', name);
+}

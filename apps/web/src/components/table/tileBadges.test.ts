@@ -36,8 +36,8 @@ describe('tileBadges', () => {
   it('shows the defense of a battle and its protector', () => {
     const battle = permanent(1, 'b', { counters: { defense: '4' }, protector: 1 });
     expect(tileBadges(battle).map((b) => [b.kind, b.text])).toEqual([
-      ['defense', 'Def 4'],
-      ['protector', 'Prot S2'],
+      ['defense', 'Defense 4'],
+      ['protector', 'Prot Seat 2'],
     ]);
   });
 
@@ -50,7 +50,7 @@ describe('tileBadges', () => {
       },
     } as unknown as GroupView;
     const [badge] = tileBadges(view);
-    expect(badge?.text).toBe('Ch 2/3');
+    expect(badge?.text).toBe('Lore 2/3');
     expect(badge?.title).toBe('Chapter 2 of 3');
   });
 

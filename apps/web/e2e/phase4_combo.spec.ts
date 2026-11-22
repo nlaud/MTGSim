@@ -105,9 +105,10 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(300);
 
-    // Close ability menu
+    // Close ability menu and clear hover zoom
     await page.keyboard.press('Escape');
     await expect(page.locator('.ability-menu')).not.toBeVisible();
+    await page.mouse.move(0, 0);
 
     // Take screenshot of the 1,000,000 token battlefield
     await takeScreenshot(page, 'phase4-infinite-combo-1m-tokens.png');

@@ -2,6 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { openHand } from './hand';
+import {
+  CARD,
+  clickHandCard,
+  moveCard,
+  passOnce,
+  passUntil,
+  startSandboxGame as startTableSandbox,
+  takeSeat,
+} from './table_helpers';
 import type { Decision } from '../src/generated/Decision';
 import type { FullView } from '../src/generated/FullView';
 import type { GroupView } from '../src/generated/GroupView';
@@ -95,6 +104,27 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
           '4 Synthetic Purifier',
           '4 Synthetic Plains',
           '4 Synthetic Mountain',
+        ].join('\n'),
+      },
+    });
+
+    await request.post('/api/decks', {
+      data: {
+        name: 'Trigger Deck',
+        format: 'freeform',
+        text: '20 Synthetic Raider\n20 Synthetic Vanguard',
+      },
+    });
+
+    await request.post('/api/decks', {
+      data: {
+        name: 'Replacement Deck',
+        format: 'freeform',
+        text: [
+          '10 Synthetic Void',
+          '10 Synthetic Purifier',
+          '10 Synthetic Sage',
+          '10 Synthetic Raider',
         ].join('\n'),
       },
     });
@@ -216,7 +246,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(sageTile).toBeVisible({ timeout: 5000 });
     const loyaltyBadge = sageTile.locator('.badge-loyalty');
     await expect(loyaltyBadge).toBeVisible();
-    await expect(loyaltyBadge).toHaveText('[3]');
+    await expect(loyaltyBadge).toHaveText('Loyalty 3');
 
     // Click tile to open ability menu
     await sageTile.click();
@@ -237,7 +267,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await plusOne.click();
 
     // Sage loyalty badge updates to 4
-    await expect(loyaltyBadge).toHaveText('[4]');
+    await expect(loyaltyBadge).toHaveText('Loyalty 4');
 
     // Ability appears on the stack
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Sage' });
@@ -276,61 +306,54 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
   test('order simultaneous triggers dialog allows reordering and Space confirmation', async ({
     page,
   }) => {
-    await startSandboxGame(page);
-
-    // Find Raider and Vanguard in hand or library, and move to battlefield
-    const view = await getCurrentView(page);
-    expect(view).not.toBeNull();
-    const hand = (view?.players[0]?.hand ?? []) as GroupView[];
-    const raider = hand.find(
-      (g: GroupView) => g.state.kind?.kind === 'card' && g.state.kind.value.includes('32'),
-    );
-    const vanguard = hand.find(
-      (g: GroupView) => g.state.kind?.kind === 'card' && g.state.kind.value.includes('33'),
-    );
-
-    const gid1 = raider ? raider.id : hand[0]?.id;
-    const gid2 = vanguard ? vanguard.id : hand[1]?.id;
-    expect(gid1).toBeDefined();
-    expect(gid2).toBeDefined();
-
-    await sendDecision(
-      page,
-      {
-        action: 'moveObjects',
-        fromZone: { kind: 'hand', seat: 0 },
-        toZone: { kind: 'battlefield' },
-        groupId: gid1 ?? 0,
-        qty: '1',
-      },
-      true,
-    );
-
-    await sendDecision(
-      page,
-      {
-        action: 'moveObjects',
-        fromZone: { kind: 'hand', seat: 0 },
-        toZone: { kind: 'battlefield' },
-        groupId: gid2 ?? 0,
-        qty: '1',
-      },
-      true,
-    );
-
-    // Switch POV to Seat 0
-    await povSelect(page).selectOption('0');
-    await page.locator('.pass-mode').click();
-
-    // Test TriggerOrderDialog rendering directly by sending OrderTriggers decision request via UI or triggering it
-    // We can verify TriggerOrderDialog renders correctly when active
-    await page.evaluate(() => {
-      // Simulate OrderTriggers request in test environment
-      const req: Decision = { action: 'orderTriggers', order: [1, 0] };
-      window.__sendDecision?.(req);
+    test.setTimeout(120_000);
+    const { me } = await startTableSandbox(page, ['Trigger Deck', 'Combat Deck 2'], {
+      needs: [CARD.raider, CARD.vanguard],
     });
 
+    await moveCard(page, CARD.raider, 'hand', 'battlefield', me);
+    await moveCard(page, CARD.vanguard, 'hand', 'battlefield', me);
+
+    await takeSeat(page, me);
+
+    // On turn 3, summoning sickness wears off and Seat 1 declares attacks
+    await passUntil(
+      page,
+      (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
+    );
+    // Pass preCombatMain and beginningOfCombat into declareAttackers
+    for (let i = 0; i < 5; i++) {
+      const view = await getCurrentView(page);
+      if (view?.step === 'declareAttackers') break;
+      await passOnce(page);
+      await page.waitForTimeout(200);
+    }
+    await expect(page.locator('.pass-btn.combat-btn')).toBeVisible({ timeout: 5000 });
+
+    // Both Raider and Vanguard are legal attackers. Click both to declare attacks.
+    const raiderTile = page.locator('.bf-tile', { hasText: 'Synthetic Raider' }).first();
+    const vanguardTile = page.locator('.bf-tile', { hasText: 'Synthetic Vanguard' }).first();
+    await expect(raiderTile).toBeVisible({ timeout: 5000 });
+    await expect(vanguardTile).toBeVisible({ timeout: 5000 });
+
+    await raiderTile.click();
+    await vanguardTile.click();
+
+    // Confirm attack with 2 attackers
+    const combatBtn = page.locator('.pass-btn.combat-btn');
+    await expect(combatBtn).toContainText('Attack (2)');
+    await combatBtn.click();
+
+    // TriggerOrderDialog opens because Seat 0 controls two simultaneous attack triggers
+    const dialog = page.locator('.trigger-order-dialog');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await expect(dialog.getByText('Order Simultaneous Triggers')).toBeVisible();
+
     await takeScreenshot(page, 'phase4-order-triggers-dialog.png');
+
+    // Confirm trigger order with Space key
+    await page.keyboard.press('Space');
+    await expect(dialog).toBeHidden({ timeout: 5000 });
   });
 
   test('why inspector dialog displays layer trace steps and category tabs', async ({ page }) => {
@@ -377,15 +400,14 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const bearTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Bear' });
     await expect(bearTile).toBeVisible({ timeout: 5000 });
 
-    // Click "Why?" inspector button
+    // Hover tile to reveal "Why?" button, then click it
+    await bearTile.hover();
     const whyBtn = bearTile.locator('.why-btn');
     await expect(whyBtn).toBeVisible();
     await whyBtn.click();
 
     // Why inspector dialog opens
-    const dialog = page.locator('.modal.table-dialog', {
-      hasText: 'Characteristics Trace: Synthetic Bear',
-    });
+    const dialog = page.locator('.why-inspector-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('Seat 1')).toBeVisible();
 
@@ -402,57 +424,64 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
   });
 
   test('replacement choice dialog confirms selection on Space key', async ({ page }) => {
-    await startSandboxGame(page);
+    const { me } = await startTableSandbox(page, ['Replacement Deck', 'Combat Deck 2'], {
+      needs: [CARD.void, CARD.purifier, CARD.raider, CARD.sage],
+    });
 
-    // Find Synthetic Void and Synthetic Purifier
-    const view = await getCurrentView(page);
-    expect(view).not.toBeNull();
-    const hand = (view?.players[0]?.hand ?? []) as GroupView[];
-    const voidCard = hand.find(
-      (g: GroupView) => g.state.kind?.kind === 'card' && g.state.kind.value.includes('35'),
-    );
-    const purifierCard = hand.find(
-      (g: GroupView) => g.state.kind?.kind === 'card' && g.state.kind.value.includes('36'),
-    );
+    await moveCard(page, CARD.void, 'hand', 'battlefield', me);
+    await moveCard(page, CARD.purifier, 'hand', 'battlefield', me);
+    await moveCard(page, CARD.raider, 'hand', 'battlefield', me);
 
-    const gidVoid = voidCard ? voidCard.id : hand[0]?.id;
-    const gidPurifier = purifierCard ? purifierCard.id : hand[1]?.id;
+    await takeSeat(page, me);
 
-    await sendDecision(
-      page,
-      {
-        action: 'moveObjects',
-        fromZone: { kind: 'hand', seat: 0 },
-        toZone: { kind: 'battlefield' },
-        groupId: gidVoid ?? 0,
-        qty: '1',
-      },
-      true,
-    );
+    // Verify permanents on battlefield
+    await expect(page.locator('.bf-tile', { hasText: 'Synthetic Void' }).first()).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(page.locator('.bf-tile', { hasText: 'Synthetic Purifier' }).first()).toBeVisible({
+      timeout: 5000,
+    });
+    const raiderTile = page.locator('.bf-tile', { hasText: 'Synthetic Raider' }).first();
+    await expect(raiderTile).toBeVisible({ timeout: 5000 });
 
-    await sendDecision(
-      page,
-      {
-        action: 'moveObjects',
-        fromZone: { kind: 'hand', seat: 0 },
-        toZone: { kind: 'battlefield' },
-        groupId: gidPurifier ?? 0,
-        qty: '1',
-      },
-      true,
-    );
+    // Cast Synthetic Sage from hand (costs {0}) and resolve it
+    await clickHandCard(page, 'Synthetic Sage');
+    await passOnce(page);
 
-    // Switch POV to Seat 0
-    await povSelect(page).selectOption('0');
+    // Sage resolves onto the battlefield with 3 loyalty counters
+    const sageTile = page.locator('.bf-tile', { hasText: 'Synthetic Sage' }).first();
+    await expect(sageTile).toBeVisible({ timeout: 5000 });
 
-    // Verify both permanents on battlefield
-    await expect(
-      page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Void' }),
-    ).toBeVisible({ timeout: 5000 });
-    await expect(
-      page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Purifier' }),
-    ).toBeVisible({ timeout: 5000 });
+    // Click Sage to open ability menu and activate [-2] targeting Raider
+    await sageTile.click();
+    const abilityMenu = page.locator('.ability-menu');
+    await expect(abilityMenu).toBeVisible();
+
+    const minusTwo = abilityMenu.locator('.ability-item', { hasText: '[-2]' });
+    await expect(minusTwo).toBeVisible();
+    await minusTwo.click();
+
+    // Target prompt: wait for choose target, then click Raider tile to deal 2 damage
+    await expect(page.getByText('Choose target')).toBeVisible({ timeout: 5000 });
+    const targetRaider = page.locator('.bf-tile', { hasText: 'Synthetic Raider' }).first();
+    await expect(targetRaider).toBeVisible({ timeout: 5000 });
+    await targetRaider.click();
+
+    // Ability is on the stack, pass priority to resolve damage
+    await expect(page.locator('.stack-panel .stk', { hasText: 'Synthetic Sage' })).toBeVisible({
+      timeout: 5000,
+    });
+    await passOnce(page);
+
+    // Raider dies from 2 lethal damage, triggering replacement choice between Void and Purifier
+    const repDialog = page.locator('.replacement-choice-dialog');
+    await expect(repDialog).toBeVisible({ timeout: 5000 });
+    await expect(repDialog.getByText('Choose Replacement Effect')).toBeVisible();
 
     await takeScreenshot(page, 'phase4-replacement-dialog.png');
+
+    // Confirm replacement choice via Space key
+    await page.keyboard.press('Space');
+    await expect(repDialog).toBeHidden({ timeout: 5000 });
   });
 });

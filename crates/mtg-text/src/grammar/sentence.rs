@@ -1082,6 +1082,12 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         from: None,
                         to: Some(mtg_ir::zone::ZoneKind::Battlefield),
                     })
+                } else if stream.match_word("attacks") {
+                    let alone = stream.match_word("alone");
+                    TriggerAst::When(EventPatternAst::Attacks {
+                        filter: NounPhraseAst::self_ref(),
+                        alone,
+                    })
                 } else if stream.match_word("dies") {
                     TriggerAst::When(EventPatternAst::Dies {
                         filter: NounPhraseAst::self_ref(),
@@ -1113,6 +1119,9 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         from: None,
                         to: Some(mtg_ir::zone::ZoneKind::Battlefield),
                     })
+                } else if stream.match_word("attacks") {
+                    let alone = stream.match_word("alone");
+                    TriggerAst::When(EventPatternAst::Attacks { filter: np, alone })
                 } else if stream.match_word("is") && stream.match_word("defeated") {
                     TriggerAst::When(EventPatternAst::BattleDefeated { filter: np })
                 } else {

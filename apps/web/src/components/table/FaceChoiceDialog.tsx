@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import type { FaceOption } from '../../generated/FaceOption';
+import { formatCardText } from './abilitySummary';
 import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
 
@@ -68,7 +69,7 @@ export function FaceChoiceDialog({
                   {isSelected ? '◉' : '○'}
                 </span>
                 <span className="choice-text">
-                  <span className="face-option-name">{opt.name}</span>
+                  <span className="face-option-name">{formatCardText(opt.name, sourceName)}</span>
                   {costStr && <span className="face-option-cost">{costStr}</span>}
                 </span>
               </button>

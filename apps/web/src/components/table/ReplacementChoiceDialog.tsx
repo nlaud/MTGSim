@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReplacementOption } from '../../generated/ReplacementOption';
+import { formatCardText } from './abilitySummary';
 import { TableDialog } from './TableDialog';
 import { useSpaceConfirms } from './useSpaceConfirms';
 
@@ -23,11 +24,14 @@ export function ReplacementChoiceDialog({ options, onChoose }: ReplacementChoice
     <TableDialog
       title="Choose Replacement Effect"
       subtitle="Multiple replacement effects apply to this event. Choose which one to apply first."
+      className="replacement-choice-dialog"
     >
       <div className="replacement-choice-body">
         <div className="replacement-option-list" role="radiogroup" aria-label="Replacement options">
           {options.map((opt, idx) => {
             const isSelected = selectedIndex === idx;
+            const sourceName = formatCardText(opt.sourceName);
+            const description = formatCardText(opt.description, sourceName);
             return (
               <div
                 key={opt.effectId.toString()}
@@ -55,24 +59,29 @@ export function ReplacementChoiceDialog({ options, onChoose }: ReplacementChoice
               >
                 <div className="replacement-card-head">
                   <span className="replacement-radio">{isSelected ? '◉' : '○'}</span>
-                  <span className="replacement-source-name">{opt.sourceName}</span>
+                  <span className="replacement-source-name">{sourceName}</span>
                 </div>
-                <div className="replacement-card-desc">{opt.description}</div>
+                <div className="replacement-card-desc">{description}</div>
               </div>
             );
           })}
         </div>
 
-        <div className="replacement-dialog-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-space-primary="true"
-            onClick={handleConfirm}
-            aria-label="Apply chosen replacement effect"
-          >
-            Apply Choice (Space)
-          </button>
+        <div className="modal-foot">
+          <span className="modal-hint" role="status" />
+          <span className="table-dialog-buttons">
+            <button
+              type="button"
+              className="btn2 pri"
+              data-space-primary="true"
+              data-sound="confirm"
+              onClick={handleConfirm}
+              aria-label="Apply chosen replacement effect"
+            >
+              Apply
+              <kbd>Space</kbd>
+            </button>
+          </span>
         </div>
       </div>
     </TableDialog>

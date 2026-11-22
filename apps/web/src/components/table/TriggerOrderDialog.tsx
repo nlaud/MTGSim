@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DragEvent } from 'react';
 import type { TriggerGroupView } from '../../generated/TriggerGroupView';
 import { formatQty } from '../cardStackUtils';
+import { formatCardText } from './abilitySummary';
 import { TableDialog } from './TableDialog';
 import { useSpaceConfirms } from './useSpaceConfirms';
 
@@ -76,12 +77,14 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
     <TableDialog
       title="Order Simultaneous Triggers"
       subtitle="Top of the list resolves last (put on stack first). Bottom resolves first."
+      className="trigger-order-dialog"
     >
       <div className="trigger-order-body">
         <div className="trigger-order-list" role="list">
           {order.map((origIdx, pos) => {
             const group = groups[origIdx];
             if (!group) return null;
+            const sourceName = formatCardText(group.sourceName);
             const isTop = pos === 0;
             const isBottom = pos === order.length - 1;
             const isMulti = group.qty !== '1';
@@ -99,14 +102,14 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                   handleDrop(e, pos);
                 }}
                 role="listitem"
-                aria-label={`Position ${(pos + 1).toString()}: ${group.sourceName}${isMulti ? ` x${formatQty(group.qty)}` : ''}`}
+                aria-label={`Position ${(pos + 1).toString()}: ${sourceName}${isMulti ? ` x${formatQty(group.qty)}` : ''}`}
               >
                 <div className="trigger-drag-handle" title="Drag to reorder" aria-hidden="true">
                   ⋮⋮
                 </div>
                 <div className="trigger-order-info">
                   <div className="trigger-order-name">
-                    <b>{group.sourceName}</b>
+                    <b>{sourceName}</b>
                     {isMulti && <span className="trigger-qty"> x{formatQty(group.qty)}</span>}
                   </div>
                   <div className="trigger-order-timing">
@@ -127,7 +130,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                     onClick={() => {
                       moveUp(pos);
                     }}
-                    aria-label={`Move ${group.sourceName} up`}
+                    aria-label={`Move ${sourceName} up`}
                   >
                     ▲ Up
                   </button>
@@ -138,7 +141,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                     onClick={() => {
                       moveDown(pos);
                     }}
-                    aria-label={`Move ${group.sourceName} down`}
+                    aria-label={`Move ${sourceName} down`}
                   >
                     ▼ Down
                   </button>
@@ -148,16 +151,21 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
           })}
         </div>
 
-        <div className="trigger-order-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-space-primary="true"
-            onClick={handleConfirm}
-            aria-label="Confirm trigger order"
-          >
-            Confirm Order (Space)
-          </button>
+        <div className="modal-foot">
+          <span className="modal-hint" role="status" />
+          <span className="table-dialog-buttons">
+            <button
+              type="button"
+              className="btn2 pri"
+              data-space-primary="true"
+              data-sound="confirm"
+              onClick={handleConfirm}
+              aria-label="Confirm trigger order"
+            >
+              Confirm
+              <kbd>Space</kbd>
+            </button>
+          </span>
         </div>
       </div>
     </TableDialog>

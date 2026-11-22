@@ -88,16 +88,18 @@ export function LoopControls({
           handleRepeatSubmit();
         }}
       >
-        <input
-          type="text"
-          inputMode="numeric"
-          className="loop-times-input"
-          value={times}
-          onChange={handleInputChange}
-          placeholder="Times"
-          aria-label="Number of times to repeat"
-          disabled={isRecording || disabled}
-        />
+        <div className="loop-times-row">
+          <input
+            type="text"
+            inputMode="numeric"
+            className="loop-times-input"
+            value={times}
+            onChange={handleInputChange}
+            placeholder="Times"
+            aria-label="Number of times to repeat"
+            disabled={isRecording || disabled}
+          />
+        </div>
         <button
           type="button"
           className="btn2 loop-repeat-btn"

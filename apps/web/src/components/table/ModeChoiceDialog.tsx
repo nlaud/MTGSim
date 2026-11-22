@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import { formatCardText } from './abilitySummary';
 import { modeRule } from './modeRule';
 import { TableDialog } from './TableDialog';
 
@@ -78,7 +79,7 @@ export function ModeChoiceDialog({
                 <span className="choice-mark" aria-hidden="true">
                   {single ? (on ? '◉' : '○') : on ? '☑' : '☐'}
                 </span>
-                <span className="choice-text">{description}</span>
+                <span className="choice-text">{formatCardText(description, sourceName)}</span>
               </button>
             );
           })}

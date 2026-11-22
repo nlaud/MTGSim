@@ -1656,7 +1656,8 @@ impl Game {
                     let pt = &self.pending_triggers[idx];
                     let name = pt
                         .source_card_id
-                        .clone()
+                        .as_deref()
+                        .map(|id| self.card_name(id))
                         .unwrap_or_else(|| "Ability".to_string());
                     distinct_groups.push(TriggerGroupView {
                         source_id: pt.source_group_id,

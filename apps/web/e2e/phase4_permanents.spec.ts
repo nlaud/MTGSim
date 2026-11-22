@@ -104,7 +104,7 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await clickHandCard(page, 'Synthetic Chronicle');
     await passOnce(page);
     const saga = tile(page, 'viewer', 'Synthetic Chronicle');
-    await expect(saga.locator('.badge-lore')).toHaveText('Ch 1/3', { timeout: 10000 });
+    await expect(saga.locator('.badge-lore')).toHaveText('Lore 1/3', { timeout: 10000 });
     await expect(saga.locator('.badge-lore')).toHaveAttribute('title', 'Chapter 1 of 3');
     await takeScreenshot(page, 'phase4-saga-chapter-1.png');
 
@@ -113,7 +113,7 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
       page,
       (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
     );
-    await expect(saga.locator('.badge-lore')).toHaveText('Ch 2/3', { timeout: 10000 });
+    await expect(saga.locator('.badge-lore')).toHaveText('Lore 2/3', { timeout: 10000 });
     await takeScreenshot(page, 'phase4-saga-chapter-2.png');
 
     // Crew the Vehicle: the game taps one creature of the pile, which splits the pile.
@@ -172,11 +172,17 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await passOnce(page);
 
     const sage = tile(page, 'viewer', 'Synthetic Sage');
-    await expect(sage.locator('.badge-loyalty')).toHaveText('[3]', { timeout: 10000 });
+    await expect(sage.locator('.badge-loyalty')).toHaveText('Loyalty 3', { timeout: 10000 });
     const bastion = tile(page, 'viewer', 'Synthetic Bastion');
-    await expect(bastion.locator('.badge-defense')).toHaveText('Def 4');
+    await expect(bastion.locator('.badge-defense')).toHaveText('Defense 4');
     // The seat after the caster protects the battle.
-    await expect(bastion.locator('.badge-protector')).toHaveText(`Prot S${(opp + 1).toString()}`);
+    await expect(bastion.locator('.badge-protector')).toHaveText(
+      `Prot Seat ${(opp + 1).toString()}`,
+    );
+    await expect(bastion.locator('.badge-protector')).toHaveAttribute(
+      'title',
+      `Protected by Seat ${(opp + 1).toString()}`,
+    );
     await takeScreenshot(page, 'phase4-battle-and-planeswalker.png');
 
     // Play on to the turn of the third seat and its attack.
@@ -216,11 +222,11 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await switchPov(page, me.toString());
     // Combat damage wears down the planeswalker and the battle.
     await expect(tile(page, 'viewer', 'Synthetic Sage').locator('.badge-loyalty')).toHaveText(
-      '[1]',
+      'Loyalty 1',
       { timeout: 15000 },
     );
     await expect(tile(page, 'viewer', 'Synthetic Bastion').locator('.badge-defense')).toHaveText(
-      'Def 2',
+      'Defense 2',
     );
     await takeScreenshot(page, 'phase4-attack-damage.png');
   });

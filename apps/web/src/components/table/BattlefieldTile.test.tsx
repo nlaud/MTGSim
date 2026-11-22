@@ -97,8 +97,8 @@ describe('BattlefieldTile badges', () => {
         isSandbox={false}
       />,
     );
-    expect(screen.getByTitle('Defense: 4')).toHaveTextContent('Def 4');
-    expect(screen.getByTitle('Protector: Seat 2 defends this battle')).toHaveTextContent('Prot S2');
+    expect(screen.getByTitle('Defense: 4')).toHaveTextContent('Defense 4');
+    expect(screen.getByTitle('Protected by Seat 2')).toHaveTextContent('Prot Seat 2');
   });
 
   it('shows the lore of a Saga', () => {

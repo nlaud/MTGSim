@@ -298,6 +298,9 @@ impl Game {
                     to: ZoneId::Graveyard(owner),
                     qty,
                 });
+                if self.pending_request.is_some() {
+                    return None;
+                }
             }
 
             if !changed {

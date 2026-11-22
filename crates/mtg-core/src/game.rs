@@ -1487,6 +1487,7 @@ impl Game {
                 match req {
                     DecisionRequest::Priority { seat, .. } => {
                         let current_seat = *seat;
+                        self.pending_request = None;
                         let alive = self.players.iter().filter(|p| !p.lost).count();
                         self.consecutive_passes += 1;
                         self.decision_log.push(Decision::PassPriority);
@@ -1501,6 +1502,9 @@ impl Game {
                                 if let Some(go) = self.check_state_based_actions() {
                                     self.stage = GameStage::Over(go.clone());
                                     self.pending_request = Some(DecisionRequest::GameOver(go));
+                                    return Ok(());
+                                }
+                                if self.pending_request.is_some() {
                                     return Ok(());
                                 }
                                 self.collect_triggers();

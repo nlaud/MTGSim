@@ -8,7 +8,7 @@ import type { PriorityAction } from '../../generated/PriorityAction';
 import type { Qty } from '../../generated/Qty';
 import type { Step } from '../../generated/Step';
 import { formatQty } from '../cardStackUtils';
-import { abilityKindLabel, formatCosts, summarizeEffects } from './abilitySummary';
+import { abilityKindLabel, formatCardText, formatCosts, summarizeEffects } from './abilitySummary';
 import { TableDialog } from './TableDialog';
 
 interface AbilityMenuDialogProps {
@@ -54,8 +54,8 @@ export function AbilityMenuDialog({
     }
     const act = ab.activated;
     const kindLabel = abilityKindLabel(ab);
-    const costText = formatCosts(act.costs);
-    const effectText = summarizeEffects(act.effects);
+    const costText = formatCardText(formatCosts(act.costs), cardName);
+    const effectText = formatCardText(summarizeEffects(act.effects), cardName);
 
     const isLegal = legalActions.some(
       (a) => a.kind === 'activateAbility' && a.groupId === group.id && a.abilityIndex === idx,

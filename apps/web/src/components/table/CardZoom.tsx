@@ -79,6 +79,11 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
         left = target.left - GAP_PX - width;
       }
     }
+    const maxAllowedLeft = Math.min(
+      (zonesRect ? zonesRect.left : fieldRect.right) - GAP_PX - width,
+      fieldRect.right - GAP_PX - width,
+    );
+    left = Math.min(left, maxAllowedLeft);
     left = Math.max(fieldRect.left + GAP_PX, left);
 
     setStyle({

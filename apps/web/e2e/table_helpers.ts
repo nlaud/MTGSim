@@ -20,6 +20,11 @@ const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
 /** The card numbers of the invented table UI cards in the fake Scryfall data. */
 export const CARD = {
   sage: 27,
+  raider: 32,
+  vanguard: 33,
+  anthem: 34,
+  void: 35,
+  purifier: 36,
   rampart: 41,
   blade: 42,
   skiff: 43,

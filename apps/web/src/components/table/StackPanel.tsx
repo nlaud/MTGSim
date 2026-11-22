@@ -8,7 +8,7 @@ import { formatQty } from '../cardStackUtils';
 import { getGroupCardInfo } from './types';
 import { kindKey } from './zoneAnimation';
 import { STACK_HEAD_PX as HEAD_PX, stackLinkPath } from './arrowGeometry';
-import { summarizeEffects } from './abilitySummary';
+import { formatCardText, summarizeEffects } from './abilitySummary';
 import { castNotes } from './castNotes';
 
 interface StackPanelProps {
@@ -140,7 +140,7 @@ export function StackPanel({
             const sourceName = sourceCard ? sourceCard.name : isAbility ? 'Ability' : null;
 
             const info = getGroupCardInfo(group, cardCache);
-            const displayName = sourceName ?? info.name;
+            const displayName = formatCardText(sourceName ?? info.name);
             const controllerName =
               playerNames[group.state.controller] ??
               `Seat ${(group.state.controller + 1).toString()}`;
@@ -149,7 +149,9 @@ export function StackPanel({
             const artUrl = printingId ? cardImageUrl(printingId, 0, 'art') : null;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
-            const effectSummary = abilityData ? summarizeEffects(abilityData.effects) : null;
+            const effectSummary = abilityData
+              ? formatCardText(summarizeEffects(abilityData.effects), displayName)
+              : null;
             const notes = castNotes(group);
 
             return (
