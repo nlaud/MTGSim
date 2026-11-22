@@ -10,7 +10,7 @@ use crate::decision::{
 use crate::events::{GameEvent, GameEventKind};
 use crate::keywords::*;
 use crate::mana_pool::ManaPool;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::replay::FormatConfig;
@@ -757,14 +757,24 @@ impl Game {
                     for group in &mut self.battlefield.groups {
                         if matching_ids.contains(&group.id) {
                             // A stun counter is removed instead of untapping (rule 122.1d).
-                            let stun = group.state.counters.get(&mtg_ir::obj_ref::CounterKind::Stun).cloned();
+                            let stun = group
+                                .state
+                                .counters
+                                .get(&mtg_ir::obj_ref::CounterKind::Stun)
+                                .cloned();
                             match stun {
                                 Some(n) if n > Qty::ZERO && group.state.tapped => {
                                     let next = &n - &Qty::ONE;
                                     if next.is_zero() {
-                                        group.state.counters.remove(&mtg_ir::obj_ref::CounterKind::Stun);
+                                        group
+                                            .state
+                                            .counters
+                                            .remove(&mtg_ir::obj_ref::CounterKind::Stun);
                                     } else {
-                                        group.state.counters.insert(mtg_ir::obj_ref::CounterKind::Stun, next);
+                                        group
+                                            .state
+                                            .counters
+                                            .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
                                     }
                                 }
                                 _ => group.state.tapped = false,
@@ -1145,6 +1155,28 @@ impl Game {
         }
     }
 
+    /// Whether an ability on the stack matches a filter. "Triggered ability" and "activated
+    /// ability" are told apart here, because they depend on how the ability got on the stack.
+    fn stack_ability_matches(&self, state: &ObjectState, filter: &Filter, viewer: usize) -> bool {
+        match filter {
+            Filter::TriggeredAbility | Filter::ActivatedAbility => {
+                let ObjectKind::Ability(ab) = &state.kind else {
+                    return false;
+                };
+                let triggered = ab.kind == AbilityKind::Triggered;
+                triggered == matches!(filter, Filter::TriggeredAbility)
+            }
+            Filter::And(parts) => parts
+                .iter()
+                .all(|f| self.stack_ability_matches(state, f, viewer)),
+            Filter::Or(parts) => parts
+                .iter()
+                .any(|f| self.stack_ability_matches(state, f, viewer)),
+            Filter::Not(inner) => !self.stack_ability_matches(state, inner, viewer),
+            other => self.state_matches_filter(state, other, viewer),
+        }
+    }
+
     pub fn get_legal_target_choices(
         &self,
         seat: usize,
@@ -1217,7 +1249,7 @@ impl Game {
             TargetFilter::Ability(f) => {
                 for r in &self.stack.runs {
                     if matches!(r.state.kind, ObjectKind::Ability(_))
-                        && self.state_matches_filter(&r.state, f, seat)
+                        && self.stack_ability_matches(&r.state, f, seat)
                     {
                         choices.push(TargetChoice::Object(r.id));
                     }

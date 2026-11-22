@@ -1024,7 +1024,9 @@ impl Game {
                     .map_or(0, |g| g.state.controller.0);
                 self.count_matching(filter, controller)
             }
-            Value::Sum(a, b) => &self.eval_enters_count(a, object) + &self.eval_enters_count(b, object),
+            Value::Sum(a, b) => {
+                &self.eval_enters_count(a, object) + &self.eval_enters_count(b, object)
+            }
             Value::Product(a, b) => {
                 &self.eval_enters_count(a, object) * &self.eval_enters_count(b, object)
             }

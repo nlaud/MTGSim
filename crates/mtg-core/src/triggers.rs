@@ -1518,14 +1518,19 @@ impl Game {
     ) -> bool {
         match cond {
             Condition::YourTurn => self.active_player == controller,
-            Condition::YouControl(filter) => self.battlefield.groups.iter().any(|g| {
-                g.state.controller.0 == controller
-                    && self.matches_filter_static(g, filter, controller)
-            }),
+            Condition::TargetsMatch(_) => true,
+            Condition::YouControl(filter) => {
+                let opponents = names_opponent(filter);
+                self.battlefield.groups.iter().any(|g| {
+                    (g.state.controller.0 == controller) != opponents
+                        && self.matches_filter_static(g, filter, controller)
+                })
+            }
             Condition::ControlCount { filter, cmp, count } => {
+                let opponents = names_opponent(filter);
                 let mut total = 0i64;
                 for g in &self.battlefield.groups {
-                    if g.state.controller.0 == controller
+                    if (g.state.controller.0 == controller) != opponents
                         && self.matches_filter_static(g, filter, controller)
                     {
                         if let Some(n) = g.qty.to_i64() {
@@ -1828,5 +1833,15 @@ impl Game {
             }
         }
         self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
+    }
+}
+
+/// Whether a filter is about the opponents' permanents, as in "an opponent controls no basic
+/// lands". A control count then looks at them instead of at the player's own permanents.
+fn names_opponent(filter: &Filter) -> bool {
+    match filter {
+        Filter::Controller(mtg_ir::filter::TargetController::Opponent) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_opponent),
+        _ => false,
     }
 }

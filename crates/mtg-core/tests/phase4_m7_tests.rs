@@ -522,8 +522,28 @@ fn test_saga_lore_counters_and_chapters_and_sba() {
         Qty::from(3)
     );
 
-    // 4. SBA 714.4: Saga sacrificed when lore >= max chapter (3) and stack has no chapter abilities
+    // 4. SBA 714.4: the Saga stays while the chapter III ability has not left the stack
     game.check_state_based_actions();
+    assert!(
+        game.battlefield.find(saga_id).is_some(),
+        "Saga stays until its last chapter ability has resolved"
+    );
+    for _ in 0..10 {
+        match game.advance() {
+            mtg_core::DecisionRequest::Priority { .. } => {
+                game.submit(mtg_core::Decision::PassPriority).unwrap();
+            }
+            mtg_core::DecisionRequest::OrderTriggers { groups, .. } => {
+                let order = (0..groups.len()).collect();
+                game.submit(mtg_core::Decision::OrderTriggers { order })
+                    .unwrap();
+            }
+            other => panic!("unexpected request {other:?}"),
+        }
+        if game.battlefield.find(saga_id).is_none() {
+            break;
+        }
+    }
     assert!(
         game.battlefield.find(saga_id).is_none(),
         "Saga should be sacrificed by SBA 714.4"

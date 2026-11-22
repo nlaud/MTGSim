@@ -31,6 +31,10 @@ pub enum SubtypeBatchKind {
 #[ts(export, rename_all = "camelCase")]
 pub enum Filter {
     SelfRef,
+    /// An ability on the stack that is a triggered ability (rule 603).
+    TriggeredAbility,
+    /// An ability on the stack that is an activated ability (rule 602).
+    ActivatedAbility,
     AttachedToSelf,
     HasType(CardType),
     HasSupertype(SuperType),
@@ -40,6 +44,8 @@ pub enum Filter {
     ControlledByPlayer(usize),
     Color(Color),
     Tapped,
+    /// The object is attacking.
+    Attacking,
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -63,16 +69,20 @@ impl Filter {
     ) -> bool {
         match self {
             Self::SelfRef => true,
-            Self::AttachedToSelf => true, // Resolved in engine
+            Self::TriggeredAbility | Self::ActivatedAbility => true, // Resolved in engine
+            Self::AttachedToSelf => true,                            // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
-            Self::HasSubtype(st) => subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)),
+            Self::HasSubtype(st) => subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(st) || s == crate::continuous::ALL_CREATURE_TYPES),
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
             Self::Controller(TargetController::You) => is_owned_by_viewer,
             Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,
             Self::ControlledByPlayer(_) => true,
             Self::Color(c) => colors.contains(c),
             Self::Tapped => is_tapped,
+            Self::Attacking => true,              // Resolved in engine
             Self::PropertyCompare { .. } => true, // Resolved in engine
             Self::And(filters) => filters.iter().all(|f| {
                 f.matches_static(

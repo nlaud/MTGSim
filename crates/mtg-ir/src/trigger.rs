@@ -88,6 +88,9 @@ pub enum Condition {
     },
     YourTurn,
     YouControl(Filter),
+    /// A target the spell has matches the filter, as in "if it targets an attacking creature".
+    /// It is checked when the cost is determined, after the targets are chosen (rule 601.2c).
+    TargetsMatch(Filter),
 }
 
 /// Pattern matching a game event.

@@ -448,7 +448,10 @@ fn rule_122_1c_shield_counter_prevents_damage_once() {
     let id = game.battlefield.groups[0].id;
     hit(&mut game, id);
     let _ = game.check_state_based_actions();
-    assert!(game.battlefield.groups.is_empty(), "dies once the shield is gone");
+    assert!(
+        game.battlefield.groups.is_empty(),
+        "dies once the shield is gone"
+    );
 }
 
 /// 122.1c: a shield counter is also removed instead of the permanent being destroyed.
@@ -479,7 +482,11 @@ fn rule_122_1c_shield_counter_replaces_destroy() {
         ObjectState::new_card("test-smite", PlayerId(0)),
     ));
     game.resolve_top_of_stack();
-    assert_eq!(game.battlefield.groups.len(), 1, "the shield was used up instead");
+    assert_eq!(
+        game.battlefield.groups.len(),
+        1,
+        "the shield was used up instead"
+    );
     let id = game.battlefield.groups[0].id;
     assert_eq!(counter_of(&game, id, CounterKind::Shield), Qty::ZERO);
 }
@@ -506,7 +513,10 @@ fn rule_122_1d_stun_counter_replaces_untap() {
     game.phase = Phase::Beginning;
     game.pending_request = None;
     let _ = game.advance();
-    assert!(!game.battlefield.groups[0].state.tapped, "untaps the next time");
+    assert!(
+        !game.battlefield.groups[0].state.tapped,
+        "untaps the next time"
+    );
 }
 
 /// 614.1c: a permanent that enters with a counter for each other spell cast this turn.
@@ -650,4 +660,187 @@ fn rule_614_12_the_player_may_decline_to_copy() {
         .find(|g| g.state.controller == PlayerId(0))
         .unwrap();
     assert_eq!(game.compute_characteristics(mimic).name, "Test Mimic");
+}
+
+fn discount_catalog() -> SimpleCatalog {
+    use mtg_ir::continuous::ContinuousModification;
+    use mtg_ir::trigger::Condition;
+    let mut cat = bear_catalog();
+    cat.add(CardDef::from_face(
+        "test-van",
+        CardFace {
+            name: "Test Van".into(),
+            card_types: vec![CardType::Artifact],
+            subtypes: vec!["Vehicle".into()],
+            ..Default::default()
+        },
+    ));
+    // Costs {2} less if you control a Vehicle.
+    cat.add(CardDef::from_face(
+        "test-toss",
+        CardFace {
+            name: "Test Toss".into(),
+            card_types: vec![CardType::Sorcery],
+            mana_cost: Some(ManaCost {
+                generic: 2,
+                red: 2,
+                ..ManaCost::default()
+            }),
+            abilities: vec![Ability::Static(mtg_ir::StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![ContinuousModification::CostReduction(ManaCost {
+                    generic: 2,
+                    ..ManaCost::default()
+                })],
+                condition: Some(Condition::YouControl(Filter::HasSubtype("Vehicle".into()))),
+                replacement: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    // Costs {2} less if it targets an attacking creature.
+    cat.add(CardDef::from_face(
+        "test-ambush",
+        CardFace {
+            name: "Test Ambush".into(),
+            card_types: vec![CardType::Instant],
+            mana_cost: Some(ManaCost {
+                generic: 2,
+                blue: 1,
+                ..ManaCost::default()
+            }),
+            abilities: vec![
+                Ability::Static(mtg_ir::StaticAbility {
+                    filter: Filter::SelfRef,
+                    modifications: vec![ContinuousModification::CostReduction(ManaCost {
+                        generic: 2,
+                        ..ManaCost::default()
+                    })],
+                    condition: Some(Condition::TargetsMatch(Filter::Attacking)),
+                    replacement: None,
+                }),
+                Ability::Spell(vec![Effect::Tap {
+                    target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                        Filter::HasType(CardType::Creature),
+                    ))),
+                }]),
+            ],
+            ..Default::default()
+        },
+    ));
+    cat
+}
+
+/// 601.2f: "this spell costs {2} less to cast if you control a Vehicle".
+#[test]
+fn rule_601_2f_spell_cost_reduction_with_a_condition() {
+    let mut game = new_game(discount_catalog(), 7);
+    let base = ManaCost {
+        generic: 2,
+        red: 2,
+        ..ManaCost::default()
+    };
+    let without = game.compute_spell_cost(0, &base, Some("test-toss"), 0, None);
+    assert_eq!(without.generic, 2);
+    put_on_battlefield(&mut game, "test-van", 0);
+    let with = game.compute_spell_cost(0, &base, Some("test-toss"), 0, None);
+    assert_eq!(with.generic, 0);
+    assert_eq!(with.red, 2);
+    // A Vehicle the opponent controls does not count.
+    let mut game = new_game(discount_catalog(), 7);
+    put_on_battlefield(&mut game, "test-van", 1);
+    let other = game.compute_spell_cost(0, &base, Some("test-toss"), 0, None);
+    assert_eq!(other.generic, 2);
+}
+
+/// 601.2f: the cost reduction that depends on the spell's targets uses the chosen ones.
+#[test]
+fn rule_601_2f_cost_reduction_if_it_targets_an_attacking_creature() {
+    let mut game = new_game(discount_catalog(), 7);
+    let idle = put_on_battlefield(&mut game, "test-bear", 1);
+    let base = ManaCost {
+        generic: 2,
+        blue: 1,
+        ..ManaCost::default()
+    };
+    let cost = |game: &Game, gid: GroupId| {
+        game.compute_spell_cost_for(
+            0,
+            &base,
+            Some("test-ambush"),
+            0,
+            None,
+            Some(&[TargetChoice::Object(gid)]),
+        )
+    };
+    assert_eq!(cost(&game, idle).generic, 2);
+    game.battlefield.find_mut(idle).unwrap().state.attacking =
+        Some(mtg_core::combat::AttackTarget::Player(0));
+    game.bump_characteristics_generation();
+    assert_eq!(cost(&game, idle).generic, 0);
+}
+
+/// 205.3m: an object that is every creature type has any creature subtype.
+#[test]
+fn rule_205_3m_every_creature_type_matches_any_subtype_filter() {
+    use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+    let mut game = new_game(bear_catalog(), 7);
+    let bear = put_on_battlefield(&mut game, "test-bear", 0);
+    let elf = Filter::HasSubtype("Elf".into());
+    let group = game.battlefield.find(bear).unwrap().clone();
+    assert!(!game.matches_filter_static(&group, &elf, 0));
+    let id = game.gen_effect_id();
+    let timestamp = game.gen_timestamp();
+    game.continuous_effects
+        .push(mtg_core::ContinuousEffectRecord {
+            id,
+            timestamp,
+            source: bear,
+            controller: 0,
+            duration: EffectDuration::UntilEndOfTurn,
+            modification: ContinuousModification::AddAllCreatureTypes,
+            filter: None,
+            condition: None,
+        });
+    game.modify_battlefield_state(bear, &Qty::ONE, |s| s.applied_effects.push(id));
+    let group = game.battlefield.groups[0].clone();
+    assert!(game.matches_filter_static(&group, &elf, 0));
+}
+
+/// 603.2: a spell that copies "target triggered ability" cannot target an activated ability.
+#[test]
+fn rule_603_resonator_filter_only_finds_triggered_abilities() {
+    use mtg_core::object::{AbilityKind, AbilityOnStack};
+    let mut game = new_game(bear_catalog(), 7);
+    let mut put = |kind: AbilityKind| {
+        let id = game.gen_group_id();
+        let ability = AbilityOnStack {
+            source_group_id: GroupId(1),
+            source_card_id: None,
+            source_snapshot: None,
+            ability_index: Some(0),
+            ability: None,
+            kind,
+            controller: PlayerId(0),
+            targets: Vec::new(),
+            chosen_modes: Vec::new(),
+            x_value: None,
+            effects: vec![],
+            trigger_context: None,
+        };
+        game.stack.push_top(Group::new(
+            id,
+            Qty::ONE,
+            ObjectState::new_ability(ability, PlayerId(0)),
+        ));
+        id
+    };
+    let activated = put(AbilityKind::Activated);
+    let triggered = put(AbilityKind::Triggered);
+    let choices = game.get_legal_target_choices(
+        0,
+        &TargetFilter::Ability(Filter::And(vec![Filter::TriggeredAbility])),
+    );
+    assert_eq!(choices, vec![TargetChoice::Object(triggered)]);
+    assert!(!choices.contains(&TargetChoice::Object(activated)));
 }

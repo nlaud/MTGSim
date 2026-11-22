@@ -1310,15 +1310,21 @@ impl Game {
     /// Removes one shield counter from a permanent, which replaces damage to it or its
     /// destruction (rule 122.1c). Returns whether a counter was removed.
     pub(crate) fn consume_shield_counter(&mut self, gid: GroupId) -> bool {
-        let has = self
-            .battlefield
-            .find(gid)
-            .is_some_and(|g| g.state.counters.get(&CounterKind::Shield).is_some_and(|q| *q > Qty::ZERO));
+        let has = self.battlefield.find(gid).is_some_and(|g| {
+            g.state
+                .counters
+                .get(&CounterKind::Shield)
+                .is_some_and(|q| *q > Qty::ZERO)
+        });
         if !has {
             return false;
         }
         self.modify_battlefield_state(gid, &Qty::ONE, |s| {
-            let cur = s.counters.get(&CounterKind::Shield).cloned().unwrap_or(Qty::ZERO);
+            let cur = s
+                .counters
+                .get(&CounterKind::Shield)
+                .cloned()
+                .unwrap_or(Qty::ZERO);
             let next = &cur - &Qty::ONE;
             if next.is_zero() {
                 s.counters.remove(&CounterKind::Shield);
