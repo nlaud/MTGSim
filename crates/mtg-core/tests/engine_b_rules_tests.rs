@@ -844,3 +844,53 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
     assert_eq!(choices, vec![TargetChoice::Object(triggered)]);
     assert!(!choices.contains(&TargetChoice::Object(activated)));
 }
+
+/// 733: a recorded loop still repeats when the objects of an iteration swap roles, because the
+/// recording refers to objects by how they looked, not by their old group ids.
+#[test]
+fn rule_733_repeat_follows_objects_that_swap_roles() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-key",
+        CardFace {
+            name: "Test Key".into(),
+            card_types: vec![CardType::Artifact],
+            abilities: vec![Ability::Activated {
+                costs: vec![Cost::Tap],
+                effects: vec![Effect::Untap {
+                    target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                        Filter::Tapped,
+                    ))),
+                }],
+                is_mana_ability: false,
+                restrictions: vec![],
+            }],
+            ..Default::default()
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    let a = put_on_battlefield(&mut game, "test-key", 0);
+    let b = game.gen_group_id();
+    let mut tapped = ObjectState::new_card("test-key", PlayerId(0));
+    tapped.tapped = true;
+    game.battlefield.insert(tapped, Qty::ONE, false, b);
+    let _ = game.advance();
+
+    game.submit(Decision::StartRecording).unwrap();
+    game.submit(Decision::ActivateAbility {
+        group_id: a,
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .unwrap();
+    game.submit(Decision::ChooseTargets {
+        targets: vec![TargetChoice::Object(b)],
+    })
+    .unwrap();
+    pass_until_stack_empty(&mut game);
+    game.submit(Decision::StopRecording).unwrap();
+    // The key that was tapped is untapped now, and the other way round.
+    game.submit(Decision::RepeatRecorded { times: Qty::from(5) })
+        .expect("the shortcut follows the keys");
+}
