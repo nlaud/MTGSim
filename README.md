@@ -4,9 +4,10 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 3: the rules engine implements a playable core with spells, activated and mana abilities, targets, the stack, priority passing, evergreen combat keywords, and combat with arbitrary token piles.
+The project is at Phase 4: the rules engine implements deep abilities and effects, including the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
+Rule 733 loop recording and repetition allow shortcuts for arbitrarily large combos, with rule 104.4b mandatory loop draw detection.
 A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
-The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, and visual combat damage smashing.
+The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, visual combat damage smashing, interactive stack triggers, multi-face selection, loop controls, and procedural sound effects.
 The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases are in [TODO.md](TODO.md).
 
 ## Prerequisites
@@ -102,6 +103,10 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Combat damage:** Watch combat damage resolve with an animated smash sequence that reduces defending creature toughness and player life totals.
 - **Card zoom:** Hovering or right-clicking a card displays a large card view positioned dynamically without obstructing the card being inspected.
 - **Sandbox tools:** In the Sandbox view, create arbitrary token piles, move objects between zones, edit life totals in place, and rewind game state with the decision slider.
+- **Triggers and replacements:** Reorder simultaneous triggers and choose replacement effect order interactively on the stack.
+- **Multi-face cards:** Cast split, adventure, modal double-faced, and prototype cards through face-choice dialogs.
+- **Loop shortcuts:** Record recurring loops and repeat them any number of times with instant fast-path resolution.
+- **Procedural audio:** Procedural Web Audio effects for card movements, clicks, confirmations, phase changes, and damage smashing, with a top-bar mute control.
 
 ## Fake Scryfall server
 

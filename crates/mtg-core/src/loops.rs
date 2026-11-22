@@ -117,8 +117,8 @@ struct Census {
     mana: Vec<[Qty; 6]>,
     turn_counters: Vec<(i64, i64)>,
     entries: BTreeMap<Key, Entry>,
-    /// Two groups of one zone hold the same state, so a count cannot be told apart.
-    ambiguous: bool,
+    /// Object states present in more than one group within a zone.
+    ambiguous_keys: HashSet<Key>,
     shape: String,
 }
 
@@ -135,13 +135,13 @@ fn request_kind(req: &Option<DecisionRequest>) -> String {
 impl Census {
     fn take(game: &Game) -> Self {
         let mut entries: BTreeMap<Key, Entry> = BTreeMap::new();
-        let mut ambiguous = false;
+        let mut ambiguous_keys: HashSet<Key> = HashSet::new();
         for (tag, seat) in zone_list(game) {
             for g in zone_groups(game, tag, seat) {
                 let (state, acts, trigs) = normalize(&g.state);
                 let key = (tag, seat, format!("{state:?}"));
                 if entries.contains_key(&key) {
-                    ambiguous = true;
+                    ambiguous_keys.insert(key);
                     continue;
                 }
                 entries.insert(
@@ -204,7 +204,7 @@ impl Census {
                 })
                 .collect(),
             entries,
-            ambiguous,
+            ambiguous_keys,
             shape,
         }
     }
@@ -416,15 +416,16 @@ pub fn repeat_recorded(
     let c2 = Census::take(&game);
     let remaining = times - &Qty::from(2);
 
-    let same_shape = allow_fast_path
-        && !c1.ambiguous
-        && !c2.ambiguous
-        && c1.shape == c2.shape
-        && c1.entries.keys().eq(c2.entries.keys());
+    let same_shape =
+        allow_fast_path && c1.shape == c2.shape && c1.entries.keys().eq(c2.entries.keys());
     if same_shape {
         let d1 = Delta::between(&c0, &c1);
         let d2 = Delta::between(&c1, &c2);
-        if d1 == d2 && apply_delta(&mut game, &c2, &d2, &remaining) {
+        let delta_ambiguous = d2
+            .entries
+            .keys()
+            .any(|k| c1.ambiguous_keys.contains(k) || c2.ambiguous_keys.contains(k));
+        if !delta_ambiguous && d1 == d2 && apply_delta(&mut game, &c2, &d2, &remaining) {
             return Ok(game);
         }
     }

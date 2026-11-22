@@ -37,8 +37,8 @@ export function LoopControls({
     onClearError?.();
   };
 
-  const handleRepeatSubmit = (e: SyntheticEvent) => {
-    e.preventDefault();
+  const handleRepeatSubmit = (e?: SyntheticEvent) => {
+    e?.preventDefault();
     if (canRepeat && onRepeatRecorded) {
       onClearError?.();
       onRepeatRecorded(times.trim().replace(/^0+/, ''));
@@ -81,7 +81,13 @@ export function LoopControls({
         </div>
       )}
 
-      <form className="loop-repeat-form" onSubmit={handleRepeatSubmit}>
+      <form
+        className="loop-repeat-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleRepeatSubmit();
+        }}
+      >
         <input
           type="text"
           inputMode="numeric"
@@ -93,9 +99,10 @@ export function LoopControls({
           disabled={isRecording || disabled}
         />
         <button
-          type="submit"
+          type="button"
           className="btn2 loop-repeat-btn"
           disabled={!canRepeat}
+          onClick={handleRepeatSubmit}
           data-sound="confirm"
           aria-label={buttonLabel}
         >

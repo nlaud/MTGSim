@@ -183,5 +183,31 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Enchant creature\nYou control enchanted creature.",
             serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
         ),
+        card(
+            55,
+            "Synthetic Mirror Mage",
+            "{0}",
+            "Creature - Human Wizard",
+            "{T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste.",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["U"],
+                "color_identity": ["U"]
+            }),
+        ),
+        card(
+            56,
+            "Synthetic Restorer",
+            "{0}",
+            "Creature - Elf",
+            "When this creature enters, untap target permanent.",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["G"],
+                "color_identity": ["G"]
+            }),
+        ),
     ]
 }

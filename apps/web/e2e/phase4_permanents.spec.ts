@@ -140,7 +140,10 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     // Attack with the crewed Vehicle.
     await passUntil(page, (view) => view.step === 'declareAttackers');
     await crewed.click();
-    await page.getByRole('button', { name: /^Attack \(1\)/ }).click();
+    const attackBtn = page.getByRole('button', { name: /^Attack \(1\)/ });
+    await expect(attackBtn).toBeVisible({ timeout: 5000 });
+    await attackBtn.click();
+    await expect(attackBtn).toBeHidden({ timeout: 5000 });
     await passUntil(page, (view) => view.step === 'endOfCombat');
     await expect(page.locator('.other-seats .who .life')).toHaveText('17', { timeout: 15000 });
     await takeScreenshot(page, 'phase4-vehicle-attacked.png');

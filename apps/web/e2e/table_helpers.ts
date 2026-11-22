@@ -34,6 +34,8 @@ export const CARD = {
   purge: 52,
   squire: 53,
   dominion: 54,
+  mirrorMage: 55,
+  restorer: 56,
   mountain: 17,
   forest: 18,
 } as const;
