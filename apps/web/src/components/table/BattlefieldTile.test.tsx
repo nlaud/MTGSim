@@ -5,24 +5,14 @@ import { BattlefieldTile } from './BattlefieldTile';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { PileQuantityDialog } from './PileQuantityDialog';
 import { castNotes } from './castNotes';
-import { permanent } from './testGroups';
-
-function detail(name: string, typeLine: string): CardDetail {
-  return {
-    name,
-    typeLine,
-    keywords: [],
-    faces: [],
-    defaultPrintingId: null,
-  } as unknown as CardDetail;
-}
+import { makeCardDetail, permanent } from './testGroups';
 
 const cache: Record<string, CardDetail> = {
-  host: detail('Test Squire', 'Creature - Human'),
-  aura: detail('Test Rampart', 'Enchantment - Aura'),
-  blade: detail('Test Blade', 'Artifact - Equipment'),
-  saga: detail('Test Chronicle', 'Enchantment - Saga'),
-  battle: detail('Test Bastion', 'Battle - Siege'),
+  host: makeCardDetail('Test Squire', { typeLine: 'Creature - Human' }),
+  aura: makeCardDetail('Test Rampart', { typeLine: 'Enchantment - Aura' }),
+  blade: makeCardDetail('Test Blade', { typeLine: 'Artifact - Equipment' }),
+  saga: makeCardDetail('Test Chronicle', { typeLine: 'Enchantment - Saga' }),
+  battle: makeCardDetail('Test Bastion', { typeLine: 'Battle - Siege' }),
 };
 
 describe('BattlefieldTile attachments', () => {

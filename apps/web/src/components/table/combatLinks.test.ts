@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { Group } from '../../generated/Group';
 import { combatLinks } from './combatLinks';
+import { permanent } from './testGroups';
 
 const creature = (id: number, attacking: number | null, blocking: number | null, qty = '1') =>
-  ({
+  permanent(
     id,
-    qty,
-    pinned: false,
-    state: {
+    'creature',
+    {
       attacking: attacking !== null ? { kind: 'player', value: attacking } : null,
       blocking,
     },
-  }) as unknown as Group;
+    qty,
+  );
 
 let nextId = 0;
 const block = (

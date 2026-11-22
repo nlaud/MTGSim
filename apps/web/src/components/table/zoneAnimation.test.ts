@@ -2,45 +2,35 @@ import { describe, expect, it } from 'vitest';
 import type { FullView } from '../../generated/FullView';
 import type { Group } from '../../generated/Group';
 import { findZoneMoves, kindKey } from './zoneAnimation';
+import { makeObjectState, permanent } from './testGroups';
 
 function obj(id: number, name: string, qty = '1', token = false): Group {
-  return {
-    id,
-    qty,
-    pinned: false,
-    state: {
-      kind: token
-        ? {
-            kind: 'token',
-            value: {
-              name,
-              cardTypes: ['creature'],
-              supertypes: [],
-              subtypes: [],
-              colors: [],
-              power: 1,
-              toughness: 1,
-              keywords: [],
-              source: null,
-            },
-          }
-        : { kind: 'card', value: name },
-      owner: 0,
-      controller: 0,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      deathtouchDamage: false,
-      appliedEffects: [],
-      timestamp: 0n,
-      targets: [],
-      attacking: null,
-      blocking: null,
-      attachedTo: null,
-    },
-  } as unknown as Group;
+  if (token) {
+    return {
+      id,
+      qty,
+      pinned: false,
+      state: makeObjectState({
+        kind: {
+          kind: 'token',
+          value: {
+            name,
+            cardTypes: ['creature'],
+            supertypes: [],
+            subtypes: [],
+            colors: [],
+            power: 1,
+            toughness: 1,
+            keywords: [],
+            abilities: [],
+            manaCost: null,
+            source: null,
+          },
+        },
+      }),
+    };
+  }
+  return permanent(id, name, {}, qty);
 }
 
 interface Zones {

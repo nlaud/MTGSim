@@ -2,13 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Group } from '../../generated/Group';
 import { StackPanel } from './StackPanel';
+import { makeObjectState } from './testGroups';
 
 function spell(id: number, name: string, controller: number): Group {
   return {
     id,
     qty: '1',
     pinned: false,
-    state: {
+    state: makeObjectState({
       kind: {
         kind: 'token',
         value: {
@@ -25,30 +26,9 @@ function spell(id: number, name: string, controller: number): Group {
           source: null,
         },
       },
-      isCopy: false,
       owner: controller,
       controller,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      deathtouchDamage: false,
-      appliedEffects: [],
-      timestamp: 0n,
-      targets: [],
-      attacking: null,
-      blocking: null,
-      attachedTo: null,
-      protector: null,
-      activationsThisTurn: {},
-      loyaltyActivatedThisTurn: false,
-      triggersThisTurn: {},
-      chosenModes: [],
-      xValue: null,
-      castWithFlashback: false,
-      kickerPaid: false,
-    },
+    }),
   };
 }
 

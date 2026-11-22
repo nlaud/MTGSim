@@ -2,41 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FullView } from '../../generated/FullView';
 import type { Group } from '../../generated/Group';
 import { findDraws } from './drawAnimation';
+import { permanent } from './testGroups';
 
 function pile(qty: string): Group[] {
-  return [
-    {
-      id: 1,
-      qty,
-      pinned: false,
-      state: {
-        kind: { kind: 'card', value: 'test-card' },
-        owner: 0,
-        controller: 0,
-        tapped: false,
-        faceDown: false,
-        summoningSick: false,
-        counters: {},
-        markedDamage: 0,
-        deathtouchDamage: false,
-        appliedEffects: [],
-        timestamp: 0n,
-        targets: [],
-        attacking: null,
-        blocking: null,
-        attachedTo: null,
-        protector: null,
-        isCopy: false,
-        activationsThisTurn: {},
-        loyaltyActivatedThisTurn: false,
-        triggersThisTurn: {},
-        chosenModes: [],
-        xValue: null,
-        castWithFlashback: false,
-        kickerPaid: false,
-      },
-    },
-  ];
+  return [permanent(1, 'test-card', {}, qty)];
 }
 
 function view(players: { library: string; hand: string }[]): FullView {

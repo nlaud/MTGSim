@@ -2,14 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FullView } from '../../generated/FullView';
 import type { Group } from '../../generated/Group';
 import { findRegroups } from './regroupAnimation';
+import { permanent } from './testGroups';
 
 function ogre(id: number, qty: string, tapped = false, controller = 0): Group {
-  return {
-    id,
-    qty,
-    pinned: false,
-    state: { kind: { kind: 'card', value: 'ogre' }, controller, tapped },
-  } as unknown as Group;
+  return permanent(id, 'ogre', { controller, tapped }, qty);
 }
 
 const view = (battlefield: Group[]) => ({ battlefield }) as unknown as FullView;

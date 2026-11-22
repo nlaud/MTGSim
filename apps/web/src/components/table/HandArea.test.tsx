@@ -5,59 +5,24 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import { HandArea } from './HandArea';
 import type { HandPick } from './HandArea';
+import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
 
-const testForest = {
+const testForest = makeCardDetail('Test Forest', {
   oracleId: 'test-forest-id',
-  name: 'Test Forest',
-  manaCost: '',
   typeLine: 'Land',
-  oracleText: '',
-  keywords: [],
-  power: null,
-  toughness: null,
-  loyalty: null,
-  defense: null,
   defaultPrintingId: 'test-forest-printing',
-  faces: [],
-} as unknown as CardDetail;
+});
 
 const cardCache: Record<string, CardDetail> = { 'test-forest-id': testForest };
 
 function forestGroup(id: number, qty: string): GroupView {
-  return {
-    id,
+  return makeGroupView(id, {
     qty,
-    pinned: false,
-    state: {
+    state: makeObjectViewState({
       kind: { kind: 'card', value: 'test-forest-id' },
-      owner: 0,
-      controller: 0,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      effectivePower: null,
-      effectiveToughness: null,
-      effectiveKeywords: [],
-      appliedEffects: [],
-      targets: [],
-      attacking: null,
-      blocking: null,
-      attachedTo: null,
-      protector: null,
-      trace: [],
-      abilities: [],
       cardTypes: ['land'],
-      supertypes: [],
-      subtypes: [],
-      colors: [],
-      xValue: null,
-      chosenModes: [],
-      kickerPaid: false,
-      castWithFlashback: false,
-    },
-  };
+    }),
+  });
 }
 
 type Props = ComponentProps<typeof HandArea>;

@@ -2,39 +2,18 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GroupView } from '../../generated/GroupView';
 import { WhyInspectorDialog } from './WhyInspectorDialog';
+import { makeGroupView, makeObjectViewState } from './testGroups';
 
 function sampleGroup(): GroupView {
-  return {
-    id: 5,
-    qty: '1',
-    pinned: false,
-    state: {
+  return makeGroupView(5, {
+    state: makeObjectViewState({
       kind: { kind: 'card', value: 'bear-id' },
-      owner: 0,
-      controller: 0,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
       effectivePower: 3,
       effectiveToughness: 3,
       effectiveKeywords: ['trample'],
-      appliedEffects: [],
-      targets: [],
-      attacking: null,
-      blocking: null,
-      attachedTo: null,
-      protector: null,
-      abilities: [],
       cardTypes: ['creature'],
-      supertypes: [],
       subtypes: ['Bear'],
       colors: ['green'],
-      xValue: null,
-      chosenModes: [],
-      kickerPaid: false,
-      castWithFlashback: false,
       trace: [
         {
           layer: 'copy',
@@ -64,8 +43,8 @@ function sampleGroup(): GroupView {
           valueAfter: '["trample"]',
         },
       ],
-    },
-  };
+    }),
+  });
 }
 
 describe('WhyInspectorDialog', () => {

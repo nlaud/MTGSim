@@ -1,61 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
-import type { ObjectViewState } from '../../generated/ObjectViewState';
+import { makeCardDetail, tokenGroup } from './testGroups';
 import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
-
-function tokenGroup(overrides: Partial<ObjectViewState>): GroupView {
-  return {
-    id: 1,
-    qty: '1',
-    pinned: false,
-    state: {
-      kind: {
-        kind: 'token',
-        value: {
-          name: 'Elephant token',
-          cardTypes: ['creature'],
-          supertypes: [],
-          subtypes: ['Elephant'],
-          colors: ['green'],
-          power: 3,
-          toughness: 3,
-          keywords: [],
-          abilities: [],
-          manaCost: null,
-          source: 'maker-oracle-id',
-        },
-      },
-      owner: 0,
-      controller: 0,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      effectivePower: null,
-      effectiveToughness: null,
-      effectiveKeywords: [],
-      appliedEffects: [],
-      targets: [],
-      attacking: null,
-      blocking: null,
-      attachedTo: null,
-      protector: null,
-      trace: [],
-      abilities: [],
-      cardTypes: ['creature'],
-      supertypes: [],
-      subtypes: ['Elephant'],
-      colors: ['green'],
-      xValue: null,
-      chosenModes: [],
-      kickerPaid: false,
-      castWithFlashback: false,
-      ...overrides,
-    },
-  };
-}
 
 describe('getGroupCardInfo power and toughness', () => {
   it('shows the printed numbers when nothing changed them', () => {
@@ -98,11 +44,9 @@ describe('getGroupCardInfo faces', () => {
     power,
     toughness: power,
   });
-  const detail = {
+  const detail = makeCardDetail('Test Day // Test Night', {
     oracleId: 'two-faced',
-    name: 'Test Day // Test Night',
     typeLine: 'Creature - Human // Creature - Werewolf',
-    keywords: [],
     defaultPrintingId: 'printing',
     power: '2',
     toughness: '2',
@@ -110,7 +54,7 @@ describe('getGroupCardInfo faces', () => {
       face(0, 'Test Day', 'Creature - Human', '2'),
       face(1, 'Test Night', 'Creature - Werewolf', '4'),
     ],
-  } as unknown as CardDetail;
+  });
   const cardGroup = (currentFace: number): GroupView => {
     const group = tokenGroup({ currentFace });
     group.state.kind = { kind: 'card', value: 'two-faced' };
