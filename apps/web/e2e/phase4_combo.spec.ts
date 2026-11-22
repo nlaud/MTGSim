@@ -49,11 +49,21 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
     await expect(mageTile).toBeVisible();
     await expect(restorerTile).toBeVisible();
 
-    // 1. Start recording
+    // 1. Start recording by hovering the collapsed loop shortcuts icon
+    const loopTrigger = page.getByRole('button', { name: 'Loop shortcuts' });
+    await expect(loopTrigger).toBeVisible();
+    await loopTrigger.hover();
+
     const recordBtn = page.getByRole('button', { name: 'Record' });
+    await expect(recordBtn).toBeVisible();
     await expect(recordBtn).toBeEnabled();
     await recordBtn.click();
     await expect(page.locator('.loop-recording-indicator')).toBeVisible();
+
+    // Mouse moves away: verify collapsed icon shows recording dot
+    await page.mouse.move(0, 0);
+    await expect(page.locator('.loop-trigger-rec-dot')).toBeVisible();
+    await takeScreenshot(page, 'loop-shortcuts-recording-collapsed.png');
 
     // 2. Activate Synthetic Mirror Mage targeting Synthetic Restorer
     await mageTile.click();
@@ -74,13 +84,16 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
     await expect(page.locator('.stack-empty')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.pass-status')).toContainText('Seat 1 has priority');
 
-    // 5. Stop recording
+    // 5. Stop recording by hovering the loop shortcuts icon again
+    await loopTrigger.hover();
     const stopBtn = page.getByRole('button', { name: 'Stop' });
+    await expect(stopBtn).toBeVisible();
     await expect(stopBtn).toBeEnabled();
     await stopBtn.click();
     await expect(page.locator('.loop-recording-indicator')).not.toBeVisible();
 
     const repeatBtn = page.getByRole('button', { name: 'Repeat 1,000,000 times' });
+    await expect(repeatBtn).toBeVisible();
     await expect(repeatBtn).toBeEnabled();
     await repeatBtn.click();
 
@@ -112,5 +125,84 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
 
     // Take screenshot of the 1,000,000 token battlefield
     await takeScreenshot(page, 'phase4-infinite-combo-1m-tokens.png');
+  });
+
+  test('loop shortcuts collapsed and expanded states at 1280x720 and 1920x1080', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { me } = await startSandboxGame(page, [COMBO_DECK, COMBO_DECK]);
+    await takeSeat(page, me);
+
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(300);
+
+      const loopTrigger = page.getByRole('button', { name: 'Loop shortcuts' });
+      await expect(loopTrigger).toBeVisible();
+
+      // Collapsed state screenshot
+      await page.mouse.move(0, 0);
+      await takeScreenshot(
+        page,
+        `loop-shortcuts-collapsed-${width.toString()}x${height.toString()}.png`,
+      );
+
+      // Hover to expand
+      await loopTrigger.hover();
+      const loopPanel = page.locator('.loop-panel');
+      await expect(loopPanel).toBeVisible();
+
+      // Expanded state screenshot
+      await takeScreenshot(
+        page,
+        `loop-shortcuts-expanded-${width.toString()}x${height.toString()}.png`,
+      );
+
+      // Verify no overlap and no horizontal scroll
+      const panelBox = await loopPanel.boundingBox();
+      const gyBox = await page.locator('.viewer-seat .graveyard-zone').boundingBox();
+      const libBox = await page.locator('.viewer-seat .library-zone').boundingBox();
+      const handBox = await page.locator('.hand-wrapper').boundingBox();
+
+      console.log(`[${width.toString()}x${height.toString()}] panelBox:`, panelBox);
+      console.log(`[${width.toString()}x${height.toString()}] gyBox:`, gyBox);
+      console.log(`[${width.toString()}x${height.toString()}] handBox:`, handBox);
+
+      expect(panelBox).not.toBeNull();
+      if (panelBox && gyBox) {
+        // Must not cover graveyard pile
+        const overlapY =
+          panelBox.y < gyBox.y + gyBox.height && panelBox.y + panelBox.height > gyBox.y;
+        const overlapX =
+          panelBox.x < gyBox.x + gyBox.width && panelBox.x + panelBox.width > gyBox.x;
+        expect(overlapX && overlapY).toBe(false);
+      }
+      if (panelBox && libBox) {
+        // Must not cover library pile
+        const overlapY =
+          panelBox.y < libBox.y + libBox.height && panelBox.y + panelBox.height > libBox.y;
+        const overlapX =
+          panelBox.x < libBox.x + libBox.width && panelBox.x + panelBox.width > libBox.x;
+        expect(overlapX && overlapY).toBe(false);
+      }
+      if (panelBox && handBox) {
+        // Must not cover hand dock cards
+        const overlapX =
+          panelBox.x < handBox.x + handBox.width && panelBox.x + panelBox.width > handBox.x;
+        const overlapY =
+          panelBox.y < handBox.y + handBox.height && panelBox.y + panelBox.height > handBox.y;
+        expect(overlapX && overlapY).toBe(false);
+      }
+
+      // Check no horizontal scroll
+      const hasHorizontalScroll = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(hasHorizontalScroll).toBe(false);
+    }
   });
 });

@@ -3,7 +3,6 @@ import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
 import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
-import { LoopControls } from './LoopControls';
 
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
@@ -47,12 +46,6 @@ interface PassPriorityControlProps {
   totalTargets?: number | undefined;
   /** What the target to choose can be, such as "a creature controlled by Seat 2". */
   targetText?: string | undefined;
-  isRecording?: boolean | undefined;
-  onStartRecording?: (() => void) | undefined;
-  onStopRecording?: (() => void) | undefined;
-  onRepeatRecorded?: ((times: string) => void) | undefined;
-  loopError?: string | null | undefined;
-  onClearLoopError?: (() => void) | undefined;
 }
 
 export function PassPriorityControl({
@@ -83,12 +76,6 @@ export function PassPriorityControl({
   targetCount = 0,
   totalTargets = 1,
   targetText,
-  isRecording = false,
-  onStartRecording,
-  onStopRecording,
-  onRepeatRecorded,
-  loopError,
-  onClearLoopError,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
 
@@ -240,18 +227,6 @@ export function PassPriorityControl({
           Pass priority
           <kbd>Space</kbd>
         </button>
-      )}
-
-      {onStartRecording && (
-        <LoopControls
-          isRecording={isRecording}
-          onStartRecording={onStartRecording}
-          onStopRecording={onStopRecording}
-          onRepeatRecorded={onRepeatRecorded}
-          errorMessage={loopError}
-          onClearError={onClearLoopError}
-          disabled={gameOver}
-        />
       )}
     </div>
   );

@@ -49,6 +49,7 @@ import { HandArea } from './table/HandArea';
 import type { HandPick } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
+import { LoopControls } from './table/LoopControls';
 import { PassPriorityControl } from './table/PassPriorityControl';
 import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
@@ -1410,6 +1411,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 {...makeZoomHandlers(handSeat, true)}
               />
             </div>
+
+            <LoopControls
+              isRecording={isRecording}
+              onStartRecording={handleStartRecording}
+              onStopRecording={handleStopRecording}
+              onRepeatRecorded={handleRepeatRecorded}
+              errorMessage={loopError}
+              onClearError={() => {
+                setLoopError(null);
+              }}
+              disabled={activeRequest?.kind === 'gameOver'}
+            />
           </div>
 
           {/* Side Column */}
@@ -1491,14 +1504,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   ? targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)
                   : undefined
               }
-              isRecording={isRecording}
-              onStartRecording={handleStartRecording}
-              onStopRecording={handleStopRecording}
-              onRepeatRecorded={handleRepeatRecorded}
-              loopError={loopError}
-              onClearLoopError={() => {
-                setLoopError(null);
-              }}
             />
           </aside>
         </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
+import { RepeatIcon } from '../Icons';
 import { formatRepeatCount } from './loopUtils';
 
 export interface LoopControlsProps {
@@ -14,6 +15,8 @@ export interface LoopControlsProps {
 
 /**
  * Loop recording and repetition controls for shortcut execution (rule 733).
+ * Floats in the bottom right corner of the battlefield as a collapsed round icon,
+ * expanding on hover or focus into a compact control panel.
  */
 export function LoopControls({
   isRecording = false,
@@ -25,6 +28,7 @@ export function LoopControls({
   disabled = false,
 }: LoopControlsProps) {
   const [times, setTimes] = useState('1000000');
+  const [isOpen, setIsOpen] = useState(false);
 
   const formatted = formatRepeatCount(times);
   const isValid = Boolean(formatted);
@@ -46,77 +50,118 @@ export function LoopControls({
   };
 
   return (
-    <div className="loop-controls" aria-label="Loop shortcuts">
-      <div className="loop-record-row">
-        <button
-          type="button"
-          className="btn2 loop-record-btn"
-          disabled={isRecording || disabled}
-          onClick={() => {
-            onClearError?.();
-            onStartRecording?.();
-          }}
-          aria-label="Record"
-        >
-          Record
-        </button>
-        <button
-          type="button"
-          className="btn2 loop-stop-btn"
-          disabled={!isRecording || disabled}
-          onClick={() => {
-            onClearError?.();
-            onStopRecording?.();
-          }}
-          aria-label="Stop"
-        >
-          Stop
-        </button>
-      </div>
-
-      {isRecording && (
-        <div className="loop-recording-indicator" role="status" aria-live="polite">
-          <span className="rec-dot" aria-hidden="true" />
-          <span>Recording loop shortcut...</span>
-        </div>
-      )}
-
-      <form
-        className="loop-repeat-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleRepeatSubmit();
+    <div
+      className={`loop-controls${isOpen ? ' is-open' : ''}`}
+      aria-label="Loop shortcuts"
+      onMouseEnter={() => {
+        setIsOpen(true);
+      }}
+      onMouseLeave={() => {
+        setIsOpen(false);
+      }}
+      onFocus={() => {
+        setIsOpen(true);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setIsOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="loop-trigger-btn"
+        aria-label="Loop shortcuts"
+        aria-expanded={isOpen}
+        onMouseEnter={() => {
+          setIsOpen(true);
+        }}
+        onFocus={() => {
+          setIsOpen(true);
         }}
       >
-        <div className="loop-times-row">
-          <input
-            type="text"
-            inputMode="numeric"
-            className="loop-times-input"
-            value={times}
-            onChange={handleInputChange}
-            placeholder="Times"
-            aria-label="Number of times to repeat"
-            disabled={isRecording || disabled}
+        <RepeatIcon />
+        {isRecording && (
+          <span
+            className="loop-trigger-rec-dot"
+            role="status"
+            aria-label="Recording loop shortcut"
           />
-        </div>
-        <button
-          type="button"
-          className="btn2 loop-repeat-btn"
-          disabled={!canRepeat}
-          onClick={handleRepeatSubmit}
-          data-sound="confirm"
-          aria-label={buttonLabel}
-        >
-          {buttonLabel}
-        </button>
-      </form>
+        )}
+      </button>
 
-      {errorMessage && (
-        <div className="loop-error" role="alert" aria-live="assertive">
-          {errorMessage}
+      <div className="loop-panel" role="region" aria-label="Loop shortcuts panel">
+        <div className="loop-record-row">
+          <button
+            type="button"
+            className="btn2 loop-record-btn"
+            disabled={isRecording || disabled}
+            onClick={() => {
+              onClearError?.();
+              onStartRecording?.();
+            }}
+            aria-label="Record"
+          >
+            Record
+          </button>
+          <button
+            type="button"
+            className="btn2 loop-stop-btn"
+            disabled={!isRecording || disabled}
+            onClick={() => {
+              onClearError?.();
+              onStopRecording?.();
+            }}
+            aria-label="Stop"
+          >
+            Stop
+          </button>
         </div>
-      )}
+
+        {isRecording && (
+          <div className="loop-recording-indicator" role="status" aria-live="polite">
+            <span className="rec-dot" aria-hidden="true" />
+            <span>Recording loop shortcut...</span>
+          </div>
+        )}
+
+        <form
+          className="loop-repeat-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleRepeatSubmit();
+          }}
+        >
+          <div className="loop-times-row">
+            <input
+              type="text"
+              inputMode="numeric"
+              className="loop-times-input"
+              value={times}
+              onChange={handleInputChange}
+              placeholder="Times"
+              aria-label="Number of times to repeat"
+              disabled={isRecording || disabled}
+            />
+          </div>
+          <button
+            type="button"
+            className="btn2 loop-repeat-btn"
+            disabled={!canRepeat}
+            onClick={handleRepeatSubmit}
+            data-sound="confirm"
+            aria-label={buttonLabel}
+          >
+            {buttonLabel}
+          </button>
+        </form>
+
+        {errorMessage && (
+          <div className="loop-error" role="alert" aria-live="assertive">
+            {errorMessage}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
