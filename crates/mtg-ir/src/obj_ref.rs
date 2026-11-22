@@ -48,6 +48,10 @@ pub enum CounterKind {
     Loyalty,
     Defense,
     Lore,
+    /// If it would be dealt damage or destroyed, remove a shield counter instead (rule 122.1c).
+    Shield,
+    /// If it would become untapped, remove a stun counter instead (rule 122.1d).
+    Stun,
 }
 
 /// Measurable characteristics or properties of an object.
@@ -107,6 +111,8 @@ pub enum Value {
     Property { of: ObjRef, prop: ObjProperty },
     /// The number of objects in the referenced set.
     Count(ObjRef),
+    /// The number of spells cast this turn by all players, not counting the object that asks.
+    OtherSpellsCastThisTurn,
     /// The number of objects matching a filter.
     CountMatching(Filter),
     /// Arithmetic sum of two values.

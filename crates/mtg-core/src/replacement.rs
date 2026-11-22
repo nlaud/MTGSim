@@ -502,12 +502,11 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         }
         (
             ReplacementKind::EntersWithCounters { counter, count, .. },
-            PendingEvent::EntersBattlefield { counters, .. },
+            PendingEvent::EntersBattlefield {
+                counters, object, ..
+            },
         ) => {
-            let val = match count {
-                Value::Fixed(q) => q.clone(),
-                _ => Qty::ONE,
-            };
+            let val = game.eval_enters_count(count, *object);
             counters.push((*counter, val));
         }
         (
@@ -870,6 +869,12 @@ impl Game {
                 ..
             } => {
                 if amount > Qty::ZERO {
+                    // A shield counter is removed instead of the permanent being dealt damage.
+                    if let TargetChoice::Object(gid) = target
+                        && self.consume_shield_counter(gid)
+                    {
+                        return;
+                    }
                     match target {
                         TargetChoice::Player(p) => {
                             self.players[p.0].life -= &amount;
@@ -998,6 +1003,36 @@ impl Game {
                     qty: Qty::ONE,
                 });
             }
+        }
+    }
+
+    /// The number of counters a permanent enters with: a fixed number, or one that depends on
+    /// X, the spells cast this turn, or the permanents on the battlefield (rule 614.1c).
+    pub(crate) fn eval_enters_count(&self, value: &Value, object: GroupId) -> Qty {
+        match value {
+            Value::Fixed(q) => q.clone(),
+            Value::X => self
+                .battlefield
+                .find(object)
+                .and_then(|g| g.state.x_value.clone())
+                .unwrap_or(Qty::ZERO),
+            Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CountMatching(filter) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.count_matching(filter, controller)
+            }
+            Value::Sum(a, b) => &self.eval_enters_count(a, object) + &self.eval_enters_count(b, object),
+            Value::Product(a, b) => {
+                &self.eval_enters_count(a, object) * &self.eval_enters_count(b, object)
+            }
+            Value::Difference(a, b) => {
+                let diff = &self.eval_enters_count(a, object) - &self.eval_enters_count(b, object);
+                if diff < Qty::ZERO { Qty::ZERO } else { diff }
+            }
+            _ => Qty::ONE,
         }
     }
 

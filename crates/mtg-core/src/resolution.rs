@@ -91,6 +91,7 @@ impl ResolutionContext {
                 .and_then(|tc| tc.amount.clone())
                 .unwrap_or(Qty::ZERO),
             Value::Count(obj_ref) => self.eval_count(obj_ref),
+            Value::OtherSpellsCastThisTurn => Qty::ZERO,
             Value::CountMatching(_) => Qty::from(count_matching),
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
@@ -559,6 +560,10 @@ impl Game {
                     if is_indestructible(&self.keywords_of(&state)) {
                         continue;
                     }
+                    // A shield counter is removed instead of destroying the permanent.
+                    if self.consume_shield_counter(gid) {
+                        continue;
+                    }
                     self.lki.record(gid, state.clone(), ZoneId::Battlefield);
                     let snapshot = ObjectSnapshot {
                         old_group_id: gid,
@@ -622,8 +627,21 @@ impl Game {
                         .last()
                         .map(|o| o.qty.clone())
                         .unwrap_or(Qty::ONE);
-                    let _ =
-                        self.modify_battlefield_state(gid, &tap_qty, |state| state.tapped = tapped);
+                    let _ = self.modify_battlefield_state(gid, &tap_qty, |state| {
+                        // A stun counter is removed instead of untapping (rule 122.1d).
+                        let stun = state.counters.get(&CounterKind::Stun).cloned();
+                        match stun {
+                            Some(n) if !tapped && n > Qty::ZERO => {
+                                let next = &n - &Qty::ONE;
+                                if next.is_zero() {
+                                    state.counters.remove(&CounterKind::Stun);
+                                } else {
+                                    state.counters.insert(CounterKind::Stun, next);
+                                }
+                            }
+                            _ => state.tapped = tapped,
+                        }
+                    });
                 }
             }
             Effect::CreateToken {
@@ -1278,8 +1296,37 @@ impl Game {
             Value::Difference(a, b) => {
                 &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
             }
+            Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
             _ => context.eval_value(val, &prop_lookup, 0),
         }
+    }
+
+    /// Spells cast this turn by every player, minus the spell that is asking (rule 601.2i).
+    pub(crate) fn other_spells_cast_this_turn(&self) -> Qty {
+        let cast: usize = self.players.iter().map(|p| p.spells_cast_this_turn).sum();
+        Qty::from(cast.saturating_sub(1))
+    }
+
+    /// Removes one shield counter from a permanent, which replaces damage to it or its
+    /// destruction (rule 122.1c). Returns whether a counter was removed.
+    pub(crate) fn consume_shield_counter(&mut self, gid: GroupId) -> bool {
+        let has = self
+            .battlefield
+            .find(gid)
+            .is_some_and(|g| g.state.counters.get(&CounterKind::Shield).is_some_and(|q| *q > Qty::ZERO));
+        if !has {
+            return false;
+        }
+        self.modify_battlefield_state(gid, &Qty::ONE, |s| {
+            let cur = s.counters.get(&CounterKind::Shield).cloned().unwrap_or(Qty::ZERO);
+            let next = &cur - &Qty::ONE;
+            if next.is_zero() {
+                s.counters.remove(&CounterKind::Shield);
+            } else {
+                s.counters.insert(CounterKind::Shield, next);
+            }
+        });
+        true
     }
 
     /// Counts the permanents on the battlefield matching a filter, with counted groups

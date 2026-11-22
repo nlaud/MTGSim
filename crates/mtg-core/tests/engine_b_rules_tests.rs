@@ -401,3 +401,253 @@ impl CastExt for Game {
             .expect("cast");
     }
 }
+
+fn counter_of(game: &Game, gid: GroupId, kind: mtg_ir::obj_ref::CounterKind) -> Qty {
+    game.battlefield
+        .find(gid)
+        .and_then(|g| g.state.counters.get(&kind).cloned())
+        .unwrap_or(Qty::ZERO)
+}
+
+fn bear_catalog() -> SimpleCatalog {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-bear",
+        CardFace {
+            name: "Test Bear".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        },
+    ));
+    cat
+}
+
+/// 122.1c: a shield counter is removed instead of the permanent being dealt damage.
+#[test]
+fn rule_122_1c_shield_counter_prevents_damage_once() {
+    use mtg_ir::obj_ref::CounterKind;
+    let mut game = new_game(bear_catalog(), 7);
+    let bear = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-bear", PlayerId(0));
+    state.counters.insert(CounterKind::Shield, Qty::ONE);
+    game.battlefield.insert(state, Qty::ONE, false, bear);
+    let hit = |game: &mut Game, gid: GroupId| {
+        game.apply_and_execute_event(mtg_core::PendingEvent::Damage {
+            source: gid,
+            target: TargetChoice::Object(gid),
+            amount: Qty::from(3),
+            is_combat: false,
+        });
+    };
+    hit(&mut game, bear);
+    let group = game.battlefield.find(bear).expect("survives");
+    assert_eq!(group.state.marked_damage, 0);
+    assert_eq!(counter_of(&game, bear, CounterKind::Shield), Qty::ZERO);
+    let id = game.battlefield.groups[0].id;
+    hit(&mut game, id);
+    let _ = game.check_state_based_actions();
+    assert!(game.battlefield.groups.is_empty(), "dies once the shield is gone");
+}
+
+/// 122.1c: a shield counter is also removed instead of the permanent being destroyed.
+#[test]
+fn rule_122_1c_shield_counter_replaces_destroy() {
+    use mtg_ir::obj_ref::CounterKind;
+    let mut cat = bear_catalog();
+    cat.add(CardDef::from_face(
+        "test-smite",
+        CardFace {
+            name: "Test Smite".into(),
+            card_types: vec![CardType::Sorcery],
+            abilities: vec![Ability::Spell(vec![Effect::Destroy {
+                target: Affected::Filtered(Filter::HasType(CardType::Creature)),
+            }])],
+            ..Default::default()
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    let bear = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-bear", PlayerId(1));
+    state.counters.insert(CounterKind::Shield, Qty::ONE);
+    game.battlefield.insert(state, Qty::ONE, false, bear);
+    let smite = game.gen_group_id();
+    game.stack.push_top(Group::new(
+        smite,
+        Qty::ONE,
+        ObjectState::new_card("test-smite", PlayerId(0)),
+    ));
+    game.resolve_top_of_stack();
+    assert_eq!(game.battlefield.groups.len(), 1, "the shield was used up instead");
+    let id = game.battlefield.groups[0].id;
+    assert_eq!(counter_of(&game, id, CounterKind::Shield), Qty::ZERO);
+}
+
+/// 122.1d: a stun counter is removed instead of untapping.
+#[test]
+fn rule_122_1d_stun_counter_replaces_untap() {
+    use mtg_ir::obj_ref::CounterKind;
+    let mut game = new_game(bear_catalog(), 7);
+    let bear = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-bear", PlayerId(0));
+    state.tapped = true;
+    state.counters.insert(CounterKind::Stun, Qty::ONE);
+    game.battlefield.insert(state, Qty::ONE, false, bear);
+
+    game.step = Step::Untap;
+    game.phase = Phase::Beginning;
+    let _ = game.advance();
+    let group = &game.battlefield.groups[0];
+    assert!(group.state.tapped, "stays tapped");
+    assert_eq!(counter_of(&game, group.id, CounterKind::Stun), Qty::ZERO);
+
+    game.step = Step::Untap;
+    game.phase = Phase::Beginning;
+    game.pending_request = None;
+    let _ = game.advance();
+    assert!(!game.battlefield.groups[0].state.tapped, "untaps the next time");
+}
+
+/// 614.1c: a permanent that enters with a counter for each other spell cast this turn.
+#[test]
+fn rule_614_1c_enters_with_counters_for_each_other_spell() {
+    use mtg_ir::obj_ref::CounterKind;
+    use mtg_ir::replacement::{ReplacementEffect, ReplacementKind};
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-storm",
+        CardFace {
+            name: "Test Storm".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(0),
+            toughness: Some(0),
+            abilities: vec![Ability::Static(mtg_ir::StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![],
+                condition: None,
+                replacement: Some(ReplacementEffect {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKind::EntersWithCounters {
+                        filter: None,
+                        counter: CounterKind::P1P1,
+                        count: Value::OtherSpellsCastThisTurn,
+                    },
+                }),
+            })],
+            ..Default::default()
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    // Two other spells and the creature spell itself were cast this turn.
+    game.players[0].spells_cast_this_turn = 3;
+    let spell = game.gen_group_id();
+    game.stack.push_top(Group::new(
+        spell,
+        Qty::ONE,
+        ObjectState::new_card("test-storm", PlayerId(0)),
+    ));
+    game.resolve_top_of_stack();
+    let id = game.battlefield.groups[0].id;
+    assert_eq!(counter_of(&game, id, CounterKind::P1P1), Qty::from(2));
+}
+
+fn mimic_catalog() -> SimpleCatalog {
+    use mtg_ir::replacement::{ReplacementEffect, ReplacementKind};
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-drake",
+        CardFace {
+            name: "Test Drake".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered(TriggeredAbility {
+                trigger: Trigger::Event {
+                    event: EventPattern::ZoneChange {
+                        filter: Filter::SelfRef,
+                        from: None,
+                        to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    },
+                    one_or_more: false,
+                },
+                effects: vec![Effect::GainLife {
+                    amount: Value::Fixed(Qty::from(4)),
+                    player: PlayerRef::You,
+                }],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            })],
+            ..Default::default()
+        },
+    ));
+    cat.add(CardDef::from_face(
+        "test-mimic",
+        CardFace {
+            name: "Test Mimic".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Static(mtg_ir::StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: vec![],
+                condition: None,
+                replacement: Some(ReplacementEffect {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKind::EntersAsCopy {
+                        filter: Some(Filter::HasType(CardType::Creature)),
+                        exceptions: vec![],
+                    },
+                }),
+            })],
+            ..Default::default()
+        },
+    ));
+    cat
+}
+
+fn cast_mimic(game: &mut Game) {
+    let spell = game.gen_group_id();
+    game.stack.push_top(Group::new(
+        spell,
+        Qty::ONE,
+        ObjectState::new_card("test-mimic", PlayerId(0)),
+    ));
+    game.resolve_top_of_stack();
+}
+
+/// 614.12, 603.6a: a copy has the abilities of what it copies, so an enters trigger fires.
+#[test]
+fn rule_614_12_copy_has_the_copied_enters_trigger() {
+    let mut game = new_game(mimic_catalog(), 7);
+    let drake = put_on_battlefield(&mut game, "test-drake", 1);
+    cast_mimic(&mut game);
+    game.submit(Decision::ChooseCopy {
+        choice: Some(drake),
+    })
+    .expect("copy the drake");
+    pass_until_stack_empty(&mut game);
+    assert_eq!(game.players[0].life, Qty::from(24));
+}
+
+/// 614.12: "you may" enter as a copy, so the player can decline.
+#[test]
+fn rule_614_12_the_player_may_decline_to_copy() {
+    let mut game = new_game(mimic_catalog(), 7);
+    put_on_battlefield(&mut game, "test-drake", 1);
+    cast_mimic(&mut game);
+    game.submit(Decision::ChooseCopy { choice: None })
+        .expect("decline");
+    pass_until_stack_empty(&mut game);
+    assert_eq!(game.players[0].life, Qty::from(20));
+    let mimic = game
+        .battlefield
+        .groups
+        .iter()
+        .find(|g| g.state.controller == PlayerId(0))
+        .unwrap();
+    assert_eq!(game.compute_characteristics(mimic).name, "Test Mimic");
+}

@@ -756,7 +756,19 @@ impl Game {
                         .collect();
                     for group in &mut self.battlefield.groups {
                         if matching_ids.contains(&group.id) {
-                            group.state.tapped = false;
+                            // A stun counter is removed instead of untapping (rule 122.1d).
+                            let stun = group.state.counters.get(&mtg_ir::obj_ref::CounterKind::Stun).cloned();
+                            match stun {
+                                Some(n) if n > Qty::ZERO && group.state.tapped => {
+                                    let next = &n - &Qty::ONE;
+                                    if next.is_zero() {
+                                        group.state.counters.remove(&mtg_ir::obj_ref::CounterKind::Stun);
+                                    } else {
+                                        group.state.counters.insert(mtg_ir::obj_ref::CounterKind::Stun, next);
+                                    }
+                                }
+                                _ => group.state.tapped = false,
+                            }
                             group.state.summoning_sick = false;
                         }
                     }
