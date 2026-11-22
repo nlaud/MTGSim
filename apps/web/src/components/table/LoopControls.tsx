@@ -151,8 +151,10 @@ export function LoopControls({
             onClick={handleRepeatSubmit}
             data-sound="confirm"
             aria-label={buttonLabel}
+            title={buttonLabel}
           >
-            {buttonLabel}
+            {/* The count is in the field above, so the narrow panel shows a short label. */}
+            Repeat
           </button>
         </form>
 
