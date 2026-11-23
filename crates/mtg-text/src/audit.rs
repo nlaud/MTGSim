@@ -219,6 +219,7 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Color(c) => color_word(*c).into(),
         Filter::Tapped => "tapped".into(),
         Filter::Attacking => "attacking".into(),
+        Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
         Filter::PropertyCompare { prop, cmp, value } => {
             format!(
                 "with {} {}",
@@ -329,6 +330,15 @@ pub fn render_value(v: &Value) -> String {
         Value::Difference(a, b) => format!("{} minus {}", render_value(a), render_value(b)),
         Value::GreatestPower(f) => format!("greatest power among {}", render_filter(f)),
         Value::OtherSpellsCastThisTurn => "foreach other spell cast this turn".into(),
+        Value::CardsDrawnThisTurn(p) => format!(
+            "greatest number of card {} have drawn this turn",
+            match p {
+                PlayerRef::You => "you".to_string(),
+                PlayerRef::Each(Filter::Controller(TargetController::Opponent)) =>
+                    "an opponent".to_string(),
+                _ => "a player".to_string(),
+            }
+        ),
     }
 }
 
@@ -850,13 +860,34 @@ fn render_cost(c: &Cost) -> String {
     }
 }
 
+/// Whether a filter is about what an opponent controls.
+fn names_opponent_filter(f: &Filter) -> bool {
+    match f {
+        Filter::Controller(TargetController::Opponent) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_opponent_filter),
+        _ => false,
+    }
+}
+
 fn render_condition(c: &Condition) -> String {
     match c {
         Condition::Compare { lhs, cmp, rhs } => format!(
-            "{} {}",
+            "{} is {}",
             render_value(lhs),
             render_cmp(*cmp, &render_value(rhs))
         ),
+        // "an opponent controls no basic lands": the filter names the opponent itself.
+        Condition::ControlCount {
+            filter,
+            cmp: Cmp::Equal,
+            count: Value::Fixed(q),
+        } if q.is_zero() => {
+            if names_opponent_filter(filter) {
+                format!("no {}", render_filter(filter))
+            } else {
+                format!("you control no {}", render_filter(filter))
+            }
+        }
         Condition::ControlCount { filter, cmp, count } => format!(
             "you control {} {}",
             render_count_cmp(*cmp, &render_value(count)),
@@ -1498,6 +1529,10 @@ const STOPWORDS: &[&str] = &[
 /// of saying the same thing.
 const PHRASES: &[(&str, &str)] = &[
     ("can't attack and can't block", "can't attack or block"),
+    ("it enters", "~ enters"),
+    ("attached to it", "attached"),
+    ("attached to ~", "attached"),
+    ("a number of", ""),
     ("with base power and toughness", "base power and toughness"),
     ("has base power and toughness", "base power and toughness"),
     ("have base power and toughness", "base power and toughness"),

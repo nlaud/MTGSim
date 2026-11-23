@@ -46,6 +46,8 @@ pub enum Filter {
     Tapped,
     /// The object is attacking.
     Attacking,
+    /// The object was dealt damage this turn.
+    DealtDamageThisTurn,
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -70,7 +72,10 @@ impl Filter {
         match self {
             Self::SelfRef => true,
             Self::AttachedToSelf => true, // Resolved in engine
-            Self::TriggeredAbility | Self::ActivatedAbility | Self::Attacking => true, // Resolved in engine
+            Self::TriggeredAbility
+            | Self::ActivatedAbility
+            | Self::Attacking
+            | Self::DealtDamageThisTurn => true, // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
             Self::HasSubtype(st) => subtypes

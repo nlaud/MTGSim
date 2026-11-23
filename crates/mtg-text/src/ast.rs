@@ -102,6 +102,10 @@ pub enum QualifierAst {
         value: ValueAst,
     },
     Action(ActionQualifier),
+    /// "attached to it": the objects attached to the object the ability is on.
+    AttachedToIt,
+    /// "that was dealt damage this turn".
+    DealtDamageThisTurn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,6 +166,11 @@ pub enum ValueAst {
     SpellsCastThisTurn,
     /// "the greatest power among <noun phrase>"
     GreatestPower(Box<NounPhraseAst>),
+    /// "the greatest number of cards an opponent has drawn this turn" (opponents), or "the
+    /// number of cards you have drawn this turn".
+    CardsDrawnThisTurn {
+        opponents: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

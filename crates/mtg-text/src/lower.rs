@@ -1372,6 +1372,8 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
                 return Err(unsupported("A keyword filter"));
             }
             QualifierAst::Action(_) => return Err(unsupported("\"this way\" as a filter")),
+            QualifierAst::AttachedToIt => parts.push(Filter::AttachedToSelf),
+            QualifierAst::DealtDamageThisTurn => parts.push(Filter::DealtDamageThisTurn),
         }
     }
 
@@ -1432,6 +1434,11 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
         },
         ValueAst::SpellsCastThisTurn => Value::OtherSpellsCastThisTurn,
         ValueAst::GreatestPower(np) => Value::GreatestPower(lower_filter(np)?),
+        ValueAst::CardsDrawnThisTurn { opponents } => Value::CardsDrawnThisTurn(if *opponents {
+            PlayerRef::Each(Filter::Controller(TargetController::Opponent))
+        } else {
+            PlayerRef::You
+        }),
         ValueAst::Property { of, prop } => Value::Property {
             of: ctx.resolve_ref(&of.head)?,
             prop: prop.clone(),

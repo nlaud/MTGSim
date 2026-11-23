@@ -234,20 +234,24 @@ pub fn compute_characteristics(
                     | ContinuousModification::ModifyPtValue { power, .. } => Some(eval_val(
                         power,
                         chars.controller,
+                        rec.source,
                         battlefield,
                         &HashMap::new(),
                     )),
                     _ => None,
                 };
-                let eval_t =
-                    match &rec.modification {
-                        ContinuousModification::SetPtCda { toughness, .. }
-                        | ContinuousModification::SetPt { toughness, .. }
-                        | ContinuousModification::ModifyPtValue { toughness, .. } => Some(
-                            eval_val(toughness, chars.controller, battlefield, &HashMap::new()),
-                        ),
-                        _ => None,
-                    };
+                let eval_t = match &rec.modification {
+                    ContinuousModification::SetPtCda { toughness, .. }
+                    | ContinuousModification::SetPt { toughness, .. }
+                    | ContinuousModification::ModifyPtValue { toughness, .. } => Some(eval_val(
+                        toughness,
+                        chars.controller,
+                        rec.source,
+                        battlefield,
+                        &HashMap::new(),
+                    )),
+                    _ => None,
+                };
                 apply_continuous_modification(&mut chars, &rec.modification, eval_p, eval_t);
             }
         }
@@ -286,8 +290,14 @@ fn apply_layer_record(
                     ContinuousModification::SetPtCda { power, .. }
                     | ContinuousModification::SetPt { power, .. }
                     | ContinuousModification::ModifyPtValue { power, .. } => {
-                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                        Some(eval_val(power, ctrl, battlefield, current_chars))
+                        let ctrl = value_viewer(chosen_rec.source, g.id, current_chars);
+                        Some(eval_val(
+                            power,
+                            ctrl,
+                            chosen_rec.source,
+                            battlefield,
+                            current_chars,
+                        ))
                     }
                     _ => None,
                 };
@@ -295,8 +305,14 @@ fn apply_layer_record(
                     ContinuousModification::SetPtCda { toughness, .. }
                     | ContinuousModification::SetPt { toughness, .. }
                     | ContinuousModification::ModifyPtValue { toughness, .. } => {
-                        let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
-                        Some(eval_val(toughness, ctrl, battlefield, current_chars))
+                        let ctrl = value_viewer(chosen_rec.source, g.id, current_chars);
+                        Some(eval_val(
+                            toughness,
+                            ctrl,
+                            chosen_rec.source,
+                            battlefield,
+                            current_chars,
+                        ))
                     }
                     _ => None,
                 };
@@ -430,8 +446,8 @@ pub fn effect_depends_on(
                         ContinuousModification::SetPtCda { power, .. }
                         | ContinuousModification::SetPt { power, .. }
                         | ContinuousModification::ModifyPtValue { power, .. } => {
-                            let ctrl = sim_c.controller;
-                            Some(eval_val(power, ctrl, battlefield, current_chars))
+                            let ctrl = value_viewer(a.source, g.id, current_chars);
+                            Some(eval_val(power, ctrl, a.source, battlefield, current_chars))
                         }
                         _ => None,
                     };
@@ -439,8 +455,14 @@ pub fn effect_depends_on(
                         ContinuousModification::SetPtCda { toughness, .. }
                         | ContinuousModification::SetPt { toughness, .. }
                         | ContinuousModification::ModifyPtValue { toughness, .. } => {
-                            let ctrl = sim_c.controller;
-                            Some(eval_val(toughness, ctrl, battlefield, current_chars))
+                            let ctrl = value_viewer(a.source, g.id, current_chars);
+                            Some(eval_val(
+                                toughness,
+                                ctrl,
+                                a.source,
+                                battlefield,
+                                current_chars,
+                            ))
                         }
                         _ => None,
                     };
@@ -600,31 +622,46 @@ pub fn apply_continuous_modification(
     }
 }
 
+/// The seat that "you" in a counted value means: the controller of the object whose ability
+/// makes the effect, or else of the object it applies to.
+fn value_viewer(
+    source: GroupId,
+    affected: GroupId,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+) -> usize {
+    current_chars
+        .get(&source)
+        .or_else(|| current_chars.get(&affected))
+        .map(|c| c.controller)
+        .unwrap_or(0)
+}
+
 fn eval_val(
     val: &Value,
     controller: usize,
+    source: GroupId,
     battlefield: &[Group],
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
 ) -> i32 {
     match val {
         Value::Fixed(q) => q.to_i64().unwrap_or(0) as i32,
         Value::Product(a, b) => {
-            eval_val(a, controller, battlefield, current_chars)
-                * eval_val(b, controller, battlefield, current_chars)
+            eval_val(a, controller, source, battlefield, current_chars)
+                * eval_val(b, controller, source, battlefield, current_chars)
         }
         Value::Sum(a, b) => {
-            eval_val(a, controller, battlefield, current_chars)
-                + eval_val(b, controller, battlefield, current_chars)
+            eval_val(a, controller, source, battlefield, current_chars)
+                + eval_val(b, controller, source, battlefield, current_chars)
         }
         Value::Difference(a, b) => {
-            eval_val(a, controller, battlefield, current_chars)
-                - eval_val(b, controller, battlefield, current_chars)
+            eval_val(a, controller, source, battlefield, current_chars)
+                - eval_val(b, controller, source, battlefield, current_chars)
         }
         Value::CountMatching(filter) => {
             let mut count = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id) {
-                    if chars_match_filter(gc, g, filter, g.id, controller, battlefield) {
+                    if chars_match_filter(gc, g, filter, source, controller, battlefield) {
                         count += g.qty.to_i64().unwrap_or(1) as i32;
                     }
                 }
@@ -635,7 +672,7 @@ fn eval_val(
             let mut best = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id)
-                    && chars_match_filter(gc, g, filter, g.id, controller, battlefield)
+                    && chars_match_filter(gc, g, filter, source, controller, battlefield)
                 {
                     best = best.max(gc.power.unwrap_or(0));
                 }
@@ -694,6 +731,7 @@ pub fn chars_match_filter(
     match filter {
         Filter::SelfRef => group.id == source_id,
         Filter::Attacking => group.state.attacking.is_some(),
+        Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
         Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::AttachedToSelf => {
             let src_attached = battlefield
@@ -793,7 +831,7 @@ pub fn eval_condition(
                 mtg_ir::obj_ref::PlayerRef::You => Some(controller),
                 _ => None,
             };
-            let wanted = eval_val(value, controller, battlefield, current_chars) as i64;
+            let wanted = eval_val(value, controller, source, battlefield, current_chars) as i64;
             seat.and_then(|s| life.get(s))
                 .is_some_and(|l| cmp.compare_i64(*l, wanted))
         }

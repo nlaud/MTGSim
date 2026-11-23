@@ -424,7 +424,26 @@ pub fn parse_line(
     // 4. Check for static ability
     let cp_static = stream.checkpoint();
     match parse_static_line(stream) {
-        Ok(Some(ab)) => return Ok(Some(ab)),
+        Ok(Some(first)) => {
+            // Several static sentences can share a line: "~ enters with ... If X is 2 or less,
+            // it enters tapped."
+            let mut all = vec![first];
+            while stream.has_more() {
+                let cp_next = stream.checkpoint();
+                match parse_static_line(stream) {
+                    Ok(Some(next)) if stream.pos() > cp_next => all.push(next),
+                    _ => {
+                        stream.restore(cp_next);
+                        break;
+                    }
+                }
+            }
+            return Ok(Some(if all.len() == 1 {
+                all.remove(0)
+            } else {
+                AbilityAst::Multiple(all)
+            }));
+        }
         // A static ability that grants a quoted ability the grammar cannot read is reported as
         // that, not as the unreadable pump sentence the line falls back to.
         Err(e) if quote_ahead_from(stream, cp_static) => return Err(e),
@@ -1484,8 +1503,32 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
 
+    // "an opponent controls no <noun phrase>"
+    if stream.match_word("an") && stream.match_word("opponent") && stream.match_word("controls") {
+        if stream.match_word("no") {
+            let mut filter = parse_noun_phrase(stream)?;
+            filter.qualifiers.push(QualifierAst::AnOpponentControls);
+            return Ok(ConditionAst::ControlCount {
+                filter,
+                cmp: mtg_ir::obj_ref::Cmp::Equal,
+                count: ValueAst::Fixed(0),
+            });
+        }
+        stream.restore(cp);
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+    stream.restore(cp);
+
     // "you control <noun phrase>" / "you control N or more <noun phrase>"
     if stream.match_word("you") && stream.match_word("control") {
+        if stream.match_word("no") {
+            let filter = parse_noun_phrase(stream)?;
+            return Ok(ConditionAst::ControlCount {
+                filter,
+                cmp: mtg_ir::obj_ref::Cmp::Equal,
+                count: ValueAst::Fixed(0),
+            });
+        }
         let cp_count = stream.checkpoint();
         if let Some(Token::Number(n)) = stream.peek_token().cloned() {
             stream.next();

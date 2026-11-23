@@ -1,12 +1,12 @@
 //! Parser tests for common Oracle patterns, one group per pattern.
 //! Every card here is invented, and its wording is invented too.
 
-use mtg_ir::card_type::CardType;
+use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::effect::{Affected, Effect};
-use mtg_ir::filter::Filter;
+use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::mana::Color;
-use mtg_ir::obj_ref::{CounterKind, ObjRef, PlayerRef};
+use mtg_ir::obj_ref::{Cmp, CounterKind, ObjRef, PlayerRef};
 use mtg_ir::target::{TargetFilter, TargetSpec};
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardFace};
@@ -345,4 +345,101 @@ fn equipment_grants_ward() {
         &s.modifications[1],
         ContinuousModification::AddAbility(a) if matches!(a.as_ref(), Ability::Ward(_))
     ));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Filters and conditions: damage this turn, attached to it, toughness, an opponent's lands
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_creature_that_was_dealt_damage_this_turn() {
+    let face = instant(
+        "This spell costs {2} less to cast if it targets a creature that was dealt damage this turn.\nDestroy target creature.",
+    )
+    .expect("parse");
+    match &static_of(&face, 0).condition {
+        Some(Condition::TargetsMatch(Filter::And(parts))) => {
+            assert!(parts.contains(&Filter::DealtDamageThisTurn));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_opponent_controls_no_basic_lands() {
+    let face = instant(
+        "This spell costs {2} less to cast if an opponent controls no basic lands.\nDestroy target creature.",
+    )
+    .expect("parse");
+    match &static_of(&face, 0).condition {
+        Some(Condition::ControlCount {
+            filter: Filter::And(parts),
+            cmp: Cmp::Equal,
+            ..
+        }) => {
+            assert!(parts.contains(&Filter::Controller(TargetController::Opponent)));
+            assert!(parts.contains(&Filter::HasSupertype(SuperType::Basic)));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn power_and_toughness_scale_with_what_is_attached() {
+    mtg_text::registry::register_subtype("Aura");
+    let face = creature("This creature gets +1/+2 for each Aura attached to it.").expect("parse");
+    match static_of(&face, 0).modifications.as_slice() {
+        [ContinuousModification::ModifyPtValue { .. }] => {}
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_creature_with_toughness_at_least_four() {
+    let face = instant("Destroy target creature with toughness 5 or greater.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => assert!(effs[0].target_spec().is_some()),
+        other => panic!("{other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// "enters with ..." sentences, counted from what happened this turn
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn enters_with_counters_equal_to_the_most_cards_an_opponent_drew() {
+    let face = creature(
+        "This creature enters with a number of +1/+1 counters equal to the greatest number of cards an opponent has drawn this turn.",
+    )
+    .expect("parse");
+    let repl = static_of(&face, 0)
+        .replacement
+        .as_ref()
+        .expect("replacement");
+    match &repl.kind {
+        mtg_ir::ReplacementKind::EntersWithCounters { count, .. } => assert!(matches!(
+            count,
+            mtg_ir::obj_ref::Value::CardsDrawnThisTurn(PlayerRef::Each(_))
+        )),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn two_static_sentences_on_one_line_are_two_abilities() {
+    let face = parse(
+        "Test Plant",
+        Some("{X}{G}"),
+        "Creature - Plant",
+        "This creature enters with a number of stun counters on it equal to four minus X. If X is 2 or less, it enters tapped.",
+        Some(("5", "5")),
+    )
+    .expect("parse");
+    assert_eq!(face.abilities.len(), 2);
+    let tapped = static_of(&face, 1)
+        .replacement
+        .as_ref()
+        .expect("replacement");
+    assert!(tapped.condition.is_some());
 }

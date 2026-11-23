@@ -190,7 +190,7 @@ pub fn collect_active_replacement_effects(
     // Collect from permanents on the battlefield
     for group in &game.battlefield.groups {
         let chars = game.compute_characteristics(group);
-        for ab in &chars.abilities {
+        for (ab_index, ab) in chars.abilities.iter().enumerate() {
             if let Ability::Static(sa) = ab {
                 if let Some(ref repl) = sa.replacement {
                     if let Some(ref cond) = sa.condition {
@@ -208,7 +208,8 @@ pub fn collect_active_replacement_effects(
                         }
                     }
                     records.push(ReplacementEffectRecord {
-                        id: 10_000_000 + group.id.0,
+                        // Each ability of a permanent has an id of its own.
+                        id: 10_000_000 + group.id.0 * 1000 + ab_index as u64,
                         source: group.id,
                         source_name: chars.name.clone(),
                         controller: chars.controller,
@@ -232,12 +233,43 @@ pub fn is_damage_prevention_disabled(game: &Game) -> bool {
         .any(|r| matches!(r.effect.kind, ReplacementKind::DamageCantBePrevented))
 }
 
+/// Whether the condition a replacement effect carries holds, as in "if X is 2 or less, it
+/// enters tapped". An X or a count that belongs to the entering permanent is read from it.
+fn replacement_condition_holds(
+    game: &Game,
+    rec: &ReplacementEffectRecord,
+    event: &PendingEvent,
+    cond: &mtg_ir::Condition,
+) -> bool {
+    match (cond, event) {
+        (
+            mtg_ir::Condition::Compare { lhs, cmp, rhs },
+            PendingEvent::EntersBattlefield { object, .. },
+        ) => {
+            let l = game.eval_enters_count(lhs, *object).to_i64().unwrap_or(0);
+            let r = game.eval_enters_count(rhs, *object).to_i64().unwrap_or(0);
+            cmp.compare_i64(l, r)
+        }
+        _ => game.evaluate_condition_from(
+            cond,
+            rec.controller,
+            Some(rec.source),
+            &crate::events::TriggerContext::default(),
+        ),
+    }
+}
+
 /// Evaluates whether a replacement effect record applies to a pending event (Rule 614).
 pub fn replacement_applies_to_event(
     game: &Game,
     rec: &ReplacementEffectRecord,
     event: &PendingEvent,
 ) -> bool {
+    if let Some(cond) = &rec.effect.condition
+        && !replacement_condition_holds(game, rec, event, cond)
+    {
+        return false;
+    }
     match (&rec.effect.kind, event) {
         (
             ReplacementKind::EntersTapped { filter },
@@ -1030,6 +1062,13 @@ impl Game {
                 .and_then(|g| g.state.x_value.clone())
                 .unwrap_or(Qty::ZERO),
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CardsDrawnThisTurn(player) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.most_cards_drawn_this_turn(player, controller)
+            }
             Value::GreatestPower(filter) => {
                 let controller = self
                     .battlefield
@@ -1069,28 +1108,7 @@ impl Game {
             copy_of: None,
         };
 
-        let mut active = collect_active_replacement_effects(self, None);
-        if let Some(g) = self.battlefield.find(gid) {
-            let chars = self.compute_characteristics(g);
-            for ab in &chars.abilities {
-                if let Ability::Static(sa) = ab {
-                    if let Some(ref repl) = sa.replacement {
-                        if repl.is_self {
-                            active.push(ReplacementEffectRecord {
-                                id: 9_999_999,
-                                source: gid,
-                                source_name: chars.name.clone(),
-                                controller,
-                                effect: repl.clone(),
-                                duration:
-                                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
-                                remaining_shield: None,
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        let active = collect_active_replacement_effects(self, None);
 
         let mut copy_choice = None;
         for r in active {

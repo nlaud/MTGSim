@@ -488,6 +488,19 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             qualifiers.push(QualifierAst::AnOpponentControls);
             continue;
         }
+        let cp_dealt = stream.checkpoint();
+        if stream.match_word("that")
+            && stream.match_word("was")
+            && stream.match_word("dealt")
+            && stream.match_word("damage")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            qualifiers.push(QualifierAst::DealtDamageThisTurn);
+            continue;
+        }
+        stream.restore(cp_dealt);
+
         if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls")
         {
             qualifiers.push(QualifierAst::AnOpponentControls);
@@ -498,6 +511,16 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             continue;
         }
 
+        // "attached to it" and "that was dealt damage this turn"
+        let cp_attached = stream.checkpoint();
+        if stream.match_word("attached") && stream.match_word("to") {
+            if stream.match_word("it") || stream.match_exact_token(&Token::SelfRef) {
+                qualifiers.push(QualifierAst::AttachedToIt);
+                continue;
+            }
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        stream.restore(cp_attached);
         // Action qualifiers: "destroyed this way", "exiled this way", "sacrificed this way"
         if stream.match_word("destroyed") && stream.match_word("this") && stream.match_word("way") {
             qualifiers.push(QualifierAst::Action(ActionQualifier::DestroyedThisWay));
@@ -528,6 +551,15 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
                 let cmp_val = parse_comparison_value(stream)?;
                 qualifiers.push(QualifierAst::PropertyCompare {
                     prop: ObjProperty::Power,
+                    cmp: cmp_val.0,
+                    value: cmp_val.1,
+                });
+                continue;
+            }
+            if stream.match_word("toughness") {
+                let cmp_val = parse_comparison_value(stream)?;
+                qualifiers.push(QualifierAst::PropertyCompare {
+                    prop: ObjProperty::Toughness,
                     cmp: cmp_val.0,
                     value: cmp_val.1,
                 });
@@ -692,6 +724,31 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     {
         let np = parse_noun_phrase(stream)?;
         return Ok(ValueAst::GreatestPower(Box::new(np)));
+    }
+    stream.restore(cp);
+
+    // "the greatest number of cards an opponent has drawn this turn"
+    if stream.match_word("the")
+        && stream.match_word("greatest")
+        && stream.match_word("number")
+        && stream.match_word("of")
+        && stream.match_word("cards")
+    {
+        let opponents = if stream.match_word("an") && stream.match_word("opponent") {
+            Some(true)
+        } else if stream.match_word("you") {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(opponents) = opponents
+            && (stream.match_word("has") || stream.match_word("have"))
+            && stream.match_word("drawn")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            return Ok(ValueAst::CardsDrawnThisTurn { opponents });
+        }
     }
     stream.restore(cp);
 

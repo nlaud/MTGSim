@@ -124,6 +124,8 @@ pub enum Value {
     Difference(Box<Value>, Box<Value>),
     /// The greatest power among the permanents matching a filter.
     GreatestPower(Filter),
+    /// The greatest number of cards one of these players has drawn this turn.
+    CardsDrawnThisTurn(PlayerRef),
 }
 
 impl Value {

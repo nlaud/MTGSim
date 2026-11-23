@@ -1159,6 +1159,7 @@ impl Game {
     ) -> bool {
         match filter {
             Filter::SelfRef => true,
+            Filter::DealtDamageThisTurn => state.marked_damage > 0,
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
             Filter::And(filters) => filters
                 .iter()

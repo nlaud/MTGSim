@@ -1,0 +1,19 @@
+# 601.2f and 120.3 - A cost reduction can ask whether the chosen target was dealt damage this turn
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Ogre" {3}{R} Creature - Ogre 3/3
+card "Test Ping" {R} Instant: ~ deals 1 damage to target creature.
+card "Test Rend" {2}{B} Instant: This spell costs {2} less to cast if it targets a creature that was dealt damage this turn.\nDestroy target creature. Its controller loses 2 life.
+seat 1 battlefield: Test Mountain x1, Test Swamp x1
+seat 1 hand: Test Ping x1, Test Rend x1
+seat 2 battlefield: Test Ogre x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Ping" target seat 2 "Test Ogre"
+auto pay
+pass all
+cast "Test Rend" target seat 2 "Test Ogre"
+auto pay
+pass all
+expect seat 2 graveyard: Test Ogre x1
+expect seat 2 life: 18

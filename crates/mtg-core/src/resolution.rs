@@ -118,7 +118,9 @@ impl ResolutionContext {
             Value::Count(obj_ref) => self.eval_count(obj_ref),
             Value::CountMatching(_) => Qty::from(count_matching),
             // The engine stream evaluates these two.
-            Value::OtherSpellsCastThisTurn | Value::GreatestPower(_) => Qty::ZERO,
+            Value::OtherSpellsCastThisTurn
+            | Value::GreatestPower(_)
+            | Value::CardsDrawnThisTurn(_) => Qty::ZERO,
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
                 Qty::from(v)
@@ -1505,6 +1507,14 @@ impl Game {
                 &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
             }
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CardsDrawnThisTurn(player) => {
+                let controller = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|snap| snap.state.controller.0)
+                    .unwrap_or(0);
+                self.most_cards_drawn_this_turn(player, controller)
+            }
             Value::GreatestPower(filter) => {
                 let controller = context
                     .source_snapshot
@@ -1515,6 +1525,25 @@ impl Game {
             }
             _ => context.eval_value(val, &prop_lookup, 0),
         }
+    }
+
+    /// The greatest number of cards one of the named players has drawn this turn.
+    pub(crate) fn most_cards_drawn_this_turn(&self, player: &PlayerRef, controller: usize) -> Qty {
+        let seats: Vec<usize> = match player {
+            PlayerRef::You => vec![controller],
+            PlayerRef::Each(Filter::Controller(mtg_ir::filter::TargetController::Opponent)) => (0
+                ..self.players.len())
+                .filter(|s| *s != controller)
+                .collect(),
+            PlayerRef::Each(_) => (0..self.players.len()).collect(),
+            _ => Vec::new(),
+        };
+        let most = seats
+            .into_iter()
+            .map(|s| self.players[s].cards_drawn_this_turn)
+            .max()
+            .unwrap_or(0);
+        Qty::from(most)
     }
 
     /// Spells cast this turn by every player, minus the spell that is asking (rule 601.2i).
