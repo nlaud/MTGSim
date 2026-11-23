@@ -67,13 +67,13 @@ fn a_keyword_line_with_other_words_is_not_a_keyword_line() {
 #[test]
 fn life_total_condition_on_a_static_pump() {
     let face =
-        creature("This creature gets +2/+1 as long as you have 25 or more life.").expect("parse");
+        creature("This creature gets +3/+2 as long as you have 30 or more life.").expect("parse");
     let s = static_of(&face, 0);
     assert_eq!(
         s.modifications,
         vec![ContinuousModification::ModifyPt {
-            power: 2,
-            toughness: 1
+            power: 3,
+            toughness: 2
         }]
     );
     assert!(matches!(
@@ -88,7 +88,7 @@ fn life_total_condition_on_a_static_pump() {
 #[test]
 fn shield_counter_and_conditional_trample() {
     let face = creature(
-        "This creature enters with a shield counter on it.\nThis creature has trample as long as it has a shield counter on it.",
+        "This creature enters with three shield counters on it.\nThis creature has flying as long as it has a shield counter on it.",
     )
     .expect("parse");
     match &static_of(&face, 0)
@@ -105,7 +105,7 @@ fn shield_counter_and_conditional_trample() {
     let trample = static_of(&face, 1);
     assert_eq!(
         trample.modifications,
-        vec![ContinuousModification::AddKeyword(KeywordId::Trample)]
+        vec![ContinuousModification::AddKeyword(KeywordId::Flying)]
     );
     assert_eq!(
         trample.condition,
@@ -119,7 +119,7 @@ fn shield_counter_and_conditional_trample() {
 #[test]
 fn cant_attack_unless_condition() {
     let face =
-        creature("This creature can't attack unless you control a 1/1 creature.").expect("parse");
+        creature("This creature can't attack unless you control a 2/2 creature.").expect("parse");
     let s = static_of(&face, 0);
     assert_eq!(s.modifications, vec![ContinuousModification::CantAttack]);
     assert!(
@@ -129,13 +129,12 @@ fn cant_attack_unless_condition() {
 
 #[test]
 fn cant_be_blocked_by_more_than_one_creature_is_not_unblockable() {
-    let face =
-        creature("This creature can't be blocked by more than one creature.").expect("parse");
+    let face = creature("Test Beast can't be blocked by more than one creature.").expect("parse");
     assert_eq!(
         static_of(&face, 0).modifications,
         vec![ContinuousModification::CantBeBlockedByMoreThanOne]
     );
-    assert!(creature("This creature can't be blocked by creatures with flying.").is_err());
+    assert!(creature("Test Beast can't be blocked by creatures with flying.").is_err());
 }
 
 #[test]
@@ -144,7 +143,7 @@ fn aura_grants_every_part_of_its_text() {
         "Test Webbing",
         Some("{1}{G}"),
         "Enchantment - Aura",
-        "Enchant creature\nEnchanted creature gets +2/+2, has reach, and is every creature type.",
+        "Enchant creature\nEnchanted creature gets +1/+4, has reach, and is every creature type.",
         None,
     )
     .expect("parse");
@@ -153,8 +152,8 @@ fn aura_grants_every_part_of_its_text() {
         s.modifications,
         vec![
             ContinuousModification::ModifyPt {
-                power: 2,
-                toughness: 2
+                power: 1,
+                toughness: 4
             },
             ContinuousModification::AddKeyword(KeywordId::Reach),
             ContinuousModification::AddAllCreatureTypes,
@@ -168,7 +167,7 @@ fn equipment_grants_a_quoted_ability() {
         "Test Pick",
         Some("{2}"),
         "Artifact - Equipment",
-        "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, create a Treasure token.\"\nEquip {2}",
+        "Equipped creature gets +2/+1 and has \"Whenever this creature becomes tapped, create a Treasure token.\"\nEquip {2}",
         None,
     )
     .expect("parse");
@@ -281,7 +280,7 @@ fn it_refers_to_the_target_not_every_permanent() {
         "Test Threaten",
         Some("{2}{R}"),
         "Sorcery",
-        "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.",
+        "Tap target creature. Untap that creature. It gains haste until end of turn.",
         None,
     )
     .expect("parse");
@@ -308,7 +307,7 @@ fn it_refers_to_the_target_not_every_permanent() {
 #[test]
 fn that_creature_in_a_trigger_is_the_triggering_creature() {
     let face = creature(
-        "Whenever another creature you control enters, that creature gets +3/+3 until end of turn.",
+        "Whenever another creature you control enters, that creature gets +2/+5 until end of turn.",
     )
     .expect("parse");
     match &face.abilities[0] {
@@ -329,7 +328,7 @@ fn every_mode_of_a_modal_spell_is_kept_or_the_card_is_rejected() {
         "Test Charm",
         Some("{1}{G}"),
         "Instant",
-        "Choose one -\n• Creatures you control get +3/+3 until end of turn.\n• Draw a card.",
+        "Choose one -\n• Creatures you control get +2/+5 until end of turn.\n• Draw a card.",
         None,
     )
     .expect("parse");
@@ -349,19 +348,19 @@ fn every_mode_of_a_modal_spell_is_kept_or_the_card_is_rejected() {
 }
 
 #[test]
-fn kicked_modal_spell_chooses_any_number() {
+fn kicked_modal_spell_chooses_one_or_both() {
     let face = parse(
         "Test Inscription",
         Some("{1}{G}"),
         "Instant",
-        "Kicker {2}{G}\nChoose one. If this spell was kicked, choose any number instead.\n• Draw a card.\n• You gain 3 life.",
+        "Kicker {2}{G}\nChoose one. If this spell was kicked, choose one or both instead.\n• Draw a card.\n• You gain 3 life.",
         None,
     )
     .expect("parse");
     let modes = face.modal_modes().expect("modes");
     assert_eq!(
         modes.kicked_selection,
-        Some(mtg_ir::ModeSelection::AnyNumber)
+        Some(mtg_ir::ModeSelection::OneOrBoth)
     );
     assert_eq!(modes.modes.len(), 2);
 }
@@ -378,7 +377,7 @@ fn may_outside_a_trigger_is_not_dropped() {
         )
         .is_err()
     );
-    let face = creature("When this creature enters, you may draw a card.").expect("parse");
+    let face = creature("When this creature enters, you may gain 2 life.").expect("parse");
     match &face.abilities[0] {
         Ability::Triggered(t) => assert!(t.optional),
         other => panic!("{other:?}"),
@@ -391,7 +390,7 @@ fn x_counters_and_conditional_tapped() {
         "Test Trudge",
         Some("{X}{G}"),
         "Creature - Plant",
-        "This creature enters with a number of stun counters on it equal to three minus X.\nIf X is 2 or less, it enters tapped.",
+        "This creature enters with a number of stun counters on it equal to five minus X.\nIf X is 3 or less, it enters tapped.",
         Some(("7", "7")),
     )
     .expect("parse");
@@ -423,7 +422,7 @@ fn x_counters_and_conditional_tapped() {
 #[test]
 fn counter_count_follows_spells_cast() {
     let face = creature(
-        "This creature enters with a +1/+1 counter on it for each other spell cast this turn.",
+        "This creature enters with a stun counter on it for each other spell cast this turn.",
     )
     .expect("parse");
     match &static_of(&face, 0)
@@ -445,7 +444,7 @@ fn cost_reduction_keeps_its_condition() {
         "Test Toss",
         Some("{2}{R}{R}"),
         "Instant",
-        "This spell costs {2} less to cast if you control a Vehicle.\n~ deals 4 damage to any target.",
+        "This spell costs {3} less to cast if you control a Vehicle.\n~ deals 4 damage to any target.",
         None,
     );
     mtg_text::registry::register_subtype("Vehicle");
@@ -455,7 +454,7 @@ fn cost_reduction_keeps_its_condition() {
                 "Test Toss",
                 Some("{2}{R}{R}"),
                 "Instant",
-                "This spell costs {2} less to cast if you control a Vehicle.\n~ deals 4 damage to any target.",
+                "This spell costs {3} less to cast if you control a Vehicle.\n~ deals 4 damage to any target.",
                 None,
             )
         })
