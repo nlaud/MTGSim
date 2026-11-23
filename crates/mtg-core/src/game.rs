@@ -191,6 +191,9 @@ pub struct CharacteristicsCache {
     pub generation: u64,
     pub battlefield_len: usize,
     pub effects_len: usize,
+    /// The life totals the entries were computed with, as a life total can switch a static
+    /// ability on or off.
+    pub life: Vec<i64>,
     pub entries: std::collections::HashMap<GroupId, ComputedCharacteristics>,
 }
 
@@ -481,6 +484,7 @@ impl Game {
                 if cache.generation == self.characteristics_generation
                     && cache.battlefield_len == self.battlefield.groups.len()
                     && cache.effects_len == self.continuous_effects.len()
+                    && self.life_matches(&cache.life)
                 {
                     if let Some(cached) = cache.entries.get(&group.id) {
                         return cached.clone();
@@ -502,6 +506,7 @@ impl Game {
                 cache_mut.generation = self.characteristics_generation;
                 cache_mut.battlefield_len = self.battlefield.groups.len();
                 cache_mut.effects_len = self.continuous_effects.len();
+                cache_mut.life = self.life_totals();
                 cache_mut.entries = all;
             }
 
@@ -515,6 +520,15 @@ impl Game {
                 &self.life_totals(),
             )
         }
+    }
+
+    fn life_matches(&self, life: &[i64]) -> bool {
+        life.len() == self.players.len()
+            && self
+                .players
+                .iter()
+                .zip(life)
+                .all(|(p, l)| p.life.to_i64().unwrap_or(0) == *l)
     }
 
     /// The life total of each player, in seat order.
@@ -2493,6 +2507,17 @@ impl Game {
                     if per_attacker < needed {
                         return Err(DecisionError::InvalidDecision(
                             "A creature with menace needs two or more blockers".to_string(),
+                        ));
+                    }
+                    // Rule 509.1b: an attacker that can't be blocked by more than one creature
+                    // takes at most one blocker.
+                    if per_attacker > 1
+                        && self
+                            .compute_characteristics(attacker)
+                            .cant_be_blocked_by_more_than_one
+                    {
+                        return Err(DecisionError::InvalidDecision(
+                            "That creature can't be blocked by more than one creature".to_string(),
                         ));
                     }
                 }

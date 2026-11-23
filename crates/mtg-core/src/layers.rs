@@ -593,8 +593,10 @@ pub fn apply_continuous_modification(
         // limit is read from the ability when blockers are declared.
         ContinuousModification::CostReduction(_)
         | ContinuousModification::CostIncrease(_)
-        | ContinuousModification::CostReductionGeneric(_)
-        | ContinuousModification::CantBeBlockedByMoreThanOne => {}
+        | ContinuousModification::CostReductionGeneric(_) => {}
+        ContinuousModification::CantBeBlockedByMoreThanOne => {
+            chars.cant_be_blocked_by_more_than_one = true;
+        }
     }
 }
 
@@ -628,6 +630,17 @@ fn eval_val(
                 }
             }
             count
+        }
+        Value::GreatestPower(filter) => {
+            let mut best = 0i32;
+            for g in battlefield {
+                if let Some(gc) = current_chars.get(&g.id)
+                    && chars_match_filter(gc, g, filter, g.id, controller, battlefield)
+                {
+                    best = best.max(gc.power.unwrap_or(0));
+                }
+            }
+            best
         }
         Value::Count(_) => {
             let mut count = 0i32;
@@ -772,19 +785,10 @@ pub fn eval_condition(
             };
             cmp.compare_i64(left, right)
         }
-        Condition::Not(inner) => !eval_condition(
-            inner,
-            controller,
-            source,
-            life,
-            battlefield,
-            current_chars,
-        ),
-        Condition::LifeTotal {
-            player,
-            cmp,
-            value,
-        } => {
+        Condition::Not(inner) => {
+            !eval_condition(inner, controller, source, life, battlefield, current_chars)
+        }
+        Condition::LifeTotal { player, cmp, value } => {
             let seat = match player {
                 mtg_ir::obj_ref::PlayerRef::You => Some(controller),
                 _ => None,

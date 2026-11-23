@@ -66,6 +66,9 @@ pub struct ComputedCharacteristics {
     pub cant_attack: bool,
     pub cant_block: bool,
     pub cant_be_blocked: bool,
+    /// It can be blocked by at most one creature (rule 509.1b).
+    #[serde(default)]
+    pub cant_be_blocked_by_more_than_one: bool,
     pub attacks_each_combat_if_able: bool,
     #[serde(default)]
     pub trace: Vec<LayerTraceStep>,
@@ -91,6 +94,7 @@ impl ComputedCharacteristics {
                 cant_attack: false,
                 cant_block: false,
                 cant_be_blocked: false,
+                cant_be_blocked_by_more_than_one: false,
                 attacks_each_combat_if_able: false,
                 trace: Vec::new(),
             };
@@ -160,6 +164,7 @@ impl ComputedCharacteristics {
                         cant_attack: false,
                         cant_block: false,
                         cant_be_blocked: false,
+                        cant_be_blocked_by_more_than_one: false,
                         attacks_each_combat_if_able: false,
                         trace: Vec::new(),
                     }
@@ -197,6 +202,7 @@ impl ComputedCharacteristics {
                     cant_attack: false,
                     cant_block: false,
                     cant_be_blocked: false,
+                    cant_be_blocked_by_more_than_one: false,
                     attacks_each_combat_if_able: false,
                     trace: Vec::new(),
                 }
@@ -216,6 +222,7 @@ impl ComputedCharacteristics {
                 cant_attack: false,
                 cant_block: false,
                 cant_be_blocked: false,
+                cant_be_blocked_by_more_than_one: false,
                 attacks_each_combat_if_able: false,
                 trace: Vec::new(),
             },
@@ -238,6 +245,7 @@ impl ComputedCharacteristics {
             cant_attack: false,
             cant_block: false,
             cant_be_blocked: false,
+            cant_be_blocked_by_more_than_one: false,
             attacks_each_combat_if_able: false,
             trace: Vec::new(),
         }

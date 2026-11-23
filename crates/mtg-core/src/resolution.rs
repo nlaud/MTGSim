@@ -1471,6 +1471,14 @@ impl Game {
                 &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
             }
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::GreatestPower(filter) => {
+                let controller = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|snap| snap.state.controller.0)
+                    .unwrap_or(0);
+                self.greatest_power(filter, controller, context.source_permanent())
+            }
             _ => context.eval_value(val, &prop_lookup, 0),
         }
     }
@@ -1507,6 +1515,48 @@ impl Game {
             }
         });
         true
+    }
+
+    /// The greatest power among the permanents matching a filter, or 0 when none match.
+    pub(crate) fn greatest_power(&self, filter: &Filter, viewer: usize, source: GroupId) -> Qty {
+        let best = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| self.matches_static_ability_filter(g, filter, source, viewer))
+            .filter_map(|g| self.effective_power(g))
+            .max()
+            .unwrap_or(0);
+        Qty::from(i64::from(best.max(0)))
+    }
+
+    /// Evaluates a value that depends only on the board, for a cost change: it has no targets
+    /// or event to look at.
+    pub(crate) fn eval_board_value(&self, val: &Value, viewer: usize, source: GroupId) -> i64 {
+        match val {
+            Value::Fixed(q) => q.to_i64().unwrap_or(0),
+            Value::CountMatching(filter) => self
+                .count_matching(filter, viewer, source)
+                .to_i64()
+                .unwrap_or(0),
+            Value::GreatestPower(filter) => self
+                .greatest_power(filter, viewer, source)
+                .to_i64()
+                .unwrap_or(0),
+            Value::OtherSpellsCastThisTurn => {
+                self.other_spells_cast_this_turn().to_i64().unwrap_or(0)
+            }
+            Value::Sum(a, b) => {
+                self.eval_board_value(a, viewer, source) + self.eval_board_value(b, viewer, source)
+            }
+            Value::Product(a, b) => {
+                self.eval_board_value(a, viewer, source) * self.eval_board_value(b, viewer, source)
+            }
+            Value::Difference(a, b) => {
+                self.eval_board_value(a, viewer, source) - self.eval_board_value(b, viewer, source)
+            }
+            _ => 0,
+        }
     }
 
     /// Counts the permanents on the battlefield matching a filter, with counted groups

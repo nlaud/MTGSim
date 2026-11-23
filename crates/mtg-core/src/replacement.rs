@@ -1019,6 +1019,13 @@ impl Game {
                 .and_then(|g| g.state.x_value.clone())
                 .unwrap_or(Qty::ZERO),
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::GreatestPower(filter) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.greatest_power(filter, controller, object)
+            }
             Value::CountMatching(filter) => {
                 let controller = self
                     .battlefield

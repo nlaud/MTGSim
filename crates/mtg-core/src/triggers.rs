@@ -411,8 +411,12 @@ impl Game {
     ) {
         // Intervening "if" clause check at trigger time (rule 603.4)
         if let Some(ref cond) = ability.intervening_if {
-            if !self.evaluate_condition_from(cond, controller, Some(source_group_id), &trigger_context)
-            {
+            if !self.evaluate_condition_from(
+                cond,
+                controller,
+                Some(source_group_id),
+                &trigger_context,
+            ) {
                 return;
             }
         }

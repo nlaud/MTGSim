@@ -169,7 +169,19 @@ fn a_token_has_the_abilities_it_is_created_with() {
                 subtypes: vec!["Vehicle".to_string()],
                 card_types: vec![CardType::Artifact],
                 keywords: Vec::new(),
-                abilities: vec![crew_ability(2)],
+                abilities: vec![
+                    crew_ability(2),
+                    Ability::Static(mtg_ir::StaticAbility {
+                        filter: mtg_ir::Filter::SelfRef,
+                        modifications: vec![
+                            mtg_ir::continuous::ContinuousModification::AddKeyword(
+                                mtg_ir::KeywordId::Haste,
+                            ),
+                        ],
+                        condition: None,
+                        replacement: None,
+                    }),
+                ],
                 player: PlayerRef::You,
             }])],
             ..CardFace::default()
@@ -201,7 +213,13 @@ fn a_token_has_the_abilities_it_is_created_with() {
     };
     // A token is named for its subtypes, without the word "token".
     assert_eq!(def.name, "Vehicle");
-    assert_eq!(def.abilities.len(), 1);
+    assert_eq!(def.abilities.len(), 2);
+    // The static ability of the token applies as well.
+    assert!(
+        game.compute_characteristics(token)
+            .keywords
+            .contains(&mtg_ir::KeywordId::Haste)
+    );
     assert!(
         game.compute_characteristics(token).abilities.iter().any(
             |a| matches!(a, Ability::Activated { costs, .. } if costs == &vec![Cost::Crew(2)])

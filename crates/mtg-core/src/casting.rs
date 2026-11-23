@@ -49,6 +49,11 @@ impl Game {
             .collect()
     }
 
+    /// The generic mana a "costs {X} less" static ability takes off a spell.
+    fn generic_reduction(&self, value: &Value, viewer: usize, source: GroupId) -> u32 {
+        u32::try_from(self.eval_board_value(value, viewer, source).max(0)).unwrap_or(u32::MAX)
+    }
+
     pub fn compute_spell_cost(
         &self,
         seat: usize,
@@ -97,6 +102,12 @@ impl Game {
                         reductions = reductions.add(mc);
                     }
                 }
+                ContinuousModification::CostReductionGeneric(value) => {
+                    if rec.controller == seat || rec.filter.is_none() {
+                        reductions.generic +=
+                            self.generic_reduction(value, rec.controller, rec.source);
+                    }
+                }
                 _ => {}
             }
         }
@@ -127,6 +138,11 @@ impl Game {
                         }
                         ContinuousModification::CostReduction(mc) => {
                             reductions = reductions.add(mc);
+                        }
+                        ContinuousModification::CostReductionGeneric(value) => {
+                            // The spell being cast is not on the battlefield, so "creatures you
+                            // control" is read from the caster's side.
+                            reductions.generic += self.generic_reduction(value, seat, GroupId(0));
                         }
                         _ => {}
                     }
@@ -170,6 +186,12 @@ impl Game {
                                 ContinuousModification::CostReduction(mc) => {
                                     if ctrl == seat {
                                         reductions = reductions.add(mc);
+                                    }
+                                }
+                                ContinuousModification::CostReductionGeneric(value) => {
+                                    if ctrl == seat {
+                                        reductions.generic +=
+                                            self.generic_reduction(value, ctrl, g.id);
                                     }
                                 }
                                 _ => {}
