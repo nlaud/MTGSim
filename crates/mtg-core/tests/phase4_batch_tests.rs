@@ -63,6 +63,7 @@ fn token_effect() -> Effect {
         subtypes: vec!["Spirit".to_string()],
         card_types: vec![],
         keywords: vec![],
+        abilities: vec![],
         player: PlayerRef::You,
     }
 }

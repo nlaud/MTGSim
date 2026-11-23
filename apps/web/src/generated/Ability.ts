@@ -9,4 +9,4 @@ import type { TriggeredAbility } from "./TriggeredAbility";
 /**
  * An ability on an object (rule 113).
  */
-export type Ability = { "spell": Array<Effect> } | { "activated": { costs: Array<Cost>, effects: Array<Effect>, is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId } | { "static": StaticAbility };
+export type Ability = { "spell": Array<Effect> } | { "activated": { costs: Array<Cost>, effects: Array<Effect>, is_mana_ability: boolean, restrictions: Array<ActivationRestriction>, } } | { "triggered": TriggeredAbility } | { "keyword": KeywordId } | { "ward": Array<Cost> } | { "static": StaticAbility };

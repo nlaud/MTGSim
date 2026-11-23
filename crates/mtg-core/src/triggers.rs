@@ -1534,6 +1534,10 @@ impl Game {
                 let r_val = self.eval_simple_value(rhs, controller, ctx);
                 cmp.compare_i64(l_val, r_val)
             }
+            Condition::Not(inner) => !self.evaluate_condition(inner, controller, ctx),
+            Condition::TargetsMatch(_) => false,
+            // Evaluated by the engine stream.
+            Condition::LifeTotal { .. } | Condition::HasCounter { .. } => false,
         }
     }
 

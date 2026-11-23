@@ -18,6 +18,12 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.suffixes.push('attached to this');
   } else if (filter === 'tapped') {
     parts.adjectives.push('tapped');
+  } else if (filter === 'attacking') {
+    parts.adjectives.push('attacking');
+  } else if (filter === 'triggeredAbility') {
+    parts.adjectives.push('triggered');
+  } else if (filter === 'activatedAbility') {
+    parts.adjectives.push('activated');
   } else if ('hasType' in filter) {
     parts.nouns.push(filter.hasType);
   } else if ('hasSupertype' in filter) {

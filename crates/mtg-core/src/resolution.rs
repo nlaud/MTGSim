@@ -92,6 +92,8 @@ impl ResolutionContext {
                 .unwrap_or(Qty::ZERO),
             Value::Count(obj_ref) => self.eval_count(obj_ref),
             Value::CountMatching(_) => Qty::from(count_matching),
+            // The engine stream evaluates these two.
+            Value::OtherSpellsCastThisTurn | Value::GreatestPower(_) => Qty::ZERO,
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
                 Qty::from(v)
@@ -580,6 +582,32 @@ impl Game {
                     });
                 }
             }
+            // The engine stream implements ward's counter-unless-pays.
+            Effect::CounterUnlessPays { .. } => {}
+            Effect::Sacrifice { target } => {
+                // Sacrifice is a move to the graveyard that indestructible does not stop.
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, qty, state) in affected {
+                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    let snapshot = ObjectSnapshot {
+                        old_group_id: gid,
+                        state: state.clone(),
+                        zone: ZoneId::Battlefield,
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty: qty.clone(),
+                        snapshot,
+                    });
+                    let owner = state.owner.0;
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(owner),
+                        qty,
+                    });
+                }
+            }
             Effect::Exile { target } => {
                 let affected = self.get_affected_groups(target, controller, context);
                 for (gid, qty, state) in affected {
@@ -634,6 +662,7 @@ impl Game {
                 subtypes,
                 card_types,
                 keywords,
+                abilities: _,
                 player,
             } => {
                 let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
@@ -1328,6 +1357,35 @@ impl Game {
                     }
                 }
                 list
+            }
+            Affected::Ref(obj_ref) => {
+                // One object an earlier step named.
+                let gid = match obj_ref {
+                    mtg_ir::obj_ref::ObjRef::Target(i) => match context.targets.get(*i) {
+                        Some(TargetChoice::Object(gid)) => Some(*gid),
+                        _ => None,
+                    },
+                    mtg_ir::obj_ref::ObjRef::Source => Some(
+                        context
+                            .source_snapshot
+                            .as_ref()
+                            .map(|s| s.old_group_id)
+                            .unwrap_or(context.source),
+                    ),
+                    mtg_ir::obj_ref::ObjRef::Result(i) => context
+                        .steps
+                        .get(*i)
+                        .and_then(|r| r.objects.first())
+                        .map(|o| o.group_id),
+                    mtg_ir::obj_ref::ObjRef::Triggering => context
+                        .trigger_context
+                        .as_ref()
+                        .and_then(|tc| tc.triggering_object.as_ref())
+                        .map(|snap| snap.old_group_id),
+                };
+                gid.and_then(|gid| self.battlefield.find(gid))
+                    .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
+                    .unwrap_or_default()
             }
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();

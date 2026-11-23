@@ -19,6 +19,8 @@ pub enum Affected {
     Target(TargetSpec),
     /// All objects matching filter with no targeting (locked in on resolution).
     Filtered(Filter),
+    /// One object an earlier part of the ability named ("that creature", "it").
+    Ref(crate::obj_ref::ObjRef),
 }
 
 /// An atomic effect performed by a spell or ability (rules 608, 609).
@@ -60,6 +62,8 @@ pub enum Effect {
         /// Keywords the token has.
         #[serde(default)]
         keywords: Vec<KeywordId>,
+        #[serde(default)]
+        abilities: Vec<crate::ability::Ability>,
         player: PlayerRef,
     },
     PutCounters {
@@ -128,6 +132,16 @@ pub enum Effect {
         target: TargetSpec,
     },
     Unattach,
+    /// Counters the spell or ability this ability targets unless its controller pays the cost.
+    /// It is what ward does (rule 702.21a).
+    CounterUnlessPays {
+        cost: Vec<crate::cost::Cost>,
+    },
+    /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
+    /// source, such as "sacrifice this token".
+    Sacrifice {
+        target: Affected,
+    },
     Transform {
         target: Affected,
     },
@@ -152,6 +166,9 @@ impl Effect {
                 target: Affected::Target(target),
             }
             | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::Sacrifice {
                 target: Affected::Target(target),
             }
             | Self::Tap {
@@ -195,6 +212,9 @@ impl Effect {
                 target: Affected::Target(target),
             }
             | Self::Exile {
+                target: Affected::Target(target),
+            }
+            | Self::Sacrifice {
                 target: Affected::Target(target),
             }
             | Self::Tap {

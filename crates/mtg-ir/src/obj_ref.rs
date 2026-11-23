@@ -48,6 +48,8 @@ pub enum CounterKind {
     Loyalty,
     Defense,
     Lore,
+    Shield,
+    Stun,
 }
 
 /// Measurable characteristics or properties of an object.
@@ -115,6 +117,10 @@ pub enum Value {
     Product(Box<Value>, Box<Value>),
     /// Arithmetic difference of two values (lhs - rhs).
     Difference(Box<Value>, Box<Value>),
+    /// The number of spells cast this turn by all players, not counting the object that asks.
+    OtherSpellsCastThisTurn,
+    /// The greatest power among the permanents matching a filter.
+    GreatestPower(Filter),
 }
 
 impl Value {

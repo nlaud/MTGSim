@@ -103,6 +103,7 @@ fn test_beast_within_shape_ir() {
             subtypes: vec!["Beast".to_string()],
             card_types: vec![],
             keywords: vec![],
+            abilities: vec![],
             player: PlayerRef::Controller(ObjRef::Target(0)),
         },
     ];

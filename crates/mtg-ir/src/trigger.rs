@@ -1,6 +1,6 @@
 use crate::effect::Effect;
 use crate::filter::Filter;
-use crate::obj_ref::{Cmp, CounterKind, ObjRef, Value};
+use crate::obj_ref::{Cmp, CounterKind, ObjRef, PlayerRef, Value};
 use crate::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +88,19 @@ pub enum Condition {
     },
     YourTurn,
     YouControl(Filter),
+    /// A target the spell has matches the filter, as in "if it targets an attacking creature".
+    /// It is checked when the cost is determined, after the targets are chosen (rule 601.2c).
+    TargetsMatch(Filter),
+    Not(Box<Condition>),
+    LifeTotal {
+        player: PlayerRef,
+        cmp: Cmp,
+        value: Value,
+    },
+    HasCounter {
+        target: ObjRef,
+        counter: CounterKind,
+    },
 }
 
 /// Pattern matching a game event.

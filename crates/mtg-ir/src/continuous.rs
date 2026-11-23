@@ -5,6 +5,9 @@ use crate::mana::{Color, ManaCost};
 use crate::obj_ref::Value;
 use serde::{Deserialize, Serialize};
 
+/// The subtype entry of an object that is every creature type.
+pub const ALL_CREATURE_TYPES: &str = "Every creature type";
+
 /// Comprehensive Rules Layer system enumeration (Rule 613).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
@@ -122,6 +125,17 @@ pub enum ContinuousModification {
     CostReduction(ManaCost),
     /// Rules: Increases mana cost to cast.
     CostIncrease(ManaCost),
+    /// Rules: Object cannot be blocked by more than one creature.
+    CantBeBlockedByMoreThanOne,
+    /// Layer 4: The object is every creature type (rule 205.3m). It shows in the subtypes as
+    /// [`ALL_CREATURE_TYPES`], and a filter for any creature subtype matches it.
+    AddAllCreatureTypes,
+    /// Layer 7c: Power and toughness change by values evaluated while the effect applies, as in
+    /// "gets +1/+1 for each Bear you control".
+    ModifyPtValue { power: Value, toughness: Value },
+    /// Rules: The spell costs this many generic mana less ("costs {X} less to cast, where X is
+    /// the greatest power among creatures you control").
+    CostReductionGeneric(Value),
 }
 
 impl ContinuousModification {
@@ -131,9 +145,11 @@ impl ContinuousModification {
             Self::Copy { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
             Self::TextChange { .. } => Layer::Text,
-            Self::AddType(_) | Self::SetType(_) | Self::AddSubtype(_) | Self::SetSubtype(_) => {
-                Layer::Type
-            }
+            Self::AddAllCreatureTypes
+            | Self::AddType(_)
+            | Self::SetType(_)
+            | Self::AddSubtype(_)
+            | Self::SetSubtype(_) => Layer::Type,
             Self::AddColor(_) | Self::SetColors(_) => Layer::Color,
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)
@@ -141,13 +157,15 @@ impl ContinuousModification {
             | Self::LoseAllAbilities => Layer::Ability,
             Self::SetPtCda { .. } => Layer::Pt7aCda,
             Self::SetPt { .. } => Layer::Pt7bSet,
-            Self::ModifyPt { .. } => Layer::Pt7cModify,
+            Self::ModifyPt { .. } | Self::ModifyPtValue { .. } => Layer::Pt7cModify,
             Self::SwitchPt => Layer::Pt7dSwitch,
             Self::CantAttack
             | Self::CantBlock
             | Self::CantBeBlocked
+            | Self::CantBeBlockedByMoreThanOne
             | Self::AttacksEachCombatIfAble
             | Self::CostReduction(_)
+            | Self::CostReductionGeneric(_)
             | Self::CostIncrease(_) => Layer::Rules,
         }
     }

@@ -48,6 +48,12 @@ pub enum Filter {
     And(Vec<Filter>),
     Or(Vec<Filter>),
     Not(Box<Filter>),
+    /// An ability on the stack that is a triggered ability (rule 603).
+    TriggeredAbility,
+    /// An ability on the stack that is an activated ability (rule 602).
+    ActivatedAbility,
+    /// The object is attacking.
+    Attacking,
 }
 
 impl Filter {
@@ -64,9 +70,12 @@ impl Filter {
         match self {
             Self::SelfRef => true,
             Self::AttachedToSelf => true, // Resolved in engine
+            Self::TriggeredAbility | Self::ActivatedAbility | Self::Attacking => true, // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
-            Self::HasSubtype(st) => subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)),
+            Self::HasSubtype(st) => subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(st) || s == crate::continuous::ALL_CREATURE_TYPES),
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
             Self::Controller(TargetController::You) => is_owned_by_viewer,
             Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,

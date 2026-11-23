@@ -213,7 +213,8 @@ pub fn compute_characteristics(
             if group.state.applied_effects.contains(&rec.id) {
                 let eval_p = match &rec.modification {
                     ContinuousModification::SetPtCda { power, .. }
-                    | ContinuousModification::SetPt { power, .. } => Some(eval_val(
+                    | ContinuousModification::SetPt { power, .. }
+                    | ContinuousModification::ModifyPtValue { power, .. } => Some(eval_val(
                         power,
                         chars.controller,
                         battlefield,
@@ -221,16 +222,15 @@ pub fn compute_characteristics(
                     )),
                     _ => None,
                 };
-                let eval_t = match &rec.modification {
-                    ContinuousModification::SetPtCda { toughness, .. }
-                    | ContinuousModification::SetPt { toughness, .. } => Some(eval_val(
-                        toughness,
-                        chars.controller,
-                        battlefield,
-                        &HashMap::new(),
-                    )),
-                    _ => None,
-                };
+                let eval_t =
+                    match &rec.modification {
+                        ContinuousModification::SetPtCda { toughness, .. }
+                        | ContinuousModification::SetPt { toughness, .. }
+                        | ContinuousModification::ModifyPtValue { toughness, .. } => Some(
+                            eval_val(toughness, chars.controller, battlefield, &HashMap::new()),
+                        ),
+                        _ => None,
+                    };
                 apply_continuous_modification(&mut chars, &rec.modification, eval_p, eval_t);
             }
         }
@@ -267,7 +267,8 @@ fn apply_layer_record(
                     .map(|c| c.name.clone());
                 let eval_p = match &chosen_rec.modification {
                     ContinuousModification::SetPtCda { power, .. }
-                    | ContinuousModification::SetPt { power, .. } => {
+                    | ContinuousModification::SetPt { power, .. }
+                    | ContinuousModification::ModifyPtValue { power, .. } => {
                         let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
                         Some(eval_val(power, ctrl, battlefield, current_chars))
                     }
@@ -275,7 +276,8 @@ fn apply_layer_record(
                 };
                 let eval_t = match &chosen_rec.modification {
                     ContinuousModification::SetPtCda { toughness, .. }
-                    | ContinuousModification::SetPt { toughness, .. } => {
+                    | ContinuousModification::SetPt { toughness, .. }
+                    | ContinuousModification::ModifyPtValue { toughness, .. } => {
                         let ctrl = current_chars.get(&g.id).map(|c| c.controller).unwrap_or(0);
                         Some(eval_val(toughness, ctrl, battlefield, current_chars))
                     }
@@ -383,6 +385,7 @@ pub fn effect_depends_on(
     if let Some(ref b_filter) = b.filter {
         let can_affect_filter = match &a.modification {
             ContinuousModification::ModifyPt { .. }
+            | ContinuousModification::ModifyPtValue { .. }
             | ContinuousModification::SetPt { .. }
             | ContinuousModification::SetPtCda { .. }
             | ContinuousModification::SwitchPt => filter_inspects_property(b_filter, |p| {
@@ -408,7 +411,8 @@ pub fn effect_depends_on(
                     let mut sim_c = current_chars.get(&g.id).unwrap().clone();
                     let eval_p = match &a.modification {
                         ContinuousModification::SetPtCda { power, .. }
-                        | ContinuousModification::SetPt { power, .. } => {
+                        | ContinuousModification::SetPt { power, .. }
+                        | ContinuousModification::ModifyPtValue { power, .. } => {
                             let ctrl = sim_c.controller;
                             Some(eval_val(power, ctrl, battlefield, current_chars))
                         }
@@ -416,7 +420,8 @@ pub fn effect_depends_on(
                     };
                     let eval_t = match &a.modification {
                         ContinuousModification::SetPtCda { toughness, .. }
-                        | ContinuousModification::SetPt { toughness, .. } => {
+                        | ContinuousModification::SetPt { toughness, .. }
+                        | ContinuousModification::ModifyPtValue { toughness, .. } => {
                             let ctrl = sim_c.controller;
                             Some(eval_val(toughness, ctrl, battlefield, current_chars))
                         }
@@ -538,6 +543,14 @@ pub fn apply_continuous_modification(
                 *t += toughness;
             }
         }
+        ContinuousModification::ModifyPtValue { .. } => {
+            if let (Some(p), Some(dp)) = (chars.power.as_mut(), eval_p) {
+                *p += dp;
+            }
+            if let (Some(t), Some(dt)) = (chars.toughness.as_mut(), eval_t) {
+                *t += dt;
+            }
+        }
         ContinuousModification::SwitchPt => {
             std::mem::swap(&mut chars.power, &mut chars.toughness);
         }
@@ -554,6 +567,10 @@ pub fn apply_continuous_modification(
             chars.attacks_each_combat_if_able = true;
         }
         ContinuousModification::CostReduction(_) | ContinuousModification::CostIncrease(_) => {}
+        // Behavior of these two is implemented by the engine stream.
+        ContinuousModification::CantBeBlockedByMoreThanOne
+        | ContinuousModification::AddAllCreatureTypes
+        | ContinuousModification::CostReductionGeneric(_) => {}
     }
 }
 
@@ -565,6 +582,18 @@ fn eval_val(
 ) -> i32 {
     match val {
         Value::Fixed(q) => q.to_i64().unwrap_or(0) as i32,
+        Value::Product(a, b) => {
+            eval_val(a, controller, battlefield, current_chars)
+                * eval_val(b, controller, battlefield, current_chars)
+        }
+        Value::Sum(a, b) => {
+            eval_val(a, controller, battlefield, current_chars)
+                + eval_val(b, controller, battlefield, current_chars)
+        }
+        Value::Difference(a, b) => {
+            eval_val(a, controller, battlefield, current_chars)
+                - eval_val(b, controller, battlefield, current_chars)
+        }
         Value::CountMatching(filter) => {
             let mut count = 0i32;
             for g in battlefield {
@@ -715,6 +744,10 @@ pub fn eval_condition(
             };
             cmp.compare_i64(left, right)
         }
+        Condition::Not(inner) => !eval_condition(inner, controller, battlefield, current_chars),
+        Condition::TargetsMatch(_) => false,
+        // Evaluated by the engine stream.
+        Condition::LifeTotal { .. } | Condition::HasCounter { .. } => false,
     }
 }
 

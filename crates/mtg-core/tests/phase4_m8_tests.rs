@@ -70,6 +70,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
             keywords: Vec::new(),
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
+                kicked_selection: None,
                 modes: vec![
                     Mode {
                         description: "Deal 3 damage to target player".to_string(),
