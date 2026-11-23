@@ -18,6 +18,7 @@ struct Finding {
 pub struct AuditReport {
     pub faces: usize,
     pub supported: usize,
+    pub engine_supported: usize,
     findings: Vec<Finding>,
 }
 
@@ -108,6 +109,7 @@ pub fn evaluate_audit(conn: &Connection) -> anyhow::Result<AuditReport> {
     let mut report = AuditReport {
         faces: faces.len(),
         supported: 0,
+        engine_supported: 0,
         findings: Vec::new(),
     };
     for f in &faces {
@@ -115,6 +117,9 @@ pub fn evaluate_audit(conn: &Connection) -> anyhow::Result<AuditReport> {
             continue;
         };
         report.supported += 1;
+        if mtg_core::support::engine_supports(&face).is_ok() {
+            report.engine_supported += 1;
+        }
         let text = Some(f.oracle_text.as_str()).filter(|s| !s.is_empty());
         let mismatches = audit_face(&f.name, text, &face);
         if !mismatches.is_empty() {
@@ -131,6 +136,7 @@ fn print_report(report: &AuditReport, sample: Option<&str>) {
     println!("=== MTGSim Parse Audit ===");
     println!("Faces evaluated:            {}", report.faces);
     println!("Faces the parser supports:  {}", report.supported);
+    println!("Faces the engine supports:  {}", report.engine_supported);
     println!(
         "Supported faces with a clause the IR does not cover: {}",
         report.mismatched_faces()

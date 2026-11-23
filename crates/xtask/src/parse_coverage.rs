@@ -22,12 +22,14 @@ pub struct FormatCoverage {
     pub display_name: String,
     pub legal_cards: usize,
     pub parsed_cards: usize,
+    pub supported_cards: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct CoverageReport {
     pub total_cards: usize,
     pub parsed_cards: usize,
+    pub supported_cards: usize,
     pub override_cards: usize,
     pub format_coverage: Vec<FormatCoverage>,
     pub unparsed_spans: HashMap<String, usize>,
@@ -53,13 +55,14 @@ pub fn evaluate_coverage(
 
     let mut total_cards = 0usize;
     let mut parsed_cards = 0usize;
+    let mut supported_cards = 0usize;
     let mut override_cards = 0usize;
     let mut unparsed_spans: HashMap<String, usize> = HashMap::new();
     let mut sample_cards = Vec::new();
 
-    let mut format_stats: Vec<(&'static str, &'static str, usize, usize)> = FORMATS
+    let mut format_stats: Vec<(&'static str, &'static str, usize, usize, usize)> = FORMATS
         .iter()
-        .map(|(key, name)| (*key, *name, 0usize, 0usize))
+        .map(|(key, name)| (*key, *name, 0usize, 0usize, 0usize))
         .collect();
 
     let rows = stmt.query_map([], |row| {
@@ -110,12 +113,16 @@ pub fn evaluate_coverage(
         let l_ref = loyalty.as_deref().filter(|s| !s.is_empty());
         let d_ref = defense.as_deref().filter(|s| !s.is_empty());
 
-        let is_parsed = match mtg_text::parse_card(
+        let (is_parsed, is_supported) = match mtg_text::parse_card(
             &name, cost_ref, &type_line, text_ref, p_ref, t_ref, l_ref, d_ref,
         ) {
-            Ok(_) => {
+            Ok(face) => {
                 parsed_cards += 1;
-                true
+                let supported = mtg_core::support::engine_supports(&face).is_ok();
+                if supported {
+                    supported_cards += 1;
+                }
+                (true, supported)
             }
             Err(ParseError::Unparsed(span)) => {
                 let trimmed = span.trim().to_string();
@@ -128,7 +135,7 @@ pub fn evaluate_coverage(
                 if mtg_cards::has_override(&oracle_id) {
                     override_cards += 1;
                 }
-                false
+                (false, false)
             }
             Err(e) => {
                 let msg = format!("{e}");
@@ -136,14 +143,14 @@ pub fn evaluate_coverage(
                 if mtg_cards::has_override(&oracle_id) {
                     override_cards += 1;
                 }
-                false
+                (false, false)
             }
         };
 
         let legalities: HashMap<String, String> =
             serde_json::from_str(&legalities_raw).unwrap_or_default();
 
-        for (key, _, legal_count, parsed_count) in &mut format_stats {
+        for (key, _, legal_count, parsed_count, supported_count) in &mut format_stats {
             if matches!(
                 legalities.get(*key).map(|s| s.as_str()),
                 Some("legal" | "restricted")
@@ -152,23 +159,30 @@ pub fn evaluate_coverage(
                 if is_parsed {
                     *parsed_count += 1;
                 }
+                if is_supported {
+                    *supported_count += 1;
+                }
             }
         }
     }
 
     let format_coverage = format_stats
         .into_iter()
-        .map(|(key, name, legal_cards, parsed_cards)| FormatCoverage {
-            key: key.to_string(),
-            display_name: name.to_string(),
-            legal_cards,
-            parsed_cards,
-        })
+        .map(
+            |(key, name, legal_cards, parsed_cards, supported_cards)| FormatCoverage {
+                key: key.to_string(),
+                display_name: name.to_string(),
+                legal_cards,
+                parsed_cards,
+                supported_cards,
+            },
+        )
         .collect();
 
     Ok(CoverageReport {
         total_cards,
         parsed_cards,
+        supported_cards,
         override_cards,
         format_coverage,
         unparsed_spans,
@@ -193,6 +207,15 @@ pub fn print_coverage_report(report: &CoverageReport) {
         "Fully parsed cards:    {} ({percentage:.2}%)",
         report.parsed_cards
     );
+    let supported_percentage = if report.total_cards > 0 {
+        (report.supported_cards as f64 / report.total_cards as f64) * 100.0
+    } else {
+        0.0
+    };
+    println!(
+        "Engine supported cards: {} ({supported_percentage:.2}%)",
+        report.supported_cards
+    );
     println!("Cards using override:  {}", report.override_cards);
     println!(
         "Unparsed cards:        {}",
@@ -201,8 +224,8 @@ pub fn print_coverage_report(report: &CoverageReport) {
     println!();
     println!("=== Coverage by Format ===");
     println!(
-        "{:<12} {:>11} {:>13} {:>9}",
-        "Format", "Legal Cards", "Parsed Cards", "Coverage"
+        "{:<12} {:>11} {:>13} {:>9} {:>16} {:>9}",
+        "Format", "Legal Cards", "Parsed Cards", "Parsed %", "Engine Supported", "Engine %"
     );
     for fc in &report.format_coverage {
         let pct = if fc.legal_cards > 0 {
@@ -210,9 +233,14 @@ pub fn print_coverage_report(report: &CoverageReport) {
         } else {
             0.0
         };
+        let sup_pct = if fc.legal_cards > 0 {
+            (fc.supported_cards as f64 / fc.legal_cards as f64) * 100.0
+        } else {
+            0.0
+        };
         println!(
-            "{:<12} {:>11} {:>13} {:>8.2}%",
-            fc.display_name, fc.legal_cards, fc.parsed_cards, pct
+            "{:<12} {:>11} {:>13} {:>8.2}% {:>16} {:>8.2}%",
+            fc.display_name, fc.legal_cards, fc.parsed_cards, pct, fc.supported_cards, sup_pct
         );
     }
     println!();

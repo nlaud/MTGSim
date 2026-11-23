@@ -7,7 +7,7 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let crates = manifest.parent().expect("crates directory");
     let mut files = Vec::new();
-    for dir in ["mtg-text/src", "mtg-ir/src"] {
+    for dir in ["mtg-text/src", "mtg-ir/src", "mtg-core/src"] {
         let dir = crates.join(dir);
         println!("cargo:rerun-if-changed={}", dir.display());
         collect_rust_files(&dir, &mut files);
