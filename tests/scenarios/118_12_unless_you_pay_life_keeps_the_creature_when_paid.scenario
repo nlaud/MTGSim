@@ -1,0 +1,16 @@
+# 118.12 - Paying the cost stops the effect
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Toll" {B} Enchantment - Aura: Enchant creature\nEnchanted creature has "At the beginning of your upkeep, exile this creature unless you pay 3 life."
+seat 1 battlefield: Test Swamp x1, Test Bear x1
+seat 1 hand: Test Toll x1
+seat 1 life: 20
+turn 1 main1 seat 1
+cast "Test Toll" target seat 1 "Test Bear"
+auto pay
+pass all
+turn 3 upkeep seat 1
+pass all
+choose pay yes
+expect seat 1 battlefield: Test Swamp x1 tapped, Test Bear x1, Test Toll x1
+expect seat 1 life: 17

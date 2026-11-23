@@ -571,6 +571,18 @@ pub fn render_effect(e: &Effect) -> String {
             counter_word(*counter),
             render_affected(target)
         ),
+        Effect::UnlessPays { cost, effect } => format!(
+            "{} unless you {}",
+            render_effect(effect),
+            cost.iter()
+                .map(|c| match c {
+                    // Paying life is already worded "pay N life".
+                    Cost::PayLife(_) => render_cost(c),
+                    other => format!("pay {}", render_cost(other)),
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         Effect::CounterSpell { target } => format!("counter {}", render_target_spec(target)),
         Effect::CounterUnlessPays { cost } => format!(
             "counter that unless its controller pays {}",
@@ -927,6 +939,7 @@ fn render_damage_target(t: &DamageTargetFilter) -> String {
         DamageTargetFilter::Creature(Some(f)) => format!("to {}", render_filter(f)),
         DamageTargetFilter::Creature(None) => "to creature".into(),
         DamageTargetFilter::Planeswalker => "to planeswalker".into(),
+        DamageTargetFilter::PlayerOrPlaneswalker => "to a player or planeswalker".into(),
         DamageTargetFilter::Battle => "to battle".into(),
     }
 }

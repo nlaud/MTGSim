@@ -2976,6 +2976,32 @@ impl Game {
                 }
                 Ok(())
             }
+            Decision::PayUnless { pay } => {
+                let Some(DecisionRequest::PayUnless { seat, cost, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not paying an unless cost".to_string(),
+                    ));
+                };
+                if pay {
+                    self.pay_ward_cost(seat, &cost)?;
+                }
+                self.decision_log.push(Decision::PayUnless { pay });
+                self.pending_request = None;
+                if let Some(mut res) = self.pending_resolution.take() {
+                    // Not paying lets the effect happen, then the ability goes on.
+                    if let Some(effect) = res.context.pending_unless.take()
+                        && !pay
+                    {
+                        self.execute_effect(&effect, res.controller, &mut res.context);
+                    }
+                    self.pending_resolution = Some(res);
+                    self.continue_resolution();
+                    self.release_pins();
+                }
+                Ok(())
+            }
             Decision::ChooseCopy { choice } => {
                 if !matches!(
                     self.pending_request,

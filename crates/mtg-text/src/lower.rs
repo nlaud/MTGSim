@@ -922,6 +922,16 @@ pub fn lower_verb(
         VerbAst::Flip { target } => Ok(Effect::Flip {
             target: lower_affected(target, ctx)?,
         }),
+        VerbAst::UnlessPays { cost, verb } => {
+            let mut ir_cost = Vec::new();
+            for c in cost {
+                ir_cost.push(lower_cost(c, ctx)?);
+            }
+            Ok(Effect::UnlessPays {
+                cost: ir_cost,
+                effect: Box::new(lower_verb(verb, sentence, ctx)?),
+            })
+        }
         VerbAst::BecomesArtifactCreatureUntilEndOfTurn => Ok(Effect::Continuous {
             affected: mtg_ir::effect::Affected::Ref(ObjRef::Source),
             modifications: vec![mtg_ir::continuous::ContinuousModification::AddType(

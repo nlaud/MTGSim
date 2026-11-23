@@ -803,7 +803,8 @@ impl Game {
                                 }
                                 (snap.map(Box::new), None)
                             }
-                            DamageTargetFilter::Planeswalker => {
+                            DamageTargetFilter::Planeswalker
+                            | DamageTargetFilter::PlayerOrPlaneswalker => {
                                 let s = snap.as_ref()?;
                                 let def = self.get_card_def(&s.state.kind)?;
                                 if !def
@@ -819,7 +820,9 @@ impl Game {
                         }
                     }
                     TargetChoice::Player(p) => match target {
-                        DamageTargetFilter::Any => (None, Some(p.0)),
+                        DamageTargetFilter::Any | DamageTargetFilter::PlayerOrPlaneswalker => {
+                            (None, Some(p.0))
+                        }
                         DamageTargetFilter::Player(pf) => {
                             if !self.matches_player_filter(pf, source_controller, p.0) {
                                 return None;

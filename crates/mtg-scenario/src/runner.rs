@@ -818,6 +818,11 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     .map_err(|e| anyhow!("Failed to answer the optional ability: {e}"))?;
                 let _ = game.advance();
             }
+            ScenarioCmd::ChoosePay(pay) => {
+                game.submit(Decision::PayUnless { pay })
+                    .map_err(|e| anyhow!("Failed to answer the unless cost: {e}"))?;
+                let _ = game.advance();
+            }
             ScenarioCmd::ChooseColor(color) => {
                 while !matches!(
                     game.pending_request,

@@ -443,3 +443,62 @@ fn two_static_sentences_on_one_line_are_two_abilities() {
         .expect("replacement");
     assert!(tapped.condition.is_some());
 }
+
+// ---------------------------------------------------------------------------------------------
+// "unless you pay" and damage to a player or planeswalker
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn an_effect_that_happens_unless_its_controller_pays_life() {
+    let face =
+        creature("At the beginning of your upkeep, sacrifice this creature unless you pay 2 life.")
+            .expect("parse");
+    match &face.abilities[0] {
+        Ability::Triggered(t) => match &t.effects[0] {
+            Effect::UnlessPays { cost, effect } => {
+                assert_eq!(cost.len(), 1);
+                assert!(matches!(**effect, Effect::Sacrifice { .. }));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_effect_that_happens_unless_its_controller_pays_mana() {
+    let face =
+        creature("When this creature enters, draw a card unless you pay {1}{G}.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Triggered(t) => assert!(matches!(t.effects[0], Effect::UnlessPays { .. })),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn unless_an_opponent_pays_is_not_read() {
+    assert!(
+        creature("When this creature enters, draw a card unless that player pays {1}.").is_err()
+    );
+}
+
+#[test]
+fn a_damage_trigger_for_a_player_or_planeswalker() {
+    let face = creature(
+        "Whenever this creature deals damage to a player or planeswalker, create that many Treasure tokens.",
+    )
+    .expect("parse");
+    match &face.abilities[0] {
+        Ability::Triggered(t) => match &t.trigger {
+            mtg_ir::trigger::Trigger::Event {
+                event: mtg_ir::trigger::EventPattern::DealsDamage { target, .. },
+                ..
+            } => assert_eq!(
+                *target,
+                mtg_ir::trigger::DamageTargetFilter::PlayerOrPlaneswalker
+            ),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}

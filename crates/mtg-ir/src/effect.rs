@@ -102,6 +102,12 @@ pub enum Effect {
     CounterUnlessPays {
         cost: Vec<crate::cost::Cost>,
     },
+    /// The controller may pay the cost; the effect happens unless they do ("exile ~ unless you
+    /// pay 2 life", rule 118.12).
+    UnlessPays {
+        cost: Vec<crate::cost::Cost>,
+        effect: Box<Effect>,
+    },
     /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
     /// source, such as "sacrifice this token".
     Sacrifice {

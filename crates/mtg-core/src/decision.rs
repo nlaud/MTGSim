@@ -175,6 +175,13 @@ pub enum DecisionRequest {
         ward_source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
     },
+    /// The controller of an ability may pay a cost, or its effect happens (rule 118.12).
+    PayUnless {
+        seat: usize,
+        /// The permanent the ability is on.
+        source: GroupId,
+        cost: Vec<mtg_ir::cost::Cost>,
+    },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
@@ -225,6 +232,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
+            DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -372,6 +380,10 @@ pub enum Decision {
     },
     /// Pays the ward cost or lets the spell or ability be countered (rule 702.21a).
     PayWard {
+        pay: bool,
+    },
+    /// Pays the cost of an "unless you pay" effect, or lets the effect happen (rule 118.12).
+    PayUnless {
         pay: bool,
     },
     /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).

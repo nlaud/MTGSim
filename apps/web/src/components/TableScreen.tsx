@@ -57,6 +57,7 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CopyChoiceDialog } from './table/CopyChoiceDialog';
+import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
@@ -151,6 +152,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} chooses what to copy`;
     case 'payWard':
       return `${name} decides whether to pay ward`;
+    case 'payUnless':
+      return `${name} decides whether to pay`;
     default:
       return null;
   }
@@ -1637,6 +1640,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           sourceName={nameOfGroup(activeRequest.wardSource)}
           onAnswer={(pay) => {
             sendDecision({ action: 'payWard', pay });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'payUnless' && canViewerAct && (
+        <PayUnlessDialog
+          key={currentView.decisionIndex}
+          cost={activeRequest.cost}
+          sourceName={nameOfGroup(activeRequest.source)}
+          onAnswer={(pay) => {
+            sendDecision({ action: 'payUnless', pay });
           }}
         />
       )}

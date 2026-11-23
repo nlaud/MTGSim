@@ -298,6 +298,11 @@ pub enum VerbAst {
     Flip {
         target: NounPhraseAst,
     },
+    /// "<effect> unless you pay <cost>"
+    UnlessPays {
+        cost: Vec<CostAst>,
+        verb: Box<VerbAst>,
+    },
     BecomesArtifactCreatureUntilEndOfTurn,
     GainControl {
         target: NounPhraseAst,

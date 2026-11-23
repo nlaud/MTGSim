@@ -1,5 +1,5 @@
 import type { Cost } from '../../generated/Cost';
-import { formatManaCost } from './manaCost';
+import { describeCost } from './describeCost';
 import { TableDialog } from './TableDialog';
 
 export interface WardPayDialogProps {
@@ -8,19 +8,6 @@ export interface WardPayDialogProps {
   /** The name of the permanent with ward. */
   sourceName?: string | undefined;
   onAnswer: (pay: boolean) => void;
-}
-
-function describeCost(cost: Cost[]): string {
-  return cost
-    .map((c) => {
-      if (typeof c === 'object' && 'mana' in c) return formatManaCost(c.mana);
-      if (typeof c === 'object' && 'payLife' in c && typeof c.payLife === 'object') {
-        return 'Pay life';
-      }
-      return '';
-    })
-    .filter((text) => text !== '')
-    .join(' ');
 }
 
 /**

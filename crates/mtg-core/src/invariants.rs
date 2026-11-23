@@ -793,6 +793,7 @@ pub fn check_decision_request_has_legal_answer(
         }
         DecisionRequest::ChooseOptional { .. }
         | DecisionRequest::PayWard { .. }
+        | DecisionRequest::PayUnless { .. }
         | DecisionRequest::ChooseCopy { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
@@ -1114,6 +1115,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             accept: rng.next_bounded(2) == 0,
         }),
         DecisionRequest::PayWard { .. } => Some(Decision::PayWard {
+            pay: rng.next_bounded(2) == 0,
+        }),
+        DecisionRequest::PayUnless { .. } => Some(Decision::PayUnless {
             pay: rng.next_bounded(2) == 0,
         }),
         DecisionRequest::ChooseCopy { candidates, .. } => {

@@ -1588,6 +1588,40 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     Err(ParseError::Unparsed(stream.remaining_span()))
 }
 
+/// What a "deals damage" trigger says the damage goes to: "to an opponent", "to a player or
+/// planeswalker", "to a player". No "to" means any recipient.
+fn parse_damage_target_filter(stream: &mut TokenStream) -> mtg_ir::trigger::DamageTargetFilter {
+    use mtg_ir::trigger::{DamageTargetFilter, PlayerFilter};
+    if !stream.match_word("to") {
+        return DamageTargetFilter::Any;
+    }
+    if (stream.match_word("an") && stream.match_word("opponent"))
+        || ((stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
+            && stream.match_word("of")
+            && stream.match_word("your")
+            && (stream.match_word("opponents") || stream.match_word("opponent")))
+        || (stream.match_word("your")
+            && (stream.match_word("opponents") || stream.match_word("opponent")))
+    {
+        return DamageTargetFilter::Player(PlayerFilter::Opponent);
+    }
+    let cp = stream.checkpoint();
+    if stream.match_word("a")
+        && stream.match_word("player")
+        && stream.match_word("or")
+        && (stream.match_word("planeswalker")
+            || (stream.match_word("a") && stream.match_word("planeswalker")))
+    {
+        return DamageTargetFilter::PlayerOrPlaneswalker;
+    }
+    stream.restore(cp);
+    if stream.match_word("a") || stream.match_word("any") {
+        let _ = stream.match_word("player");
+        return DamageTargetFilter::Player(PlayerFilter::Any);
+    }
+    DamageTargetFilter::Any
+}
+
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let Some(first_word) = stream.peek_word().map(|w| w.to_lowercase()) else {
         return Ok(None);
@@ -1691,32 +1725,7 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 } else if stream.match_word("deals") {
                     let combat_only = stream.match_word("combat");
                     let _ = stream.match_word("damage");
-                    let target = if stream.match_word("to") {
-                        if (stream.match_word("an") && stream.match_word("opponent"))
-                            || ((stream.match_word("one")
-                                || stream.match_exact_token(&Token::Number(1)))
-                                && stream.match_word("of")
-                                && stream.match_word("your")
-                                && (stream.match_word("opponents")
-                                    || stream.match_word("opponent")))
-                            || (stream.match_word("your")
-                                && (stream.match_word("opponents")
-                                    || stream.match_word("opponent")))
-                        {
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Opponent,
-                            )
-                        } else if stream.match_word("a") || stream.match_word("any") {
-                            let _ = stream.match_word("player");
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Any,
-                            )
-                        } else {
-                            mtg_ir::trigger::DamageTargetFilter::Any
-                        }
-                    } else {
-                        mtg_ir::trigger::DamageTargetFilter::Any
-                    };
+                    let target = parse_damage_target_filter(stream);
                     EventPatternAst::DealsDamage {
                         source: NounPhraseAst::self_ref(),
                         target,
@@ -1925,32 +1934,7 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 } else if stream.match_word("deals") || stream.match_word("deal") {
                     let combat_only = stream.match_word("combat");
                     let _ = stream.match_word("damage");
-                    let target = if stream.match_word("to") {
-                        if (stream.match_word("an") && stream.match_word("opponent"))
-                            || ((stream.match_word("one")
-                                || stream.match_exact_token(&Token::Number(1)))
-                                && stream.match_word("of")
-                                && stream.match_word("your")
-                                && (stream.match_word("opponents")
-                                    || stream.match_word("opponent")))
-                            || (stream.match_word("your")
-                                && (stream.match_word("opponents")
-                                    || stream.match_word("opponent")))
-                        {
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Opponent,
-                            )
-                        } else if stream.match_word("a") || stream.match_word("any") {
-                            let _ = stream.match_word("player");
-                            mtg_ir::trigger::DamageTargetFilter::Player(
-                                mtg_ir::trigger::PlayerFilter::Any,
-                            )
-                        } else {
-                            mtg_ir::trigger::DamageTargetFilter::Any
-                        }
-                    } else {
-                        mtg_ir::trigger::DamageTargetFilter::Any
-                    };
+                    let target = parse_damage_target_filter(stream);
                     EventPatternAst::DealsDamage {
                         source: np,
                         target,
@@ -2417,6 +2401,30 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     // Parse main verb clause
     let verb = parse_verb_clause(stream)?;
     verbs.push(verb);
+
+    // "<effect> unless you pay <cost>"
+    if verbs.len() == 1 {
+        let cp_unless = stream.checkpoint();
+        if stream.match_word("unless") && stream.match_word("you") && stream.match_word("pay") {
+            let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+                stream.next();
+                vec![CostAst::Mana(mc)]
+            } else {
+                let amount = crate::grammar::noun_phrase::parse_value(stream)?;
+                if !stream.match_word("life") {
+                    return Err(ParseError::Unparsed(stream.remaining_span()));
+                }
+                vec![CostAst::PayLife(amount)]
+            };
+            let verb = verbs.remove(0);
+            verbs.push(VerbAst::UnlessPays {
+                cost,
+                verb: Box::new(verb),
+            });
+        } else {
+            stream.restore(cp_unless);
+        }
+    }
 
     // More clauses about the same subject: "you draw a card and lose 1 life"
     loop {

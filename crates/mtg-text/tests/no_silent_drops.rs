@@ -51,7 +51,7 @@ fn leftover_words_make_the_card_unsupported() {
         "Test Bolt",
         Some("{R}"),
         "Instant",
-        "~ deals 2 damage to any target unless you pay {2}.",
+        "~ deals 2 damage to any target unless that player discards a card.",
         None,
     )
     .expect_err("a dropped condition");

@@ -47,6 +47,8 @@ pub struct ResolutionContext {
     pub target_base: usize,
     /// The targets the effect being carried out chose.
     pub current_targets: Vec<TargetChoice>,
+    /// The effect that happens unless the controller pays, while they are asked.
+    pub pending_unless: Option<Effect>,
 }
 
 impl ResolutionContext {
@@ -63,6 +65,7 @@ impl ResolutionContext {
             target_cursor: 0,
             target_base: 0,
             current_targets: Vec::new(),
+            pending_unless: None,
         }
     }
 
@@ -935,6 +938,18 @@ impl Game {
                             qty,
                         });
                     }
+                }
+            }
+            Effect::UnlessPays { cost, effect } => {
+                if self.can_pay_ward_cost(controller, cost) {
+                    context.pending_unless = Some((**effect).clone());
+                    self.pending_request = Some(DecisionRequest::PayUnless {
+                        seat: controller,
+                        source: context.source_permanent(),
+                        cost: cost.clone(),
+                    });
+                } else {
+                    self.execute_effect(effect, controller, context);
                 }
             }
             Effect::CounterUnlessPays { cost } => {

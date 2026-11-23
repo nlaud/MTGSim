@@ -46,7 +46,11 @@ legalModes: Array<number>, } | { "kind": "chooseX", seat: number, spellGroupId: 
 /**
  * The spell or ability on the stack that is countered unless the cost is paid.
  */
-spell: GroupId, wardSource: GroupId, cost: Array<Cost>, } | { "kind": "chooseCopy", seat: number, 
+spell: GroupId, wardSource: GroupId, cost: Array<Cost>, } | { "kind": "payUnless", seat: number, 
+/**
+ * The permanent the ability is on.
+ */
+source: GroupId, cost: Array<Cost>, } | { "kind": "chooseCopy", seat: number, 
 /**
  * The permanent that is entering.
  */

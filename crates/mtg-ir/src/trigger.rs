@@ -265,6 +265,8 @@ pub enum EventPattern {
 pub enum DamageTargetFilter {
     Any,
     Player(PlayerFilter),
+    /// "a player or planeswalker"
+    PlayerOrPlaneswalker,
     Creature(Option<Filter>),
     Planeswalker,
     Battle,

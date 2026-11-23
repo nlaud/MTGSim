@@ -217,6 +217,8 @@ pub enum ScenarioCmd {
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
+    /// Answers an "unless you pay" effect: pay the cost or not.
+    ChoosePay(bool),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
@@ -591,6 +593,20 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 }
             };
             cmds.push(ScenarioCmd::ChooseOptional(accept));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose pay ") {
+            let pay = match rest.trim() {
+                "yes" => true,
+                "no" => false,
+                other => {
+                    return Err(anyhow!(
+                        "Line {line_num}: expected yes or no, got '{other}'"
+                    ));
+                }
+            };
+            cmds.push(ScenarioCmd::ChoosePay(pay));
             continue;
         }
 
