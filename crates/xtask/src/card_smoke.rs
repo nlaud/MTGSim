@@ -499,6 +499,13 @@ pub fn run_smoke_test_for_card_def(
                 Ok(Ok(())) => break,
                 Ok(Err(e)) => {
                     if !is_declaration {
+                        if std::env::var("SMOKE_DEBUG").is_ok() {
+                            eprintln!(
+                                "REQ {:?}
+BF {:?}",
+                                req, game.battlefield.groups
+                            );
+                        }
                         return Err(SmokeFailure::InvalidDecision {
                             step: step_idx,
                             decision: format!("{decision:?}"),
@@ -546,6 +553,24 @@ pub fn run_smoke_test_for_card_def(
         }
 
         if let Err(e) = checker.check_after_decision(&game, Some(&decision)) {
+            if std::env::var("SMOKE_DEBUG").is_ok() {
+                eprintln!(
+                    "LOG
+{}",
+                    game.full_log().join(
+                        "
+"
+                    )
+                );
+                eprintln!("PENDING {:?}", game.pending_request);
+                eprintln!("PCAST {:?}", game.pending_cast);
+                for g in &game.battlefield.groups {
+                    eprintln!(
+                        "BFG {:?} {:?} att={:?}",
+                        g.id, g.state.kind, g.state.attached_to
+                    );
+                }
+            }
             return Err(SmokeFailure::InvariantViolation {
                 step: step_idx,
                 decision: format!("{decision:?}"),
@@ -819,7 +844,7 @@ mod tests {
             "Test Giant Pump",
             Some("{G}"),
             "Instant",
-            Some("Target creature gets +3/+3 until end of turn."),
+            Some("Target creature gets +5/+1 until end of turn."),
             None,
             None,
             None,

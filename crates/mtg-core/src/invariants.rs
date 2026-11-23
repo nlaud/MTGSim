@@ -340,6 +340,11 @@ impl InvariantsChecker {
             if step_changed {
                 self.consecutive_priority_passes = 1;
                 self.seen_pass_trigger_fingerprints.clear();
+            } else if current_stack_size < self.last_stack_size {
+                // Something on the stack resolved, which is progress: a stack of several
+                // objects takes two passes for each one.
+                self.consecutive_priority_passes = 1;
+                self.seen_pass_trigger_fingerprints.clear();
             } else {
                 if current_stack_size > self.last_stack_size {
                     return Err(InvariantError::SoftLock {
@@ -640,7 +645,7 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
 
 /// Checks that a DecisionRequest can be answered legally by the player.
 pub fn check_decision_request_has_legal_answer(
-    _game: &Game,
+    game: &Game,
     req: &DecisionRequest,
 ) -> Result<(), InvariantError> {
     match req {
@@ -693,7 +698,13 @@ pub fn check_decision_request_has_legal_answer(
             mana_pool,
             ..
         } => {
-            if *can_auto_pay || !mana_abilities.is_empty() || mana_pool.can_pay(remaining) {
+            // A payment that can't be finished can still be backed out of with CancelCast,
+            // which puts the game back as it was before the spell or ability was started.
+            if *can_auto_pay
+                || !mana_abilities.is_empty()
+                || mana_pool.can_pay(remaining)
+                || game.cast_checkpoint.is_some()
+            {
                 Ok(())
             } else {
                 Err(InvariantError::NoLegalDecision(
@@ -890,8 +901,19 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 if legal_choices[i].is_empty() {
                     return None;
                 }
-                let idx = rng.next_bounded(legal_choices[i].len() as u64) as usize;
-                chosen.push(legal_choices[i][idx]);
+                // Each slot of a "two target" spell wants a different object (rule 115.3).
+                let fresh: Vec<_> = legal_choices[i]
+                    .iter()
+                    .filter(|c| !chosen.contains(*c))
+                    .copied()
+                    .collect();
+                let pool = if fresh.is_empty() {
+                    &legal_choices[i]
+                } else {
+                    &fresh
+                };
+                let idx = rng.next_bounded(pool.len() as u64) as usize;
+                chosen.push(pool[idx]);
             }
             Some(Decision::ChooseTargets { targets: chosen })
         }
@@ -927,7 +949,22 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             if options.is_empty() {
                 None
             } else {
-                let idx = rng.next_bounded(options.len() as u64) as usize;
+                // While paying, pick a color the cost still needs, as a player would: a random
+                // color can leave the cost unpayable.
+                let needed = game.pending_cast.as_ref().map(|p| {
+                    crate::mana_payment::unpaid_part(&game.players[p.seat].mana_pool, &p.cost)
+                });
+                let wanted = needed.and_then(|rem| {
+                    options.iter().position(|c| match c {
+                        ManaColor::White => rem.white > 0,
+                        ManaColor::Blue => rem.blue > 0,
+                        ManaColor::Black => rem.black > 0,
+                        ManaColor::Red => rem.red > 0,
+                        ManaColor::Green => rem.green > 0,
+                        ManaColor::Colorless => rem.colorless > 0,
+                    })
+                });
+                let idx = wanted.unwrap_or_else(|| rng.next_bounded(options.len() as u64) as usize);
                 Some(Decision::ChooseColorChoice {
                     choices: vec![(options[idx], amount.clone())],
                 })
