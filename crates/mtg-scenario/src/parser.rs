@@ -169,6 +169,10 @@ pub enum ScenarioCmd {
         sacrifice: Option<String>,
         /// Auto pay the mana cost. `cast unpaid` leaves the payment to later commands.
         auto_pay: bool,
+        /// The modes a modal spell asks for, as `modes 0,2`.
+        modes: Vec<usize>,
+        /// The X a spell asks for, as `x 3`.
+        x: Option<i64>,
     },
     Activate {
         seat: usize,
@@ -361,11 +365,14 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let name = caps.get(2).unwrap().as_str().to_string();
             let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
             let (targets, sacrifice) = parse_cast_args(rest)?;
+            let (modes, x) = parse_cast_choices(rest)?;
             cmds.push(ScenarioCmd::Cast {
                 name,
                 targets,
                 sacrifice,
                 auto_pay,
+                modes,
+                x,
             });
             continue;
         }
@@ -740,6 +747,23 @@ fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     Ok(items)
 }
 
+/// The choices a cast makes besides its targets: `modes 0,2` and `x 3`.
+fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
+    let re_modes = Regex::new(r#"\bmodes\s+(\d+(?:\s*,\s*\d+)*)"#).unwrap();
+    let re_x = Regex::new(r#"\bx\s+(\d+)\b"#).unwrap();
+    let mut modes = Vec::new();
+    if let Some(caps) = re_modes.captures(rest) {
+        for part in caps[1].split(',') {
+            modes.push(part.trim().parse::<usize>()?);
+        }
+    }
+    let x = match re_x.captures(rest) {
+        Some(caps) => Some(caps[1].parse::<i64>()?),
+        None => None,
+    };
+    Ok((modes, x))
+}
+
 fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
     let mut targets = Vec::new();
     let mut sacrifice = None;
@@ -749,24 +773,22 @@ fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
         return Ok((targets, sacrifice));
     }
 
-    let re_target_obj = Regex::new(r#"target\s+seat\s+(\d+)\s+"([^"]+)""#).unwrap();
-    let re_target_player = Regex::new(r#"target\s+seat\s+(\d+)(?:\s|$)"#).unwrap();
+    // A target is a player seat, or an object of a seat, in the order they are chosen.
+    let re_target = Regex::new(r#"target\s+seat\s+(\d+)(?:\s+"([^"]+)")?"#).unwrap();
     let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
 
     if let Some(caps) = re_sacrifice.captures(s) {
         sacrifice = Some(caps.get(1).unwrap().as_str().to_string());
     }
 
-    for caps in re_target_obj.captures_iter(s) {
+    for caps in re_target.captures_iter(s) {
         let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
-        let name = caps.get(2).unwrap().as_str().to_string();
-        targets.push(TargetArg::Object { seat, name });
-    }
-
-    if targets.is_empty() {
-        for caps in re_target_player.captures_iter(s) {
-            let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
-            targets.push(TargetArg::Player(seat));
+        match caps.get(2) {
+            Some(name) => targets.push(TargetArg::Object {
+                seat,
+                name: name.as_str().to_string(),
+            }),
+            None => targets.push(TargetArg::Player(seat)),
         }
     }
 

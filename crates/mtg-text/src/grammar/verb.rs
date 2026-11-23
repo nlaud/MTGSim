@@ -198,7 +198,7 @@ pub fn parse_verb_clause_for(
         let amount = parse_value(stream)?;
         let _ = stream.match_word("damage");
         let _ = stream.match_word("to");
-        let target = parse_noun_phrase(stream)?;
+        let target = parse_damage_recipient(stream)?;
         return Ok(VerbAst::DealDamage {
             source: subject,
             amount,
@@ -326,6 +326,36 @@ pub fn parse_verb_clause_for(
     Err(ParseError::Unparsed(stream.remaining_span()))
 }
 
+/// Who or what takes damage: "you", "that player", "its controller", or a noun phrase.
+fn parse_damage_recipient(stream: &mut TokenStream) -> Result<NounPhraseAst, ParseError> {
+    let head = |head: HeadNounAst| NounPhraseAst {
+        determiner: None,
+        adjectives: Vec::new(),
+        head,
+        qualifiers: Vec::new(),
+    };
+    let cp = stream.checkpoint();
+    if stream.match_word("you") && !matches!(stream.peek_word(), Some("control" | "cast")) {
+        return Ok(head(HeadNounAst::You));
+    }
+    stream.restore(cp);
+    if stream.match_word("that") && stream.match_word("player") {
+        return Ok(head(HeadNounAst::ThatPlayer));
+    }
+    stream.restore(cp);
+    if (stream.match_word("its")
+        || (stream.match_word("that")
+            && (stream.match_word("creature's")
+                || stream.match_word("permanent's")
+                || stream.match_word("spell's"))))
+        && stream.match_word("controller")
+    {
+        return Ok(head(HeadNounAst::ItsController));
+    }
+    stream.restore(cp);
+    parse_noun_phrase(stream)
+}
+
 pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     if stream.match_word("you") {
         return (SubjectAst::You, true);
@@ -428,6 +458,10 @@ pub fn parse_grants(
     loop {
         if let Some(kw) = try_parse_next_keyword(stream) {
             grants.push(ContinuousModificationAst::AddKeyword(kw));
+        } else if let Some(costs) = try_parse_ward(stream) {
+            grants.push(ContinuousModificationAst::AddAbility(Box::new(
+                AbilityAst::Ward(costs),
+            )));
         } else if let Some(ability) = try_parse_granted_ability(stream)? {
             grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
         } else {
@@ -448,12 +482,26 @@ pub fn parse_grants(
     Ok(grants)
 }
 
+/// Reads "ward {4}" or "ward - pay 3 life" that an object is given.
+fn try_parse_ward(stream: &mut TokenStream) -> Option<Vec<CostAst>> {
+    let cp = stream.checkpoint();
+    if stream.match_word("ward") {
+        let _ = stream.match_exact_token(&Token::Minus);
+        if let Ok(costs) = crate::grammar::cost::parse_costs(stream) {
+            return Some(costs);
+        }
+    }
+    stream.restore(cp);
+    None
+}
+
 /// Whether a keyword, quoted ability or "crew" follows.
 fn has_grant_ahead(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
     let found = try_parse_next_keyword(stream).is_some()
         || stream.peek_token() == Some(&Token::Symbol('"'))
-        || stream.peek_word() == Some("crew");
+        || stream.peek_word() == Some("crew")
+        || stream.peek_word() == Some("ward");
     stream.restore(cp);
     found
 }

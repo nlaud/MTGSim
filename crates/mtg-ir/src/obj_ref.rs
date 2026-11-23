@@ -28,8 +28,9 @@ pub enum PlayerRef {
     Controller(ObjRef),
     /// The owner of the referenced object(s).
     Owner(ObjRef),
-    /// The i-th target, which must be a player.
-    TargetPlayer(usize),
+    /// A chosen target player ("target player", "target opponent"). The effect owns the target
+    /// slot, so a spell that names two players has two effects.
+    Target(crate::target::TargetSpec),
     /// Every player matching a filter.
     Each(Filter),
     /// The player that triggered the ability.

@@ -10,7 +10,7 @@
 use crate::game::Game;
 use crate::object::{Group, ObjectKind, TargetChoice};
 use mtg_ir::Ability;
-use mtg_ir::effect::Effect;
+use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{CounterKind, Value};
 use mtg_ir::trigger::{EventPattern, Trigger, TriggeredAbility};
@@ -45,9 +45,15 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         Effect::GainLife { amount, .. } if value_is_static(amount) => Some(BatchClass::GainLife),
         Effect::LoseLife { amount, .. } if value_is_static(amount) => Some(BatchClass::LoseLife),
         // Damage to a creature could kill it between two copies, so only players count.
-        Effect::DealDamage { amount, .. }
+        Effect::DealDamage { target, amount }
             if value_is_static(amount)
-                && targets.iter().all(|t| matches!(t, TargetChoice::Player(_))) =>
+                && match target {
+                    Affected::Players(_) => true,
+                    Affected::Target(_) => {
+                        targets.iter().all(|t| matches!(t, TargetChoice::Player(_)))
+                    }
+                    Affected::Filtered(_) | Affected::Ref(_) => false,
+                } =>
         {
             Some(BatchClass::DealDamage)
         }
@@ -55,9 +61,11 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
             Some(BatchClass::CreateToken)
         }
         // Minus counters could kill the target between two copies.
-        Effect::PutCounters { counter, count, .. }
-            if value_is_static(count) && *counter != CounterKind::M1M1 =>
-        {
+        Effect::PutCounters {
+            target: Affected::Target(_),
+            counter,
+            count,
+        } if value_is_static(count) && *counter != CounterKind::M1M1 => {
             Some(BatchClass::PutCounters)
         }
         Effect::Draw { count, .. } if value_is_static(count) => Some(BatchClass::DrawCards),
@@ -211,7 +219,6 @@ pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
 mod tests {
     use super::*;
     use crate::qty::Qty;
-    use mtg_ir::effect::Affected;
     use mtg_ir::obj_ref::PlayerRef;
     use mtg_ir::target::{TargetFilter, TargetSpec};
 

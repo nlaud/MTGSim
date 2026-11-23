@@ -285,7 +285,10 @@ fn test_copy_spell_on_stack() {
             name: "Test Shock".to_string(),
             card_types: vec![CardType::Instant],
             abilities: vec![Ability::Spell(vec![Effect::DealDamage {
-                target: TargetSpec::new(TargetFilter::AnyTarget, 1),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::new(
+                    TargetFilter::AnyTarget,
+                    1,
+                )),
                 amount: Value::Fixed(Qty::from(3)),
             }])],
             ..CardFace::default()

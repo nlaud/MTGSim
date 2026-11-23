@@ -75,7 +75,7 @@ fn test_invented_damage_spell() {
     assert_eq!(
         face.abilities,
         vec![Ability::Spell(vec![Effect::DealDamage {
-            target: TargetSpec::single(TargetFilter::AnyTarget),
+            target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::AnyTarget)),
             amount: Value::Fixed(Qty::from(2)),
         }])]
     );
@@ -246,9 +246,9 @@ fn test_invented_bane_of_progress_shape() {
                 ])),
             },
             Effect::PutCounters {
-                target: TargetSpec::single(TargetFilter::Permanent(Filter::HasType(
-                    CardType::Creature
-                ))),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::single(
+                    TargetFilter::Permanent(Filter::HasType(CardType::Creature))
+                )),
                 counter: CounterKind::P1P1,
                 count: Value::Count(ObjRef::Result(0)),
             },

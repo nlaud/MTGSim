@@ -103,8 +103,15 @@ impl LoweringContext {
                 Ok(PlayerRef::Controller(r))
             }
             SubjectAst::ThatPlayer => Ok(PlayerRef::TriggeringPlayer),
-            SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent => {
-                Err(unsupported("A targeted player as the subject"))
+            SubjectAst::TargetPlayer(_) => {
+                self.target_count += 1;
+                Ok(PlayerRef::Target(TargetSpec::single(TargetFilter::Player)))
+            }
+            SubjectAst::TargetOpponent => {
+                self.target_count += 1;
+                Ok(PlayerRef::Target(TargetSpec::single(
+                    TargetFilter::Opponent,
+                )))
             }
             SubjectAst::EachPlayer => Ok(PlayerRef::Each(Filter::And(vec![]))),
             SubjectAst::EachOpponent => Ok(PlayerRef::Each(Filter::Controller(
@@ -672,15 +679,9 @@ pub fn lower_verb(
             })
         }
         VerbAst::DealDamage { amount, target, .. } => {
-            if !is_targeted(target) {
-                return Err(unsupported("Damage to something that is not a target"));
-            }
             let amount = amount_with_for_each(amount, sentence, ctx)?;
-            let target_spec = lower_target_spec(target, ctx)?;
-            Ok(Effect::DealDamage {
-                target: target_spec,
-                amount,
-            })
+            let target = lower_damage_target(target, ctx)?;
+            Ok(Effect::DealDamage { target, amount })
         }
         VerbAst::CreateToken {
             count,
@@ -720,13 +721,10 @@ pub fn lower_verb(
             counter,
             count,
         } => {
-            if !is_targeted(target) {
-                return Err(unsupported("Counters on something that is not a target"));
-            }
             let count = amount_with_for_each(count, sentence, ctx)?;
-            let target_spec = lower_target_spec(target, ctx)?;
+            let target = lower_affected(target, ctx)?;
             Ok(Effect::PutCounters {
-                target: target_spec,
+                target,
                 counter: *counter,
                 count,
             })
@@ -948,6 +946,33 @@ pub fn lower_verb(
                 duration: dur,
             })
         }
+    }
+}
+
+/// What damage hits: a chosen target, a player or the players an effect names, or every
+/// permanent that matches.
+fn lower_damage_target(
+    np: &NounPhraseAst,
+    ctx: &mut LoweringContext,
+) -> Result<Affected, ParseError> {
+    let plain = np.adjectives.is_empty() && np.qualifiers.is_empty();
+    match np.head {
+        HeadNounAst::You if plain => Ok(Affected::Players(PlayerRef::You)),
+        HeadNounAst::ThatPlayer if plain => Ok(Affected::Players(PlayerRef::TriggeringPlayer)),
+        HeadNounAst::ItsController if plain => {
+            let r = ctx.resolve_ref(&HeadNounAst::Its)?;
+            Ok(Affected::Players(PlayerRef::Controller(r)))
+        }
+        HeadNounAst::Opponent | HeadNounAst::Player
+            if plain && matches!(np.determiner, Some(DeterminerAst::Each)) =>
+        {
+            Ok(Affected::Players(if np.head == HeadNounAst::Opponent {
+                PlayerRef::Each(Filter::Controller(TargetController::Opponent))
+            } else {
+                PlayerRef::Each(Filter::And(vec![]))
+            }))
+        }
+        _ => lower_affected(np, ctx),
     }
 }
 

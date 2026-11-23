@@ -121,7 +121,9 @@ fn test_bane_of_progress_shape_ir() {
             ])),
         },
         Effect::PutCounters {
-            target: TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![]))),
+            target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                Filter::And(vec![]),
+            ))),
             counter: CounterKind::P1P1,
             count: Value::Count(ObjRef::Result(0)),
         },
@@ -143,7 +145,7 @@ fn test_non_power_property_ir() {
 
     // Non-power property shape: deal damage equal to its toughness
     let damage_eff = Effect::DealDamage {
-        target: TargetSpec::single(TargetFilter::AnyTarget),
+        target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::AnyTarget)),
         amount: Value::Property {
             of: ObjRef::Target(0),
             prop: ObjProperty::Toughness,

@@ -64,6 +64,12 @@ pub enum HeadNounAst {
     Card,
     Player,
     Opponent,
+    /// "you", as the one who takes damage.
+    You,
+    /// "that player", as the one who takes damage.
+    ThatPlayer,
+    /// "its controller" or "that creature's controller".
+    ItsController,
     AnyTarget,
     It,
     Its,

@@ -794,6 +794,7 @@ impl Game {
                 target: pending_target,
                 amount: evt.amount.clone(),
                 is_combat: true,
+                qty: Qty::ONE,
             };
             if let Ok(crate::replacement::PendingEvent::Damage {
                 amount: mod_amount, ..

@@ -223,9 +223,16 @@ fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
         return Some(DeterminerAst::Target);
     }
     if stream.match_word("each") {
+        // "each other creature" is every creature but the source.
+        if stream.match_word("other") {
+            return Some(DeterminerAst::Other);
+        }
         return Some(DeterminerAst::Each);
     }
     if stream.match_word("all") {
+        if stream.match_word("other") {
+            return Some(DeterminerAst::Other);
+        }
         return Some(DeterminerAst::All);
     }
     if stream.match_word("another") {

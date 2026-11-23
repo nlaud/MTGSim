@@ -297,7 +297,7 @@ fn render_player(p: &PlayerRef) -> String {
         PlayerRef::You => String::new(),
         PlayerRef::Controller(_) => "that controller".into(),
         PlayerRef::Owner(_) => "that owner".into(),
-        PlayerRef::TargetPlayer(_) => "target player".into(),
+        PlayerRef::Target(spec) => render_target_spec(spec),
         PlayerRef::Each(Filter::Controller(TargetController::Opponent)) => "each opponent".into(),
         PlayerRef::Each(_) => "each player".into(),
         PlayerRef::TriggeringPlayer => "that".into(),
@@ -371,6 +371,7 @@ fn render_affected(a: &Affected) -> String {
         Affected::Target(spec) => render_target_spec(spec),
         Affected::Filtered(f) => format!("each {}", render_filter(f)),
         Affected::Ref(r) => render_obj_ref(r),
+        Affected::Players(p) => render_player(p),
     }
 }
 
@@ -475,7 +476,7 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::DealDamage { target, amount } => format!(
             "~ deals {} damage to {}",
             render_value(amount),
-            render_target_spec(target)
+            render_affected(target)
         ),
         Effect::Draw { count, player } => format!(
             "{} draw {} card",
@@ -558,7 +559,7 @@ pub fn render_effect(e: &Effect) -> String {
             "put {} {} counter on {}",
             render_value(count),
             counter_word(*counter),
-            render_target_spec(target)
+            render_affected(target)
         ),
         Effect::CounterSpell { target } => format!("counter {}", render_target_spec(target)),
         Effect::CounterUnlessPays { cost } => format!(
@@ -705,12 +706,40 @@ fn render_modifications(mods: &[ContinuousModification]) -> String {
                 i += 1;
             }
             parts.push(format!("have {}", names.join(" ")));
+        } else if let Some(first) = be_words(&mods[i]) {
+            // "is a blue Frog creature" is one clause.
+            let mut words = vec![first];
+            while let Some(next) = mods.get(i + 1).and_then(be_words) {
+                words.push(next);
+                i += 1;
+            }
+            parts.push(format!("be {}", words.join(" ")));
         } else {
             parts.push(render_modification(&mods[i]));
         }
         i += 1;
     }
     parts.join(" and ")
+}
+
+/// The word a modification that says what an object is adds to "be a ...".
+fn be_words(m: &ContinuousModification) -> Option<String> {
+    match m {
+        ContinuousModification::AddType(t) | ContinuousModification::SetType(t) => {
+            Some(type_word(*t).to_string())
+        }
+        ContinuousModification::AddSubtype(s) | ContinuousModification::SetSubtype(s) => {
+            Some(s.to_lowercase())
+        }
+        ContinuousModification::AddColor(c) => Some(color_word(*c).to_string()),
+        ContinuousModification::SetColors(cs) => Some(
+            cs.iter()
+                .map(|c| color_word(*c))
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+        _ => None,
+    }
 }
 
 fn render_modification(m: &ContinuousModification) -> String {
@@ -1469,6 +1498,11 @@ const STOPWORDS: &[&str] = &[
 /// of saying the same thing.
 const PHRASES: &[(&str, &str)] = &[
     ("can't attack and can't block", "can't attack or block"),
+    ("with base power and toughness", "base power and toughness"),
+    ("has base power and toughness", "base power and toughness"),
+    ("have base power and toughness", "base power and toughness"),
+    ("in addition to its other types", ""),
+    ("in addition to their other types", ""),
     ("that player controls", "an opponent controls"),
     ("on the battlefield", ""),
     ("any target", "anytarget"),

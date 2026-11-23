@@ -1146,6 +1146,107 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     })))
 }
 
+/// Reads what follows "is": "an Angel in addition to its other types", "an artifact in addition
+/// to its other types", or "a blue Frog creature with base power and toughness 1/1". The first
+/// adds to the object, the second sets what it is (rules 205.1a, 205.1b, 613.1d to 613.1e).
+fn parse_type_change(
+    stream: &mut TokenStream,
+) -> Result<Option<Vec<ContinuousModificationAst>>, ParseError> {
+    let cp = stream.checkpoint();
+    if !(stream.match_word("a") || stream.match_word("an")) {
+        return Ok(None);
+    }
+    let mut colors = Vec::new();
+    let mut types = Vec::new();
+    let mut subtypes: Vec<String> = Vec::new();
+    while let Some(word) = stream.peek_word() {
+        let lower = word.to_lowercase();
+        if matches!(lower.as_str(), "with" | "in") {
+            break;
+        }
+        if let Some(c) = crate::registry::parse_color(&lower) {
+            colors.push(c);
+        } else if let Some(t) = crate::registry::parse_card_type(&lower) {
+            types.push(t);
+        } else if let Some(st) = crate::registry::lookup_subtype(&lower) {
+            subtypes.push(st);
+        } else if stream
+            .peek_source()
+            .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
+        {
+            // A creature type no loaded card has yet is written with a capital.
+            let mut chars = lower.chars();
+            let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
+            subtypes.push(first.unwrap_or_default() + chars.as_str());
+        } else {
+            break;
+        }
+        stream.next();
+    }
+    if colors.is_empty() && types.is_empty() && subtypes.is_empty() {
+        stream.restore(cp);
+        return Ok(None);
+    }
+    let mut mods = Vec::new();
+    let additive = stream.match_word("in")
+        && stream.match_word("addition")
+        && stream.match_word("to")
+        && (stream.match_word("its") || stream.match_word("their"))
+        && stream.match_word("other")
+        && stream.match_word("types");
+    if additive {
+        mods.extend(colors.into_iter().map(ContinuousModificationAst::AddColor));
+        mods.extend(types.into_iter().map(ContinuousModificationAst::AddType));
+        mods.extend(
+            subtypes
+                .into_iter()
+                .map(ContinuousModificationAst::AddSubtype),
+        );
+        return Ok(Some(mods));
+    }
+    // Setting what an object is needs a card type, so that the old ones are replaced.
+    if types.is_empty() {
+        stream.restore(cp);
+        return Ok(None);
+    }
+    if !colors.is_empty() {
+        mods.push(ContinuousModificationAst::SetColors(colors));
+    }
+    for (i, t) in types.into_iter().enumerate() {
+        mods.push(if i == 0 {
+            ContinuousModificationAst::SetType(t)
+        } else {
+            ContinuousModificationAst::AddType(t)
+        });
+    }
+    // Setting the card type drops the old creature types too.
+    for (i, st) in subtypes.into_iter().enumerate() {
+        mods.push(if i == 0 {
+            ContinuousModificationAst::SetSubtype(st)
+        } else {
+            ContinuousModificationAst::AddSubtype(st)
+        });
+    }
+    if stream.match_word("with") {
+        let pt = stream.match_word("base")
+            && stream.match_word("power")
+            && stream.match_word("and")
+            && stream.match_word("toughness");
+        let Some(Token::Pt(p, t)) = stream.peek_token().cloned() else {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        };
+        if !pt {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        stream.next();
+        mods.push(ContinuousModificationAst::SetPt {
+            power: ValueAst::Fixed(i64::from(p)),
+            toughness: ValueAst::Fixed(i64::from(t)),
+        });
+    }
+    Ok(Some(mods))
+}
+
 /// Whether a double quote opens before the end of the sentence.
 fn quote_ahead(stream: &TokenStream) -> bool {
     let mut offset = 0;
@@ -1314,6 +1415,10 @@ fn parse_static_clause(
         if stream.match_word("every") && stream.match_word("creature") && stream.match_word("type")
         {
             modifications.push(ContinuousModificationAst::AllCreatureTypes);
+            return Ok(true);
+        }
+        if let Some(mods) = parse_type_change(stream)? {
+            modifications.extend(mods);
             return Ok(true);
         }
         stream.restore(cp);
@@ -2277,6 +2382,14 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
             break;
         }
         let inherited = verbs.last().and_then(verb_subject);
+        // Two clauses about a targeted player would each choose a target of their own.
+        if matches!(
+            inherited,
+            Some(SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent)
+        ) {
+            stream.restore(cp_and);
+            break;
+        }
         match parse_verb_clause_for(stream, inherited) {
             Ok(next) => verbs.push(next),
             Err(_) => {

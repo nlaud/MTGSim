@@ -31,10 +31,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 ..Default::default()
             }),
             abilities: vec![Ability::Spell(vec![Effect::DealDamage {
-                target: TargetSpec {
+                target: mtg_ir::effect::Affected::Target(TargetSpec {
                     filter: TargetFilter::AnyTarget,
                     count: 1,
-                },
+                }),
                 amount: Value::Fixed(Qty::from(3)),
             }])],
             ..Default::default()

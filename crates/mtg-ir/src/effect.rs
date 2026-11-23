@@ -21,6 +21,28 @@ pub enum Affected {
     Filtered(Filter),
     /// One object an earlier part of the ability named ("that creature", "it").
     Ref(crate::obj_ref::ObjRef),
+    /// Players, for an effect that hits permanents and players alike, such as damage to
+    /// "each opponent" or to "you".
+    Players(PlayerRef),
+}
+
+impl Affected {
+    /// The target this names, if any: a chosen target, or a chosen player.
+    pub fn target_spec(&self) -> Option<&TargetSpec> {
+        match self {
+            Self::Target(spec) => Some(spec),
+            Self::Players(PlayerRef::Target(spec)) => Some(spec),
+            _ => None,
+        }
+    }
+
+    pub fn target_spec_mut(&mut self) -> Option<&mut TargetSpec> {
+        match self {
+            Self::Target(spec) => Some(spec),
+            Self::Players(PlayerRef::Target(spec)) => Some(spec),
+            _ => None,
+        }
+    }
 }
 
 /// An atomic effect performed by a spell or ability (rules 608, 609).
@@ -29,7 +51,7 @@ pub enum Affected {
 #[ts(export, rename_all = "camelCase")]
 pub enum Effect {
     DealDamage {
-        target: TargetSpec,
+        target: Affected,
         amount: Value,
     },
     Draw {
@@ -68,7 +90,7 @@ pub enum Effect {
         player: PlayerRef,
     },
     PutCounters {
-        target: TargetSpec,
+        target: Affected,
         counter: CounterKind,
         count: Value,
     },
@@ -156,92 +178,66 @@ pub enum Effect {
 impl Effect {
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
-            Self::DealDamage { target, .. }
-            | Self::PutCounters { target, .. }
-            | Self::CounterSpell { target }
+            Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
             | Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::Attach { target } => Some(target),
-            Self::Destroy {
-                target: Affected::Target(target),
-            }
-            | Self::Exile {
-                target: Affected::Target(target),
-            }
-            | Self::Sacrifice {
-                target: Affected::Target(target),
-            }
-            | Self::Tap {
-                target: Affected::Target(target),
-            }
-            | Self::Untap {
-                target: Affected::Target(target),
-            }
+            Self::DealDamage { target, .. }
+            | Self::PutCounters { target, .. }
+            | Self::Destroy { target }
+            | Self::Exile { target }
+            | Self::Sacrifice { target }
+            | Self::Tap { target }
+            | Self::Untap { target }
+            | Self::Transform { target }
+            | Self::Flip { target }
             | Self::ContinuousMod {
-                affected: Affected::Target(target),
-                ..
+                affected: target, ..
             }
             | Self::Continuous {
-                affected: Affected::Target(target),
-                ..
+                affected: target, ..
             }
-            | Self::GrantTrigger {
-                target: Affected::Target(target),
-                ..
-            }
-            | Self::Transform {
-                target: Affected::Target(target),
-            }
-            | Self::Flip {
-                target: Affected::Target(target),
-            } => Some(target),
+            | Self::GrantTrigger { target, .. } => target.target_spec(),
+            Self::Draw { player, .. }
+            | Self::GainLife { player, .. }
+            | Self::LoseLife { player, .. } => match player {
+                PlayerRef::Target(spec) => Some(spec),
+                _ => None,
+            },
             _ => None,
         }
     }
 
     pub fn target_spec_mut(&mut self) -> Option<&mut TargetSpec> {
         match self {
-            Self::DealDamage { target, .. }
-            | Self::PutCounters { target, .. }
-            | Self::CounterSpell { target }
+            Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
             | Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::Attach { target } => Some(target),
-            Self::Destroy {
-                target: Affected::Target(target),
-            }
-            | Self::Exile {
-                target: Affected::Target(target),
-            }
-            | Self::Sacrifice {
-                target: Affected::Target(target),
-            }
-            | Self::Tap {
-                target: Affected::Target(target),
-            }
-            | Self::Untap {
-                target: Affected::Target(target),
-            }
+            Self::DealDamage { target, .. }
+            | Self::PutCounters { target, .. }
+            | Self::Destroy { target }
+            | Self::Exile { target }
+            | Self::Sacrifice { target }
+            | Self::Tap { target }
+            | Self::Untap { target }
+            | Self::Transform { target }
+            | Self::Flip { target }
             | Self::ContinuousMod {
-                affected: Affected::Target(target),
-                ..
+                affected: target, ..
             }
             | Self::Continuous {
-                affected: Affected::Target(target),
-                ..
+                affected: target, ..
             }
-            | Self::GrantTrigger {
-                target: Affected::Target(target),
-                ..
-            }
-            | Self::Transform {
-                target: Affected::Target(target),
-            }
-            | Self::Flip {
-                target: Affected::Target(target),
-            } => Some(target),
+            | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
+            Self::Draw { player, .. }
+            | Self::GainLife { player, .. }
+            | Self::LoseLife { player, .. } => match player {
+                PlayerRef::Target(spec) => Some(spec),
+                _ => None,
+            },
             _ => None,
         }
     }

@@ -124,17 +124,17 @@ fn catalog() -> Arc<SimpleCatalog> {
     cat.add(spell(
         "test-bolt",
         vec![Effect::DealDamage {
-            target: TargetSpec::new(TargetFilter::Player, 1),
+            target: mtg_ir::effect::Affected::Target(TargetSpec::new(TargetFilter::Player, 1)),
             amount: fixed(1),
         }],
     ));
     cat.add(spell(
         "test-grow",
         vec![Effect::PutCounters {
-            target: TargetSpec::new(
+            target: mtg_ir::effect::Affected::Target(TargetSpec::new(
                 TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 1,
-            ),
+            )),
             counter: CounterKind::P1P1,
             count: fixed(1),
         }],

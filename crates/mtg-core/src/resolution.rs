@@ -39,6 +39,14 @@ pub struct ResolutionContext {
     pub x_value: Option<Qty>,
     pub chosen_modes: Vec<usize>,
     pub batch_qty: Qty,
+    /// How many of `targets` earlier effects of the ability have used. Each effect that names
+    /// a target owns the next targets in the list (rule 115.1).
+    pub target_cursor: usize,
+    /// Where the targets of the current mode start: a mode refers to its own targets as the
+    /// first, second and so on (rule 700.2).
+    pub target_base: usize,
+    /// The targets the effect being carried out chose.
+    pub current_targets: Vec<TargetChoice>,
 }
 
 impl ResolutionContext {
@@ -52,7 +60,15 @@ impl ResolutionContext {
             x_value: None,
             chosen_modes: Vec::new(),
             batch_qty: Qty::ONE,
+            target_cursor: 0,
+            target_base: 0,
+            current_targets: Vec::new(),
         }
+    }
+
+    /// The `i`-th target of the current mode, or of the whole ability when it has no modes.
+    pub fn target_at(&self, i: usize) -> Option<&TargetChoice> {
+        self.targets.get(self.target_base + i)
     }
 
     /// The permanent that is the source of the ability, for "itself" and "another" in filters.
@@ -137,13 +153,14 @@ impl ResolutionContext {
     {
         match pref {
             PlayerRef::You => vec![controller],
-            PlayerRef::TargetPlayer(i) => {
-                if let Some(TargetChoice::Player(p)) = self.targets.get(*i) {
-                    vec![p.0]
-                } else {
-                    vec![]
-                }
-            }
+            PlayerRef::Target(_) => self
+                .current_targets
+                .iter()
+                .filter_map(|t| match t {
+                    TargetChoice::Player(p) => Some(p.0),
+                    TargetChoice::Object(_) => None,
+                })
+                .collect(),
             PlayerRef::TriggeringPlayer => {
                 if let Some(ref tc) = self.trigger_context
                     && let Some(p) = tc.triggering_player
@@ -533,15 +550,26 @@ impl Game {
     ) {
         let mut step_res = StepResult::default();
 
+        // An effect that names a target owns the next targets in the list.
+        if !matches!(eff, Effect::Modal(_)) {
+            let slots = effect_target_slots(eff, self.players.len());
+            let start = context.target_cursor.min(context.targets.len());
+            let end = (start + slots).min(context.targets.len());
+            context.current_targets = context.targets[start..end].to_vec();
+            context.target_cursor += slots;
+        }
+
         match eff {
-            Effect::DealDamage { target: _, amount } => {
+            Effect::DealDamage { target, amount } => {
                 let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
-                for target in &context.targets {
+                let source = context.source_permanent();
+                for (target, qty) in self.damage_recipients(target, controller, context) {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
-                        source: context.source,
-                        target: *target,
+                        source,
+                        target,
                         amount: amt.clone(),
                         is_combat: false,
+                        qty,
                     });
                 }
             }
@@ -746,7 +774,7 @@ impl Game {
                 let cnt = self.eval_context_value(count, context);
                 let total_cnt = &cnt * &context.batch_qty;
                 let recipients = self.eval_context_player(player, controller, context);
-                let target_gid = context.targets.first().and_then(|t| match t {
+                let target_gid = context.current_targets.first().and_then(|t| match t {
                     TargetChoice::Object(gid) => Some(*gid),
                     _ => None,
                 });
@@ -826,7 +854,7 @@ impl Game {
                 target: _,
                 choose_new_targets,
             } => {
-                let target_gid = context.targets.first().and_then(|t| match t {
+                let target_gid = context.current_targets.first().and_then(|t| match t {
                     TargetChoice::Object(gid) => Some(*gid),
                     _ => None,
                 });
@@ -868,7 +896,7 @@ impl Game {
                         })
                         .map(|g| (g.id, g.qty.clone(), g.state.clone()))
                         .collect(),
-                    Affected::Target(_) | Affected::Ref(_) => {
+                    Affected::Target(_) | Affected::Ref(_) | Affected::Players(_) => {
                         self.get_affected_groups(target, controller, context)
                     }
                 };
@@ -884,28 +912,26 @@ impl Game {
                 }
             }
             Effect::PutCounters {
-                target: _,
+                target,
                 counter,
                 count,
             } => {
                 let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
-                for target in &context.targets {
-                    if let TargetChoice::Object(gid) = target {
-                        if self
-                            .modify_battlefield_state(*gid, &Qty::ONE, |state| {
-                                *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
-                            })
-                            .is_some()
-                        {
-                            self.game_events.push(GameEvent {
-                                kind: GameEventKind::Counters {
-                                    object: *gid,
-                                    counter: *counter,
-                                    count: cnt.clone(),
-                                },
-                                qty: Qty::ONE,
-                            });
-                        }
+                for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
+                    if self
+                        .modify_battlefield_state(gid, &qty, |state| {
+                            *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
+                        })
+                        .is_some()
+                    {
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::Counters {
+                                object: gid,
+                                counter: *counter,
+                                count: cnt.clone(),
+                            },
+                            qty,
+                        });
                     }
                 }
             }
@@ -927,7 +953,7 @@ impl Game {
                 }
             }
             Effect::CounterSpell { target: _ } => {
-                if let Some(TargetChoice::Object(gid)) = context.targets.first()
+                if let Some(TargetChoice::Object(gid)) = context.current_targets.first()
                     && let Some(pos) = self.stack.runs.iter().position(|r| r.id == *gid)
                 {
                     let spell = self.stack.runs.remove(pos);
@@ -1166,7 +1192,9 @@ impl Game {
                 });
             }
             Effect::Attach { target: _ } => {
-                if let Some(TargetChoice::Object(target_gid)) = context.targets.first().cloned() {
+                if let Some(TargetChoice::Object(target_gid)) =
+                    context.current_targets.first().cloned()
+                {
                     if let Some(target_group) = self.battlefield.find(target_gid) {
                         let chars = self.compute_characteristics(target_group);
                         if chars.card_types.contains(&CardType::Creature)
@@ -1231,13 +1259,17 @@ impl Game {
                 }
             }
             Effect::Modal(modes) => {
+                let outer_base = context.target_base;
                 for mode_idx in &context.chosen_modes.clone() {
                     if let Some(m) = modes.modes.get(*mode_idx) {
+                        // A mode refers to its own targets from the first on.
+                        context.target_base = context.target_cursor;
                         for sub_eff in &m.effects {
                             self.execute_effect(sub_eff, controller, context);
                         }
                     }
                 }
+                context.target_base = outer_base;
             }
         }
 
@@ -1417,7 +1449,7 @@ impl Game {
         let prop_lookup = |obj_ref: &ObjRef, prop: ObjProperty| -> i64 {
             match obj_ref {
                 ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.targets.get(*i) {
+                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
                         if let Some(g) = self.battlefield.find(*gid) {
                             return self.get_object_property(&g.state, prop);
                         }
@@ -1610,7 +1642,7 @@ impl Game {
         let controller_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
             match obj_ref {
                 ObjRef::Target(i) => {
-                    if let Some(TargetChoice::Object(gid)) = context.targets.get(*i) {
+                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
                         if let Some(g) = self.battlefield.find(*gid) {
                             return vec![g.state.controller.0];
                         }
@@ -1618,7 +1650,7 @@ impl Game {
                             return vec![snap.state.controller.0];
                         }
                     }
-                    if let Some(TargetChoice::Player(p)) = context.targets.get(*i) {
+                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
                         return vec![p.0];
                     }
                     vec![]
@@ -1664,6 +1696,33 @@ impl Game {
         context.eval_player(pref, controller, &controller_lookup)
     }
 
+    /// What damage hits: the chosen targets, the players an effect names, or every permanent that
+    /// matches, each with how many identical objects take it.
+    pub(crate) fn damage_recipients(
+        &self,
+        target: &Affected,
+        controller: usize,
+        context: &ResolutionContext,
+    ) -> Vec<(TargetChoice, Qty)> {
+        match target {
+            Affected::Target(_) => context
+                .current_targets
+                .iter()
+                .map(|t| (*t, Qty::ONE))
+                .collect(),
+            Affected::Players(player) => self
+                .eval_context_player(player, controller, context)
+                .into_iter()
+                .map(|seat| (TargetChoice::Player(PlayerId(seat)), Qty::ONE))
+                .collect(),
+            _ => self
+                .get_affected_groups(target, controller, context)
+                .into_iter()
+                .map(|(gid, qty, _)| (TargetChoice::Object(gid), qty))
+                .collect(),
+        }
+    }
+
     pub(crate) fn get_affected_groups(
         &self,
         affected: &Affected,
@@ -1674,7 +1733,7 @@ impl Game {
             Affected::Target(_) => {
                 // A target is one object, even when it sits in a counted pile of equal objects.
                 let mut list = Vec::new();
-                for t in &context.targets {
+                for t in &context.current_targets {
                     if let TargetChoice::Object(gid) = t
                         && let Some(g) = self.battlefield.find(*gid)
                     {
@@ -1686,7 +1745,7 @@ impl Game {
             Affected::Ref(obj_ref) => {
                 // One object an earlier step named.
                 let gid = match obj_ref {
-                    mtg_ir::obj_ref::ObjRef::Target(i) => match context.targets.get(*i) {
+                    mtg_ir::obj_ref::ObjRef::Target(i) => match context.target_at(*i) {
                         Some(TargetChoice::Object(gid)) => Some(*gid),
                         _ => None,
                     },
@@ -1712,6 +1771,8 @@ impl Game {
                     .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
                     .unwrap_or_default()
             }
+            // Players are not permanents.
+            Affected::Players(_) => Vec::new(),
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();
                 for g in &self.battlefield.groups {
@@ -1727,6 +1788,19 @@ impl Game {
                 list
             }
         }
+    }
+}
+
+/// How many targets an effect asks for: one per slot (rule 115.1d), and a slot per opponent for
+/// a target of each opponent (rule 115.1c).
+pub(crate) fn effect_target_slots(eff: &Effect, players: usize) -> usize {
+    let Some(spec) = eff.target_spec() else {
+        return 0;
+    };
+    let count = spec.count.max(1) as usize;
+    match spec.filter {
+        mtg_ir::target::TargetFilter::PerOpponent(_) => count * players.saturating_sub(1),
+        _ => count,
     }
 }
 

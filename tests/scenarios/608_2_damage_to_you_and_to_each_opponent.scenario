@@ -1,0 +1,13 @@
+# 608.2 and 120.3 - Damage can name the controller or each opponent without choosing a target
+card "Test Mountain" Land - Mountain
+card "Test Blaze" {1}{R} Sorcery: ~ deals 3 damage to each opponent.\n~ deals 1 damage to you.
+seat 1 battlefield: Test Mountain x2
+seat 1 hand: Test Blaze x1
+seat 1 life: 10
+seat 2 life: 10
+turn 1 main1 seat 1
+cast "Test Blaze"
+auto pay
+pass all
+expect seat 2 life: 7
+expect seat 1 life: 9

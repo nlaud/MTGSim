@@ -223,6 +223,8 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 targets,
                 sacrifice,
                 auto_pay,
+                modes,
+                x,
             } => {
                 if game.pending_request.is_none() {
                     let _ = game.advance();
@@ -260,6 +262,21 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                                 choice_index: chosen_idx,
                             })
                             .map_err(|e| anyhow!("Failed to choose face for '{name}': {e}"))?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseModes { .. } => {
+                            game.submit(Decision::ChooseModes {
+                                modes: modes.clone(),
+                            })
+                            .map_err(|e| anyhow!("Failed to choose modes for '{name}': {e}"))?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseX { .. } => {
+                            let x_value = x.ok_or_else(|| anyhow!("'{name}' asks for X"))?;
+                            game.submit(Decision::ChooseX {
+                                x_value: Qty::from(x_value),
+                            })
+                            .map_err(|e| anyhow!("Failed to choose X for '{name}': {e}"))?;
                             req = game.advance();
                         }
                         DecisionRequest::ChooseTargets { .. } => {

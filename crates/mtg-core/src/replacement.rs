@@ -62,6 +62,8 @@ pub enum PendingEvent {
         target: TargetChoice,
         amount: Qty,
         is_combat: bool,
+        /// How many identical objects of a pile take the damage, each of them the full amount.
+        qty: Qty,
     },
     CreateTokens {
         seat: usize,
@@ -872,6 +874,7 @@ impl Game {
                 source,
                 target,
                 amount,
+                qty,
                 ..
             } => {
                 if amount > Qty::ZERO {
@@ -923,7 +926,7 @@ impl Game {
                                 .unwrap_or(false);
 
                             let modified = if is_planeswalker {
-                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                self.modify_battlefield_state(gid, &qty, |state| {
                                     let current = state
                                         .counters
                                         .get(&CounterKind::Loyalty)
@@ -935,7 +938,7 @@ impl Game {
                                         .insert(CounterKind::Loyalty, &current - &remove);
                                 })
                             } else if is_battle {
-                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                self.modify_battlefield_state(gid, &qty, |state| {
                                     let current = state
                                         .counters
                                         .get(&CounterKind::Defense)
@@ -947,7 +950,7 @@ impl Game {
                                         .insert(CounterKind::Defense, &current - &remove);
                                 })
                             } else {
-                                self.modify_battlefield_state(gid, &Qty::ONE, |state| {
+                                self.modify_battlefield_state(gid, &qty, |state| {
                                     state.marked_damage += dmg;
                                 })
                             };
@@ -959,7 +962,7 @@ impl Game {
                                         target,
                                         amount,
                                     },
-                                    qty: Qty::ONE,
+                                    qty,
                                 });
                             }
                         }

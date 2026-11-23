@@ -405,6 +405,7 @@ fn test_planeswalker_combat_damage_and_death() {
         target: TargetChoice::Object(pw_id),
         amount: Qty::from(2),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
 
     // Loyalty is now 0 -> SBA 704.5i puts planeswalker into graveyard
@@ -461,6 +462,7 @@ fn test_battle_siege_defense_and_defeated() {
         target: TargetChoice::Object(battle_id),
         amount: Qty::from(2),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
 
     // 5. Run SBAs: SBA 704.5v defeats battle at 0 defense, emits BattleDefeated, sends to GY

@@ -1,10 +1,13 @@
 //! Parser tests for common Oracle patterns, one group per pattern.
 //! Every card here is invented, and its wording is invented too.
 
+use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
-use mtg_ir::effect::Effect;
+use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::Filter;
 use mtg_ir::mana::Color;
+use mtg_ir::obj_ref::{CounterKind, ObjRef, PlayerRef};
+use mtg_ir::target::{TargetFilter, TargetSpec};
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardFace};
 use mtg_text::ParseError;
@@ -25,6 +28,16 @@ fn parse(
         pt.map(|p| p.1),
         None,
         None,
+    )
+}
+
+fn creature(text: &str) -> Result<CardFace, ParseError> {
+    parse(
+        "Test Beast",
+        Some("{2}{G}"),
+        "Creature - Beast",
+        text,
+        Some(("3", "3")),
     )
 }
 
@@ -122,4 +135,214 @@ fn a_granted_trigger_may_do_two_things() {
 #[test]
 fn a_dangling_and_without_a_clause_is_rejected() {
     assert!(sorcery("You draw a card and banana.").is_err());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Counters and damage that do not name a target
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn counters_on_the_source_are_not_targeted() {
+    let face = creature("When this creature attacks, put a +1/+1 counter on this creature.")
+        .expect("parse");
+    match &face.abilities[0] {
+        Ability::Triggered(t) => match &t.effects[0] {
+            Effect::PutCounters {
+                target, counter, ..
+            } => {
+                assert_eq!(*target, Affected::Ref(ObjRef::Source));
+                assert_eq!(*counter, CounterKind::P1P1);
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn counters_on_each_matching_permanent_are_a_filter() {
+    let face = sorcery("Put three +1/+1 counters on each creature you control.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => assert!(matches!(
+            &effs[0],
+            Effect::PutCounters {
+                target: Affected::Filtered(_),
+                ..
+            }
+        )),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn damage_to_you_and_to_each_opponent() {
+    let face =
+        sorcery("~ deals 3 damage to each opponent.\n~ deals 1 damage to you.").expect("parse");
+    match &face.abilities[..] {
+        [Ability::Spell(a), Ability::Spell(b)] => {
+            assert!(matches!(
+                &a[0],
+                Effect::DealDamage {
+                    target: Affected::Players(PlayerRef::Each(_)),
+                    ..
+                }
+            ));
+            assert!(matches!(
+                &b[0],
+                Effect::DealDamage {
+                    target: Affected::Players(PlayerRef::You),
+                    ..
+                }
+            ));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn damage_to_each_creature_is_a_filter() {
+    let face = sorcery("~ deals 2 damage to each other creature.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => assert!(matches!(
+            &effs[0],
+            Effect::DealDamage {
+                target: Affected::Filtered(_),
+                ..
+            }
+        )),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_chosen_target_still_gets_a_target_slot() {
+    let face = sorcery("~ deals 2 damage to target creature.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => {
+            assert!(effs[0].target_spec().is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A targeted player as the subject
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn target_player_is_the_subject_of_a_verb() {
+    let face = sorcery("Target player draws two cards.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::Draw { player, .. } => {
+                assert_eq!(
+                    *player,
+                    PlayerRef::Target(TargetSpec::single(TargetFilter::Player))
+                );
+                assert!(effs[0].target_spec().is_some());
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn target_opponent_loses_life() {
+    let face = sorcery("Target opponent loses 4 life.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => assert_eq!(
+            effs[0].target_spec(),
+            Some(&TargetSpec::single(TargetFilter::Opponent))
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_targeted_player_cannot_be_the_subject_of_two_clauses() {
+    // Each clause would pick a target of its own, so the sentence is not read.
+    assert!(sorcery("Target player draws a card and loses 2 life.").is_err());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Setting or adding what an object is
+// ---------------------------------------------------------------------------------------------
+
+fn aura(text: &str) -> Result<CardFace, ParseError> {
+    parse(
+        "Test Aura",
+        Some("{1}{U}"),
+        "Enchantment - Aura",
+        &format!("Enchant creature\n{text}"),
+        None,
+    )
+}
+
+#[test]
+fn an_aura_sets_color_types_and_base_power_and_toughness() {
+    let face = aura(
+        "Enchanted creature loses all abilities and is a green Newt creature with base power and toughness 1/1.",
+    )
+    .expect("parse");
+    let s = static_of(&face, 0);
+    assert_eq!(s.modifications.len(), 5);
+    assert_eq!(s.modifications[0], ContinuousModification::LoseAllAbilities);
+    assert_eq!(
+        s.modifications[1],
+        ContinuousModification::SetColors(vec![Color::Green])
+    );
+    assert_eq!(
+        s.modifications[2],
+        ContinuousModification::SetType(CardType::Creature)
+    );
+    assert_eq!(
+        s.modifications[3],
+        ContinuousModification::SetSubtype("Newt".to_string())
+    );
+    assert!(matches!(
+        s.modifications[4],
+        ContinuousModification::SetPt { .. }
+    ));
+}
+
+#[test]
+fn an_aura_adds_a_type_in_addition() {
+    let face =
+        aura("Enchanted creature gets +1/+1 and is a Seraph in addition to its other types.")
+            .expect("parse");
+    let s = static_of(&face, 0);
+    assert_eq!(
+        s.modifications,
+        vec![
+            ContinuousModification::ModifyPt {
+                power: 1,
+                toughness: 1
+            },
+            ContinuousModification::AddSubtype("Seraph".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_set_without_a_card_type_is_rejected() {
+    assert!(aura("Enchanted creature is a Seraph.").is_err());
+}
+
+#[test]
+fn equipment_grants_ward() {
+    let face = parse(
+        "Test Boots",
+        Some("{1}"),
+        "Artifact - Equipment",
+        "Equipped creature has flying and ward {2}.\nEquip {1}",
+        None,
+    )
+    .expect("parse");
+    let s = static_of(&face, 0);
+    assert_eq!(s.modifications.len(), 2);
+    assert!(matches!(
+        &s.modifications[1],
+        ContinuousModification::AddAbility(a) if matches!(a.as_ref(), Ability::Ward(_))
+    ));
 }

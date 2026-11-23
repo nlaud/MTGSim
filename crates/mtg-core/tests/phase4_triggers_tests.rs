@@ -267,9 +267,9 @@ fn test_rule_603_3d_legal_target_check() {
                 one_or_more: false,
             },
             effects: vec![Effect::DealDamage {
-                target: TargetSpec::single(TargetFilter::Permanent(Filter::HasType(
-                    CardType::Creature,
-                ))),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::single(
+                    TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
+                )),
                 amount: Value::Fixed(Qty::from(2)),
             }],
             optional: false,

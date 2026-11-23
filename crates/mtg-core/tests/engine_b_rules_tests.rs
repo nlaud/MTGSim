@@ -440,6 +440,7 @@ fn rule_122_1c_shield_counter_prevents_damage_once() {
             target: TargetChoice::Object(gid),
             amount: Qty::from(3),
             is_combat: false,
+            qty: mtg_core::Qty::ONE,
         });
     };
     hit(&mut game, bear);

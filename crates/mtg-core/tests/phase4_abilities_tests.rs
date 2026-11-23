@@ -75,10 +75,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 Ability::Activated {
                     costs: vec![Cost::Loyalty(-2)],
                     effects: vec![Effect::DealDamage {
-                        target: TargetSpec {
+                        target: mtg_ir::effect::Affected::Target(TargetSpec {
                             filter: TargetFilter::AnyTarget,
                             count: 1,
-                        },
+                        }),
                         amount: Value::Fixed(Qty::from(2)),
                     }],
                     is_mana_ability: false,

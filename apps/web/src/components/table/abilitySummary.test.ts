@@ -49,7 +49,7 @@ describe('abilitySummary', () => {
       summarizeEffect({
         dealDamage: {
           amount: { fixed: '3' },
-          target: { filter: 'anyTarget', count: 1 },
+          target: { target: { filter: 'anyTarget', count: 1 } },
         },
       }),
     ).toBe('Deal 3 damage');

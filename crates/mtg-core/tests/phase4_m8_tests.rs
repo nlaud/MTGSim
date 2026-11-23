@@ -75,7 +75,9 @@ fn test_modal_spell_choose_mode_and_resolve() {
                     Mode {
                         description: "Deal 3 damage to target player".to_string(),
                         effects: vec![Effect::DealDamage {
-                            target: TargetSpec::single(TargetFilter::Player),
+                            target: mtg_ir::effect::Affected::Target(TargetSpec::single(
+                                TargetFilter::Player,
+                            )),
                             amount: Value::Fixed(Qty::from(3)),
                         }],
                         targets: vec![TargetSpec::single(TargetFilter::Player)],
@@ -162,7 +164,7 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
             enchant_filter: None,
             keywords: Vec::new(),
             abilities: vec![Ability::Spell(vec![Effect::DealDamage {
-                target: TargetSpec::single(TargetFilter::Player),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::Player)),
                 amount: Value::X,
             }])],
         },

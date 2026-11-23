@@ -475,6 +475,7 @@ fn test_damage_doubling_replacement() {
         target: mtg_core::TargetChoice::Object(act_id),
         amount: Qty::from(2),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
 
     let ogre = game.battlefield.find(act_id).expect("find ogre");
@@ -593,6 +594,7 @@ fn test_damage_prevention_shields_countdown() {
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
         amount: Qty::from(3),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
     assert_eq!(game.players[0].life, Qty::from(20));
 
@@ -609,6 +611,7 @@ fn test_damage_prevention_shields_countdown() {
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
         amount: Qty::from(4),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
     assert_eq!(game.players[0].life, Qty::from(18));
 }
@@ -661,6 +664,7 @@ fn test_damage_cant_be_prevented_overrides_prevention() {
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
         amount: Qty::from(4),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
 
     assert_eq!(game.players[0].life, Qty::from(16));
@@ -719,6 +723,7 @@ fn test_affected_player_choice_rule_616_1() {
         target: mtg_core::TargetChoice::Player(PlayerId(0)),
         amount: Qty::from(2),
         is_combat: false,
+        qty: mtg_core::Qty::ONE,
     });
 
     // Game should pause with DecisionRequest::ChooseReplacement
