@@ -1285,6 +1285,15 @@ impl Game {
                     }
                 }
             }
+            TargetFilter::CardInYourGraveyard(f) => {
+                for g in &self.players[seat].graveyard.runs {
+                    if matches!(g.state.kind, ObjectKind::Card(_))
+                        && self.state_matches_filter(&g.state, f, seat)
+                    {
+                        choices.push(TargetChoice::Object(g.id));
+                    }
+                }
+            }
             TargetFilter::Spell(f) => {
                 for r in &self.stack.runs {
                     if self.state_matches_filter(&r.state, f, seat) {
@@ -2691,12 +2700,28 @@ impl Game {
                             ));
                         }
 
-                        self.has_discarded_in_cleanup = true;
+                        for &gid in &card_ids {
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::Discard {
+                                    player: seat,
+                                    card: Some(gid),
+                                },
+                                qty: Qty::ONE,
+                            });
+                        }
                         self.decision_log.push(Decision::Discard { card_ids });
                         self.log_events.push(LogEvent::Discard {
                             seat,
                             card_ids: card_identifiers,
                         });
+                        if self.pending_resolution.is_some() {
+                            // The spell or ability that made the player discard goes on.
+                            self.pending_request = None;
+                            self.continue_resolution();
+                            self.release_pins();
+                        } else {
+                            self.has_discarded_in_cleanup = true;
+                        }
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(

@@ -14,6 +14,9 @@ pub enum TargetFilter {
     Opponent,
     /// Target permanent on the battlefield matching filter.
     Permanent(Filter),
+    /// Target card in its owner's graveyard that matches the filter, from the graveyard of the
+    /// player who controls the spell or ability ("target creature card from your graveyard").
+    CardInYourGraveyard(Filter),
     /// Target spell on the stack matching filter.
     Spell(Filter),
     /// Target ability on the stack matching filter.

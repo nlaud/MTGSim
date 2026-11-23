@@ -863,6 +863,10 @@ impl Game {
                         }
                         ZoneId::Battlefield => {
                             let ctrl = group.state.controller.0;
+                            // A permanent that arrives is a new object, which has not been under
+                            // its controller's control since the turn began (rule 302.6).
+                            group.state.summoning_sick = true;
+                            group.state.tapped = false;
                             let new_gid = self.gen_group_id();
                             let actual_gid =
                                 self.battlefield

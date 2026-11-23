@@ -22,6 +22,8 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
         | VerbAst::GainLife { player, .. }
         | VerbAst::LoseLife { player, .. }
         | VerbAst::Sacrifice { player, .. }
+        | VerbAst::Mill { player, .. }
+        | VerbAst::Discard { player, .. }
         | VerbAst::AddMana { player, .. }
         | VerbAst::CreateToken { player, .. } => Some(player.clone()),
         VerbAst::DealDamage { source, .. } => Some(source.clone()),
@@ -181,6 +183,49 @@ pub fn parse_verb_clause_for(
             player: subject,
             amount,
         });
+    }
+
+    if stream.match_word("mill") || stream.match_word("mills") {
+        let count = parse_value(stream)?;
+        if !(stream.match_word("cards") || stream.match_word("card")) {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        return Ok(VerbAst::Mill {
+            player: subject,
+            count,
+        });
+    }
+
+    if stream.match_word("discard") || stream.match_word("discards") {
+        let count = parse_value(stream)?;
+        if !(stream.match_word("cards") || stream.match_word("card")) {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        return Ok(VerbAst::Discard {
+            player: subject,
+            count,
+        });
+    }
+
+    if stream.match_word("return") {
+        let target = parse_noun_phrase(stream)?;
+        if stream.match_word("from")
+            && stream.match_word("your")
+            && stream.match_word("graveyard")
+            && stream.match_word("to")
+        {
+            let to = if stream.match_word("the") && stream.match_word("battlefield") {
+                Some(mtg_ir::zone::ZoneKind::Battlefield)
+            } else if stream.match_word("your") && stream.match_word("hand") {
+                Some(mtg_ir::zone::ZoneKind::Hand)
+            } else {
+                None
+            };
+            if let Some(to) = to {
+                return Ok(VerbAst::ReturnFromGraveyard { target, to });
+            }
+        }
+        return Err(ParseError::Unparsed(stream.remaining_span()));
     }
 
     if stream.match_word("lose") || stream.match_word("loses") {

@@ -502,3 +502,76 @@ fn a_damage_trigger_for_a_player_or_planeswalker() {
         other => panic!("{other:?}"),
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Milling, discarding and returning cards from a graveyard
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn each_player_mills_x_cards() {
+    let face = parse(
+        "Test Churn",
+        Some("{X}{U}"),
+        "Sorcery",
+        "Each player mills X cards.",
+        None,
+    )
+    .expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => assert!(matches!(
+            &effs[0],
+            Effect::Mill {
+                player: PlayerRef::Each(_),
+                ..
+            }
+        )),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_targeted_opponent_discards_cards() {
+    let face = sorcery("Target opponent discards two cards.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => {
+            assert!(matches!(&effs[0], Effect::Discard { .. }));
+            assert_eq!(
+                effs[0].target_spec(),
+                Some(&TargetSpec::single(TargetFilter::Opponent))
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn every_player_discarding_is_not_read() {
+    assert!(sorcery("Each player discards a card.").is_err());
+}
+
+#[test]
+fn a_creature_card_returns_from_the_graveyard() {
+    let face = sorcery("Return target artifact creature card from your graveyard to your hand.")
+        .expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::ReturnCard { target, to } => {
+                assert!(matches!(
+                    target.filter,
+                    TargetFilter::CardInYourGraveyard(_)
+                ));
+                assert_eq!(*to, mtg_ir::zone::ZoneKind::Hand);
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn up_to_two_cards_returning_is_not_read() {
+    assert!(
+        sorcery("Return up to three target artifact cards from your graveyard to your hand.")
+            .is_err()
+    );
+}

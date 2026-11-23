@@ -212,6 +212,21 @@ pub enum VerbAst {
         player: SubjectAst,
         amount: ValueAst,
     },
+    /// "mill N cards"
+    Mill {
+        player: SubjectAst,
+        count: ValueAst,
+    },
+    /// "discard N cards": the player chooses.
+    Discard {
+        player: SubjectAst,
+        count: ValueAst,
+    },
+    /// "return <card noun phrase> from your graveyard to the battlefield / your hand"
+    ReturnFromGraveyard {
+        target: NounPhraseAst,
+        to: ZoneKind,
+    },
     LoseLife {
         player: SubjectAst,
         amount: ValueAst,

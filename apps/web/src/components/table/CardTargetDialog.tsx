@@ -1,0 +1,81 @@
+import { useState } from 'react';
+import type { SyntheticEvent } from 'react';
+import { TableDialog } from './TableDialog';
+
+export interface CardTargetOption {
+  /** The group id of the card that can be targeted. */
+  id: number;
+  name: string;
+}
+
+export interface CardTargetDialogProps {
+  /** The cards in graveyards or other hidden-from-the-board places that can be chosen. */
+  options: CardTargetOption[];
+  /** Says what the spell or ability asks for. */
+  prompt: string;
+  onConfirm: (id: number) => void;
+}
+
+/**
+ * Asks for a target that is a card outside the battlefield, such as one in a graveyard, which
+ * has no tile to click on the table (rule 115.1). The game waits for the answer.
+ */
+export function CardTargetDialog({ options, prompt, onConfirm }: CardTargetDialogProps) {
+  const [selected, setSelected] = useState<number | null>(null);
+
+  const submit = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const option = selected === null ? undefined : options[selected];
+    if (option) onConfirm(option.id);
+  };
+
+  return (
+    <TableDialog title="Choose a target" subtitle={prompt} className="card-target-dialog">
+      <form onSubmit={submit}>
+        <div className="choice-list" role="radiogroup" aria-label="Cards to target">
+          {options.map((opt, index) => {
+            const on = selected === index;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className={on ? 'choice-card selected' : 'choice-card'}
+                role="radio"
+                aria-checked={on}
+                data-autofocus={index === 0 ? true : undefined}
+                onClick={() => {
+                  setSelected(index);
+                }}
+                onDoubleClick={() => {
+                  onConfirm(opt.id);
+                }}
+              >
+                <span className="choice-mark" aria-hidden="true">
+                  {on ? '◉' : '○'}
+                </span>
+                <span className="choice-text">{opt.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="modal-foot">
+          <span className="modal-hint" role="status">
+            {selected === null ? 'Select a card.' : ''}
+          </span>
+          <span className="table-dialog-buttons">
+            <button
+              type="submit"
+              className="btn2 pri"
+              data-space-primary=""
+              data-sound="confirm"
+              disabled={selected === null}
+            >
+              Choose
+              <kbd>Space</kbd>
+            </button>
+          </span>
+        </div>
+      </form>
+    </TableDialog>
+  );
+}

@@ -15,11 +15,12 @@ import type { ReplacementEffect } from "./ReplacementEffect";
 import type { TargetSpec } from "./TargetSpec";
 import type { TriggeredAbility } from "./TriggeredAbility";
 import type { Value } from "./Value";
+import type { ZoneKind } from "./ZoneKind";
 
 /**
  * An atomic effect performed by a spell or ability (rules 608, 609).
  */
-export type Effect = { "dealDamage": { target: Affected, amount: Value, } } | { "draw": { count: Value, player: PlayerRef, } } | { "gainLife": { amount: Value, player: PlayerRef, } } | { "loseLife": { amount: Value, player: PlayerRef, } } | { "destroy": { target: Affected, } } | { "exile": { target: Affected, } } | { "createToken": { count: Value, power: number, toughness: number, colors: Array<Color>, subtypes: Array<string>, 
+export type Effect = { "dealDamage": { target: Affected, amount: Value, } } | { "draw": { count: Value, player: PlayerRef, } } | { "gainLife": { amount: Value, player: PlayerRef, } } | { "mill": { count: Value, player: PlayerRef, } } | { "discard": { count: Value, player: PlayerRef, } } | { "returnCard": { target: TargetSpec, to: ZoneKind, } } | { "loseLife": { amount: Value, player: PlayerRef, } } | { "destroy": { target: Affected, } } | { "exile": { target: Affected, } } | { "createToken": { count: Value, power: number, toughness: number, colors: Array<Color>, subtypes: Array<string>, 
 /**
  * Card types of the token. Empty means a plain creature token.
  */

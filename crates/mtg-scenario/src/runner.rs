@@ -289,6 +289,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                                     } => {
                                         let t_gid = find_card_on_battlefield(&game, t_seat - 1, t_name)
                                             .or_else(|| find_card_on_stack(&game, t_seat - 1, t_name))
+                                            .or_else(|| find_card_in_graveyard(&game, t_seat - 1, t_name))
                                             .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
                                         chosen.push(TargetChoice::Object(t_gid));
                                     }
@@ -734,6 +735,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         } => {
                             let t_gid = find_card_on_battlefield(&game, t_seat - 1, t_name)
                                 .or_else(|| find_card_on_stack(&game, t_seat - 1, t_name))
+                                            .or_else(|| find_card_in_graveyard(&game, t_seat - 1, t_name))
                                 .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
                             chosen.push(TargetChoice::Object(t_gid));
                         }
@@ -816,6 +818,22 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             ScenarioCmd::ChooseOptional(accept) => {
                 game.submit(Decision::ChooseOptional { accept })
                     .map_err(|e| anyhow!("Failed to answer the optional ability: {e}"))?;
+                let _ = game.advance();
+            }
+            ScenarioCmd::Discard(names) => {
+                let Some(DecisionRequest::DiscardToHandSize { seat, .. }) =
+                    game.pending_request.clone()
+                else {
+                    return Err(anyhow!("No discard is waiting for a choice"));
+                };
+                let mut card_ids = Vec::new();
+                for name in &names {
+                    card_ids.push(find_card_in_hand(&game, seat, name).ok_or_else(|| {
+                        anyhow!("Card '{name}' not found in seat {} hand", seat + 1)
+                    })?);
+                }
+                game.submit(Decision::Discard { card_ids })
+                    .map_err(|e| anyhow!("Failed to discard: {e}"))?;
                 let _ = game.advance();
             }
             ScenarioCmd::ChoosePay(pay) => {

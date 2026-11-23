@@ -216,6 +216,7 @@ impl Game {
                         TargetChoice::Object(gid) => {
                             if self.battlefield.find(gid).is_some()
                                 || (gid != spell_group.id && self.stack.find(gid).is_some())
+                                || self.players.iter().any(|p| p.graveyard.find(gid).is_some())
                             {
                                 any_legal = true;
                                 break;
@@ -432,6 +433,7 @@ impl Game {
                     TargetChoice::Object(gid) => {
                         if self.battlefield.find(gid).is_some()
                             || (gid != spell_group.id && self.stack.find(gid).is_some())
+                            || self.players.iter().any(|p| p.graveyard.find(gid).is_some())
                         {
                             any_legal = true;
                             break;
@@ -597,6 +599,59 @@ impl Game {
                     self.apply_and_execute_event(crate::replacement::PendingEvent::LifeGain {
                         player: p,
                         amount: total_amt.clone(),
+                    });
+                }
+            }
+            Effect::Mill { count, player } => {
+                let total = &self.eval_context_value(count, context) * &context.batch_qty;
+                let cards = total.to_usize().unwrap_or(usize::MAX);
+                for p in self.eval_context_player(player, controller, context) {
+                    self.mill_cards(p, cards);
+                }
+            }
+            Effect::Discard { count, player } => {
+                let total = &self.eval_context_value(count, context) * &context.batch_qty;
+                let wanted = total.to_usize().unwrap_or(usize::MAX);
+                // One player chooses at a time, and the spell waits for the answer.
+                if let Some(p) = self
+                    .eval_context_player(player, controller, context)
+                    .into_iter()
+                    .next()
+                {
+                    self.discard_from_hand(p, wanted);
+                }
+            }
+            Effect::ReturnCard { target: _, to } => {
+                for t in context.current_targets.clone() {
+                    let TargetChoice::Object(gid) = t else {
+                        continue;
+                    };
+                    let Some((owner, state)) = self
+                        .players
+                        .iter()
+                        .enumerate()
+                        .find_map(|(i, p)| p.graveyard.find(gid).map(|g| (i, g.state.clone())))
+                    else {
+                        continue;
+                    };
+                    let destination = match to {
+                        mtg_ir::zone::ZoneKind::Battlefield => ZoneId::Battlefield,
+                        _ => ZoneId::Hand(owner),
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty: Qty::ONE,
+                        snapshot: ObjectSnapshot {
+                            old_group_id: gid,
+                            state,
+                            zone: ZoneId::Graveyard(owner),
+                        },
+                    });
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Graveyard(owner),
+                        to: destination,
+                        qty: Qty::ONE,
                     });
                 }
             }
@@ -1738,6 +1793,77 @@ impl Game {
         }
 
         context.eval_player(pref, controller, &controller_lookup)
+    }
+
+    /// Puts the top cards of a player's library into their graveyard (rule 701.17).
+    pub(crate) fn mill_cards(&mut self, seat: usize, count: usize) {
+        if count == 0 || self.players[seat].lost {
+            return;
+        }
+        let mut next_gid = self.next_group_id;
+        let milled = self.players[seat].library.pop_top(count, || {
+            let id = GroupId(next_gid);
+            next_gid += 1;
+            id
+        });
+        self.next_group_id = next_gid;
+        for group in milled {
+            let gid = self.gen_group_id();
+            let qty = group.qty.clone();
+            self.players[seat]
+                .graveyard
+                .push_top(Group::new(gid, qty.clone(), group.state));
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::ZoneChange {
+                    object: gid,
+                    from: ZoneId::Library(seat),
+                    to: ZoneId::Graveyard(seat),
+                },
+                qty,
+            });
+        }
+    }
+
+    /// The player discards `wanted` cards of their choice. A hand with no more cards than that is
+    /// discarded whole; otherwise the player is asked, and the spell waits (rule 701.9).
+    pub(crate) fn discard_from_hand(&mut self, seat: usize, wanted: usize) {
+        let in_hand = self.players[seat]
+            .hand
+            .total_count()
+            .to_usize()
+            .unwrap_or(usize::MAX);
+        if wanted == 0 || in_hand == 0 {
+            return;
+        }
+        let groups: Vec<(GroupId, Qty)> = self.players[seat]
+            .hand
+            .groups
+            .iter()
+            .map(|g| (g.id, g.qty.clone()))
+            .collect();
+        if in_hand <= wanted {
+            for (gid, qty) in groups {
+                self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    object: gid,
+                    from: ZoneId::Hand(seat),
+                    to: ZoneId::Graveyard(seat),
+                    qty: qty.clone(),
+                });
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::Discard {
+                        player: seat,
+                        card: Some(gid),
+                    },
+                    qty,
+                });
+            }
+        } else {
+            self.pending_request = Some(DecisionRequest::DiscardToHandSize {
+                seat,
+                count: wanted,
+                cards: groups.into_iter().map(|(gid, _)| gid).collect(),
+            });
+        }
     }
 
     /// What damage hits: the chosen targets, the players an effect names, or every permanent that

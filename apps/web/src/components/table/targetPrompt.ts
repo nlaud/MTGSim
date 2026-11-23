@@ -70,6 +70,9 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
   if (filter === 'player') return 'a player';
   if (filter === 'opponent') return 'an opponent';
   if ('permanent' in filter) return withArticle(describeFilter(filter.permanent, names));
+  if ('cardInYourGraveyard' in filter) {
+    return `${withArticle(describeFilter(filter.cardInYourGraveyard, names))} card in your graveyard`;
+  }
   if ('spell' in filter) return `${withArticle(describeFilter(filter.spell, names))} spell`;
   if ('ability' in filter) return 'an ability';
   return `each opponent: ${describeTargetFilter(filter.perOpponent, names)}`;

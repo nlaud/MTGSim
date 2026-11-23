@@ -219,6 +219,8 @@ pub enum ScenarioCmd {
     ChooseOptional(bool),
     /// Answers an "unless you pay" effect: pay the cost or not.
     ChoosePay(bool),
+    /// The player who must discard picks these cards from their hand.
+    Discard(Vec<String>),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
@@ -593,6 +595,16 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 }
             };
             cmds.push(ScenarioCmd::ChooseOptional(accept));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("discard ") {
+            let names = rest
+                .split(',')
+                .map(|n| n.trim().trim_matches('"').to_string())
+                .filter(|n| !n.is_empty())
+                .collect();
+            cmds.push(ScenarioCmd::Discard(names));
             continue;
         }
 

@@ -922,6 +922,45 @@ pub fn lower_verb(
         VerbAst::Flip { target } => Ok(Effect::Flip {
             target: lower_affected(target, ctx)?,
         }),
+        VerbAst::Mill { player, count } => {
+            let player = ctx.resolve_player(player)?;
+            Ok(Effect::Mill {
+                count: amount_with_for_each(count, sentence, ctx)?,
+                player,
+            })
+        }
+        VerbAst::Discard { player, count } => {
+            // Each player chooses in turn, which one waiting spell cannot do.
+            if matches!(player, SubjectAst::EachPlayer | SubjectAst::EachOpponent) {
+                return Err(unsupported("Several players discarding"));
+            }
+            let player = ctx.resolve_player(player)?;
+            Ok(Effect::Discard {
+                count: amount_with_for_each(count, sentence, ctx)?,
+                player,
+            })
+        }
+        VerbAst::ReturnFromGraveyard { target, to } => {
+            if !is_targeted(target) || !matches!(target.head, HeadNounAst::Card) {
+                return Err(unsupported(
+                    "Returning something that is not a targeted card",
+                ));
+            }
+            if !matches!(target.determiner, Some(DeterminerAst::Target)) {
+                return Err(unsupported("\"up to N target\""));
+            }
+            // The card words only name the zone the card is in, so the filter is of its types.
+            let mut as_permanent = target.clone();
+            as_permanent.head = HeadNounAst::Permanent;
+            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
+            let filter = lower_filter(&as_permanent);
+            TARGET_FILTER_OK.with(|c| c.set(previous));
+            ctx.target_count += 1;
+            Ok(Effect::ReturnCard {
+                target: TargetSpec::single(TargetFilter::CardInYourGraveyard(filter?)),
+                to: *to,
+            })
+        }
         VerbAst::UnlessPays { cost, verb } => {
             let mut ir_cost = Vec::new();
             for c in cost {

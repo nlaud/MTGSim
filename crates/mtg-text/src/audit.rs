@@ -42,10 +42,15 @@ pub fn render_face(face: &CardFace) -> Vec<String> {
         lines.push(format!("enchant {}", render_filter(filter)));
     }
     for cost in &face.additional_costs {
-        lines.push(format!(
-            "as an additional cost to cast ~, {}",
-            render_cost(cost)
-        ));
+        // A kicker is written as a keyword, not as "as an additional cost".
+        if matches!(cost, Cost::Kicker(_)) {
+            lines.push(render_cost(cost));
+        } else {
+            lines.push(format!(
+                "as an additional cost to cast ~, {}",
+                render_cost(cost)
+            ));
+        }
     }
     for cost in &face.alternative_costs {
         match cost {
@@ -360,6 +365,7 @@ fn render_target_filter(f: &TargetFilter) -> String {
         TargetFilter::Player => "player".into(),
         TargetFilter::Opponent => "opponent".into(),
         TargetFilter::Permanent(f) => render_filter(f),
+        TargetFilter::CardInYourGraveyard(f) => format!("card {}", render_filter(f)),
         TargetFilter::Spell(f) => format!("spell {}", render_spell_filter(f)),
         TargetFilter::Ability(f) => format!("ability {}", render_spell_filter(f)),
         TargetFilter::PerOpponent(inner) => {
@@ -434,6 +440,8 @@ fn effect_player(e: &Effect) -> Option<&PlayerRef> {
         Effect::Draw { player, .. }
         | Effect::GainLife { player, .. }
         | Effect::LoseLife { player, .. }
+        | Effect::Mill { player, .. }
+        | Effect::Discard { player, .. }
             if *player != PlayerRef::You =>
         {
             Some(player)
@@ -570,6 +578,21 @@ pub fn render_effect(e: &Effect) -> String {
             render_value(count),
             counter_word(*counter),
             render_affected(target)
+        ),
+        Effect::Mill { count, player } => format!(
+            "{} mill {} card",
+            render_player(player),
+            render_value(count)
+        ),
+        Effect::Discard { count, player } => format!(
+            "{} discard {} card",
+            render_player(player),
+            render_value(count)
+        ),
+        Effect::ReturnCard { target, to } => format!(
+            "return {} from graveyard to {}",
+            render_target_spec(target),
+            render_zone(*to)
         ),
         Effect::UnlessPays { cost, effect } => format!(
             "{} unless you {}",
@@ -1649,6 +1672,16 @@ fn number_word(w: &str) -> Option<&'static str> {
         "eight" => "8",
         "nine" => "9",
         "ten" => "10",
+        "eleven" => "11",
+        "twelve" => "12",
+        "thirteen" => "13",
+        "fourteen" => "14",
+        "fifteen" => "15",
+        "sixteen" => "16",
+        "seventeen" => "17",
+        "eighteen" => "18",
+        "nineteen" => "19",
+        "twenty" => "20",
         _ => return None,
     })
 }

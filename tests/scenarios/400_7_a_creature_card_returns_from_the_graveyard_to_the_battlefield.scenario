@@ -1,0 +1,14 @@
+# 400.7 and 608.2 - A targeted card returns from a graveyard to the battlefield as a new object
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Artifact Creature - Bear 2/2
+card "Test Golem" {5} Creature - Golem 5/5
+card "Test Raise" {1}{B} Sorcery: Return target artifact creature card from your graveyard to the battlefield.
+seat 1 battlefield: Test Swamp x2
+seat 1 hand: Test Raise x1
+seat 1 graveyard: Test Bear x1, Test Golem x1
+turn 1 main1 seat 1
+cast "Test Raise" target seat 1 "Test Bear"
+auto pay
+pass all
+expect seat 1 battlefield: Test Swamp x2 tapped, Test Bear x1
+expect seat 1 graveyard: Test Golem x1, Test Raise x1

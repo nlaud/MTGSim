@@ -62,6 +62,21 @@ pub enum Effect {
         amount: Value,
         player: PlayerRef,
     },
+    /// The player puts the top cards of their library into their graveyard (rule 701.17).
+    Mill {
+        count: Value,
+        player: PlayerRef,
+    },
+    /// The player chooses cards from their hand and discards them (rule 701.9).
+    Discard {
+        count: Value,
+        player: PlayerRef,
+    },
+    /// Returns a targeted card from a graveyard to the battlefield or its owner's hand.
+    ReturnCard {
+        target: TargetSpec,
+        to: crate::zone::ZoneKind,
+    },
     LoseLife {
         amount: Value,
         player: PlayerRef,
@@ -188,6 +203,7 @@ impl Effect {
             | Self::CreateTokenCopy { target, .. }
             | Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
+            | Self::ReturnCard { target, .. }
             | Self::Attach { target } => Some(target),
             Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
@@ -207,6 +223,8 @@ impl Effect {
             | Self::GrantTrigger { target, .. } => target.target_spec(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::Mill { player, .. }
+            | Self::Discard { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -221,6 +239,7 @@ impl Effect {
             | Self::CreateTokenCopy { target, .. }
             | Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
+            | Self::ReturnCard { target, .. }
             | Self::Attach { target } => Some(target),
             Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
@@ -240,6 +259,8 @@ impl Effect {
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::Mill { player, .. }
+            | Self::Discard { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -254,6 +275,8 @@ impl Effect {
             | Self::Draw { count: amount, .. }
             | Self::GainLife { amount, .. }
             | Self::LoseLife { amount, .. }
+            | Self::Mill { count: amount, .. }
+            | Self::Discard { count: amount, .. }
             | Self::CreateToken { count: amount, .. }
             | Self::PutCounters { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),

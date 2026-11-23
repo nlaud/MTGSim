@@ -56,6 +56,7 @@ import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { CardTargetDialog } from './table/CardTargetDialog';
 import { CopyChoiceDialog } from './table/CopyChoiceDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { WardPayDialog } from './table/WardPayDialog';
@@ -129,7 +130,7 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
     case 'londonMulliganBottom':
       return `${name} puts cards on the bottom`;
     case 'discardToHandSize':
-      return `${name} discards to hand size`;
+      return `${name} discards cards`;
     case 'assignCombatDamage':
       return `${name} assigns combat damage`;
     case 'orderTriggers':
@@ -1278,6 +1279,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       : [];
 
   /** The name of a card or permanent that the table can see, for the prompts about it. */
+  // Targets that are cards in a graveyard have no tile on the board, so they are chosen from a list.
+  const offBoardTargetIds = legalTargetGroupIds.filter(
+    (id) =>
+      !currentView.battlefield.some((g) => g.id === id) &&
+      !currentView.stack.some((g) => g.id === id),
+  );
+
   const nameOfGroup = (id: GroupId): string | undefined => {
     const found =
       currentView.battlefield.find((g) => g.id === id) ??
@@ -1640,6 +1648,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           sourceName={nameOfGroup(activeRequest.wardSource)}
           onAnswer={(pay) => {
             sendDecision({ action: 'payWard', pay });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseTargets' && canViewerAct && offBoardTargetIds.length > 0 && (
+        <CardTargetDialog
+          key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
+          options={offBoardTargetIds.map((id) => ({ id, name: nameOfGroup(id) ?? 'Card' }))}
+          prompt={targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)}
+          onConfirm={(id) => {
+            handleSelectTargetChoice({ kind: 'object', value: id });
           }}
         />
       )}
