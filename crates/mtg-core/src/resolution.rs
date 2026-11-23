@@ -567,6 +567,8 @@ impl Game {
             context.target_cursor += slots;
         }
 
+        let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
+
         match eff {
             Effect::DealDamage { target, amount } => {
                 let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
@@ -1347,6 +1349,11 @@ impl Game {
         }
 
         context.steps.push(step_res);
+        if let Err(mismatch) =
+            crate::invariants::verify_effect(self, eff, controller, context, &snap)
+        {
+            self.effect_mismatches.push(mismatch);
+        }
     }
 
     /// Whether the player can pay a ward cost, made of mana and life (rule 702.21a).

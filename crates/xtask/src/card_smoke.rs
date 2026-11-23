@@ -35,6 +35,11 @@ pub enum SmokeFailure {
         decision: String,
         error: InvariantError,
     },
+    EffectMismatch {
+        step: usize,
+        card: String,
+        message: String,
+    },
     InvalidDecision {
         step: usize,
         decision: String,
@@ -71,6 +76,10 @@ impl SmokeFailure {
                 InvariantError::ArtifactTokenIsCreature { .. } => {
                     "Invariant: ArtifactTokenIsCreature".into()
                 }
+                InvariantError::EffectMismatch(msg) => {
+                    let first_line = msg.lines().next().unwrap_or("EffectMismatch").trim();
+                    format!("EffectMismatch: {first_line}")
+                }
                 InvariantError::EffectScopeLeak(_) => "Invariant: EffectScopeLeak".into(),
                 InvariantError::OptionalTriggerNotAsked { .. } => {
                     "Invariant: OptionalTriggerNotAsked".into()
@@ -84,6 +93,10 @@ impl SmokeFailure {
                     }
                 }
             },
+            SmokeFailure::EffectMismatch { message, .. } => {
+                let first_line = message.lines().next().unwrap_or("EffectMismatch").trim();
+                format!("EffectMismatch: {first_line}")
+            }
             SmokeFailure::InvalidDecision { error, .. } => {
                 format!("InvalidDecision: {error}")
             }
@@ -96,6 +109,7 @@ impl SmokeFailure {
         match self {
             SmokeFailure::Panic { step, .. } => *step,
             SmokeFailure::InvariantViolation { step, .. } => *step,
+            SmokeFailure::EffectMismatch { step, .. } => *step,
             SmokeFailure::InvalidDecision { step, .. } => *step,
             SmokeFailure::NoLegalDecision { step, .. } => *step,
             SmokeFailure::SetupError(_) => 0,
@@ -113,6 +127,13 @@ impl SmokeFailure {
                 error,
             } => {
                 format!("Invariant error at step {step} after {decision}: {error}")
+            }
+            SmokeFailure::EffectMismatch {
+                step,
+                card,
+                message,
+            } => {
+                format!("Effect mismatch on '{card}' at step {step}: {message}")
             }
             SmokeFailure::InvalidDecision {
                 step,
@@ -448,6 +469,13 @@ pub fn run_smoke_test_for_card_def(
     checker.seed_battlefield(&game);
 
     if let Err(e) = checker.check_after_decision(&game, None) {
+        if let InvariantError::EffectMismatch(msg) = e {
+            return Err(SmokeFailure::EffectMismatch {
+                step: 0,
+                card: card_def.name.clone(),
+                message: msg,
+            });
+        }
         return Err(SmokeFailure::InvariantViolation {
             step: 0,
             decision: "initial_setup".to_string(),
@@ -570,6 +598,13 @@ BF {:?}",
                         g.id, g.state.kind, g.state.attached_to
                     );
                 }
+            }
+            if let InvariantError::EffectMismatch(msg) = e {
+                return Err(SmokeFailure::EffectMismatch {
+                    step: step_idx,
+                    card: card_def.name.clone(),
+                    message: msg,
+                });
             }
             return Err(SmokeFailure::InvariantViolation {
                 step: step_idx,
