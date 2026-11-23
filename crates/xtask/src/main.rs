@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 mod card_smoke;
 mod cards_update;
 mod content_check;
+mod ir_snapshot;
 mod oracle_text_check;
 mod parse_audit;
 mod parse_coverage;
@@ -103,6 +104,17 @@ enum Commands {
         #[arg(long, default_value_t = 30)]
         steps: usize,
     },
+
+    /// Verifies or updates the committed IR snapshot of all supported cards
+    IrSnapshot {
+        /// Update the snapshot file on disk instead of verifying against it
+        #[arg(long)]
+        update: bool,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -147,6 +159,9 @@ fn main() -> anyhow::Result<()> {
                 seed,
                 steps,
             )?;
+        }
+        Commands::IrSnapshot { update, db } => {
+            ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;
         }
     }
 

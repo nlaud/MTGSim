@@ -62,7 +62,7 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 
 ## Cross-cutting
 
-- [ ] Snapshot tests for Oracle text to IR that read card text from the local cache and commit only card ids and IR.
+- [x] Snapshot tests for Oracle text to IR that read card text from the local cache and commit only card ids and IR.
 - [ ] Rules scenario tests named by rule number.
 - [ ] End-to-end browser tests for every UI flow, including screenshots.
 - [ ] Keyboard control for every decision.
