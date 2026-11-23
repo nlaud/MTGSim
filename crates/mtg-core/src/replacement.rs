@@ -803,6 +803,10 @@ impl Game {
                 };
 
                 if let Some(mut group) = moved_group {
+                    // What left the battlefield is a new object, attached to nothing (rule 400.7).
+                    if from == ZoneId::Battlefield {
+                        group.state.attached_to = None;
+                    }
                     if !(from == ZoneId::Stack && to == ZoneId::Battlefield) {
                         group.state.reset_face();
                     }
@@ -967,6 +971,10 @@ impl Game {
                 definition,
                 qty,
             } => {
+                // Creating no tokens, as "create X tokens" does when X is 0, makes nothing.
+                if !qty.is_positive() {
+                    return;
+                }
                 // A token is summoning sick like any permanent that just arrived (rule 302.6).
                 let state = ObjectState::new_token(definition.clone(), PlayerId(seat));
                 let gid = self.gen_group_id();

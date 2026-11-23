@@ -59,6 +59,12 @@ fn creature(id: &str, subtype: &str, power: i32, abilities: Vec<Ability>) -> Car
     )
 }
 
+/// The request the game asks next, worked out again from the state.
+fn fresh_request(game: &mut Game) -> DecisionRequest {
+    game.pending_request = None;
+    game.advance()
+}
+
 fn power_of(game: &Game, id: GroupId) -> i32 {
     let group = game.battlefield.find(id).expect("on the battlefield");
     game.compute_characteristics(group).power.expect("power")
@@ -207,7 +213,7 @@ fn colossus_catalog() -> SimpleCatalog {
     cat
 }
 
-/// "This spell costs {X} less to cast, where X is the greatest power among creatures you control."
+/// A cost reduction worth the greatest power among your creatures follows that power.
 #[test]
 fn cost_reduction_generic_uses_the_greatest_power() {
     let base = ManaCost {
@@ -355,4 +361,333 @@ fn affected_ref_names_the_source_and_a_target() {
         "the source was sacrificed"
     );
     assert!(game.battlefield.find(victim).is_none(), "the target died");
+}
+
+/// A Vehicle can't crew itself, so a lone Vehicle is not offered a crew ability.
+#[test]
+fn a_lone_vehicle_is_not_offered_crew() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-cart",
+        CardFace {
+            name: "Test Cart".into(),
+            card_types: vec![CardType::Artifact],
+            subtypes: vec!["Vehicle".into()],
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::Activated {
+                costs: vec![mtg_ir::cost::Cost::Crew(2)],
+                effects: vec![],
+                is_mana_ability: false,
+                restrictions: vec![],
+            }],
+            ..CardFace::default()
+        },
+    ));
+    cat.add(creature("test-driver", "Human", 2, vec![]));
+    let mut game = new_game(cat);
+    let cart = put_on_battlefield(&mut game, "test-cart", 0);
+    let offered = |game: &mut Game| {
+        match fresh_request(game) {
+        DecisionRequest::Priority { actions, .. } => actions.iter().any(|a| {
+            matches!(a, mtg_core::decision::PriorityAction::ActivateAbility { group_id, .. } if *group_id == cart)
+        }),
+        other => panic!("expected priority, got {other:?}"),
+    }
+    };
+    assert!(!offered(&mut game));
+    put_on_battlefield(&mut game, "test-driver", 0);
+    assert!(offered(&mut game));
+}
+
+/// Creating X tokens with X = 0 leaves no empty pile on the battlefield.
+#[test]
+fn creating_zero_tokens_makes_nothing() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(creature(
+        "test-mint",
+        "Cleric",
+        1,
+        vec![Ability::Activated {
+            costs: vec![],
+            effects: vec![Effect::CreateToken {
+                count: Value::Fixed(Qty::ZERO),
+                power: 1,
+                toughness: 1,
+                colors: vec![],
+                subtypes: vec!["Spirit".into()],
+                card_types: vec![],
+                keywords: vec![],
+                abilities: vec![],
+                player: PlayerRef::You,
+            }],
+            is_mana_ability: false,
+            restrictions: vec![],
+        }],
+    ));
+    let mut game = new_game(cat);
+    let mint = put_on_battlefield(&mut game, "test-mint", 0);
+    let _ = game.advance();
+    game.submit(Decision::ActivateAbility {
+        group_id: mint,
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .expect("activate");
+    for _ in 0..6 {
+        match game.advance() {
+            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).unwrap();
+            }
+            _ => break,
+        }
+    }
+    assert_eq!(game.battlefield.groups.len(), 1);
+    assert!(game.battlefield.groups.iter().all(|g| g.qty.is_positive()));
+}
+
+/// 400.7: an Aura that goes to the graveyard with its creature is attached to nothing.
+#[test]
+fn an_aura_in_the_graveyard_is_attached_to_nothing() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(creature(
+        "test-pawn",
+        "Human",
+        1,
+        vec![Ability::Activated {
+            costs: vec![],
+            effects: vec![Effect::Sacrifice {
+                target: Affected::Filtered(Filter::SelfRef),
+            }],
+            is_mana_ability: false,
+            restrictions: vec![],
+        }],
+    ));
+    cat.add(CardDef::from_face(
+        "test-sash",
+        CardFace {
+            name: "Test Sash".into(),
+            card_types: vec![CardType::Enchantment],
+            subtypes: vec!["Aura".into()],
+            enchant_filter: Some(Filter::HasType(CardType::Creature)),
+            ..CardFace::default()
+        },
+    ));
+    let mut game = new_game(cat);
+    let pawn = put_on_battlefield(&mut game, "test-pawn", 0);
+    let sash = put_on_battlefield(&mut game, "test-sash", 0);
+    game.modify_battlefield_state(sash, &Qty::ONE, |s| s.attached_to = Some(pawn));
+    let _ = game.advance();
+    game.submit(Decision::ActivateAbility {
+        group_id: pawn,
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .expect("activate");
+    for _ in 0..8 {
+        match game.advance() {
+            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).unwrap();
+            }
+            _ => break,
+        }
+    }
+    assert!(
+        game.battlefield.groups.is_empty(),
+        "both left the battlefield"
+    );
+    let graveyard = &game.players[0].graveyard;
+    assert_eq!(graveyard.total_count(), Qty::from(2));
+    assert!(graveyard.runs.iter().all(|g| g.state.attached_to.is_none()));
+}
+
+/// A land that taps itself as a cost can't pay the mana of that same ability.
+#[test]
+fn an_ability_that_taps_its_source_cannot_use_its_mana() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::from_face(
+        "test-vault",
+        CardFace {
+            name: "Test Vault".into(),
+            card_types: vec![CardType::Land],
+            abilities: vec![
+                Ability::Activated {
+                    costs: vec![mtg_ir::cost::Cost::Tap],
+                    effects: vec![Effect::AddMana {
+                        player: PlayerRef::You,
+                        mana: mtg_ir::mana_production::ManaProduction::Fixed(ManaCost {
+                            colorless: 1,
+                            ..ManaCost::default()
+                        }),
+                    }],
+                    is_mana_ability: true,
+                    restrictions: vec![],
+                },
+                Ability::Activated {
+                    costs: vec![
+                        mtg_ir::cost::Cost::Mana(ManaCost {
+                            generic: 1,
+                            ..ManaCost::default()
+                        }),
+                        mtg_ir::cost::Cost::Tap,
+                        mtg_ir::cost::Cost::SacrificeSelf,
+                    ],
+                    effects: vec![Effect::GainLife {
+                        amount: Value::Fixed(Qty::from(1)),
+                        player: PlayerRef::You,
+                    }],
+                    is_mana_ability: false,
+                    restrictions: vec![],
+                },
+            ],
+            ..CardFace::default()
+        },
+    ));
+    let mut game = new_game(cat);
+    let vault = put_on_battlefield(&mut game, "test-vault", 0);
+    let offered = |game: &mut Game| match fresh_request(game) {
+        DecisionRequest::Priority { actions, .. } => actions.iter().any(|a| {
+            matches!(
+                a,
+                mtg_core::decision::PriorityAction::ActivateAbility {
+                    ability_index: 1,
+                    ..
+                }
+            )
+        }),
+        other => panic!("expected priority, got {other:?}"),
+    };
+    assert!(!offered(&mut game), "its own mana can't pay for it");
+    let _ = vault;
+    let second = put_on_battlefield(&mut game, "test-vault", 0);
+    let _ = second;
+    assert!(offered(&mut game), "another land can");
+}
+
+fn forest_def() -> CardDef {
+    CardDef::from_face(
+        "test-forest",
+        CardFace {
+            name: "Test Forest".into(),
+            card_types: vec![CardType::Land],
+            abilities: vec![Ability::Activated {
+                costs: vec![mtg_ir::cost::Cost::Tap],
+                effects: vec![Effect::AddMana {
+                    player: PlayerRef::You,
+                    mana: mtg_ir::mana_production::ManaProduction::Fixed(ManaCost {
+                        green: 1,
+                        ..ManaCost::default()
+                    }),
+                }],
+                is_mana_ability: true,
+                restrictions: vec![],
+            }],
+            ..CardFace::default()
+        },
+    )
+}
+
+/// 605.3a: a land can be tapped for mana and then sacrificed for the same ability.
+#[test]
+fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(forest_def());
+    cat.add(creature(
+        "test-tithe",
+        "Cleric",
+        1,
+        vec![Ability::Activated {
+            costs: vec![
+                mtg_ir::cost::Cost::Mana(ManaCost {
+                    green: 1,
+                    ..ManaCost::default()
+                }),
+                mtg_ir::cost::Cost::Sacrifice {
+                    filter: Filter::HasType(CardType::Land),
+                    count: Value::Fixed(Qty::ONE),
+                },
+            ],
+            effects: vec![Effect::GainLife {
+                amount: Value::Fixed(Qty::from(3)),
+                player: PlayerRef::You,
+            }],
+            is_mana_ability: false,
+            restrictions: vec![],
+        }],
+    ));
+    let mut game = new_game(cat);
+    let tithe = put_on_battlefield(&mut game, "test-tithe", 0);
+    put_on_battlefield(&mut game, "test-forest", 0);
+    let _ = game.advance();
+    game.submit(Decision::ActivateAbility {
+        group_id: tithe,
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .expect("activate");
+    for _ in 0..8 {
+        match game.advance() {
+            DecisionRequest::Priority { .. } if game.stack.runs.is_empty() => break,
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).unwrap();
+            }
+            DecisionRequest::PayMana { .. } => {
+                game.submit(Decision::PayMana { auto: true }).unwrap();
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    assert_eq!(game.players[0].life, Qty::from(23));
+    assert_eq!(game.battlefield.groups.len(), 1, "the land is gone");
+}
+
+/// 601.2b: X can't be announced higher than the player can pay.
+#[test]
+fn announced_x_is_limited_by_the_mana_available() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(forest_def());
+    cat.add(CardDef::from_face(
+        "test-surge",
+        CardFace {
+            name: "Test Surge".into(),
+            card_types: vec![CardType::Sorcery],
+            mana_cost: Some(ManaCost {
+                x: 1,
+                green: 1,
+                ..ManaCost::default()
+            }),
+            abilities: vec![Ability::Spell(vec![Effect::GainLife {
+                amount: Value::X,
+                player: PlayerRef::You,
+            }])],
+            ..CardFace::default()
+        },
+    ));
+    let mut game = new_game(cat);
+    for _ in 0..3 {
+        put_on_battlefield(&mut game, "test-forest", 0);
+    }
+    let surge = game.gen_group_id();
+    game.players[0].hand.insert(
+        ObjectState::new_card("test-surge", PlayerId(0)),
+        Qty::ONE,
+        false,
+        surge,
+    );
+    let _ = game.advance();
+    game.submit(Decision::CastSpell { group_id: surge })
+        .expect("cast");
+    let Some(DecisionRequest::ChooseX { max, .. }) = game.pending_request.clone() else {
+        panic!("expected ChooseX, got {:?}", game.pending_request);
+    };
+    assert_eq!(
+        max,
+        Some(Qty::from(2)),
+        "three lands pay for X = 2 and {{G}}"
+    );
 }

@@ -4,7 +4,6 @@ use crate::object::ObjectKind;
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
-use mtg_ir::card_type::CardType;
 use mtg_ir::cost::Cost;
 use mtg_ir::obj_ref::{CounterKind, Value};
 
@@ -172,6 +171,16 @@ impl Game {
                 if !targets_ok {
                     continue;
                 }
+                // Flashback keeps the additional costs of the spell (rule 702.34a).
+                let add_costs_ok = def.face.additional_costs.iter().all(|cost| match cost {
+                    Cost::Sacrifice { filter, count } => {
+                        self.can_pay_sacrifice(seat, group.id, filter, count)
+                    }
+                    _ => true,
+                });
+                if !add_costs_ok {
+                    continue;
+                }
                 actions.push(PriorityAction::CastSpell { group_id: group.id });
             }
         }
@@ -262,28 +271,32 @@ impl Game {
                             }
                         }
                         Cost::Mana(mc) => {
-                            if !self.can_afford(seat, mc) {
+                            let uses_source = costs
+                                .iter()
+                                .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
+                            let affordable = if uses_source {
+                                self.can_afford_without(seat, mc, group.id)
+                            } else {
+                                self.can_afford(seat, mc)
+                            };
+                            if !affordable {
                                 can_pay = false;
                                 break;
                             }
                         }
                         Cost::Crew(power) => {
-                            let mut total_power = 0;
-                            for g in &self.battlefield.groups {
-                                if self.effective_controller(g) == seat && !g.state.tapped {
-                                    let chars = self.compute_characteristics(g);
-                                    if chars.card_types.contains(&CardType::Creature) {
-                                        if let Some(p) = chars.power {
-                                            if p > 0 {
-                                                let qty_i =
-                                                    g.qty.to_i64().unwrap_or(1).max(1) as i32;
-                                                total_power += p * qty_i;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if total_power < *power as i32 {
+                            // A Vehicle can't crew itself (rule 702.122a).
+                            let total_power = self.crew_options(seat, group.id).iter().fold(
+                                0i64,
+                                |acc, (_, q, p)| {
+                                    acc.saturating_add(
+                                        q.to_i64()
+                                            .unwrap_or(i64::MAX)
+                                            .saturating_mul(i64::from(*p)),
+                                    )
+                                },
+                            );
+                            if total_power < i64::from(*power) {
                                 can_pay = false;
                                 break;
                             }

@@ -261,11 +261,32 @@ impl Game {
             }
 
             if activation.ability.has_x() && pending.x_value.is_none() {
+                let ability_costs = match &activation.ability {
+                    Ability::Activated { costs, .. } => costs.clone(),
+                    _ => Vec::new(),
+                };
+                let uses_source = ability_costs
+                    .iter()
+                    .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
+                let source = pending.spell_group_id;
+                let max = self.max_affordable_x(|x| {
+                    let mut total = ManaCost::default();
+                    for cost in &ability_costs {
+                        if let Cost::Mana(mc) = cost {
+                            total = total.add(&mc.apply_x(x));
+                        }
+                    }
+                    if uses_source {
+                        self.can_afford_without(seat, &total, source)
+                    } else {
+                        self.can_afford(seat, &total)
+                    }
+                });
                 self.pending_request = Some(DecisionRequest::ChooseX {
                     seat,
                     spell_group_id: pending.spell_group_id,
                     min: Qty::ZERO,
-                    max: None,
+                    max,
                 });
                 return Ok(());
             }
@@ -370,6 +391,23 @@ impl Game {
                 is_flashback,
                 group.state.on_an_adventure,
             );
+            // A face whose spell has no legal target can't be cast (rule 601.2c).
+            let options: Vec<_> = options
+                .into_iter()
+                .filter(|opt| {
+                    let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
+                        def.faces.iter().collect()
+                    } else {
+                        vec![def.faces.get(opt.face_index).unwrap_or(&def.face)]
+                    };
+                    faces.iter().all(|face| {
+                        face.modal_modes().is_some()
+                            || face.spell_targets_owned().iter().all(|spec| {
+                                !self.get_legal_target_choices(seat, &spec.filter).is_empty()
+                            })
+                    })
+                })
+                .collect();
             if options.len() > 1 {
                 self.pending_request = Some(DecisionRequest::ChooseFace {
                     seat,
@@ -424,11 +462,16 @@ impl Game {
 
         // 2. Check X value
         if active_face.has_x() && pending.x_value.is_none() {
+            let base = active_face.mana_cost.clone().unwrap_or_default();
+            let max = self.max_affordable_x(|x| {
+                let total = self.compute_spell_cost(seat, &base, Some(&card_id), x, None);
+                self.can_afford(seat, &total)
+            });
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
                 min: Qty::ZERO,
-                max: None,
+                max,
             });
             return Ok(());
         }
@@ -608,6 +651,33 @@ impl Game {
         plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
     }
 
+    /// Whether the player can pay `cost` without one object of `used`: an ability that taps or
+    /// sacrifices its source as a cost can't use that source's mana to pay the rest.
+    pub(crate) fn can_afford_without(&self, seat: usize, cost: &ManaCost, used: GroupId) -> bool {
+        let mut sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[]);
+        for source in &mut sources {
+            if source.group == used {
+                source.qty = &source.qty - &Qty::ONE;
+            }
+        }
+        sources.retain(|s| s.qty.is_positive());
+        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
+    }
+
+    /// The greatest X the player can pay for, given whether a value of X is affordable. The
+    /// announcement of X can't ask for more than the player can pay (rule 601.2b).
+    fn max_affordable_x(&self, affordable: impl Fn(u32) -> bool) -> Option<Qty> {
+        let mut best = 0u32;
+        for x in 0..=60u32 {
+            if affordable(x) {
+                best = x;
+            } else {
+                break;
+            }
+        }
+        Some(Qty::from(i64::from(best)))
+    }
+
     /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
     pub(crate) fn can_auto_pay(&self, seat: usize, cost: &ManaCost) -> bool {
         let sources = self.mana_sources(seat, SourceUse::TapOnly, &[]);
@@ -685,6 +755,47 @@ impl Game {
             }
         }
         sources
+    }
+
+    /// Adds to the pool the mana that permanents about to be sacrificed for a cost make, when
+    /// the rest of the player's sources can't pay `cost` alone: a land can be tapped for mana
+    /// and then sacrificed for the same ability (rules 605.3a, 118.3).
+    fn float_mana_of_sacrificed(
+        &mut self,
+        seat: usize,
+        cost: &ManaCost,
+        sacrifices: &[(GroupId, Qty)],
+    ) {
+        if sacrifices.is_empty() {
+            return;
+        }
+        let all = self.mana_sources(seat, SourceUse::TapOnly, &[]);
+        let mut rest = all.clone();
+        for source in &mut rest {
+            if let Some((_, q)) = sacrifices.iter().find(|(g, _)| *g == source.group) {
+                source.qty = &source.qty - q;
+            }
+        }
+        rest.retain(|s| s.qty.is_positive());
+        let pool = &self.players[seat].mana_pool;
+        if plan_payment(pool, &rest, cost).is_some() {
+            return;
+        }
+        let Some(plan) = plan_payment(pool, &all, cost) else {
+            return;
+        };
+        let mut left: Vec<(GroupId, i64)> = sacrifices
+            .iter()
+            .map(|(g, q)| (*g, q.to_i64().unwrap_or(0)))
+            .collect();
+        for tap in plan.taps {
+            if let Some((_, n)) = left.iter_mut().find(|(g, n)| *g == tap.group && *n > 0) {
+                *n -= 1;
+                for color in tap.mana {
+                    self.players[seat].mana_pool.add(color, &Qty::ONE);
+                }
+            }
+        }
     }
 
     /// Taps the player's mana sources to pay `cost`, then pays it from the pool.
@@ -957,6 +1068,7 @@ impl Game {
         if let Some(power) = crew_power {
             self.pay_crew(seat, actual, power)?;
         }
+        self.float_mana_of_sacrificed(seat, &mana_cost, &sacrifices);
         for (gid, q) in sacrifices {
             self.sacrifice_permanent(gid, &q);
         }

@@ -635,6 +635,8 @@ impl Game {
                     self.bump_characteristics_generation();
                     self.move_combat_members(gid, CombatMove::Left(detached), &qty);
                     let new_gid = self.gen_group_id();
+                    let mut state = state;
+                    state.attached_to = None;
                     self.exile.insert(state, qty, false, new_gid);
                 }
             }
