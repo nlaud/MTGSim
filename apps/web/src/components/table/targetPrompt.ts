@@ -20,6 +20,8 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.adjectives.push('tapped');
   } else if (filter === 'attacking') {
     parts.adjectives.push('attacking');
+  } else if (filter === 'dealtDamageThisTurn') {
+    parts.suffixes.push('that was dealt damage this turn');
   } else if (filter === 'triggeredAbility') {
     parts.adjectives.push('triggered');
   } else if (filter === 'activatedAbility') {
