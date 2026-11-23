@@ -10,7 +10,7 @@
 
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
 use crate::game::{Game, GameStage};
-use crate::object::{Group, GroupId, ObjectState, TargetChoice};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashSet};
@@ -688,6 +688,12 @@ fn behavior_state(state: &ObjectState) -> ObjectState {
         .chain(s.triggers_this_turn.values_mut())
     {
         *v = (*v).min(1);
+    }
+    // An ability on the stack carries the state of its source, with the same counters.
+    if let ObjectKind::Ability(ab) = &mut s.kind
+        && let Some(snapshot) = ab.source_snapshot.as_mut()
+    {
+        snapshot.state = behavior_state(&snapshot.state);
     }
     s
 }

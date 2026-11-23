@@ -449,10 +449,15 @@ impl Game {
         }) {
             existing.qty += qty;
         } else {
+            // The ability remembers the permanent it came from, so that "this creature" in its
+            // text still names it when the ability resolves (rule 603.7).
+            let source_snapshot = self
+                .snapshot_object(source_group_id, ZoneId::Battlefield)
+                .map(Box::new);
             self.pending_triggers.push(PendingTrigger {
                 source_group_id,
                 source_card_id,
-                source_snapshot: None,
+                source_snapshot,
                 ability_index,
                 ability,
                 controller,
