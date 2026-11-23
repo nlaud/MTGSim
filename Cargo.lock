@@ -1672,6 +1672,7 @@ dependencies = [
  "anyhow",
  "clap",
  "mtg-cards",
+ "mtg-ir",
  "mtg-text",
  "regex",
  "rusqlite",

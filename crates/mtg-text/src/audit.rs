@@ -1,0 +1,1936 @@
+//! Parse audit: renders a parsed card face back into canonical text and compares it with the
+//! normalized Oracle text, clause by clause.
+//!
+//! The parser must never drop part of a card's text and still call the card supported. The
+//! renderer turns the IR into words that follow Oracle wording, and the comparison reports every
+//! Oracle clause whose words the IR does not account for (and every IR word the Oracle text does
+//! not have). Both sides go through the same canonicalization, so only meaning-bearing words
+//! decide the result: word order, articles, plural forms and the rewording of equal phrases do not.
+
+use crate::normalize::normalize_oracle_text;
+use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility};
+use mtg_ir::card_type::{CardType, SuperType};
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
+use mtg_ir::mana::{Color, ManaColor, ManaCost};
+use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
+use mtg_ir::mode::{ModeSelection, Modes};
+use mtg_ir::obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::replacement::{
+    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    ReplacementEffect, ReplacementKind,
+};
+use mtg_ir::target::{TargetFilter, TargetSpec};
+use mtg_ir::trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger, TriggeredAbility,
+};
+use mtg_ir::zone::ZoneKind;
+use mtg_ir::{CardFace, KeywordId};
+use std::collections::HashMap;
+
+// ---------------------------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------------------------
+
+/// Renders a face into one canonical line per ability, cost and characteristic.
+pub fn render_face(face: &CardFace) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(filter) = &face.enchant_filter {
+        lines.push(format!("enchant {}", render_filter(filter)));
+    }
+    for cost in &face.additional_costs {
+        lines.push(format!(
+            "as an additional cost to cast ~, {}",
+            render_cost(cost)
+        ));
+    }
+    for cost in &face.alternative_costs {
+        match cost {
+            Cost::Flashback(mc) => lines.push(format!("flashback {}", render_mana(mc))),
+            Cost::Mana(mc) => lines.push(format!(
+                "you may pay {} rather than pay ~ mana cost",
+                render_mana(mc)
+            )),
+            other => lines.push(render_cost(other)),
+        }
+    }
+    let mut last_saga_body: Option<String> = None;
+    for ability in &face.abilities {
+        let mut line = render_ability(ability);
+        // Chapters that share one text ("I, II - ...") are one clause of the Oracle text.
+        if let Ability::Triggered(t) = ability {
+            if let Trigger::Event {
+                event: EventPattern::SagaChapter { chapter, .. },
+                ..
+            } = &t.trigger
+            {
+                let body = render_triggered_body(t);
+                if last_saga_body.as_deref() == Some(body.as_str()) {
+                    line = render_event(&EventPattern::SagaChapter {
+                        saga: Filter::SelfRef,
+                        chapter: *chapter,
+                    });
+                }
+                last_saga_body = Some(body);
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+/// The words of a mana cost, one symbol each.
+pub fn render_mana(mc: &ManaCost) -> String {
+    let mut out = String::new();
+    if mc.generic > 0 {
+        out.push_str(&format!("{{{}}}", mc.generic));
+    }
+    for _ in 0..mc.x {
+        out.push_str("{X}");
+    }
+    for (n, sym) in [
+        (mc.colorless, "{C}"),
+        (mc.white, "{W}"),
+        (mc.blue, "{U}"),
+        (mc.black, "{B}"),
+        (mc.red, "{R}"),
+        (mc.green, "{G}"),
+    ] {
+        for _ in 0..n {
+            out.push_str(sym);
+        }
+    }
+    for (a, b) in &mc.hybrid {
+        out.push_str(&format!(
+            "{{{}/{}}}",
+            &a.to_symbol()[1..2],
+            &b.to_symbol()[1..2]
+        ));
+    }
+    if out.is_empty() {
+        out.push_str("{0}");
+    }
+    out
+}
+
+fn color_word(c: Color) -> &'static str {
+    match c {
+        Color::White => "white",
+        Color::Blue => "blue",
+        Color::Black => "black",
+        Color::Red => "red",
+        Color::Green => "green",
+    }
+}
+
+fn type_word(t: CardType) -> &'static str {
+    match t {
+        CardType::Land => "land",
+        CardType::Creature => "creature",
+        CardType::Artifact => "artifact",
+        CardType::Enchantment => "enchantment",
+        CardType::Planeswalker => "planeswalker",
+        CardType::Instant => "instant",
+        CardType::Sorcery => "sorcery",
+        CardType::Battle => "battle",
+    }
+}
+
+fn supertype_word(t: SuperType) -> &'static str {
+    match t {
+        SuperType::Basic => "basic",
+        SuperType::Legendary => "legendary",
+        SuperType::Snow => "snow",
+        SuperType::World => "world",
+    }
+}
+
+fn counter_word(c: CounterKind) -> &'static str {
+    match c {
+        CounterKind::P1P1 => "+1/+1",
+        CounterKind::M1M1 => "-1/-1",
+        CounterKind::Loyalty => "loyalty",
+        CounterKind::Defense => "defense",
+        CounterKind::Lore => "lore",
+        CounterKind::Shield => "shield",
+        CounterKind::Stun => "stun",
+    }
+}
+
+fn prop_word(p: &ObjProperty) -> String {
+    match p {
+        ObjProperty::Power => "power".into(),
+        ObjProperty::Toughness => "toughness".into(),
+        ObjProperty::ManaValue => "mana value".into(),
+        ObjProperty::Controller => "controller".into(),
+        ObjProperty::Owner => "owner".into(),
+        ObjProperty::Colors => "colors".into(),
+        ObjProperty::CardTypes => "card types".into(),
+        ObjProperty::Subtypes => "subtypes".into(),
+        ObjProperty::CounterCount(c) => format!("{} counters", counter_word(*c)),
+    }
+}
+
+fn render_cmp(cmp: Cmp, value: &str) -> String {
+    match cmp {
+        Cmp::Equal => value.to_string(),
+        Cmp::LessOrEqual => format!("{value} or less"),
+        Cmp::GreaterOrEqual => format!("{value} or greater"),
+        Cmp::Less => format!("less than {value}"),
+        Cmp::Greater => format!("greater than {value}"),
+    }
+}
+
+/// A comparison of a count, which Oracle text words as "or more" and "or fewer".
+fn render_count_cmp(cmp: Cmp, value: &str) -> String {
+    match cmp {
+        Cmp::GreaterOrEqual => format!("{value} or more"),
+        Cmp::LessOrEqual => format!("{value} or fewer"),
+        other => render_cmp(other, value),
+    }
+}
+
+fn render_pt(power: i32, toughness: i32) -> String {
+    let sign = |n: i32| {
+        if n < 0 {
+            format!("{n}")
+        } else {
+            format!("+{n}")
+        }
+    };
+    format!("{}/{}", sign(power), sign(toughness))
+}
+
+/// An object filter as a noun phrase; the empty filter is a plain permanent.
+pub fn render_filter(f: &Filter) -> String {
+    match f {
+        Filter::SelfRef => "~".into(),
+        Filter::AttachedToSelf => "attached".into(),
+        Filter::HasType(t) => type_word(*t).into(),
+        Filter::HasSupertype(s) => supertype_word(*s).into(),
+        Filter::HasSubtype(s) => s.to_lowercase(),
+        Filter::SubtypeBatch(SubtypeBatchKind::Outlaw) => "outlaw".into(),
+        Filter::Controller(TargetController::You) => "you control".into(),
+        Filter::Controller(TargetController::Opponent) => "an opponent controls".into(),
+        Filter::ControlledByPlayer(n) => format!("controlled by player {n}"),
+        Filter::Color(c) => color_word(*c).into(),
+        Filter::Tapped => "tapped".into(),
+        Filter::Attacking => "attacking".into(),
+        Filter::PropertyCompare { prop, cmp, value } => {
+            format!(
+                "with {} {}",
+                prop_word(prop),
+                render_cmp(*cmp, &render_value(value))
+            )
+        }
+        Filter::And(parts) if parts.is_empty() => "permanent".into(),
+        Filter::And(parts) => {
+            // "1/1": the pair of power and toughness checks that "a 1/1 creature" lowers to.
+            let fixed = |prop: ObjProperty| {
+                parts.iter().find_map(|p| match p {
+                    Filter::PropertyCompare {
+                        prop: q,
+                        cmp: Cmp::Equal,
+                        value,
+                    } if *q == prop => match value.as_ref() {
+                        Value::Fixed(n) => Some(n.to_string()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            };
+            let pair = fixed(ObjProperty::Power).zip(fixed(ObjProperty::Toughness));
+            let mut words: Vec<String> = Vec::new();
+            if let Some((p, t)) = pair.clone() {
+                words.push(format!("{p}/{t}"));
+            }
+            for part in parts {
+                let is_pair_part = pair.is_some()
+                    && matches!(
+                        part,
+                        Filter::PropertyCompare {
+                            prop: ObjProperty::Power | ObjProperty::Toughness,
+                            cmp: Cmp::Equal,
+                            ..
+                        }
+                    );
+                if !is_pair_part {
+                    words.push(render_filter(part));
+                }
+            }
+            words.join(" ")
+        }
+        Filter::Or(parts) => parts
+            .iter()
+            .map(render_filter)
+            .collect::<Vec<_>>()
+            .join(" or "),
+        Filter::Not(inner) => match inner.as_ref() {
+            Filter::Tapped => "untapped".into(),
+            Filter::Attacking => "nonattacking".into(),
+            Filter::SelfRef => "other".into(),
+            Filter::Controller(TargetController::You) => "you don't control".into(),
+            Filter::HasType(t) => format!("non{}", type_word(*t)),
+            Filter::HasSupertype(s) => format!("non{}", supertype_word(*s)),
+            Filter::HasSubtype(s) => format!("non{}", s.to_lowercase()),
+            Filter::Color(c) => format!("non{}", color_word(*c)),
+            Filter::SubtypeBatch(SubtypeBatchKind::Outlaw) => "nonoutlaw".into(),
+            other => format!("not {}", render_filter(other)),
+        },
+        Filter::TriggeredAbility => "triggered".into(),
+        Filter::ActivatedAbility => "activated".into(),
+    }
+}
+
+fn render_obj_ref(r: &ObjRef) -> String {
+    match r {
+        ObjRef::Source => "~".into(),
+        ObjRef::Target(_) | ObjRef::Result(_) | ObjRef::Triggering => "that".into(),
+    }
+}
+
+fn render_player(p: &PlayerRef) -> String {
+    match p {
+        PlayerRef::You => String::new(),
+        PlayerRef::Controller(_) => "that controller".into(),
+        PlayerRef::Owner(_) => "that owner".into(),
+        PlayerRef::TargetPlayer(_) => "target player".into(),
+        PlayerRef::Each(Filter::Controller(TargetController::Opponent)) => "each opponent".into(),
+        PlayerRef::Each(_) => "each player".into(),
+        PlayerRef::TriggeringPlayer => "that".into(),
+    }
+}
+
+fn render_player_filter(p: &PlayerFilter) -> String {
+    match p {
+        PlayerFilter::You => String::new(),
+        PlayerFilter::Opponent => "an opponent".into(),
+        PlayerFilter::Any => "a player".into(),
+        PlayerFilter::Defending => "defending player".into(),
+        PlayerFilter::Triggering => "that".into(),
+        PlayerFilter::ControllerOf(_) => "that controller".into(),
+    }
+}
+
+/// A value as words ("2", "x", "that much", "for each creature you control").
+pub fn render_value(v: &Value) -> String {
+    match v {
+        Value::Fixed(q) => q.to_string(),
+        Value::X => "x".into(),
+        Value::EventAmount => "that much".into(),
+        Value::Property { of, prop } => format!("{} {}", render_obj_ref(of), prop_word(prop)),
+        Value::Count(_) => "foreach thisway".into(),
+        Value::CountMatching(f) => format!("foreach {}", render_filter(f)),
+        Value::Sum(a, b) => format!("{} plus {}", render_value(a), render_value(b)),
+        Value::Product(a, b) => format!("{} {}", render_value(a), render_value(b)),
+        Value::Difference(a, b) => format!("{} minus {}", render_value(a), render_value(b)),
+        Value::GreatestPower(f) => format!("greatest power among {}", render_filter(f)),
+        Value::OtherSpellsCastThisTurn => "foreach other spell cast this turn".into(),
+    }
+}
+
+fn render_target_spec(spec: &TargetSpec) -> String {
+    let count = if spec.count > 1 {
+        format!("{} ", spec.count)
+    } else {
+        String::new()
+    };
+    if matches!(spec.filter, TargetFilter::AnyTarget) {
+        return render_target_filter(&spec.filter);
+    }
+    format!("{count}target {}", render_target_filter(&spec.filter))
+}
+
+fn render_target_filter(f: &TargetFilter) -> String {
+    match f {
+        TargetFilter::AnyTarget => "anytarget".into(),
+        TargetFilter::Player => "player".into(),
+        TargetFilter::Opponent => "opponent".into(),
+        TargetFilter::Permanent(f) => render_filter(f),
+        TargetFilter::Spell(f) => format!("spell {}", render_spell_filter(f)),
+        TargetFilter::Ability(f) => format!("ability {}", render_spell_filter(f)),
+        TargetFilter::PerOpponent(inner) => {
+            format!("foreach opponent {}", render_target_filter(inner))
+        }
+    }
+}
+
+/// A spell or ability filter: the empty filter has no words of its own.
+fn render_spell_filter(f: &Filter) -> String {
+    match f {
+        Filter::And(parts) if parts.is_empty() => String::new(),
+        other => render_filter(other),
+    }
+}
+
+fn render_affected(a: &Affected) -> String {
+    match a {
+        Affected::Target(spec) => render_target_spec(spec),
+        Affected::Filtered(f) => format!("each {}", render_filter(f)),
+        Affected::Ref(r) => render_obj_ref(r),
+    }
+}
+
+fn render_duration(d: EffectDuration) -> &'static str {
+    match d {
+        EffectDuration::UntilEndOfTurn => "until end of turn",
+        EffectDuration::UntilYourNextTurn => "until your next turn",
+        EffectDuration::WhileSourceOnBattlefield => "for as long as you control ~",
+        EffectDuration::UntilSourceLeaves => "until ~ leaves",
+        EffectDuration::Indefinite => "",
+    }
+}
+
+fn render_keywords(kws: &[KeywordId]) -> String {
+    kws.iter().map(|k| k.name()).collect::<Vec<_>>().join(" ")
+}
+
+fn render_mana_production(m: &ManaProduction) -> String {
+    match m {
+        ManaProduction::Fixed(mc) => render_mana(mc),
+        ManaProduction::Flexible {
+            amount,
+            options,
+            mode,
+        } => {
+            let amount_text = render_value(amount);
+            if options.len() >= 5 {
+                let _ = mode;
+                format!("{amount_text} mana of any color")
+            } else {
+                let syms: Vec<&str> = options.iter().map(|c| c.to_symbol()).collect();
+                if amount == &Value::Fixed(1.into()) && *mode == ChoiceMode::AnyCombination {
+                    syms.join(" ")
+                } else if matches!(amount, Value::Fixed(_)) {
+                    format!(
+                        "{amount_text} mana in any combination of {}",
+                        syms.join(" ")
+                    )
+                } else {
+                    format!("{} {}", syms.join(" "), amount_text)
+                }
+            }
+        }
+    }
+}
+
+fn render_effects(effects: &[Effect]) -> String {
+    effects
+        .iter()
+        .map(render_effect)
+        .collect::<Vec<_>>()
+        .join(". ")
+}
+
+fn render_modes(modes: &Modes) -> String {
+    let sel = |s: ModeSelection| match s {
+        ModeSelection::Exact(n) => format!("choose {n}"),
+        ModeSelection::UpTo(n) => format!("choose up to {n}"),
+        ModeSelection::AtLeast(n) => format!("choose at least {n}"),
+        ModeSelection::OneOrBoth => "choose 1 or both".into(),
+        ModeSelection::OneOrMore => "choose 1 or more".into(),
+        ModeSelection::AnyNumber => "choose any number".into(),
+    };
+    let mut out = sel(modes.selection);
+    if let Some(k) = modes.kicked_selection {
+        out.push_str(&format!(". if ~ was kicked, {} instead", sel(k)));
+    }
+    for mode in &modes.modes {
+        out.push_str(&format!(". {}", render_effects(&mode.effects)));
+    }
+    out
+}
+
+/// One effect as canonical text.
+pub fn render_effect(e: &Effect) -> String {
+    match e {
+        Effect::DealDamage { target, amount } => format!(
+            "~ deals {} damage to {}",
+            render_value(amount),
+            render_target_spec(target)
+        ),
+        Effect::Draw { count, player } => format!(
+            "{} draw {} card",
+            render_player(player),
+            render_value(count)
+        ),
+        Effect::GainLife { amount, player } => {
+            format!(
+                "{} gain {} life",
+                render_player(player),
+                render_value(amount)
+            )
+        }
+        Effect::LoseLife { amount, player } => {
+            format!(
+                "{} lose {} life",
+                render_player(player),
+                render_value(amount)
+            )
+        }
+        Effect::Destroy { target } => format!("destroy {}", render_affected(target)),
+        Effect::Exile { target } => format!("exile {}", render_affected(target)),
+        Effect::CreateToken {
+            count,
+            power,
+            toughness,
+            colors,
+            subtypes,
+            card_types,
+            keywords,
+            abilities,
+            player,
+        } => {
+            // A predefined token (Treasure, Food, Clue) is named; the rules give it its ability.
+            if matches!(subtypes.as_slice(), [t] if matches!(t.as_str(), "Treasure" | "Food" | "Clue"))
+                && !abilities.is_empty()
+            {
+                return format!(
+                    "{} create {} {} token",
+                    render_player(player),
+                    render_value(count),
+                    subtypes[0].to_lowercase()
+                );
+            }
+            let mut s = format!(
+                "{} create {} {power}/{toughness}",
+                render_player(player),
+                render_value(count)
+            );
+            for c in colors {
+                s.push(' ');
+                s.push_str(color_word(*c));
+            }
+            for st in subtypes {
+                s.push(' ');
+                s.push_str(&st.to_lowercase());
+            }
+            for t in card_types {
+                s.push(' ');
+                s.push_str(type_word(*t));
+            }
+            s.push_str(" token");
+            let mut with: Vec<String> = Vec::new();
+            if !keywords.is_empty() {
+                with.push(render_keywords(keywords));
+            }
+            for a in abilities {
+                with.push(render_ability(a));
+            }
+            if !with.is_empty() {
+                s.push_str(&format!(" with {}", with.join(" and ")));
+            }
+            s
+        }
+        Effect::PutCounters {
+            target,
+            counter,
+            count,
+        } => format!(
+            "put {} {} counter on {}",
+            render_value(count),
+            counter_word(*counter),
+            render_target_spec(target)
+        ),
+        Effect::CounterSpell { target } => format!("counter {}", render_target_spec(target)),
+        Effect::CounterUnlessPays { cost } => format!(
+            "counter that unless its controller pays {}",
+            cost.iter().map(render_cost).collect::<Vec<_>>().join(" ")
+        ),
+        Effect::Tap { target } => format!("tap {}", render_affected(target)),
+        Effect::Untap { target } => format!("untap {}", render_affected(target)),
+        Effect::ContinuousMod {
+            affected,
+            power_mod,
+            toughness_mod,
+            keywords,
+        } => {
+            let mut s = render_affected(affected);
+            if *power_mod != 0 || *toughness_mod != 0 {
+                s.push_str(&format!(" gets {}", render_pt(*power_mod, *toughness_mod)));
+            }
+            if !keywords.is_empty() {
+                s.push_str(&format!(" gains {}", render_keywords(keywords)));
+            }
+            s.push_str(" until end of turn");
+            s
+        }
+        Effect::Continuous {
+            affected,
+            modifications,
+            duration,
+        } => {
+            let dur = render_duration(*duration);
+            if let [ContinuousModification::ChangeController(_)] = modifications.as_slice() {
+                return format!("gain control of {} {dur}", render_affected(affected));
+            }
+            let mods = modifications
+                .iter()
+                .map(render_modification)
+                .collect::<Vec<_>>()
+                .join(" and ");
+            format!("{} {mods} {dur}", render_affected(affected))
+        }
+        Effect::AddMana { player, mana } => format!(
+            "{} add {}",
+            render_player(player),
+            render_mana_production(mana)
+        ),
+        Effect::CreateDelayedTrigger {
+            ability,
+            one_shot,
+            until_end_of_turn,
+        } => {
+            let is_next_end = matches!(
+                ability.trigger,
+                Trigger::Phase {
+                    step: StepPattern::BeginningOfEndStep,
+                    whose: PlayerFilter::Any
+                }
+            );
+            let lead = if *one_shot && is_next_end {
+                "at the beginning of the next end step".to_string()
+            } else if *until_end_of_turn {
+                format!("until end of turn, {}", render_trigger(&ability.trigger))
+            } else {
+                render_trigger(&ability.trigger)
+            };
+            format!("{lead}, {}", render_triggered_body(ability))
+        }
+        Effect::GrantTrigger {
+            target, ability, ..
+        } => format!(
+            "{} gains {} until end of turn",
+            render_affected(target),
+            render_ability(&Ability::Triggered((**ability).clone()))
+        ),
+        Effect::ReflexiveTrigger { ability } => {
+            format!("when you do, {}", render_triggered_body(ability))
+        }
+        Effect::CreateReplacement {
+            replacement,
+            duration,
+        } => {
+            let text = render_replacement(replacement);
+            // The damage replacements spell out "this turn" themselves.
+            if matches!(replacement.kind, ReplacementKind::Damage { .. }) {
+                text
+            } else {
+                format!("{text} {}", render_duration(*duration))
+            }
+        }
+        Effect::CreateTokenCopy {
+            target,
+            count,
+            exceptions,
+            player,
+        } => {
+            let mut s = format!(
+                "{} create {} token that's a copy of {}",
+                render_player(player),
+                render_value(count),
+                render_target_spec(target)
+            );
+            if !exceptions.is_empty() {
+                s.push_str(", except it ");
+                s.push_str(&render_modifications(exceptions));
+            }
+            s
+        }
+        Effect::CopySpell {
+            target,
+            choose_new_targets,
+        }
+        | Effect::CopyAbility {
+            target,
+            choose_new_targets,
+        } => {
+            let mut s = format!("copy {}", render_target_spec(target));
+            if *choose_new_targets {
+                s.push_str(". you may choose new targets for the copy");
+            }
+            s
+        }
+        Effect::Sacrifice { target } => format!("sacrifice {}", render_affected(target)),
+        Effect::Attach { target } => format!("attach ~ to {}", render_target_spec(target)),
+        Effect::Unattach => "unattach ~".into(),
+        Effect::Transform { target } => format!("transform {}", render_affected(target)),
+        Effect::Flip { target } => format!("flip {}", render_affected(target)),
+        Effect::Modal(modes) => render_modes(modes),
+    }
+}
+
+/// Modifications as words; keywords granted one after the other share one "have".
+fn render_modifications(mods: &[ContinuousModification]) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < mods.len() {
+        let grant = |m: &ContinuousModification| match m {
+            ContinuousModification::AddKeyword(k) => Some(k.name().to_string()),
+            ContinuousModification::AddAbility(a) => Some(render_ability(a)),
+            _ => None,
+        };
+        if let Some(first) = grant(&mods[i]) {
+            let mut names = vec![first];
+            while let Some(next) = mods.get(i + 1).and_then(grant) {
+                names.push(next);
+                i += 1;
+            }
+            parts.push(format!("have {}", names.join(" ")));
+        } else {
+            parts.push(render_modification(&mods[i]));
+        }
+        i += 1;
+    }
+    parts.join(" and ")
+}
+
+fn render_modification(m: &ContinuousModification) -> String {
+    match m {
+        ContinuousModification::Copy { .. } => "become a copy".into(),
+        ContinuousModification::ChangeController(_) => "gain control".into(),
+        ContinuousModification::TextChange { from, to } => format!("change {from} to {to}"),
+        ContinuousModification::AddType(t) | ContinuousModification::SetType(t) => {
+            format!("be {}", type_word(*t))
+        }
+        ContinuousModification::AddSubtype(s) | ContinuousModification::SetSubtype(s) => {
+            format!("be {}", s.to_lowercase())
+        }
+        ContinuousModification::AddColor(c) => format!("be {}", color_word(*c)),
+        ContinuousModification::SetColors(cs) => format!(
+            "be {}",
+            cs.iter()
+                .map(|c| color_word(*c))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        ContinuousModification::AddKeyword(k) => format!("have {}", k.name()),
+        ContinuousModification::RemoveKeyword(k) => format!("lose {}", k.name()),
+        ContinuousModification::AddAbility(a) => format!("have {}", render_ability(a)),
+        ContinuousModification::LoseAllAbilities => "lose all abilities".into(),
+        ContinuousModification::SetPtCda { power, toughness } => {
+            if power == toughness {
+                format!(
+                    "power and toughness are each equal to {}",
+                    render_value(power)
+                )
+            } else {
+                format!(
+                    "power is equal to {} and toughness is equal to {}",
+                    render_value(power),
+                    render_value(toughness)
+                )
+            }
+        }
+        ContinuousModification::SetPt { power, toughness } => format!(
+            "have base power and toughness {}/{}",
+            render_value(power),
+            render_value(toughness)
+        ),
+        ContinuousModification::ModifyPt { power, toughness } => {
+            format!("get {}", render_pt(*power, *toughness))
+        }
+        ContinuousModification::ModifyPtValue { power, toughness } => {
+            // "gets +1/+1 for each Bear": the amounts are a step times the counted value.
+            let split = |v: &Value| match v {
+                Value::Product(k, per) => match k.as_ref() {
+                    Value::Fixed(q) => (q.to_i64().unwrap_or(0), render_value(per)),
+                    _ => (1, render_value(v)),
+                },
+                Value::Fixed(q) if q.is_zero() => (0, String::new()),
+                other => (1, render_value(other)),
+            };
+            let (p, per_p) = split(power);
+            let (t, per_t) = split(toughness);
+            let per = if per_p.is_empty() { per_t } else { per_p };
+            format!("get {} {per}", render_pt(p as i32, t as i32))
+        }
+        ContinuousModification::SwitchPt => "switch power and toughness".into(),
+        ContinuousModification::CantAttack => "can't attack".into(),
+        ContinuousModification::CantBlock => "can't block".into(),
+        ContinuousModification::CantBeBlocked => "can't be blocked".into(),
+        ContinuousModification::AttacksEachCombatIfAble => "attacks each combat if able".into(),
+        ContinuousModification::CostReduction(mc) => {
+            format!("costs {} less to cast", render_mana(mc))
+        }
+        ContinuousModification::CostReductionGeneric(v) => {
+            format!("costs {{X}} less to cast, {}", render_value(v))
+        }
+        ContinuousModification::CostIncrease(mc) => {
+            format!("costs {} more to cast", render_mana(mc))
+        }
+        ContinuousModification::CantBeBlockedByMoreThanOne => {
+            "can't be blocked by more than one creature".into()
+        }
+        ContinuousModification::AddAllCreatureTypes => "be every creature type".into(),
+    }
+}
+
+fn render_cost(c: &Cost) -> String {
+    match c {
+        Cost::Mana(mc) => render_mana(mc),
+        Cost::Tap => "{T}".into(),
+        Cost::SacrificeSelf => "sacrifice ~".into(),
+        Cost::Sacrifice { filter, count } => {
+            format!(
+                "sacrifice {} {}",
+                render_value(count),
+                render_filter(filter)
+            )
+        }
+        Cost::PayLife(v) => format!("pay {} life", render_value(v)),
+        Cost::Loyalty(n) => {
+            if *n > 0 {
+                format!("+{n}")
+            } else {
+                format!("{n}")
+            }
+        }
+        Cost::Crew(n) => format!("crew {n}"),
+        Cost::DiscardCard(v) => format!("discard {} card", render_value(v)),
+        Cost::Kicker(mc) => format!("kicker {}", render_mana(mc)),
+        Cost::Flashback(mc) => format!("flashback {}", render_mana(mc)),
+    }
+}
+
+fn render_condition(c: &Condition) -> String {
+    match c {
+        Condition::Compare { lhs, cmp, rhs } => format!(
+            "{} {}",
+            render_value(lhs),
+            render_cmp(*cmp, &render_value(rhs))
+        ),
+        Condition::ControlCount { filter, cmp, count } => format!(
+            "you control {} {}",
+            render_count_cmp(*cmp, &render_value(count)),
+            render_filter(filter)
+        ),
+        Condition::YourTurn => "it's your turn".into(),
+        Condition::YouControl(f) => format!("you control {}", render_filter(f)),
+        Condition::TargetsMatch(f) => format!("that targets {}", render_filter(f)),
+        Condition::Not(inner) => format!("not {}", render_condition(inner)),
+        Condition::LifeTotal { player, cmp, value } => format!(
+            "{} have {} life",
+            render_player(player),
+            render_cmp(*cmp, &render_value(value)).replace("or greater", "or more")
+        ),
+        Condition::HasCounter { counter, .. } => {
+            format!("that have {} counter on that", counter_word(*counter))
+        }
+    }
+}
+
+fn render_zone(z: ZoneKind) -> &'static str {
+    match z {
+        ZoneKind::Library => "library",
+        ZoneKind::Hand => "hand",
+        ZoneKind::Battlefield => "battlefield",
+        ZoneKind::Graveyard => "graveyard",
+        ZoneKind::Stack => "stack",
+        ZoneKind::Exile => "exile",
+        ZoneKind::Command => "command zone",
+    }
+}
+
+fn render_damage_target(t: &DamageTargetFilter) -> String {
+    match t {
+        DamageTargetFilter::Any => String::new(),
+        DamageTargetFilter::Player(p) => format!("to {}", render_player_filter(p)),
+        DamageTargetFilter::Creature(Some(f)) => format!("to {}", render_filter(f)),
+        DamageTargetFilter::Creature(None) => "to creature".into(),
+        DamageTargetFilter::Planeswalker => "to planeswalker".into(),
+        DamageTargetFilter::Battle => "to battle".into(),
+    }
+}
+
+fn render_event(e: &EventPattern) -> String {
+    match e {
+        EventPattern::ZoneChange { filter, from, to } => {
+            let f = render_filter(filter);
+            match (from, to) {
+                (None, Some(ZoneKind::Battlefield)) => format!("{f} enters"),
+                (Some(ZoneKind::Battlefield), None) => format!("{f} leaves"),
+                (None, Some(ZoneKind::Exile)) => format!("{f} is exiled"),
+                (None, Some(ZoneKind::Graveyard)) => {
+                    format!("{f} is put into graveyard from anywhere")
+                }
+                (a, b) => format!(
+                    "{f} moves {} {}",
+                    a.map(render_zone).unwrap_or(""),
+                    b.map(render_zone).unwrap_or("")
+                ),
+            }
+        }
+        EventPattern::Dies { filter } => format!("{} dies", render_filter(filter)),
+        EventPattern::SpellCast {
+            filter,
+            caster,
+            order,
+            from_zone,
+        } => {
+            let mut s = format!("{} cast", render_player_filter(caster));
+            match order {
+                Some(1) => s.push_str(" first"),
+                Some(2) => s.push_str(" second"),
+                Some(n) => s.push_str(&format!(" {n}")),
+                None => {}
+            }
+            s.push_str(&format!(" spell {}", render_spell_filter(filter)));
+            if order.is_some() {
+                s.push_str(" each turn");
+            }
+            if let Some(z) = from_zone {
+                s.push_str(&format!(" from {}", render_zone(*z)));
+            }
+            s
+        }
+        EventPattern::SpellCopied { filter } => {
+            format!("spell {} copied", render_spell_filter(filter))
+        }
+        EventPattern::AbilityActivated { filter, not_mana } => {
+            let mut s = format!("{} ability activated", render_filter(filter));
+            if *not_mana {
+                s.push_str(" that isn't a mana ability");
+            }
+            s
+        }
+        EventPattern::Attacks { filter, alone } => {
+            let mut s = format!("{} attacks", render_filter(filter));
+            if *alone {
+                s.push_str(" alone");
+            }
+            s
+        }
+        EventPattern::AttacksTarget { attacker, target } => {
+            let t = match target {
+                AttackTargetFilter::Any => String::new(),
+                AttackTargetFilter::Player(p) => render_player_filter(p),
+                AttackTargetFilter::Planeswalker => "planeswalker".into(),
+                AttackTargetFilter::Battle => "battle".into(),
+            };
+            format!("{} attacks {t}", render_filter(attacker))
+        }
+        EventPattern::Blocks { blocker, attacker } => {
+            let mut s = format!("{} blocks", render_filter(blocker));
+            if let Some(a) = attacker {
+                s.push_str(&format!(" {}", render_filter(a)));
+            }
+            s
+        }
+        EventPattern::BecomesBlocked { attacker, blocker } => {
+            let mut s = format!("{} becomes blocked", render_filter(attacker));
+            if let Some(b) = blocker {
+                s.push_str(&format!(" by {}", render_filter(b)));
+            }
+            s
+        }
+        EventPattern::DealsDamage {
+            source,
+            target,
+            combat_only,
+        } => format!(
+            "{} deals {}damage {}",
+            render_filter(source),
+            if *combat_only { "combat " } else { "" },
+            render_damage_target(target)
+        ),
+        EventPattern::DealtDamage {
+            target,
+            combat_only,
+        } => format!(
+            "{} is dealt {}damage",
+            render_filter(target),
+            if *combat_only { "combat " } else { "" }
+        ),
+        EventPattern::LifeGained { player } => {
+            format!("{} gain life", render_player_filter(player))
+        }
+        EventPattern::LifeLost { player } => {
+            format!("{} lose life", render_player_filter(player))
+        }
+        EventPattern::DrawCard { player, order } => match order {
+            Some(2) => format!(
+                "{} draw second card each turn",
+                render_player_filter(player)
+            ),
+            _ => format!("{} draw card", render_player_filter(player)),
+        },
+        EventPattern::Discards { player } => {
+            format!("{} discard card", render_player_filter(player))
+        }
+        EventPattern::BecomesTapped { filter } => {
+            format!("{} becomes tapped", render_filter(filter))
+        }
+        EventPattern::BecomesUntapped { filter } => {
+            format!("{} becomes untapped", render_filter(filter))
+        }
+        EventPattern::CounterAdded { filter, counter } => format!(
+            "{} counter put on {}",
+            counter.map(counter_word).unwrap_or(""),
+            render_filter(filter)
+        ),
+        EventPattern::CounterRemoved { filter, counter } => format!(
+            "{} counter removed from {}",
+            counter.map(counter_word).unwrap_or(""),
+            render_filter(filter)
+        ),
+        EventPattern::TokenCreated { filter, player } => format!(
+            "{} create {}",
+            render_player_filter(player),
+            render_filter(filter)
+        ),
+        EventPattern::Sacrificed { filter } => format!("sacrifice {}", render_filter(filter)),
+        EventPattern::LandPlayed { player } => {
+            format!("{} play land", render_player_filter(player))
+        }
+        EventPattern::BecomesTarget { target, targeter } => {
+            let mut s = format!(
+                "{} becomes target of spell or ability",
+                render_filter(target)
+            );
+            if let Some(t) = targeter {
+                s.push_str(&format!(" {}", render_filter(t)));
+            }
+            s
+        }
+        EventPattern::Unblocked { attacker } => {
+            format!("{} becomes unblocked", render_filter(attacker))
+        }
+        EventPattern::CounterSpell { target } => {
+            format!("{} is countered", render_filter(target))
+        }
+        EventPattern::SearchesLibrary { player } => {
+            format!("{} search library", render_player_filter(player))
+        }
+        EventPattern::Shuffles { player } => {
+            format!("{} shuffle library", render_player_filter(player))
+        }
+        EventPattern::LosesGame { player } => {
+            format!("{} lose game", render_player_filter(player))
+        }
+        EventPattern::Transforms { filter } => format!("{} transforms", render_filter(filter)),
+        EventPattern::TurnedFaceUp { filter } => {
+            format!("{} is turned face up", render_filter(filter))
+        }
+        EventPattern::Attached { attachment, target } => {
+            let mut s = format!("{} becomes attached", render_filter(attachment));
+            if let Some(t) = target {
+                s.push_str(&format!(" to {}", render_filter(t)));
+            }
+            s
+        }
+        EventPattern::Unattached { attachment } => {
+            format!("{} becomes unattached", render_filter(attachment))
+        }
+        EventPattern::SagaChapter { chapter, .. } => match chapter {
+            Some(n) => ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+                .get(*n as usize)
+                .copied()
+                .unwrap_or("")
+                .to_string(),
+            None => String::new(),
+        },
+        EventPattern::BattleDefeated { filter } => {
+            format!("{} is defeated", render_filter(filter))
+        }
+        EventPattern::Scry { player } => format!("{} scry", render_player_filter(player)),
+        EventPattern::Surveil { player } => format!("{} surveil", render_player_filter(player)),
+        EventPattern::Explore { filter } => format!("{} explores", render_filter(filter)),
+        EventPattern::Cycle { player, filter } => format!(
+            "{} cycle {}",
+            render_player_filter(player),
+            render_filter(filter)
+        ),
+        EventPattern::Crew { vehicle } => format!("{} becomes crewed", render_filter(vehicle)),
+        EventPattern::Equip { equipment } => {
+            format!("{} becomes equipped", render_filter(equipment))
+        }
+        EventPattern::Fight { filter } => format!("{} fights", render_filter(filter)),
+        EventPattern::Proliferate { player } => {
+            format!("{} proliferate", render_player_filter(player))
+        }
+    }
+}
+
+fn render_trigger(t: &Trigger) -> String {
+    match t {
+        Trigger::Event {
+            event: event @ EventPattern::SagaChapter { .. },
+            ..
+        } => render_event(event),
+        Trigger::Event { event, one_or_more } => format!(
+            "when {}{}",
+            if *one_or_more { "1 or more " } else { "" },
+            render_event(event)
+        ),
+        Trigger::Phase { step, whose } => {
+            let who = |w: &PlayerFilter| match w {
+                PlayerFilter::You => "your",
+                _ => "each",
+            };
+            match step {
+                StepPattern::BeginningOfUpkeep => {
+                    format!("at the beginning of {} upkeep", who(whose))
+                }
+                StepPattern::BeginningOfDraw => {
+                    format!("at the beginning of {} draw step", who(whose))
+                }
+                StepPattern::BeginningOfPreCombatMain => {
+                    format!("at the beginning of {} precombat main phase", who(whose))
+                }
+                StepPattern::BeginningOfCombat => {
+                    if *whose == PlayerFilter::You {
+                        "at the beginning of combat on your turn".into()
+                    } else {
+                        "at the beginning of combat".into()
+                    }
+                }
+                StepPattern::EndOfCombat => "at the end of combat".into(),
+                StepPattern::BeginningOfPostCombatMain => {
+                    format!("at the beginning of {} postcombat main phase", who(whose))
+                }
+                StepPattern::BeginningOfEndStep => {
+                    format!("at the beginning of {} end step", who(whose))
+                }
+            }
+        }
+        Trigger::State(c) => format!("when {}", render_condition(c)),
+    }
+}
+
+fn render_triggered_body(t: &TriggeredAbility) -> String {
+    let mut s = String::new();
+    if let Some(c) = &t.intervening_if {
+        s.push_str(&format!("if {} ", render_condition(c)));
+    }
+    if t.optional {
+        s.push_str("you may ");
+    }
+    s.push_str(&render_effects(&t.effects));
+    if t.limit.is_some() {
+        s.push_str(". this ability triggers only once each turn");
+    }
+    s
+}
+
+fn render_replacement(r: &ReplacementEffect) -> String {
+    let subject = |f: &Option<Filter>| match f {
+        Some(f) => render_filter(f),
+        None => "~".into(),
+    };
+    let cond = r
+        .condition
+        .as_ref()
+        .map(|c| format!("if {} ", render_condition(c)))
+        .unwrap_or_default();
+    let body = match &r.kind {
+        ReplacementKind::EntersTapped { filter } => format!("{} enters tapped", subject(filter)),
+        ReplacementKind::EntersWithCounters {
+            filter,
+            counter,
+            count,
+        } => format!(
+            "{} enters with {} {} counter on it",
+            subject(filter),
+            render_value(count),
+            counter_word(*counter)
+        ),
+        ReplacementKind::AsEntersChoose { choice } => format!(
+            "as ~ enters choose {}",
+            match choice {
+                AsEntersChoice::Color => "color",
+                AsEntersChoice::Opponent => "opponent",
+                AsEntersChoice::CardType => "type",
+            }
+        ),
+        ReplacementKind::EntersAsCopy { filter, exceptions } => {
+            let mut s = format!("you may have ~ enter as copy of {}", subject(filter));
+            if !exceptions.is_empty() {
+                s.push_str(", except it ");
+                s.push_str(&render_modifications(exceptions));
+            }
+            s
+        }
+        ReplacementKind::ZoneChange {
+            filter,
+            from,
+            to,
+            replacement_to,
+        } => {
+            let what = match (from, to) {
+                (Some(ZoneKind::Battlefield), ZoneKind::Graveyard) => "would die".to_string(),
+                (None, ZoneKind::Graveyard) => {
+                    "would be put into graveyard from anywhere".to_string()
+                }
+                (a, b) => format!(
+                    "would move {} {}",
+                    a.map(render_zone).unwrap_or(""),
+                    render_zone(*b)
+                ),
+            };
+            let who = match filter {
+                Some(f) => render_filter(f),
+                None => "~".to_string(),
+            };
+            format!(
+                "if {who} {what}, {} that instead",
+                render_zone(*replacement_to)
+            )
+        }
+        ReplacementKind::Draw {
+            player,
+            step,
+            action,
+        } => {
+            let mut s = format!("if {} would draw card", render_player_filter(player));
+            if step.is_some() {
+                s.push_str(" during draw step");
+            }
+            s.push_str(match action {
+                DrawReplacementAction::Skip => ", skip that draw instead",
+                DrawReplacementAction::ExileTopCard => ", exile the top card of library instead",
+            });
+            s
+        }
+        ReplacementKind::Damage {
+            target_filter,
+            modification: DamageModification::PreventNext(v),
+            ..
+        } => format!(
+            "prevent the next {} damage that would be dealt {} this turn",
+            render_value(v),
+            target_filter
+                .as_ref()
+                .map(render_damage_target)
+                .unwrap_or_default()
+        ),
+        ReplacementKind::Damage {
+            target_filter: None,
+            is_combat,
+            modification: DamageModification::PreventAll,
+            ..
+        } => format!(
+            "prevent all {}damage that would be dealt this turn",
+            if *is_combat == Some(true) {
+                "combat "
+            } else {
+                ""
+            }
+        ),
+        ReplacementKind::Damage {
+            source_filter,
+            target_filter,
+            is_combat,
+            modification,
+        } => {
+            let mut s = String::from("if");
+            match source_filter {
+                Some(f) => s.push_str(&format!(" {}", render_filter(f))),
+                None => s.push_str(" source"),
+            }
+            s.push_str(" would deal ");
+            if *is_combat == Some(true) {
+                s.push_str("combat ");
+            }
+            s.push_str("damage");
+            if let Some(t) = target_filter {
+                s.push_str(&format!(" {}", render_damage_target(t)));
+            }
+            s.push_str(match modification {
+                DamageModification::Double => ", that deals double that damage instead",
+                DamageModification::PreventAll => ", prevent that damage",
+                DamageModification::PreventNext(_) => ", prevent next damage",
+                DamageModification::Add(_) => ", that deals that damage plus instead",
+            });
+            s
+        }
+        ReplacementKind::DamageCantBePrevented => "damage can't be prevented".into(),
+        ReplacementKind::TokenCreation { multiplier, .. } => format!(
+            "if 1 or more tokens would be created, {} that many tokens are created instead",
+            if *multiplier == 2 { "twice" } else { "more" }
+        ),
+        ReplacementKind::LifeGain {
+            player,
+            modification,
+        } => {
+            let _ = player;
+            match modification {
+                LifeGainModification::Add(v) => format!(
+                    "if you would gain life, you gain that much life plus {} instead",
+                    render_value(v)
+                ),
+                LifeGainModification::Double => {
+                    "if you would gain life, you gain twice that much life instead".into()
+                }
+            }
+        }
+    };
+    format!("{cond}{body}")
+}
+
+/// The spells a cost-changing static ability applies to: "white spells you cast".
+fn render_spell_subject(f: &Filter) -> String {
+    let parts: Vec<&Filter> = match f {
+        Filter::And(parts) => parts.iter().collect(),
+        other => vec![other],
+    };
+    let mut words: Vec<String> = Vec::new();
+    let mut who = String::new();
+    for part in parts {
+        match part {
+            Filter::Controller(TargetController::You) => who = "you cast".into(),
+            Filter::Controller(TargetController::Opponent) => who = "an opponent casts".into(),
+            other => words.push(render_filter(other)),
+        }
+    }
+    if words.last().map(String::as_str) == Some("permanent") {
+        words.pop();
+    }
+    format!("{} spell {who}", words.join(" "))
+}
+
+fn render_static(s: &StaticAbility) -> String {
+    let mut out = String::new();
+    if let Some(r) = &s.replacement {
+        out.push_str(&render_replacement(r));
+    }
+    let cost_any = matches!(
+        s.modifications.as_slice(),
+        [ContinuousModification::CostReduction(_)
+            | ContinuousModification::CostReductionGeneric(_)
+            | ContinuousModification::CostIncrease(_)]
+    );
+    let cost_mod = matches!(
+        s.modifications.as_slice(),
+        [ContinuousModification::CostReduction(_) | ContinuousModification::CostIncrease(_)]
+    ) && s.filter != Filter::SelfRef;
+    let subject = if cost_mod {
+        render_spell_subject(&s.filter)
+    } else {
+        render_filter(&s.filter)
+    };
+    if let [ContinuousModification::ChangeController(_)] = s.modifications.as_slice() {
+        return format!("you control {subject}");
+    }
+    let mods = render_modifications(&s.modifications);
+    if !mods.is_empty() {
+        if !out.is_empty() {
+            out.push_str(". ");
+        }
+        let restricts = s.modifications.iter().all(|m| {
+            matches!(
+                m,
+                ContinuousModification::CantAttack
+                    | ContinuousModification::CantBlock
+                    | ContinuousModification::CantBeBlocked
+            )
+        });
+        match &s.condition {
+            Some(Condition::Not(inner)) if restricts => {
+                out.push_str(&format!(
+                    "{subject} {mods} unless {}",
+                    render_condition(inner)
+                ));
+            }
+            Some(cond) if cost_any => {
+                out.push_str(&format!("{subject} {mods} if {}", render_condition(cond)));
+            }
+            Some(cond) => {
+                out.push_str(&format!(
+                    "{subject} {mods} as long as {}",
+                    render_condition(cond)
+                ));
+            }
+            None => out.push_str(&format!("{subject} {mods}")),
+        }
+    } else if let Some(cond) = &s.condition {
+        out.push_str(&format!(" as long as {}", render_condition(cond)));
+    }
+    out
+}
+
+/// One ability as canonical text.
+pub fn render_ability(a: &Ability) -> String {
+    match a {
+        Ability::Spell(effects) => render_effects(effects),
+        Ability::Keyword(k) => k.name().to_string(),
+        Ability::Ward(costs) => format!(
+            "ward {}",
+            costs.iter().map(render_cost).collect::<Vec<_>>().join(" ")
+        ),
+        Ability::Static(s) => render_static(s),
+        Ability::Triggered(t) => format!(
+            "{}, {}",
+            render_trigger(&t.trigger),
+            render_triggered_body(t)
+        ),
+        Ability::Activated {
+            costs,
+            effects,
+            restrictions,
+            ..
+        } => {
+            if let [Cost::Crew(n)] = costs.as_slice() {
+                return format!("crew {n}");
+            }
+            let sorcery = restrictions.contains(&ActivationRestriction::SorcerySpeed);
+            if let [Effect::Attach { target }] = effects.as_slice() {
+                if sorcery {
+                    let mut s = format!(
+                        "equip {}",
+                        costs.iter().map(render_cost).collect::<Vec<_>>().join(" ")
+                    );
+                    let default_target =
+                        TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![
+                            Filter::HasType(CardType::Creature),
+                            Filter::Controller(TargetController::You),
+                        ])));
+                    if *target != default_target {
+                        s.push_str(&format!(" {}", render_target_filter(&target.filter)));
+                    }
+                    return s;
+                }
+            }
+            let mut s = format!(
+                "{}: {}",
+                costs.iter().map(render_cost).collect::<Vec<_>>().join(", "),
+                render_effects(effects)
+            );
+            if !restrictions.is_empty() {
+                s.push_str(". activate only");
+                for (n, r) in restrictions.iter().enumerate() {
+                    if n > 0 {
+                        s.push_str(" and only");
+                    }
+                    s.push_str(match r {
+                        ActivationRestriction::SorcerySpeed => " as a sorcery",
+                        ActivationRestriction::OncePerTurn => " once each turn",
+                    });
+                }
+            }
+            s
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Canonical words
+// ---------------------------------------------------------------------------------------------
+
+/// Words that carry no rules meaning of their own.
+const STOPWORDS: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "and",
+    "or",
+    "1",
+    "each",
+    "equal",
+    "any",
+    "and/or",
+    "you",
+    "your",
+    "permanent",
+    "colorless",
+    "to",
+    "of",
+];
+
+/// Phrase rewrites applied to both sides before words are compared. Each pair names two ways
+/// of saying the same thing.
+const PHRASES: &[(&str, &str)] = &[
+    ("can't attack and can't block", "can't attack or block"),
+    ("that player controls", "an opponent controls"),
+    ("on the battlefield", ""),
+    ("any target", "anytarget"),
+    ("it targets", "that targets"),
+    ("wolves", "wolf"),
+    ("it can't be regenerated", ""),
+    ("they can't be regenerated", ""),
+    ("enters the battlefield", "enters"),
+    ("enter the battlefield", "enters"),
+    ("leaves the battlefield", "leaves"),
+    ("cannot", "can't"),
+    ("whenever", "when"),
+    ("the number of", "foreach"),
+    ("for each", "foreach"),
+    ("in any combination of colors", "of any color"),
+    ("any one color", "any color"),
+    ("any number of", "anynumber"),
+    ("any number", "anynumber"),
+    ("creature type", "type"),
+    ("card type", "type"),
+    ("all", "each"),
+    ("another", "other"),
+    ("enchanted", "attached"),
+    ("equipped", "attached"),
+    ("is sacrificed", "sacrifice"),
+    ("that much", "much"),
+    ("that many", "much"),
+    ("many", "much"),
+    ("gain", "have"),
+    ("gains", "have"),
+    ("they", "that"),
+    ("them", "that"),
+    ("those", "that"),
+    ("it", "that"),
+    ("its", "that"),
+    ("their", "that"),
+];
+
+const THAT_NOUNS: &[&str] = &[
+    "creature",
+    "creatures",
+    "permanent",
+    "permanents",
+    "spell",
+    "card",
+    "cards",
+    "player",
+    "land",
+    "artifact",
+    "enchantment",
+    "planeswalker",
+    "token",
+    "source",
+];
+
+fn stem(word: &str) -> String {
+    let irregular = match word {
+        "has" | "have" => Some("have"),
+        "is" | "are" | "was" | "were" | "be" => Some("be"),
+        "does" | "do" => Some("do"),
+        "dies" | "die" => Some("die"),
+        "plus" => Some("plus"),
+        _ => None,
+    };
+    if let Some(i) = irregular {
+        return i.to_string();
+    }
+    if word.starts_with(['+', '-', '{']) || word.chars().next().is_some_and(|c| c.is_ascii_digit())
+    {
+        return word.to_string();
+    }
+    // "ability" and "abilities" meet at "abilitie".
+    if word.len() > 3 && word.ends_with('y') {
+        return format!("{}ie", &word[..word.len() - 1]);
+    }
+    if word.len() > 3
+        && word.ends_with('s')
+        && !word.ends_with("ss")
+        && !word.ends_with("us")
+        && !word.ends_with("is")
+    {
+        return word[..word.len() - 1].to_string();
+    }
+    word.to_string()
+}
+
+fn number_word(w: &str) -> Option<&'static str> {
+    Some(match w {
+        "one" => "1",
+        "two" => "2",
+        "three" => "3",
+        "four" => "4",
+        "five" => "5",
+        "six" => "6",
+        "seven" => "7",
+        "eight" => "8",
+        "nine" => "9",
+        "ten" => "10",
+        _ => return None,
+    })
+}
+
+/// Splits raw text into lowercase raw tokens: words, signed numbers, P/T pairs and mana symbols.
+fn raw_tokens(text: &str) -> Vec<String> {
+    let lowered = text.to_lowercase().replace(['’', '‘'], "'");
+    let chars: Vec<char> = lowered.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '{' {
+            let mut j = i;
+            while j < chars.len() && chars[j] != '}' {
+                j += 1;
+            }
+            let end = (j + 1).min(chars.len());
+            out.push(chars[i..end].iter().collect());
+            i = end;
+            continue;
+        }
+        if c == '~' {
+            out.push("~".into());
+            i += 1;
+            if chars.get(i) == Some(&'\'') && chars.get(i + 1) == Some(&'s') {
+                i += 2;
+            }
+            continue;
+        }
+        let starts_signed = (c == '+' || c == '-' || c == '\u{2212}')
+            && chars.get(i + 1).is_some_and(|n| n.is_ascii_digit());
+        if c.is_alphanumeric() || starts_signed {
+            let mut j = i + 1;
+            while j < chars.len() {
+                let d = chars[j];
+                let word_char = d.is_alphanumeric()
+                    || d == '/'
+                    || ((d == '\'' || d == '-' || d == '+')
+                        && chars.get(j + 1).is_some_and(|n| n.is_alphanumeric()));
+                if !word_char {
+                    break;
+                }
+                j += 1;
+            }
+            let mut tok: String = chars[i..j].iter().collect();
+            tok = tok.replace('\u{2212}', "-");
+            // "-2/-0" and "-2/+0" are the same change.
+            if tok.contains('/') {
+                tok = tok.replace("/-0", "/+0");
+                if let Some(rest) = tok.strip_prefix("-0/") {
+                    tok = format!("+0/{rest}");
+                }
+            }
+            out.push(tok);
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The canonical words of a text, in order.
+pub fn canonical_words(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for raw in raw_tokens(text) {
+        // Possessives and contractions of "it" / "that" lose their ending.
+        let raw = raw.strip_suffix("'s").map(str::to_string).unwrap_or(raw);
+        let raw = if raw.ends_with("s'") {
+            raw[..raw.len() - 1].to_string()
+        } else {
+            raw
+        };
+        // "non-human" and "nonhuman" are one word.
+        let raw = if raw.starts_with("non-") {
+            raw.replacen("non-", "non", 1)
+        } else {
+            raw
+        };
+        words.push(raw);
+    }
+    // Multi-word phrase rewrites, longest first.
+    let mut phrases: Vec<(Vec<String>, Vec<String>)> = PHRASES
+        .iter()
+        .map(|(a, b)| {
+            (
+                a.split(' ').map(str::to_string).collect(),
+                b.split(' ')
+                    .filter(|w| !w.is_empty())
+                    .map(str::to_string)
+                    .collect(),
+            )
+        })
+        .collect();
+    phrases.sort_by_key(|(a, _)| std::cmp::Reverse(a.len()));
+    let mut rewritten: Vec<String> = Vec::new();
+    let mut i = 0;
+    'outer: while i < words.len() {
+        for (from, to) in &phrases {
+            if i + from.len() <= words.len() && words[i..i + from.len()] == from[..] {
+                rewritten.extend(to.iter().cloned());
+                i += from.len();
+                continue 'outer;
+            }
+        }
+        rewritten.push(words[i].clone());
+        i += 1;
+    }
+    // "that creature" is "that"; "creature destroyed this way" is "thisway".
+    let mut collapsed: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < rewritten.len() {
+        let w = &rewritten[i];
+        if w == "that"
+            && rewritten
+                .get(i + 1)
+                .is_some_and(|n| THAT_NOUNS.contains(&n.as_str()))
+        {
+            collapsed.push("that".into());
+            i += 2;
+            continue;
+        }
+        if matches!(w.as_str(), "destroyed" | "exiled" | "sacrificed")
+            && rewritten.get(i + 1).map(String::as_str) == Some("this")
+            && rewritten.get(i + 2).map(String::as_str) == Some("way")
+        {
+            // Drop the noun before it, which the renderer cannot know.
+            if collapsed.last().is_some_and(|l| {
+                THAT_NOUNS.contains(&l.as_str()) || THAT_NOUNS.contains(&format!("{l}s").as_str())
+            }) {
+                collapsed.pop();
+            }
+            collapsed.push("thisway".into());
+            i += 3;
+            continue;
+        }
+        collapsed.push(w.clone());
+        i += 1;
+    }
+    collapsed
+        .into_iter()
+        .filter_map(|w| {
+            let w = number_word(&w).map(str::to_string).unwrap_or(w);
+            if STOPWORDS.contains(&w.as_str()) {
+                return None;
+            }
+            Some(stem(&w))
+        })
+        .filter(|w| !STOPWORDS.contains(&w.as_str()))
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparison
+// ---------------------------------------------------------------------------------------------
+
+/// One clause of the Oracle text and the words of it that the IR does not cover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mismatch {
+    pub kind: MismatchKind,
+    /// The Oracle clause (or, for `Extra`, the rendered IR line) the words belong to.
+    pub clause: String,
+    pub words: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MismatchKind {
+    /// The Oracle clause has words the IR does not express.
+    Missing,
+    /// The IR expresses words the Oracle text does not have.
+    Extra,
+}
+
+/// Splits normalized Oracle text into clauses: sentences, colon-separated halves, bullets.
+pub fn split_clauses(normalized: &str) -> Vec<String> {
+    let mut clauses = Vec::new();
+    for line in normalized.lines() {
+        let mut current = String::new();
+        let mut in_quote = false;
+        for ch in line.chars() {
+            match ch {
+                '"' => {
+                    in_quote = !in_quote;
+                    current.push(ch);
+                }
+                '.' | ';' | ':' | '•' if !in_quote => {
+                    if !current.trim().is_empty() {
+                        clauses.push(current.trim().to_string());
+                    }
+                    current.clear();
+                }
+                _ => current.push(ch),
+            }
+        }
+        if !current.trim().is_empty() {
+            clauses.push(current.trim().to_string());
+        }
+    }
+    clauses
+}
+
+/// Compares normalized Oracle text with the rendered IR lines.
+pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
+    let mut pool: HashMap<String, usize> = HashMap::new();
+    for line in rendered {
+        for w in canonical_words(line) {
+            *pool.entry(w).or_insert(0) += 1;
+        }
+    }
+    let mut mismatches = Vec::new();
+    for clause in split_clauses(normalized_oracle) {
+        let mut missing = Vec::new();
+        let mut clause_words = canonical_words(&clause);
+        // "..., where X is <value>": the IR holds the value in place of X.
+        if let Some(i) = clause_words
+            .windows(3)
+            .position(|w| w[0] == "where" && w[1] == "x" && w[2] == "be")
+        {
+            clause_words.drain(i..i + 3);
+            clause_words.retain(|w| w != "x");
+        }
+        for w in clause_words {
+            match pool.get_mut(&w) {
+                Some(n) if *n > 0 => *n -= 1,
+                _ => missing.push(w),
+            }
+        }
+        if !missing.is_empty() {
+            mismatches.push(Mismatch {
+                kind: MismatchKind::Missing,
+                clause,
+                words: missing,
+            });
+        }
+    }
+    let mut extra: Vec<String> = pool
+        .into_iter()
+        .flat_map(|(w, n)| std::iter::repeat_n(w, n))
+        .collect();
+    extra.sort();
+    if !extra.is_empty() {
+        mismatches.push(Mismatch {
+            kind: MismatchKind::Extra,
+            clause: rendered.join(" | "),
+            words: extra,
+        });
+    }
+    mismatches
+}
+
+/// Audits one parsed face against the Oracle text it came from.
+pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec<Mismatch> {
+    let normalized = oracle_text
+        .map(|t| normalize_oracle_text(t, name))
+        .unwrap_or_default();
+    // The intrinsic mana abilities of basic land types are not written in the text.
+    let intrinsic = if face.card_types.contains(&CardType::Land) {
+        face.subtypes
+            .iter()
+            .filter(|s| {
+                let l = s.to_lowercase();
+                ["plains", "island", "swamp", "mountain", "forest"]
+                    .iter()
+                    .any(|b| l.ends_with(b))
+            })
+            .count()
+    } else {
+        0
+    };
+    let mut shown = face.clone();
+    shown.abilities = shown
+        .abilities
+        .split_off(intrinsic.min(shown.abilities.len()));
+    // A prototype line is accounted for by the prototype face.
+    let kept: Vec<&str> = normalized
+        .lines()
+        .filter(|l| crate::parse_prototype_line(l.trim()).is_none())
+        .collect();
+    compare(&kept.join("\n"), &render_face(&shown))
+}
+
+/// Which mana colors the words of a rendered mana symbol list stand for (used by tests).
+#[allow(dead_code)]
+fn mana_color_symbol(c: ManaColor) -> &'static str {
+    c.to_symbol()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn face(name: &str, type_line: &str, text: &str) -> CardFace {
+        crate::parse_single_face(name, None, type_line, Some(text), None, None, None, None)
+            .expect("parse")
+    }
+
+    #[test]
+    fn canonical_words_ignore_articles_plurals_and_order_words() {
+        assert_eq!(
+            canonical_words("Destroy target creatures."),
+            canonical_words("destroy a target creature")
+        );
+        assert_eq!(
+            canonical_words("It gets +1/+1"),
+            canonical_words("that gets +1/+1")
+        );
+        assert_eq!(
+            canonical_words("enters the battlefield"),
+            canonical_words("enters")
+        );
+    }
+
+    #[test]
+    fn clauses_split_on_sentences_and_colons() {
+        let c = split_clauses("{T}: Add {G}. Draw a card.\nFlying");
+        assert_eq!(c, vec!["{T}", "Add {G}", "Draw a card", "Flying"]);
+    }
+
+    #[test]
+    fn matching_text_has_no_mismatch() {
+        let f = face("Test Zap", "Instant", "~ deals 2 damage to any target.");
+        assert!(audit_face("Test Zap", Some("~ deals 2 damage to any target."), &f).is_empty());
+    }
+
+    #[test]
+    fn a_dropped_clause_is_reported() {
+        let f = face("Test Zap", "Instant", "~ deals 2 damage to any target.");
+        let text = "~ deals 2 damage to any target. Draw a card.";
+        let found = audit_face("Test Zap", Some(text), &f);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, MismatchKind::Missing);
+        assert_eq!(found[0].clause, "Draw a card");
+        assert_eq!(found[0].words, vec!["draw", "card"]);
+    }
+
+    #[test]
+    fn a_dropped_condition_word_is_reported() {
+        let rendered = vec!["~ gets +2/+1".to_string()];
+        let found = compare(
+            "~ gets +2/+1 as long as you have 25 or more life",
+            &rendered,
+        );
+        assert_eq!(found.len(), 1);
+        assert!(found[0].words.contains(&"long".to_string()));
+        assert!(found[0].words.contains(&"life".to_string()));
+    }
+
+    #[test]
+    fn words_the_text_does_not_have_are_reported_as_extra() {
+        let rendered = vec![
+            "destroy target creature".to_string(),
+            "draw 1 card".to_string(),
+        ];
+        let found = compare("Destroy target creature.", &rendered);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, MismatchKind::Extra);
+        assert_eq!(found[0].words, vec!["card", "draw"]);
+    }
+
+    #[test]
+    fn renderer_covers_keywords_costs_and_triggers() {
+        let f = face(
+            "Test Shaman",
+            "Creature - Goblin",
+            "Flying\n{2}, {T}: Draw a card.\nWhen ~ enters, you gain 3 life.",
+        );
+        let lines = render_face(&f);
+        assert_eq!(lines[0], "flying");
+        assert!(lines[1].contains("{2}") && lines[1].contains("{T}"));
+        assert!(lines[2].starts_with("when ~ enters"));
+        assert!(
+            audit_face(
+                "Test Shaman",
+                Some("Flying\n{2}, {T}: Draw a card.\nWhen ~ enters, you gain 3 life."),
+                &f
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn mana_symbols_render_one_per_symbol() {
+        let mc = ManaCost {
+            generic: 2,
+            green: 1,
+            ..Default::default()
+        };
+        assert_eq!(render_mana(&mc), "{2}{G}");
+        assert_eq!(canonical_words("{2}{G}"), vec!["{2}", "{g}"]);
+    }
+}

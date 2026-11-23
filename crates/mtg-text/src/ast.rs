@@ -44,6 +44,8 @@ pub enum AdjectiveAst {
     SuperType(SuperType),
     Subtype(String),
     Batch(SubtypeBatchKind),
+    /// A printed-style power and toughness pair, as in "a 1/1 creature".
+    PowerToughness(i32, i32),
     Or(Vec<AdjectiveAst>),
     And(Vec<AdjectiveAst>),
 }
@@ -150,6 +152,10 @@ pub enum ValueAst {
     Sum(Box<ValueAst>, Box<ValueAst>),
     Product(Box<ValueAst>, Box<ValueAst>),
     Difference(Box<ValueAst>, Box<ValueAst>),
+    /// The number of other spells cast this turn.
+    SpellsCastThisTurn,
+    /// "the greatest power among <noun phrase>"
+    GreatestPower(Box<NounPhraseAst>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,6 +209,7 @@ pub enum VerbAst {
         subtypes: Vec<String>,
         card_types: Vec<CardType>,
         keywords: Vec<KeywordId>,
+        abilities: Vec<AbilityAst>,
         name: Option<String>,
         player: SubjectAst,
     },
@@ -286,6 +293,8 @@ pub enum VerbAst {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ForEachAst {
     Trailing(NounPhraseAst),
+    /// "for each other spell cast this turn"
+    SpellsCastThisTurn,
     Leading(SubjectAst),
 }
 
@@ -325,6 +334,8 @@ pub enum AbilityAst {
     Static(StaticAbilityAst),
     Enchant(NounPhraseAst),
     Multiple(Vec<AbilityAst>),
+    /// "Ward {2}": counter the spell or ability unless its controller pays the costs.
+    Ward(Vec<CostAst>),
 }
 
 impl AbilityAst {
@@ -348,6 +359,7 @@ pub struct StaticAbilityAst {
 pub struct ReplacementEffectAst {
     pub is_self: bool,
     pub kind: ReplacementKindAst,
+    pub condition: Option<ConditionAst>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -450,6 +462,16 @@ pub enum ContinuousModificationAst {
     AttacksEachCombatIfAble,
     CostReduction(ManaCost),
     CostIncrease(ManaCost),
+    /// "costs {X} less to cast, where X is <value>"
+    CostReductionGeneric(ValueAst),
+    /// "gets +1/+1 for each <noun phrase>": the amount is `per` times the stated change.
+    ModifyPtPer {
+        power: i32,
+        toughness: i32,
+        per: ValueAst,
+    },
+    AllCreatureTypes,
+    CantBeBlockedByMoreThanOne,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -489,6 +511,19 @@ pub enum ConditionAst {
     },
     YourTurn,
     YouControl(NounPhraseAst),
+    /// "you have 25 or more life".
+    LifeTotal {
+        cmp: Cmp,
+        value: ValueAst,
+    },
+    /// "it has a shield counter on it": the object the ability is on.
+    HasCounter {
+        counter: CounterKind,
+    },
+    /// The condition does not hold ("unless ...").
+    Not(Box<ConditionAst>),
+    /// "it targets <noun phrase>"
+    TargetsMatch(NounPhraseAst),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

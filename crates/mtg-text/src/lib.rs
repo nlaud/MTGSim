@@ -3,6 +3,7 @@
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
 pub mod ast;
+pub mod audit;
 pub mod error;
 pub mod grammar;
 pub mod lower;
@@ -31,6 +32,116 @@ use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::PlayerRef;
 use mtg_ir::{Ability, CardFace};
+
+/// How many modes a "choose ..." header allows.
+fn parse_mode_selection(words: &[&str]) -> Option<mtg_ir::mode::ModeSelection> {
+    use mtg_ir::mode::ModeSelection;
+    let count = |w: &str| -> Option<usize> {
+        tokenize::Token::Word(w.to_string())
+            .as_amount()
+            .and_then(|n| usize::try_from(n).ok())
+    };
+    match words {
+        ["one", "or", "both"] => Some(ModeSelection::OneOrBoth),
+        ["one", "or", "more"] => Some(ModeSelection::OneOrMore),
+        ["any", "number"] => Some(ModeSelection::AnyNumber),
+        ["up", "to", n] => count(n).map(ModeSelection::UpTo),
+        [n, "or", "more"] => count(n).map(ModeSelection::AtLeast),
+        [n] => count(n).map(ModeSelection::Exact),
+        _ => None,
+    }
+}
+
+type ModalHeader = (
+    mtg_ir::mode::ModeSelection,
+    Option<mtg_ir::mode::ModeSelection>,
+    String,
+);
+
+/// Reads a modal header line ("Choose one -", "Choose one. If ~ was kicked, choose any number
+/// instead."). Returns the selection, the selection when kicked, and any mode text written on
+/// the same line. A line that starts like a modal header but says more is an error.
+fn parse_modal_header(line: &str) -> Result<Option<ModalHeader>, ParseError> {
+    let lower = line.to_lowercase();
+    let Some(rest) = lower.strip_prefix("choose ") else {
+        return Ok(None);
+    };
+    let (head, inline) = match rest.split_once(" - ") {
+        Some((h, i)) => (h.trim(), line[line.len() - i.len()..].trim().to_string()),
+        None => (rest.trim_end_matches(['-', ' ']), String::new()),
+    };
+    // "choose one. if ~ was kicked, choose any number instead."
+    let (main, kicked) = match head.split_once(". if ~ was kicked, choose ") {
+        Some((m, k)) => (
+            m,
+            Some(k.trim_end_matches('.').trim_end_matches(" instead")),
+        ),
+        None => (head.trim_end_matches('.'), None),
+    };
+    let words: Vec<&str> = main.split_whitespace().collect();
+    let Some(selection) = parse_mode_selection(&words) else {
+        return Ok(None);
+    };
+    let kicked_selection = match kicked {
+        Some(k) => {
+            let kw: Vec<&str> = k.split_whitespace().collect();
+            Some(parse_mode_selection(&kw).ok_or_else(|| ParseError::Unparsed(line.to_string()))?)
+        }
+        None => None,
+    };
+    Ok(Some((selection, kicked_selection, inline)))
+}
+
+/// Parses one bullet of a modal spell. The whole bullet must become effects.
+fn parse_mode(text: &str) -> Result<mtg_ir::mode::Mode, ParseError> {
+    let tokens = tokenize::tokenize(text);
+    let mut stream = grammar::TokenStream::new(&tokens, text);
+    let mut additional = Vec::new();
+    let parsed = grammar::parse_line(&mut stream, &mut additional)?;
+    ensure_line_consumed(&mut stream)?;
+    let Some(ast) = parsed else {
+        return Err(ParseError::Unparsed(text.to_string()));
+    };
+    if !additional.is_empty() {
+        return Err(ParseError::Unparsed(text.to_string()));
+    }
+    let mut effects = Vec::new();
+    let mut targets = Vec::new();
+    for a in ast.flatten() {
+        let mut dummy_costs = Vec::new();
+        match lower::lower_ability(&a, &mut dummy_costs)? {
+            Ability::Spell(effs) => {
+                for eff in effs {
+                    if let Some(spec) = eff.target_spec() {
+                        targets.push(spec.clone());
+                    }
+                    effects.push(eff);
+                }
+            }
+            _ => return Err(ParseError::Unparsed(text.to_string())),
+        }
+    }
+    if effects.is_empty() {
+        return Err(ParseError::Unparsed(text.to_string()));
+    }
+    Ok(mtg_ir::mode::Mode {
+        description: text.to_string(),
+        effects,
+        targets,
+    })
+}
+
+/// Fails when a line was only partly turned into IR: every token must be accounted for.
+/// Trailing periods are the only tokens that carry no rules meaning.
+fn ensure_line_consumed(stream: &mut grammar::TokenStream) -> Result<(), ParseError> {
+    while stream.peek_token() == Some(&tokenize::Token::Period) {
+        stream.next();
+    }
+    if stream.has_more() {
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+    Ok(())
+}
 
 /// Parses a prototype characteristic line ("Prototype {cost} - P/T").
 pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
@@ -121,8 +232,10 @@ pub fn parse_card_faces(
         && !mana_cost.is_some_and(|c| c.contains("//"))
         && !name.contains("//")
     {
+        // The prototype line carries reminder text, which normalization strips.
         let proto_info = oracle_text.and_then(|t| {
-            for l in t.lines() {
+            let normalized = normalize_oracle_text(t, name);
+            for l in normalized.lines() {
                 if let Some(res) = parse_prototype_line(l.trim()) {
                     return Some(res);
                 }
@@ -373,6 +486,8 @@ pub fn parse_single_face(
         }
     }
 
+    let _x_guard = lower::enter_card(parsed_cost.as_ref().is_some_and(|c| c.x > 0));
+
     // Parse Oracle text if present
     if let Some(text) = oracle_text {
         // Step 1: Normalize (strip reminder text, replace card name and self references across ALL abilities)
@@ -385,32 +500,12 @@ pub fn parse_single_face(
                 continue;
             }
 
-            let line_lower = line.to_lowercase();
-            // Check for modal header
-            let modal_selection = if line_lower.starts_with("choose one or both") {
-                Some(mtg_ir::mode::ModeSelection::OneOrBoth)
-            } else if line_lower.starts_with("choose one or more") {
-                Some(mtg_ir::mode::ModeSelection::OneOrMore)
-            } else if line_lower.starts_with("choose one") {
-                Some(mtg_ir::mode::ModeSelection::Exact(1))
-            } else if line_lower.starts_with("choose two") {
-                Some(mtg_ir::mode::ModeSelection::Exact(2))
-            } else {
-                None
-            };
-
-            if let Some(selection) = modal_selection {
-                let mut modes = Vec::new();
+            if let Some((selection, kicked_selection, inline)) = parse_modal_header(line)? {
                 let mut mode_texts: Vec<String> = Vec::new();
-                if let Some((_, rest)) = line.split_once('-') {
-                    let rest = rest.trim();
-                    if !rest.is_empty() {
-                        for part in rest.split("; or ") {
-                            let p = part.trim().trim_start_matches(['•', '*', '-', ' ']);
-                            if !p.is_empty() {
-                                mode_texts.push(p.to_string());
-                            }
-                        }
+                for part in inline.split("; or ") {
+                    let p = part.trim().trim_start_matches(['•', '*', '-', ' ']);
+                    if !p.is_empty() {
+                        mode_texts.push(p.to_string());
                     }
                 }
                 while let Some(&next_line) = lines.peek() {
@@ -426,42 +521,19 @@ pub fn parse_single_face(
                         break;
                     }
                 }
-
+                if mode_texts.len() < 2 {
+                    return Err(ParseError::Unparsed(line.to_string()));
+                }
+                let mut modes = Vec::new();
                 for m_text in mode_texts {
-                    let m_tokens = tokenize::tokenize(&m_text);
-                    let mut m_stream = grammar::TokenStream::new(&m_tokens, &m_text);
-                    let mut m_additional_ast = Vec::new();
-                    if let Ok(Some(m_ast)) =
-                        grammar::parse_line(&mut m_stream, &mut m_additional_ast)
-                    {
-                        let mut m_effects = Vec::new();
-                        let mut m_targets = Vec::new();
-                        let mut dummy_costs = Vec::new();
-                        if let Ok(Ability::Spell(effs)) =
-                            lower::lower_ability(&m_ast, &mut dummy_costs)
-                        {
-                            for eff in effs {
-                                if let Some(spec) = eff.target_spec() {
-                                    m_targets.push(spec.clone());
-                                }
-                                m_effects.push(eff);
-                            }
-                        }
-                        modes.push(mtg_ir::mode::Mode {
-                            description: m_text,
-                            effects: m_effects,
-                            targets: m_targets,
-                        });
-                    }
+                    modes.push(parse_mode(&m_text)?);
                 }
-
-                if !modes.is_empty() {
-                    abilities.push(Ability::Spell(vec![Effect::Modal(mtg_ir::mode::Modes {
-                        selection,
-                        modes,
-                    })]));
-                    continue;
-                }
+                abilities.push(Ability::Spell(vec![Effect::Modal(mtg_ir::mode::Modes {
+                    selection,
+                    kicked_selection,
+                    modes,
+                })]));
+                continue;
             }
 
             // Step 2: Tokenize
@@ -486,6 +558,7 @@ pub fn parse_single_face(
             // Step 3: Parse to AST with grammar
             let mut line_additional = Vec::new();
             let parsed_ab = grammar::parse_line(&mut stream, &mut line_additional)?;
+            ensure_line_consumed(&mut stream)?;
             for c in line_additional {
                 let mut dummy_ctx = lower::LoweringContext::new();
                 additional_costs.push(lower::lower_cost(&c, &mut dummy_ctx)?);

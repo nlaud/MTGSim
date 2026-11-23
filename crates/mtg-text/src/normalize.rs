@@ -36,6 +36,7 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         "this enchantment".to_string(),
         "this land".to_string(),
         "this card".to_string(),
+        "this token".to_string(),
         "this plane".to_string(),
     ];
 

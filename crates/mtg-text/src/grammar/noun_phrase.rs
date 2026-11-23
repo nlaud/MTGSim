@@ -74,6 +74,20 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                 qualifiers: parse_qualifiers(stream)?,
             });
         }
+        if ["artifact", "land", "enchantment", "planeswalker"]
+            .iter()
+            .any(|w| stream.match_word(w))
+        {
+            return Ok(NounPhraseAst {
+                determiner,
+                adjectives: Vec::new(),
+                head: HeadNounAst::ThatPermanent,
+                qualifiers: parse_qualifiers(stream)?,
+            });
+        }
+        // Any other "that ..." is not a reference this parser knows.
+        stream.restore(start_pos);
+        return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     if stream.match_word("they") || stream.match_word("them") {
         return Ok(NounPhraseAst {
@@ -103,6 +117,15 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
         if is_qualifier_start(stream) {
             stream.restore(cp);
             break;
+        }
+
+        // A power and toughness pair: "a 1/1 creature"
+        if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+            if matches!(stream.peek_at(1).map(|t| &t.token), Some(Token::Word(_))) {
+                stream.next();
+                adjectives.push(AdjectiveAst::PowerToughness(p, t));
+                continue;
+            }
         }
 
         // Check for head noun
@@ -181,6 +204,7 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
 }
 
 fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
+    let cp_up = stream.checkpoint();
     if stream.match_word("up") {
         if stream.match_word("to") {
             if let Some(tok) = stream.peek_token() {
@@ -193,6 +217,7 @@ fn parse_determiner(stream: &mut TokenStream) -> Option<DeterminerAst> {
             }
         }
     }
+    stream.restore(cp_up);
 
     if stream.match_word("target") {
         return Some(DeterminerAst::Target);
@@ -326,6 +351,47 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
     }
     if let Some(ct) = parse_card_type(word) {
         return Some(AdjectiveAst::CardType(ct));
+    }
+    // Some card types are spelled like ordinary words ("you", "it"): those are never subtypes here.
+    if matches!(
+        word,
+        "you"
+            | "your"
+            | "it"
+            | "its"
+            | "they"
+            | "them"
+            | "that"
+            | "this"
+            | "those"
+            | "he"
+            | "she"
+            | "target"
+            | "each"
+            | "all"
+            | "any"
+            | "a"
+            | "an"
+            | "the"
+            | "other"
+            | "another"
+            | "of"
+            | "or"
+            | "and"
+            | "with"
+            | "without"
+            | "from"
+            | "to"
+            | "in"
+            | "on"
+            | "controller"
+            | "opponent"
+            | "player"
+            | "spell"
+            | "ability"
+            | "card"
+    ) {
+        return None;
     }
     lookup_subtype(word).map(AdjectiveAst::Subtype)
 }
@@ -527,6 +593,34 @@ fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), P
     Ok((Cmp::Equal, val))
 }
 
+/// Reads the kind of a counter: "+1/+1", "-1/-1", "shield", "stun", "loyalty", "defense".
+/// The word "counter" or "counters" after it is not consumed.
+pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::CounterKind> {
+    use mtg_ir::obj_ref::CounterKind;
+    match stream.peek_token() {
+        Some(Token::Pt(1, 1)) => {
+            stream.next();
+            return Some(CounterKind::P1P1);
+        }
+        Some(Token::Pt(-1, -1)) => {
+            stream.next();
+            return Some(CounterKind::M1M1);
+        }
+        _ => {}
+    }
+    for (word, kind) in [
+        ("shield", CounterKind::Shield),
+        ("stun", CounterKind::Stun),
+        ("loyalty", CounterKind::Loyalty),
+        ("defense", CounterKind::Defense),
+    ] {
+        if stream.match_word(word) {
+            return Some(kind);
+        }
+    }
+    None
+}
+
 pub fn parse_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp_that = stream.checkpoint();
     if stream.match_word("that") {
@@ -559,12 +653,38 @@ pub fn parse_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
 /// Parses the value expressions that follow "equal to" or "where X is":
 /// "its power", "that creature's toughness", "the number of creatures you control", a number.
 pub fn parse_value_expression(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    let mut value = parse_value_term(stream)?;
+    loop {
+        if stream.match_word("plus") {
+            let rhs = parse_value_term(stream)?;
+            value = ValueAst::Sum(Box::new(value), Box::new(rhs));
+        } else if stream.match_word("minus") {
+            let rhs = parse_value_term(stream)?;
+            value = ValueAst::Difference(Box::new(value), Box::new(rhs));
+        } else {
+            return Ok(value);
+        }
+    }
+}
+
+fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp = stream.checkpoint();
 
     // "the number of <noun phrase>"
     if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {
         let np = parse_noun_phrase(stream)?;
         return Ok(ValueAst::Count(Box::new(np)));
+    }
+    stream.restore(cp);
+
+    // "the greatest power among <noun phrase>"
+    if stream.match_word("the")
+        && stream.match_word("greatest")
+        && stream.match_word("power")
+        && stream.match_word("among")
+    {
+        let np = parse_noun_phrase(stream)?;
+        return Ok(ValueAst::GreatestPower(Box::new(np)));
     }
     stream.restore(cp);
 
@@ -610,6 +730,11 @@ pub fn parse_value_expression(stream: &mut TokenStream) -> Result<ValueAst, Pars
         if let Some(n) = tok.as_amount() {
             stream.next();
             return Ok(ValueAst::Fixed(n));
+        }
+        if let Token::Variable(c) = tok {
+            let var_char = *c;
+            stream.next();
+            return Ok(ValueAst::Variable(var_char));
         }
     }
 
