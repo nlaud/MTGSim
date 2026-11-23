@@ -148,7 +148,10 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     const attackBtn = page.getByRole('button', { name: /^Attack \(1\)/ });
     await expect(attackBtn).toBeVisible({ timeout: 5000 });
     await attackBtn.click();
-    await expect(attackBtn).toBeHidden({ timeout: 5000 });
+    // The game has taken the attack when it logs it, not when the button goes away.
+    await expect
+      .poll(async () => ((await currentView(page))?.log ?? []).join(' | '), { timeout: 10000 })
+      .toContain('attacks Seat 2 with');
     await passUntil(page, (view) => view.step === 'endOfCombat');
     await expect(page.locator('.other-seats .who .life')).toHaveText('17', { timeout: 15000 });
     await takeScreenshot(page, 'phase4-vehicle-attacked.png');

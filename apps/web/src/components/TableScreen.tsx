@@ -860,7 +860,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     if (activeRequest?.kind !== 'chooseTargets') {
       setChosenTargets([]);
     }
-    if (activeRequest?.kind !== 'declareAttackers') {
+    // The picks are the player's own plan for this request. A moment without any request,
+    // while the sockets of the table catch up with each other, must not throw them away.
+    if (activeRequest !== null && activeRequest.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
       setAimingAttackerId(null);
     }
