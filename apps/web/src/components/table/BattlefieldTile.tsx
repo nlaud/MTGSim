@@ -209,6 +209,9 @@ export function BattlefieldTile({
       data-group-id={group.id.toString()}
       data-part={part?.role}
       data-part-key={part?.key}
+      data-engaged={
+        group.state.attacking !== null || group.state.blocking !== null ? 'true' : undefined
+      }
       data-kind={kindKey(group.state.kind)}
       data-qty={group.qty}
       data-attachments={attachments.length > 0 ? attachments.length : undefined}

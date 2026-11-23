@@ -116,6 +116,20 @@ fn crew_asks_which_creatures_to_tap() {
     assert_eq!(power, 1);
     assert_eq!(options.len(), 2);
 
+    // Backing out leaves everything as it was.
+    game.submit(Decision::CancelCast).expect("cancel");
+    assert!(matches!(
+        game.pending_request,
+        Some(DecisionRequest::Priority { .. })
+    ));
+    game.submit(Decision::ActivateAbility {
+        group_id: rig_id,
+        ability_index: 0,
+        qty: Qty::ONE,
+        color_choices: None,
+    })
+    .expect("activate crew again");
+
     // Too little power is refused, and so is a creature that is not an option.
     assert!(
         game.submit(Decision::ChooseCrew {

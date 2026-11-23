@@ -40,7 +40,8 @@ export function usePartReturn(rootRef: RefObject<HTMLElement | null>): void {
       const group = key.split('|')[0] ?? '';
       const rest = restOf(root, group);
       const grew = rest ? BigInt(rest.dataset.qty ?? '0') - (restQty.current.get(group) ?? 0n) : 0n;
-      if (!rest || grew < part.qty) continue;
+      // A pile that keeps its group when it attacks or blocks is the declaration, not a return.
+      if (!rest || rest.dataset.engaged || grew < part.qty) continue;
       flyBack(part, rest);
     }
     shown.current = now;

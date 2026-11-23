@@ -1483,6 +1483,14 @@ impl Game {
                 }
             }
             Decision::CancelCast => {
+                // Backing out of a question about an activation's cost: nothing was paid.
+                if let Some((_, prior_request)) = self.pending_activation.take() {
+                    self.pending_request = Some(prior_request);
+                    self.activation_sacrifice = None;
+                    self.activation_crew = None;
+                    self.decision_log.push(Decision::CancelCast);
+                    return Ok(());
+                }
                 if self.pending_cast.is_none() {
                     return Err(DecisionError::InvalidDecision(
                         "No spell is being cast".to_string(),

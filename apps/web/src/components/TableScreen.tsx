@@ -59,6 +59,8 @@ import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
+import { CrewChoiceDialog } from './table/CrewChoiceDialog';
+import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
 import { targetPromptText } from './table/targetPrompt';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
@@ -137,6 +139,10 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} chooses X`;
     case 'chooseSacrifice':
       return `${name} chooses what to sacrifice`;
+    case 'chooseCrew':
+      return `${name} chooses creatures to crew`;
+    case 'chooseOptional':
+      return `${name} decides whether to use an ability`;
     case 'chooseFace':
       return `${name} chooses a face`;
     default:
@@ -1653,6 +1659,30 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             sendDecision({ action: 'chooseSacrifice', choices });
           }}
           onCancel={handleCancelCast}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseCrew' && canViewerAct && (
+        <CrewChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          power={activeRequest.power}
+          nameOf={(id) => nameOfGroup(id) ?? 'Creature'}
+          vehicleName={nameOfGroup(activeRequest.vehicle)}
+          onConfirm={(choices) => {
+            sendDecision({ action: 'chooseCrew', choices });
+          }}
+          onCancel={handleCancelCast}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseOptional' && canViewerAct && (
+        <OptionalAbilityDialog
+          key={currentView.decisionIndex}
+          sourceName={nameOfGroup(activeRequest.ability)}
+          onAnswer={(accept) => {
+            sendDecision({ action: 'chooseOptional', accept });
+          }}
         />
       )}
 

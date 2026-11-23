@@ -3103,6 +3103,7 @@ html.vt-pov .hand-dock {
 /* Prompts for modes, X, triggers, replacement and sacrifice choices */
 .modal.table-dialog.mode-choice-dialog,
 .modal.table-dialog.sacrifice-choice-dialog,
+.modal.table-dialog.optional-ability-dialog,
 .modal.table-dialog.trigger-order-dialog,
 .modal.table-dialog.replacement-choice-dialog {
   width: min(440px, 100%);

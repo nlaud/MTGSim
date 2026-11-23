@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ModeChoiceDialog } from './ModeChoiceDialog';
 import { modeRule } from './modeRule';
 import { SacrificeChoiceDialog } from './SacrificeChoiceDialog';
+import { CrewChoiceDialog } from './CrewChoiceDialog';
+import { OptionalAbilityDialog } from './OptionalAbilityDialog';
 import { XValueDialog } from './XValueDialog';
 
 describe('modeRule', () => {
@@ -195,5 +197,68 @@ describe('SacrificeChoiceDialog', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('CrewChoiceDialog', () => {
+  const names: Record<number, string> = { 1: 'Test Squire', 2: 'Test Hound' };
+  const nameOf = (id: number) => names[id] ?? 'Unknown';
+
+  it('needs enough power before it confirms', () => {
+    const onConfirm = vi.fn();
+    render(
+      <CrewChoiceDialog
+        options={[
+          [1, '1', 1],
+          [2, '1', 3],
+        ]}
+        power={3}
+        nameOf={nameOf}
+        vehicleName="Test Rig"
+        onConfirm={onConfirm}
+      />,
+    );
+    const confirm = screen.getByRole('button', { name: 'Crew' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tap Test Squire' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Power 1 of 3');
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tap Test Hound' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Power 4 of 3');
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledWith([
+      [1, '1'],
+      [2, '1'],
+    ]);
+  });
+
+  it('takes part of a pile and can cancel', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <CrewChoiceDialog
+        options={[[1, '5', 2]]}
+        power={4}
+        nameOf={nameOf}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Quantity of Test Squire'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crew' }));
+    expect(onConfirm).toHaveBeenCalledWith([[1, '2']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('OptionalAbilityDialog', () => {
+  it('answers yes or no', () => {
+    const onAnswer = vi.fn();
+    render(<OptionalAbilityDialog sourceName="Test Scribe" onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(onAnswer).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'No' }));
+    expect(onAnswer).toHaveBeenLastCalledWith(false);
   });
 });

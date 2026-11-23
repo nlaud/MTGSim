@@ -123,6 +123,11 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await expect(crew.locator('.ability-badge')).toHaveText('Crew');
     await expect(crew.locator('.ability-cost')).toHaveText('Crew 1');
     await crew.click();
+    // The player picks which creatures to tap: one of the pile.
+    const crewDialog = page.getByRole('dialog', { name: /^Crew 1/ });
+    await expect(crewDialog).toBeVisible();
+    await crewDialog.getByLabel('Quantity of Synthetic Squire').fill('1');
+    await crewDialog.getByRole('button', { name: 'Crew', exact: true }).click();
     await passOnce(page);
     // The Vehicle is a creature until end of turn, so it moves to the creature lane.
     const creatures = page.locator('.viewer-seat-area .creature-lane');
