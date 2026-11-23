@@ -1017,7 +1017,12 @@ impl Game {
                 Cost::Crew(power) => {
                     crew_power = Some(*power);
                 }
-                Cost::DiscardCard(_) | Cost::Kicker(_) | Cost::Flashback(_) => {}
+                Cost::Kicker(_) | Cost::Flashback(_) => {}
+                Cost::DiscardCard(_) => {
+                    return Err(DecisionError::InvalidDecision(
+                        "Discard cost is not implemented".into(),
+                    ));
+                }
             }
         }
 
