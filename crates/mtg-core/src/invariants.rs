@@ -767,6 +767,22 @@ pub fn check_decision_request_has_legal_answer(
                 Ok(())
             }
         }
+        DecisionRequest::ChooseCrew { power, options, .. } => {
+            let total: i64 = options
+                .iter()
+                .map(|(_, q, p)| q.to_i64().unwrap_or(1) * i64::from(*p))
+                .sum();
+            if total < i64::from(*power) {
+                Err(InvariantError::NoLegalDecision(format!(
+                    "ChooseCrew needs power {power}, but only {total} available"
+                )))
+            } else {
+                Ok(())
+            }
+        }
+        DecisionRequest::ChooseOptional { .. }
+        | DecisionRequest::PayWard { .. }
+        | DecisionRequest::ChooseCopy { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -973,12 +989,19 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             }
         }
         DecisionRequest::ChooseModes {
-            min_modes, modes, ..
+            min_modes,
+            modes,
+            legal_modes,
+            ..
         } => {
-            if modes.len() < *min_modes {
+            let mut pool: Vec<usize> = if legal_modes.is_empty() {
+                (0..modes.len()).collect()
+            } else {
+                legal_modes.clone()
+            };
+            if pool.len() < *min_modes {
                 None
             } else {
-                let mut pool: Vec<usize> = (0..modes.len()).collect();
                 let mut chosen = Vec::new();
                 let needed = (*min_modes).max(1);
                 for _ in 0..needed {
@@ -1029,6 +1052,38 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 let idx = rng.next_bounded(options.len() as u64) as usize;
                 Some(Decision::ChooseFace { choice_index: idx })
             }
+        }
+        DecisionRequest::ChooseCrew { power, options, .. } => {
+            let mut choices = Vec::new();
+            let mut total = 0i64;
+            for (gid, qty, p) in options {
+                if total >= i64::from(*power) {
+                    break;
+                }
+                let per = i64::from(*p).max(1);
+                let have = qty.to_i64().unwrap_or(1);
+                let need = (i64::from(*power) - total + per - 1) / per;
+                let take = need.min(have);
+                choices.push((*gid, Qty::from(take)));
+                total += take * i64::from(*p);
+            }
+            if total < i64::from(*power) {
+                None
+            } else {
+                Some(Decision::ChooseCrew { choices })
+            }
+        }
+        DecisionRequest::ChooseOptional { .. } => Some(Decision::ChooseOptional {
+            accept: rng.next_bounded(2) == 0,
+        }),
+        DecisionRequest::PayWard { .. } => Some(Decision::PayWard {
+            pay: rng.next_bounded(2) == 0,
+        }),
+        DecisionRequest::ChooseCopy { candidates, .. } => {
+            let pick = rng.next_bounded(candidates.len() as u64 + 1) as usize;
+            Some(Decision::ChooseCopy {
+                choice: candidates.get(pick).copied(),
+            })
         }
         DecisionRequest::GameOver(_) => None,
     }

@@ -27,13 +27,49 @@ pub(crate) enum SourceUse {
 }
 
 impl Game {
+    /// The modes of a modal spell or ability whose targets all have a legal choice.
+    pub(crate) fn legal_mode_indices(
+        &self,
+        seat: usize,
+        modes: &mtg_ir::mode::Modes,
+    ) -> Vec<usize> {
+        modes
+            .modes
+            .iter()
+            .enumerate()
+            .filter(|(_, mode)| {
+                let mut specs: Vec<&TargetSpec> = mode.targets.iter().collect();
+                specs.extend(mode.effects.iter().filter_map(|e| e.target_spec()));
+                specs.iter().all(|spec| match &spec.filter {
+                    TargetFilter::PerOpponent(_) => true,
+                    filter => !self.get_legal_target_choices(seat, filter).is_empty(),
+                })
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     pub fn compute_spell_cost(
         &self,
         seat: usize,
         base_cost: &ManaCost,
-        _card_id: Option<&str>,
+        card_id: Option<&str>,
         x_val: u32,
         kicker_cost: Option<&ManaCost>,
+    ) -> ManaCost {
+        self.compute_spell_cost_for(seat, base_cost, card_id, x_val, kicker_cost, None)
+    }
+
+    /// The total cost of casting a spell (rule 601.2f). `targets` are the chosen targets, or
+    /// `None` while the spell is only being checked for castability.
+    pub fn compute_spell_cost_for(
+        &self,
+        seat: usize,
+        base_cost: &ManaCost,
+        card_id: Option<&str>,
+        x_val: u32,
+        kicker_cost: Option<&ManaCost>,
+        targets: Option<&[TargetChoice]>,
     ) -> ManaCost {
         let mut total = base_cost.apply_x(x_val);
         if let Some(kc) = kicker_cost {
@@ -45,10 +81,10 @@ impl Game {
 
         // 1. Continuous effects
         for rec in &self.continuous_effects {
-            if let Some(ref cond) = rec.condition {
-                if !self.eval_condition(cond, rec.controller) {
-                    continue;
-                }
+            if let Some(ref cond) = rec.condition
+                && !self.cost_condition_holds(cond, rec.controller, targets)
+            {
+                continue;
             }
             match &rec.modification {
                 ContinuousModification::CostIncrease(mc) => {
@@ -65,16 +101,66 @@ impl Game {
             }
         }
 
-        // 2. Static abilities on battlefield
+        // The card being cast: its own cost changes, and which spells the filters of other
+        // permanents' cost changes apply to.
+        let cast_def = card_id.and_then(|id| self.catalog.get(id));
+        let cast_face = cast_def.as_ref().map(|def| &def.face);
+
+        // 2. The spell's own cost changes, such as "this spell costs {2} less to cast if ..."
+        if let Some(face) = cast_face {
+            for ab in &face.abilities {
+                let Ability::Static(sa) = ab else {
+                    continue;
+                };
+                if !matches!(sa.filter, Filter::SelfRef) {
+                    continue;
+                }
+                if let Some(ref cond) = sa.condition
+                    && !self.cost_condition_holds(cond, seat, targets)
+                {
+                    continue;
+                }
+                for m in &sa.modifications {
+                    match m {
+                        ContinuousModification::CostIncrease(mc) => {
+                            increases = increases.add(mc);
+                        }
+                        ContinuousModification::CostReduction(mc) => {
+                            reductions = reductions.add(mc);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        // 3. Static abilities on battlefield
         for g in &self.battlefield.groups {
             let ctrl = g.state.controller.0;
             if let Some(def) = self.get_card_def(&g.state.kind) {
                 for ab in &def.active_face(&g.state).abilities {
                     if let Ability::Static(sa) = ab {
-                        if let Some(ref cond) = sa.condition {
-                            if !self.eval_condition(cond, ctrl) {
-                                continue;
-                            }
+                        if let Some(ref cond) = sa.condition
+                            && !self.cost_condition_holds(cond, ctrl, targets)
+                        {
+                            continue;
+                        }
+                        // "Soldier spells you cast cost {1} less": the filter is about the
+                        // spell being cast, when it is known.
+                        let applies = match (cast_face, &sa.filter) {
+                            (Some(face), filter) if !matches!(filter, Filter::SelfRef) => filter
+                                .matches_static(
+                                    &face.card_types,
+                                    &face.supertypes,
+                                    &face.subtypes,
+                                    &face.colors(),
+                                    false,
+                                    ctrl == seat,
+                                ),
+                            _ => true,
+                        };
+                        if !applies {
+                            continue;
                         }
                         for m in &sa.modifications {
                             match m {
@@ -99,6 +185,34 @@ impl Game {
         total
     }
 
+    /// Whether the condition of a cost change holds for the spell being cast. A condition on the
+    /// spell's targets looks at the chosen ones; before targets are chosen it holds when any
+    /// permanent could be such a target, so the spell shows as castable (rule 601.2f).
+    fn cost_condition_holds(
+        &self,
+        cond: &mtg_ir::Condition,
+        controller: usize,
+        targets: Option<&[TargetChoice]>,
+    ) -> bool {
+        match cond {
+            mtg_ir::Condition::TargetsMatch(filter) => match targets {
+                Some(chosen) => chosen.iter().any(|t| match t {
+                    TargetChoice::Object(gid) => self
+                        .battlefield
+                        .find(*gid)
+                        .is_some_and(|g| self.matches_filter_static(g, filter, controller)),
+                    TargetChoice::Player(_) => false,
+                }),
+                None => self
+                    .battlefield
+                    .groups
+                    .iter()
+                    .any(|g| self.matches_filter_static(g, filter, controller)),
+            },
+            other => self.eval_condition(other, controller),
+        }
+    }
+
     pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
         let pending = self
             .pending_cast
@@ -117,6 +231,7 @@ impl Game {
                             min_modes: min_m,
                             max_modes: max_m,
                             modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
+                            legal_modes: self.legal_mode_indices(seat, modes),
                         });
                         return Ok(());
                     }
@@ -133,7 +248,8 @@ impl Game {
                 return Ok(());
             }
 
-            let targets = activation.ability.targets_for_modes(&pending.chosen_modes);
+            let targets =
+                TargetSpec::into_slots(activation.ability.targets_for_modes(&pending.chosen_modes));
             if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
                 let mut legal_choices = Vec::new();
                 for spec in &targets {
@@ -277,6 +393,7 @@ impl Game {
                         min_modes: min_m,
                         max_modes: max_m,
                         modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
+                        legal_modes: self.legal_mode_indices(seat, modes),
                     });
                     return Ok(());
                 }
@@ -303,7 +420,7 @@ impl Game {
             active_face.targets_for_modes(&pending.chosen_modes)
         };
         let mut targets = Vec::new();
-        for spec in raw_targets {
+        for spec in TargetSpec::into_slots(raw_targets) {
             if let TargetFilter::PerOpponent(ref inner) = spec.filter {
                 for (other_seat, _) in self.players.iter().enumerate() {
                     if other_seat != seat {
@@ -403,8 +520,14 @@ impl Game {
             .unwrap_or(0)
             .max(0) as u32;
 
-        let total_cost =
-            self.compute_spell_cost(seat, &base_cost, Some(&card_id), x_u32, kicker_cost);
+        let total_cost = self.compute_spell_cost_for(
+            seat,
+            &base_cost,
+            Some(&card_id),
+            x_u32,
+            kicker_cost,
+            Some(&pending.chosen_targets),
+        );
         if let Some(ref mut p) = self.pending_cast {
             p.cost = total_cost;
         }
@@ -577,6 +700,16 @@ impl Game {
         Ok(())
     }
 
+    /// The name of the adventure half of a card, when the adventure was cast (rule 715.3).
+    pub(crate) fn adventure_face_name(&self, card_id: &str, as_adventure: bool) -> Option<String> {
+        if !as_adventure {
+            return None;
+        }
+        self.catalog
+            .get(card_id)
+            .and_then(|def| def.faces.get(1).map(|f| f.name.clone()))
+    }
+
     pub(crate) fn put_spell_on_stack(
         &mut self,
         seat: usize,
@@ -642,16 +775,20 @@ impl Game {
             }
         }
 
+        let stack_cast_as_adventure = stack_state.cast_as_adventure;
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
 
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
+        let face_name = self.adventure_face_name(&card_id, stack_cast_as_adventure);
         self.log_events.push(LogEvent::CastSpell {
             seat,
             card_id: card_id.clone(),
+            face_name,
         });
         self.players[seat].spells_cast_this_turn += 1;
         self.game_events.push(crate::events::GameEvent {
@@ -1140,6 +1277,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);

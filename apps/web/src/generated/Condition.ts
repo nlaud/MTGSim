@@ -6,4 +6,4 @@ import type { Value } from "./Value";
 /**
  * An intervening "if" or state trigger condition (rules 603.4, 603.8).
  */
-export type Condition = { "compare": { lhs: Value, cmp: Cmp, rhs: Value, } } | { "controlCount": { filter: Filter, cmp: Cmp, count: Value, } } | "yourTurn" | { "youControl": Filter };
+export type Condition = { "compare": { lhs: Value, cmp: Cmp, rhs: Value, } } | { "controlCount": { filter: Filter, cmp: Cmp, count: Value, } } | "yourTurn" | { "youControl": Filter } | { "targetsMatch": Filter };

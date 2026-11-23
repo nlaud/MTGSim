@@ -9,6 +9,7 @@ use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::ZoneId;
+use mtg_ir::Filter;
 use mtg_ir::ability::Ability;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::EffectDuration;
@@ -158,6 +159,14 @@ impl PendingEvent {
             },
         }
     }
+}
+
+/// An entering permanent that waits for its controller to choose what it copies (rule 614.12).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingEnterCopy {
+    pub event: PendingEvent,
+    pub exceptions: Vec<mtg_ir::ContinuousModification>,
+    pub candidates: Vec<GroupId>,
 }
 
 /// State stored on the game while waiting for a player choice under Rule 616.1.
@@ -493,12 +502,11 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         }
         (
             ReplacementKind::EntersWithCounters { counter, count, .. },
-            PendingEvent::EntersBattlefield { counters, .. },
+            PendingEvent::EntersBattlefield {
+                counters, object, ..
+            },
         ) => {
-            let val = match count {
-                Value::Fixed(q) => q.clone(),
-                _ => Qty::ONE,
-            };
+            let val = game.eval_enters_count(count, *object);
             counters.push((*counter, val));
         }
         (
@@ -509,49 +517,9 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         ) => {
             *as_enters_choice = Some(*choice);
         }
-        (
-            ReplacementKind::EntersAsCopy { filter, exceptions },
-            PendingEvent::EntersBattlefield {
-                object,
-                controller,
-                copy_of,
-                ..
-            },
-        ) => {
-            let candidates: Vec<GroupId> = game
-                .battlefield
-                .groups
-                .iter()
-                .filter_map(|g| {
-                    if g.id != *object {
-                        if let Some(f) = filter {
-                            let chars = game.compute_characteristics(g);
-                            if crate::layers::chars_match_filter(
-                                &chars,
-                                g,
-                                f,
-                                g.id,
-                                *controller,
-                                &game.battlefield.groups,
-                            ) {
-                                Some(g.id)
-                            } else {
-                                None
-                            }
-                        } else {
-                            Some(g.id)
-                        }
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            if let Some(&first_cand) = candidates.first() {
-                if let Some(copiable) = game.copiable_values_of(first_cand) {
-                    *copy_of = Some((copiable, exceptions.clone()));
-                }
-            }
-        }
+        // What an entering permanent copies is chosen by its controller, not applied here
+        // (see `apply_enters_battlefield_replacements`).
+        (ReplacementKind::EntersAsCopy { .. }, PendingEvent::EntersBattlefield { .. }) => {}
         (
             ReplacementKind::ZoneChange { replacement_to, .. },
             PendingEvent::ZoneChange { object, to, .. },
@@ -901,6 +869,12 @@ impl Game {
                 ..
             } => {
                 if amount > Qty::ZERO {
+                    // A shield counter is removed instead of the permanent being dealt damage.
+                    if let TargetChoice::Object(gid) = target
+                        && self.consume_shield_counter(gid)
+                    {
+                        return;
+                    }
                     match target {
                         TargetChoice::Player(p) => {
                             self.players[p.0].life -= &amount;
@@ -1032,6 +1006,38 @@ impl Game {
         }
     }
 
+    /// The number of counters a permanent enters with: a fixed number, or one that depends on
+    /// X, the spells cast this turn, or the permanents on the battlefield (rule 614.1c).
+    pub(crate) fn eval_enters_count(&self, value: &Value, object: GroupId) -> Qty {
+        match value {
+            Value::Fixed(q) => q.clone(),
+            Value::X => self
+                .battlefield
+                .find(object)
+                .and_then(|g| g.state.x_value.clone())
+                .unwrap_or(Qty::ZERO),
+            Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CountMatching(filter) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.count_matching(filter, controller, object)
+            }
+            Value::Sum(a, b) => {
+                &self.eval_enters_count(a, object) + &self.eval_enters_count(b, object)
+            }
+            Value::Product(a, b) => {
+                &self.eval_enters_count(a, object) * &self.eval_enters_count(b, object)
+            }
+            Value::Difference(a, b) => {
+                let diff = &self.eval_enters_count(a, object) - &self.eval_enters_count(b, object);
+                if diff < Qty::ZERO { Qty::ZERO } else { diff }
+            }
+            _ => Qty::ONE,
+        }
+    }
+
     /// Evaluates entering-the-battlefield replacement effects (enters tapped, enters with counters, etc.)
     pub fn apply_enters_battlefield_replacements(&mut self, gid: GroupId, controller: usize) {
         let mut ev = PendingEvent::EntersBattlefield {
@@ -1066,12 +1072,100 @@ impl Game {
             }
         }
 
+        let mut copy_choice = None;
         for r in active {
             if replacement_applies_to_event(self, &r, &ev) {
+                if let ReplacementKind::EntersAsCopy { filter, exceptions } = &r.effect.kind {
+                    copy_choice = Some((filter.clone(), exceptions.clone()));
+                    continue;
+                }
                 apply_replacement_to_event(self, r.id, &mut ev);
             }
         }
 
+        // "You may have this enter as a copy of a permanent": its controller chooses which
+        // one, or declines (rule 614.12).
+        if let Some((filter, exceptions)) = copy_choice {
+            let candidates = self.enter_copy_candidates(gid, controller, filter.as_ref());
+            if !candidates.is_empty() {
+                self.pending_request = Some(DecisionRequest::ChooseCopy {
+                    seat: controller,
+                    object: gid,
+                    candidates: candidates.clone(),
+                });
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    exceptions,
+                    candidates,
+                });
+                return;
+            }
+        }
+
         self.execute_final_event(ev);
+    }
+
+    /// The permanents an entering permanent may copy.
+    fn enter_copy_candidates(
+        &self,
+        entering: GroupId,
+        controller: usize,
+        filter: Option<&Filter>,
+    ) -> Vec<GroupId> {
+        self.battlefield
+            .groups
+            .iter()
+            .filter(|g| g.id != entering)
+            .filter(|g| match filter {
+                Some(f) => {
+                    let chars = self.compute_characteristics(g);
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        g,
+                        f,
+                        g.id,
+                        controller,
+                        &self.battlefield.groups,
+                    )
+                }
+                None => true,
+            })
+            .map(|g| g.id)
+            .collect()
+    }
+
+    /// Finishes an entering permanent once its controller has said what it copies.
+    pub(crate) fn finish_enter_copy(
+        &mut self,
+        choice: Option<GroupId>,
+    ) -> Result<(), crate::decision::DecisionError> {
+        let pending = self.pending_enter_copy.take().ok_or_else(|| {
+            crate::decision::DecisionError::InvalidDecision("No copy choice is pending".into())
+        })?;
+        let mut ev = pending.event;
+        if let Some(chosen) = choice {
+            if !pending.candidates.contains(&chosen) {
+                let back = PendingEnterCopy {
+                    event: ev,
+                    exceptions: pending.exceptions,
+                    candidates: pending.candidates,
+                };
+                self.pending_enter_copy = Some(back);
+                return Err(crate::decision::DecisionError::InvalidDecision(
+                    "That permanent cannot be copied".into(),
+                ));
+            }
+            if let (Some(copiable), PendingEvent::EntersBattlefield { copy_of, .. }) =
+                (self.copiable_values_of(chosen), &mut ev)
+            {
+                *copy_of = Some((copiable, pending.exceptions));
+            }
+        }
+        self.execute_final_event(ev);
+        self.pending_request = None;
+        // The spell that made the permanent has resolved, so its controller gets priority.
+        self.priority_player = Some(self.active_player);
+        self.consecutive_passes = 0;
+        Ok(())
     }
 }

@@ -10,7 +10,7 @@ use crate::decision::{
 use crate::events::{GameEvent, GameEventKind};
 use crate::keywords::*;
 use crate::mana_pool::ManaPool;
-use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::replay::FormatConfig;
@@ -86,9 +86,13 @@ pub enum LogEvent {
     CastSpell {
         seat: usize,
         card_id: String,
+        /// The name of the adventure half that was cast, when it was not the whole card.
+        face_name: Option<String>,
     },
     ResolveSpell {
         card_id: String,
+        /// The name of the adventure half that resolves, when it was not the whole card.
+        face_name: Option<String>,
     },
     Mulligan {
         seat: usize,
@@ -255,6 +259,11 @@ pub struct Game {
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
+    /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
+    pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
+    /// A copy of a spell or ability on the stack whose controller may choose new targets for it
+    /// (rule 707.10c).
+    pub pending_retarget: Option<GroupId>,
     pub blocked_attackers: std::collections::HashSet<GroupId>,
 
     /// Loop recording state for decision shortcuts (rule 733).
@@ -387,6 +396,8 @@ impl Game {
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
+            pending_enter_copy: None,
+            pending_retarget: None,
             blocked_attackers: std::collections::HashSet::new(),
             loop_recorder: crate::loops::LoopRecorder::default(),
             loop_detector: crate::loops::MandatoryLoopDetector::new(),
@@ -767,7 +778,29 @@ impl Game {
                         .collect();
                     for group in &mut self.battlefield.groups {
                         if matching_ids.contains(&group.id) {
-                            group.state.tapped = false;
+                            // A stun counter is removed instead of untapping (rule 122.1d).
+                            let stun = group
+                                .state
+                                .counters
+                                .get(&mtg_ir::obj_ref::CounterKind::Stun)
+                                .cloned();
+                            match stun {
+                                Some(n) if n > Qty::ZERO && group.state.tapped => {
+                                    let next = &n - &Qty::ONE;
+                                    if next.is_zero() {
+                                        group
+                                            .state
+                                            .counters
+                                            .remove(&mtg_ir::obj_ref::CounterKind::Stun);
+                                    } else {
+                                        group
+                                            .state
+                                            .counters
+                                            .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
+                                    }
+                                }
+                                _ => group.state.tapped = false,
+                            }
                             group.state.summoning_sick = false;
                         }
                     }
@@ -937,8 +970,10 @@ impl Game {
                         .total_count()
                         .to_usize()
                         .unwrap_or(0);
-                    if hand_count > 7 && !self.has_discarded_in_cleanup {
-                        let excess = hand_count - 7;
+                    // Rule 402.2: the maximum hand size comes from the game configuration.
+                    let max_hand = self.config.max_hand_size;
+                    if hand_count > max_hand && !self.has_discarded_in_cleanup {
+                        let excess = hand_count - max_hand;
                         let cards = self.players[self.active_player]
                             .hand
                             .groups
@@ -1141,6 +1176,28 @@ impl Game {
         }
     }
 
+    /// Whether an ability on the stack matches a filter. "Triggered ability" and "activated
+    /// ability" are told apart here, because they depend on how the ability got on the stack.
+    fn stack_ability_matches(&self, state: &ObjectState, filter: &Filter, viewer: usize) -> bool {
+        match filter {
+            Filter::TriggeredAbility | Filter::ActivatedAbility => {
+                let ObjectKind::Ability(ab) = &state.kind else {
+                    return false;
+                };
+                let triggered = ab.kind == AbilityKind::Triggered;
+                triggered == matches!(filter, Filter::TriggeredAbility)
+            }
+            Filter::And(parts) => parts
+                .iter()
+                .all(|f| self.stack_ability_matches(state, f, viewer)),
+            Filter::Or(parts) => parts
+                .iter()
+                .any(|f| self.stack_ability_matches(state, f, viewer)),
+            Filter::Not(inner) => !self.stack_ability_matches(state, inner, viewer),
+            other => self.state_matches_filter(state, other, viewer),
+        }
+    }
+
     pub fn get_legal_target_choices(
         &self,
         seat: usize,
@@ -1213,7 +1270,7 @@ impl Game {
             TargetFilter::Ability(f) => {
                 for r in &self.stack.runs {
                     if matches!(r.state.kind, ObjectKind::Ability(_))
-                        && self.state_matches_filter(&r.state, f, seat)
+                        && self.stack_ability_matches(&r.state, f, seat)
                     {
                         choices.push(TargetChoice::Object(r.id));
                     }
@@ -1782,6 +1839,20 @@ impl Game {
                 self.decision_log.push(Decision::ChooseTargets {
                     targets: targets.clone(),
                 });
+                if let Some(copy) = self.pending_retarget.take() {
+                    // New targets for a copy of a spell or ability (rule 707.10c).
+                    if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                        run.state.targets = targets;
+                    }
+                    self.pending_request = None;
+                    self.priority_player = Some(self.active_player);
+                    self.consecutive_passes = 0;
+                    if self.pending_resolution.is_some() {
+                        self.continue_resolution();
+                        self.release_pins();
+                    }
+                    return Ok(());
+                }
                 if let Some(pt) = self.pending_trigger.take() {
                     self.put_triggered_ability_on_stack_with_targets(pt, targets);
                     if let Some(req) = self.process_pending_triggers_apnap() {
@@ -1928,6 +1999,9 @@ impl Game {
                         "Not an activated ability".to_string(),
                     ));
                 };
+                // A loyalty ability is never a mana ability (rule 605.1a).
+                let is_mana_ability =
+                    is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
 
                 // A sacrifice cost asks which permanent to sacrifice before anything is paid.
                 let again = Decision::ActivateAbility {
@@ -1955,6 +2029,7 @@ impl Game {
                             targets.push(spec.clone());
                         }
                     }
+                    let targets = mtg_ir::target::TargetSpec::into_slots(targets);
 
                     if !targets.is_empty() {
                         let mut legal_choices = Vec::new();
@@ -2841,6 +2916,43 @@ impl Game {
                     }
                 }
             }
+            Decision::PayWard { pay } => {
+                let Some(DecisionRequest::PayWard {
+                    seat, spell, cost, ..
+                }) = self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not paying a ward cost".to_string(),
+                    ));
+                };
+                if pay {
+                    self.pay_ward_cost(seat, &cost)?;
+                } else {
+                    self.counter_stack_object(spell);
+                }
+                self.decision_log.push(Decision::PayWard { pay });
+                self.pending_request = None;
+                self.priority_player = Some(self.active_player);
+                self.consecutive_passes = 0;
+                if self.pending_resolution.is_some() {
+                    self.continue_resolution();
+                    self.release_pins();
+                }
+                Ok(())
+            }
+            Decision::ChooseCopy { choice } => {
+                if !matches!(
+                    self.pending_request,
+                    Some(DecisionRequest::ChooseCopy { .. })
+                ) {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not choosing what to copy".to_string(),
+                    ));
+                }
+                self.finish_enter_copy(choice)?;
+                self.decision_log.push(Decision::ChooseCopy { choice });
+                Ok(())
+            }
             Decision::ChooseModes { modes } => {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
@@ -2851,6 +2963,8 @@ impl Game {
                 let DecisionRequest::ChooseModes {
                     min_modes,
                     max_modes,
+                    legal_modes,
+                    modes: mode_names,
                     ..
                 } = req
                 else {
@@ -2865,6 +2979,18 @@ impl Game {
                         min_modes,
                         max_modes
                     )));
+                }
+                for (i, m) in modes.iter().enumerate() {
+                    if *m >= mode_names.len() || modes[..i].contains(m) {
+                        return Err(DecisionError::InvalidDecision(format!(
+                            "Mode {m} does not exist or is chosen twice"
+                        )));
+                    }
+                    if !legal_modes.contains(m) {
+                        return Err(DecisionError::InvalidDecision(format!(
+                            "Mode {m} has no legal target"
+                        )));
+                    }
                 }
                 if let Some(ref mut pending) = self.pending_cast {
                     pending.chosen_modes = modes.clone();

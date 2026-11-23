@@ -100,6 +100,7 @@ impl ResolutionContext {
                 .and_then(|tc| tc.amount.clone())
                 .unwrap_or(Qty::ZERO),
             Value::Count(obj_ref) => self.eval_count(obj_ref),
+            Value::OtherSpellsCastThisTurn => Qty::ZERO,
             Value::CountMatching(_) => Qty::from(count_matching),
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
@@ -271,8 +272,10 @@ impl Game {
             return;
         };
 
+        let face_name = self.adventure_face_name(&card_id, spell_group.state.cast_as_adventure);
         self.log_events.push(LogEvent::ResolveSpell {
             card_id: card_id.clone(),
+            face_name,
         });
 
         // Permanent spells enter the battlefield
@@ -581,6 +584,10 @@ impl Game {
                     if is_indestructible(&self.keywords_of(&state)) {
                         continue;
                     }
+                    // A shield counter is removed instead of destroying the permanent.
+                    if self.consume_shield_counter(gid) {
+                        continue;
+                    }
                     self.lki.record(gid, state.clone(), ZoneId::Battlefield);
                     let snapshot = ObjectSnapshot {
                         old_group_id: gid,
@@ -644,8 +651,21 @@ impl Game {
                         .last()
                         .map(|o| o.qty.clone())
                         .unwrap_or(Qty::ONE);
-                    let _ =
-                        self.modify_battlefield_state(gid, &tap_qty, |state| state.tapped = tapped);
+                    let _ = self.modify_battlefield_state(gid, &tap_qty, |state| {
+                        // A stun counter is removed instead of untapping (rule 122.1d).
+                        let stun = state.counters.get(&CounterKind::Stun).cloned();
+                        match stun {
+                            Some(n) if !tapped && n > Qty::ZERO => {
+                                let next = &n - &Qty::ONE;
+                                if next.is_zero() {
+                                    state.counters.remove(&CounterKind::Stun);
+                                } else {
+                                    state.counters.insert(CounterKind::Stun, next);
+                                }
+                            }
+                            _ => state.tapped = tapped,
+                        }
+                    });
                 }
             }
             Effect::CreateToken {
@@ -745,6 +765,9 @@ impl Game {
                                         final_copiable.subtypes.push(st.clone());
                                     }
                                 }
+                                mtg_ir::ContinuousModification::AddAbility(ability) => {
+                                    final_copiable.abilities.push((**ability).clone());
+                                }
                                 mtg_ir::ContinuousModification::SetPt { power, toughness } => {
                                     if let Value::Fixed(p) = power {
                                         final_copiable.power = p.to_i64().map(|v| v as i32);
@@ -789,42 +812,65 @@ impl Game {
             }
             Effect::CopySpell {
                 target: _,
-                choose_new_targets: _,
+                choose_new_targets,
+            }
+            | Effect::CopyAbility {
+                target: _,
+                choose_new_targets,
             } => {
                 let target_gid = context.targets.first().and_then(|t| match t {
                     TargetChoice::Object(gid) => Some(*gid),
                     _ => None,
                 });
-                if let Some(tgid) = target_gid {
-                    if let Some(target_run) = self.stack.find(tgid).cloned() {
-                        let new_gid = self.gen_group_id();
-                        let mut new_state = target_run.state.clone();
-                        new_state.controller = PlayerId(controller);
-                        new_state.is_copy = true;
-                        self.stack
-                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
-                        self.bump_characteristics_generation();
+                if let Some(tgid) = target_gid
+                    && let Some(target_run) = self.stack.find(tgid).cloned()
+                {
+                    let new_gid = self.gen_group_id();
+                    let mut new_state = target_run.state.clone();
+                    new_state.controller = PlayerId(controller);
+                    new_state.is_copy = true;
+                    self.stack
+                        .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
+                    self.bump_characteristics_generation();
+                    if *choose_new_targets {
+                        self.offer_new_targets(new_gid, controller);
                     }
                 }
             }
-            Effect::CopyAbility {
-                target: _,
-                choose_new_targets: _,
-            } => {
-                let target_gid = context.targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => Some(*gid),
-                    _ => None,
-                });
-                if let Some(tgid) = target_gid {
-                    if let Some(target_run) = self.stack.find(tgid).cloned() {
-                        let new_gid = self.gen_group_id();
-                        let mut new_state = target_run.state.clone();
-                        new_state.controller = PlayerId(controller);
-                        new_state.is_copy = true;
-                        self.stack
-                            .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
-                        self.bump_characteristics_generation();
+            Effect::Sacrifice { target } => {
+                let affected = match target {
+                    Affected::Filtered(Filter::SelfRef) => {
+                        let source = context
+                            .source_snapshot
+                            .as_ref()
+                            .map(|s| s.old_group_id)
+                            .unwrap_or(context.source);
+                        self.battlefield
+                            .find(source)
+                            .map(|g| vec![(g.id, g.qty.clone(), g.state.clone())])
+                            .unwrap_or_default()
                     }
+                    Affected::Filtered(filter) => self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| {
+                            self.effective_controller(g) == controller
+                                && self.matches_filter_static(g, filter, controller)
+                        })
+                        .map(|g| (g.id, g.qty.clone(), g.state.clone()))
+                        .collect(),
+                    Affected::Target(_) => self.get_affected_groups(target, controller, context),
+                };
+                for (gid, qty, state) in affected {
+                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    let owner = state.owner.0;
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Graveyard(owner),
+                        qty,
+                    });
                 }
             }
             Effect::PutCounters {
@@ -850,6 +896,23 @@ impl Game {
                                 qty: Qty::ONE,
                             });
                         }
+                    }
+                }
+            }
+            Effect::CounterUnlessPays { cost } => {
+                if let Some(TargetChoice::Object(spell)) = context.targets.first().copied()
+                    && let Some(run) = self.stack.find(spell)
+                {
+                    let payer = run.state.controller.0;
+                    if self.can_pay_ward_cost(payer, cost) {
+                        self.pending_request = Some(DecisionRequest::PayWard {
+                            seat: payer,
+                            spell,
+                            ward_source: context.source,
+                            cost: cost.clone(),
+                        });
+                    } else {
+                        self.counter_stack_object(spell);
                     }
                 }
             }
@@ -1171,6 +1234,160 @@ impl Game {
         context.steps.push(step_res);
     }
 
+    /// Whether the player can pay a ward cost, made of mana and life (rule 702.21a).
+    pub(crate) fn can_pay_ward_cost(&self, seat: usize, cost: &[mtg_ir::cost::Cost]) -> bool {
+        let mut mana = mtg_ir::mana::ManaCost::default();
+        let mut life = Qty::ZERO;
+        for c in cost {
+            match c {
+                mtg_ir::cost::Cost::Mana(mc) => mana = mana.add(mc),
+                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => life += q,
+                _ => return false,
+            }
+        }
+        self.can_afford(seat, &mana) && self.players[seat].life >= life
+    }
+
+    /// Pays a ward cost.
+    pub(crate) fn pay_ward_cost(
+        &mut self,
+        seat: usize,
+        cost: &[mtg_ir::cost::Cost],
+    ) -> Result<(), crate::decision::DecisionError> {
+        if !self.can_pay_ward_cost(seat, cost) {
+            return Err(crate::decision::DecisionError::InvalidDecision(
+                "The ward cost cannot be paid".to_string(),
+            ));
+        }
+        for c in cost {
+            match c {
+                mtg_ir::cost::Cost::Mana(mc) => self.auto_pay_mana(seat, mc, &[])?,
+                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => self.players[seat].life -= q,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Counters a spell or ability on the stack (rule 701.5a).
+    pub(crate) fn counter_stack_object(&mut self, gid: GroupId) {
+        let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) else {
+            return;
+        };
+        let object = self.stack.runs.remove(pos);
+        if object.state.is_copy || matches!(object.state.kind, ObjectKind::Ability(_)) {
+            return;
+        }
+        let owner = object.state.owner.0;
+        let new_gid = self.gen_group_id();
+        let mut state = object.state;
+        state.reset_face();
+        self.players[owner]
+            .graveyard
+            .push_top(Group::new(new_gid, object.qty, state));
+    }
+
+    /// Puts the ward triggers of the permanents a new spell or ability targets on the stack,
+    /// above it (rule 702.21a).
+    pub(crate) fn trigger_ward(&mut self, stack_object: GroupId) {
+        let Some(run) = self.stack.find(stack_object) else {
+            return;
+        };
+        let caster = run.state.controller.0;
+        let targets = run.state.targets.clone();
+        let mut wards = Vec::new();
+        for target in targets {
+            let TargetChoice::Object(gid) = target else {
+                continue;
+            };
+            let Some(group) = self.battlefield.find(gid) else {
+                continue;
+            };
+            let chars = self.compute_characteristics(group);
+            if chars.controller == caster {
+                continue;
+            }
+            let source_card_id = match &group.state.kind {
+                ObjectKind::Card(id) => Some(id.clone()),
+                _ => None,
+            };
+            for ability in &chars.abilities {
+                if let mtg_ir::Ability::Ward(cost) = ability {
+                    wards.push((gid, chars.controller, source_card_id.clone(), cost.clone()));
+                }
+            }
+        }
+        for (source, controller, source_card_id, cost) in wards {
+            let ab = crate::object::AbilityOnStack {
+                source_group_id: source,
+                source_card_id,
+                source_snapshot: None,
+                ability_index: None,
+                ability: None,
+                kind: crate::object::AbilityKind::Triggered,
+                controller: PlayerId(controller),
+                targets: vec![TargetChoice::Object(stack_object)],
+                chosen_modes: Vec::new(),
+                x_value: None,
+                effects: vec![Effect::CounterUnlessPays { cost }],
+                trigger_context: None,
+            };
+            let mut state = ObjectState::new_ability(ab, PlayerId(controller));
+            state.targets = vec![TargetChoice::Object(stack_object)];
+            let gid = self.gen_group_id();
+            self.stack.push_top(Group::new(gid, Qty::ONE, state));
+        }
+    }
+
+    /// The target slots of a spell or ability on the stack, one for each target it has.
+    fn stack_object_target_slots(&self, state: &ObjectState) -> Vec<mtg_ir::target::TargetSpec> {
+        let specs = match &state.kind {
+            ObjectKind::Card(card_id) => self
+                .catalog
+                .get(card_id)
+                .map(|def| {
+                    def.active_face(state)
+                        .targets_for_modes(&state.chosen_modes)
+                })
+                .unwrap_or_default(),
+            ObjectKind::Ability(ab) => ab
+                .effects
+                .iter()
+                .filter_map(|e| e.target_spec().cloned())
+                .collect(),
+            ObjectKind::Token(_) => Vec::new(),
+        };
+        mtg_ir::target::TargetSpec::into_slots(specs)
+    }
+
+    /// Lets the controller of a copy of a spell or ability on the stack choose new targets for
+    /// it (rule 707.10c). Choosing the same targets keeps them. Nothing is asked when no choice
+    /// exists.
+    pub(crate) fn offer_new_targets(&mut self, copy: GroupId, controller: usize) {
+        let Some(run) = self.stack.find(copy) else {
+            return;
+        };
+        let slots = self.stack_object_target_slots(&run.state);
+        if slots.is_empty() || slots.len() != run.state.targets.len() {
+            return;
+        }
+        let legal_choices: Vec<Vec<TargetChoice>> = slots
+            .iter()
+            .map(|spec| self.get_legal_target_choices(controller, &spec.filter))
+            .collect();
+        if legal_choices.iter().any(|c| c.is_empty()) || legal_choices.iter().all(|c| c.len() == 1)
+        {
+            return;
+        }
+        self.pending_retarget = Some(copy);
+        self.pending_request = Some(DecisionRequest::ChooseTargets {
+            seat: controller,
+            spell_group_id: copy,
+            targets: slots,
+            legal_choices,
+        });
+    }
+
     /// The context for an ability of a permanent that resolves at once, such as a mana ability.
     pub(crate) fn ability_context(
         &self,
@@ -1245,8 +1462,43 @@ impl Game {
             Value::Difference(a, b) => {
                 &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
             }
+            Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
             _ => context.eval_value(val, &prop_lookup, 0),
         }
+    }
+
+    /// Spells cast this turn by every player, minus the spell that is asking (rule 601.2i).
+    pub(crate) fn other_spells_cast_this_turn(&self) -> Qty {
+        let cast: usize = self.players.iter().map(|p| p.spells_cast_this_turn).sum();
+        Qty::from(cast.saturating_sub(1))
+    }
+
+    /// Removes one shield counter from a permanent, which replaces damage to it or its
+    /// destruction (rule 122.1c). Returns whether a counter was removed.
+    pub(crate) fn consume_shield_counter(&mut self, gid: GroupId) -> bool {
+        let has = self.battlefield.find(gid).is_some_and(|g| {
+            g.state
+                .counters
+                .get(&CounterKind::Shield)
+                .is_some_and(|q| *q > Qty::ZERO)
+        });
+        if !has {
+            return false;
+        }
+        self.modify_battlefield_state(gid, &Qty::ONE, |s| {
+            let cur = s
+                .counters
+                .get(&CounterKind::Shield)
+                .cloned()
+                .unwrap_or(Qty::ZERO);
+            let next = &cur - &Qty::ONE;
+            if next.is_zero() {
+                s.counters.remove(&CounterKind::Shield);
+            } else {
+                s.counters.insert(CounterKind::Shield, next);
+            }
+        });
+        true
     }
 
     /// Counts the permanents on the battlefield matching a filter, with counted groups

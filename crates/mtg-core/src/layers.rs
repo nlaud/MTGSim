@@ -491,6 +491,12 @@ pub fn apply_continuous_modification(
                 chars.subtypes.push(st.clone());
             }
         }
+        ContinuousModification::AddAllCreatureTypes => {
+            let all = mtg_ir::continuous::ALL_CREATURE_TYPES.to_string();
+            if !chars.subtypes.contains(&all) {
+                chars.subtypes.push(all);
+            }
+        }
         ContinuousModification::SetSubtype(st) => {
             chars.subtypes = vec![st.clone()];
         }
@@ -627,6 +633,7 @@ pub fn chars_match_filter(
 ) -> bool {
     match filter {
         Filter::SelfRef => group.id == source_id,
+        Filter::Attacking => group.state.attacking.is_some(),
         Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::AttachedToSelf => {
             let src_attached = battlefield
@@ -677,6 +684,7 @@ pub fn eval_condition(
 ) -> bool {
     match cond {
         Condition::YourTurn => true,
+        Condition::TargetsMatch(_) => true,
         Condition::YouControl(filter) => battlefield.iter().any(|g| {
             if let Some(c) = current_chars.get(&g.id) {
                 c.controller == controller

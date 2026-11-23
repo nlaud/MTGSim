@@ -39,4 +39,16 @@ impl TargetSpec {
     pub fn single(filter: TargetFilter) -> Self {
         Self { filter, count: 1 }
     }
+
+    /// One slot per target a player must choose: a spec that asks for several targets
+    /// ("two target lands") becomes that many single slots (rule 115.1d).
+    pub fn into_slots(specs: Vec<TargetSpec>) -> Vec<TargetSpec> {
+        specs
+            .into_iter()
+            .flat_map(|spec| {
+                let count = spec.count.max(1);
+                (0..count).map(move |_| TargetSpec::single(spec.filter.clone()))
+            })
+            .collect()
+    }
 }

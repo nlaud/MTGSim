@@ -208,6 +208,8 @@ pub enum ScenarioCmd {
     Pass,
     PassAll,
     ChooseTargets(Vec<TargetArg>),
+    /// What an entering permanent copies: a permanent of the seat, or nothing.
+    ChooseCopy(Option<(usize, String)>),
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
@@ -535,6 +537,26 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         {
             let (targets, _) = parse_cast_args(line)?;
             cmds.push(ScenarioCmd::ChooseTargets(targets));
+            continue;
+        }
+
+        if line == "decline copy" {
+            cmds.push(ScenarioCmd::ChooseCopy(None));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose copy ") {
+            let (targets, _) = parse_cast_args(&format!("target {}", rest.trim()))?;
+            match targets.into_iter().next() {
+                Some(TargetArg::Object { seat, name }) => {
+                    cmds.push(ScenarioCmd::ChooseCopy(Some((seat, name))));
+                }
+                _ => {
+                    return Err(anyhow!(
+                        "Expected `choose copy seat N \"Name\"` on line {line_num}"
+                    ));
+                }
+            }
             continue;
         }
 

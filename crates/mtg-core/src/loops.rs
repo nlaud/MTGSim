@@ -10,7 +10,7 @@
 
 use crate::decision::{Decision, DecisionError, DecisionRequest, GameOver};
 use crate::game::{Game, GameStage};
-use crate::object::{Group, ObjectState};
+use crate::object::{Group, GroupId, ObjectState, TargetChoice};
 use crate::qty::Qty;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashSet};
@@ -28,6 +28,106 @@ pub struct LoopRecorder {
     pub start_index: usize,
     /// The last finished recording.
     pub recorded: Vec<Decision>,
+    /// The groups of the game when the recording started. A repeat maps each of them to the
+    /// group that looks the same now, because the objects of an iteration may get new group
+    /// ids when they split or merge (rule 733).
+    pub start_groups: Vec<(GroupId, ObjectState)>,
+}
+
+/// Every group in the game with its state, zone by zone.
+fn group_states(game: &Game) -> Vec<(GroupId, ObjectState)> {
+    let mut all: Vec<(GroupId, ObjectState)> = game
+        .battlefield
+        .groups
+        .iter()
+        .map(|g| (g.id, g.state.clone()))
+        .collect();
+    for p in &game.players {
+        all.extend(p.hand.groups.iter().map(|g| (g.id, g.state.clone())));
+        all.extend(p.graveyard.runs.iter().map(|g| (g.id, g.state.clone())));
+    }
+    all.extend(game.exile.groups.iter().map(|g| (g.id, g.state.clone())));
+    all
+}
+
+/// Maps the groups of the recording start to the groups that are in the same state now.
+fn map_groups(
+    game: &Game,
+    start_groups: &[(GroupId, ObjectState)],
+) -> std::collections::HashMap<GroupId, GroupId> {
+    // What a player did this turn does not tell objects apart.
+    let plain = |state: &ObjectState| {
+        let mut s = state.clone();
+        s.activations_this_turn.clear();
+        s.triggers_this_turn.clear();
+        s.loyalty_activated_this_turn = false;
+        s
+    };
+    let now: Vec<(GroupId, ObjectState)> = group_states(game)
+        .into_iter()
+        .map(|(id, s)| (id, plain(&s)))
+        .collect();
+    let mut used: HashSet<GroupId> = HashSet::new();
+    let mut map = std::collections::HashMap::new();
+    for (old_id, old_state) in start_groups {
+        let old_state = plain(old_state);
+        let same =
+            |(id, state): &&(GroupId, ObjectState)| *state == old_state && !used.contains(id);
+        let found = now
+            .iter()
+            .filter(same)
+            .find(|(id, _)| id == old_id)
+            .or_else(|| now.iter().find(same));
+        if let Some((id, _)) = found {
+            used.insert(*id);
+            map.insert(*old_id, *id);
+        }
+    }
+    map
+}
+
+/// The decision with its group ids replaced through `map`.
+fn remap_decision(
+    decision: &Decision,
+    map: &std::collections::HashMap<GroupId, GroupId>,
+) -> Decision {
+    let id = |g: &GroupId| *map.get(g).unwrap_or(g);
+    let target = |t: &TargetChoice| match t {
+        TargetChoice::Object(g) => TargetChoice::Object(id(g)),
+        other => *other,
+    };
+    match decision {
+        Decision::CastSpell { group_id } => Decision::CastSpell {
+            group_id: id(group_id),
+        },
+        Decision::PlayLand { group_id } => Decision::PlayLand {
+            group_id: id(group_id),
+        },
+        Decision::ActivateAbility {
+            group_id,
+            ability_index,
+            qty,
+            color_choices,
+        } => Decision::ActivateAbility {
+            group_id: id(group_id),
+            ability_index: *ability_index,
+            qty: qty.clone(),
+            color_choices: color_choices.clone(),
+        },
+        Decision::ChooseTargets { targets } => Decision::ChooseTargets {
+            targets: targets.iter().map(target).collect(),
+        },
+        Decision::ChooseSacrifice { choices } => Decision::ChooseSacrifice {
+            choices: choices.iter().map(|(g, q)| (id(g), q.clone())).collect(),
+        },
+        Decision::ChooseCopy { choice } => Decision::ChooseCopy {
+            choice: choice.as_ref().map(id),
+        },
+        Decision::Discard { card_ids } => Decision::Discard {
+            card_ids: card_ids.iter().map(id).collect(),
+        },
+        other => other.clone(),
+    }
 }
 
 /// Why a shortcut stopped.
@@ -369,15 +469,23 @@ fn apply_delta(game: &mut Game, current: &Census, delta: &Delta, times: &Qty) ->
 // ---------------------------------------------------------------------------------------
 
 /// Plays the recorded decisions once. Returns `Ok(true)` when the game ended during them.
-fn replay_once(game: &mut Game, seq: &[Decision], iteration: u64) -> Result<bool, LoopError> {
+fn replay_once(
+    game: &mut Game,
+    seq: &[Decision],
+    start_groups: &[(GroupId, ObjectState)],
+    iteration: u64,
+) -> Result<bool, LoopError> {
+    // The objects of this iteration are the ones that look like the recorded ones did.
+    let map = map_groups(game, start_groups);
     for decision in seq {
+        let decision = remap_decision(decision, &map);
         if matches!(game.stage, GameStage::Over(_)) {
             return Ok(true);
         }
         if game.pending_request.is_none() {
             game.advance();
         }
-        game.submit(decision.clone())
+        game.submit(decision)
             .map_err(|e| LoopError::IllegalIteration {
                 iteration,
                 reason: e.to_string(),
@@ -396,6 +504,7 @@ fn replay_once(game: &mut Game, seq: &[Decision], iteration: u64) -> Result<bool
 pub fn repeat_recorded(
     start: &Game,
     seq: &[Decision],
+    start_groups: &[(GroupId, ObjectState)],
     times: &Qty,
     allow_fast_path: bool,
 ) -> Result<Game, LoopError> {
@@ -406,11 +515,11 @@ pub fn repeat_recorded(
 
     // The first two iterations always run for real.
     let c0 = Census::take(&game);
-    if replay_once(&mut game, seq, 1)? || *times == Qty::ONE {
+    if replay_once(&mut game, seq, start_groups, 1)? || *times == Qty::ONE {
         return Ok(game);
     }
     let c1 = Census::take(&game);
-    if replay_once(&mut game, seq, 2)? || *times == Qty::from(2) {
+    if replay_once(&mut game, seq, start_groups, 2)? || *times == Qty::from(2) {
         return Ok(game);
     }
     let c2 = Census::take(&game);
@@ -434,7 +543,7 @@ pub fn repeat_recorded(
     match remaining.to_i64() {
         Some(n) if n as u64 <= SLOW_PATH_LIMIT => {
             for i in 0..n as u64 {
-                if replay_once(&mut game, seq, 3 + i)? {
+                if replay_once(&mut game, seq, start_groups, 3 + i)? {
                     break;
                 }
             }
@@ -462,6 +571,7 @@ impl Game {
             recording: true,
             start_index: self.decision_log.len(),
             recorded: Vec::new(),
+            start_groups: group_states(self),
         };
         Ok(())
     }
@@ -518,8 +628,14 @@ impl Game {
         let seq = self.loop_recorder.recorded.clone();
         let log_len = self.decision_log.len();
         let events_len = self.log_events.len();
-        let mut result = repeat_recorded(self, &seq, &times, allow_fast_path)
-            .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
+        let mut result = repeat_recorded(
+            self,
+            &seq,
+            &self.loop_recorder.start_groups,
+            &times,
+            allow_fast_path,
+        )
+        .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
         result.decision_log.truncate(log_len);
         result.decision_log.push(Decision::RepeatRecorded { times });
         result.log_events.truncate(events_len);

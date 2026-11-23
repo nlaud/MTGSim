@@ -5,6 +5,9 @@ use crate::mana::{Color, ManaCost};
 use crate::obj_ref::Value;
 use serde::{Deserialize, Serialize};
 
+/// The subtype entry of an object that is every creature type.
+pub const ALL_CREATURE_TYPES: &str = "Every creature type";
+
 /// Comprehensive Rules Layer system enumeration (Rule 613).
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
@@ -90,6 +93,9 @@ pub enum ContinuousModification {
     AddSubtype(String),
     /// Layer 4: Sets subtypes (replaces existing subtypes).
     SetSubtype(String),
+    /// Layer 4: The object is every creature type (rule 205.3m). It shows in the subtypes as
+    /// [`ALL_CREATURE_TYPES`], and a filter for any creature subtype matches it.
+    AddAllCreatureTypes,
     /// Layer 5: Adds a color.
     AddColor(Color),
     /// Layer 5: Sets the object's colors.
@@ -131,9 +137,11 @@ impl ContinuousModification {
             Self::Copy { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
             Self::TextChange { .. } => Layer::Text,
-            Self::AddType(_) | Self::SetType(_) | Self::AddSubtype(_) | Self::SetSubtype(_) => {
-                Layer::Type
-            }
+            Self::AddType(_)
+            | Self::SetType(_)
+            | Self::AddSubtype(_)
+            | Self::SetSubtype(_)
+            | Self::AddAllCreatureTypes => Layer::Type,
             Self::AddColor(_) | Self::SetColors(_) => Layer::Color,
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)

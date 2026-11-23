@@ -69,8 +69,19 @@ impl Game {
                         continue;
                     }
 
+                    // A modal spell needs enough modes with legal targets (rule 700.2a)
+                    if let Some(modes) = face.modal_modes()
+                        && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+                    {
+                        continue;
+                    }
+
                     // Target check: each target must have >= 1 legal choice
-                    let targets = face.spell_targets_owned();
+                    let targets = if face.modal_modes().is_some() {
+                        Vec::new()
+                    } else {
+                        face.spell_targets_owned()
+                    };
                     let mut targets_ok = true;
                     for spec in &targets {
                         if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
@@ -177,15 +188,20 @@ impl Game {
                 let Ability::Activated {
                     costs,
                     effects,
-                    is_mana_ability: false,
+                    is_mana_ability,
                     restrictions,
                 } = ab
                 else {
                     continue;
                 };
 
-                // Restriction checks
+                // A loyalty ability is never a mana ability, whatever it produces (rule 605.1a).
                 let is_loyalty = costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
+                if *is_mana_ability && !is_loyalty {
+                    continue;
+                }
+
+                // Restriction checks
                 let sorcery_speed = is_loyalty
                     || restrictions.contains(&mtg_ir::ability::ActivationRestriction::SorcerySpeed);
                 if sorcery_speed && !(main_phase && is_active && stack_empty) {

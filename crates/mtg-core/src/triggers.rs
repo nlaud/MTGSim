@@ -51,6 +51,17 @@ pub struct PendingTrigger {
 }
 
 impl Game {
+    /// The abilities a permanent has now, after copy effects, granted abilities and lost
+    /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
+    /// of what it copies, so its enters triggers fire.
+    fn battlefield_abilities(&self, index: usize) -> Vec<mtg_ir::Ability> {
+        let group = &self.battlefield.groups[index];
+        match self.get_card_def(&group.state.kind) {
+            Some(_) => self.compute_characteristics(group).abilities,
+            None => Vec::new(),
+        }
+    }
+
     /// Collects all triggers that match recent game events and step transitions.
     pub fn collect_triggers(&mut self) {
         if self.game_events.is_empty() {
@@ -91,20 +102,18 @@ impl Game {
 
         // Check battlefield permanents
         for g_idx in 0..self.battlefield.groups.len() {
-            let (gid, ctrl, card_id, state) = {
+            let (gid, ctrl, card_id) = {
                 let g = &self.battlefield.groups[g_idx];
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (g.id, g.state.controller.0, cid, g.state.clone())
+                (g.id, g.state.controller.0, cid)
             };
 
-            let Some(def) = self.get_card_def(&state.kind) else {
-                continue;
-            };
+            let abilities = self.battlefield_abilities(g_idx);
 
-            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
+            for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -216,11 +225,9 @@ impl Game {
                 )
             };
 
-            let Some(def) = self.get_card_def(&state.kind) else {
-                continue;
-            };
+            let abilities = self.battlefield_abilities(g_idx);
 
-            for (ab_idx, ab) in def.active_face(&state).abilities.iter().enumerate() {
+            for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
@@ -1603,14 +1610,19 @@ impl Game {
     ) -> bool {
         match cond {
             Condition::YourTurn => self.active_player == controller,
-            Condition::YouControl(filter) => self.battlefield.groups.iter().any(|g| {
-                g.state.controller.0 == controller
-                    && self.matches_filter_static(g, filter, controller)
-            }),
+            Condition::TargetsMatch(_) => true,
+            Condition::YouControl(filter) => {
+                let opponents = names_opponent(filter);
+                self.battlefield.groups.iter().any(|g| {
+                    (g.state.controller.0 == controller) != opponents
+                        && self.matches_filter_static(g, filter, controller)
+                })
+            }
             Condition::ControlCount { filter, cmp, count } => {
+                let opponents = names_opponent(filter);
                 let mut total = 0i64;
                 for g in &self.battlefield.groups {
-                    if g.state.controller.0 == controller
+                    if (g.state.controller.0 == controller) != opponents
                         && self.matches_filter_static(g, filter, controller)
                     {
                         if let Some(n) = g.qty.to_i64() {
@@ -1814,6 +1826,7 @@ impl Game {
                 }
             }
 
+            let target_specs = mtg_ir::target::TargetSpec::into_slots(target_specs);
             if target_specs.is_empty() {
                 self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
@@ -1908,6 +1921,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
@@ -1936,5 +1950,15 @@ impl Game {
             }
         }
         self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
+    }
+}
+
+/// Whether a filter is about the opponents' permanents, as in "an opponent controls no basic
+/// lands". A control count then looks at them instead of at the player's own permanents.
+fn names_opponent(filter: &Filter) -> bool {
+    match filter {
+        Filter::Controller(mtg_ir::filter::TargetController::Opponent) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_opponent),
+        _ => false,
     }
 }
