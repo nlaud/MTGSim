@@ -690,7 +690,11 @@ fn eval_val(
             }
             count
         }
-        _ => 0,
+        Value::X
+        | Value::EventAmount
+        | Value::Property { .. }
+        | Value::OtherSpellsCastThisTurn
+        | Value::CardsDrawnThisTurn(_) => 0,
     }
 }
 
@@ -752,13 +756,28 @@ pub fn chars_match_filter(
         Filter::PropertyCompare { prop, cmp, value } => {
             let wanted = match &**value {
                 Value::Fixed(q) => q.to_i64().unwrap_or(0),
-                _ => 0,
+                Value::X
+                | Value::EventAmount
+                | Value::Property { .. }
+                | Value::Count(_)
+                | Value::OtherSpellsCastThisTurn
+                | Value::CountMatching(_)
+                | Value::Sum(_, _)
+                | Value::Product(_, _)
+                | Value::Difference(_, _)
+                | Value::GreatestPower(_)
+                | Value::CardsDrawnThisTurn(_) => 0,
             };
             let actual = match prop {
                 ObjProperty::Power => chars.power.unwrap_or(0) as i64,
                 ObjProperty::Toughness => chars.toughness.unwrap_or(0) as i64,
                 ObjProperty::ManaValue => chars.mana_value as i64,
-                _ => 0,
+                ObjProperty::Controller
+                | ObjProperty::Owner
+                | ObjProperty::Colors
+                | ObjProperty::CardTypes
+                | ObjProperty::Subtypes
+                | ObjProperty::CounterCount(_) => 0,
             };
             cmp.compare_i64(actual, wanted)
         }

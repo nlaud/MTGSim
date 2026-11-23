@@ -89,4 +89,8 @@ jobs:
             mtgsim-cards-cache-${{ hashFiles('**/Cargo.lock') }}-
             mtgsim-cards-cache-
       - run: cargo xtask cards-update
+      - run: cargo xtask parse-audit
+      - run: cargo xtask card-smoke --seed 42
+      - run: cargo xtask card-smoke --seed 7
+      - run: cargo xtask ir-snapshot
       - run: cargo test --workspace -- --ignored

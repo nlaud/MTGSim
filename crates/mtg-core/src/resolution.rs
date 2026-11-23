@@ -147,14 +147,16 @@ impl ResolutionContext {
     }
 
     /// Resolves a `PlayerRef` to the target player seat indices.
-    pub fn eval_player<F>(
+    pub fn eval_player<F, G>(
         &self,
         pref: &PlayerRef,
         controller: usize,
         controller_lookup: &F,
+        owner_lookup: &G,
     ) -> Vec<usize>
     where
         F: Fn(&ObjRef) -> Vec<usize>,
+        G: Fn(&ObjRef) -> Vec<usize>,
     {
         match pref {
             PlayerRef::You => vec![controller],
@@ -175,9 +177,8 @@ impl ResolutionContext {
                     vec![]
                 }
             }
-            PlayerRef::Controller(obj_ref) | PlayerRef::Owner(obj_ref) => {
-                controller_lookup(obj_ref)
-            }
+            PlayerRef::Controller(obj_ref) => controller_lookup(obj_ref),
+            PlayerRef::Owner(obj_ref) => owner_lookup(obj_ref),
             PlayerRef::Each(_) => vec![], // Resolved by game loop over players
         }
     }
@@ -565,6 +566,8 @@ impl Game {
             context.current_targets = context.targets[start..end].to_vec();
             context.target_cursor += slots;
         }
+
+        let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
 
         match eff {
             Effect::DealDamage { target, amount } => {
@@ -1374,6 +1377,11 @@ impl Game {
         }
 
         context.steps.push(step_res);
+        if let Err(mismatch) =
+            crate::invariants::verify_effect(self, eff, controller, context, &snap)
+        {
+            self.effect_mismatches.push(mismatch);
+        }
     }
 
     /// Whether the player can pay a ward cost, made of mana and life (rule 702.21a).
@@ -1621,7 +1629,11 @@ impl Game {
                     .unwrap_or(0);
                 self.greatest_power(filter, controller, context.source_permanent())
             }
-            _ => context.eval_value(val, &prop_lookup, 0),
+            Value::Fixed(_)
+            | Value::X
+            | Value::EventAmount
+            | Value::Property { .. }
+            | Value::Count(_) => context.eval_value(val, &prop_lookup, 0),
         }
     }
 
@@ -1634,7 +1646,10 @@ impl Game {
                 .filter(|s| *s != controller)
                 .collect(),
             PlayerRef::Each(_) => (0..self.players.len()).collect(),
-            _ => Vec::new(),
+            PlayerRef::Target(_)
+            | PlayerRef::Controller(_)
+            | PlayerRef::Owner(_)
+            | PlayerRef::TriggeringPlayer => Vec::new(),
         };
         let most = seats
             .into_iter()
@@ -1716,7 +1731,11 @@ impl Game {
             Value::Difference(a, b) => {
                 self.eval_board_value(a, viewer, source) - self.eval_board_value(b, viewer, source)
             }
-            _ => 0,
+            Value::CardsDrawnThisTurn(player) => self
+                .most_cards_drawn_this_turn(player, viewer)
+                .to_i64()
+                .unwrap_or(0),
+            Value::X | Value::EventAmount | Value::Property { .. } | Value::Count(_) => 0,
         }
     }
 
@@ -1756,7 +1775,16 @@ impl Game {
                     .and_then(|d| d.active_face(state).mana_cost.as_ref())
                     .map_or(0, |c| c.mana_value_with_x(x_val)) as i64
             }
-            _ => 0,
+            ObjProperty::CounterCount(counter) => state
+                .counters
+                .get(&counter)
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0),
+            ObjProperty::Controller
+            | ObjProperty::Owner
+            | ObjProperty::Colors
+            | ObjProperty::CardTypes
+            | ObjProperty::Subtypes => 0,
         }
     }
 
@@ -1807,6 +1835,55 @@ impl Game {
             }
         };
 
+        let owner_lookup = |obj_ref: &ObjRef| -> Vec<usize> {
+            match obj_ref {
+                ObjRef::Target(i) => {
+                    if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
+                        if let Some(g) = self.battlefield.find(*gid) {
+                            return vec![g.state.owner.0];
+                        }
+                        if let Some(snap) = self.lki.get(*gid) {
+                            return vec![snap.state.owner.0];
+                        }
+                    }
+                    if let Some(TargetChoice::Player(p)) = context.target_at(*i) {
+                        return vec![p.0];
+                    }
+                    vec![]
+                }
+                ObjRef::Result(step) => {
+                    if let Some(res) = context.steps.get(*step) {
+                        let mut seats = Vec::new();
+                        for item in &res.objects {
+                            let s = item.snapshot.state.owner.0;
+                            if !seats.contains(&s) {
+                                seats.push(s);
+                            }
+                        }
+                        return seats;
+                    }
+                    vec![]
+                }
+                ObjRef::Source => {
+                    if let Some(snap) = &context.source_snapshot {
+                        vec![snap.state.owner.0]
+                    } else if let Some(g) = self.battlefield.find(context.source) {
+                        vec![g.state.owner.0]
+                    } else {
+                        vec![controller]
+                    }
+                }
+                ObjRef::Triggering => {
+                    if let Some(ref tc) = context.trigger_context
+                        && let Some(ref snap) = tc.triggering_object
+                    {
+                        return vec![snap.state.owner.0];
+                    }
+                    vec![]
+                }
+            }
+        };
+
         if let PlayerRef::Each(filter) = pref {
             return (0..self.players.len())
                 .filter(|&seat| !self.players[seat].lost)
@@ -1820,7 +1897,7 @@ impl Game {
                 .collect();
         }
 
-        context.eval_player(pref, controller, &controller_lookup)
+        context.eval_player(pref, controller, &controller_lookup, &owner_lookup)
     }
 
     /// Puts the top cards of a player's library into their graveyard (rule 701.17).
@@ -1913,7 +1990,7 @@ impl Game {
                 .into_iter()
                 .map(|seat| (TargetChoice::Player(PlayerId(seat)), Qty::ONE))
                 .collect(),
-            _ => self
+            Affected::Filtered(_) | Affected::Ref(_) => self
                 .get_affected_groups(target, controller, context)
                 .into_iter()
                 .map(|(gid, qty, _)| (TargetChoice::Object(gid), qty))

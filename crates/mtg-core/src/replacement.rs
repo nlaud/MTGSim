@@ -596,7 +596,7 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 DamageModification::Add(val) => {
                     let add_amt = match val {
                         Value::Fixed(q) => q.clone(),
-                        _ => Qty::ONE,
+                        _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
                     };
                     *amount = amount.clone() + add_amt;
                 }
@@ -606,7 +606,7 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 DamageModification::PreventNext(val) => {
                     let shield_cap = match val {
                         Value::Fixed(q) => q.clone(),
-                        _ => Qty::ZERO,
+                        _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
                     };
                     // Check if shield record exists in game.replacement_effects
                     if let Some(r) = game.replacement_effects.iter_mut().find(|r| r.id == rec_id) {
@@ -637,7 +637,7 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 LifeGainModification::Add(val) => {
                     let add_amt = match val {
                         Value::Fixed(q) => q.clone(),
-                        _ => Qty::ONE,
+                        _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
                     };
                     *amount = amount.clone() + add_amt;
                 }
@@ -1097,7 +1097,7 @@ impl Game {
                 let diff = &self.eval_enters_count(a, object) - &self.eval_enters_count(b, object);
                 if diff < Qty::ZERO { Qty::ZERO } else { diff }
             }
-            _ => Qty::ONE,
+            Value::EventAmount | Value::Property { .. } | Value::Count(_) => Qty::ONE,
         }
     }
 

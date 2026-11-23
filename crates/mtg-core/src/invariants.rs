@@ -12,15 +12,19 @@
 
 use crate::combat::DamageAssignment;
 use crate::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
-use crate::game::Game;
-use crate::object::{Group, GroupId};
+use crate::game::{Game, LogEvent};
+use crate::object::{Group, GroupId, TargetChoice};
 use crate::qty::Qty;
+use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::Step;
+use mtg_ir::Value;
 use mtg_ir::card_type::CardType;
+use mtg_ir::effect::Effect;
 use mtg_ir::keyword::KeywordId;
 use mtg_ir::mana::ManaColor;
-use std::collections::{HashMap, HashSet};
+use mtg_ir::obj_ref::CounterKind;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use thiserror::Error;
 
@@ -58,6 +62,8 @@ pub enum InvariantError {
     ArtifactTokenIsCreature { id: GroupId, name: String },
     #[error("effect leaked past its target: {0}")]
     EffectScopeLeak(String),
+    #[error("effect mismatch: {0}")]
+    EffectMismatch(String),
     #[error("optional ('you may') trigger from {source_name} resolved without asking the player")]
     OptionalTriggerNotAsked { source_name: String },
     #[error("view construction panicked: {0}")]
@@ -295,6 +301,11 @@ impl InvariantsChecker {
         game: &Game,
         decision: Option<&Decision>,
     ) -> Result<(), InvariantError> {
+        // Check for any effect execution mismatches recorded during resolution
+        if let Some(err) = game.effect_mismatches.first() {
+            return Err(InvariantError::EffectMismatch(err.clone()));
+        }
+
         // 1. Run all stateless invariants first.
         check_game_invariants(game)?;
         self.check_transitions(game, decision)?;
@@ -1130,6 +1141,782 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
     }
 }
 
+/// Snapshot of a permanent on the battlefield before an effect executes.
+#[derive(Clone, Debug)]
+pub struct PermanentEffectState {
+    pub id: GroupId,
+    pub controller: usize,
+    pub tapped: bool,
+    pub marked_damage: i32,
+    pub counters: BTreeMap<CounterKind, Qty>,
+    pub power: Option<i32>,
+    pub toughness: Option<i32>,
+    pub card_types: Vec<CardType>,
+    pub keywords: Vec<KeywordId>,
+    pub applied_effects_len: usize,
+}
+
+/// Snapshot of a player before an effect executes.
+#[derive(Clone, Debug)]
+pub struct PlayerEffectState {
+    pub seat: usize,
+    pub life: Qty,
+    pub hand_count: usize,
+    pub library_count: usize,
+    pub graveyard_count: usize,
+}
+
+/// Snapshot taken immediately before an effect executes in `execute_effect`.
+#[derive(Clone, Debug)]
+pub struct EffectSnapshot {
+    pub players: Vec<PlayerEffectState>,
+    pub battlefield: HashMap<GroupId, PermanentEffectState>,
+    pub affected_groups: Vec<GroupId>,
+    pub token_count: usize,
+    pub exile_count: usize,
+    pub log_cursor: usize,
+}
+
+impl EffectSnapshot {
+    pub fn take(game: &Game, eff: &Effect, controller: usize, context: &ResolutionContext) -> Self {
+        let players = game
+            .players
+            .iter()
+            .map(|p| PlayerEffectState {
+                seat: p.seat,
+                life: p.life.clone(),
+                hand_count: p.hand.total_count().to_usize().unwrap_or(0),
+                library_count: p.library.total_count().to_usize().unwrap_or(0),
+                graveyard_count: p.graveyard.total_count().to_usize().unwrap_or(0),
+            })
+            .collect();
+
+        let mut battlefield = HashMap::new();
+        for g in &game.battlefield.groups {
+            let chars = catch_unwind(AssertUnwindSafe(|| game.compute_characteristics(g))).ok();
+            battlefield.insert(
+                g.id,
+                PermanentEffectState {
+                    id: g.id,
+                    controller: game.effective_controller(g),
+                    tapped: g.state.tapped,
+                    marked_damage: g.state.marked_damage,
+                    counters: g.state.counters.clone(),
+                    power: chars.as_ref().and_then(|c| c.power),
+                    toughness: chars.as_ref().and_then(|c| c.toughness),
+                    card_types: chars
+                        .as_ref()
+                        .map(|c| c.card_types.clone())
+                        .unwrap_or_default(),
+                    keywords: chars
+                        .as_ref()
+                        .map(|c| c.keywords.clone())
+                        .unwrap_or_default(),
+                    applied_effects_len: g.state.applied_effects.len(),
+                },
+            );
+        }
+
+        let affected_groups = match eff {
+            Effect::Destroy { target }
+            | Effect::Exile { target }
+            | Effect::Tap { target }
+            | Effect::Untap { target }
+            | Effect::PutCounters { target, .. }
+            | Effect::Sacrifice { target } => game
+                .get_affected_groups(target, controller, context)
+                .into_iter()
+                .map(|(g, _, _)| g)
+                .collect(),
+            Effect::ContinuousMod { affected, .. } | Effect::Continuous { affected, .. } => game
+                .get_affected_groups(affected, controller, context)
+                .into_iter()
+                .map(|(g, _, _)| g)
+                .collect(),
+            _ => Vec::new(),
+        };
+
+        let token_count: usize = game
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| matches!(g.state.kind, crate::object::ObjectKind::Token(_)))
+            .map(|g| g.qty.to_usize().unwrap_or(1))
+            .sum();
+
+        Self {
+            players,
+            battlefield,
+            affected_groups,
+            token_count,
+            exile_count: game.exile.total_count().to_usize().unwrap_or(0),
+            log_cursor: game.log_events.len(),
+        }
+    }
+}
+
+fn had_replacement_or_prevention(game: &Game, snap: &EffectSnapshot) -> bool {
+    for ev in &game.log_events[snap.log_cursor..] {
+        if let LogEvent::Note(s) = ev {
+            let lower = s.to_ascii_lowercase();
+            if lower.contains("prevent") || lower.contains("replace") || lower.contains("shield") {
+                return true;
+            }
+        }
+    }
+    !game.replacement_effects.is_empty()
+}
+
+/// Compares the expected changes from an IR effect with actual state changes.
+pub fn verify_effect(
+    game: &Game,
+    eff: &Effect,
+    controller: usize,
+    context: &ResolutionContext,
+    snap: &EffectSnapshot,
+) -> Result<(), String> {
+    let replaced = had_replacement_or_prevention(game, snap);
+
+    match eff {
+        Effect::DealDamage { amount, .. } => {
+            let expected_amt = match amount {
+                Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
+                _ => game
+                    .eval_context_value(amount, context)
+                    .to_i64()
+                    .unwrap_or(0)
+                    .max(0),
+            } * context.batch_qty.to_i64().unwrap_or(1);
+
+            let mut target_players = HashSet::new();
+            let mut target_objects = HashSet::new();
+
+            for t in &context.current_targets {
+                match t {
+                    TargetChoice::Player(p) => {
+                        target_players.insert(p.0);
+                        let snap_life = snap.players[p.0].life.to_i64().unwrap_or(0);
+                        let actual_life = game.players[p.0].life.to_i64().unwrap_or(0);
+                        let expected_life = snap_life - expected_amt;
+                        if actual_life != expected_life && !replaced {
+                            return Err(format!(
+                                "DealDamage: player {} life expected {}, got {}",
+                                p.0, expected_life, actual_life
+                            ));
+                        }
+                    }
+                    TargetChoice::Object(gid) => {
+                        target_objects.insert(*gid);
+                        if let Some(cur_g) = game.battlefield.find(*gid) {
+                            let snap_s = snap.battlefield.get(gid);
+                            let had_shield = cur_g
+                                .state
+                                .counters
+                                .get(&CounterKind::Shield)
+                                .is_some_and(|q| *q > Qty::ZERO)
+                                || snap_s
+                                    .and_then(|s| s.counters.get(&CounterKind::Shield))
+                                    .is_some_and(|q| *q > Qty::ZERO);
+                            let is_planeswalker = snap_s
+                                .map(|s| s.card_types.contains(&CardType::Planeswalker))
+                                .unwrap_or(false);
+                            let is_battle = snap_s
+                                .map(|s| s.card_types.contains(&CardType::Battle))
+                                .unwrap_or(false);
+
+                            if !had_shield && !replaced {
+                                if is_planeswalker {
+                                    let snap_loyalty = snap_s
+                                        .and_then(|s| s.counters.get(&CounterKind::Loyalty))
+                                        .and_then(|q| q.to_i64())
+                                        .unwrap_or(0);
+                                    let actual_loyalty = cur_g
+                                        .state
+                                        .counters
+                                        .get(&CounterKind::Loyalty)
+                                        .and_then(|q| q.to_i64())
+                                        .unwrap_or(0);
+                                    let expected_loyalty = (snap_loyalty - expected_amt).max(0);
+                                    if actual_loyalty != expected_loyalty {
+                                        return Err(format!(
+                                            "DealDamage: planeswalker {} loyalty expected {}, got {}",
+                                            gid, expected_loyalty, actual_loyalty
+                                        ));
+                                    }
+                                } else if is_battle {
+                                    let snap_defense = snap_s
+                                        .and_then(|s| s.counters.get(&CounterKind::Defense))
+                                        .and_then(|q| q.to_i64())
+                                        .unwrap_or(0);
+                                    let actual_defense = cur_g
+                                        .state
+                                        .counters
+                                        .get(&CounterKind::Defense)
+                                        .and_then(|q| q.to_i64())
+                                        .unwrap_or(0);
+                                    let expected_defense = (snap_defense - expected_amt).max(0);
+                                    if actual_defense != expected_defense {
+                                        return Err(format!(
+                                            "DealDamage: battle {} defense expected {}, got {}",
+                                            gid, expected_defense, actual_defense
+                                        ));
+                                    }
+                                } else {
+                                    let snap_dmg = snap_s.map(|s| s.marked_damage).unwrap_or(0);
+                                    let actual_dmg = cur_g.state.marked_damage;
+                                    let expected_dmg = snap_dmg + expected_amt as i32;
+                                    if actual_dmg != expected_dmg {
+                                        return Err(format!(
+                                            "DealDamage: object {} marked damage expected {}, got {}",
+                                            gid, expected_dmg, actual_dmg
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !context.current_targets.is_empty() {
+                for p in &game.players {
+                    if !target_players.contains(&p.seat) && p.seat != controller {
+                        let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
+                        let actual_life = p.life.to_i64().unwrap_or(0);
+                        if actual_life < snap_life {
+                            return Err(format!(
+                                "DealDamage leaked: non-target player {} lost life (was {}, now {})",
+                                p.seat, snap_life, actual_life
+                            ));
+                        }
+                    }
+                }
+                for g in &game.battlefield.groups {
+                    if !target_objects.contains(&g.id) {
+                        let snap_dmg = snap
+                            .battlefield
+                            .get(&g.id)
+                            .map(|s| s.marked_damage)
+                            .unwrap_or(0);
+                        if g.state.marked_damage > snap_dmg {
+                            return Err(format!(
+                                "DealDamage leaked: non-target object {} took damage (was {}, now {})",
+                                g.id, snap_dmg, g.state.marked_damage
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        Effect::Draw { count, player } => {
+            let expected_cnt = match count {
+                Value::Fixed(n) => n.to_usize().unwrap_or(0),
+                _ => game
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1),
+            } * context.batch_qty.to_usize().unwrap_or(1);
+
+            let target_seats = game.eval_context_player(player, controller, context);
+            let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+            for &seat in &target_seats {
+                let snap_lib = snap.players[seat].library_count;
+                let expected_drawn = expected_cnt.min(snap_lib);
+                let actual_hand = game.players[seat]
+                    .hand
+                    .total_count()
+                    .to_usize()
+                    .unwrap_or(0);
+                let snap_hand = snap.players[seat].hand_count;
+                let actual_drawn = actual_hand.saturating_sub(snap_hand);
+                if actual_drawn != expected_drawn && !replaced {
+                    return Err(format!(
+                        "Draw: seat {} expected {} cards drawn, got {}",
+                        seat, expected_drawn, actual_drawn
+                    ));
+                }
+            }
+
+            for p in &game.players {
+                if !target_set.contains(&p.seat) {
+                    let snap_hand = snap.players[p.seat].hand_count;
+                    let actual_hand = p.hand.total_count().to_usize().unwrap_or(0);
+                    if actual_hand != snap_hand {
+                        return Err(format!(
+                            "Draw leaked: non-target player {} hand changed (was {}, now {})",
+                            p.seat, snap_hand, actual_hand
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::Mill { count, player } => {
+            let expected_cnt = match count {
+                Value::Fixed(n) => n.to_usize().unwrap_or(0),
+                _ => game
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1),
+            } * context.batch_qty.to_usize().unwrap_or(1);
+
+            let target_seats = game.eval_context_player(player, controller, context);
+            let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+            for &seat in &target_seats {
+                let snap_lib = snap.players[seat].library_count;
+                let expected_milled = expected_cnt.min(snap_lib);
+                let actual_gy = game.players[seat]
+                    .graveyard
+                    .total_count()
+                    .to_usize()
+                    .unwrap_or(0);
+                let snap_gy = snap.players[seat].graveyard_count;
+                let actual_milled = actual_gy.saturating_sub(snap_gy);
+                if actual_milled != expected_milled && !replaced {
+                    return Err(format!(
+                        "Mill: seat {} expected {} cards milled, got {}",
+                        seat, expected_milled, actual_milled
+                    ));
+                }
+            }
+
+            for p in &game.players {
+                if !target_set.contains(&p.seat) {
+                    let snap_gy = snap.players[p.seat].graveyard_count;
+                    let actual_gy = p.graveyard.total_count().to_usize().unwrap_or(0);
+                    if actual_gy != snap_gy {
+                        return Err(format!(
+                            "Mill leaked: non-target player {} graveyard changed (was {}, now {})",
+                            p.seat, snap_gy, actual_gy
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::Discard { count, player } => {
+            if game.pending_request.is_some() {
+                return Ok(());
+            }
+            let expected_cnt = match count {
+                Value::Fixed(n) => n.to_usize().unwrap_or(0),
+                _ => game
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1),
+            } * context.batch_qty.to_usize().unwrap_or(1);
+
+            let target_seats = game.eval_context_player(player, controller, context);
+            let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+            for &seat in &target_seats {
+                let snap_hand = snap.players[seat].hand_count;
+                let expected_discarded = expected_cnt.min(snap_hand);
+                let actual_hand = game.players[seat]
+                    .hand
+                    .total_count()
+                    .to_usize()
+                    .unwrap_or(0);
+                let actual_discarded = snap_hand.saturating_sub(actual_hand);
+                if actual_discarded != expected_discarded {
+                    return Err(format!(
+                        "Discard: seat {} expected {} discarded, got {}",
+                        seat, expected_discarded, actual_discarded
+                    ));
+                }
+            }
+
+            for p in &game.players {
+                if !target_set.contains(&p.seat) {
+                    let snap_hand = snap.players[p.seat].hand_count;
+                    let actual_hand = p.hand.total_count().to_usize().unwrap_or(0);
+                    if actual_hand != snap_hand {
+                        return Err(format!(
+                            "Discard leaked: non-target player {} hand changed (was {}, now {})",
+                            p.seat, snap_hand, actual_hand
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::GainLife { amount, player } => {
+            let expected_amt = match amount {
+                Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
+                _ => game
+                    .eval_context_value(amount, context)
+                    .to_i64()
+                    .unwrap_or(0)
+                    .max(0),
+            } * context.batch_qty.to_i64().unwrap_or(1);
+
+            let target_seats = game.eval_context_player(player, controller, context);
+            let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+            for &seat in &target_seats {
+                let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
+                let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
+                let expected_life = snap_life + expected_amt;
+                if actual_life != expected_life && !replaced {
+                    return Err(format!(
+                        "GainLife: seat {} expected life {}, got {}",
+                        seat, expected_life, actual_life
+                    ));
+                }
+            }
+
+            for p in &game.players {
+                if !target_set.contains(&p.seat) && p.seat != controller {
+                    let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
+                    let actual_life = p.life.to_i64().unwrap_or(0);
+                    if actual_life != snap_life {
+                        return Err(format!(
+                            "GainLife leaked: non-target player {} life changed (was {}, now {})",
+                            p.seat, snap_life, actual_life
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::LoseLife { amount, player } => {
+            let expected_amt = match amount {
+                Value::Fixed(n) => n.to_i64().unwrap_or(0).max(0),
+                _ => game
+                    .eval_context_value(amount, context)
+                    .to_i64()
+                    .unwrap_or(0)
+                    .max(0),
+            } * context.batch_qty.to_i64().unwrap_or(1);
+
+            let target_seats = game.eval_context_player(player, controller, context);
+            let target_set: HashSet<_> = target_seats.iter().copied().collect();
+
+            for &seat in &target_seats {
+                let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
+                let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
+                let expected_life = snap_life - expected_amt;
+                if actual_life != expected_life {
+                    return Err(format!(
+                        "LoseLife: seat {} expected life {}, got {}",
+                        seat, expected_life, actual_life
+                    ));
+                }
+            }
+
+            for p in &game.players {
+                if !target_set.contains(&p.seat) {
+                    let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
+                    let actual_life = p.life.to_i64().unwrap_or(0);
+                    if actual_life != snap_life {
+                        return Err(format!(
+                            "LoseLife leaked: non-target player {} life changed (was {}, now {})",
+                            p.seat, snap_life, actual_life
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::PutCounters {
+            target,
+            counter,
+            count,
+        } => {
+            let expected_cnt = match count {
+                Value::Fixed(n) => n.to_i64().unwrap_or(0),
+                _ => game
+                    .eval_context_value(count, context)
+                    .to_i64()
+                    .unwrap_or(0),
+            } * context.batch_qty.to_i64().unwrap_or(1);
+
+            let target_groups = game.get_affected_groups(target, controller, context);
+            let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
+
+            for &(gid, _, _) in &target_groups {
+                if let Some(cur_g) = game.battlefield.find(gid) {
+                    let snap_cnt = snap
+                        .battlefield
+                        .get(&gid)
+                        .and_then(|s| s.counters.get(counter))
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let actual_cnt = cur_g
+                        .state
+                        .counters
+                        .get(counter)
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let expected = snap_cnt + expected_cnt;
+                    if actual_cnt != expected && !replaced {
+                        return Err(format!(
+                            "PutCounters: object {} expected {:?} count {}, got {}",
+                            gid, counter, expected, actual_cnt
+                        ));
+                    }
+                }
+            }
+
+            for g in &game.battlefield.groups {
+                if !target_set.contains(&g.id) {
+                    let snap_cnt = snap
+                        .battlefield
+                        .get(&g.id)
+                        .and_then(|s| s.counters.get(counter))
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    let actual_cnt = g
+                        .state
+                        .counters
+                        .get(counter)
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0);
+                    if actual_cnt != snap_cnt {
+                        return Err(format!(
+                            "PutCounters leaked: non-target object {} gained {:?} counters",
+                            g.id, counter
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::CreateToken { count, player, .. } => {
+            let expected_cnt = match count {
+                Value::Fixed(n) => n.to_usize().unwrap_or(0),
+                _ => game
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1),
+            } * context.batch_qty.to_usize().unwrap_or(1);
+
+            let recipients = game.eval_context_player(player, controller, context);
+            let total_expected = expected_cnt * recipients.len();
+
+            let cur_token_count: usize = game
+                .battlefield
+                .groups
+                .iter()
+                .filter(|g| matches!(g.state.kind, crate::object::ObjectKind::Token(_)))
+                .map(|g| g.qty.to_usize().unwrap_or(1))
+                .sum();
+
+            let actual_created = cur_token_count.saturating_sub(snap.token_count);
+
+            if actual_created != total_expected && !replaced {
+                return Err(format!(
+                    "CreateToken: expected {} tokens, got {}",
+                    total_expected, actual_created
+                ));
+            }
+        }
+        Effect::Destroy { .. } => {
+            let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
+
+            for &gid in &snap.affected_groups {
+                if let Some(snap_s) = snap.battlefield.get(&gid) {
+                    let indestructible = snap_s.keywords.contains(&KeywordId::Indestructible);
+                    let had_shield = snap_s
+                        .counters
+                        .get(&CounterKind::Shield)
+                        .is_some_and(|q| *q > Qty::ZERO);
+                    if !indestructible && !had_shield {
+                        if game.battlefield.find(gid).is_some() {
+                            return Err(format!("Destroy: permanent {} was not destroyed", gid));
+                        }
+                    }
+                }
+            }
+
+            for (gid, snap_state) in &snap.battlefield {
+                if !target_set.contains(gid) && game.battlefield.find(*gid).is_none() {
+                    let owner = snap_state.controller;
+                    if game.players[owner].graveyard.find(*gid).is_some() {
+                        return Err(format!(
+                            "Destroy leaked: non-target permanent {} was destroyed",
+                            gid
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::Exile { .. } => {
+            let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
+
+            for &gid in &snap.affected_groups {
+                if game.battlefield.find(gid).is_some() {
+                    return Err(format!("Exile: permanent {} was not exiled", gid));
+                }
+            }
+
+            for &gid in snap.battlefield.keys() {
+                if !target_set.contains(&gid) && game.battlefield.find(gid).is_none() {
+                    if game.exile.find(gid).is_some() {
+                        return Err(format!(
+                            "Exile leaked: non-target permanent {} was exiled",
+                            gid
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::ReturnCard { to, .. } => {
+            for t in &context.current_targets {
+                if let TargetChoice::Object(gid) = t {
+                    match to {
+                        mtg_ir::zone::ZoneKind::Battlefield => {
+                            if game.battlefield.find(*gid).is_none() {
+                                return Err(format!(
+                                    "ReturnCard: object {} not returned to battlefield",
+                                    gid
+                                ));
+                            }
+                        }
+                        _ => {
+                            let in_hand = game.players.iter().any(|p| p.hand.find(*gid).is_some());
+                            if !in_hand {
+                                return Err(format!(
+                                    "ReturnCard: object {} not returned to hand",
+                                    gid
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Effect::Tap { target } => {
+            let target_groups = game.get_affected_groups(target, controller, context);
+            let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
+
+            for &(gid, _, _) in &target_groups {
+                if let Some(cur_g) = game.battlefield.find(gid) {
+                    if !cur_g.state.tapped {
+                        return Err(format!("Tap: permanent {} is not tapped", gid));
+                    }
+                }
+            }
+
+            for g in &game.battlefield.groups {
+                if !target_set.contains(&g.id) {
+                    let snap_tapped = snap
+                        .battlefield
+                        .get(&g.id)
+                        .map(|s| s.tapped)
+                        .unwrap_or(false);
+                    if g.state.tapped != snap_tapped {
+                        return Err(format!(
+                            "Tap leaked: non-target permanent {} tapped state changed",
+                            g.id
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::Untap { target } => {
+            let target_groups = game.get_affected_groups(target, controller, context);
+            let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
+
+            for &(gid, _, ref state) in &target_groups {
+                let had_stun = state
+                    .counters
+                    .get(&CounterKind::Stun)
+                    .is_some_and(|q| *q > Qty::ZERO);
+                if let Some(cur_g) = game.battlefield.find(gid) {
+                    if cur_g.state.tapped && !had_stun {
+                        return Err(format!("Untap: permanent {} was not untapped", gid));
+                    }
+                }
+            }
+
+            for g in &game.battlefield.groups {
+                if !target_set.contains(&g.id) {
+                    let snap_tapped = snap
+                        .battlefield
+                        .get(&g.id)
+                        .map(|s| s.tapped)
+                        .unwrap_or(false);
+                    if g.state.tapped != snap_tapped {
+                        return Err(format!(
+                            "Untap leaked: non-target permanent {} tapped state changed",
+                            g.id
+                        ));
+                    }
+                }
+            }
+        }
+        Effect::ContinuousMod { .. } | Effect::Continuous { .. } => {
+            let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
+
+            for g in &game.battlefield.groups {
+                if !target_set.contains(&g.id) {
+                    let snap_effects_len = snap
+                        .battlefield
+                        .get(&g.id)
+                        .map(|s| s.applied_effects_len)
+                        .unwrap_or(0);
+                    if g.state.applied_effects.len() != snap_effects_len {
+                        return Err(format!(
+                            "Continuous effect leaked: non-matching permanent {} gained applied effect",
+                            g.id
+                        ));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    // Universal targeted isolation check:
+    if !context.current_targets.is_empty() {
+        let mut target_objs = HashSet::new();
+        let mut target_players = HashSet::new();
+        for t in &context.current_targets {
+            match t {
+                TargetChoice::Object(gid) => {
+                    target_objs.insert(*gid);
+                }
+                TargetChoice::Player(p) => {
+                    target_players.insert(p.0);
+                }
+            }
+        }
+
+        for g in &game.battlefield.groups {
+            if !target_objs.contains(&g.id) && g.state.controller.0 != controller {
+                if let Some(snap_s) = snap.battlefield.get(&g.id) {
+                    if g.state.marked_damage > snap_s.marked_damage {
+                        return Err(format!(
+                            "Targeted effect leaked: non-target permanent {} took damage",
+                            g.id
+                        ));
+                    }
+                    if g.state.tapped != snap_s.tapped
+                        && !matches!(eff, Effect::Tap { .. } | Effect::Untap { .. })
+                    {
+                        return Err(format!(
+                            "Targeted effect leaked: non-target permanent {} tapped status changed",
+                            g.id
+                        ));
+                    }
+                }
+            }
+        }
+
+        for p in &game.players {
+            if !target_players.contains(&p.seat) && p.seat != controller {
+                let snap_life = snap.players[p.seat].life.to_i64().unwrap_or(0);
+                let actual_life = p.life.to_i64().unwrap_or(0);
+                if actual_life != snap_life && !matches!(eff, Effect::DealDamage { .. }) {
+                    return Err(format!(
+                        "Targeted effect leaked: non-target player {} life changed (was {}, now {})",
+                        p.seat, snap_life, actual_life
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1302,5 +2089,127 @@ mod tests {
             matches!(res, Err(InvariantError::SoftLock { .. })),
             "should detect soft lock on growing stack during pass: {res:?}"
         );
+    }
+
+    #[test]
+    fn test_verify_effect_deal_damage_and_target_leak() {
+        use mtg_ir::{Affected, TargetFilter, TargetSpec};
+
+        let mut game = make_test_game();
+        let target_player = PlayerId(1);
+        let mut ctx =
+            ResolutionContext::new(GroupId(100), vec![TargetChoice::Player(target_player)]);
+        ctx.current_targets = ctx.targets.clone();
+        let eff = Effect::DealDamage {
+            target: Affected::Target(TargetSpec {
+                filter: TargetFilter::Opponent,
+                count: 1,
+            }),
+            amount: Value::Fixed(Qty::from(3)),
+        };
+
+        let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        // Apply damage correctly to player 1
+        game.players[1].life -= Qty::from(3);
+        let res = verify_effect(&game, &eff, 0, &ctx, &snap);
+        assert!(res.is_ok(), "correct damage should pass: {res:?}");
+
+        // Now simulate leak to player 0
+        let snap2 = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        game.players[0].life -= Qty::from(2);
+        let leak_res = verify_effect(&game, &eff, 0, &ctx, &snap2);
+        assert!(
+            leak_res.is_err(),
+            "damage to untargeted player should be flagged as leak"
+        );
+    }
+
+    #[test]
+    fn test_verify_effect_draw_cards_count_check() {
+        use mtg_ir::PlayerRef;
+
+        let mut game = make_test_game();
+        // Give player 0 cards in library so they can draw
+        let lib_gid1 = game.gen_group_id();
+        let lib_gid2 = game.gen_group_id();
+        game.players[0].library.push_top(Group::new(
+            lib_gid1,
+            Qty::ONE,
+            ObjectState::new_card("test-card-x", PlayerId(0)),
+        ));
+        game.players[0].library.push_top(Group::new(
+            lib_gid2,
+            Qty::ONE,
+            ObjectState::new_card("test-card-y", PlayerId(0)),
+        ));
+
+        let ctx = ResolutionContext::new(GroupId(100), Vec::new());
+        let eff = Effect::Draw {
+            count: Value::Fixed(Qty::from(2)),
+            player: PlayerRef::You,
+        };
+
+        let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        // Player 0 draws 2 cards
+        let gid1 = game.gen_group_id();
+        let gid2 = game.gen_group_id();
+        game.players[0].hand.insert(
+            ObjectState::new_card("test-card-a", PlayerId(0)),
+            Qty::ONE,
+            false,
+            gid1,
+        );
+        game.players[0].hand.insert(
+            ObjectState::new_card("test-card-b", PlayerId(0)),
+            Qty::ONE,
+            false,
+            gid2,
+        );
+        let res = verify_effect(&game, &eff, 0, &ctx, &snap);
+        assert!(res.is_ok(), "draw 2 cards should pass: {res:?}");
+
+        // If count is wrong
+        let snap2 = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        let gid3 = game.gen_group_id();
+        game.players[0].hand.insert(
+            ObjectState::new_card("test-card-c", PlayerId(0)),
+            Qty::ONE,
+            false,
+            gid3,
+        );
+        let mismatch_res = verify_effect(&game, &eff, 0, &ctx, &snap2);
+        assert!(mismatch_res.is_err(), "draw count mismatch should fail");
+    }
+
+    #[test]
+    fn test_verify_effect_put_counters() {
+        use mtg_ir::{Affected, Filter, TargetFilter, TargetSpec};
+
+        let mut game = make_test_game();
+        let gid = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(0)),
+            Qty::ONE,
+            false,
+            gid,
+        );
+
+        let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(gid)]);
+        ctx.current_targets = ctx.targets.clone();
+        let eff = Effect::PutCounters {
+            target: Affected::Target(TargetSpec {
+                filter: TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
+                count: 1,
+            }),
+            counter: CounterKind::P1P1,
+            count: Value::Fixed(Qty::from(2)),
+        };
+
+        let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        let _ = game.modify_battlefield_state(gid, &Qty::ONE, |state| {
+            *state.counters.entry(CounterKind::P1P1).or_insert(Qty::ZERO) += Qty::from(2);
+        });
+        let res = verify_effect(&game, &eff, 0, &ctx, &snap);
+        assert!(res.is_ok(), "counters should pass: {res:?}");
     }
 }

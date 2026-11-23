@@ -690,7 +690,7 @@ impl Game {
                             return None;
                         }
                     }
-                    _ => return None,
+                    AttackTargetFilter::Planeswalker | AttackTargetFilter::Battle => return None,
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -816,7 +816,9 @@ impl Game {
                                 }
                                 (snap.map(Box::new), None)
                             }
-                            _ => return None,
+                            DamageTargetFilter::Player(_) | DamageTargetFilter::Battle => {
+                                return None;
+                            }
                         }
                     }
                     TargetChoice::Player(p) => match target {
@@ -829,7 +831,9 @@ impl Game {
                             }
                             (None, Some(p.0))
                         }
-                        _ => return None,
+                        DamageTargetFilter::Creature(_)
+                        | DamageTargetFilter::Planeswalker
+                        | DamageTargetFilter::Battle => return None,
                     },
                 };
 
@@ -1593,7 +1597,7 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            _ => None,
+            EventPattern::BecomesBlocked { .. } => None,
         }
     }
 
@@ -1723,7 +1727,11 @@ impl Game {
                 self.eval_simple_value(a, controller, ctx)
                     - self.eval_simple_value(b, controller, ctx)
             }
-            _ => 0,
+            Value::Property { .. }
+            | Value::Count(_)
+            | Value::OtherSpellsCastThisTurn
+            | Value::GreatestPower(_)
+            | Value::CardsDrawnThisTurn(_) => 0,
         }
     }
 

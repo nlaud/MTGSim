@@ -568,7 +568,15 @@ impl CardDatabase {
                     if current_hash == cached_hash {
                         if status_str == "implemented" {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
-                                return Ok((face, SupportStatus::Implemented));
+                                match mtg_core::support::engine_supports(&face) {
+                                    Ok(()) => return Ok((face, SupportStatus::Implemented)),
+                                    Err(e) => {
+                                        return Ok((
+                                            face,
+                                            SupportStatus::Unimplemented(e.to_string()),
+                                        ));
+                                    }
+                                }
                             }
                         } else if status_str == "partial" {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
@@ -652,7 +660,18 @@ impl CardDatabase {
         );
 
         let (face, status, status_str, reason) = match parse_result {
-            Ok(face) => (face, SupportStatus::Implemented, "implemented", None),
+            Ok(face) => match mtg_core::support::engine_supports(&face) {
+                Ok(()) => (face, SupportStatus::Implemented, "implemented", None),
+                Err(e) => {
+                    let reason = e.to_string();
+                    (
+                        face,
+                        SupportStatus::Unimplemented(reason.clone()),
+                        "unimplemented",
+                        Some(reason),
+                    )
+                }
+            },
             Err(e) => {
                 if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
                     override_face.name = detail.name.clone();
@@ -729,8 +748,25 @@ impl CardDatabase {
             );
             match parsed {
                 Ok(faces) => {
+                    let mut all_engine_ok = true;
+                    let mut first_err = None;
+                    for f in &faces {
+                        if let Err(e) = mtg_core::support::engine_supports(f) {
+                            all_engine_ok = false;
+                            if first_err.is_none() {
+                                first_err = Some(e.to_string());
+                            }
+                        }
+                    }
                     let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, faces);
-                    return Ok((card_def, SupportStatus::Implemented));
+                    if all_engine_ok {
+                        return Ok((card_def, SupportStatus::Implemented));
+                    } else {
+                        return Ok((
+                            card_def,
+                            SupportStatus::Unimplemented(first_err.unwrap_or_default()),
+                        ));
+                    }
                 }
                 Err(e) => {
                     let inert = mtg_ir::CardFace::inert(&detail.name);
@@ -782,9 +818,21 @@ impl CardDatabase {
                 }
             }
 
+            let mut engine_err = None;
+            if all_ok && !used_override {
+                for f in &parsed_faces {
+                    if let Err(e) = mtg_core::support::engine_supports(f) {
+                        engine_err = Some(e.to_string());
+                        break;
+                    }
+                }
+            }
+
             let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
             let status = if !all_ok {
                 SupportStatus::Unimplemented(first_err.unwrap_or_default())
+            } else if let Some(e) = engine_err {
+                SupportStatus::Unimplemented(e)
             } else if used_override {
                 SupportStatus::Partial("Card uses an override".to_string())
             } else {

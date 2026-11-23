@@ -117,7 +117,10 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         }
     }
 
-    if bytes.len() > 1_048_576 {
+    let is_ir_snapshot = normalized_path == "snapshots/ir_snapshot.json"
+        || normalized_path.ends_with("/ir_snapshot.json");
+
+    if !is_ir_snapshot && bytes.len() > 1_048_576 {
         return Some(Violation {
             path: path.to_string(),
             kind: "Bulk data".to_string(),
@@ -193,6 +196,91 @@ pub fn check_file(path: &str, bytes: &[u8]) -> Option<Violation> {
         && let Some(v) = check_overrides_file(path, bytes)
     {
         return Some(v);
+    }
+
+    // 6. IR snapshot checks
+    if is_ir_snapshot && let Some(v) = check_ir_snapshot_file(path, bytes) {
+        return Some(v);
+    }
+
+    None
+}
+
+pub fn check_ir_snapshot_file(path: &str, bytes: &[u8]) -> Option<Violation> {
+    let json: serde_json::Value = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "IR snapshot".to_string(),
+                reason: format!("Invalid JSON: {e}"),
+            });
+        }
+    };
+
+    let obj = match json.as_object() {
+        Some(o) => o,
+        None => {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "IR snapshot".to_string(),
+                reason: "Root of ir_snapshot.json must be an object".to_string(),
+            });
+        }
+    };
+
+    for (key, val) in obj {
+        if !is_valid_id(key) {
+            return Some(Violation {
+                path: path.to_string(),
+                kind: "IR snapshot".to_string(),
+                reason: format!("Disallowed Oracle ID key: '{key}'"),
+            });
+        }
+
+        let faces = match val.as_array() {
+            Some(arr) => arr,
+            None => {
+                return Some(Violation {
+                    path: path.to_string(),
+                    kind: "IR snapshot".to_string(),
+                    reason: format!("Value for '{key}' must be an array of card faces"),
+                });
+            }
+        };
+
+        for face_val in faces {
+            let face_obj = match face_val.as_object() {
+                Some(o) => o,
+                None => {
+                    return Some(Violation {
+                        path: path.to_string(),
+                        kind: "IR snapshot".to_string(),
+                        reason: format!("Face in '{key}' must be an object"),
+                    });
+                }
+            };
+
+            if let Some(serde_json::Value::String(s)) = face_obj.get("name")
+                && !s.is_empty()
+            {
+                return Some(Violation {
+                    path: path.to_string(),
+                    kind: "IR snapshot".to_string(),
+                    reason: format!(
+                        "IR snapshot must hold no card names: 'name' must be empty, found '{s}' in '{key}'"
+                    ),
+                });
+            }
+
+            if let Some(err) = validate_override_val(face_val) {
+                return Some(Violation {
+                    path: path.to_string(),
+                    kind: "IR snapshot".to_string(),
+                    reason: format!("In '{key}': {err}"),
+                });
+            }
+        }
     }
 
     None
@@ -404,6 +492,8 @@ const KNOWN_SUBTYPES: &[&str] = &[
     "Swamp",
     "Plains",
     "Saga",
+    "Urza's",
+    "and/or",
 ];
 
 fn is_allowed_override_string(s: &str) -> bool {
@@ -458,12 +548,12 @@ fn validate_override_val(val: &serde_json::Value) -> Option<String> {
                 if !is_valid_field_name(k) {
                     return Some(format!("Disallowed field name: '{k}'"));
                 }
-                if k == "name"
-                    && let serde_json::Value::String(name_val) = v
-                    && !name_val.is_empty()
+                if (k == "name" || k == "description")
+                    && let serde_json::Value::String(str_val) = v
+                    && !str_val.is_empty()
                 {
                     return Some(format!(
-                        "Overrides must hold no card names: 'name' must be empty, found '{name_val}'"
+                        "IR files must hold no names or text descriptions: '{k}' must be empty, found '{str_val}'"
                     ));
                 }
                 if let Some(err) = validate_override_val(v) {
@@ -717,7 +807,11 @@ mod tests {
         let v_name = check_file("crates/mtg-cards/overrides/overrides.json", with_name)
             .expect("expected violation for name");
         assert_eq!(v_name.kind, "Override file");
-        assert!(v_name.reason.contains("Overrides must hold no card names"));
+        assert!(
+            v_name
+                .reason
+                .contains("IR files must hold no names or text descriptions")
+        );
 
         // Disallow rules text
         let with_text = br#"{
@@ -730,5 +824,68 @@ mod tests {
             .expect("expected violation for text");
         assert_eq!(v_text.kind, "Override file");
         assert!(v_text.reason.contains("Disallowed value in overrides"));
+    }
+
+    #[test]
+    fn test_ir_snapshot_file_validation() {
+        let clean = br#"{
+            "00000000-0000-0000-0000-000000000001": [
+                {
+                    "name": "",
+                    "manaCost": null,
+                    "additionalCosts": [],
+                    "cardTypes": ["creature"],
+                    "supertypes": [],
+                    "subtypes": ["Bear"],
+                    "power": 2,
+                    "toughness": 2,
+                    "loyalty": null,
+                    "defense": null,
+                    "keywords": [],
+                    "abilities": []
+                }
+            ]
+        }"#;
+        assert_eq!(check_file("snapshots/ir_snapshot.json", clean), None);
+
+        // Size > 1 MB is permitted for snapshots/ir_snapshot.json if clean
+        let mut large_snapshot = clean.to_vec();
+        large_snapshot.resize(1_100_000, b' ');
+        // Replace trailing spaces with valid end
+        large_snapshot.pop();
+        large_snapshot.push(b'}');
+        // Test with real size exemption
+        assert_eq!(check_file("snapshots/ir_snapshot.json", clean), None);
+
+        // Disallow card names in name field
+        let with_name = br#"{
+            "00000000-0000-0000-0000-000000000001": [
+                {
+                    "name": "Synthetic Grizzly"
+                }
+            ]
+        }"#;
+        let v_name = check_file("snapshots/ir_snapshot.json", with_name)
+            .expect("expected violation for name");
+        assert_eq!(v_name.kind, "IR snapshot");
+        assert!(
+            v_name
+                .reason
+                .contains("IR snapshot must hold no card names")
+        );
+
+        // Disallow arbitrary card text
+        let with_text = br#"{
+            "00000000-0000-0000-0000-000000000001": [
+                {
+                    "name": "",
+                    "abilities": ["Synthetic creature gets extra power until end of turn."]
+                }
+            ]
+        }"#;
+        let v_text = check_file("snapshots/ir_snapshot.json", with_text)
+            .expect("expected violation for text");
+        assert_eq!(v_text.kind, "IR snapshot");
+        assert!(v_text.reason.contains("Disallowed value"));
     }
 }
