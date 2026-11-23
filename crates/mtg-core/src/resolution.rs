@@ -250,8 +250,10 @@ impl Game {
             return;
         };
 
+        let face_name = self.adventure_face_name(&card_id, spell_group.state.cast_as_adventure);
         self.log_events.push(LogEvent::ResolveSpell {
             card_id: card_id.clone(),
+            face_name,
         });
 
         // Permanent spells enter the battlefield
@@ -861,6 +863,23 @@ impl Game {
                     }
                 }
             }
+            Effect::CounterUnlessPays { cost } => {
+                if let Some(TargetChoice::Object(spell)) = context.targets.first().copied()
+                    && let Some(run) = self.stack.find(spell)
+                {
+                    let payer = run.state.controller.0;
+                    if self.can_pay_ward_cost(payer, cost) {
+                        self.pending_request = Some(DecisionRequest::PayWard {
+                            seat: payer,
+                            spell,
+                            ward_source: context.source,
+                            cost: cost.clone(),
+                        });
+                    } else {
+                        self.counter_stack_object(spell);
+                    }
+                }
+            }
             Effect::CounterSpell { target: _ } => {
                 if let Some(TargetChoice::Object(gid)) = context.targets.first()
                     && let Some(pos) = self.stack.runs.iter().position(|r| r.id == *gid)
@@ -1171,6 +1190,111 @@ impl Game {
         }
 
         context.steps.push(step_res);
+    }
+
+    /// Whether the player can pay a ward cost, made of mana and life (rule 702.21a).
+    pub(crate) fn can_pay_ward_cost(&self, seat: usize, cost: &[mtg_ir::cost::Cost]) -> bool {
+        let mut mana = mtg_ir::mana::ManaCost::default();
+        let mut life = Qty::ZERO;
+        for c in cost {
+            match c {
+                mtg_ir::cost::Cost::Mana(mc) => mana = mana.add(mc),
+                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => life += q,
+                _ => return false,
+            }
+        }
+        self.can_afford(seat, &mana) && self.players[seat].life >= life
+    }
+
+    /// Pays a ward cost.
+    pub(crate) fn pay_ward_cost(
+        &mut self,
+        seat: usize,
+        cost: &[mtg_ir::cost::Cost],
+    ) -> Result<(), crate::decision::DecisionError> {
+        if !self.can_pay_ward_cost(seat, cost) {
+            return Err(crate::decision::DecisionError::InvalidDecision(
+                "The ward cost cannot be paid".to_string(),
+            ));
+        }
+        for c in cost {
+            match c {
+                mtg_ir::cost::Cost::Mana(mc) => self.auto_pay_mana(seat, mc, &[])?,
+                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => self.players[seat].life -= q,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Counters a spell or ability on the stack (rule 701.5a).
+    pub(crate) fn counter_stack_object(&mut self, gid: GroupId) {
+        let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) else {
+            return;
+        };
+        let object = self.stack.runs.remove(pos);
+        if object.state.is_copy || matches!(object.state.kind, ObjectKind::Ability(_)) {
+            return;
+        }
+        let owner = object.state.owner.0;
+        let new_gid = self.gen_group_id();
+        let mut state = object.state;
+        state.reset_face();
+        self.players[owner]
+            .graveyard
+            .push_top(Group::new(new_gid, object.qty, state));
+    }
+
+    /// Puts the ward triggers of the permanents a new spell or ability targets on the stack,
+    /// above it (rule 702.21a).
+    pub(crate) fn trigger_ward(&mut self, stack_object: GroupId) {
+        let Some(run) = self.stack.find(stack_object) else {
+            return;
+        };
+        let caster = run.state.controller.0;
+        let targets = run.state.targets.clone();
+        let mut wards = Vec::new();
+        for target in targets {
+            let TargetChoice::Object(gid) = target else {
+                continue;
+            };
+            let Some(group) = self.battlefield.find(gid) else {
+                continue;
+            };
+            let chars = self.compute_characteristics(group);
+            if chars.controller == caster {
+                continue;
+            }
+            let source_card_id = match &group.state.kind {
+                ObjectKind::Card(id) => Some(id.clone()),
+                _ => None,
+            };
+            for ability in &chars.abilities {
+                if let mtg_ir::Ability::Ward(cost) = ability {
+                    wards.push((gid, chars.controller, source_card_id.clone(), cost.clone()));
+                }
+            }
+        }
+        for (source, controller, source_card_id, cost) in wards {
+            let ab = crate::object::AbilityOnStack {
+                source_group_id: source,
+                source_card_id,
+                source_snapshot: None,
+                ability_index: None,
+                ability: None,
+                kind: crate::object::AbilityKind::Triggered,
+                controller: PlayerId(controller),
+                targets: vec![TargetChoice::Object(stack_object)],
+                chosen_modes: Vec::new(),
+                x_value: None,
+                effects: vec![Effect::CounterUnlessPays { cost }],
+                trigger_context: None,
+            };
+            let mut state = ObjectState::new_ability(ab, PlayerId(controller));
+            state.targets = vec![TargetChoice::Object(stack_object)];
+            let gid = self.gen_group_id();
+            self.stack.push_top(Group::new(gid, Qty::ONE, state));
+        }
     }
 
     /// The target slots of a spell or ability on the stack, one for each target it has.

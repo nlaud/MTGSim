@@ -57,6 +57,7 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CopyChoiceDialog } from './table/CopyChoiceDialog';
+import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
@@ -142,6 +143,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
       return `${name} chooses a face`;
     case 'chooseCopy':
       return `${name} chooses what to copy`;
+    case 'payWard':
+      return `${name} decides whether to pay ward`;
     default:
       return null;
   }
@@ -1616,6 +1619,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             sendDecision({ action: 'chooseFace', choiceIndex });
           }}
           onCancel={handleCancelCast}
+        />
+      )}
+
+      {activeRequest?.kind === 'payWard' && canViewerAct && (
+        <WardPayDialog
+          key={currentView.decisionIndex}
+          cost={activeRequest.cost}
+          sourceName={nameOfGroup(activeRequest.wardSource)}
+          onAnswer={(pay) => {
+            sendDecision({ action: 'payWard', pay });
+          }}
         />
       )}
 

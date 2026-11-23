@@ -891,6 +891,103 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
     pass_until_stack_empty(&mut game);
     game.submit(Decision::StopRecording).unwrap();
     // The key that was tapped is untapped now, and the other way round.
-    game.submit(Decision::RepeatRecorded { times: Qty::from(5) })
-        .expect("the shortcut follows the keys");
+    game.submit(Decision::RepeatRecorded {
+        times: Qty::from(5),
+    })
+    .expect("the shortcut follows the keys");
+}
+
+fn ward_game() -> (Game, GroupId, GroupId) {
+    let mut cat = bear_catalog();
+    cat.add(CardDef::from_face(
+        "test-warded",
+        CardFace {
+            name: "Test Warded".into(),
+            card_types: vec![CardType::Creature],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Ward(vec![Cost::Mana(ManaCost {
+                generic: 1,
+                ..ManaCost::default()
+            })])],
+            ..Default::default()
+        },
+    ));
+    cat.add(CardDef::from_face(
+        "test-tapper",
+        CardFace {
+            name: "Test Tapper".into(),
+            card_types: vec![CardType::Instant],
+            mana_cost: Some(ManaCost::default()),
+            abilities: vec![Ability::Spell(vec![Effect::Tap {
+                target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                    Filter::HasType(CardType::Creature),
+                ))),
+            }])],
+            ..Default::default()
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    let warded = put_on_battlefield(&mut game, "test-warded", 1);
+    let tapper = put_in_hand(&mut game, "test-tapper", 0);
+    (game, warded, tapper)
+}
+
+fn cast_tapper_at(game: &mut Game, tapper: GroupId, warded: GroupId) {
+    game.players[0]
+        .mana_pool
+        .add(mtg_ir::mana::ManaColor::Green, &Qty::ONE);
+    game.submit_priority_cast(tapper);
+    // The warded creature is the only creature, so it is the only legal target.
+    if matches!(
+        game.pending_request,
+        Some(DecisionRequest::ChooseTargets { .. })
+    ) {
+        game.submit(Decision::ChooseTargets {
+            targets: vec![TargetChoice::Object(warded)],
+        })
+        .expect("target");
+    }
+    let _ = game.advance();
+}
+
+/// 702.21a: ward counters the spell unless its controller pays the cost.
+#[test]
+fn rule_702_21a_ward_counters_the_spell_when_not_paid() {
+    let (mut game, warded, tapper) = ward_game();
+    cast_tapper_at(&mut game, tapper, warded);
+    assert_eq!(
+        game.stack.runs.len(),
+        2,
+        "the ward trigger is above the spell"
+    );
+    pass_until_ward_question(&mut game);
+    game.submit(Decision::PayWard { pay: false })
+        .expect("decline");
+    pass_until_stack_empty(&mut game);
+    assert!(!game.battlefield.find(warded).unwrap().state.tapped);
+    assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
+}
+
+#[test]
+fn rule_702_21a_ward_lets_the_spell_resolve_when_paid() {
+    let (mut game, warded, tapper) = ward_game();
+    cast_tapper_at(&mut game, tapper, warded);
+    pass_until_ward_question(&mut game);
+    game.submit(Decision::PayWard { pay: true }).expect("pay");
+    pass_until_stack_empty(&mut game);
+    assert!(game.battlefield.find(warded).unwrap().state.tapped);
+}
+
+fn pass_until_ward_question(game: &mut Game) {
+    for _ in 0..10 {
+        match game.advance() {
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).expect("pass");
+            }
+            DecisionRequest::PayWard { .. } => return,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    panic!("no ward question");
 }

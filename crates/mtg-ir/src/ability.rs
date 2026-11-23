@@ -57,6 +57,9 @@ pub enum Ability {
     Triggered(TriggeredAbility),
     /// Keyword ability (rule 113.3c).
     Keyword(KeywordId),
+    /// Ward (rule 702.21): whenever this becomes the target of a spell or ability an opponent
+    /// controls, counter it unless that player pays the cost.
+    Ward(Vec<Cost>),
     /// Static ability that generates continuous effects (rule 113.3d, 604).
     Static(StaticAbility),
 }

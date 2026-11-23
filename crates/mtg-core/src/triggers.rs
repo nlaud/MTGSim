@@ -1805,6 +1805,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, pt.qty, stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);

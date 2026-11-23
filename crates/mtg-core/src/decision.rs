@@ -151,6 +151,15 @@ pub enum DecisionRequest {
         spell_group_id: GroupId,
         options: Vec<FaceOption>,
     },
+    /// The controller of a spell or ability that targeted a permanent with ward may pay the
+    /// ward cost, or it is countered (rule 702.21a).
+    PayWard {
+        seat: usize,
+        /// The spell or ability on the stack that is countered unless the cost is paid.
+        spell: GroupId,
+        ward_source: GroupId,
+        cost: Vec<mtg_ir::cost::Cost>,
+    },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
@@ -198,6 +207,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
+            DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -334,6 +344,10 @@ pub enum Decision {
     /// Chooses permanents to sacrifice for a sacrifice cost.
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
+    },
+    /// Pays the ward cost or lets the spell or ability be countered (rule 702.21a).
+    PayWard {
+        pay: bool,
     },
     /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).
     ChooseCopy {

@@ -718,6 +718,16 @@ impl Game {
         Ok(())
     }
 
+    /// The name of the adventure half of a card, when the adventure was cast (rule 715.3).
+    pub(crate) fn adventure_face_name(&self, card_id: &str, as_adventure: bool) -> Option<String> {
+        if !as_adventure {
+            return None;
+        }
+        self.catalog
+            .get(card_id)
+            .and_then(|def| def.faces.get(1).map(|f| f.name.clone()))
+    }
+
     pub(crate) fn put_spell_on_stack(
         &mut self,
         seat: usize,
@@ -783,16 +793,20 @@ impl Game {
             }
         }
 
+        let stack_cast_as_adventure = stack_state.cast_as_adventure;
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
 
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);
+        let face_name = self.adventure_face_name(&card_id, stack_cast_as_adventure);
         self.log_events.push(LogEvent::CastSpell {
             seat,
             card_id: card_id.clone(),
+            face_name,
         });
         self.players[seat].spells_cast_this_turn += 1;
         self.game_events.push(crate::events::GameEvent {
@@ -1082,6 +1096,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
+        self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
         self.priority_player = Some(self.active_player);

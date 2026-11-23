@@ -367,11 +367,17 @@ impl Game {
             LogEvent::PlayLand { seat, card_id } => {
                 format!("Seat {} plays {}", seat + 1, self.card_name(card_id))
             }
-            LogEvent::CastSpell { seat, card_id } => {
-                format!("Seat {} casts {}", seat + 1, self.card_name(card_id))
+            LogEvent::CastSpell {
+                seat,
+                card_id,
+                face_name,
+            } => {
+                let name = face_name.clone().unwrap_or_else(|| self.card_name(card_id));
+                format!("Seat {} casts {}", seat + 1, name)
             }
-            LogEvent::ResolveSpell { card_id } => {
-                format!("{} resolves", self.card_name(card_id))
+            LogEvent::ResolveSpell { card_id, face_name } => {
+                let name = face_name.clone().unwrap_or_else(|| self.card_name(card_id));
+                format!("{name} resolves")
             }
             LogEvent::Mulligan { seat, count } => {
                 if *count <= 1 {

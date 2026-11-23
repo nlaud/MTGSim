@@ -86,9 +86,13 @@ pub enum LogEvent {
     CastSpell {
         seat: usize,
         card_id: String,
+        /// The name of the adventure half that was cast, when it was not the whole card.
+        face_name: Option<String>,
     },
     ResolveSpell {
         card_id: String,
+        /// The name of the adventure half that resolves, when it was not the whole card.
+        face_name: Option<String>,
     },
     Mulligan {
         seat: usize,
@@ -2878,6 +2882,30 @@ impl Game {
                         Ok(())
                     }
                 }
+            }
+            Decision::PayWard { pay } => {
+                let Some(DecisionRequest::PayWard {
+                    seat, spell, cost, ..
+                }) = self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not paying a ward cost".to_string(),
+                    ));
+                };
+                if pay {
+                    self.pay_ward_cost(seat, &cost)?;
+                } else {
+                    self.counter_stack_object(spell);
+                }
+                self.decision_log.push(Decision::PayWard { pay });
+                self.pending_request = None;
+                self.priority_player = Some(self.active_player);
+                self.consecutive_passes = 0;
+                if self.pending_resolution.is_some() {
+                    self.continue_resolution();
+                    self.release_pins();
+                }
+                Ok(())
             }
             Decision::ChooseCopy { choice } => {
                 if !matches!(

@@ -70,6 +70,11 @@ pub enum Effect {
     CounterSpell {
         target: TargetSpec,
     },
+    /// Counters the spell or ability this ability targets unless its controller pays the cost.
+    /// It is what ward does (rule 702.21a).
+    CounterUnlessPays {
+        cost: Vec<crate::cost::Cost>,
+    },
     /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
     /// source, such as "sacrifice this token".
     Sacrifice {

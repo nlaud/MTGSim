@@ -71,7 +71,8 @@ fn map_groups(
     let mut map = std::collections::HashMap::new();
     for (old_id, old_state) in start_groups {
         let old_state = plain(old_state);
-        let same = |(id, state): &&(GroupId, ObjectState)| *state == old_state && !used.contains(id);
+        let same =
+            |(id, state): &&(GroupId, ObjectState)| *state == old_state && !used.contains(id);
         let found = now
             .iter()
             .filter(same)
@@ -86,7 +87,10 @@ fn map_groups(
 }
 
 /// The decision with its group ids replaced through `map`.
-fn remap_decision(decision: &Decision, map: &std::collections::HashMap<GroupId, GroupId>) -> Decision {
+fn remap_decision(
+    decision: &Decision,
+    map: &std::collections::HashMap<GroupId, GroupId>,
+) -> Decision {
     let id = |g: &GroupId| *map.get(g).unwrap_or(g);
     let target = |t: &TargetChoice| match t {
         TargetChoice::Object(g) => TargetChoice::Object(id(g)),
@@ -631,7 +635,7 @@ impl Game {
             &times,
             allow_fast_path,
         )
-            .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
+        .map_err(|e| DecisionError::InvalidDecision(e.to_string()))?;
         result.decision_log.truncate(log_len);
         result.decision_log.push(Decision::RepeatRecorded { times });
         result.log_events.truncate(events_len);
