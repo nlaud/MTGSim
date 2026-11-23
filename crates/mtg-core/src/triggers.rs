@@ -10,7 +10,7 @@ use crate::turn::Step;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::effect::Effect;
 use mtg_ir::filter::{Filter, TargetController};
-use mtg_ir::obj_ref::Value;
+use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
 use mtg_ir::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
     Trigger, TriggerLimit, TriggeredAbility,
@@ -411,7 +411,8 @@ impl Game {
     ) {
         // Intervening "if" clause check at trigger time (rule 603.4)
         if let Some(ref cond) = ability.intervening_if {
-            if !self.evaluate_condition(cond, controller, &trigger_context) {
+            if !self.evaluate_condition_from(cond, controller, Some(source_group_id), &trigger_context)
+            {
                 return;
             }
         }
@@ -1608,6 +1609,18 @@ impl Game {
         controller: usize,
         ctx: &TriggerContext,
     ) -> bool {
+        self.evaluate_condition_from(cond, controller, None, ctx)
+    }
+
+    /// Evaluates a condition for an ability whose source is `source`, so that "it has a
+    /// counter on it" can look at that source.
+    pub fn evaluate_condition_from(
+        &self,
+        cond: &Condition,
+        controller: usize,
+        source: Option<GroupId>,
+        ctx: &TriggerContext,
+    ) -> bool {
         match cond {
             Condition::YourTurn => self.active_player == controller,
             Condition::TargetsMatch(_) => true,
@@ -1637,6 +1650,35 @@ impl Game {
                 let l_val = self.eval_simple_value(lhs, controller, ctx);
                 let r_val = self.eval_simple_value(rhs, controller, ctx);
                 cmp.compare_i64(l_val, r_val)
+            }
+            Condition::Not(inner) => !self.evaluate_condition_from(inner, controller, source, ctx),
+            Condition::LifeTotal { player, cmp, value } => {
+                let seat = match player {
+                    PlayerRef::You => Some(controller),
+                    PlayerRef::TriggeringPlayer => ctx.triggering_player,
+                    _ => None,
+                };
+                let wanted = self.eval_simple_value(value, controller, ctx);
+                seat.and_then(|s| self.players.get(s))
+                    .is_some_and(|p| cmp.compare_i64(p.life.to_i64().unwrap_or(0), wanted))
+            }
+            Condition::HasCounter { target, counter } => {
+                let counters = match target {
+                    ObjRef::Source => source.and_then(|id| {
+                        self.battlefield
+                            .find(id)
+                            .map(|g| g.state.counters.clone())
+                            .or_else(|| self.lki.get(id).map(|s| s.state.counters.clone()))
+                    }),
+                    ObjRef::Triggering => ctx
+                        .triggering_object
+                        .as_ref()
+                        .map(|o| o.state.counters.clone()),
+                    _ => None,
+                };
+                counters
+                    .and_then(|c| c.get(counter).cloned())
+                    .is_some_and(|q| q.to_i64().unwrap_or(0) > 0)
             }
         }
     }

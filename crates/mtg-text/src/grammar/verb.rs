@@ -2,21 +2,29 @@
 
 use crate::ast::*;
 use crate::error::ParseError;
-use crate::grammar::noun_phrase::{parse_noun_phrase, parse_value};
+use crate::grammar::noun_phrase::{parse_counter_kind, parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::registry::*;
 use crate::tokenize::Token;
 use mtg_ir::card_type::CardType;
 use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ChoiceMode;
-use mtg_ir::obj_ref::CounterKind;
 
 pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
     let cp = stream.checkpoint();
 
     // Check for leading subject (e.g. "Its controller", "You", "Target player", "~")
     let (subject, has_explicit_subject) = try_parse_subject(stream);
-    let _ = stream.match_word("may");
+    // "may" makes the effect optional. Only a triggered ability records that, so anywhere else
+    // the clause does not parse.
+    if stream.peek_word() == Some("may") {
+        if stream.may_allowed {
+            stream.next();
+            stream.may_allowed = false;
+        } else {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+    }
 
     // Now look for the verb
     if stream.match_word("destroy") {
@@ -112,6 +120,12 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
 
     if stream.match_word("gain") || stream.match_word("gains") {
         if stream.match_word("control") {
+            // Only the controller of the effect can gain control.
+            if !matches!(subject, SubjectAst::You) {
+                return Err(ParseError::Unparsed(
+                    "Someone else gaining control not supported".to_string(),
+                ));
+            }
             let _ = stream.match_word("of");
             let target = parse_noun_phrase(stream)?;
             let duration = if stream.match_word("until")
@@ -206,6 +220,7 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
             return Ok(VerbAst::CreateReplacement {
                 replacement: ReplacementEffectAst {
                     is_self: false,
+                    condition: None,
                     kind: ReplacementKindAst::Damage {
                         source_filter: None,
                         target_filter: None,
@@ -225,14 +240,37 @@ pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError
                 && stream.match_word("dealt"))
                 || stream.match_word("dealt");
             if stream.match_word("to") {
-                let tgt = parse_noun_phrase(stream)?;
-                let _ = stream.match_word("this") && stream.match_word("turn");
+                let target_filter = if stream.match_word("you") {
+                    DamageTargetFilterAst::Player(SubjectAst::You)
+                } else {
+                    let tgt = parse_noun_phrase(stream)?;
+                    if matches!(
+                        tgt.determiner,
+                        Some(
+                            DeterminerAst::Target
+                                | DeterminerAst::AnotherTarget
+                                | DeterminerAst::UpToTarget(_)
+                                | DeterminerAst::NTarget(_)
+                        )
+                    ) || tgt.head == HeadNounAst::AnyTarget
+                    {
+                        // The shield would apply to every matching creature, not the chosen one.
+                        return Err(ParseError::Unparsed(
+                            "Damage prevention for a chosen target not supported".to_string(),
+                        ));
+                    }
+                    DamageTargetFilterAst::Creature(Some(tgt))
+                };
+                if !(stream.match_word("this") && stream.match_word("turn")) {
+                    return Err(ParseError::Unparsed(stream.remaining_span()));
+                }
                 return Ok(VerbAst::CreateReplacement {
                     replacement: ReplacementEffectAst {
                         is_self: false,
+                        condition: None,
                         kind: ReplacementKindAst::Damage {
                             source_filter: None,
-                            target_filter: Some(DamageTargetFilterAst::Creature(Some(tgt))),
+                            target_filter: Some(target_filter),
                             is_combat: None,
                             modification: DamageModificationAst::PreventNext(val),
                         },
@@ -322,6 +360,93 @@ pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     (SubjectAst::You, false)
 }
 
+/// The rules text of a predefined token's ability (rule 111.10), `None` for a token whose
+/// ability this game cannot express.
+fn predefined_token_ability(name: &str) -> Option<&'static str> {
+    match name {
+        "treasure" => Some("{T}, Sacrifice ~: Add one mana of any color."),
+        "food" => Some("{2}, {T}, Sacrifice ~: You gain 3 life."),
+        "clue" => Some("{2}, Sacrifice ~: Draw a card."),
+        _ => None,
+    }
+}
+
+/// Reads a quoted ability, or "crew N", that a token or an object is given.
+pub fn try_parse_granted_ability(
+    stream: &mut TokenStream,
+) -> Result<Option<AbilityAst>, ParseError> {
+    if let Some(text) = stream.take_quoted() {
+        return Ok(Some(crate::grammar::sentence::parse_embedded_ability(
+            &text,
+        )?));
+    }
+    let cp = stream.checkpoint();
+    if stream.match_word("crew") {
+        if let Some(Token::Number(n)) = stream.peek_token() {
+            let n = *n as u32;
+            stream.next();
+            return Ok(Some(crate::grammar::sentence::crew_ability(n)));
+        }
+        stream.restore(cp);
+    }
+    Ok(None)
+}
+
+/// Reads what an object gains: keywords, quoted abilities and "crew N", joined by "and" and
+/// commas, as in `flying, "Whenever ~ attacks, draw a card," and crew 2`.
+pub fn parse_grants(
+    stream: &mut TokenStream,
+) -> Result<Vec<ContinuousModificationAst>, ParseError> {
+    let mut grants = Vec::new();
+    loop {
+        if let Some(kw) = try_parse_next_keyword(stream) {
+            grants.push(ContinuousModificationAst::AddKeyword(kw));
+        } else if let Some(ability) = try_parse_granted_ability(stream)? {
+            grants.push(ContinuousModificationAst::AddAbility(Box::new(ability)));
+        } else {
+            break;
+        }
+        // Another grant follows after a comma, "and", or both.
+        let cp = stream.checkpoint();
+        let comma = stream.match_exact_token(&Token::Comma);
+        let and = stream.match_word("and");
+        if !(comma || and) || !has_grant_ahead(stream) {
+            stream.restore(cp);
+            break;
+        }
+    }
+    if grants.is_empty() {
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+    Ok(grants)
+}
+
+/// Whether a keyword, quoted ability or "crew" follows.
+fn has_grant_ahead(stream: &mut TokenStream) -> bool {
+    let cp = stream.checkpoint();
+    let found = try_parse_next_keyword(stream).is_some()
+        || stream.peek_token() == Some(&Token::Symbol('"'))
+        || stream.peek_word() == Some("crew");
+    stream.restore(cp);
+    found
+}
+
+/// Reads ", except it has <grants>" after a copy.
+pub fn parse_copy_exceptions(
+    stream: &mut TokenStream,
+) -> Result<Vec<ContinuousModificationAst>, ParseError> {
+    let cp = stream.checkpoint();
+    let _ = stream.match_exact_token(&Token::Comma);
+    if stream.match_word("except") {
+        if stream.match_word("it") && (stream.match_word("has") || stream.match_word("have")) {
+            return parse_grants(stream);
+        }
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+    stream.restore(cp);
+    Ok(Vec::new())
+}
+
 fn parse_create_token(
     stream: &mut TokenStream,
     default_player: SubjectAst,
@@ -330,6 +455,7 @@ fn parse_create_token(
     // "a 3/3 green Beast creature token"
     // "two 1/1 white Soldier creature tokens with vigilance"
     // "a token that's a copy of target creature, except it has haste"
+    // "a Treasure token"
     let count = parse_value(stream)?;
 
     let cp_token_copy = stream.checkpoint();
@@ -347,19 +473,7 @@ fn parse_create_token(
 
     if is_tokens && is_that && is_copy && is_of {
         let target = parse_noun_phrase(stream)?;
-        let mut exceptions = Vec::new();
-        let cp_ex = stream.checkpoint();
-        let _ = stream.match_exact_token(&Token::Comma);
-        if stream.match_word("except") {
-            let _ = stream.match_word("it") && stream.match_word("has");
-            while let Some(kw) = try_parse_next_keyword(stream) {
-                exceptions.push(ContinuousModificationAst::AddKeyword(kw));
-                let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
-            }
-        } else {
-            stream.restore(cp_ex);
-        }
-        let _ = stream.match_exact_token(&Token::Period);
+        let exceptions = parse_copy_exceptions(stream)?;
         return Ok(VerbAst::CreateTokenCopy {
             target,
             count,
@@ -369,14 +483,47 @@ fn parse_create_token(
     }
     stream.restore(cp_token_copy);
 
-    // Next token is usually P/T: e.g. 3/3, 1/1
+    // A predefined token: "a Treasure token"
+    if let Some(word) = stream.peek_word().map(str::to_lowercase) {
+        let cp = stream.checkpoint();
+        stream.next();
+        if matches!(stream.peek_word(), Some("token" | "tokens")) {
+            if let Some(rules_text) = predefined_token_ability(&word) {
+                stream.next();
+                let ability = crate::grammar::sentence::parse_embedded_ability(rules_text)?;
+                let subtype = lookup_subtype(&word).unwrap_or_else(|| capitalize(&word));
+                return Ok(VerbAst::CreateToken {
+                    count,
+                    power: 0,
+                    toughness: 0,
+                    colors: Vec::new(),
+                    subtypes: vec![subtype],
+                    card_types: vec![CardType::Artifact],
+                    keywords: Vec::new(),
+                    abilities: vec![ability],
+                    name: None,
+                    player: default_player,
+                });
+            }
+            if matches!(
+                word.as_str(),
+                "blood" | "powerstone" | "gold" | "junk" | "map"
+            ) {
+                return Err(ParseError::Unparsed(format!("{word} token not supported")));
+            }
+        }
+        stream.restore(cp);
+    }
+
+    // A creature token is written with its power and toughness: 3/3, 1/1. A token without them
+    // is a named token this parser does not know.
     let (power, toughness) = if let Some(Token::Pt(p, t)) = stream.peek_token() {
         let p_val = *p;
         let t_val = *t;
         stream.next();
         (p_val, t_val)
     } else {
-        (0, 0)
+        return Err(ParseError::Unparsed(stream.remaining_span()));
     };
 
     // Colors, card types and subtypes, in any order, joined by "and" or commas
@@ -384,6 +531,7 @@ fn parse_create_token(
     let mut subtypes = Vec::new();
     let mut card_types = Vec::new();
     let mut keywords = Vec::new();
+    let mut abilities = Vec::new();
 
     loop {
         if stream.match_word("token") || stream.match_word("tokens") {
@@ -406,12 +554,18 @@ fn parse_create_token(
             if !card_types.contains(&ct) {
                 card_types.push(ct);
             }
-        } else if !w_lower.chars().all(|c| c.is_alphabetic() || c == '-') {
-            return Err(ParseError::Unparsed(stream.remaining_span()));
+        } else if let Some(st) = lookup_subtype(&w_lower) {
+            // Between the colors and the word "token" a word can only be a subtype.
+            subtypes.push(st);
+        } else if stream
+            .peek_source()
+            .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
+            && w_lower.chars().all(|c| c.is_alphabetic() || c == '-')
+        {
+            // A subtype that no loaded card has yet is written with a capital.
+            subtypes.push(capitalize(&w_lower));
         } else {
-            // Between the colors and the word "token" a word can only be a subtype. The
-            // registry spells it; a token type that no card has yet is capitalized as written.
-            subtypes.push(lookup_subtype(&w_lower).unwrap_or_else(|| capitalize(&w_lower)));
+            return Err(ParseError::Unparsed(stream.remaining_span()));
         }
         stream.next();
     }
@@ -420,14 +574,14 @@ fn parse_create_token(
         card_types.push(CardType::Creature);
     }
 
-    // Optional "with <keywords>" joined by "and" and commas
+    // Optional "with <keywords, quoted abilities>" joined by "and" and commas
     if stream.match_word("with") {
-        while let Some(kw) = try_parse_next_keyword(stream) {
-            keywords.push(kw);
-            let _ = stream.match_word("and") || stream.match_exact_token(&Token::Comma);
-        }
-        if keywords.is_empty() {
-            return Err(ParseError::Unparsed(stream.remaining_span()));
+        for grant in parse_grants(stream)? {
+            match grant {
+                ContinuousModificationAst::AddKeyword(kw) => keywords.push(kw),
+                ContinuousModificationAst::AddAbility(ab) => abilities.push(*ab),
+                _ => return Err(ParseError::Unparsed(stream.remaining_span())),
+            }
         }
     }
 
@@ -454,6 +608,7 @@ fn parse_create_token(
         subtypes,
         card_types,
         keywords,
+        abilities,
         name: None,
         player,
     })
@@ -462,22 +617,15 @@ fn parse_create_token(
 fn parse_put_counters(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
     // Example: "Put a +1/+1 counter on target creature"
     let count = parse_value(stream)?;
-    let counter_kind = if let Some(Token::Pt(1, 1)) = stream.peek_token() {
-        stream.next();
-        CounterKind::P1P1
-    } else if let Some(Token::Pt(-1, -1)) = stream.peek_token() {
-        stream.next();
-        CounterKind::M1M1
-    } else if stream.match_word("+1/+1") {
-        CounterKind::P1P1
-    } else if stream.match_word("-1/-1") {
-        CounterKind::M1M1
-    } else {
+    let Some(counter_kind) = parse_counter_kind(stream) else {
         return Err(ParseError::Unparsed(stream.remaining_span()));
     };
-
-    let _ = stream.match_word("counters") || stream.match_word("counter");
-    let _ = stream.match_word("on");
+    if !(stream.match_word("counters") || stream.match_word("counter")) {
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
+    if !stream.match_word("on") {
+        return Err(ParseError::Unparsed(stream.remaining_span()));
+    }
     let target = parse_noun_phrase(stream)?;
 
     Ok(VerbAst::PutCounters {
@@ -487,7 +635,7 @@ fn parse_put_counters(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
     })
 }
 
-/// The five colors, in order.
+// The five colors, in order.
 fn any_color_options() -> Vec<ManaColor> {
     vec![
         ManaColor::White,
@@ -505,6 +653,10 @@ fn parse_symbol_options(stream: &mut TokenStream) -> Vec<ManaColor> {
         let Some(Token::Mana(cost)) = stream.peek_token() else {
             break;
         };
+        // Only a single symbol names one color to choose; "{W}{B}" is two mana.
+        if cost.mana_value() != 1 || !cost.hybrid.is_empty() {
+            break;
+        }
         for col in cost.colors() {
             if let Some(mc) = col.to_mana_color()
                 && !options.contains(&mc)

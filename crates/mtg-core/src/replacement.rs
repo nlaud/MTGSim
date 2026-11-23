@@ -197,6 +197,8 @@ pub fn collect_active_replacement_effects(
                         if !crate::layers::eval_condition(
                             cond,
                             chars.controller,
+                            group.id,
+                            &game.life_totals(),
                             &game.battlefield.groups,
                             &temp_chars,
                         ) {

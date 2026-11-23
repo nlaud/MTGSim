@@ -128,6 +128,14 @@ pub enum ContinuousModification {
     CostReduction(ManaCost),
     /// Rules: Increases mana cost to cast.
     CostIncrease(ManaCost),
+    /// Rules: Object cannot be blocked by more than one creature.
+    CantBeBlockedByMoreThanOne,
+    /// Layer 7c: Power and toughness change by values evaluated while the effect applies, as in
+    /// "gets +1/+1 for each Bear you control".
+    ModifyPtValue { power: Value, toughness: Value },
+    /// Rules: The spell costs this many generic mana less ("costs {X} less to cast, where X is
+    /// the greatest power among creatures you control").
+    CostReductionGeneric(Value),
 }
 
 impl ContinuousModification {
@@ -149,13 +157,15 @@ impl ContinuousModification {
             | Self::LoseAllAbilities => Layer::Ability,
             Self::SetPtCda { .. } => Layer::Pt7aCda,
             Self::SetPt { .. } => Layer::Pt7bSet,
-            Self::ModifyPt { .. } => Layer::Pt7cModify,
+            Self::ModifyPt { .. } | Self::ModifyPtValue { .. } => Layer::Pt7cModify,
             Self::SwitchPt => Layer::Pt7dSwitch,
             Self::CantAttack
             | Self::CantBlock
             | Self::CantBeBlocked
+            | Self::CantBeBlockedByMoreThanOne
             | Self::AttacksEachCombatIfAble
             | Self::CostReduction(_)
+            | Self::CostReductionGeneric(_)
             | Self::CostIncrease(_) => Layer::Rules,
         }
     }

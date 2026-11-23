@@ -19,6 +19,8 @@ pub enum ModeSelection {
     OneOrBoth,
     /// "Choose one or more"
     OneOrMore,
+    /// "Choose any number"
+    AnyNumber,
 }
 
 /// A single mode in a modal spell or ability.
@@ -38,6 +40,8 @@ pub struct Mode {
 #[ts(export, rename_all = "camelCase")]
 pub struct Modes {
     pub selection: ModeSelection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kicked_selection: Option<ModeSelection>,
     pub modes: Vec<Mode>,
 }
 
@@ -48,7 +52,7 @@ impl Modes {
             ModeSelection::UpTo(n) => (0, n),
             ModeSelection::AtLeast(n) => (n, self.modes.len()),
             ModeSelection::OneOrBoth => (1, 2.min(self.modes.len())),
-            ModeSelection::OneOrMore => (1, self.modes.len()),
+            ModeSelection::OneOrMore | ModeSelection::AnyNumber => (1, self.modes.len()),
         }
     }
 }

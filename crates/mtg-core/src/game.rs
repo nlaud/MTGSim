@@ -492,6 +492,7 @@ impl Game {
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
+                &self.life_totals(),
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -511,8 +512,17 @@ impl Game {
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
+                &self.life_totals(),
             )
         }
+    }
+
+    /// The life total of each player, in seat order.
+    pub fn life_totals(&self) -> Vec<i64> {
+        self.players
+            .iter()
+            .map(|p| p.life.to_i64().unwrap_or(0))
+            .collect()
     }
 
     /// Returns the recorded layer trace for the "why" inspector (Rule 613).

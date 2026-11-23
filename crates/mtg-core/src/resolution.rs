@@ -100,8 +100,9 @@ impl ResolutionContext {
                 .and_then(|tc| tc.amount.clone())
                 .unwrap_or(Qty::ZERO),
             Value::Count(obj_ref) => self.eval_count(obj_ref),
-            Value::OtherSpellsCastThisTurn => Qty::ZERO,
             Value::CountMatching(_) => Qty::from(count_matching),
+            // The engine stream evaluates these two.
+            Value::OtherSpellsCastThisTurn | Value::GreatestPower(_) => Qty::ZERO,
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
                 Qty::from(v)
@@ -220,7 +221,12 @@ impl Game {
             if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability {
                 if let Some(ref cond) = ta.intervening_if {
                     let ctx_ref = ab.trigger_context.as_ref().cloned().unwrap_or_default();
-                    if !self.evaluate_condition(cond, controller, &ctx_ref) {
+                    if !self.evaluate_condition_from(
+                        cond,
+                        controller,
+                        Some(ab.source_group_id),
+                        &ctx_ref,
+                    ) {
                         // Fizzles: ceases to exist (rule 603.4)
                         self.stack.pop_top_group();
                         return;
@@ -860,7 +866,9 @@ impl Game {
                         })
                         .map(|g| (g.id, g.qty.clone(), g.state.clone()))
                         .collect(),
-                    Affected::Target(_) => self.get_affected_groups(target, controller, context),
+                    Affected::Target(_) | Affected::Ref(_) => {
+                        self.get_affected_groups(target, controller, context)
+                    }
                 };
                 for (gid, qty, state) in affected {
                     self.lki.record(gid, state.clone(), ZoneId::Battlefield);
@@ -1622,6 +1630,35 @@ impl Game {
                     }
                 }
                 list
+            }
+            Affected::Ref(obj_ref) => {
+                // One object an earlier step named.
+                let gid = match obj_ref {
+                    mtg_ir::obj_ref::ObjRef::Target(i) => match context.targets.get(*i) {
+                        Some(TargetChoice::Object(gid)) => Some(*gid),
+                        _ => None,
+                    },
+                    mtg_ir::obj_ref::ObjRef::Source => Some(
+                        context
+                            .source_snapshot
+                            .as_ref()
+                            .map(|s| s.old_group_id)
+                            .unwrap_or(context.source),
+                    ),
+                    mtg_ir::obj_ref::ObjRef::Result(i) => context
+                        .steps
+                        .get(*i)
+                        .and_then(|r| r.objects.first())
+                        .map(|o| o.group_id),
+                    mtg_ir::obj_ref::ObjRef::Triggering => context
+                        .trigger_context
+                        .as_ref()
+                        .and_then(|tc| tc.triggering_object.as_ref())
+                        .map(|snap| snap.old_group_id),
+                };
+                gid.and_then(|gid| self.battlefield.find(gid))
+                    .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
+                    .unwrap_or_default()
             }
             Affected::Filtered(filter) => {
                 let mut list = Vec::new();

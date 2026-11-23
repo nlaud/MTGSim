@@ -18,6 +18,27 @@ fn unsupported(what: &str) -> ParseError {
     ParseError::Unparsed(format!("{what} not supported"))
 }
 
+thread_local! {
+    /// Set while the filter of a target is lowered, where "target" is expected.
+    static TARGET_FILTER_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static CARD_HAS_X: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keeps the "card has an X in its mana cost" flag set while a card is lowered.
+pub struct CardXGuard(bool);
+
+impl Drop for CardXGuard {
+    fn drop(&mut self) {
+        CARD_HAS_X.with(|c| c.set(self.0));
+    }
+}
+
+/// Starts lowering a card that has (or has not) an X in its mana cost. An X in the text that no
+/// "where X is" binds means the X the caster chooses, which only exists then.
+pub fn enter_card(has_x: bool) -> CardXGuard {
+    CardXGuard(CARD_HAS_X.with(|c| c.replace(has_x)))
+}
+
 #[derive(Default)]
 pub struct LoweringContext {
     pub steps: Vec<Effect>,
@@ -25,11 +46,16 @@ pub struct LoweringContext {
     /// The value bound to X by a "where X is VALUE" clause of the sentence being lowered.
     pub x_binding: Option<Value>,
     pub is_triggered: bool,
+    /// Whether an X written in the text stands for the X chosen when casting or activating.
+    pub x_is_chosen: bool,
 }
 
 impl LoweringContext {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            x_is_chosen: CARD_HAS_X.with(|c| c.get()),
+            ..Self::default()
+        }
     }
 
     /// Resolves an anaphoric reference ("it", "its", "that creature", "they", ...) to the
@@ -112,6 +138,12 @@ pub fn lower_ability(
             for c in costs {
                 ir_costs.push(lower_cost(c, &mut ctx)?);
             }
+            if ir_costs
+                .iter()
+                .any(|c| matches!(c, Cost::Mana(mc) if mc.x > 0))
+            {
+                ctx.x_is_chosen = true;
+            }
             for sentence in effects {
                 lower_sentence(sentence, &mut ctx)?;
             }
@@ -144,7 +176,18 @@ pub fn lower_ability(
         }
         AbilityAst::Static(sa) => {
             let mut ctx = LoweringContext::new();
-            let filter = lower_filter(&sa.filter)?;
+            let spell_mods = sa.modifications.iter().any(|m| {
+                matches!(
+                    m,
+                    ContinuousModificationAst::CostReduction(_)
+                        | ContinuousModificationAst::CostIncrease(_)
+                )
+            });
+            let filter = if spell_mods {
+                lower_spell_filter(&sa.filter)?
+            } else {
+                lower_filter(&sa.filter)?
+            };
             let mut mods = Vec::new();
             for m in &sa.modifications {
                 mods.push(lower_continuous_modification(m, &mut ctx)?);
@@ -174,6 +217,14 @@ pub fn lower_ability(
                 condition: None,
                 replacement: None,
             }))
+        }
+        AbilityAst::Ward(costs) => {
+            let mut ctx = LoweringContext::new();
+            let mut ir = Vec::new();
+            for c in costs {
+                ir.push(lower_cost(c, &mut ctx)?);
+            }
+            Ok(Ability::Ward(ir))
         }
         AbilityAst::Multiple(_) => Err(unsupported(
             "Multiple abilities must be flattened before lowering",
@@ -226,17 +277,17 @@ pub fn lower_event_pattern(
             order,
             from_zone,
         } => Ok(mtg_ir::trigger::EventPattern::SpellCast {
-            filter: lower_filter(filter)?,
+            filter: lower_spell_filter(filter)?,
             caster: caster.clone(),
             order: *order,
             from_zone: *from_zone,
         }),
         EventPatternAst::SpellCopied { filter } => Ok(mtg_ir::trigger::EventPattern::SpellCopied {
-            filter: lower_filter(filter)?,
+            filter: lower_spell_filter(filter)?,
         }),
         EventPatternAst::AbilityActivated { filter, not_mana } => {
             Ok(mtg_ir::trigger::EventPattern::AbilityActivated {
-                filter: lower_filter(filter)?,
+                filter: lower_spell_filter(filter)?,
                 not_mana: *not_mana,
             })
         }
@@ -341,7 +392,7 @@ pub fn lower_event_pattern(
         }),
         EventPatternAst::CounterSpell { target } => {
             Ok(mtg_ir::trigger::EventPattern::CounterSpell {
-                target: lower_filter(target)?,
+                target: lower_spell_filter(target)?,
             })
         }
         EventPatternAst::SearchesLibrary { player } => {
@@ -435,6 +486,21 @@ pub fn lower_condition(
             cmp: *cmp,
             rhs: lower_value(rhs, ctx)?,
         }),
+        ConditionAst::LifeTotal { cmp, value } => Ok(mtg_ir::trigger::Condition::LifeTotal {
+            player: PlayerRef::You,
+            cmp: *cmp,
+            value: lower_value(value, ctx)?,
+        }),
+        ConditionAst::HasCounter { counter } => Ok(mtg_ir::trigger::Condition::HasCounter {
+            target: ObjRef::Source,
+            counter: *counter,
+        }),
+        ConditionAst::TargetsMatch(np) => {
+            Ok(mtg_ir::trigger::Condition::TargetsMatch(lower_filter(np)?))
+        }
+        ConditionAst::Not(inner) => Ok(mtg_ir::trigger::Condition::Not(Box::new(lower_condition(
+            inner, ctx,
+        )?))),
     }
 }
 
@@ -624,6 +690,7 @@ pub fn lower_verb(
             subtypes,
             card_types,
             keywords,
+            abilities,
             name,
             player,
         } => {
@@ -631,6 +698,11 @@ pub fn lower_verb(
                 return Err(unsupported("Named tokens"));
             }
             let p_ref = ctx.resolve_player(player)?;
+            let mut token_abilities = Vec::new();
+            for ability in abilities {
+                let mut ignored_costs = Vec::new();
+                token_abilities.push(lower_ability(ability, &mut ignored_costs)?);
+            }
             Ok(Effect::CreateToken {
                 count: amount_with_for_each(count, sentence, ctx)?,
                 power: *power,
@@ -639,7 +711,7 @@ pub fn lower_verb(
                 subtypes: subtypes.clone(),
                 card_types: card_types.clone(),
                 keywords: keywords.clone(),
-                abilities: Vec::new(),
+                abilities: token_abilities,
                 player: p_ref,
             })
         }
@@ -679,7 +751,18 @@ pub fn lower_verb(
             toughness_mod: *toughness_mod,
             keywords: keywords.clone(),
         }),
-        VerbAst::Sacrifice { .. } => Err(unsupported("Sacrifice effect")),
+        VerbAst::Sacrifice { player, target } => {
+            // Only the object itself, or one named earlier, can be sacrificed without a choice.
+            if *player != SubjectAst::You && *player != SubjectAst::SelfToken {
+                return Err(unsupported("Sacrifice by another player"));
+            }
+            if !matches!(target.head, HeadNounAst::SelfToken) && !is_reference(target) {
+                return Err(unsupported("Sacrifice of a chosen permanent"));
+            }
+            Ok(Effect::Sacrifice {
+                target: lower_affected(target, ctx)?,
+            })
+        }
         VerbAst::CreateDelayedTrigger {
             ability,
             one_shot,
@@ -785,6 +868,9 @@ pub fn lower_verb(
             exceptions,
             player,
         } => {
+            if !is_targeted(target) {
+                return Err(unsupported("A copy of something that is not a target"));
+            }
             let target_spec = lower_target_spec(target, ctx)?;
             let cnt = lower_value(count, ctx)?;
             let p_ref = ctx.resolve_player(player)?;
@@ -803,6 +889,9 @@ pub fn lower_verb(
             target,
             choose_new_targets,
         } => {
+            if !is_targeted(target) {
+                return Err(unsupported("A copy of something that is not a target"));
+            }
             let target_spec = lower_target_spec(target, ctx)?;
             Ok(Effect::CopySpell {
                 target: target_spec,
@@ -813,6 +902,9 @@ pub fn lower_verb(
             target,
             choose_new_targets,
         } => {
+            if !is_targeted(target) {
+                return Err(unsupported("A copy of something that is not a target"));
+            }
             let target_spec = lower_target_spec(target, ctx)?;
             Ok(Effect::CopyAbility {
                 target: target_spec,
@@ -833,14 +925,14 @@ pub fn lower_verb(
             target: lower_affected(target, ctx)?,
         }),
         VerbAst::BecomesArtifactCreatureUntilEndOfTurn => Ok(Effect::Continuous {
-            affected: mtg_ir::effect::Affected::Filtered(Filter::SelfRef),
+            affected: mtg_ir::effect::Affected::Ref(ObjRef::Source),
             modifications: vec![mtg_ir::continuous::ContinuousModification::AddType(
                 mtg_ir::card_type::CardType::Creature,
             )],
             duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
         }),
         VerbAst::GainControl { target, duration } => {
-            let target_spec = lower_target_spec(target, ctx)?;
+            let affected = lower_affected(target, ctx)?;
             let dur = match duration {
                 DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
                 DurationAst::WhileSourceOnBattlefield => {
@@ -849,7 +941,7 @@ pub fn lower_verb(
                 DurationAst::Indefinite => mtg_ir::continuous::EffectDuration::Indefinite,
             };
             Ok(Effect::Continuous {
-                affected: mtg_ir::effect::Affected::Target(target_spec),
+                affected,
                 modifications: vec![
                     mtg_ir::continuous::ContinuousModification::ChangeController(0),
                 ],
@@ -993,9 +1085,14 @@ pub fn lower_replacement(
             }
         }
     };
+    let condition = r
+        .condition
+        .as_ref()
+        .map(|c| lower_condition(c, ctx))
+        .transpose()?;
     Ok(mtg_ir::replacement::ReplacementEffect {
         is_self: r.is_self,
-        condition: None,
+        condition,
         kind,
     })
 }
@@ -1077,9 +1174,32 @@ pub fn lower_affected(
 ) -> Result<Affected, ParseError> {
     if is_targeted(np) {
         Ok(Affected::Target(lower_target_spec(np, ctx)?))
+    } else if is_reference(np) {
+        // "it", "that creature": the one object an earlier part of the ability named.
+        Ok(Affected::Ref(ctx.resolve_ref(&np.head)?))
+    } else if np.head == HeadNounAst::SelfToken
+        && np.adjectives.is_empty()
+        && np.qualifiers.is_empty()
+    {
+        // The object the ability is on.
+        Ok(Affected::Ref(ObjRef::Source))
     } else {
         Ok(Affected::Filtered(lower_filter(np)?))
     }
+}
+
+/// Whether the noun phrase is a bare pronoun or "that ..." reference.
+pub fn is_reference(np: &NounPhraseAst) -> bool {
+    matches!(
+        np.head,
+        HeadNounAst::It
+            | HeadNounAst::Its
+            | HeadNounAst::ThatCreature
+            | HeadNounAst::ThatPermanent
+            | HeadNounAst::ThatSpell
+            | HeadNounAst::ThoseCreatures
+    ) && np.adjectives.is_empty()
+        && np.qualifiers.is_empty()
 }
 
 pub fn is_targeted(np: &NounPhraseAst) -> bool {
@@ -1103,12 +1223,22 @@ pub fn lower_target_spec(
     };
 
     let plain = np.adjectives.is_empty() && np.qualifiers.is_empty();
+    let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
+    let filter = target_filter_of(np, plain);
+    TARGET_FILTER_OK.with(|c| c.set(previous));
+    let filter = filter?;
+
+    ctx.target_count += 1;
+    Ok(TargetSpec::new(filter, count))
+}
+
+fn target_filter_of(np: &NounPhraseAst, plain: bool) -> Result<TargetFilter, ParseError> {
     let filter = match np.head {
         HeadNounAst::AnyTarget => TargetFilter::AnyTarget,
         HeadNounAst::Player if plain => TargetFilter::Player,
         HeadNounAst::Opponent if plain => TargetFilter::Opponent,
-        HeadNounAst::Spell => TargetFilter::Spell(lower_filter(np)?),
-        HeadNounAst::Ability => TargetFilter::Ability(lower_filter(np)?),
+        HeadNounAst::Spell => TargetFilter::Spell(lower_spell_filter(np)?),
+        HeadNounAst::Ability => TargetFilter::Ability(lower_spell_filter(np)?),
         HeadNounAst::Permanent
         | HeadNounAst::Creature
         | HeadNounAst::Artifact
@@ -1120,15 +1250,18 @@ pub fn lower_target_spec(
         | HeadNounAst::CompoundOr(_) => TargetFilter::Permanent(lower_filter(np)?),
         _ => return Err(unsupported("This kind of target")),
     };
-
-    ctx.target_count += 1;
-    Ok(TargetSpec::new(filter, count))
+    Ok(filter)
 }
 
-fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
+fn head_filter(head: &HeadNounAst, spell_ok: bool) -> Result<Option<Filter>, ParseError> {
     Ok(match head {
-        HeadNounAst::Permanent | HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card => {
-            None
+        HeadNounAst::Permanent => None,
+        // A spell or an ability is not a permanent, and a filter of permanents cannot say so.
+        HeadNounAst::Spell | HeadNounAst::Ability if spell_ok => None,
+        HeadNounAst::Spell | HeadNounAst::Ability | HeadNounAst::Card => {
+            return Err(unsupported(
+                "A spell, ability or card where a permanent is meant",
+            ));
         }
         HeadNounAst::SelfToken => Some(Filter::SelfRef),
         HeadNounAst::Creature | HeadNounAst::ThatCreature | HeadNounAst::ThoseCreatures => {
@@ -1147,7 +1280,7 @@ fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
         HeadNounAst::CompoundOr(heads) => {
             let mut parts = Vec::new();
             for h in heads {
-                match head_filter(h)? {
+                match head_filter(h, spell_ok)? {
                     Some(f) => parts.push(f),
                     None => return Ok(None),
                 }
@@ -1159,6 +1292,19 @@ fn head_filter(head: &HeadNounAst) -> Result<Option<Filter>, ParseError> {
 }
 
 pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
+    lower_filter_for(np, false)
+}
+
+/// Lowers the filter of a spell or ability noun phrase ("noncreature spell").
+pub fn lower_spell_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
+    lower_filter_for(np, true)
+}
+
+fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseError> {
+    // A filter selects every match; "target" names one chosen object, which a filter cannot say.
+    if is_targeted(np) && !TARGET_FILTER_OK.with(|c| c.get()) {
+        return Err(unsupported("A target where a filter is meant"));
+    }
     let mut parts = Vec::new();
 
     if matches!(
@@ -1168,7 +1314,7 @@ pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
         parts.push(Filter::Not(Box::new(Filter::SelfRef)));
     }
 
-    if let Some(f) = head_filter(&np.head)? {
+    if let Some(f) = head_filter(&np.head, spell_ok)? {
         parts.push(f);
     }
     for adj in &np.adjectives {
@@ -1217,7 +1363,8 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::Tapped => Filter::Tapped,
         AdjectiveAst::Untapped => Filter::Not(Box::new(Filter::Tapped)),
         AdjectiveAst::Enchanted | AdjectiveAst::Equipped => Filter::AttachedToSelf,
-        AdjectiveAst::Activated | AdjectiveAst::Triggered => Filter::And(vec![]),
+        AdjectiveAst::Activated => Filter::ActivatedAbility,
+        AdjectiveAst::Triggered => Filter::TriggeredAbility,
         AdjectiveAst::CardType(ct) => Filter::HasType(*ct),
         AdjectiveAst::SuperType(st) => Filter::HasSupertype(*st),
         AdjectiveAst::Subtype(s) => Filter::HasSubtype(s.clone()),
@@ -1229,12 +1376,23 @@ fn lower_adjective(adj: &AdjectiveAst) -> Result<Filter, ParseError> {
         AdjectiveAst::And(adjs) => {
             Filter::And(adjs.iter().map(lower_adjective).collect::<Result<_, _>>()?)
         }
+        AdjectiveAst::PowerToughness(p, t) => Filter::And(vec![
+            Filter::PropertyCompare {
+                prop: mtg_ir::obj_ref::ObjProperty::Power,
+                cmp: mtg_ir::obj_ref::Cmp::Equal,
+                value: Box::new(Value::Fixed(Qty::from(*p))),
+            },
+            Filter::PropertyCompare {
+                prop: mtg_ir::obj_ref::ObjProperty::Toughness,
+                cmp: mtg_ir::obj_ref::Cmp::Equal,
+                value: Box::new(Value::Fixed(Qty::from(*t))),
+            },
+        ]),
         AdjectiveAst::Colorless => return Err(unsupported("\"colorless\"")),
         AdjectiveAst::Multicolored => return Err(unsupported("\"multicolored\"")),
         AdjectiveAst::Token | AdjectiveAst::Nontoken => return Err(unsupported("\"token\"")),
-        AdjectiveAst::Attacking | AdjectiveAst::Blocking => {
-            return Err(unsupported("Combat status"));
-        }
+        AdjectiveAst::Attacking => Filter::Attacking,
+        AdjectiveAst::Blocking => return Err(unsupported("Combat status")),
     })
 }
 
@@ -1242,10 +1400,13 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
     Ok(match val {
         ValueAst::Fixed(n) => Value::Fixed(Qty::from(*n)),
         ValueAst::EventAmount => Value::EventAmount,
-        ValueAst::Variable(_) => ctx
-            .x_binding
-            .clone()
-            .ok_or_else(|| unsupported("X without a \"where X is\""))?,
+        ValueAst::Variable(_) => match (&ctx.x_binding, ctx.x_is_chosen) {
+            (Some(bound), _) => bound.clone(),
+            (None, true) => Value::X,
+            (None, false) => return Err(unsupported("X without a \"where X is\"")),
+        },
+        ValueAst::SpellsCastThisTurn => Value::OtherSpellsCastThisTurn,
+        ValueAst::GreatestPower(np) => Value::GreatestPower(lower_filter(np)?),
         ValueAst::Property { of, prop } => Value::Property {
             of: ctx.resolve_ref(&of.head)?,
             prop: prop.clone(),
@@ -1273,6 +1434,9 @@ fn lower_count(np: &NounPhraseAst, ctx: &LoweringContext) -> Result<Value, Parse
         .iter()
         .find(|q| matches!(q, QualifierAst::Action(_)))
     {
+        if !np.adjectives.is_empty() || np.qualifiers.len() > 1 {
+            return Err(unsupported("A filtered \"this way\" count"));
+        }
         return Ok(Value::Count(ctx.resolve_this_way(action)?));
     }
     Ok(Value::CountMatching(lower_filter(np)?))
@@ -1292,6 +1456,16 @@ fn apply_for_each(
                 Ok(Value::Product(Box::new(base), Box::new(count)))
             }
         }
+        ForEachAst::SpellsCastThisTurn => {
+            if base == Value::Fixed(Qty::ONE) {
+                Ok(Value::OtherSpellsCastThisTurn)
+            } else {
+                Ok(Value::Product(
+                    Box::new(base),
+                    Box::new(Value::OtherSpellsCastThisTurn),
+                ))
+            }
+        }
         ForEachAst::Leading(_) => Err(unsupported("Leading \"for each\"")),
     }
 }
@@ -1306,6 +1480,44 @@ fn lower_continuous_modification(
                 power: *power,
                 toughness: *toughness,
             })
+        }
+        ContinuousModificationAst::ModifyPtPer {
+            power,
+            toughness,
+            per,
+        } => {
+            let count = lower_value(per, ctx)?;
+            let scaled = |n: i32| {
+                if n == 1 {
+                    count.clone()
+                } else {
+                    Value::Product(
+                        Box::new(Value::Fixed(Qty::from(n))),
+                        Box::new(count.clone()),
+                    )
+                }
+            };
+            Ok(ContinuousModification::ModifyPtValue {
+                power: if *power == 0 {
+                    Value::Fixed(Qty::ZERO)
+                } else {
+                    scaled(*power)
+                },
+                toughness: if *toughness == 0 {
+                    Value::Fixed(Qty::ZERO)
+                } else {
+                    scaled(*toughness)
+                },
+            })
+        }
+        ContinuousModificationAst::CostReductionGeneric(v) => Ok(
+            ContinuousModification::CostReductionGeneric(lower_value(v, ctx)?),
+        ),
+        ContinuousModificationAst::AllCreatureTypes => {
+            Ok(ContinuousModification::AddAllCreatureTypes)
+        }
+        ContinuousModificationAst::CantBeBlockedByMoreThanOne => {
+            Ok(ContinuousModification::CantBeBlockedByMoreThanOne)
         }
         ContinuousModificationAst::SetPt { power, toughness } => {
             Ok(ContinuousModification::SetPt {

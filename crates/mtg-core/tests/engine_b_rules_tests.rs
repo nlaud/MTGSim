@@ -272,6 +272,7 @@ fn modal_catalog() -> SimpleCatalog {
             mana_cost: Some(ManaCost::default()),
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
+                kicked_selection: None,
                 modes: vec![
                     Mode {
                         description: "Destroy target creature.".into(),

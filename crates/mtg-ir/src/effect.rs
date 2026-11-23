@@ -19,6 +19,8 @@ pub enum Affected {
     Target(TargetSpec),
     /// All objects matching filter with no targeting (locked in on resolution).
     Filtered(Filter),
+    /// One object an earlier part of the ability named ("that creature", "it").
+    Ref(crate::obj_ref::ObjRef),
 }
 
 /// An atomic effect performed by a spell or ability (rules 608, 609).

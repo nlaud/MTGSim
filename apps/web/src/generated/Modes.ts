@@ -5,4 +5,4 @@ import type { ModeSelection } from "./ModeSelection";
 /**
  * Modal configuration for an ability or spell.
  */
-export type Modes = { selection: ModeSelection, modes: Array<Mode>, };
+export type Modes = { selection: ModeSelection, kickedSelection?: ModeSelection | null, modes: Array<Mode>, };

@@ -7,6 +7,7 @@ mod card_smoke;
 mod cards_update;
 mod content_check;
 mod oracle_text_check;
+mod parse_audit;
 mod parse_coverage;
 mod rules;
 
@@ -36,6 +37,21 @@ enum Commands {
         /// Print up to five example cards whose unparsed span equals this text
         #[arg(long)]
         sample: Option<String>,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+
+    /// Renders the IR of every supported card back to text and reports Oracle clauses it misses
+    ParseAudit {
+        /// Print example clauses for every mismatch pattern that contains this text
+        #[arg(long)]
+        sample: Option<String>,
+
+        /// Print the Oracle text, rendered IR, mismatches and IR of the card with this name
+        #[arg(long)]
+        card: Option<String>,
 
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
         #[arg(long)]
@@ -98,6 +114,14 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::ParseCoverage { sample, db } => {
             parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref(), db.as_deref())?;
+        }
+        Commands::ParseAudit { sample, card, db } => {
+            parse_audit::run_parse_audit(
+                &repo_root(),
+                db.as_deref(),
+                sample.as_deref(),
+                card.as_deref(),
+            )?;
         }
         Commands::CardsUpdate { api_base } => {
             cards_update::run_cards_update(&repo_root(), api_base.as_deref())?;

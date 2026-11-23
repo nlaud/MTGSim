@@ -1844,12 +1844,12 @@ fn test_phase4_replacement_ability_parsing() {
         _ => panic!("expected spell"),
     }
 
-    // 14. Prevent the next 7 damage that would be dealt to target creature this turn
+    // 14. Prevent the next 7 damage that would be dealt to you this turn
     let card = mtg_text::parse_card(
         "Test Shielding Light",
         Some("{W}"),
         "Instant",
-        Some("Prevent the next 7 damage that would be dealt to target creature this turn."),
+        Some("Prevent the next 7 damage that would be dealt to you this turn."),
         None,
         None,
         None,
@@ -1869,18 +1869,33 @@ fn test_phase4_replacement_ability_parsing() {
                 match &replacement.kind {
                     mtg_ir::replacement::ReplacementKind::Damage {
                         modification: mtg_ir::replacement::DamageModification::PreventNext(val),
-                        target_filter: Some(mtg_ir::DamageTargetFilter::Creature(_)),
+                        target_filter: Some(mtg_ir::DamageTargetFilter::Player(_)),
                         ..
                     } => {
                         assert_eq!(*val, mtg_ir::obj_ref::Value::Fixed(Qty::from(7)));
                     }
-                    _ => panic!("expected PreventNext with Creature target"),
+                    _ => panic!("expected PreventNext on the player"),
                 }
             }
             _ => panic!("expected CreateReplacement"),
         },
         _ => panic!("expected spell"),
     }
+
+    // A shield for a chosen creature would hit every matching creature, so it is rejected.
+    assert!(
+        mtg_text::parse_card(
+            "Test Shielding Light",
+            Some("{W}"),
+            "Instant",
+            Some("Prevent the next 7 damage that would be dealt to target creature this turn."),
+            None,
+            None,
+            None,
+            None,
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -2086,7 +2101,7 @@ fn test_phase4_m7_mechanics_parsing() {
             assert_eq!(
                 effects[0],
                 Effect::Continuous {
-                    affected: Affected::Filtered(Filter::SelfRef),
+                    affected: Affected::Ref(ObjRef::Source),
                     modifications: vec![ContinuousModification::AddType(CardType::Creature)],
                     duration: EffectDuration::UntilEndOfTurn,
                 }

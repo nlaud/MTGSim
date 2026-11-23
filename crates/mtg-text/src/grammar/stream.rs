@@ -7,6 +7,9 @@ pub struct TokenStream<'a> {
     tokens: &'a [SpannedToken],
     pos: usize,
     source: &'a str,
+    /// Set by the triggered-ability parser for the one clause where "<subject> may" is allowed,
+    /// because the ability records that the effect is optional.
+    pub may_allowed: bool,
 }
 
 impl<'a> TokenStream<'a> {
@@ -15,6 +18,7 @@ impl<'a> TokenStream<'a> {
             tokens,
             pos: 0,
             source,
+            may_allowed: false,
         }
     }
 
@@ -28,6 +32,11 @@ impl<'a> TokenStream<'a> {
 
     pub fn peek(&self) -> Option<&SpannedToken> {
         self.tokens.get(self.pos)
+    }
+
+    /// The source text of the next token, with its original capitalization.
+    pub fn peek_source(&self) -> Option<&str> {
+        self.peek().map(|t| &self.source[t.start..t.end])
     }
 
     pub fn peek_token(&self) -> Option<&Token> {
@@ -108,6 +117,22 @@ impl<'a> TokenStream<'a> {
             }
         }
         self.source[first.start..end].trim().to_string()
+    }
+
+    /// Reads a double-quoted piece of text at the current token: the text between the quotes,
+    /// with the stream left after the closing quote. Returns `None` (and leaves the stream
+    /// alone) when the next token is not an opening quote or the quote never closes.
+    pub fn take_quoted(&mut self) -> Option<String> {
+        if self.peek_token() != Some(&Token::Symbol('"')) {
+            return None;
+        }
+        let open = self.pos;
+        let close =
+            (open + 1..self.tokens.len()).find(|&i| self.tokens[i].token == Token::Symbol('"'))?;
+        let start = self.tokens[open].end;
+        let end = self.tokens[close].start;
+        self.pos = close + 1;
+        Some(self.source[start..end].trim().to_string())
     }
 
     /// Returns the source span for a given start and end token position.

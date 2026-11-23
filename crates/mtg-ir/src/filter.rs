@@ -69,8 +69,8 @@ impl Filter {
     ) -> bool {
         match self {
             Self::SelfRef => true,
-            Self::TriggeredAbility | Self::ActivatedAbility => true, // Resolved in engine
-            Self::AttachedToSelf => true,                            // Resolved in engine
+            Self::AttachedToSelf => true, // Resolved in engine
+            Self::TriggeredAbility | Self::ActivatedAbility | Self::Attacking => true, // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
             Self::HasSubtype(st) => subtypes
@@ -82,7 +82,6 @@ impl Filter {
             Self::ControlledByPlayer(_) => true,
             Self::Color(c) => colors.contains(c),
             Self::Tapped => is_tapped,
-            Self::Attacking => true,              // Resolved in engine
             Self::PropertyCompare { .. } => true, // Resolved in engine
             Self::And(filters) => filters.iter().all(|f| {
                 f.matches_static(

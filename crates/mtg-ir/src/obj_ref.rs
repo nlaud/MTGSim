@@ -121,6 +121,8 @@ pub enum Value {
     Product(Box<Value>, Box<Value>),
     /// Arithmetic difference of two values (lhs - rhs).
     Difference(Box<Value>, Box<Value>),
+    /// The greatest power among the permanents matching a filter.
+    GreatestPower(Filter),
 }
 
 impl Value {
