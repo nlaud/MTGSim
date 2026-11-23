@@ -317,6 +317,17 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
   for (let i = 0; i < 150; i++) {
     const view = await currentView(page);
     if (view && reached(view)) return;
+    // The table can already ask for attackers or blockers while the view still shows the step
+    // before. That request is the state the caller wants: answering it here would declare
+    // nothing for the caller.
+    const asking = await page.evaluate(
+      () =>
+        (window as unknown as { __activeRequest?: { kind: string } | null }).__activeRequest?.kind,
+    );
+    if (view && asking === 'declareAttackers' && reached({ ...view, step: 'declareAttackers' }))
+      return;
+    if (view && asking === 'declareBlockers' && reached({ ...view, step: 'declareBlockers' }))
+      return;
     const status = await page.locator('.pass-status').innerText();
     const discarding = /^Seat (\d) discards to hand size/.exec(status);
     if (discarding?.[1] !== undefined) {
