@@ -261,32 +261,11 @@ impl Game {
             }
 
             if activation.ability.has_x() && pending.x_value.is_none() {
-                let ability_costs = match &activation.ability {
-                    Ability::Activated { costs, .. } => costs.clone(),
-                    _ => Vec::new(),
-                };
-                let uses_source = ability_costs
-                    .iter()
-                    .any(|c| matches!(c, Cost::Tap | Cost::SacrificeSelf));
-                let source = pending.spell_group_id;
-                let max = self.max_affordable_x(|x| {
-                    let mut total = ManaCost::default();
-                    for cost in &ability_costs {
-                        if let Cost::Mana(mc) = cost {
-                            total = total.add(&mc.apply_x(x));
-                        }
-                    }
-                    if uses_source {
-                        self.can_afford_without(seat, &total, source)
-                    } else {
-                        self.can_afford(seat, &total)
-                    }
-                });
                 self.pending_request = Some(DecisionRequest::ChooseX {
                     seat,
                     spell_group_id: pending.spell_group_id,
                     min: Qty::ZERO,
-                    max,
+                    max: None,
                 });
                 return Ok(());
             }
@@ -462,16 +441,11 @@ impl Game {
 
         // 2. Check X value
         if active_face.has_x() && pending.x_value.is_none() {
-            let base = active_face.mana_cost.clone().unwrap_or_default();
-            let max = self.max_affordable_x(|x| {
-                let total = self.compute_spell_cost(seat, &base, Some(&card_id), x, None);
-                self.can_afford(seat, &total)
-            });
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
                 min: Qty::ZERO,
-                max,
+                max: None,
             });
             return Ok(());
         }
@@ -662,20 +636,6 @@ impl Game {
         }
         sources.retain(|s| s.qty.is_positive());
         plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
-    }
-
-    /// The greatest X the player can pay for, given whether a value of X is affordable. The
-    /// announcement of X can't ask for more than the player can pay (rule 601.2b).
-    fn max_affordable_x(&self, affordable: impl Fn(u32) -> bool) -> Option<Qty> {
-        let mut best = 0u32;
-        for x in 0..=60u32 {
-            if affordable(x) {
-                best = x;
-            } else {
-                break;
-            }
-        }
-        Some(Qty::from(i64::from(best)))
     }
 
     /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
