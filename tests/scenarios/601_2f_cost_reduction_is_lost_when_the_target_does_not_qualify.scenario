@@ -1,0 +1,9 @@
+# 601.2f - Without a green creature to target, the reduced spell stays at its full cost
+card "Test Plains" Land - Plains
+card "Test Golem" {3} Artifact Creature - Golem 2/2
+card "Test Snuff" {2}{W} Instant: This spell costs {2} less to cast if it targets a green creature.\nDestroy target creature.
+seat 1 battlefield: Test Plains x1
+seat 2 battlefield: Test Golem x1
+seat 1 hand: Test Snuff x1
+turn 1 main1 seat 1
+expect seat 1 cannot cast "Test Snuff"

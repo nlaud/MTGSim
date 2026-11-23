@@ -417,12 +417,37 @@ fn render_mana_production(m: &ManaProduction) -> String {
     }
 }
 
+/// The player a verb of an effect names, when it is a player other than the controller.
+fn effect_player(e: &Effect) -> Option<&PlayerRef> {
+    match e {
+        Effect::Draw { player, .. }
+        | Effect::GainLife { player, .. }
+        | Effect::LoseLife { player, .. }
+            if *player != PlayerRef::You =>
+        {
+            Some(player)
+        }
+        _ => None,
+    }
+}
+
 fn render_effects(effects: &[Effect]) -> String {
-    effects
-        .iter()
-        .map(render_effect)
-        .collect::<Vec<_>>()
-        .join(". ")
+    let mut parts: Vec<String> = Vec::new();
+    for (i, e) in effects.iter().enumerate() {
+        let mut text = render_effect(e);
+        // "each player draws a card and loses 1 life" names its subject once.
+        if i > 0
+            && let (Some(a), Some(b)) = (effect_player(&effects[i - 1]), effect_player(e))
+            && a == b
+        {
+            let subject = render_player(b);
+            if let Some(rest) = text.strip_prefix(&subject) {
+                text = rest.trim_start().to_string();
+            }
+        }
+        parts.push(text);
+    }
+    parts.join(". ")
 }
 
 fn render_modes(modes: &Modes) -> String {
@@ -1761,8 +1786,14 @@ pub fn compare(normalized_oracle: &str, rendered: &[String]) -> Vec<Mismatch> {
             .windows(3)
             .position(|w| w[0] == "where" && w[1] == "x" && w[2] == "be")
         {
+            let value: Vec<String> = clause_words[i + 3..].to_vec();
             clause_words.drain(i..i + 3);
+            // The IR repeats the value at every use of X: "gain X life and lose X life".
+            let uses = clause_words.iter().filter(|w| *w == "x").count();
             clause_words.retain(|w| w != "x");
+            for _ in 1..uses {
+                clause_words.extend(value.iter().cloned());
+            }
         }
         for w in clause_words {
             match pool.get_mut(&w) {

@@ -1,0 +1,17 @@
+# 613.1f and 603 - A triggered ability an Equipment grants fires for the equipped creature
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Card" {0} Artifact - Token
+card "Test Lash" {2} Artifact - Equipment: Equipped creature gets +1/+0 and has "Whenever this creature attacks alone, you draw a card and lose 1 life."\nEquip {1}
+seat 1 battlefield: Test Plains x1, Test Bear x1, Test Lash x1
+seat 1 library: Test Card x3
+seat 2 life: 20
+turn 1 main1 seat 1
+activate seat 1 "Test Lash" ability 1 target seat 1 "Test Bear"
+pass all
+turn 1 declareattackers seat 1
+attack "Test Bear" defender seat 2
+pass all
+expect seat 1 hand: Test Card x1
+expect seat 1 life: 19
+expect seat 2 life: 17

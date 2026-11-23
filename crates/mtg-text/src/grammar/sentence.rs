@@ -5,7 +5,9 @@ use crate::error::ParseError;
 use crate::grammar::cost::parse_costs;
 use crate::grammar::noun_phrase::{parse_counter_kind, parse_noun_phrase, parse_value_expression};
 use crate::grammar::stream::TokenStream;
-use crate::grammar::verb::{parse_copy_exceptions, parse_grants, parse_verb_clause};
+use crate::grammar::verb::{
+    parse_copy_exceptions, parse_grants, parse_verb_clause, parse_verb_clause_for, verb_subject,
+};
 use crate::registry::parse_keyword;
 use crate::tokenize::Token;
 use mtg_ir::replacement::{AsEntersChoice, DrawReplacementAction};
@@ -423,6 +425,9 @@ pub fn parse_line(
     let cp_static = stream.checkpoint();
     match parse_static_line(stream) {
         Ok(Some(ab)) => return Ok(Some(ab)),
+        // A static ability that grants a quoted ability the grammar cannot read is reported as
+        // that, not as the unreadable pump sentence the line falls back to.
+        Err(e) if quote_ahead_from(stream, cp_static) => return Err(e),
         _ => stream.restore(cp_static),
     }
 
@@ -1090,7 +1095,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         let cp_join = stream.checkpoint();
         let comma = stream.match_exact_token(&Token::Comma);
         let and = stream.match_word("and");
-        if !(comma || and) || !static_clause_ahead(stream) {
+        if !(comma || and) || !static_clause_ahead(stream)? {
             stream.restore(cp_join);
             break;
         }
@@ -1141,12 +1146,42 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     })))
 }
 
+/// Whether a double quote opens before the end of the sentence.
+fn quote_ahead(stream: &TokenStream) -> bool {
+    let mut offset = 0;
+    while let Some(tok) = stream.peek_at(offset) {
+        match tok.token {
+            Token::Symbol('"') => return true,
+            Token::Period => return false,
+            _ => offset += 1,
+        }
+    }
+    false
+}
+
+/// Whether the line from the checkpoint on has a quoted ability.
+fn quote_ahead_from(stream: &mut TokenStream, cp: usize) -> bool {
+    let here = stream.checkpoint();
+    stream.restore(cp);
+    let mut offset = 0;
+    let mut found = false;
+    while let Some(tok) = stream.peek_at(offset) {
+        if tok.token == Token::Symbol('"') {
+            found = true;
+            break;
+        }
+        offset += 1;
+    }
+    stream.restore(here);
+    found
+}
+
 /// Whether another clause about the subject of a static ability starts here.
-fn static_clause_ahead(stream: &mut TokenStream) -> bool {
+fn static_clause_ahead(stream: &mut TokenStream) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
     let mut mods = Vec::new();
     let mut cond = None;
-    let found = parse_static_clause(stream, &mut mods, &mut cond).unwrap_or(false);
+    let found = parse_static_clause(stream, &mut mods, &mut cond);
     stream.restore(cp);
     found
 }
@@ -1258,11 +1293,15 @@ fn parse_static_clause(
         || stream.match_word("gain")
         || stream.match_word("gains")
     {
+        let quoted = quote_ahead(stream);
         match parse_grants(stream) {
             Ok(grants) => {
                 modifications.extend(grants);
                 return Ok(true);
             }
+            // A quoted ability that does not parse is the failure to report, not a clause that
+            // merely is not there.
+            Err(e) if quoted => return Err(e),
             Err(_) => {
                 stream.restore(cp);
                 return Ok(false);
@@ -1331,6 +1370,7 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         stream.restore(cp);
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
+    stream.restore(cp);
 
     // "it targets <noun phrase>"
     if stream.match_word("it") && stream.match_word("targets") {
@@ -2229,6 +2269,22 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     // Parse main verb clause
     let verb = parse_verb_clause(stream)?;
     verbs.push(verb);
+
+    // More clauses about the same subject: "you draw a card and lose 1 life"
+    loop {
+        let cp_and = stream.checkpoint();
+        if !stream.match_word("and") {
+            break;
+        }
+        let inherited = verbs.last().and_then(verb_subject);
+        match parse_verb_clause_for(stream, inherited) {
+            Ok(next) => verbs.push(next),
+            Err(_) => {
+                stream.restore(cp_and);
+                break;
+            }
+        }
+    }
 
     // Trailing clauses: "for each <noun phrase>", "where X is <value>"
     while stream.has_more() {

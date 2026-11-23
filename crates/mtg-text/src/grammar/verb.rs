@@ -11,10 +11,37 @@ use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ChoiceMode;
 
 pub fn parse_verb_clause(stream: &mut TokenStream) -> Result<VerbAst, ParseError> {
+    parse_verb_clause_for(stream, None)
+}
+
+/// The player or source a verb acts for, which a clause joined to it with "and" shares when it
+/// names no subject of its own.
+pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
+    match verb {
+        VerbAst::Draw { player, .. }
+        | VerbAst::GainLife { player, .. }
+        | VerbAst::LoseLife { player, .. }
+        | VerbAst::Sacrifice { player, .. }
+        | VerbAst::AddMana { player, .. }
+        | VerbAst::CreateToken { player, .. } => Some(player.clone()),
+        VerbAst::DealDamage { source, .. } => Some(source.clone()),
+        _ => None,
+    }
+}
+
+/// Parses one verb clause. A clause with no subject of its own takes `inherited`, the subject of
+/// the clause before it, as in "you draw a card and lose 1 life".
+pub fn parse_verb_clause_for(
+    stream: &mut TokenStream,
+    inherited: Option<SubjectAst>,
+) -> Result<VerbAst, ParseError> {
     let cp = stream.checkpoint();
 
     // Check for leading subject (e.g. "Its controller", "You", "Target player", "~")
-    let (subject, has_explicit_subject) = try_parse_subject(stream);
+    let (mut subject, has_explicit_subject) = try_parse_subject(stream);
+    if !has_explicit_subject && let Some(inherited) = inherited {
+        subject = inherited;
+    }
     // "may" makes the effect optional. Only a triggered ability records that, so anywhere else
     // the clause does not parse.
     if stream.peek_word() == Some("may") {
