@@ -1,0 +1,19 @@
+# 509.1b and 611.2c - A spell that makes creatures unable to be blocked this turn
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Hush" {U} Sorcery: Creatures can't be blocked this turn.
+seat 1 battlefield: Test Island x1, Test Bear x1
+seat 1 hand: Test Hush x1
+seat 2 battlefield: Test Wall x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Hush"
+auto pay
+pass all
+turn 1 declareattackers seat 1
+attack "Test Bear" defender seat 2
+turn 1 declareblockers seat 2
+expect refused block "Test Wall" "Test Bear"
+pass all
+expect seat 2 life: 18

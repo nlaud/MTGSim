@@ -887,12 +887,11 @@ pub fn lower_verb(
             target,
             choose_new_targets,
         } => {
-            if !is_targeted(target) {
+            if !is_targeted(target) && !is_reference(target) {
                 return Err(unsupported("A copy of something that is not a target"));
             }
-            let target_spec = lower_target_spec(target, ctx)?;
             Ok(Effect::CopySpell {
-                target: target_spec,
+                target: lower_affected(target, ctx)?,
                 choose_new_targets: *choose_new_targets,
             })
         }
@@ -900,12 +899,11 @@ pub fn lower_verb(
             target,
             choose_new_targets,
         } => {
-            if !is_targeted(target) {
+            if !is_targeted(target) && !is_reference(target) {
                 return Err(unsupported("A copy of something that is not a target"));
             }
-            let target_spec = lower_target_spec(target, ctx)?;
             Ok(Effect::CopyAbility {
-                target: target_spec,
+                target: lower_affected(target, ctx)?,
                 choose_new_targets: *choose_new_targets,
             })
         }
@@ -959,6 +957,28 @@ pub fn lower_verb(
             Ok(Effect::ReturnCard {
                 target: TargetSpec::single(TargetFilter::CardInYourGraveyard(filter?)),
                 to: *to,
+            })
+        }
+        VerbAst::CounterAllSpells { except_source } => Ok(Effect::CounterAllSpells {
+            except_source: *except_source,
+        }),
+        VerbAst::SwitchPt { target } => Ok(Effect::Continuous {
+            affected: lower_affected(target, ctx)?,
+            modifications: vec![ContinuousModification::SwitchPt],
+            duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+        }),
+        VerbAst::Restrict {
+            target,
+            modifications,
+        } => {
+            let mut mods = Vec::new();
+            for m in modifications {
+                mods.push(lower_continuous_modification(m, ctx)?);
+            }
+            Ok(Effect::Continuous {
+                affected: lower_affected(target, ctx)?,
+                modifications: mods,
+                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
             })
         }
         VerbAst::UnlessPays { cost, verb } => {

@@ -122,7 +122,11 @@ interface PendingMove {
 }
 
 /** Says which choice the table waits for when nobody holds priority. */
-function choiceText(request: DecisionRequest | null, names: string[]): string | null {
+function choiceText(
+  request: DecisionRequest | null,
+  names: string[],
+  inCleanup: boolean,
+): string | null {
   const name = request && 'seat' in request ? (names[request.seat] ?? '') : '';
   switch (request?.kind) {
     case 'mulligan':
@@ -130,7 +134,8 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
     case 'londonMulliganBottom':
       return `${name} puts cards on the bottom`;
     case 'discardToHandSize':
-      return `${name} discards cards`;
+      // A discard in the cleanup step is down to hand size; any other comes from a spell.
+      return inCleanup ? `${name} discards to hand size` : `${name} discards cards`;
     case 'assignCombatDamage':
       return `${name} assigns combat damage`;
     case 'orderTriggers':
@@ -1481,7 +1486,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               canPass={canPassPriority}
               onPass={handlePassPriority}
               gameOver={activeRequest?.kind === 'gameOver'}
-              choiceText={choiceText(activeRequest, playerNames)}
+              choiceText={choiceText(activeRequest, playerNames, currentView.step === 'cleanup')}
               fullControl={controlSeat !== null && fullControl[controlSeat] === true}
               controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
               onToggleFullControl={

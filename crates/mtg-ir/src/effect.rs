@@ -112,6 +112,11 @@ pub enum Effect {
     CounterSpell {
         target: TargetSpec,
     },
+    /// Counters every spell on the stack ("counter all other spells"). `except_source` leaves
+    /// the spell this effect is part of.
+    CounterAllSpells {
+        except_source: bool,
+    },
     /// Counters the spell or ability this ability targets unless its controller pays the cost.
     /// It is what ward does (rule 702.21a).
     CounterUnlessPays {
@@ -174,12 +179,14 @@ pub enum Effect {
         exceptions: Vec<ContinuousModification>,
         player: PlayerRef,
     },
+    /// Copies a spell on the stack: a chosen one, or the one that set the ability off ("copy that
+    /// spell").
     CopySpell {
-        target: TargetSpec,
+        target: Affected,
         choose_new_targets: bool,
     },
     CopyAbility {
-        target: TargetSpec,
+        target: Affected,
         choose_new_targets: bool,
     },
     Attach {
@@ -201,11 +208,11 @@ impl Effect {
         match self {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
-            | Self::CopySpell { target, .. }
-            | Self::CopyAbility { target, .. }
             | Self::ReturnCard { target, .. }
             | Self::Attach { target } => Some(target),
-            Self::DealDamage { target, .. }
+            Self::CopySpell { target, .. }
+            | Self::CopyAbility { target, .. }
+            | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target }
@@ -237,11 +244,11 @@ impl Effect {
         match self {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
-            | Self::CopySpell { target, .. }
-            | Self::CopyAbility { target, .. }
             | Self::ReturnCard { target, .. }
             | Self::Attach { target } => Some(target),
-            Self::DealDamage { target, .. }
+            Self::CopySpell { target, .. }
+            | Self::CopyAbility { target, .. }
+            | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target }

@@ -313,6 +313,19 @@ pub enum VerbAst {
     Flip {
         target: NounPhraseAst,
     },
+    /// "counter all other spells" (`except_source`) or "counter all spells"
+    CounterAllSpells {
+        except_source: bool,
+    },
+    /// "switch target creature's power and toughness until end of turn"
+    SwitchPt {
+        target: NounPhraseAst,
+    },
+    /// "creatures can't be blocked this turn": rules restrictions for the turn.
+    Restrict {
+        target: NounPhraseAst,
+        modifications: Vec<ContinuousModificationAst>,
+    },
     /// "<effect> unless you pay <cost>"
     UnlessPays {
         cost: Vec<CostAst>,

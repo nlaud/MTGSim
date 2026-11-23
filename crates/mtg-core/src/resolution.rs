@@ -914,10 +914,24 @@ impl Game {
                 target: _,
                 choose_new_targets,
             } => {
-                let target_gid = context.current_targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => Some(*gid),
-                    _ => None,
-                });
+                let target_gid = match eff {
+                    Effect::CopySpell {
+                        target: Affected::Ref(ObjRef::Triggering),
+                        ..
+                    }
+                    | Effect::CopyAbility {
+                        target: Affected::Ref(ObjRef::Triggering),
+                        ..
+                    } => context
+                        .trigger_context
+                        .as_ref()
+                        .and_then(|tc| tc.triggering_object.as_ref())
+                        .map(|snap| snap.old_group_id),
+                    _ => context.current_targets.first().and_then(|t| match t {
+                        TargetChoice::Object(gid) => Some(*gid),
+                        _ => None,
+                    }),
+                };
                 if let Some(tgid) = target_gid
                     && let Some(target_run) = self.stack.find(tgid).cloned()
                 {
@@ -1022,6 +1036,20 @@ impl Game {
                     } else {
                         self.counter_stack_object(spell);
                     }
+                }
+            }
+            Effect::CounterAllSpells { except_source } => {
+                let source = context.source_permanent();
+                let spells: Vec<GroupId> = self
+                    .stack
+                    .runs
+                    .iter()
+                    .filter(|r| matches!(r.state.kind, ObjectKind::Card(_)))
+                    .filter(|r| !(*except_source && r.id == source))
+                    .map(|r| r.id)
+                    .collect();
+                for gid in spells {
+                    self.counter_stack_object(gid);
                 }
             }
             Effect::CounterSpell { target: _ } => {

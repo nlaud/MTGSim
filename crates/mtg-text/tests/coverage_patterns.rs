@@ -575,3 +575,77 @@ fn up_to_two_cards_returning_is_not_read() {
             .is_err()
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Delayed copies, copy exceptions, and effects that last for the turn
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn copy_the_next_spell_cast_this_turn() {
+    let face =
+        instant("When you cast your next instant or sorcery spell this turn, copy that spell.")
+            .expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::CreateDelayedTrigger {
+                ability,
+                one_shot,
+                until_end_of_turn,
+            } => {
+                assert!(*one_shot && *until_end_of_turn);
+                assert!(matches!(
+                    ability.effects[0],
+                    Effect::CopySpell {
+                        target: Affected::Ref(ObjRef::Triggering),
+                        ..
+                    }
+                ));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_token_copy_with_an_added_type() {
+    let face = sorcery(
+        "Create a token that's a copy of target creature, except it's an enchantment in addition to its other types.",
+    )
+    .expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::CreateTokenCopy { exceptions, .. } => assert_eq!(
+                exceptions,
+                &vec![ContinuousModification::AddType(CardType::Enchantment)]
+            ),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn counter_all_other_spells_and_turn_long_restrictions() {
+    let face = instant("Counter all other spells.").expect("parse");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(e) if matches!(e[0], Effect::CounterAllSpells { except_source: true })
+    ));
+    let face = sorcery("Creatures can't be blocked this turn.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(e) => assert!(matches!(
+            &e[0],
+            Effect::Continuous { modifications, .. }
+                if modifications == &vec![ContinuousModification::CantBeBlocked]
+        )),
+        other => panic!("{other:?}"),
+    }
+    let face =
+        instant("Switch each creature's power and toughness until end of turn.").expect("parse");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(e) if matches!(&e[0], Effect::Continuous { modifications, .. }
+            if modifications == &vec![ContinuousModification::SwitchPt])
+    ));
+}

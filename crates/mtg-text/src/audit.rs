@@ -594,6 +594,13 @@ pub fn render_effect(e: &Effect) -> String {
             render_target_spec(target),
             render_zone(*to)
         ),
+        Effect::CounterAllSpells { except_source } => {
+            if *except_source {
+                "counter each other spell".into()
+            } else {
+                "counter each spell".into()
+            }
+        }
         Effect::UnlessPays { cost, effect } => format!(
             "{} unless you {}",
             render_effect(effect),
@@ -707,7 +714,7 @@ pub fn render_effect(e: &Effect) -> String {
             );
             if !exceptions.is_empty() {
                 s.push_str(", except it ");
-                s.push_str(&render_modifications(exceptions));
+                s.push_str(&render_exceptions(exceptions));
             }
             s
         }
@@ -719,7 +726,7 @@ pub fn render_effect(e: &Effect) -> String {
             target,
             choose_new_targets,
         } => {
-            let mut s = format!("copy {}", render_target_spec(target));
+            let mut s = format!("copy {}", render_affected(target));
             if *choose_new_targets {
                 s.push_str(". you may choose new targets for the copy");
             }
@@ -732,6 +739,18 @@ pub fn render_effect(e: &Effect) -> String {
         Effect::Flip { target } => format!("flip {}", render_affected(target)),
         Effect::Modal(modes) => render_modes(modes),
     }
+}
+
+/// The exceptions of a copy: "except it's an artifact" says what it is without a "be" of its own.
+fn render_exceptions(mods: &[ContinuousModification]) -> String {
+    render_modifications(mods)
+        .split(" and ")
+        .map(|part| match part.strip_prefix("be ") {
+            Some(rest) => format!("a {rest}"),
+            None => part.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" and ")
 }
 
 /// Modifications as words; keywords granted one after the other share one "have".
@@ -1271,7 +1290,7 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             let mut s = format!("you may have ~ enter as copy of {}", subject(filter));
             if !exceptions.is_empty() {
                 s.push_str(", except it ");
-                s.push_str(&render_modifications(exceptions));
+                s.push_str(&render_exceptions(exceptions));
             }
             s
         }
@@ -1565,6 +1584,8 @@ const STOPWORDS: &[&str] = &[
 /// of saying the same thing.
 const PHRASES: &[(&str, &str)] = &[
     ("can't attack and can't block", "can't attack or block"),
+    ("this turn", "until end of turn"),
+    ("cast your next", "cast your"),
     ("it enters", "~ enters"),
     ("attached to it", "attached"),
     ("attached to ~", "attached"),

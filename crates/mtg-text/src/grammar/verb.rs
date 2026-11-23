@@ -99,8 +99,47 @@ pub fn parse_verb_clause_for(
     }
 
     if stream.match_word("counter") {
+        // "counter all other spells"
+        let cp_all = stream.checkpoint();
+        if stream.match_word("all") {
+            let except_source = stream.match_word("other");
+            if stream.match_word("spells") {
+                return Ok(VerbAst::CounterAllSpells { except_source });
+            }
+        }
+        stream.restore(cp_all);
         let target = parse_noun_phrase(stream)?;
         return Ok(VerbAst::CounterSpell { target });
+    }
+
+    // "switch each creature's power and toughness until end of turn"
+    if stream.match_word("switch") {
+        let determiner = if stream.match_word("each") {
+            DeterminerAst::Each
+        } else if stream.match_word("target") {
+            DeterminerAst::Target
+        } else {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        };
+        if !(stream.match_word("creature's")
+            && stream.match_word("power")
+            && stream.match_word("and")
+            && stream.match_word("toughness")
+            && stream.match_word("until")
+            && stream.match_word("end")
+            && stream.match_word("of")
+            && stream.match_word("turn"))
+        {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        return Ok(VerbAst::SwitchPt {
+            target: NounPhraseAst {
+                determiner: Some(determiner),
+                adjectives: Vec::new(),
+                head: HeadNounAst::Creature,
+                qualifiers: Vec::new(),
+            },
+        });
     }
 
     if stream.match_word("copy") {
@@ -364,6 +403,13 @@ pub fn parse_verb_clause_for(
             {
                 return parse_pump_and_keywords(stream, np);
             }
+            // "creatures can't be blocked this turn"
+            if let Some(modifications) = parse_turn_restriction(stream) {
+                return Ok(VerbAst::Restrict {
+                    target: np,
+                    modifications,
+                });
+            }
         }
     }
 
@@ -399,6 +445,33 @@ fn parse_damage_recipient(stream: &mut TokenStream) -> Result<NounPhraseAst, Par
     }
     stream.restore(cp);
     parse_noun_phrase(stream)
+}
+
+/// Reads "can't be blocked this turn", "can't block this turn" and "can't attack this turn".
+fn parse_turn_restriction(stream: &mut TokenStream) -> Option<Vec<ContinuousModificationAst>> {
+    let cp = stream.checkpoint();
+    if stream.match_word("can't") || stream.match_word("cannot") {
+        let modification = if stream.match_word("be") && stream.match_word("blocked") {
+            Some(ContinuousModificationAst::CantBeBlocked)
+        } else if stream.match_word("block") {
+            Some(ContinuousModificationAst::CantBlock)
+        } else if stream.match_word("attack") {
+            Some(ContinuousModificationAst::CantAttack)
+        } else {
+            None
+        };
+        if let Some(modification) = modification
+            && ((stream.match_word("this") && stream.match_word("turn"))
+                || (stream.match_word("until")
+                    && stream.match_word("end")
+                    && stream.match_word("of")
+                    && stream.match_word("turn")))
+        {
+            return Some(vec![modification]);
+        }
+    }
+    stream.restore(cp);
+    None
 }
 
 pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
@@ -560,6 +633,14 @@ pub fn parse_copy_exceptions(
     if stream.match_word("except") {
         if stream.match_word("it") && (stream.match_word("has") || stream.match_word("have")) {
             return parse_grants(stream);
+        }
+        // "it's an artifact in addition to its other types"
+        let cp_is = stream.checkpoint();
+        if stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")) {
+            if let Some(mods) = crate::grammar::sentence::parse_type_change(stream)? {
+                return Ok(mods);
+            }
+            stream.restore(cp_is);
         }
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }

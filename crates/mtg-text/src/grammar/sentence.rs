@@ -1123,6 +1123,13 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_start);
         return Ok(None);
     }
+    // "Creatures can't be blocked this turn" is a one-turn effect of a spell, not a static ability.
+    if stream.peek_word() == Some("this")
+        && matches!(stream.peek_at(1).map(|t| &t.token), Some(Token::Word(w)) if w == "turn")
+    {
+        stream.restore(cp_start);
+        return Ok(None);
+    }
 
     // Optional condition: "as long as <condition>"
     let cp_cond = stream.checkpoint();
@@ -1168,7 +1175,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
 /// Reads what follows "is": "an Angel in addition to its other types", "an artifact in addition
 /// to its other types", or "a blue Frog creature with base power and toughness 1/1". The first
 /// adds to the object, the second sets what it is (rules 205.1a, 205.1b, 613.1d to 613.1e).
-fn parse_type_change(
+pub(crate) fn parse_type_change(
     stream: &mut TokenStream,
 ) -> Result<Option<Vec<ContinuousModificationAst>>, ParseError> {
     let cp = stream.checkpoint();
@@ -2357,6 +2364,46 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         }
     }
     stream.restore(cp_dur);
+
+    // 3b. Check for "When you cast your next <spells> this turn, <effects>"
+    let cp_next = stream.checkpoint();
+    if stream.match_word("when")
+        && stream.match_word("you")
+        && stream.match_word("cast")
+        && stream.match_word("your")
+        && stream.match_word("next")
+    {
+        if let Ok(filter) = parse_noun_phrase(stream)
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            let _ = stream.match_exact_token(&Token::Comma);
+            let inner_sentence = parse_sentence(stream)?;
+            let ability = TriggeredAbilityAst {
+                trigger: TriggerAst::When(EventPatternAst::SpellCast {
+                    filter,
+                    caster: mtg_ir::trigger::PlayerFilter::You,
+                    order: None,
+                    from_zone: None,
+                }),
+                effects: vec![inner_sentence],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            };
+            verbs.push(VerbAst::CreateDelayedTrigger {
+                ability: Box::new(ability),
+                one_shot: true,
+                until_end_of_turn: true,
+            });
+            return Ok(SentenceAst {
+                verbs,
+                for_each: None,
+                where_x: None,
+            });
+        }
+    }
+    stream.restore(cp_next);
 
     // 4. Check for "When you do, <effects>"
     let cp_ref = stream.checkpoint();

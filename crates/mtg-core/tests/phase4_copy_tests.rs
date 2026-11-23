@@ -300,7 +300,10 @@ fn test_copy_spell_on_stack() {
             name: "Test Echo".to_string(),
             card_types: vec![CardType::Instant],
             abilities: vec![Ability::Spell(vec![Effect::CopySpell {
-                target: TargetSpec::new(TargetFilter::Spell(Filter::HasType(CardType::Instant)), 1),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::new(
+                    TargetFilter::Spell(Filter::HasType(CardType::Instant)),
+                    1,
+                )),
                 choose_new_targets: true,
             }])],
             ..CardFace::default()
@@ -400,7 +403,10 @@ fn test_copy_ability_on_stack() {
             name: "Test Resonator".to_string(),
             card_types: vec![CardType::Instant],
             abilities: vec![Ability::Spell(vec![Effect::CopyAbility {
-                target: TargetSpec::new(TargetFilter::Ability(Filter::And(vec![])), 1),
+                target: mtg_ir::effect::Affected::Target(TargetSpec::new(
+                    TargetFilter::Ability(Filter::And(vec![])),
+                    1,
+                )),
                 choose_new_targets: true,
             }])],
             ..CardFace::default()
