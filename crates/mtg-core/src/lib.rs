@@ -11,6 +11,7 @@ pub mod copy;
 pub mod decision;
 pub mod events;
 pub mod game;
+pub mod invariants;
 pub mod keywords;
 pub mod layers;
 pub mod mana_payment;
@@ -43,6 +44,10 @@ pub use decision::{
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
+pub use invariants::{
+    InvariantError, InvariantsChecker, PermanentSnapshot, check_decision_request_has_legal_answer,
+    check_game_invariants, generate_legal_decision,
+};
 pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
 pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};

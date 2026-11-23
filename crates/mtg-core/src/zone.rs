@@ -77,6 +77,10 @@ impl LkiStore {
     pub fn get(&self, id: GroupId) -> Option<&ObjectSnapshot> {
         self.snapshots.get(&id)
     }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&GroupId, &ObjectSnapshot)> {
+        self.snapshots.iter()
+    }
 }
 
 /// An unordered counted multiset zone (battlefield, hand, exile, command).
