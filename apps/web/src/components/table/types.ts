@@ -5,6 +5,7 @@ import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
+import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import { formatQty } from '../cardStackUtils';
 
 export type PointOfView = number | 'sandbox';
@@ -219,45 +220,49 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
 
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 
+/** How long a layer step lasts, as a phrase that can follow what it does. */
+export function durationPhrase(step: LayerTraceStep): string {
+  switch (step.duration) {
+    case 'untilEndOfTurn':
+      return 'until end of turn';
+    case 'untilYourNextTurn':
+      return 'until your next turn';
+    case 'whileSourceOnBattlefield':
+    case 'untilSourceLeaves':
+      return step.sourceName ? `from ${step.sourceName}` : 'from a permanent';
+    case 'indefinite':
+      return 'for the rest of the game';
+    default:
+      return '';
+  }
+}
+
+const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
+
 /**
- * What is in effect on a permanent right now, one line each: boosts and keywords until end
- * of turn, counters, damage marked this turn, and summoning sickness.
+ * What is in effect on a permanent right now, one line each: changes to power and toughness and
+ * granted keywords with how long each lasts and where it comes from, counters, damage marked
+ * this turn, and summoning sickness. Printed values and counters are not effects of the trace.
  */
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
-  if (
-    'effectivePower' in s &&
-    s.effectivePower !== null &&
-    'effectiveToughness' in s &&
-    s.effectiveToughness !== null &&
-    info.powerToughness
-  ) {
-    const parts = info.powerToughness.split('/').map(Number);
-    const baseP = parts[0];
-    const baseT = parts[1];
-    if (
-      baseP !== undefined &&
-      baseT !== undefined &&
-      !Number.isNaN(baseP) &&
-      !Number.isNaN(baseT)
-    ) {
-      const plus = Number(s.counters.p1P1 ?? '0');
-      const minus = Number(s.counters.m1M1 ?? '0');
-      const bonus = plus - minus;
-      const diffP = s.effectivePower - (baseP + bonus);
-      const diffT = s.effectiveToughness - (baseT + bonus);
-      if (diffP !== 0 || diffT !== 0) {
-        notes.push(`${signed(diffP)}/${signed(diffT)} until end of turn`);
+  const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
+  let before: [number, number] | null = null;
+  for (const step of trace) {
+    const match = POWER_TOUGHNESS.exec(step.valueAfter);
+    if (match?.[1] !== undefined && match[2] !== undefined) {
+      const after: [number, number] = [Number(match[1]), Number(match[2])];
+      const isEffect = step.duration !== null && step.characteristic !== 'base';
+      if (isEffect && before && (after[0] !== before[0] || after[1] !== before[1])) {
+        const change = `${signed(after[0] - before[0])}/${signed(after[1] - before[1])}`;
+        notes.push(`${change} ${durationPhrase(step)}`.trim());
       }
+      before = after;
     }
-  }
-  if ('effectiveKeywords' in s && Array.isArray(s.effectiveKeywords)) {
-    for (const keyword of s.effectiveKeywords) {
+    for (const keyword of step.grantedKeywords) {
       const name = KEYWORD_NAMES[keyword];
-      if (name) {
-        notes.push(`${name} until end of turn`);
-      }
+      if (name) notes.push(`${name} ${durationPhrase(step)}`.trim());
     }
   }
   const plus = s.counters.p1P1;

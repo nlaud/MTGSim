@@ -232,6 +232,13 @@ pub enum ScenarioCmd {
         name: String,
         piles: usize,
     },
+    /// A creature the seat controls has this power and toughness now, as `expect seat 1 "Name" is 3/3`.
+    ExpectPowerToughness {
+        seat: usize,
+        name: String,
+        power: i32,
+        toughness: i32,
+    },
     /// The seat holds the card in hand but has no legal action to cast it now.
     ExpectCannotCast {
         seat: usize,
@@ -646,6 +653,22 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 seat: seat.trim().parse::<usize>()?,
                 name: name.trim().trim_matches('"').to_string(),
                 piles: piles.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(' '))
+            && let Some((name, pt)) = rest.rsplit_once(" is ")
+            && let Some((p, t)) = pt.trim().split_once('/')
+            && let (Ok(power), Ok(toughness)) = (p.parse::<i32>(), t.parse::<i32>())
+        {
+            cmds.push(ScenarioCmd::ExpectPowerToughness {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+                power,
+                toughness,
             });
             continue;
         }

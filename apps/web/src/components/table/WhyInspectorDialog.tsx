@@ -29,10 +29,26 @@ const LAYER_LABELS: Record<Layer, string> = {
 };
 
 function layerLabel(step: LayerTraceStep): string {
-  if (step.characteristic === 'base' || step.effectId === null) {
-    return 'Printed';
+  return step.characteristic === 'base' ? 'Printed' : LAYER_LABELS[step.layer];
+}
+
+/** How long the step lasts and, for a permanent's own effect, where it comes from. */
+function durationLabel(step: LayerTraceStep): string {
+  const source = step.sourceName ?? 'its source';
+  switch (step.duration) {
+    case 'untilEndOfTurn':
+      return 'Until end of turn';
+    case 'untilYourNextTurn':
+      return 'Until your next turn';
+    case 'whileSourceOnBattlefield':
+      return `While ${source} is on the battlefield`;
+    case 'untilSourceLeaves':
+      return `Until ${source} leaves the battlefield`;
+    case 'indefinite':
+      return 'Indefinitely';
+    default:
+      return step.characteristic.toLowerCase().includes('counter') ? 'While the counters stay' : '';
   }
-  return LAYER_LABELS[step.layer];
 }
 
 function matchesCategory(step: LayerTraceStep, category: FilterCategory): boolean {
@@ -194,6 +210,7 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
                 <th>Layer</th>
                 <th>Source</th>
                 <th>Characteristic</th>
+                <th>Lasts</th>
                 <th>Value After Effect</th>
               </tr>
             </thead>
@@ -205,6 +222,7 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
                   </td>
                   <td className="col-source">{step.sourceName ?? 'Base'}</td>
                   <td className="col-char">{step.characteristic}</td>
+                  <td className="col-duration">{durationLabel(step)}</td>
                   <td className="col-val">
                     <b>{step.valueAfter}</b>
                   </td>

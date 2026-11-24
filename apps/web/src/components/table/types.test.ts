@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupView } from '../../generated/GroupView';
 import { makeCardDetail, tokenGroup } from './testGroups';
-import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
+import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import { activeEffects, getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
 
 describe('getGroupCardInfo power and toughness', () => {
   it('shows the printed numbers when nothing changed them', () => {
@@ -79,5 +80,60 @@ describe('turnOrderLabel', () => {
     expect(turnOrderLabel(2, 2, 4)).toBe('1st');
     expect(turnOrderLabel(0, 2, 4)).toBe('3rd');
     expect(turnOrderLabel(1, 2, 4)).toBe('4th');
+  });
+});
+
+describe('activeEffects', () => {
+  const step = (over: Partial<LayerTraceStep>): LayerTraceStep => ({
+    layer: 'pt7cModify',
+    effectId: null,
+    sourceGroup: 2,
+    sourceName: 'Synthetic Aura',
+    timestamp: 1n,
+    characteristic: 'Pt7cModify',
+    valueAfter: '2/2',
+    duration: 'whileSourceOnBattlefield',
+    grantedKeywords: [],
+    ...over,
+  });
+  const base = step({ layer: 'copy', characteristic: 'base', duration: null, sourceName: 'Bear' });
+  const counters = step({
+    characteristic: 'Counters (+1/+1 / -1/-1)',
+    sourceName: 'Counters',
+    valueAfter: '3/3',
+    duration: null,
+  });
+  const info = (group: GroupView) => getGroupCardInfo(group, {});
+
+  it('does not call a +1/+1 counter a change until end of turn', () => {
+    const group = tokenGroup({
+      effectivePower: 3,
+      effectiveToughness: 3,
+      counters: { p1P1: '1' },
+      trace: [base, counters],
+    });
+    expect(activeEffects(group, info(group))).toEqual(['1 +1/+1 counter']);
+  });
+
+  it('says where a change lasting as long as an aura stays comes from', () => {
+    const aura = step({ valueAfter: '4/4' });
+    const group = tokenGroup({ effectivePower: 4, effectiveToughness: 4, trace: [base, aura] });
+    expect(activeEffects(group, info(group))).toEqual(['+2/+2 from Synthetic Aura']);
+  });
+
+  it('keeps until end of turn for effects that end then', () => {
+    const pump = step({ valueAfter: '4/4', duration: 'untilEndOfTurn', sourceName: 'Spell' });
+    const group = tokenGroup({ effectivePower: 4, effectiveToughness: 4, trace: [base, pump] });
+    expect(activeEffects(group, info(group))).toEqual(['+2/+2 until end of turn']);
+  });
+
+  it('names where a granted keyword comes from', () => {
+    const grant = step({
+      layer: 'ability',
+      valueAfter: '[lifelink]',
+      grantedKeywords: ['lifelink'],
+    });
+    const group = tokenGroup({ effectiveKeywords: ['lifelink'], trace: [base, grant] });
+    expect(activeEffects(group, info(group))).toEqual(['Lifelink from Synthetic Aura']);
   });
 });

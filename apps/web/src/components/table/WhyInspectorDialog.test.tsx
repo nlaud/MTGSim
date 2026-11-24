@@ -23,24 +23,30 @@ function sampleGroup(): GroupView {
           timestamp: 10n,
           characteristic: 'base',
           valueAfter: '2/2',
+          duration: null,
+          grantedKeywords: [],
         },
         {
           layer: 'pt7cModify',
-          effectId: 100,
+          effectId: null,
           sourceGroup: 2,
           sourceName: 'Synthetic Anthem',
           timestamp: 20n,
           characteristic: 'Pt7cModify',
           valueAfter: '3/3',
+          duration: 'whileSourceOnBattlefield',
+          grantedKeywords: [],
         },
         {
           layer: 'ability',
-          effectId: 101,
+          effectId: null,
           sourceGroup: 2,
           sourceName: 'Synthetic Anthem',
           timestamp: 20n,
           characteristic: 'Ability',
           valueAfter: '["trample"]',
+          duration: 'whileSourceOnBattlefield',
+          grantedKeywords: ['trample'],
         },
       ],
     }),
@@ -57,7 +63,11 @@ describe('WhyInspectorDialog', () => {
     expect(
       screen.getByText('Rule 613 layer evaluation trace (3 steps recorded)'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Printed')).toBeInTheDocument();
+    // Only the printed values are labelled printed: an effect without an id is still an effect.
+    expect(screen.getAllByText('Printed')).toHaveLength(1);
+    expect(
+      screen.getAllByText('While Synthetic Anthem is on the battlefield').length,
+    ).toBeGreaterThan(0);
     expect(screen.getAllByText('3/3').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Synthetic Anthem').length).toBeGreaterThan(0);
     expect(screen.getByText('Layer 7c (Modify P/T)')).toBeInTheDocument();

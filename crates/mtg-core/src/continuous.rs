@@ -45,6 +45,10 @@ pub struct LayerTraceStep {
     pub timestamp: u64,
     pub characteristic: String,
     pub value_after: String,
+    /// How long the effect lasts; none for the printed values and for counters.
+    pub duration: Option<mtg_ir::continuous::EffectDuration>,
+    /// The keywords this step added to the object.
+    pub granted_keywords: Vec<KeywordId>,
 }
 
 /// The fully computed characteristics of an object after applying the Comprehensive Rules layer system (Rule 613).

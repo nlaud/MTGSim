@@ -53,6 +53,8 @@ pub fn compute_battlefield_characteristics(
             timestamp: g.state.timestamp,
             characteristic: "base".to_string(),
             value_after: base_summary,
+            duration: None,
+            granted_keywords: Vec::new(),
         });
         current_chars.insert(g.id, chars);
     }
@@ -198,6 +200,8 @@ pub fn compute_battlefield_characteristics(
                                 timestamp: g.state.timestamp,
                                 characteristic: "Counters (+1/+1 / -1/-1)".to_string(),
                                 value_after: after_str,
+                                duration: None,
+                                granted_keywords: Vec::new(),
                             });
                         }
                     }
@@ -317,7 +321,14 @@ fn apply_layer_record(
                     _ => None,
                 };
                 let chars = current_chars.get_mut(&g.id).unwrap();
+                let keywords_before = chars.keywords.clone();
                 apply_continuous_modification(chars, &chosen_rec.modification, eval_p, eval_t);
+                let granted_keywords = chars
+                    .keywords
+                    .iter()
+                    .filter(|k| !keywords_before.contains(k))
+                    .copied()
+                    .collect();
                 let after_summary = char_summary(chars, chosen_rec.modification.layer());
                 chars.trace.push(LayerTraceStep {
                     layer: chosen_rec.modification.layer(),
@@ -331,6 +342,8 @@ fn apply_layer_record(
                     timestamp: chosen_rec.timestamp,
                     characteristic: format!("{:?}", chosen_rec.modification.layer()),
                     value_after: after_summary,
+                    duration: Some(chosen_rec.duration),
+                    granted_keywords,
                 });
             }
         }

@@ -68,6 +68,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             | ScenarioCmd::ExpectLife { seat, .. }
             | ScenarioCmd::ExpectCannotCast { seat, .. }
             | ScenarioCmd::ExpectPiles { seat, .. }
+            | ScenarioCmd::ExpectPowerToughness { seat, .. }
             | ScenarioCmd::ExpectMana { seat, .. }
             | ScenarioCmd::ExpectZone { seat, .. }
             | ScenarioCmd::ExpectZoneEmpty { seat, .. } => {
@@ -893,6 +894,28 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 if actual != piles {
                     return Err(anyhow!(
                         "Seat {seat} has {actual} piles of '{name}', expected {piles}"
+                    ));
+                }
+            }
+            ScenarioCmd::ExpectPowerToughness {
+                seat,
+                name,
+                power,
+                toughness,
+            } => {
+                let s = seat - 1;
+                let group = game
+                    .battlefield
+                    .groups
+                    .iter()
+                    .find(|g| g.state.controller.0 == s && group_has_name(&game, g, &name))
+                    .ok_or_else(|| anyhow!("Seat {seat} controls no '{name}'"))?;
+                let chars = game.compute_characteristics(group);
+                if (chars.power, chars.toughness) != (Some(power), Some(toughness)) {
+                    return Err(anyhow!(
+                        "'{name}' is {:?}/{:?}, expected {power}/{toughness}",
+                        chars.power,
+                        chars.toughness
                     ));
                 }
             }

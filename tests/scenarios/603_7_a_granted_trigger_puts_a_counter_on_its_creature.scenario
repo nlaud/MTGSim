@@ -19,3 +19,4 @@ turn 1 declareattackers seat 1
 attack "Test Bear" defender seat 2
 pass all
 expect seat 2 life: 16
+expect seat 1 "Test Bear" is 4/4
