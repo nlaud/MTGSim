@@ -284,7 +284,7 @@ impl Game {
                         .cloned()
                         .unwrap_or(Qty::ZERO);
                     let max_chapter = def
-                        .face
+                        .active_face(&group.state)
                         .abilities
                         .iter()
                         .filter_map(|ab| match ab {

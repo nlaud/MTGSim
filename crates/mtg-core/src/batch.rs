@@ -204,7 +204,7 @@ pub fn can_batch_resolve(game: &Game, group: &Group) -> bool {
         let Some(def) = game.get_card_def(&g.state.kind) else {
             continue;
         };
-        for ab in &def.face.abilities {
+        for ab in &def.active_face(&g.state).abilities {
             match ab {
                 Ability::Triggered(ta) if trigger_blocks(ta, &classes) => return false,
                 Ability::Static(s) if s.replacement.is_some() => return false,

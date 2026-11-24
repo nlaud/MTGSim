@@ -141,4 +141,37 @@ describe('AbilityMenuDialog', () => {
     fireEvent.click(screen.getByText('Draw 1 card'));
     expect(onActivate).toHaveBeenCalledWith(10, 0, '3');
   });
+  it('lists only the abilities of the face that is up', () => {
+    // A transformed permanent: the view holds the back face single ability at index 0.
+    const backFace = sampleGroup({
+      currentFace: 1,
+      counters: {},
+      abilities: [
+        {
+          activated: {
+            costs: ['tap'],
+            effects: [{ draw: { count: { fixed: '2' }, player: 'you' } }],
+            is_mana_ability: false,
+            restrictions: [],
+          },
+        },
+      ],
+    });
+    const onActivate = vi.fn();
+    const legal: PriorityAction[] = [
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1' },
+    ];
+    render(
+      <AbilityMenuDialog
+        group={backFace}
+        cardName="Back Face"
+        legalActions={legal}
+        isPriority
+        onActivate={onActivate}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText(/Draw 2 cards/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/loyalty/i)).not.toBeInTheDocument();
+  });
 });

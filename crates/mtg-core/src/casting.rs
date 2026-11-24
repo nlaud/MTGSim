@@ -927,7 +927,7 @@ impl Game {
             .get_card_def(&group.state.kind)
             .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
         let ability = def
-            .face
+            .active_face(&group.state)
             .abilities
             .get(ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
