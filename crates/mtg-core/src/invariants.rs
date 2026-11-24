@@ -1173,6 +1173,9 @@ pub struct EffectSnapshot {
     pub battlefield: HashMap<GroupId, PermanentEffectState>,
     pub affected_groups: Vec<GroupId>,
     pub token_count: usize,
+    /// How many tokens a create-token effect makes per recipient, counted before the effect
+    /// runs: a count such as "each Human you control" must not include the tokens it makes.
+    pub tokens_per_recipient: Option<usize>,
     pub exile_count: usize,
     pub log_cursor: usize,
 }
@@ -1244,11 +1247,22 @@ impl EffectSnapshot {
             .map(|g| g.qty.to_usize().unwrap_or(1))
             .sum();
 
+        let tokens_per_recipient = match eff {
+            Effect::CreateToken { count, .. } => Some(
+                game.eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1)
+                    * context.batch_qty.to_usize().unwrap_or(1),
+            ),
+            _ => None,
+        };
+
         Self {
             players,
             battlefield,
             affected_groups,
             token_count,
+            tokens_per_recipient,
             exile_count: game.exile.total_count().to_usize().unwrap_or(0),
             log_cursor: game.log_events.len(),
         }
@@ -1678,14 +1692,8 @@ pub fn verify_effect(
                 }
             }
         }
-        Effect::CreateToken { count, player, .. } => {
-            let expected_cnt = match count {
-                Value::Fixed(n) => n.to_usize().unwrap_or(0),
-                _ => game
-                    .eval_context_value(count, context)
-                    .to_usize()
-                    .unwrap_or(1),
-            } * context.batch_qty.to_usize().unwrap_or(1);
+        Effect::CreateToken { player, .. } => {
+            let expected_cnt = snap.tokens_per_recipient.unwrap_or(0);
 
             let recipients = game.eval_context_player(player, controller, context);
             let total_expected = expected_cnt * recipients.len();
@@ -1762,7 +1770,16 @@ pub fn verify_effect(
                 if let TargetChoice::Object(gid) = t {
                     match to {
                         mtg_ir::zone::ZoneKind::Battlefield => {
-                            if game.battlefield.find(*gid).is_none() {
+                            // A card that changes zones is a new object (rule 400.7), so it
+                            // has a new id: it only must have left the zone it came from.
+                            let still_in_graveyard = game
+                                .players
+                                .iter()
+                                .any(|p| p.graveyard.find(*gid).is_some());
+                            let still_in_exile = game.exile.find(*gid).is_some();
+                            if game.battlefield.find(*gid).is_none()
+                                && (still_in_graveyard || still_in_exile)
+                            {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to battlefield",
                                     gid
@@ -2211,5 +2228,23 @@ mod tests {
         });
         let res = verify_effect(&game, &eff, 0, &ctx, &snap);
         assert!(res.is_ok(), "counters should pass: {res:?}");
+    }
+
+    #[test]
+    fn test_context_controller_uses_the_source_permanent_without_a_snapshot() {
+        let mut game = make_test_game();
+        let gid = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(1)),
+            Qty::ONE,
+            false,
+            gid,
+        );
+
+        let ctx = ResolutionContext::new(gid, Vec::new());
+        assert_eq!(game.context_controller(&ctx), 1);
+
+        let unknown = ResolutionContext::new(GroupId(999), Vec::new());
+        assert_eq!(game.context_controller(&unknown), 0);
     }
 }

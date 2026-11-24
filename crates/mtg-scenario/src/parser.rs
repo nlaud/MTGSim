@@ -254,6 +254,9 @@ pub enum ScenarioCmd {
     ExpectGameOver {
         winner: Option<usize>,
     },
+    /// Fails the scenario when an effect did not do what its own text asked, such as a wrong
+    /// token count, as the smoke test does.
+    ExpectNoEffectMismatch,
     OrderTriggers(Vec<usize>),
     /// Starts or stops recording the decisions of one loop iteration (rule 733).
     Record {
@@ -688,6 +691,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 let items = parse_zone_items(rest)?;
                 cmds.push(ScenarioCmd::ExpectZone { seat, zone, items });
             }
+            continue;
+        }
+
+        if line == "expect no effect mismatch" {
+            cmds.push(ScenarioCmd::ExpectNoEffectMismatch);
             continue;
         }
 

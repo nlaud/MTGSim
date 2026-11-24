@@ -1553,6 +1553,23 @@ impl Game {
         context
     }
 
+    /// The player who controls the spell or ability being resolved. An activated ability has
+    /// no source snapshot, so its controller comes from the source permanent or the stack
+    /// object instead of defaulting to the first seat.
+    pub(crate) fn context_controller(&self, context: &ResolutionContext) -> usize {
+        if let Some(snap) = context.source_snapshot.as_ref() {
+            return snap.state.controller.0;
+        }
+        let source = context.source_permanent();
+        if let Some(group) = self.battlefield.find(source) {
+            return group.state.controller.0;
+        }
+        if let Some(group) = self.stack.find(context.source) {
+            return group.state.controller.0;
+        }
+        0
+    }
+
     pub(crate) fn eval_context_value(&self, val: &Value, context: &ResolutionContext) -> Qty {
         let prop_lookup = |obj_ref: &ObjRef, prop: ObjProperty| -> i64 {
             match obj_ref {
@@ -1596,11 +1613,7 @@ impl Game {
 
         match val {
             Value::CountMatching(filter) => {
-                let controller = context
-                    .source_snapshot
-                    .as_ref()
-                    .map(|snap| snap.state.controller.0)
-                    .unwrap_or(0);
+                let controller = self.context_controller(context);
                 self.count_matching(filter, controller, context.source_permanent())
             }
             Value::Sum(a, b) => {
@@ -1614,19 +1627,11 @@ impl Game {
             }
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
             Value::CardsDrawnThisTurn(player) => {
-                let controller = context
-                    .source_snapshot
-                    .as_ref()
-                    .map(|snap| snap.state.controller.0)
-                    .unwrap_or(0);
+                let controller = self.context_controller(context);
                 self.most_cards_drawn_this_turn(player, controller)
             }
             Value::GreatestPower(filter) => {
-                let controller = context
-                    .source_snapshot
-                    .as_ref()
-                    .map(|snap| snap.state.controller.0)
-                    .unwrap_or(0);
+                let controller = self.context_controller(context);
                 self.greatest_power(filter, controller, context.source_permanent())
             }
             Value::Fixed(_)

@@ -980,6 +980,11 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     ));
                 }
             }
+            ScenarioCmd::ExpectNoEffectMismatch => {
+                if let Some(mismatch) = game.effect_mismatches.first() {
+                    return Err(anyhow!("Effect mismatch: {mismatch}"));
+                }
+            }
             ScenarioCmd::ExpectGameOver { winner } => {
                 let go = game.check_state_based_actions();
                 let actual_winner = go.and_then(|g| g.winner);

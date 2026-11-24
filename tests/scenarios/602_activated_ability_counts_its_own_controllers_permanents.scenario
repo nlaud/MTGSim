@@ -1,0 +1,12 @@
+# 602 and 608.2 - An activated ability counts the permanents of the seat that controls it, and counts them before its own tokens exist
+card "Test Herald" {1} Creature - Human 1/1: {T}: Create a 1/1 white Human Soldier creature token for each Human you control.
+card "Test Villager" {1} Creature - Human 1/1
+card "Test Hound" {1} Creature - Dog 1/1
+seat 1 battlefield: Test Villager x1, Test Hound x3
+seat 2 battlefield: Test Herald x1, Test Villager x2
+turn 1 main1 seat 2
+activate seat 2 "Test Herald"
+pass all
+expect seat 2 battlefield: Test Herald x1 tapped, Test Villager x2, Human Soldier x3
+expect seat 1 battlefield: Test Villager x1, Test Hound x3
+expect no effect mismatch
