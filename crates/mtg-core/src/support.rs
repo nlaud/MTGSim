@@ -591,6 +591,9 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::CounterSpell")?;
             check_target_spec(target)?;
         }
+        Effect::CounterAllSpells { except_source: _ } => {
+            check_variant("Effect::CounterAllSpells")?;
+        }
         Effect::CounterUnlessPays { cost } => {
             check_variant("Effect::CounterUnlessPays")?;
             for c in cost {
@@ -690,14 +693,14 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             choose_new_targets: _,
         } => {
             check_variant("Effect::CopySpell")?;
-            check_target_spec(target)?;
+            check_affected(target)?;
         }
         Effect::CopyAbility {
             target,
             choose_new_targets: _,
         } => {
             check_variant("Effect::CopyAbility")?;
-            check_target_spec(target)?;
+            check_affected(target)?;
         }
         Effect::Attach { target } => {
             check_variant("Effect::Attach")?;
@@ -1255,7 +1258,12 @@ fn check_target_controller(ctrl: TargetController) -> Result<(), Unsupported> {
 mod tests {
     use super::*;
 
+    thread_local! {
+        static SEEN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
     fn assert_classified(name: &'static str, engine_implemented: bool) {
+        SEEN.with(|seen| seen.borrow_mut().push(name));
         let in_unsupported = UNSUPPORTED_IR_VARIANTS.contains(&name);
         if engine_implemented {
             assert!(
@@ -1753,5 +1761,17 @@ mod tests {
             };
             assert_classified(name, *implemented);
         }
+
+        // Every listed name must be a real variant the enumeration above visited, so a stale or
+        // misspelled entry cannot hide.
+        SEEN.with(|seen| {
+            let seen = seen.borrow();
+            for listed in UNSUPPORTED_IR_VARIANTS {
+                assert!(
+                    seen.contains(listed),
+                    "UNSUPPORTED_IR_VARIANTS lists {listed}, which no IR enum produces"
+                );
+            }
+        });
     }
 }
