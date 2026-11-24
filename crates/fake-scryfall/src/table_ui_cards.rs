@@ -209,5 +209,16 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "color_identity": ["G"]
             }),
         ),
+        card(
+            57,
+            "Synthetic Inscription",
+            "{0}",
+            "Sorcery",
+            "Kicker {0}
+Choose one. If Synthetic Inscription was kicked, choose any number instead.
+* Draw a card.
+* You gain 3 life.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
     ]
 }

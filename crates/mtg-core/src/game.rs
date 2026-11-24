@@ -58,6 +58,8 @@ pub struct PendingCast {
     pub is_flashback: bool,
     pub kicker_paid: bool,
     pub sacrifice_done: bool,
+    /// Whether the modes of a modal spell or ability have been chosen (rule 601.2b).
+    pub modes_chosen: bool,
     pub alternative_cost: Option<ManaCost>,
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
@@ -1830,6 +1832,7 @@ impl Game {
                     is_flashback,
                     kicker_paid: false,
                     sacrifice_done: false,
+                    modes_chosen: false,
                     alternative_cost: None,
                     cost: ManaCost::default(),
                     activation: None,
@@ -2098,6 +2101,7 @@ impl Game {
                             is_flashback: false,
                             kicker_paid: false,
                             sacrifice_done: false,
+                            modes_chosen: false,
                             alternative_cost: None,
                             cost: ManaCost::default(),
                             activation: Some(pending_act),
@@ -2143,6 +2147,7 @@ impl Game {
                         is_flashback: false,
                         kicker_paid: false,
                         sacrifice_done: false,
+                        modes_chosen: false,
                         alternative_cost: None,
                         cost: ManaCost::default(),
                         activation: Some(pending_act),
@@ -3083,6 +3088,7 @@ impl Game {
                 }
                 if let Some(ref mut pending) = self.pending_cast {
                     pending.chosen_modes = modes.clone();
+                    pending.modes_chosen = true;
                 }
                 self.decision_log.push(Decision::ChooseModes { modes });
                 self.advance_cast(seat)?;

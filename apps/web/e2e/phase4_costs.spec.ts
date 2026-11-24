@@ -17,6 +17,7 @@ import {
 import type { SeatView } from '../src/generated/SeatView';
 
 const MODES_DECK = 'UI2 Modes Deck';
+const KICKED_DECK = 'UI2 Kicked Modes Deck';
 const X_DECK = 'UI2 X Deck';
 const FLASHBACK_DECK = 'UI2 Flashback Deck';
 const SACRIFICE_DECK = 'UI2 Sacrifice Deck';
@@ -40,6 +41,11 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
   test.beforeAll(async ({ request }) => {
     await syncCards(request);
     await seedDeck(request, MODES_DECK, ['20 Synthetic Charm', '20 Synthetic Duet'].join('\n'));
+    await seedDeck(
+      request,
+      KICKED_DECK,
+      ['20 Synthetic Inscription', '20 Synthetic Charm'].join('\n'),
+    );
     await seedDeck(request, X_DECK, ['20 Synthetic Surge', '20 Synthetic Forest'].join('\n'));
     await seedDeck(
       request,
@@ -57,6 +63,32 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       ['20 Synthetic Seizure', '20 Synthetic Squire'].join('\n'),
     );
     await seedDeck(request, PURGE_DECK, ['20 Synthetic Purge', '20 Synthetic Squire'].join('\n'));
+  });
+
+  test('a kicked spell can choose any number of modes', async ({ page }) => {
+    const { me } = await startSandboxGame(page, [KICKED_DECK, KICKED_DECK], {
+      needs: [CARD.inscription],
+    });
+    await sitDown(page, me);
+
+    // Kicked: any number of modes (the Charm test above covers an unkicked one).
+    await clickHandCard(page, 'Synthetic Inscription');
+    const face = page.getByRole('dialog', { name: /Choose face/i });
+    await expect(face).toBeVisible();
+    await face.getByRole('radio', { name: 'Synthetic Inscription (Kicked)' }).click();
+    await face.getByRole('button', { name: 'Confirm' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Modes: Synthetic Inscription' });
+    await expect(dialog.getByText('Choose any number', { exact: true })).toBeVisible();
+    await dialog.getByRole('checkbox', { name: /Draw a card/ }).click();
+    await dialog.getByRole('checkbox', { name: /gain 3 life/ }).click();
+    await takeScreenshot(page, 'phase4-modes-kicked-any-number.png');
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(
+      page.locator('.stack-panel .stk', { hasText: 'Synthetic Inscription' }).locator('.stk-note'),
+    ).toHaveText(['Modes 1, 2', 'Kicked']);
+    await passOnce(page);
+    await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('23');
   });
 
   test('a modal spell asks for one mode, or for two of three', async ({ page }) => {

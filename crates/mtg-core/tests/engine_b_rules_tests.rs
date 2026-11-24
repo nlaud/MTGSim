@@ -297,6 +297,75 @@ fn modal_catalog() -> SimpleCatalog {
     cat
 }
 
+fn kicker_modal_catalog() -> SimpleCatalog {
+    let mut cat = SimpleCatalog::new();
+    let mode = |text: &str, life: i64| Mode {
+        description: text.into(),
+        effects: vec![Effect::GainLife {
+            amount: Value::Fixed(Qty::from(life)),
+            player: PlayerRef::You,
+        }],
+        targets: vec![],
+    };
+    cat.add(CardDef::from_face(
+        "test-inscription",
+        CardFace {
+            name: "Test Inscription".into(),
+            card_types: vec![CardType::Instant],
+            mana_cost: Some(ManaCost::default()),
+            additional_costs: vec![Cost::Kicker(ManaCost::default())],
+            abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
+                selection: ModeSelection::Exact(1),
+                kicked_selection: Some(ModeSelection::AnyNumber),
+                modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
+            })])],
+            ..Default::default()
+        },
+    ));
+    cat
+}
+
+/// 700.2, 702.33, 601.2b: a kicked spell chooses any number of modes, an unkicked one exactly one.
+#[test]
+fn rule_702_33_kicked_spell_uses_its_own_mode_count() {
+    for (choice, min, max, accepts_none, accepts_both) in [
+        (0usize, 1usize, 1usize, false, false),
+        (1, 0, 2, true, true),
+    ] {
+        let mut game = new_game(kicker_modal_catalog(), 7);
+        let card = put_in_hand(&mut game, "test-inscription", 0);
+        game.submit_priority_cast(card);
+        let mut req = game.advance();
+        if let DecisionRequest::ChooseFace { .. } = req {
+            game.submit(Decision::ChooseFace {
+                choice_index: choice,
+            })
+            .expect("choose kicker");
+            req = game.advance();
+        }
+        let DecisionRequest::ChooseModes {
+            min_modes,
+            max_modes,
+            ..
+        } = req
+        else {
+            panic!("expected modes, got {req:?}");
+        };
+        assert_eq!((min_modes, max_modes), (min, max));
+        assert_eq!(
+            game.submit(Decision::ChooseModes { modes: vec![0, 1] })
+                .is_ok(),
+            accepts_both
+        );
+        if !accepts_both {
+            assert_eq!(
+                game.submit(Decision::ChooseModes { modes: vec![] }).is_ok(),
+                accepts_none
+            );
+        }
+    }
+}
+
 /// 700.2a, 601.2c: a mode with no legal target cannot be chosen, and no target request that
 /// nobody can answer is sent.
 #[test]

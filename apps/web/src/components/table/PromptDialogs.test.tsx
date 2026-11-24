@@ -14,6 +14,7 @@ describe('modeRule', () => {
     expect(modeRule(1, 2, 2)).toBe('Choose one or both');
     expect(modeRule(1, 3, 3)).toBe('Choose one or more');
     expect(modeRule(0, 2, 4)).toBe('Choose zero to two');
+    expect(modeRule(0, 3, 3)).toBe('Choose any number');
   });
 });
 
@@ -56,6 +57,16 @@ describe('ModeChoiceDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /loses 1 life/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onConfirm).toHaveBeenCalledWith([0, 1, 2]);
+  });
+
+  it('allows any number of modes for a kicked spell', () => {
+    const onConfirm = vi.fn();
+    render(<ModeChoiceDialog modes={modes} minModes={0} maxModes={3} onConfirm={onConfirm} />);
+    expect(screen.getByText('Choose any number')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Draw a card/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /loses 1 life/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(onConfirm).toHaveBeenCalledWith([0, 2]);
   });
 
   it('offers to cancel the cast', () => {

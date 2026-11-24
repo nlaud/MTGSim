@@ -244,9 +244,9 @@ impl Game {
         if let Some(ref activation) = pending.activation {
             // It's an activated ability
             if let Some(modes) = activation.ability.modal_modes() {
-                if pending.chosen_modes.is_empty() {
-                    let (min_m, max_m) = modes.min_max();
-                    if min_m > 0 {
+                if !pending.modes_chosen {
+                    let (min_m, max_m) = modes.min_max_for(false);
+                    if max_m > 0 {
                         self.pending_request = Some(DecisionRequest::ChooseModes {
                             seat,
                             spell_group_id: pending.spell_group_id,
@@ -423,9 +423,10 @@ impl Game {
 
         // 1. Check modes
         if let Some(modes) = active_face.modal_modes() {
-            if pending.chosen_modes.is_empty() {
-                let (min_m, max_m) = modes.min_max();
-                if min_m > 0 {
+            if !pending.modes_chosen {
+                // Whether the spell is kicked is known before its modes are chosen (rule 601.2b).
+                let (min_m, max_m) = modes.min_max_for(pending.kicker_paid);
+                if max_m > 0 {
                     self.pending_request = Some(DecisionRequest::ChooseModes {
                         seat,
                         spell_group_id: group_id,
@@ -1077,6 +1078,7 @@ impl Game {
                 is_flashback: false,
                 kicker_paid: false,
                 sacrifice_done: false,
+                modes_chosen: false,
                 alternative_cost: None,
                 cost: mana_cost,
                 activation: Some(pending_activation),

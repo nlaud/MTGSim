@@ -46,13 +46,26 @@ pub struct Modes {
 }
 
 impl Modes {
+    /// The fewest and most modes to choose (rule 700.2).
     pub fn min_max(&self) -> (usize, usize) {
-        match self.selection {
+        self.min_max_for(false)
+    }
+
+    /// The fewest and most modes to choose; a kicked spell uses its own selection when it has
+    /// one ("If this spell was kicked, choose any number instead").
+    pub fn min_max_for(&self, kicked: bool) -> (usize, usize) {
+        let selection = match (kicked, self.kicked_selection) {
+            (true, Some(k)) => k,
+            _ => self.selection,
+        };
+        let count = self.modes.len();
+        match selection {
             ModeSelection::Exact(n) => (n, n),
-            ModeSelection::UpTo(n) => (0, n),
-            ModeSelection::AtLeast(n) => (n, self.modes.len()),
-            ModeSelection::OneOrBoth => (1, 2.min(self.modes.len())),
-            ModeSelection::OneOrMore | ModeSelection::AnyNumber => (1, self.modes.len()),
+            ModeSelection::UpTo(n) => (0, n.min(count)),
+            ModeSelection::AtLeast(n) => (n, count),
+            ModeSelection::OneOrBoth => (1, 2.min(count)),
+            ModeSelection::OneOrMore => (1, count),
+            ModeSelection::AnyNumber => (0, count),
         }
     }
 }
