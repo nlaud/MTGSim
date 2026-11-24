@@ -1788,7 +1788,13 @@ pub fn verify_effect(
                         }
                         _ => {
                             let in_hand = game.players.iter().any(|p| p.hand.find(*gid).is_some());
-                            if !in_hand {
+                            let still_in_graveyard = game
+                                .players
+                                .iter()
+                                .any(|p| p.graveyard.find(*gid).is_some());
+                            let still_in_exile = game.exile.find(*gid).is_some();
+                            // A card that changes zones is a new object (rule 400.7).
+                            if !in_hand && (still_in_graveyard || still_in_exile) {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to hand",
                                     gid
