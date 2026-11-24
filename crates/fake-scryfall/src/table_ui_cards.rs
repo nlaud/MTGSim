@@ -209,5 +209,18 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "color_identity": ["G"]
             }),
         ),
+        card(
+            57,
+            "Synthetic Clone",
+            "{0}",
+            "Creature - Shapeshifter",
+            "You may have this creature enter as a copy of any creature on the battlefield.",
+            serde_json::json!({
+                "power": "0",
+                "toughness": "0",
+                "colors": ["U"],
+                "color_identity": ["U"]
+            }),
+        ),
     ]
 }

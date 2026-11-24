@@ -5,6 +5,7 @@ import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
+import type { ArtSource } from '../../generated/ArtSource';
 import { formatQty } from '../cardStackUtils';
 
 export type PointOfView = number | 'sandbox';
@@ -80,6 +81,36 @@ export function tokenArtKey(token: TokenDef): string {
 }
 
 /**
+ * The printing and face whose art shows for a copy of another object, or null when that art is
+ * not known yet. A copy never falls back to its own art: that would show the wrong card.
+ */
+export function artForSource(
+  source: ArtSource,
+  cardCache: Record<string, CardDetail>,
+  tokenArt: Record<string, string | null>,
+): { printingId: string | null; faceIndex: number } {
+  if (source.kind === 'card') {
+    return {
+      printingId: cardCache[source.value.oracleId]?.defaultPrintingId ?? null,
+      faceIndex: source.value.face,
+    };
+  }
+  return { printingId: tokenArt[tokenArtKey(source.value)] ?? null, faceIndex: 0 };
+}
+
+/** The art source of a group that copies another object, if it does. */
+export function copiedArtSource(group: GroupView | Group): ArtSource | null {
+  const state = group.state;
+  if ('artSource' in state) {
+    return state.artSource ?? null;
+  }
+  if (state.kind?.kind === 'token' && state.kind.value.copyArt) {
+    return state.kind.value.copyArt;
+  }
+  return null;
+}
+
+/**
  * Extracts display information and classification from a group's state and the card catalog cache.
  * `tokenArt` maps a token definition (by `tokenArtKey`) to the printing whose art shows it.
  */
@@ -89,6 +120,8 @@ export function getGroupCardInfo(
   tokenArt: Record<string, string | null> = {},
 ): CardInfo {
   const kind = group.state.kind;
+  const copied = kind ? copiedArtSource(group) : null;
+  const copiedArt = copied ? artForSource(copied, cardCache, tokenArt) : null;
   const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
   const granted = effectiveKeywords.includes('vigilance');
   if (!kind) {
@@ -116,9 +149,10 @@ export function getGroupCardInfo(
       isCreature,
       isLand,
       powerToughness: pt,
-      printingId: tokenArt[tokenArtKey(token)] ?? null,
+      printingId: copiedArt ? copiedArt.printingId : (tokenArt[tokenArtKey(token)] ?? null),
       vigilance: token.keywords.includes('vigilance') || granted,
       damage: group.state.markedDamage,
+      faceIndex: copiedArt ? copiedArt.faceIndex : 0,
     };
   }
 
@@ -171,10 +205,10 @@ export function getGroupCardInfo(
     isCreature,
     isLand,
     powerToughness: pt,
-    printingId: detail.defaultPrintingId,
+    printingId: copiedArt ? copiedArt.printingId : detail.defaultPrintingId,
     vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
     damage: group.state.markedDamage,
-    faceIndex,
+    faceIndex: copiedArt ? copiedArt.faceIndex : faceIndex,
   };
 }
 

@@ -117,6 +117,7 @@ fn test_enters_tapped_replacement() {
         abilities: vec![],
         mana_cost: None,
         source: None,
+        copy_art: None,
     };
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
@@ -444,6 +445,7 @@ fn test_damage_doubling_replacement() {
             abilities: vec![],
             mana_cost: None,
             source: None,
+            copy_art: None,
         },
         PlayerId(0),
     );
@@ -517,6 +519,7 @@ fn test_token_batch_doubling_counted() {
         abilities: vec![],
         mana_cost: None,
         source: None,
+        copy_art: None,
     };
 
     // Create 1,000 tokens in one batch
@@ -781,6 +784,7 @@ fn test_prevent_all_combat_damage() {
             abilities: vec![],
             mana_cost: None,
             source: None,
+            copy_art: None,
         },
         PlayerId(1),
     );

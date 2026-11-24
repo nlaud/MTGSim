@@ -362,8 +362,11 @@ function AttachedStrip({
   onHostHover,
 }: AttachedStripProps) {
   const info = getGroupCardInfo(group, cardCache, tokenArt);
-  const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
-  const artUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'art') : null;
+  const attachedFace = info.faceIndex ?? 0;
+  const displayUrl = info.printingId
+    ? cardImageUrl(info.printingId, attachedFace, 'display')
+    : null;
+  const artUrl = info.printingId ? cardImageUrl(info.printingId, attachedFace, 'art') : null;
   const pile = group.qty !== '1';
   const activate = (e: MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();

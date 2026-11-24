@@ -265,6 +265,8 @@ pub struct Game {
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
+    /// What each copy effect copied, so the table can show the art of the copied object.
+    pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
     /// A copy of a spell or ability on the stack whose controller may choose new targets for it
     /// (rule 707.10c).
     pub pending_retarget: Option<GroupId>,
@@ -402,6 +404,7 @@ impl Game {
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
             pending_enter_copy: None,
+            copy_art: Vec::new(),
             pending_retarget: None,
             blocked_attackers: std::collections::HashSet::new(),
             loop_recorder: crate::loops::LoopRecorder::default(),

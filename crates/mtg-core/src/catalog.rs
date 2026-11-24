@@ -198,6 +198,11 @@ pub struct TokenDef {
     /// the same, but each card's tokens stay in a pile of their own.
     #[serde(default)]
     pub source: Option<String>,
+    /// For a token that is a copy of another object: the object whose art the token shows.
+    /// It is not a characteristic.
+    #[serde(default)]
+    #[ts(optional)]
+    pub copy_art: Option<Box<crate::copy::ArtSource>>,
 }
 
 impl TokenDef {
@@ -219,6 +224,7 @@ impl TokenDef {
             abilities: Vec::new(),
             mana_cost: None,
             source: None,
+            copy_art: None,
         }
     }
 

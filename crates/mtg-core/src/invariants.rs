@@ -2066,6 +2066,7 @@ mod tests {
             abilities: vec![],
             mana_cost: None,
             source: None,
+            copy_art: None,
         };
         let state = ObjectState::new_token(def, PlayerId(0));
         let gid = game.gen_group_id();

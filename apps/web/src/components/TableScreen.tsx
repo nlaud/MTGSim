@@ -77,7 +77,7 @@ import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimati
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
-import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
+import { copiedArtSource, getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
 import {
   attackersLeft,
   blockOfPart,
@@ -382,47 +382,58 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     seats: new Map(),
   });
 
-  // Extract oracle IDs from a group and trigger fetch
-  const extractOracleId = useCallback((g: GroupView | Group) => {
-    const kind = g.state.kind;
-    if (kind?.kind === 'card') {
-      const oracleId = kind.value;
-      if (!fetchedCardsRef.current.has(oracleId)) {
-        fetchedCardsRef.current.add(oracleId);
-        fetchCardDetail(oracleId)
-          .then((detail) => {
-            setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
-          })
-          .catch(() => {
-            // Non-critical if fetch fails
-          });
-      }
-    } else if (kind?.kind === 'token') {
-      const key = tokenArtKey(kind.value);
-      if (!fetchedTokensRef.current.has(key)) {
-        fetchedTokensRef.current.add(key);
-        fetchTokenArt(kind.value)
-          .then((printingId) => {
-            setTokenArt((prev) => ({ ...prev, [key]: printingId }));
-          })
-          .catch(() => {
-            // A token without art shows its initial, as before.
-          });
-      }
-    } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
-      const oracleId = kind.value.sourceCardId;
-      if (!fetchedCardsRef.current.has(oracleId)) {
-        fetchedCardsRef.current.add(oracleId);
-        fetchCardDetail(oracleId)
-          .then((detail) => {
-            setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
-          })
-          .catch(() => {
-            // Non-critical if fetch fails
-          });
-      }
+  // Loads a card's details once, for its name and printing.
+  const ensureCard = useCallback((oracleId: string) => {
+    if (fetchedCardsRef.current.has(oracleId)) {
+      return;
     }
+    fetchedCardsRef.current.add(oracleId);
+    fetchCardDetail(oracleId)
+      .then((detail) => {
+        setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
+      })
+      .catch(() => {
+        // Non-critical if fetch fails
+      });
   }, []);
+
+  // Looks up the art of a token once.
+  const ensureToken = useCallback((token: TokenDef) => {
+    const key = tokenArtKey(token);
+    if (fetchedTokensRef.current.has(key)) {
+      return;
+    }
+    fetchedTokensRef.current.add(key);
+    fetchTokenArt(token)
+      .then((printingId) => {
+        setTokenArt((prev) => ({ ...prev, [key]: printingId }));
+      })
+      .catch(() => {
+        // A token without art shows its initial, as before.
+      });
+  }, []);
+
+  // Extract oracle IDs from a group and trigger fetch
+  const extractOracleId = useCallback(
+    (g: GroupView | Group) => {
+      const kind = g.state.kind;
+      if (kind?.kind === 'card') {
+        ensureCard(kind.value);
+      } else if (kind?.kind === 'token') {
+        ensureToken(kind.value);
+      } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
+        ensureCard(kind.value.sourceCardId);
+      }
+      // A copy shows the art of what it copies.
+      const copied = kind ? copiedArtSource(g) : null;
+      if (copied?.kind === 'card') {
+        ensureCard(copied.value.oracleId);
+      } else if (copied?.kind === 'token') {
+        ensureToken(copied.value);
+      }
+    },
+    [ensureCard, ensureToken],
+  );
 
   // Inspect views for any new oracle IDs
   const inspectCardIds = useCallback(

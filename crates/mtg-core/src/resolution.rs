@@ -820,6 +820,7 @@ impl Game {
                                 ObjectKind::Ability(ab) => ab.source_card_id.clone(),
                             }
                         }),
+                        copy_art: None,
                     };
                     self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                         seat: p,
@@ -843,6 +844,7 @@ impl Game {
                 });
                 if let Some(tgid) = target_gid {
                     if let Some(copiable) = self.copiable_values_of(tgid) {
+                        let copied_art = self.art_source_of_object(tgid);
                         let mut final_copiable = copiable;
                         for ex in exceptions {
                             match ex {
@@ -897,6 +899,7 @@ impl Game {
                                         ObjectKind::Ability(ab) => ab.source_card_id.clone(),
                                     },
                                 ),
+                                copy_art: copied_art.clone().map(Box::new),
                             };
                             self.apply_and_execute_event(
                                 crate::replacement::PendingEvent::CreateTokens {
