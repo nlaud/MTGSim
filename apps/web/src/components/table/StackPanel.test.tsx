@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Group } from '../../generated/Group';
 import { StackPanel } from './StackPanel';
-import { makeObjectState } from './testGroups';
+import { makeCardDetail, makeObjectState, permanent } from './testGroups';
 
 function spell(id: number, name: string, controller: number): Group {
   return {
@@ -86,5 +86,49 @@ describe('StackPanel', () => {
       <StackPanel stack={[spell(1, 'Bolt', 0)]} cardCache={{}} playerNames={['Seat 1']} />,
     );
     expect(container.querySelector('.stack-links')).toBeNull();
+  });
+
+  it('shows an ability with the art of the permanent it comes from, a copy included', () => {
+    const copy = permanent(7, 'clone', {
+      artSource: { kind: 'card', value: { oracleId: 'bear', face: 0 } },
+    });
+    const ability: Group = {
+      id: 9,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 7,
+            sourceCardId: 'clone',
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'activated',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+      }),
+    };
+    const cache = {
+      clone: makeCardDetail('Test Clone'),
+      bear: makeCardDetail('Test Bear'),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[ability]}
+        battlefield={[copy]}
+        cardCache={cache}
+        playerNames={['A', 'B']}
+      />,
+    );
+    const img = container.querySelector('img');
+    expect(img?.getAttribute('src')).toContain('/api/images/test-bear-printing-id/0/art');
   });
 });

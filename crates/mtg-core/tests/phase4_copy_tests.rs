@@ -626,6 +626,14 @@ fn test_copy_shows_art_of_latest_copy_effect() {
         face: 0,
     };
     assert_eq!(art_in_view(&game), Some(card("test-colossus")));
+    // The full view (the Sandbox) carries the same art source.
+    let full_art = game
+        .full_view()
+        .battlefield
+        .iter()
+        .find(|g| g.id == mimic)
+        .and_then(|g| g.state.art_source.clone());
+    assert_eq!(full_art, Some(card("test-colossus")));
     // The original shows its own art, so the view says nothing extra.
     assert_eq!(
         game.seat_view(0)

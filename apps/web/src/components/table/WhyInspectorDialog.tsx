@@ -3,12 +3,15 @@ import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import type { Layer } from '../../generated/Layer';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import { CardImage } from '../CardImage';
 import { TableDialog } from './TableDialog';
 import { useSpaceConfirms } from './useSpaceConfirms';
 
 interface WhyInspectorDialogProps {
   group: GroupView | Group;
   cardName: string;
+  /** The art the permanent shows: its own, or that of what it copies. */
+  artUrl?: string | null;
   onClose: () => void;
 }
 
@@ -65,7 +68,12 @@ function matchesCategory(step: LayerTraceStep, category: FilterCategory): boolea
   }
 }
 
-export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDialogProps) {
+export function WhyInspectorDialog({
+  group,
+  cardName,
+  artUrl = null,
+  onClose,
+}: WhyInspectorDialogProps) {
   const [category, setCategory] = useState<FilterCategory>('all');
   useSpaceConfirms();
 
@@ -98,6 +106,11 @@ export function WhyInspectorDialog({ group, cardName, onClose }: WhyInspectorDia
     >
       <div className="why-inspector-body">
         <div className="why-summary-row">
+          {artUrl && (
+            <div className="why-art">
+              <CardImage src={artUrl} alt={cardName} priority />
+            </div>
+          )}
           <div className="why-summary-item">
             <span className="summary-lbl">Controller:</span>
             <b>Seat {(group.state.controller + 1).toString()}</b>

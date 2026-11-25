@@ -7,6 +7,7 @@ import {
   moveCard,
   seedDeck,
   startSandboxGame,
+  switchPov,
   syncCards,
   takeSeat,
 } from './table_helpers';
@@ -112,5 +113,15 @@ test.describe('Card images show the right card', () => {
       sources.filter((src) => src.includes(printingOf(CARD.mirrorMage))).length,
     ).toBeGreaterThanOrEqual(2);
     expect(sources.some((src) => src.includes(printingOf(CARD.clone)))).toBe(false);
+
+    // The Sandbox shows everything, and a copy there shows the copied art too.
+    await switchPov(page, 'sandbox');
+    const sandboxSources = await page
+      .locator('.bf-tile img')
+      .evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src') ?? ''));
+    expect(sandboxSources.some((src) => src.includes(printingOf(CARD.clone)))).toBe(false);
+    expect(
+      sandboxSources.filter((src) => src.includes(printingOf(CARD.mirrorMage))).length,
+    ).toBeGreaterThanOrEqual(2);
   });
 });

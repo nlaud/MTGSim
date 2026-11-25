@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { TopBarSlotContext } from './topBarSlot';
 import { useSearchParams } from 'react-router-dom';
 import {
+  cardImageUrl,
   encodeClientMessage,
   fetchCardDetail,
   fetchGameReplay,
@@ -1471,6 +1472,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             <div className="side-scroll">
               <StackPanel
                 stack={currentView.stack}
+                battlefield={currentView.battlefield}
+                tokenArt={tokenArt}
                 cardCache={cardCache}
                 playerNames={playerNames}
                 onHoverEntry={setHoveredStackGroup}
@@ -1811,7 +1814,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       {whyInspectorPermanent && (
         <WhyInspectorDialog
           group={whyInspectorPermanent}
-          cardName={getGroupCardInfo(whyInspectorPermanent, cardCache).name}
+          cardName={getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt).name}
+          artUrl={(() => {
+            const info = getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt);
+            return info.printingId
+              ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid')
+              : null;
+          })()}
           onClose={() => {
             setWhyInspectorPermanent(null);
           }}

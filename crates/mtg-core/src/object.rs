@@ -121,6 +121,11 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub control_shifted: bool,
+    /// For the full view only: the object whose art this permanent shows when it copies
+    /// another. The game never sets it on a real object.
+    #[serde(default)]
+    #[ts(optional)]
+    pub art_source: Option<crate::copy::ArtSource>,
     pub counters: BTreeMap<CounterKind, Qty>,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
@@ -193,6 +198,7 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
+            art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
@@ -229,6 +235,7 @@ impl ObjectState {
             face_down: false,
             summoning_sick: true,
             control_shifted: false,
+            art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
@@ -265,6 +272,7 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
+            art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,

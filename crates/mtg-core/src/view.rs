@@ -335,6 +335,7 @@ impl Game {
                 .map(|g| {
                     let mut shown = g.clone();
                     shown.state.controller = PlayerId(self.effective_controller(g));
+                    shown.state.art_source = self.copy_effect_art(g.id);
                     shown
                 })
                 .collect(),

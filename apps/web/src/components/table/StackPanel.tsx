@@ -13,6 +13,9 @@ import { castNotes } from './castNotes';
 
 interface StackPanelProps {
   stack: (GroupView | Group)[];
+  /** The permanents, so an ability shows the art of the permanent it comes from. */
+  battlefield?: (GroupView | Group)[] | undefined;
+  tokenArt?: Record<string, string | null> | undefined;
   cardCache: Record<string, CardDetail>;
   playerNames: string[];
   onHoverEntry?: ((group: (GroupView | Group) | null) => void) | undefined;
@@ -37,6 +40,8 @@ function stackTargetsTitle(
 
 export function StackPanel({
   stack,
+  battlefield = [],
+  tokenArt = {},
   cardCache,
   playerNames,
   onHoverEntry,
@@ -145,8 +150,17 @@ export function StackPanel({
               playerNames[group.state.controller] ??
               `Seat ${(group.state.controller + 1).toString()}`;
 
-            const printingId = sourceCard?.defaultPrintingId ?? info.printingId;
-            const artUrl = printingId ? cardImageUrl(printingId, 0, 'art') : null;
+            // An ability of a permanent shows that permanent's art, which is the copied art for a copy.
+            const sourcePermanent = abilityData
+              ? battlefield.find((g) => g.id === abilityData.sourceGroupId)
+              : undefined;
+            const sourceInfo = sourcePermanent
+              ? getGroupCardInfo(sourcePermanent, cardCache, tokenArt)
+              : null;
+            const printingId =
+              sourceInfo?.printingId ?? sourceCard?.defaultPrintingId ?? info.printingId;
+            const artFace = sourceInfo?.printingId ? (sourceInfo.faceIndex ?? 0) : 0;
+            const artUrl = printingId ? cardImageUrl(printingId, artFace, 'art') : null;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
             const effectSummary = abilityData
