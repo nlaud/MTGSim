@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
+import type { Group } from '../../generated/Group';
 import type { TokenDef } from '../../generated/TokenDef';
-import { getGroupCardInfo, tokenArtKey } from './types';
-import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
+import { copiedArtSource, getGroupCardInfo, tokenArtKey } from './types';
+import { makeCardDetail, makeGroupView, makeObjectState, makeObjectViewState } from './testGroups';
 
 const cache: Record<string, CardDetail> = {
   clone: makeCardDetail('Test Clone'),
@@ -31,6 +32,12 @@ describe('the art of a copy', () => {
   it('shows the art of the object it copies', () => {
     const view = copyView({ kind: 'card', value: { oracleId: 'bear', face: 0 } });
     expect(getGroupCardInfo(view, cache).printingId).toBe('test-bear-printing-id');
+  });
+
+  it('shows the name of the object it copies', () => {
+    const view = copyView({ kind: 'card', value: { oracleId: 'bear', face: 0 } });
+    expect(getGroupCardInfo(view, cache).name).toBe('Test Bear');
+    expect(getGroupCardInfo(copyView(undefined), cache).name).toBe('Test Clone');
   });
 
   it('shows the art of the latest copied object when the view changes to another copy', () => {
@@ -88,5 +95,84 @@ describe('the art of a copy', () => {
   it('shows no copied art on a face-down permanent', () => {
     const info = getGroupCardInfo(copyView(undefined, true), cache);
     expect(info.printingId).toBeNull();
+  });
+});
+
+function tokenDef(overrides: Partial<TokenDef> = {}): TokenDef {
+  return {
+    name: 'Test Bear',
+    cardTypes: ['creature'],
+    supertypes: [],
+    subtypes: [],
+    colors: [],
+    power: 2,
+    toughness: 2,
+    keywords: [],
+    abilities: [],
+    manaCost: null,
+    source: 'clone',
+    ...overrides,
+  };
+}
+
+function tokenGroup(token: TokenDef, qty = '1') {
+  return makeGroupView(3, {
+    qty,
+    state: makeObjectViewState({ kind: { kind: 'token', value: token } }),
+  });
+}
+
+describe('the art of a token copy', () => {
+  const bearArt = { kind: 'card', value: { oracleId: 'bear', face: 0 } } as const;
+
+  it('shows the copied art when the game sends a null art source for the token', () => {
+    // The game says nothing extra for a token copy, which an older server wrote as null.
+    const view = tokenGroup(tokenDef({ copyArt: bearArt }));
+    const state = { ...view.state, artSource: null } as unknown as typeof view.state;
+    const info = getGroupCardInfo({ ...view, state }, cache);
+    expect(info.printingId).toBe('test-bear-printing-id');
+    expect(copiedArtSource({ ...view, state })).toEqual(bearArt);
+  });
+
+  it('prefers the copied art over the art of the source card and of the token itself', () => {
+    const token = tokenDef({ copyArt: bearArt });
+    const tokenArt = { [tokenArtKey(token)]: 'the-token-own-printing' };
+    expect(getGroupCardInfo(tokenGroup(token), cache, tokenArt).printingId).toBe(
+      'test-bear-printing-id',
+    );
+  });
+
+  it('shows no art, not the art of the token itself, while the copied card is loading', () => {
+    const token = tokenDef({
+      copyArt: { kind: 'card', value: { oracleId: 'unloaded', face: 0 } },
+    });
+    const tokenArt = { [tokenArtKey(token)]: 'the-token-own-printing' };
+    expect(getGroupCardInfo(tokenGroup(token), cache, tokenArt).printingId).toBeNull();
+  });
+
+  it('shows the art of a copied token that has art of its own', () => {
+    const goblin = tokenDef({ name: 'Test Goblin', source: null });
+    const copy = tokenDef({ name: 'Test Goblin', copyArt: { kind: 'token', value: goblin } });
+    const tokenArt = {
+      [tokenArtKey(goblin)]: 'goblin-printing',
+      [tokenArtKey(copy)]: 'wrong-printing',
+    };
+    expect(getGroupCardInfo(tokenGroup(copy), cache, tokenArt).printingId).toBe('goblin-printing');
+  });
+
+  it('keeps the copied art for a pile of identical copies', () => {
+    const token = tokenDef({ copyArt: bearArt });
+    const info = getGroupCardInfo(tokenGroup(token, '5'), cache);
+    expect(info.printingId).toBe('test-bear-printing-id');
+  });
+
+  it('shows the copied art of a token in a full group, too', () => {
+    const group: Group = {
+      id: 4,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({ kind: { kind: 'token', value: tokenDef({ copyArt: bearArt }) } }),
+    };
+    expect(getGroupCardInfo(group, cache).printingId).toBe('test-bear-printing-id');
   });
 });
