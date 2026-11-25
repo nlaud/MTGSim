@@ -4,11 +4,12 @@ use mtg_core::{
     CardDef, CardType, Decision, DecisionRequest, FormatConfig, Game, GameStage, Group, GroupId,
     ObjectState, Phase, PlayerId, Qty, SimpleCatalog, Step, TargetChoice,
 };
+use mtg_ir::CardLayout;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::filter::Filter;
-use mtg_ir::mana::ManaCost;
+use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::mode::{Mode, ModeSelection, Modes};
 use mtg_ir::obj_ref::{PlayerRef, Value};
@@ -1061,4 +1062,159 @@ fn pass_until_ward_question(game: &mut Game) {
         }
     }
     panic!("no ward question");
+}
+
+fn mdfc_catalog() -> SimpleCatalog {
+    let mut cat = SimpleCatalog::new();
+    let spell_face = CardFace {
+        name: "Test MDFC Spell Face".to_string(),
+        mana_cost: Some(ManaCost {
+            green: 1,
+            ..Default::default()
+        }),
+        additional_costs: Vec::new(),
+        alternative_costs: Vec::new(),
+        card_types: vec![CardType::Instant],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        power: None,
+        toughness: None,
+        loyalty: None,
+        defense: None,
+        enchant_filter: None,
+        keywords: Vec::new(),
+        abilities: vec![Ability::Spell(vec![Effect::GainLife {
+            amount: Value::Fixed(Qty::from(3)),
+            player: PlayerRef::You,
+        }])],
+    };
+    let land_face = CardFace {
+        name: "Test MDFC Land Face".to_string(),
+        mana_cost: None,
+        additional_costs: Vec::new(),
+        alternative_costs: Vec::new(),
+        card_types: vec![CardType::Land],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        power: None,
+        toughness: None,
+        loyalty: None,
+        defense: None,
+        enchant_filter: None,
+        keywords: Vec::new(),
+        abilities: Vec::new(),
+    };
+    cat.add(CardDef::with_faces(
+        "test-mdfc-card",
+        CardLayout::ModalDfc,
+        vec![spell_face, land_face],
+    ));
+    cat
+}
+
+/// 712.12, 305.1, 601.2: Modal double-faced cards offer both faces when both are legal,
+/// and only the legal face otherwise.
+#[test]
+fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise() {
+    // 1. Both faces legal: player has mana and land play available.
+    {
+        let mut game = new_game(mdfc_catalog(), 7);
+        game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
+        let card = put_in_hand(&mut game, "test-mdfc-card", 0);
+
+        let actions = game.legal_priority_actions(0);
+        assert!(actions.contains(&mtg_core::decision::PriorityAction::PlayLand { group_id: card }));
+        assert!(
+            actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: card })
+        );
+
+        game.advance();
+        game.submit(Decision::CastSpell { group_id: card })
+            .expect("cast mdfc");
+
+        let req = game.advance();
+        match req {
+            DecisionRequest::ChooseFace { options, .. } => {
+                assert_eq!(options.len(), 2);
+                assert_eq!(options[0].name, "Test MDFC Spell Face");
+                assert!(!options[0].is_land);
+                assert_eq!(options[1].name, "Test MDFC Land Face");
+                assert!(options[1].is_land);
+
+                // Choosing the land face puts the land onto the battlefield
+                game.submit(Decision::ChooseFace { choice_index: 1 })
+                    .expect("choose land face");
+            }
+            other => panic!("expected ChooseFace request, got {other:?}"),
+        }
+
+        assert_eq!(game.lands_played_this_turn, 1);
+        assert_eq!(game.battlefield.groups.len(), 1);
+        assert_eq!(game.battlefield.groups[0].state.current_face, 1);
+        assert_eq!(game.players[0].mana_pool.green, Qty::ONE);
+    }
+
+    // 2. Only spell face legal: player has mana, but already played a land this turn.
+    {
+        let mut game = new_game(mdfc_catalog(), 7);
+        game.lands_played_this_turn = 1;
+        game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
+        let card = put_in_hand(&mut game, "test-mdfc-card", 0);
+
+        let actions = game.legal_priority_actions(0);
+        assert!(
+            !actions.contains(&mtg_core::decision::PriorityAction::PlayLand { group_id: card })
+        );
+        assert!(
+            actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: card })
+        );
+
+        game.advance();
+        game.submit(Decision::CastSpell { group_id: card })
+            .expect("cast mdfc");
+
+        // Goes straight to casting the spell face without ChooseFace dialog
+        assert_eq!(game.stack.runs.len(), 1);
+        assert_eq!(game.stack.runs[0].state.current_face, 0);
+        assert_eq!(game.players[0].mana_pool.green, Qty::ZERO);
+    }
+
+    // 3. Only land face legal: player has 0 mana, but land play available.
+    {
+        let mut game = new_game(mdfc_catalog(), 7);
+        let card = put_in_hand(&mut game, "test-mdfc-card", 0);
+
+        let actions = game.legal_priority_actions(0);
+        assert!(actions.contains(&mtg_core::decision::PriorityAction::PlayLand { group_id: card }));
+        assert!(
+            !actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: card })
+        );
+
+        // Playing land directly puts the land onto the battlefield
+        game.advance();
+        game.submit(Decision::PlayLand { group_id: card })
+            .expect("play land");
+
+        assert_eq!(game.lands_played_this_turn, 1);
+        assert_eq!(game.battlefield.groups.len(), 1);
+        assert_eq!(game.battlefield.groups[0].state.current_face, 1);
+    }
+
+    // 4. Neither face legal: player has 0 mana and already played a land.
+    {
+        let mut game = new_game(mdfc_catalog(), 7);
+        game.lands_played_this_turn = 1;
+        let card = put_in_hand(&mut game, "test-mdfc-card", 0);
+
+        let actions = game.legal_priority_actions(0);
+        assert!(
+            !actions.contains(&mtg_core::decision::PriorityAction::PlayLand { group_id: card })
+        );
+        assert!(
+            !actions.contains(&mtg_core::decision::PriorityAction::CastSpell { group_id: card })
+        );
+
+        assert!(game.submit(Decision::PlayLand { group_id: card }).is_err());
+        assert!(game.submit(Decision::CastSpell { group_id: card }).is_err());
+    }
 }

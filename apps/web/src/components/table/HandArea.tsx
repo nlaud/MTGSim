@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
@@ -187,21 +187,42 @@ export function HandArea({
       }
     };
 
-    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
-      if (isPlayableLand) {
+    const triggerCardAction = (timeStamp: number) => {
+      if (isPlayableLand && isCastableSpell && onCastSpell) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        onCastSpell(group.id);
+        rest(timeStamp);
+      } else if (isPlayableLand) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onPlayLand(group.id, key);
-        rest(e.timeStamp);
+        rest(timeStamp);
       } else if (isCastableSpell && onCastSpell) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onCastSpell(group.id);
-        rest(e.timeStamp);
+        rest(timeStamp);
       } else if (isPickable) {
         togglePick(key);
+      }
+    };
+
+    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
+      triggerCardAction(e.timeStamp);
+    };
+
+    const dragProps = key !== null ? cardProps(key) : null;
+
+    const handleCardKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+      dragProps?.onKeyDown(e);
+      if (e.defaultPrevented) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerCardAction(e.timeStamp);
       }
     };
 
@@ -221,10 +242,19 @@ export function HandArea({
         ? `${formatQty(group.qty)} ${info.name}`
         : `${info.name}, card ${(index + 1).toString()} of ${total.toString()}`;
 
+    const actionLabel =
+      isPlayableLand && isCastableSpell
+        ? ' (click to play or cast)'
+        : isPlayableLand
+          ? ' (click to play land)'
+          : isCastableSpell
+            ? ' (click to cast spell)'
+            : '';
+
     return (
       <div
         key={key ?? `group-${group.id.toString()}`}
-        {...(key !== null ? cardProps(key) : {})}
+        {...(dragProps ?? {})}
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
@@ -234,9 +264,10 @@ export function HandArea({
         onMouseLeave={onLeaveCard}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
+        onKeyDown={handleCardKeyDown}
         role={isPlayableLand || isCastableSpell || isPickable ? 'button' : 'listitem'}
         tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
-        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isCastableSpell ? ' (click to cast spell)' : ''}${isPicked ? ' (selected)' : ''}`}
+        aria-label={`${label}${actionLabel}${isPicked ? ' (selected)' : ''}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">

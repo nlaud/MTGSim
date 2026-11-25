@@ -5,6 +5,7 @@ use crate::object::{
     AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
 };
 use crate::qty::Qty;
+use crate::turn::Step;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::Ability;
 use mtg_ir::card_type::CardType;
@@ -370,21 +371,87 @@ impl Game {
                 is_flashback,
                 group.state.on_an_adventure,
             );
-            // A face whose spell has no legal target can't be cast (rule 601.2c).
+            let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+            let is_active = seat == self.active_player;
+            let stack_empty = self.stack.runs.is_empty();
+
             let options: Vec<_> = options
                 .into_iter()
                 .filter(|opt| {
-                    let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
-                        def.faces.iter().collect()
-                    } else {
-                        vec![def.faces.get(opt.face_index).unwrap_or(&def.face)]
-                    };
-                    faces.iter().all(|face| {
-                        face.modal_modes().is_some()
-                            || face.spell_targets_owned().iter().all(|spec| {
+                    if def.layout == mtg_ir::CardLayout::ModalDfc {
+                        if opt.is_land {
+                            return !is_flashback
+                                && !group.state.on_an_adventure
+                                && main_phase
+                                && is_active
+                                && stack_empty
+                                && self.lands_played_this_turn < 1;
+                        }
+                        let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
+                        let is_instant = face.is_instant() || face.has_flash();
+                        let timing_ok = is_instant || (main_phase && is_active && stack_empty);
+                        if !timing_ok {
+                            return false;
+                        }
+                        let can_afford = if let Some(ref cost) = opt.mana_cost {
+                            let total_cost =
+                                self.compute_spell_cost(seat, cost, Some(&card_id), 0, None);
+                            self.can_afford(seat, &total_cost)
+                        } else {
+                            let can_base = face.mana_cost.as_ref().is_some_and(|c| {
+                                let total_cost =
+                                    self.compute_spell_cost(seat, c, Some(&card_id), 0, None);
+                                self.can_afford(seat, &total_cost)
+                            });
+                            let can_alt = face.alternative_costs.iter().any(|c| match c {
+                                Cost::Mana(mc) => {
+                                    let total_cost =
+                                        self.compute_spell_cost(seat, mc, Some(&card_id), 0, None);
+                                    self.can_afford(seat, &total_cost)
+                                }
+                                _ => false,
+                            });
+                            can_base || can_alt
+                        };
+                        if !can_afford {
+                            return false;
+                        }
+                        if let Some(modes) = face.modal_modes() {
+                            if self.legal_mode_indices(seat, modes).len() < modes.min_max().0 {
+                                return false;
+                            }
+                        }
+                        let targets_ok = if face.modal_modes().is_some() {
+                            true
+                        } else {
+                            face.spell_targets_owned().iter().all(|spec| {
                                 !self.get_legal_target_choices(seat, &spec.filter).is_empty()
                             })
-                    })
+                        };
+                        if !targets_ok {
+                            return false;
+                        }
+                        for cost in &face.additional_costs {
+                            if let Cost::Sacrifice { filter, count } = cost {
+                                if !self.can_pay_sacrifice(seat, group.id, filter, count) {
+                                    return false;
+                                }
+                            }
+                        }
+                        true
+                    } else {
+                        let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
+                            def.faces.iter().collect()
+                        } else {
+                            vec![def.faces.get(opt.face_index).unwrap_or(&def.face)]
+                        };
+                        faces.iter().all(|face| {
+                            face.modal_modes().is_some()
+                                || face.spell_targets_owned().iter().all(|spec| {
+                                    !self.get_legal_target_choices(seat, &spec.filter).is_empty()
+                                })
+                        })
+                    }
                 })
                 .collect();
             if options.len() > 1 {
@@ -395,6 +462,12 @@ impl Game {
                 });
                 return Ok(());
             } else if let Some(opt) = options.first() {
+                if opt.is_land {
+                    self.pending_cast = None;
+                    self.cast_checkpoint = None;
+                    self.release_pins();
+                    return self.execute_play_land(seat, group_id, opt.face_index);
+                }
                 if let Some(ref mut p) = self.pending_cast {
                     p.face_index = Some(opt.face_index);
                     p.is_fused = opt.is_fused;
@@ -404,6 +477,10 @@ impl Game {
                         p.alternative_cost = opt.mana_cost.clone();
                     }
                 }
+            } else {
+                return Err(DecisionError::InvalidDecision(
+                    "No legal face to cast or play".to_string(),
+                ));
             }
         }
 
