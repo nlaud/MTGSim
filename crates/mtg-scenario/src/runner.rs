@@ -69,6 +69,8 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
             | ScenarioCmd::ExpectCannotCast { seat, .. }
             | ScenarioCmd::ExpectPiles { seat, .. }
             | ScenarioCmd::ExpectPowerToughness { seat, .. }
+            | ScenarioCmd::ExpectSummoningSick { seat, .. }
+            | ScenarioCmd::StartOfTurn { seat }
             | ScenarioCmd::ExpectMana { seat, .. }
             | ScenarioCmd::ExpectZone { seat, .. }
             | ScenarioCmd::ExpectZoneEmpty { seat, .. } => {
@@ -889,7 +891,9 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     .battlefield
                     .groups
                     .iter()
-                    .filter(|g| g.state.controller.0 == s && group_has_name(&game, g, &name))
+                    .filter(|g| {
+                        game.effective_controller(g) == s && group_has_name(&game, g, &name)
+                    })
                     .count();
                 if actual != piles {
                     return Err(anyhow!(
@@ -908,7 +912,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                     .battlefield
                     .groups
                     .iter()
-                    .find(|g| g.state.controller.0 == s && group_has_name(&game, g, &name))
+                    .find(|g| game.effective_controller(g) == s && group_has_name(&game, g, &name))
                     .ok_or_else(|| anyhow!("Seat {seat} controls no '{name}'"))?;
                 let chars = game.compute_characteristics(group);
                 if (chars.power, chars.toughness) != (Some(power), Some(toughness)) {
@@ -917,6 +921,36 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                         chars.power,
                         chars.toughness
                     ));
+                }
+            }
+            ScenarioCmd::StartOfTurn { seat } => {
+                // What an untap step does to the seat's permanents: they have been under its
+                // control since the turn began (rule 302.6).
+                let s = seat - 1;
+                let ready: Vec<GroupId> = game
+                    .battlefield
+                    .groups
+                    .iter()
+                    .filter(|g| game.effective_controller(g) == s)
+                    .map(|g| g.id)
+                    .collect();
+                for g in &mut game.battlefield.groups {
+                    if ready.contains(&g.id) {
+                        g.state.summoning_sick = false;
+                        g.state.tapped = false;
+                    }
+                }
+            }
+            ScenarioCmd::ExpectSummoningSick { seat, name } => {
+                let s = seat - 1;
+                let group = game
+                    .battlefield
+                    .groups
+                    .iter()
+                    .find(|g| game.effective_controller(g) == s && group_has_name(&game, g, &name))
+                    .ok_or_else(|| anyhow!("Seat {seat} controls no '{name}'"))?;
+                if !group.state.summoning_sick {
+                    return Err(anyhow!("'{name}' is not summoning sick"));
                 }
             }
             ScenarioCmd::ExpectCannotCast { seat, name } => {
@@ -978,7 +1012,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                             .groups
                             .iter()
                             .filter(|g| {
-                                g.state.controller.0 == s
+                                game.effective_controller(g) == s
                                     && g.state.tapped == tapped
                                     && group_has_name(&game, g, &item.name)
                             })
@@ -1117,7 +1151,7 @@ fn group_name(game: &Game, id: GroupId) -> Option<String> {
 
 fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     for g in &game.battlefield.groups {
-        if g.state.controller.0 == seat {
+        if game.effective_controller(g) == seat {
             match &g.state.kind {
                 ObjectKind::Card(cid) => {
                     if let Some(def) = game.catalog.get(cid)
@@ -1197,7 +1231,7 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
     match zone {
         "battlefield" => {
             for g in &game.battlefield.groups {
-                if g.state.controller.0 == seat {
+                if game.effective_controller(g) == seat {
                     match &g.state.kind {
                         ObjectKind::Card(cid) => {
                             if let Some(def) = game.catalog.get(cid)
@@ -1286,7 +1320,7 @@ fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
         "battlefield" => {
             let mut total = Qty::ZERO;
             for g in &game.battlefield.groups {
-                if g.state.controller.0 == seat {
+                if game.effective_controller(g) == seat {
                     total += &g.qty;
                 }
             }

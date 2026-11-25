@@ -272,7 +272,17 @@ fn apply_layer_record(
         if let Some(src_chars) = current_chars.get(&chosen_rec.source) {
             src_chars.abilities.iter().any(|ab| {
                 if let Ability::Static(sa) = ab {
-                    sa.modifications.contains(&chosen_rec.modification)
+                    // "You control it" names the source's controller, which the record
+                    // already holds instead of the printed seat (rule 613.1b).
+                    sa.modifications
+                        .iter()
+                        .any(|m| match (m, &chosen_rec.modification) {
+                            (
+                                ContinuousModification::ChangeController(_),
+                                ContinuousModification::ChangeController(_),
+                            ) => true,
+                            (a, b) => a == b,
+                        })
                 } else {
                     false
                 }

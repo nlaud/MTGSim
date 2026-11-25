@@ -1,0 +1,13 @@
+# 303.4e and 613.1b - "You" in an Aura's control effect is whoever controls the Aura, whichever seat that is
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+seat 1 battlefield: Test Bear x1
+seat 2 battlefield: Test Island x4
+seat 2 hand: Test Thief x1
+turn 2 main1 seat 2
+cast "Test Thief" target seat 1 "Test Bear"
+auto pay
+pass all
+expect seat 2 battlefield: Test Bear x1
+expect seat 1 battlefield: Test Bear x0

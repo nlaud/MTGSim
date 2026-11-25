@@ -239,6 +239,15 @@ pub enum ScenarioCmd {
         power: i32,
         toughness: i32,
     },
+    /// The seat's permanents untap and have been under its control since the turn began.
+    StartOfTurn {
+        seat: usize,
+    },
+    /// A permanent the seat controls is summoning sick, as `expect seat 1 "Name" is summoning sick`.
+    ExpectSummoningSick {
+        seat: usize,
+        name: String,
+    },
     /// The seat holds the card in hand but has no legal action to cast it now.
     ExpectCannotCast {
         seat: usize,
@@ -660,6 +669,18 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         if let Some((seat, rest)) = line
             .strip_prefix("expect seat ")
             .and_then(|rest| rest.split_once(' '))
+            && let Some(name) = rest.strip_suffix(" is summoning sick")
+        {
+            cmds.push(ScenarioCmd::ExpectSummoningSick {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+            });
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(' '))
             && let Some((name, pt)) = rest.rsplit_once(" is ")
             && let Some((p, t)) = pt.trim().split_once('/')
             && let (Ok(power), Ok(toughness)) = (p.parse::<i32>(), t.parse::<i32>())
@@ -714,6 +735,13 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 let items = parse_zone_items(rest)?;
                 cmds.push(ScenarioCmd::ExpectZone { seat, zone, items });
             }
+            continue;
+        }
+
+        if let Some(seat) = line.strip_prefix("start of turn seat ") {
+            cmds.push(ScenarioCmd::StartOfTurn {
+                seat: seat.trim().parse::<usize>()?,
+            });
             continue;
         }
 
