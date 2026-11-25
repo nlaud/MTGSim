@@ -43,7 +43,11 @@ pub enum PendingEvent {
         tapped: bool,
         counters: Vec<(CounterKind, Qty)>,
         as_enters_choice: Option<AsEntersChoice>,
-        copy_of: Option<(mtg_ir::CopiableValues, Vec<mtg_ir::ContinuousModification>)>,
+        copy_of: Option<(
+            mtg_ir::CopiableValues,
+            Vec<mtg_ir::ContinuousModification>,
+            Option<crate::copy::ArtSource>,
+        )>,
     },
     ZoneChange {
         object: GroupId,
@@ -745,7 +749,7 @@ impl Game {
                 copy_of,
                 ..
             } => {
-                if let Some((copiable, exceptions)) = copy_of {
+                if let Some((copiable, exceptions, art)) = copy_of {
                     let eid = self.gen_effect_id();
                     let ts = self.gen_timestamp();
                     self.continuous_effects.push(ContinuousEffectRecord {
@@ -761,6 +765,9 @@ impl Game {
                         filter: None,
                         condition: None,
                     });
+                    if let Some(art) = art {
+                        self.copy_art.push((eid, art));
+                    }
                     self.modify_battlefield_state(object, &Qty::ONE, |state| {
                         state.applied_effects.push(eid);
                     });
@@ -1197,10 +1204,11 @@ impl Game {
                     "That permanent cannot be copied".into(),
                 ));
             }
+            let art = self.art_source_of_object(chosen);
             if let (Some(copiable), PendingEvent::EntersBattlefield { copy_of, .. }) =
                 (self.copiable_values_of(chosen), &mut ev)
             {
-                *copy_of = Some((copiable, pending.exceptions));
+                *copy_of = Some((copiable, pending.exceptions, art));
             }
         }
         self.execute_final_event(ev);

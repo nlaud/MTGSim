@@ -535,3 +535,166 @@ fn test_copy_creature_k_times_makes_one_counted_pile() {
     assert_eq!(chars.power, Some(2));
     assert_eq!(chars.toughness, Some(2));
 }
+
+/// Rules 707.2 and 613.2: a copy shows the art of what it copied, and when a later copy effect
+/// applies, the art of that one. With no copy effect it shows its own art again.
+#[test]
+fn test_copy_shows_art_of_latest_copy_effect() {
+    use mtg_core::ContinuousEffectRecord;
+    use mtg_core::copy::ArtSource;
+
+    let creature = |id: &str, name: &str| {
+        CardDef::from_face(
+            id,
+            CardFace {
+                name: name.to_string(),
+                card_types: vec![CardType::Creature],
+                power: Some(2),
+                toughness: Some(2),
+                ..CardFace::default()
+            },
+        )
+    };
+    let mut cat = SimpleCatalog::new();
+    cat.add(creature("test-colossus", "Test Colossus"));
+    cat.add(creature("test-bear", "Test Bear"));
+    cat.add(CardDef::from_face(
+        "test-mimic",
+        CardFace {
+            name: "Test Mimic".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(0),
+            toughness: Some(0),
+            abilities: vec![Ability::Static(StaticAbility {
+                filter: Filter::SelfRef,
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffect {
+                    is_self: true,
+                    kind: ReplacementKind::EntersAsCopy {
+                        filter: Some(Filter::HasType(CardType::Creature)),
+                        exceptions: Vec::new(),
+                    },
+                    condition: None,
+                }),
+            })],
+            ..CardFace::default()
+        },
+    ));
+    let mut game = setup_game(Arc::new(cat));
+    let put = |game: &mut Game, card: &str| {
+        let id = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card(card, PlayerId(1)),
+            Qty::ONE,
+            false,
+            id,
+        );
+        id
+    };
+    let colossus = put(&mut game, "test-colossus");
+    let bear = put(&mut game, "test-bear");
+
+    let stack_id = game.gen_group_id();
+    game.stack.push_top(Group::new(
+        stack_id,
+        Qty::ONE,
+        ObjectState::new_card("test-mimic", PlayerId(0)),
+    ));
+    game.resolve_top_of_stack();
+    game.submit(Decision::ChooseCopy {
+        choice: Some(colossus),
+    })
+    .expect("choose copy");
+    let mimic = game
+        .battlefield
+        .groups
+        .iter()
+        .find(|g| matches!(&g.state.kind, ObjectKind::Card(id) if id == "test-mimic"))
+        .map(|g| g.id)
+        .expect("mimic on the battlefield");
+
+    let art_in_view = |game: &Game| {
+        game.seat_view(0)
+            .battlefield
+            .iter()
+            .find(|g| g.id == mimic)
+            .and_then(|g| g.state.art_source.clone())
+    };
+    let card = |id: &str| ArtSource::Card {
+        oracle_id: id.to_string(),
+        face: 0,
+    };
+    assert_eq!(art_in_view(&game), Some(card("test-colossus")));
+    // The full view (the Sandbox) carries the same art source.
+    let full_art = game
+        .full_view()
+        .battlefield
+        .iter()
+        .find(|g| g.id == mimic)
+        .and_then(|g| g.state.art_source.clone());
+    assert_eq!(full_art, Some(card("test-colossus")));
+    // The original shows its own art, so the view says nothing extra.
+    assert_eq!(
+        game.seat_view(0)
+            .battlefield
+            .iter()
+            .find(|g| g.id == colossus)
+            .and_then(|g| g.state.art_source.clone()),
+        None
+    );
+
+    // A second copy effect with a later timestamp wins.
+    let values = game.copiable_values_of(bear).expect("bear values");
+    let effect_id = game.gen_effect_id();
+    let timestamp = game.gen_timestamp();
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: effect_id,
+        timestamp,
+        source: mimic,
+        controller: 0,
+        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+        modification: ContinuousModification::Copy {
+            values: Box::new(values),
+            exceptions: Vec::new(),
+        },
+        filter: None,
+        condition: None,
+    });
+    game.copy_art.push((effect_id, card("test-bear")));
+    game.modify_battlefield_state(mimic, &Qty::ONE, |s| s.applied_effects.push(effect_id));
+    game.bump_characteristics_generation();
+    assert_eq!(art_in_view(&game), Some(card("test-bear")));
+
+    // A copy of the copy shows what the copy shows.
+    assert_eq!(
+        game.art_source_of_object(mimic),
+        Some(card("test-bear")),
+        "a copy of the mimic copies the bear art"
+    );
+
+    // With no copy effect left, the permanent shows its own art again.
+    game.continuous_effects.clear();
+    game.bump_characteristics_generation();
+    assert_eq!(art_in_view(&game), None);
+    assert_eq!(game.art_source_of_object(mimic), Some(card("test-mimic")));
+
+    // A face-down permanent shows no copied art.
+    game.continuous_effects.push(ContinuousEffectRecord {
+        id: effect_id,
+        timestamp,
+        source: mimic,
+        controller: 0,
+        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+        modification: ContinuousModification::Copy {
+            values: Box::new(game.copiable_values_of(bear).expect("bear values")),
+            exceptions: Vec::new(),
+        },
+        filter: None,
+        condition: None,
+    });
+    game.modify_battlefield_state(mimic, &Qty::ONE, |s| s.face_down = true);
+    game.bump_characteristics_generation();
+    assert_eq!(art_in_view(&game), None);
+    assert_eq!(game.art_source_of_object(mimic), None);
+}

@@ -2888,6 +2888,11 @@ html.vt-pov .hand-dock {
   font-size: 12px;
 }
 
+.why-art {
+  width: 72px;
+  flex: none;
+}
+
 .why-summary-item {
   display: flex;
   gap: 4px;

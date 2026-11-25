@@ -31,14 +31,24 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
       return;
     }
     let withdraw: (() => void) | null = null;
+    let granted = false;
     const ask = () => {
       withdraw ??= requestImage(src, () => {
+        granted = true;
         setGrantedSrc(src);
       });
     };
+    // An image that was let through but never settled holds a slot of the queue. When the card
+    // goes away or shows another image, the load stops, so the slot must go back.
+    const release = () => {
+      withdraw?.();
+      if (granted && !img.complete) {
+        imageSettled(src);
+      }
+    };
     if (typeof IntersectionObserver === 'undefined') {
       ask();
-      return () => withdraw?.();
+      return release;
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -52,7 +62,7 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
     observer.observe(img);
     return () => {
       observer.disconnect();
-      withdraw?.();
+      release();
     };
   }, [src, priority]);
 
@@ -62,6 +72,9 @@ export function CardImage({ src, alt, className, ariaHidden, priority = false }:
 
   return (
     <img
+      // A new element for each image, so the browser never shows the image of one card
+      // while another card's image loads in the same element.
+      key={src}
       ref={imgRef}
       src={shownSrc}
       alt={alt}

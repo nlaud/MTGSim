@@ -12,9 +12,9 @@ use mtg_cards::{
     BulkImporter, CardDatabase, DeckStore, DownloadProgress, ScryfallClient, UpdatePhase,
     parse_decklist, validate_deck,
 };
-use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tower_http::services::{ServeDir, ServeFile};
 pub use types::*;
@@ -437,19 +437,7 @@ async fn handle_card_image(
         // Download image
         match client.download_image_bytes(&remote_url) {
             Ok(bytes) => {
-                let temp_path = images_dir.join(format!(
-                    ".tmp-{}-{}.img",
-                    std::process::id(),
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos()
-                ));
-                if let Ok(mut f) = File::create(&temp_path) {
-                    let _ = f.write_all(&bytes);
-                    let _ = f.flush();
-                    let _ = std::fs::rename(&temp_path, &cached_path);
-                }
+                store_cached_image(&images_dir, &cached_path, &bytes);
                 Ok(bytes)
             }
             Err(_) => Err(StatusCode::BAD_GATEWAY),
@@ -474,6 +462,36 @@ async fn handle_card_image(
         }
         Err(status) => status.into_response(),
     }
+}
+
+/// Counts the temporary image files of this process, so that no two downloads share a name.
+static TEMP_IMAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Returns a temporary file name that no other download uses. A clock reading is not enough:
+/// two downloads that finish in the same clock tick would write one file and swap their
+/// images in the cache.
+fn temp_image_path(images_dir: &Path) -> PathBuf {
+    let n = TEMP_IMAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    images_dir.join(format!(".tmp-{}-{n}.img", std::process::id()))
+}
+
+/// Writes a downloaded image to its cache file. The bytes go to a file of their own first,
+/// and the file moves into place whole, so a reader never sees a part of an image or the
+/// bytes of another image.
+fn store_cached_image(images_dir: &Path, cached_path: &Path, bytes: &[u8]) {
+    let temp_path = temp_image_path(images_dir);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .and_then(|mut f| {
+            f.write_all(bytes)?;
+            f.flush()
+        });
+    if written.is_ok() && std::fs::rename(&temp_path, cached_path).is_ok() {
+        return;
+    }
+    let _ = std::fs::remove_file(&temp_path);
 }
 
 /// Returns the media type of an image from its file signature.
@@ -667,6 +685,46 @@ mod tests {
         assert_eq!(image_content_type(&[0xFF, 0xD8, 0xFF, 0xE0]), "image/jpeg");
     }
 
+    #[test]
+    fn temp_image_paths_never_repeat() {
+        let dir = Path::new("images");
+        let paths: std::collections::HashSet<PathBuf> =
+            (0..1000).map(|_| temp_image_path(dir)).collect();
+        assert_eq!(paths.len(), 1000);
+    }
+
+    #[test]
+    fn concurrent_stores_keep_each_image_in_its_own_file() {
+        let dir = tempdir().expect("cache dir");
+        let handles: Vec<_> = (0..64u8)
+            .map(|i| {
+                let dir = dir.path().to_path_buf();
+                std::thread::spawn(move || {
+                    let bytes = vec![i; 4096 + usize::from(i)];
+                    store_cached_image(&dir, &dir.join(format!("card-{i}.img")), &bytes);
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("store thread");
+        }
+        for i in 0..64u8 {
+            let stored = fs::read(dir.path().join(format!("card-{i}.img"))).expect("stored image");
+            assert_eq!(stored, vec![i; 4096 + usize::from(i)], "card {i}");
+        }
+        let leftovers = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".tmp")
+            })
+            .count();
+        assert_eq!(leftovers, 0);
+    }
+
     #[tokio::test]
     async fn test_version_endpoint() {
         let temp_web = tempdir().expect("failed to create tempdir");
@@ -845,6 +903,47 @@ mod tests {
         let res = server_app.clone().oneshot(req).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers()["content-type"], "image/png");
+
+        // 5b. Many different images at once. Each answer must be its own image, and a second
+        // request for it, now served from the cache, must return the same bytes.
+        let mut uris = Vec::new();
+        for digit in ['1', '2', '3'] {
+            let id = |n: usize| digit.to_string().repeat(n);
+            let id = format!("{}-{}-{}-{}-{}", id(8), id(4), id(4), id(4), id(12));
+            for size in ["grid", "display", "art"] {
+                uris.push(format!("/api/images/{id}/0/{size}"));
+            }
+        }
+        let fetch_all = |app: Router, uris: Vec<String>| async move {
+            let mut tasks = Vec::new();
+            for uri in uris {
+                let app = app.clone();
+                tasks.push(tokio::spawn(async move {
+                    let req = Request::builder().uri(&uri).body(Body::empty()).unwrap();
+                    let res = app.oneshot(req).await.unwrap();
+                    assert_eq!(res.status(), StatusCode::OK, "{uri}");
+                    res.into_body().collect().await.unwrap().to_bytes()
+                }));
+            }
+            let mut out = Vec::new();
+            for task in tasks {
+                out.push(task.await.unwrap());
+            }
+            out
+        };
+        let first = fetch_all(server_app.clone(), uris.clone()).await;
+        let second = fetch_all(server_app.clone(), uris.clone()).await;
+        assert_eq!(first, second, "the cache returned a different image");
+        for (i, a) in first.iter().enumerate() {
+            for (j, b) in first.iter().enumerate() {
+                assert!(
+                    i == j || a != b,
+                    "{} and {} returned one image",
+                    uris[i],
+                    uris[j]
+                );
+            }
+        }
 
         // 6. Stop fake server and check that a NEW router over the same folders
         // still lists decks, validates them and serves cached images with no network!

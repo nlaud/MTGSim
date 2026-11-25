@@ -48,6 +48,7 @@ fn wombat(power: i32, keywords: Vec<KeywordId>, source: Option<&str>) -> TokenDe
         abilities: vec![],
         mana_cost: None,
         source: source.map(str::to_string),
+        copy_art: None,
     }
 }
 

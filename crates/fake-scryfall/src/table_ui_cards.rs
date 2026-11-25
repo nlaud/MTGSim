@@ -220,5 +220,18 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
 * You gain 3 life.",
             serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
         ),
+        card(
+            58,
+            "Synthetic Clone",
+            "{0}",
+            "Creature - Shapeshifter",
+            "You may have this creature enter as a copy of a creature with power 2 or less.",
+            serde_json::json!({
+                "power": "0",
+                "toughness": "0",
+                "colors": ["U"],
+                "color_identity": ["U"]
+            }),
+        ),
     ]
 }

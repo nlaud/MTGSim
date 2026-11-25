@@ -42,6 +42,7 @@ export const CARD = {
   mirrorMage: 55,
   restorer: 56,
   inscription: 57,
+  clone: 58,
   mountain: 17,
   forest: 18,
 } as const;

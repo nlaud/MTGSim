@@ -93,4 +93,19 @@ describe('WhyInspectorDialog', () => {
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('shows the art it is given, which is the copied art for a copy', () => {
+    render(
+      <WhyInspectorDialog
+        group={sampleGroup()}
+        cardName="Synthetic Bear"
+        artUrl="/api/images/copied-printing/0/grid"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('img', { name: 'Synthetic Bear' })).toHaveAttribute(
+      'src',
+      '/api/images/copied-printing/0/grid',
+    );
+  });
 });

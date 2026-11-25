@@ -52,6 +52,11 @@ pub struct ObjectViewState {
     pub subtypes: Vec<String>,
     #[serde(default)]
     pub colors: Vec<Color>,
+    /// The object whose art the permanent shows when it is a copy of something (rule 707.2).
+    /// None for a permanent that shows its own art, and for a face-down one.
+    #[serde(default)]
+    #[ts(optional)]
+    pub art_source: Option<crate::copy::ArtSource>,
     /// The face in use, for a card with more than one face.
     #[serde(default)]
     #[ts(optional)]
@@ -128,6 +133,7 @@ impl GroupView {
                 supertypes: chars.map(|c| c.supertypes.clone()).unwrap_or_default(),
                 subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
                 colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
+                art_source: None,
                 current_face: Some(g.state.current_face),
                 x_value: g.state.x_value.clone(),
                 chosen_modes: g.state.chosen_modes.clone(),
@@ -272,10 +278,12 @@ impl Game {
                 .groups
                 .iter()
                 .map(|g| {
-                    GroupView::from_group_with_characteristics(
+                    let mut view = GroupView::from_group_with_characteristics(
                         g,
                         Some(&self.compute_characteristics(g)),
-                    )
+                    );
+                    view.state.art_source = self.copy_effect_art(g.id);
+                    view
                 })
                 .collect(),
             stack: self.stack.runs.iter().map(GroupView::from_group).collect(),
@@ -327,6 +335,7 @@ impl Game {
                 .map(|g| {
                     let mut shown = g.clone();
                     shown.state.controller = PlayerId(self.effective_controller(g));
+                    shown.state.art_source = self.copy_effect_art(g.id);
                     shown
                 })
                 .collect(),

@@ -43,4 +43,20 @@ describe('imageQueue', () => {
     imageSettled('/img/0');
     expect(late).not.toHaveBeenCalled();
   });
+
+  it('grants each request for its own image, whatever the order they settle in', () => {
+    const granted: string[] = [];
+    const srcs = Array.from({ length: 20 }, (_, i) => `/img/${i.toString()}`);
+    for (const src of srcs) {
+      requestImage(src, () => granted.push(src));
+    }
+    // Settle the loading images, last requested first, until every request was granted.
+    for (let round = 0; round < srcs.length && granted.length < srcs.length; round++) {
+      for (const src of [...granted].reverse()) {
+        imageSettled(src);
+      }
+    }
+    expect(new Set(granted).size).toBe(granted.length);
+    expect(granted.sort()).toEqual([...srcs].sort());
+  });
 });
