@@ -1,0 +1,13 @@
+# 601.2c - Two different uses of the word target may choose the same object
+card "Test Mountain" Land - Mountain
+card "Test Bear A" {1}{G} Creature - Bear 2/2
+card "Test Rite" {1}{R} Instant: Destroy target creature. Its controller gains life equal to its power.\nTarget creature gets +1/+1 until end of turn.
+seat 1 battlefield: Test Mountain x2
+seat 1 hand: Test Rite x1
+seat 2 battlefield: Test Bear A x1
+turn 1 main1 seat 1
+cast "Test Rite"
+target seat 2 "Test Bear A" target seat 2 "Test Bear A"
+auto pay
+pass all
+expect seat 2 graveyard: Test Bear A x1

@@ -3,12 +3,16 @@ import type { Page } from '@playwright/test';
 import {
   CARD,
   clickHandCard,
+  countCard,
   currentView,
   makeTokens,
   moveCard,
+  passButton,
   passOnce,
+  passUntil,
   seedDeck,
   startSandboxGame,
+  switchPov,
   syncCards,
   takeScreenshot,
   takeSeat,
@@ -23,6 +27,8 @@ const FLASHBACK_DECK = 'UI2 Flashback Deck';
 const SACRIFICE_DECK = 'UI2 Sacrifice Deck';
 const CONTROL_DECK = 'UI2 Control Deck';
 const PURGE_DECK = 'UI2 Purge Deck';
+const RECALL_DECK = 'UI3 Recall Deck';
+const TWIN_DECK = 'UI3 Twin Deck';
 
 /** Waits for Main 1 of the first turn, then gives a seat every priority. */
 async function sitDown(page: Page, seat: number) {
@@ -63,6 +69,12 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       ['20 Synthetic Seizure', '20 Synthetic Squire'].join('\n'),
     );
     await seedDeck(request, PURGE_DECK, ['20 Synthetic Purge', '20 Synthetic Squire'].join('\n'));
+    await seedDeck(
+      request,
+      RECALL_DECK,
+      ['14 Synthetic Recall', '13 Synthetic Forest', '13 Synthetic Halo'].join('\n'),
+    );
+    await seedDeck(request, TWIN_DECK, ['20 Synthetic Twin', '20 Synthetic Halo'].join('\n'));
   });
 
   test('a kicked spell can choose any number of modes', async ({ page }) => {
@@ -272,5 +284,78 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await passOnce(page);
     await expect(seat(opp).locator('.bf-tile')).toHaveCount(0, { timeout: 10000 });
     await expect(seat(third).locator('.bf-tile')).toHaveCount(0);
+  });
+  test('a copy of a modal spell changes only the target that has a new choice', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { me, opp } = await startSandboxGame(page, [RECALL_DECK, TWIN_DECK], {
+      needs: [CARD.recall, CARD.forest, CARD.halo],
+      otherNeeds: [CARD.twin, CARD.halo],
+    });
+    // Seat `me` has a land card and an enchantment card in its graveyard. Seat `opp` has
+    // only an enchantment card in its graveyard, so a copy it makes has a new choice for the
+    // enchantment mode but none for the land mode.
+    await moveCard(page, CARD.forest, 'hand', 'graveyard', me);
+    await moveCard(page, CARD.halo, 'hand', 'graveyard', me);
+    await moveCard(page, CARD.halo, 'hand', 'graveyard', opp);
+    await sitDown(page, me);
+
+    await clickHandCard(page, 'Synthetic Recall');
+    const modes = page.getByRole('dialog', { name: 'Modes: Synthetic Recall' });
+    await modes.getByRole('checkbox', { name: /land card/ }).click();
+    await modes.getByRole('checkbox', { name: /enchantment card/ }).click();
+    await modes.getByRole('button', { name: 'Confirm' }).click();
+
+    const targets = page.getByRole('dialog', { name: 'Choose a target' });
+    await expect(targets).toContainText('Choose target (1/2): a land card in your graveyard');
+    await targets.getByRole('radio', { name: 'Synthetic Forest' }).click();
+    await targets.getByRole('button', { name: /^Choose/ }).click();
+    await expect(targets).toContainText(
+      'Choose target (2/2): an enchantment card in your graveyard',
+    );
+    await targets.getByRole('radio', { name: 'Synthetic Halo' }).click();
+    await targets.getByRole('button', { name: /^Choose/ }).click();
+    await expect(
+      page.locator('.stack-panel .stk', { hasText: 'Synthetic Recall' }).locator('.stk-note'),
+    ).toHaveText('Modes 1, 2');
+
+    // The other seat answers with a copy of it.
+    await passOnce(page);
+    await takeSeat(page, opp);
+    await clickHandCard(page, 'Synthetic Twin');
+    await expect(page.locator('.pass-status')).toHaveText(
+      'Choose target: an instant or sorcery spell',
+    );
+    await page.locator('.stack-panel .stk.target-legal').click();
+    await passOnce(page);
+
+    // Both modes keep their modes. The land mode has no new choice, so it is not asked: the
+    // enchantment mode lists the new choice and the current target, and Cancel is not offered.
+    const copyTargets = page.getByRole('dialog', { name: 'Choose a target' });
+    for (let i = 0; i < 30 && !(await copyTargets.isVisible()); i++) {
+      if ((await passButton(page).count()) > 0 && (await passButton(page).isEnabled())) {
+        await passButton(page).click();
+      }
+      await page.waitForTimeout(150);
+    }
+    await expect(copyTargets).toContainText(
+      'Choose a new target for the copy (2/2): an enchantment card in your graveyard',
+    );
+    await expect(copyTargets.getByRole('radio')).toHaveCount(2);
+    await expect(copyTargets.getByRole('radio', { name: /current target/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    await takeScreenshot(page, 'phase4-copy-new-targets.png');
+    await copyTargets
+      .getByRole('radio', { name: /^Synthetic Halo\s+in Seat \d's graveyard$/ })
+      .click();
+    await copyTargets.getByRole('button', { name: /^Choose/ }).click();
+
+    // The copy returns the new enchantment to its controller. The original does the rest.
+    await expect(page.locator('.stack-panel .stk', { hasText: 'Synthetic Recall' })).toHaveCount(2);
+    await passUntil(page, (view) => view.stack.length === 0);
+    await switchPov(page, 'sandbox');
+    expect(await countCard(page, 'hand', opp, CARD.halo)).toBeGreaterThanOrEqual(1);
+    expect(await countCard(page, 'graveyard', me, CARD.forest)).toBe(0);
   });
 });

@@ -26,6 +26,7 @@ const TOKEN_KEYWORDS: [KeywordId, string][] = [
   ['haste', 'Haste'],
   ['defender', 'Defender'],
   ['hexproof', 'Hexproof'],
+  ['shroud', 'Shroud'],
   ['indestructible', 'Indestructible'],
 ];
 

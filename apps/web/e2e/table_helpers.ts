@@ -43,6 +43,9 @@ export const CARD = {
   restorer: 56,
   inscription: 57,
   clone: 58,
+  recall: 70,
+  twin: 71,
+  halo: 72,
   mountain: 17,
   forest: 18,
 } as const;

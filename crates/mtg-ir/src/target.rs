@@ -44,14 +44,30 @@ impl TargetSpec {
     }
 
     /// One slot per target a player must choose: a spec that asks for several targets
-    /// ("two target lands") becomes that many single slots (rule 115.1d).
+    /// ("two target lands") becomes that many slots (rule 115.1d). Each of those slots keeps
+    /// the count of its spec, so that `slot_groups` can tell which slots answer one use of the
+    /// word "target" (rule 601.2c).
     pub fn into_slots(specs: Vec<TargetSpec>) -> Vec<TargetSpec> {
         specs
             .into_iter()
             .flat_map(|spec| {
                 let count = spec.count.max(1);
-                (0..count).map(move |_| TargetSpec::single(spec.filter.clone()))
+                (0..count).map(move |_| TargetSpec::new(spec.filter.clone(), count))
             })
             .collect()
+    }
+
+    /// For each slot made by `into_slots`, the number of the use of the word "target" it
+    /// answers. Slots with the same number must hold different targets (rule 601.2c).
+    pub fn slot_groups(slots: &[TargetSpec]) -> Vec<usize> {
+        let mut groups = Vec::with_capacity(slots.len());
+        let (mut group, mut index) = (0, 0);
+        while index < slots.len() {
+            let size = (slots[index].count.max(1) as usize).min(slots.len() - index);
+            groups.extend(std::iter::repeat_n(group, size));
+            index += size;
+            group += 1;
+        }
+        groups
     }
 }

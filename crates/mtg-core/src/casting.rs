@@ -38,15 +38,81 @@ impl Game {
             .iter()
             .enumerate()
             .filter(|(_, mode)| {
-                let mut specs: Vec<&TargetSpec> = mode.targets.iter().collect();
-                specs.extend(mode.effects.iter().filter_map(|e| e.target_spec()));
-                specs.iter().all(|spec| match &spec.filter {
-                    TargetFilter::PerOpponent(_) => true,
-                    filter => !self.get_legal_target_choices(seat, filter).is_empty(),
-                })
+                // A parsed mode lists the targets of its effects in `targets` too, and a
+                // target is asked for once.
+                let mut specs: Vec<TargetSpec> = mode.targets.clone();
+                for spec in mode.effects.iter().filter_map(|e| e.target_spec()) {
+                    if !specs.contains(spec) {
+                        specs.push(spec.clone());
+                    }
+                }
+                self.targets_choosable(seat, None, &specs)
             })
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// One slot per target `seat` must choose for these target specs. A spec that asks for
+    /// several targets gives several slots (rule 115.1d), and a "for each opponent" spec gives
+    /// one slot for each opponent (rule 115.1c).
+    pub(crate) fn expand_target_slots(
+        &self,
+        seat: usize,
+        specs: Vec<TargetSpec>,
+    ) -> Vec<TargetSpec> {
+        let mut slots = Vec::new();
+        for spec in TargetSpec::into_slots(specs) {
+            if let TargetFilter::PerOpponent(inner) = &spec.filter {
+                for other_seat in 0..self.players.len() {
+                    if other_seat == seat {
+                        continue;
+                    }
+                    slots.push(TargetSpec::single(match &**inner {
+                        TargetFilter::Permanent(f) => TargetFilter::Permanent(Filter::And(vec![
+                            f.clone(),
+                            Filter::ControlledByPlayer(other_seat),
+                        ])),
+                        other => other.clone(),
+                    }));
+                }
+            } else {
+                slots.push(spec);
+            }
+        }
+        slots
+    }
+
+    /// Whether `seat` can choose a legal target for every slot of these target specs. The
+    /// targets that answer one use of the word "target" must all be different, so a spec
+    /// for two targets needs two legal choices (rule 601.2c).
+    pub(crate) fn targets_choosable(
+        &self,
+        seat: usize,
+        source: Option<GroupId>,
+        specs: &[TargetSpec],
+    ) -> bool {
+        // A "for each opponent" spec asks for a target of each opponent that has one.
+        let asked: Vec<TargetSpec> = specs
+            .iter()
+            .filter(|spec| !matches!(spec.filter, TargetFilter::PerOpponent(_)))
+            .cloned()
+            .collect();
+        let slots = self.expand_target_slots(seat, asked);
+        let groups = TargetSpec::slot_groups(&slots);
+        for (index, slot) in slots.iter().enumerate() {
+            if index > 0 && groups[index - 1] == groups[index] {
+                continue;
+            }
+            let needed = groups.iter().filter(|g| **g == groups[index]).count();
+            if self
+                .get_legal_target_choices_from(seat, &slot.filter, source)
+                .len()
+                < needed
+            {
+                return false;
+            }
+        }
+        true
     }
 
     /// The generic mana a "costs {X} less" static ability takes off a spell.
@@ -254,6 +320,7 @@ impl Game {
                             max_modes: max_m,
                             modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
                             legal_modes: self.legal_mode_indices(seat, modes),
+                            cancellable: true,
                         });
                         return Ok(());
                     }
@@ -266,22 +333,31 @@ impl Game {
                     spell_group_id: pending.spell_group_id,
                     min: Qty::ZERO,
                     max: None,
+                    cancellable: true,
                 });
                 return Ok(());
             }
 
-            let targets =
-                TargetSpec::into_slots(activation.ability.targets_for_modes(&pending.chosen_modes));
+            let targets = self.expand_target_slots(
+                seat,
+                activation.ability.targets_for_modes(&pending.chosen_modes),
+            );
             if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
                 let mut legal_choices = Vec::new();
                 for spec in &targets {
-                    legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
+                    legal_choices.push(self.get_legal_target_choices_from(
+                        seat,
+                        &spec.filter,
+                        Some(pending.spell_group_id),
+                    ));
                 }
                 self.pending_request = Some(DecisionRequest::ChooseTargets {
                     seat,
                     spell_group_id: pending.spell_group_id,
                     targets,
                     legal_choices,
+                    current: Vec::new(),
+                    cancellable: true,
                 });
                 return Ok(());
             }
@@ -308,6 +384,7 @@ impl Game {
                             filter: filter.clone(),
                             count: count_qty,
                             options,
+                            cancellable: true,
                         });
                         return Ok(());
                     }
@@ -381,9 +458,7 @@ impl Game {
                     };
                     faces.iter().all(|face| {
                         face.modal_modes().is_some()
-                            || face.spell_targets_owned().iter().all(|spec| {
-                                !self.get_legal_target_choices(seat, &spec.filter).is_empty()
-                            })
+                            || self.targets_choosable(seat, None, &face.spell_targets_owned())
                     })
                 })
                 .collect();
@@ -392,6 +467,7 @@ impl Game {
                     seat,
                     spell_group_id: group_id,
                     options,
+                    cancellable: true,
                 });
                 return Ok(());
             } else if let Some(opt) = options.first() {
@@ -434,6 +510,7 @@ impl Game {
                         max_modes: max_m,
                         modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
                         legal_modes: self.legal_mode_indices(seat, modes),
+                        cancellable: true,
                     });
                     return Ok(());
                 }
@@ -447,6 +524,7 @@ impl Game {
                 spell_group_id: group_id,
                 min: Qty::ZERO,
                 max: None,
+                cancellable: true,
             });
             return Ok(());
         }
@@ -459,26 +537,7 @@ impl Game {
         } else {
             active_face.targets_for_modes(&pending.chosen_modes)
         };
-        let mut targets = Vec::new();
-        for spec in TargetSpec::into_slots(raw_targets) {
-            if let TargetFilter::PerOpponent(ref inner) = spec.filter {
-                for (other_seat, _) in self.players.iter().enumerate() {
-                    if other_seat != seat {
-                        targets.push(TargetSpec::single(match &**inner {
-                            TargetFilter::Permanent(f) => {
-                                TargetFilter::Permanent(Filter::And(vec![
-                                    f.clone(),
-                                    Filter::ControlledByPlayer(other_seat),
-                                ]))
-                            }
-                            other => other.clone(),
-                        }));
-                    }
-                }
-            } else {
-                targets.push(spec);
-            }
-        }
+        let targets = self.expand_target_slots(seat, raw_targets);
 
         if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
             let mut legal_choices = Vec::new();
@@ -490,6 +549,8 @@ impl Game {
                 spell_group_id: group_id,
                 targets,
                 legal_choices,
+                current: Vec::new(),
+                cancellable: true,
             });
             return Ok(());
         }
@@ -513,6 +574,7 @@ impl Game {
                         filter: filter.clone(),
                         count: count_qty,
                         options,
+                        cancellable: true,
                     });
                     return Ok(());
                 }
@@ -615,6 +677,7 @@ impl Game {
             mana_pool: Box::new(self.players[seat].mana_pool.clone()),
             can_auto_pay: can_auto,
             mana_abilities: self.mana_ability_actions(seat),
+            cancellable: true,
         });
         Ok(())
     }
@@ -1173,6 +1236,7 @@ impl Game {
             filter: filter.clone(),
             count: count_qty,
             options,
+            cancellable: true,
         });
         Ok(true)
     }
@@ -1265,6 +1329,7 @@ impl Game {
             vehicle,
             power,
             options,
+            cancellable: true,
         });
         Ok(true)
     }

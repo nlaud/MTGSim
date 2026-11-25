@@ -1,0 +1,9 @@
+# 601.2c - A spell that needs two different targets cannot be cast when only one choice exists
+card "Test Mountain" Land - Mountain
+card "Test Bear A" {1}{G} Creature - Bear 2/2
+card "Test Rift" {R}{R} Instant: Destroy two target creatures.
+seat 1 battlefield: Test Mountain x2
+seat 1 hand: Test Rift x1
+seat 2 battlefield: Test Bear A x1
+turn 1 main1 seat 1
+expect seat 1 cannot cast "Test Rift"

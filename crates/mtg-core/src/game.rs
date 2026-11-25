@@ -1256,7 +1256,7 @@ impl Game {
                         || chars.card_types.contains(&CardType::Battle)
                     {
                         let is_opp = chars.controller != seat;
-                        if !is_hexproof_against(&chars.keywords, is_opp) {
+                        if !is_untargetable_by(&chars.keywords, is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }
@@ -1286,7 +1286,7 @@ impl Game {
                     if self.matches_static_ability_filter(g, f, source.unwrap_or(g.id), seat) {
                         let chars = self.compute_characteristics(g);
                         let is_opp = chars.controller != seat;
-                        if !is_hexproof_against(&chars.keywords, is_opp) {
+                        if !is_untargetable_by(&chars.keywords, is_opp) {
                             choices.push(TargetChoice::Object(g.id));
                         }
                     }
@@ -1302,15 +1302,21 @@ impl Game {
                 }
             }
             TargetFilter::Spell(f) => {
+                // A spell on the stack, not an ability, and never the spell that targets
+                // (rule 115.5).
                 for r in &self.stack.runs {
-                    if self.state_matches_filter(&r.state, f, seat) {
+                    if Some(r.id) != source
+                        && !matches!(r.state.kind, ObjectKind::Ability(_))
+                        && self.state_matches_filter(&r.state, f, seat)
+                    {
                         choices.push(TargetChoice::Object(r.id));
                     }
                 }
             }
             TargetFilter::Ability(f) => {
                 for r in &self.stack.runs {
-                    if matches!(r.state.kind, ObjectKind::Ability(_))
+                    if Some(r.id) != source
+                        && matches!(r.state.kind, ObjectKind::Ability(_))
                         && self.stack_ability_matches(&r.state, f, seat)
                     {
                         choices.push(TargetChoice::Object(r.id));
@@ -1581,6 +1587,14 @@ impl Game {
                 }
             }
             Decision::CancelCast => {
+                let req = self.pending_request.as_ref().ok_or_else(|| {
+                    DecisionError::InvalidDecision("No pending request".to_string())
+                })?;
+                if !req.cancellable() {
+                    return Err(DecisionError::InvalidDecision(
+                        "Cannot cancel a mandatory choice".to_string(),
+                    ));
+                }
                 // Backing out of a question about an activation's cost: nothing was paid.
                 if let Some((_, prior_request)) = self.pending_activation.take() {
                     self.pending_request = Some(prior_request);
@@ -1856,6 +1870,7 @@ impl Game {
                     spell_group_id,
                     targets: specs,
                     legal_choices,
+                    ..
                 } = req
                 else {
                     return Err(DecisionError::InvalidDecision(
@@ -1875,6 +1890,18 @@ impl Game {
                         return Err(DecisionError::InvalidDecision(
                             "Illegal target choice".to_string(),
                         ));
+                    }
+                }
+                // One use of the word "target" cannot take the same object or player twice,
+                // though two uses can (rule 601.2c).
+                let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
+                for first in 0..targets.len() {
+                    for second in first + 1..targets.len() {
+                        if groups[first] == groups[second] && targets[first] == targets[second] {
+                            return Err(DecisionError::InvalidDecision(
+                                "The same target cannot be chosen twice for one target".to_string(),
+                            ));
+                        }
                     }
                 }
 
@@ -2071,7 +2098,7 @@ impl Game {
                             targets.push(spec.clone());
                         }
                     }
-                    let targets = mtg_ir::target::TargetSpec::into_slots(targets);
+                    let targets = self.expand_target_slots(seat, targets);
 
                     if !targets.is_empty() {
                         let mut legal_choices = Vec::new();
@@ -2117,6 +2144,8 @@ impl Game {
                             spell_group_id: group_id,
                             targets,
                             legal_choices,
+                            current: Vec::new(),
+                            cancellable: true,
                         });
                         self.decision_log.push(Decision::ActivateAbility {
                             group_id,

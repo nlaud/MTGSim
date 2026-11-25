@@ -233,5 +233,29 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
                 "color_identity": ["U"]
             }),
         ),
+        card(
+            70,
+            "Synthetic Recall",
+            "{0}",
+            "Sorcery",
+            "Choose one or both -\n* Return target land card from your graveyard to your hand.\n* Return target enchantment card from your graveyard to your hand.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
+        ),
+        card(
+            71,
+            "Synthetic Twin",
+            "{0}",
+            "Instant",
+            "Copy target instant or sorcery spell. You may choose new targets for the copy.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            72,
+            "Synthetic Halo",
+            "{0}",
+            "Enchantment",
+            "",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
     ]
 }

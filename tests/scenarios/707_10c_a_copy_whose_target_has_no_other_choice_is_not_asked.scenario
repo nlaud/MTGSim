@@ -1,0 +1,17 @@
+# 707.10c - When the only legal target of a copy is the original one, nothing is asked, and the copy ceases to exist when it is done
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+seat 1 battlefield: Test Island x2, Test Swamp x1
+seat 1 hand: Test Doom x1, Test Twin x1
+seat 2 battlefield: Test Bear x1
+turn 1 main1 seat 1
+cast "Test Doom" target seat 2 "Test Bear"
+auto pay
+cast "Test Twin" target seat 1 "Test Doom"
+auto pay
+pass all
+expect seat 2 graveyard: Test Bear x1
+expect seat 1 graveyard: Test Doom x1, Test Twin x1

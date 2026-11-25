@@ -286,6 +286,7 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                             .map_err(|e| anyhow!("Failed to choose X for '{name}': {e}"))?;
                             req = game.advance();
                         }
+                        DecisionRequest::ChooseTargets { .. } if targets.is_empty() => break,
                         DecisionRequest::ChooseTargets { .. } => {
                             let mut chosen = Vec::new();
                             for t in &targets {
@@ -754,6 +755,53 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
                 game.submit(Decision::ChooseTargets { targets: chosen })
                     .map_err(|e| anyhow!("Failed to choose targets: {e}"))?;
             }
+            ScenarioCmd::ExpectRefusedTargets(targets) => {
+                let chosen = targets
+                    .iter()
+                    .map(|t| resolve_target_arg(&game, t))
+                    .collect::<Result<Vec<_>>>()?;
+                let before = game.pending_request.clone();
+                if game
+                    .submit(Decision::ChooseTargets { targets: chosen })
+                    .is_ok()
+                {
+                    return Err(anyhow!("The engine accepted targets it should refuse"));
+                }
+                if game.pending_request != before {
+                    return Err(anyhow!("A refused choice of targets changed the question"));
+                }
+            }
+            ScenarioCmd::ExpectLegalTargets { slot, targets } => {
+                let Some(DecisionRequest::ChooseTargets { legal_choices, .. }) =
+                    game.pending_request.clone()
+                else {
+                    return Err(anyhow!("No question about targets is pending"));
+                };
+                let offered = legal_choices
+                    .get(slot - 1)
+                    .ok_or_else(|| anyhow!("The question has no target slot {slot}"))?;
+                let mut expected = targets
+                    .iter()
+                    .map(|t| resolve_target_arg(&game, t))
+                    .collect::<Result<Vec<_>>>()?;
+                let mut offered = offered.clone();
+                expected.sort_by_key(|t| format!("{t:?}"));
+                offered.sort_by_key(|t| format!("{t:?}"));
+                if offered != expected {
+                    return Err(anyhow!(
+                        "Slot {slot} offers {offered:?}, expected {expected:?}"
+                    ));
+                }
+            }
+            ScenarioCmd::ExpectCancelRefused => {
+                let before = game.pending_request.clone();
+                if game.submit(Decision::CancelCast).is_ok() {
+                    return Err(anyhow!("The engine let a mandatory choice be cancelled"));
+                }
+                if game.pending_request != before {
+                    return Err(anyhow!("A refused cancel changed the question"));
+                }
+            }
             ScenarioCmd::ChooseCopy(choice) => {
                 let choice = match choice {
                     Some((seat, name)) => Some(
@@ -1063,6 +1111,19 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
         return Err(anyhow!("Effect mismatch: {mismatch}"));
     }
     Ok(())
+}
+
+/// The target a scenario line names: a player, or an object of a seat on the battlefield, the
+/// stack or in a graveyard.
+fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {
+    match target {
+        TargetArg::Player(seat) => Ok(TargetChoice::Player(PlayerId(seat - 1))),
+        TargetArg::Object { seat, name } => find_card_on_battlefield(game, seat - 1, name)
+            .or_else(|| find_card_on_stack(game, seat - 1, name))
+            .or_else(|| find_card_in_graveyard(game, seat - 1, name))
+            .map(TargetChoice::Object)
+            .ok_or_else(|| anyhow!("Target object '{name}' not found for seat {seat}")),
+    }
 }
 
 fn parse_mana_color(s: &str) -> Result<ManaColor> {

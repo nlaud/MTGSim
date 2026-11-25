@@ -212,6 +212,15 @@ pub enum ScenarioCmd {
     Pass,
     PassAll,
     ChooseTargets(Vec<TargetArg>),
+    /// The engine must refuse this choice of targets, and the game keeps waiting for one.
+    ExpectRefusedTargets(Vec<TargetArg>),
+    /// The targets the pending question offers for one slot (counting from 1), exactly.
+    ExpectLegalTargets {
+        slot: usize,
+        targets: Vec<TargetArg>,
+    },
+    /// The engine must refuse to cancel the pending question: it is a mandatory choice.
+    ExpectCancelRefused,
     /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
     ChooseColor(String),
@@ -557,6 +566,30 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if line == "pass all" {
             cmds.push(ScenarioCmd::PassAll);
+            continue;
+        }
+
+        if line == "expect cancel refused" {
+            cmds.push(ScenarioCmd::ExpectCancelRefused);
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect refused ")
+            && (rest.starts_with("target ") || rest.starts_with("choose target "))
+        {
+            let (targets, _) = parse_cast_args(rest)?;
+            cmds.push(ScenarioCmd::ExpectRefusedTargets(targets));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect legal targets ")
+            && let Some((slot, list)) = rest.split_once(':')
+        {
+            let (targets, _) = parse_cast_args(list)?;
+            cmds.push(ScenarioCmd::ExpectLegalTargets {
+                slot: slot.trim().parse::<usize>()?,
+                targets,
+            });
             continue;
         }
 

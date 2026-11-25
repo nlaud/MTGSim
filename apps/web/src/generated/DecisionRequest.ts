@@ -21,7 +21,16 @@ import type { TriggerGroupView } from "./TriggerGroupView";
 /**
  * A request from the engine for a player to make a choice.
  */
-export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
+export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, 
+/**
+ * The targets a copy has now, when the question is about choosing new targets for it:
+ * choosing the same target again leaves it unchanged (rule 707.10c). Empty otherwise.
+ */
+current: Array<TargetChoice>, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
 /**
  * The part of `cost` that the mana pool does not cover yet.
  */
@@ -29,7 +38,11 @@ remaining: ManaCost, canAutoPay: boolean,
 /**
  * The mana abilities the player can activate to pay by hand.
  */
-manaAbilities: Array<PriorityAction>, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, 
+manaAbilities: Array<PriorityAction>, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of paying.
+ */
+cancellable: boolean, } | { "kind": "chooseColorChoice", seat: number, options: Array<ManaColor>, amount: Qty, 
 /**
  * Whether each mana is chosen on its own or all of it must be one color.
  */
@@ -42,7 +55,27 @@ firstStrike: boolean, choices: Array<DamageChoice>, } | { "kind": "orderTriggers
  * The modes that can be chosen: a mode whose targets have no legal choice cannot
  * be chosen (rules 700.2a, 601.2c).
  */
-legalModes: Array<number>, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, } | { "kind": "chooseOptional", seat: number, ability: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, } | { "kind": "payWard", seat: number, 
+legalModes: Array<number>, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, 
+/**
+ * Whether the player may cancel (undo the cast or activation) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "chooseOptional", seat: number, ability: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
+/**
+ * Whether the player may cancel (undo the cast) instead of choosing.
+ */
+cancellable: boolean, } | { "kind": "payWard", seat: number, 
 /**
  * The spell or ability on the stack that is countered unless the cost is paid.
  */

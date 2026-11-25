@@ -6,6 +6,8 @@ export interface CardTargetOption {
   /** The group id of the card that can be targeted. */
   id: number;
   name: string;
+  /** Says where the card is, such as whose graveyard, when its name alone does not tell. */
+  detail?: string;
 }
 
 export interface CardTargetDialogProps {
@@ -13,14 +15,24 @@ export interface CardTargetDialogProps {
   options: CardTargetOption[];
   /** Says what the spell or ability asks for. */
   prompt: string;
+  /** The cards that are the current targets of a copy, which choosing again leaves unchanged. */
+  current?: readonly number[] | undefined;
   onConfirm: (id: number) => void;
+  /** Present only when the engine lets the player undo the cast or activation. */
+  onCancel?: (() => void) | undefined;
 }
 
 /**
  * Asks for a target that is a card outside the battlefield, such as one in a graveyard, which
  * has no tile to click on the table (rule 115.1). The game waits for the answer.
  */
-export function CardTargetDialog({ options, prompt, onConfirm }: CardTargetDialogProps) {
+export function CardTargetDialog({
+  options,
+  prompt,
+  current = [],
+  onConfirm,
+  onCancel,
+}: CardTargetDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -30,7 +42,12 @@ export function CardTargetDialog({ options, prompt, onConfirm }: CardTargetDialo
   };
 
   return (
-    <TableDialog title="Choose a target" subtitle={prompt} className="card-target-dialog">
+    <TableDialog
+      title="Choose a target"
+      subtitle={prompt}
+      className="card-target-dialog"
+      onCancel={onCancel}
+    >
       <form onSubmit={submit}>
         <div className="choice-list" role="radiogroup" aria-label="Cards to target">
           {options.map((opt, index) => {
@@ -53,7 +70,16 @@ export function CardTargetDialog({ options, prompt, onConfirm }: CardTargetDialo
                 <span className="choice-mark" aria-hidden="true">
                   {on ? '◉' : '○'}
                 </span>
-                <span className="choice-text">{opt.name}</span>
+                <span className="choice-text">
+                  {opt.name}
+                  {current.includes(opt.id) ? ' (current target)' : ''}
+                  {opt.detail ? (
+                    <>
+                      {' '}
+                      <span className="choice-detail">{opt.detail}</span>
+                    </>
+                  ) : null}
+                </span>
               </button>
             );
           })}
@@ -63,6 +89,11 @@ export function CardTargetDialog({ options, prompt, onConfirm }: CardTargetDialo
             {selected === null ? 'Select a card.' : ''}
           </span>
           <span className="table-dialog-buttons">
+            {onCancel && (
+              <button type="button" className="btn2" onClick={onCancel}>
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
               className="btn2 pri"

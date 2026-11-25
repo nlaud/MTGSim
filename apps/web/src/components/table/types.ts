@@ -248,6 +248,7 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   lifelink: 'Lifelink',
   menace: 'Menace',
   reach: 'Reach',
+  shroud: 'Shroud',
   trample: 'Trample',
   vigilance: 'Vigilance',
 };

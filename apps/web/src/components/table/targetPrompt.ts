@@ -1,4 +1,5 @@
 import type { Filter } from '../../generated/Filter';
+import type { TargetChoice } from '../../generated/TargetChoice';
 import type { TargetFilter } from '../../generated/TargetFilter';
 import type { TargetSpec } from '../../generated/TargetSpec';
 
@@ -78,14 +79,78 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
   return `each opponent: ${describeTargetFilter(filter.perOpponent, names)}`;
 }
 
-/** The text that asks for target number `index` (counting from 0) of a list of target slots. */
+/**
+ * The text that asks for target number `index` (counting from 0) of a list of target slots.
+ * With `copy` set, the targets are the new targets of a copy, and the current one may stay.
+ */
 export function targetPromptText(
   specs: readonly TargetSpec[],
   index: number,
   names: readonly string[] = [],
+  copy = false,
 ): string {
   const spec = specs[index];
   const place = specs.length > 1 ? ` (${(index + 1).toString()}/${specs.length.toString()})` : '';
-  if (!spec) return `Choose target${place}`;
-  return `Choose target${place}: ${describeTargetFilter(spec.filter, names)}`;
+  const verb = copy ? 'Choose a new target for the copy' : 'Choose target';
+  if (!spec) return `${verb}${place}`;
+  const text = `${verb}${place}: ${describeTargetFilter(spec.filter, names)}`;
+  return copy ? `${text}. Choose the current target to keep it` : text;
+}
+
+/**
+ * The number of the use of the word "target" that each slot answers. A spell that asks for
+ * "two target creatures" gives two slots that carry a count of 2, and they answer one use
+ * together (rule 601.2c).
+ */
+export function targetSlotGroups(specs: readonly TargetSpec[]): number[] {
+  const groups: number[] = [];
+  let group = 0;
+  let index = 0;
+  while (index < specs.length) {
+    const size = Math.min(Math.max(specs[index]?.count ?? 1, 1), specs.length - index);
+    for (let i = 0; i < size; i += 1) groups.push(group);
+    index += size;
+    group += 1;
+  }
+  return groups;
+}
+
+const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
+
+/**
+ * What the player may choose for slot `index` once the earlier slots hold `chosen`: the legal
+ * choices of the slot, without what another slot of the same use of the word "target" holds
+ * (rule 601.2c). A different use of the word may choose the same object.
+ */
+export function slotChoices(
+  specs: readonly TargetSpec[],
+  legalChoices: readonly (readonly TargetChoice[])[],
+  chosen: readonly TargetChoice[],
+  index: number,
+): TargetChoice[] {
+  const groups = targetSlotGroups(specs);
+  const taken = chosen.filter((_, i) => groups[i] === groups[index]);
+  return (legalChoices[index] ?? []).filter((c) => !taken.some((t) => sameChoice(t, c)));
+}
+
+/**
+ * Adds to `chosen` every following slot of a copy's new targets that has only one choice. The
+ * copy keeps its current target there (rule 707.10c), so the player is not asked about it.
+ * Other questions about targets are asked slot by slot.
+ */
+export function keepSingleChoices(
+  specs: readonly TargetSpec[],
+  legalChoices: readonly (readonly TargetChoice[])[],
+  current: readonly TargetChoice[],
+  chosen: readonly TargetChoice[],
+): TargetChoice[] {
+  const out = [...chosen];
+  if (current.length === 0) return out;
+  while (out.length < specs.length) {
+    const choices = slotChoices(specs, legalChoices, out, out.length);
+    const only = choices[0];
+    if (choices.length !== 1 || only === undefined) break;
+    out.push(only);
+  }
+  return out;
 }

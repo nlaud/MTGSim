@@ -132,6 +132,7 @@ fn check_keyword(kw: KeywordId) -> Result<(), Unsupported> {
         KeywordId::Lifelink => "KeywordId::Lifelink",
         KeywordId::Menace => "KeywordId::Menace",
         KeywordId::Reach => "KeywordId::Reach",
+        KeywordId::Shroud => "KeywordId::Shroud",
         KeywordId::Trample => "KeywordId::Trample",
         KeywordId::Vigilance => "KeywordId::Vigilance",
         KeywordId::Fuse => "KeywordId::Fuse",

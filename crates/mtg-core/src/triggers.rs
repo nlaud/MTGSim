@@ -1888,7 +1888,9 @@ impl Game {
                 }
             }
 
-            let target_specs = mtg_ir::target::TargetSpec::into_slots(target_specs);
+            let choosable =
+                self.targets_choosable(pt.controller, Some(pt.source_group_id), &target_specs);
+            let target_specs = self.expand_target_slots(pt.controller, target_specs);
             if target_specs.is_empty() {
                 self.put_triggered_ability_on_stack_with_targets(pt, Vec::new());
                 return self.process_pending_triggers_apnap();
@@ -1909,7 +1911,7 @@ impl Game {
                 legal_choices.push(choices);
             }
 
-            if no_legal {
+            if no_legal || !choosable {
                 // Rule 603.3d: no legal target, ability is removed from stack
                 return self.process_pending_triggers_apnap();
             }
@@ -1928,6 +1930,8 @@ impl Game {
                 spell_group_id: pt.source_group_id,
                 targets: target_specs,
                 legal_choices,
+                current: Vec::new(),
+                cancellable: false,
             };
             self.pending_trigger = Some(pt);
             self.pending_request = Some(req.clone());
