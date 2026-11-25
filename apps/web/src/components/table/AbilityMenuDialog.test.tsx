@@ -70,8 +70,8 @@ describe('AbilityMenuDialog', () => {
   it('renders abilities with costs and effects', () => {
     const group = sampleGroup();
     const legal: PriorityAction[] = [
-      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1' },
-      { kind: 'activateAbility', groupId: 10, abilityIndex: 1, qty: '1' },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1', isManaAbility: false },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 1, qty: '1', isManaAbility: false },
     ];
     render(
       <AbilityMenuDialog
@@ -95,7 +95,7 @@ describe('AbilityMenuDialog', () => {
     const group = sampleGroup();
     // Only ability 0 is legal; ability 1 is disabled
     const legal: PriorityAction[] = [
-      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1' },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1', isManaAbility: false },
     ];
     render(
       <AbilityMenuDialog
@@ -117,7 +117,7 @@ describe('AbilityMenuDialog', () => {
   it('provides a quantity field for piles and sends chosen qty', () => {
     const group = sampleGroup({}, '5');
     const legal: PriorityAction[] = [
-      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '5' },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '5', isManaAbility: false },
     ];
     const onActivate = vi.fn();
     render(
@@ -159,7 +159,7 @@ describe('AbilityMenuDialog', () => {
     });
     const onActivate = vi.fn();
     const legal: PriorityAction[] = [
-      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1' },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1', isManaAbility: false },
     ];
     render(
       <AbilityMenuDialog

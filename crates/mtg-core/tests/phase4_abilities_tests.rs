@@ -154,11 +154,13 @@ fn test_activation_restrictions() {
         group_id: gid_chrono,
         ability_index: 0,
         qty: Qty::ONE,
+        is_mana_ability: false,
     }));
     assert!(actions.contains(&PriorityAction::ActivateAbility {
         group_id: gid_once,
         ability_index: 0,
         qty: Qty::ONE,
+        is_mana_ability: false,
     }));
 
     // Activate OncePerTurn ability
@@ -186,6 +188,7 @@ fn test_activation_restrictions() {
             group_id: gid_chrono,
             ability_index: 0,
             qty: Qty::ONE,
+            is_mana_ability: false,
         })
     );
 

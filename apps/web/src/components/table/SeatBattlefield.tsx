@@ -258,21 +258,27 @@ export function SeatBattlefield({
     ];
   };
 
+  const creatureTiles = creatures.flatMap(renderTile);
+  const landTiles = lands.flatMap(renderTile);
+  const otherTiles = others.flatMap(renderTile);
+  // A lane gives its tiles the width it has, so --lane-n is how many tiles share it.
+  const laneStyle = (count: number) => ({ '--lane-n': Math.max(1, count) }) as CSSProperties;
+
   const creaturesLane = (
-    <div className="lane creature-lane">
+    <div className="lane creature-lane" style={laneStyle(creatureTiles.length)}>
       <div className="row" data-row="creatures">
-        {creatures.flatMap(renderTile)}
+        {creatureTiles}
       </div>
     </div>
   );
 
   const edgeLane = (
-    <div className="lane edge-lane">
+    <div className="lane edge-lane" style={laneStyle(landTiles.length + otherTiles.length)}>
       <div className="row lands-row" data-row="lands">
-        {lands.flatMap(renderTile)}
+        {landTiles}
       </div>
       <div className="row end others-row" data-row="others">
-        {others.flatMap(renderTile)}
+        {otherTiles}
       </div>
     </div>
   );

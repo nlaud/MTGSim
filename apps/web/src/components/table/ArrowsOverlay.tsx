@@ -18,6 +18,21 @@ interface ArrowLine {
 
 export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
   const [arrows, setArrows] = useState<ArrowLine[]>([]);
+  // A lane that scrolls moves its tiles, so the arrows are measured again after a scroll.
+  const [scrolled, setScrolled] = useState(0);
+
+  useEffect(() => {
+    if (hoveredGroupId === null) {
+      return undefined;
+    }
+    const onScroll = () => {
+      setScrolled((n) => n + 1);
+    };
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, [hoveredGroupId]);
 
   useEffect(() => {
     if (hoveredGroupId === null) {
@@ -102,7 +117,7 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
         el.classList.remove('stack-source-outline');
       }
     };
-  }, [hoveredGroupId, stack]);
+  }, [hoveredGroupId, stack, scrolled]);
 
   if (hoveredGroupId === null || arrows.length === 0) {
     return null;

@@ -33,6 +33,14 @@ describe('sagaChapterCount', () => {
 });
 
 describe('tileBadges', () => {
+  it('shows stun and shield counters with titles that explain them', () => {
+    const badges = tileBadges(permanent(1, 'x', { counters: { stun: '2', shield: '1' } }));
+    expect(badges.map((b) => [b.kind, b.text, b.title])).toEqual([
+      ['stun', 'Stun 2', 'Stun counters: 2, removed instead of untapping'],
+      ['shield', 'Shield 1', 'Shield counters: 1, removed instead of damage or destruction'],
+    ]);
+  });
+
   it('shows the defense of a battle and its protector', () => {
     const battle = permanent(1, 'b', { counters: { defense: '4' }, protector: 1 });
     expect(tileBadges(battle).map((b) => [b.kind, b.text])).toEqual([

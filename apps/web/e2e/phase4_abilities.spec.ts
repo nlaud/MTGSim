@@ -6,6 +6,7 @@ import {
   CARD,
   clickHandCard,
   moveCard,
+  passButton,
   passOnce,
   passUntil,
   startSandboxGame as startTableSandbox,
@@ -283,6 +284,64 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(stackEntry.locator('.stk-effect')).toHaveText('Draw 1 card');
 
     await takeScreenshot(page, 'phase4-planeswalker-loyalty.png');
+  });
+
+  test('auto pass holds priority for a planeswalker that has only loyalty abilities', async ({
+    page,
+  }) => {
+    await startSandboxGame(page, 'Sage Deck (40 cards)');
+    await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
+      timeout: 10000,
+    });
+
+    // Leave one Synthetic Sage in the hand, so that casting it leaves nothing but its
+    // loyalty abilities to do.
+    const view = (await getCurrentView(page)) as FullView;
+    const hand = view.players[0]?.hand ?? [];
+    const sage = hand.find(
+      (g) => g.state.kind.kind === 'card' && g.state.kind.value.endsWith('27'),
+    );
+    for (const group of hand) {
+      const keep = group.id === sage?.id ? 1n : 0n;
+      const qty = BigInt(group.qty) - keep;
+      if (qty <= 0n) continue;
+      await sendDecision(
+        page,
+        {
+          action: 'moveObjects',
+          fromZone: { kind: 'hand', seat: 0 },
+          toZone: { kind: 'library', seat: 0 },
+          groupId: group.id,
+          qty: qty.toString(),
+        },
+        true,
+      );
+    }
+    await expect
+      .poll(async () => {
+        const v = (await getCurrentView(page)) as FullView;
+        return (v.players[0]?.hand ?? []).reduce((n, g) => n + Number(g.qty), 0);
+      })
+      .toBe(1);
+
+    // Auto pass stays on: full control is off.
+    await povSelect(page).selectOption('0');
+    await expect(page.locator('.pass-mode')).not.toHaveAttribute('aria-pressed', 'true');
+
+    await openHand(page);
+    await page.locator('.hand .hand-card[aria-label^="Synthetic Sage"]').first().click();
+
+    const sageTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Sage' });
+    await expect(sageTile).toBeVisible({ timeout: 10000 });
+    await expect(sageTile.locator('.badge-loyalty')).toHaveText('Loyalty 3');
+
+    // The turn stays in Main 1, with the stack empty and the pass button waiting.
+    await page.waitForTimeout(1000);
+    await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1');
+    await expect(passButton(page)).toBeEnabled();
+    await sageTile.click();
+    await page.locator('.ability-menu .ability-item', { hasText: '[+1]' }).click();
+    await expect(sageTile.locator('.badge-loyalty')).toHaveText('Loyalty 4');
   });
 
   test('pile of tokens entering creates grouped triggers on stack with count', async ({ page }) => {
