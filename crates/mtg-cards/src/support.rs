@@ -28,7 +28,7 @@ pub fn evaluate_support_status(oracle_id: &str, db: Option<&CardDatabase>) -> Su
         return SupportStatus::Unimplemented("No card database available".to_string());
     };
 
-    match db.get_or_parse_card(oracle_id) {
+    match db.get_or_parse_card_def(oracle_id) {
         Ok((_, status)) => status,
         Err(e) => SupportStatus::Unimplemented(format!("Database error: {e}")),
     }

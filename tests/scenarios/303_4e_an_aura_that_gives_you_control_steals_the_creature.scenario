@@ -1,7 +1,7 @@
 # 303.4e, 613.1b and 611.3a - You control the creature an Aura that says so is attached to, with its other bonuses
 card "Test Island" Land - Island
 card "Test Bear" {1}{G} Creature - Bear 2/2
-card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.\nEnchanted creature gets +2/+2 and has flying.
+card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.\nEnchanted creature gets +2/+2 and has reach.
 seat 1 battlefield: Test Island x4
 seat 1 hand: Test Thief x1
 seat 2 battlefield: Test Bear x1

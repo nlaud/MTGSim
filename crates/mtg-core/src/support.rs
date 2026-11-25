@@ -58,6 +58,37 @@ pub const UNSUPPORTED_IR_VARIANTS: &[&str] = &[
     "ObjProperty::Subtypes",
 ];
 
+/// Something the web table cannot do yet, although the engine can. A card that needs one of
+/// these is not supported until the table offers it: remove the entry from `TABLE_LACKS` when
+/// the table does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableLack {
+    /// The player cannot pick a card in exile to cast it (rule 601.2a, 715.3d).
+    CastFromExile,
+}
+
+/// The capabilities the web table lacks.
+pub const TABLE_LACKS: &[TableLack] = &[TableLack::CastFromExile];
+
+impl TableLack {
+    /// The message that says why a card is not supported.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::CastFromExile => "Casting from exile is not available in the table yet",
+        }
+    }
+}
+
+/// What a card needs from the table that the table lacks, if anything. An Adventure card goes
+/// to exile and is cast from there (rule 715.3d).
+pub fn table_lack(layout: mtg_ir::CardLayout) -> Option<TableLack> {
+    let needs = match layout {
+        mtg_ir::CardLayout::Adventure => Some(TableLack::CastFromExile),
+        _ => None,
+    };
+    needs.filter(|n| TABLE_LACKS.contains(n))
+}
+
 #[inline]
 fn check_variant(name: &'static str) -> Result<(), Unsupported> {
     if UNSUPPORTED_IR_VARIANTS.contains(&name) {
@@ -1257,6 +1288,21 @@ fn check_target_controller(ctrl: TargetController) -> Result<(), Unsupported> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adventure_cards_need_casting_from_exile_which_the_table_lacks() {
+        use mtg_ir::CardLayout;
+        assert_eq!(
+            table_lack(CardLayout::Adventure),
+            Some(TableLack::CastFromExile)
+        );
+        assert_eq!(table_lack(CardLayout::Normal), None);
+        assert_eq!(table_lack(CardLayout::Transform), None);
+        assert_eq!(
+            TableLack::CastFromExile.message(),
+            "Casting from exile is not available in the table yet"
+        );
+    }
 
     thread_local! {
         static SEEN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };

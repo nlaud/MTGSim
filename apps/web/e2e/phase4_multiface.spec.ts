@@ -73,7 +73,6 @@ test.describe('Phase 4: multi-face cards', () => {
       ['Dawn Deck', '40 Synthetic Dawn // Synthetic Dusk'],
       ['Burst Deck', '40 Synthetic Burst // Synthetic Haven'],
       ['Spark Deck', '40 Synthetic Spark // Synthetic Mend'],
-      ['Paladin Deck', '40 Synthetic Paladin // Synthetic Oath'],
       ['Multiface Filler', '40 Synthetic Forest'],
     ];
     for (const [name, text] of decks) {
@@ -129,29 +128,5 @@ test.describe('Phase 4: multi-face cards', () => {
     expect(after.players[0]?.life).toBe('23');
     const graveyard = after.players[0]?.graveyard ?? [];
     expect(graveyard.length).toBeGreaterThan(0);
-  });
-
-  test('an Adventure goes to exile, then the creature is cast from exile', async ({ page }) => {
-    await startGame(page, 'Paladin Deck');
-    const card = await handGroup(page, '0040');
-    await sendDecision(page, { action: 'castSpell', groupId: card.id });
-    const dialog = page.getByRole('dialog', { name: /Choose face/i });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('radio', { name: /Synthetic Oath/i }).click();
-    await dialog.getByRole('button', { name: 'Confirm' }).click();
-    await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 5000 });
-    await passPriority(page);
-    await expect(page.locator('.stack-empty')).toBeVisible({ timeout: 5000 });
-
-    const exiled = (await currentView(page)).exile;
-    expect(exiled.length).toBe(1);
-    const exileGroup = exiled[0] as GroupView;
-    await sendDecision(page, { action: 'castSpell', groupId: exileGroup.id });
-    await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 5000 });
-    await passPriority(page);
-
-    const tile = page.locator('.viewer-seat-area .bf-tile').first();
-    await expect(tile).toContainText('Synthetic Paladin', { timeout: 5000 });
-    expect((await currentView(page)).exile.length).toBe(0);
   });
 });

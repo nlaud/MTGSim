@@ -829,10 +829,13 @@ impl CardDatabase {
             }
 
             let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
+            let table_lack = mtg_core::support::table_lack(layout);
             let status = if !all_ok {
                 SupportStatus::Unimplemented(first_err.unwrap_or_default())
             } else if let Some(e) = engine_err {
                 SupportStatus::Unimplemented(e)
+            } else if let Some(lack) = table_lack {
+                SupportStatus::Unimplemented(lack.message().to_string())
             } else if used_override {
                 SupportStatus::Partial("Card uses an override".to_string())
             } else {

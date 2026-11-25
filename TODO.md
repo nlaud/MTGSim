@@ -5,6 +5,7 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 ## Table UI
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
+- [ ] UI: cast cards from exile, for adventures and other cast-from-exile effects.
 
 ## Phase 5 - Headless simulator and bot API
 
