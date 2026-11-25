@@ -35,6 +35,8 @@ pub enum PriorityAction {
         group_id: GroupId,
         ability_index: usize,
         qty: Qty,
+        /// True for a mana ability (rule 605), which never needs a decision from the player.
+        is_mana_ability: bool,
     },
 }
 

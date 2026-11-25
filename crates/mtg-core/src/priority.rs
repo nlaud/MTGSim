@@ -353,6 +353,7 @@ impl Game {
                     group_id: group.id,
                     ability_index: idx,
                     qty: group.qty.clone(),
+                    is_mana_ability: false,
                 });
             }
         }
@@ -423,6 +424,7 @@ impl Game {
                                 group_id: group.id,
                                 ability_index: idx,
                                 qty: group.qty.clone(),
+                                is_mana_ability: true,
                             });
                         }
                     }
