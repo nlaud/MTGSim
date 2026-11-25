@@ -32,11 +32,20 @@ fn run_all_scenarios() {
         scenarios_dir
     );
 
+    let mut failures = Vec::new();
     for path in scenario_files {
-        let file_name = path.file_name().unwrap().to_string_lossy();
+        let file_name = path.file_name().unwrap().to_string_lossy().to_string();
         println!("Running scenario: {file_name}");
         if let Err(err) = run_scenario_file(&path) {
-            panic!("Scenario {file_name} failed: {err}");
+            failures.push(format!("Scenario {file_name} failed: {err}"));
         }
     }
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
 }

@@ -1145,6 +1145,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
 #[derive(Clone, Debug)]
 pub struct PermanentEffectState {
     pub id: GroupId,
+    /// How many equal objects the group holds (a pile).
+    pub qty: Qty,
+    pub kind: crate::object::ObjectKind,
     pub controller: usize,
     pub tapped: bool,
     pub marked_damage: i32,
@@ -1172,6 +1175,9 @@ pub struct EffectSnapshot {
     pub players: Vec<PlayerEffectState>,
     pub battlefield: HashMap<GroupId, PermanentEffectState>,
     pub affected_groups: Vec<GroupId>,
+    /// How many objects of each affected group the effect acts on: a target is one object
+    /// of a pile, so the pile splits and only that object is affected.
+    pub affected_qty: HashMap<GroupId, Qty>,
     pub token_count: usize,
     /// How many tokens a create-token effect makes per recipient, counted before the effect
     /// runs: a count such as "each Human you control" must not include the tokens it makes.
@@ -1201,6 +1207,8 @@ impl EffectSnapshot {
                 g.id,
                 PermanentEffectState {
                     id: g.id,
+                    qty: g.qty.clone(),
+                    kind: g.state.kind.clone(),
                     controller: game.effective_controller(g),
                     tapped: g.state.tapped,
                     marked_damage: g.state.marked_damage,
@@ -1220,24 +1228,27 @@ impl EffectSnapshot {
             );
         }
 
-        let affected_groups = match eff {
+        let affected = match eff {
             Effect::Destroy { target }
             | Effect::Exile { target }
             | Effect::Tap { target }
             | Effect::Untap { target }
             | Effect::PutCounters { target, .. }
+            | Effect::DealDamage { target, .. }
             | Effect::Sacrifice { target } => game
                 .get_affected_groups(target, controller, context)
                 .into_iter()
-                .map(|(g, _, _)| g)
-                .collect(),
+                .map(|(g, q, _)| (g, q))
+                .collect::<Vec<_>>(),
             Effect::ContinuousMod { affected, .. } | Effect::Continuous { affected, .. } => game
                 .get_affected_groups(affected, controller, context)
                 .into_iter()
-                .map(|(g, _, _)| g)
-                .collect(),
+                .map(|(g, q, _)| (g, q))
+                .collect::<Vec<_>>(),
             _ => Vec::new(),
         };
+        let affected_groups = affected.iter().map(|(g, _)| *g).collect();
+        let affected_qty = affected.into_iter().collect();
 
         let token_count: usize = game
             .battlefield
@@ -1261,6 +1272,7 @@ impl EffectSnapshot {
             players,
             battlefield,
             affected_groups,
+            affected_qty,
             token_count,
             tokens_per_recipient,
             exile_count: game.exile.total_count().to_usize().unwrap_or(0),
@@ -1281,6 +1293,30 @@ fn had_replacement_or_prevention(game: &Game, snap: &EffectSnapshot) -> bool {
     !game.replacement_effects.is_empty()
 }
 
+/// Whether the effect acted on only part of a pile at `gid`.
+fn is_pile_target(snap: &EffectSnapshot, gid: GroupId) -> bool {
+    snap.battlefield.get(&gid).is_some_and(|s| {
+        snap.affected_qty
+            .get(&gid)
+            .is_some_and(|acted_on| *acted_on < s.qty)
+    })
+}
+
+/// Whether a group that did not exist before the effect is a part split off an affected pile:
+/// it holds the same kind of object as a pile the effect acted on part of.
+fn split_from_affected_pile(snap: &EffectSnapshot, g: &Group) -> bool {
+    !snap.battlefield.contains_key(&g.id)
+        && snap.affected_groups.iter().any(|gid| {
+            snap.battlefield.get(gid).is_some_and(|s| {
+                s.kind == g.state.kind
+                    && snap
+                        .affected_qty
+                        .get(gid)
+                        .is_some_and(|acted_on| *acted_on < s.qty)
+            })
+        })
+}
+
 /// Compares the expected changes from an IR effect with actual state changes.
 pub fn verify_effect(
     game: &Game,
@@ -1289,6 +1325,12 @@ pub fn verify_effect(
     context: &ResolutionContext,
     snap: &EffectSnapshot,
 ) -> Result<(), String> {
+    // A modal effect only runs the modes that were chosen. Each effect of a mode is verified
+    // with its own targets, so the wrapper has no targets of its own to check.
+    if matches!(eff, Effect::Modal(_)) {
+        return Ok(());
+    }
+
     let replaced = had_replacement_or_prevention(game, snap);
 
     match eff {
@@ -1375,6 +1417,33 @@ pub fn verify_effect(
                                             gid, expected_defense, actual_defense
                                         ));
                                     }
+                                } else if is_pile_target(snap, *gid) {
+                                    // The damaged object split off the pile: the pile keeps its
+                                    // damage, and the damage shows on the part that split off.
+                                    let before: i64 = snap
+                                        .battlefield
+                                        .values()
+                                        .map(|s| {
+                                            i64::from(s.marked_damage) * s.qty.to_i64().unwrap_or(1)
+                                        })
+                                        .sum();
+                                    let after: i64 = game
+                                        .battlefield
+                                        .groups
+                                        .iter()
+                                        .map(|g| {
+                                            i64::from(g.state.marked_damage)
+                                                * g.qty.to_i64().unwrap_or(1)
+                                        })
+                                        .sum();
+                                    if after != before + expected_amt {
+                                        return Err(format!(
+                                            "DealDamage: pile {} marked damage expected to grow by {}, grew by {}",
+                                            gid,
+                                            expected_amt,
+                                            after - before
+                                        ));
+                                    }
                                 } else {
                                     let snap_dmg = snap_s.map(|s| s.marked_damage).unwrap_or(0);
                                     let actual_dmg = cur_g.state.marked_damage;
@@ -1406,7 +1475,7 @@ pub fn verify_effect(
                     }
                 }
                 for g in &game.battlefield.groups {
-                    if !target_objects.contains(&g.id) {
+                    if !target_objects.contains(&g.id) && !split_from_affected_pile(snap, g) {
                         let snap_dmg = snap
                             .battlefield
                             .get(&g.id)
@@ -1726,7 +1795,18 @@ pub fn verify_effect(
                         .get(&CounterKind::Shield)
                         .is_some_and(|q| *q > Qty::ZERO);
                     if !indestructible && !had_shield {
-                        if game.battlefield.find(gid).is_some() {
+                        // A target of a pile is one object: the rest of the pile stays.
+                        let still_whole =
+                            match (game.battlefield.find(gid), snap.battlefield.get(&gid)) {
+                                (Some(cur), Some(before)) => {
+                                    let acted_on =
+                                        snap.affected_qty.get(&gid).unwrap_or(&before.qty);
+                                    cur.qty > &before.qty - acted_on
+                                }
+                                (Some(_), None) => true,
+                                (None, _) => false,
+                            };
+                        if still_whole {
                             return Err(format!("Destroy: permanent {} was not destroyed", gid));
                         }
                     }
@@ -1749,8 +1829,15 @@ pub fn verify_effect(
             let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
 
             for &gid in &snap.affected_groups {
-                if game.battlefield.find(gid).is_some() {
-                    return Err(format!("Exile: permanent {} was not exiled", gid));
+                if let Some(cur) = game.battlefield.find(gid) {
+                    // A target of a pile is one object: the rest of the pile stays.
+                    let left = snap.battlefield.get(&gid).map(|before| {
+                        let acted_on = snap.affected_qty.get(&gid).unwrap_or(&before.qty);
+                        &before.qty - acted_on
+                    });
+                    if left.is_none_or(|left| cur.qty > left) {
+                        return Err(format!("Exile: permanent {} was not exiled", gid));
+                    }
                 }
             }
 
@@ -1869,7 +1956,7 @@ pub fn verify_effect(
             let target_set: HashSet<_> = snap.affected_groups.iter().copied().collect();
 
             for g in &game.battlefield.groups {
-                if !target_set.contains(&g.id) {
+                if !target_set.contains(&g.id) && !split_from_affected_pile(snap, g) {
                     let snap_effects_len = snap
                         .battlefield
                         .get(&g.id)
@@ -2202,6 +2289,41 @@ mod tests {
         );
         let mismatch_res = verify_effect(&game, &eff, 0, &ctx, &snap2);
         assert!(mismatch_res.is_err(), "draw count mismatch should fail");
+    }
+
+    /// A target is one object of a pile: destroying it leaves the rest of the pile, and a destroy
+    /// that changed nothing is still caught.
+    #[test]
+    fn test_verify_effect_destroy_one_object_of_a_pile() {
+        use mtg_ir::{Affected, Filter, TargetFilter, TargetSpec};
+
+        let mut game = make_test_game();
+        let gid = game.gen_group_id();
+        game.battlefield.insert(
+            ObjectState::new_card("test-creature", PlayerId(1)),
+            Qty::from(3),
+            false,
+            gid,
+        );
+        let mut ctx = ResolutionContext::new(GroupId(100), vec![TargetChoice::Object(gid)]);
+        ctx.current_targets = ctx.targets.clone();
+        let eff = Effect::Destroy {
+            target: Affected::Target(TargetSpec {
+                filter: TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
+                count: 1,
+            }),
+        };
+
+        let snap = EffectSnapshot::take(&game, &eff, 0, &ctx);
+        let unchanged = verify_effect(&game, &eff, 0, &ctx, &snap);
+        assert!(
+            unchanged.is_err(),
+            "a destroy that left the pile whole is a mismatch"
+        );
+
+        game.battlefield.find_mut(gid).expect("pile").qty = Qty::from(2);
+        let res = verify_effect(&game, &eff, 0, &ctx, &snap);
+        assert!(res.is_ok(), "one object left the pile: {res:?}");
     }
 
     #[test]

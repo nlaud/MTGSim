@@ -105,6 +105,10 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
 
     // 3. Second pass: execute scenario commands
     for cmd in cmds {
+        // Every resolution is checked against what its effects promise (rule 608.2).
+        if let Some(mismatch) = game.effect_mismatches.first() {
+            return Err(anyhow!("Effect mismatch: {mismatch}"));
+        }
         match cmd {
             ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } => {}
             ScenarioCmd::SetLife { seat, life } => {
@@ -1055,6 +1059,9 @@ pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
         }
     }
 
+    if let Some(mismatch) = game.effect_mismatches.first() {
+        return Err(anyhow!("Effect mismatch: {mismatch}"));
+    }
     Ok(())
 }
 
