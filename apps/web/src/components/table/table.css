@@ -3093,6 +3093,18 @@ html.vt-pov .hand-dock {
   border: 1px solid #2d7396;
 }
 
+.badge-stun {
+  background: #1d3a3d;
+  color: #9fe3e8;
+  border: 1px solid #2f7b82;
+}
+
+.badge-shield {
+  background: #3a3516;
+  color: #efe08f;
+  border: 1px solid #8c7d2a;
+}
+
 .badge-protector {
   background: #3d1c19;
   color: #fca8a1;
