@@ -1,0 +1,18 @@
+# 603.10a - A dies trigger exiles the creature that died and puts a counter on each creature of a subtype you control
+card "Test Swamp" Land - Swamp
+card "Test Patron" {1}{B} Creature - Gremlin Shaman 2/2: Whenever a creature an opponent controls dies, exile it and put a +1/+1 counter on each Gremlin you control.
+card "Test Fang" {B} Creature - Gremlin 1/1
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Sprite" {B} Creature - Faerie 1/1
+card "Test Doom" {B} Instant: Destroy target creature.
+seat 1 battlefield: Test Swamp x2, Test Patron x1, Test Fang x1, Test Bear x1
+seat 1 hand: Test Doom x1
+seat 2 battlefield: Test Sprite x1
+turn 1 main1 seat 1
+cast "Test Doom" target seat 2 "Test Sprite"
+auto pay
+pass all
+expect seat 2 exile: Test Sprite x1
+expect seat 1 "Test Patron" is 3/3
+expect seat 1 "Test Fang" is 2/2
+expect seat 1 "Test Bear" is 2/2
