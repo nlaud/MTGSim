@@ -180,11 +180,10 @@
   --seats: 2;
   --tile-min: 56px;
   /*
-   * What one seat needs besides the cards of its two lanes: the name bar, the seat padding,
-   * and in each lane the row padding, which leaves room for the copies behind a pile and
-   * the count badge.
+   * What one seat needs besides the cards of its two lanes: the name bar and the seat
+   * padding, the row padding above and below each lane, and the move of an attacker.
    */
-  --seat-fixed: 80px;
+  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push));
   /*
    * The height each lane gives its cards. A tapped card is as tall as the tile is wide, and
    * an untapped one is as tall as the tile, so the tile fits the lane either way.
@@ -207,7 +206,7 @@
 .table-screen[data-seats='3'] .table-field,
 .table-screen[data-seats='4'] .table-field {
   /* Compact: the header moves to a rail at the left of the seat. */
-  --seat-fixed: 40px;
+  --seat-fixed: calc(22px + 4 * var(--row-pad) + var(--attack-push));
 }
 
 .other-seats {
@@ -422,9 +421,14 @@
   overflow: visible;
 }
 
-/* Creatures move and stack the most, so their lane draws in front of the lands and seats. */
+/*
+ * Creatures move and stack the most, so their lane draws in front of the lands and seats.
+ * It is taller than the other lane by the room its row leaves for the move of an attacker,
+ * so the cards of both lanes get the same height (--lane-room).
+ */
 .creature-lane {
   z-index: 2;
+  flex-basis: var(--attack-push);
 }
 
 .lane + .lane {
@@ -440,15 +444,33 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-  /* Room above and at the sides for the pile layers and the count badge. */
-  padding: 12px 18px 6px;
+  /*
+   * A row that scrolls sideways clips its cards at its edges. Room on each side for the
+   * copies behind a pile (above a card, and below it when the card is tapped) and the count
+   * badge.
+   */
+  padding: var(--row-pad) 18px;
   min-width: 0;
+  /*
+   * The row is as tall as its lane, not as its tiles: a tapped card is taller than its tile,
+   * and the row must not clip it.
+   */
+  align-self: stretch;
 }
 
 .table-screen[data-seats='3'] .row,
 .table-screen[data-seats='4'] .row {
-  padding: 7px 12px 2px;
+  padding-inline: 12px;
   gap: 4px 12px;
+}
+
+/* The creature row also leaves room on the side an attacker moves to. */
+.viewer-seat-area .creature-lane .row:not(:empty) {
+  padding-top: calc(var(--row-pad) + var(--attack-push));
+}
+
+.other-seats .creature-lane .row:not(:empty) {
+  padding-bottom: calc(var(--row-pad) + var(--attack-push));
 }
 
 .table-screen[data-seats='3'] .bf-tile .count,
@@ -660,7 +682,10 @@
   background: #0d1014;
   border: 1px solid var(--t-line);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
-  transform: translate(calc(var(--depth) * 4px), calc(var(--depth) * -4px));
+  transform: translate(
+    calc(var(--depth) * var(--pile-step)),
+    calc(var(--depth) * -1 * var(--pile-step))
+  );
 }
 
 .bf-tile .ly img,
@@ -1778,14 +1803,23 @@ html.vt-pov .hand-dock {
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }
 
-/* An attacker moves toward the defender, in front of the rest of the board. */
+/*
+ * An attacker moves toward the defender, in front of the rest of the board. --pile-step is
+ * how far each copy behind a pile sits from the next (a pile shows up to 4 cards), and
+ * --row-pad is the room a row leaves above and below its cards for those copies and for the
+ * count badge.
+ */
 .table-screen {
   --attack-push: 14px;
+  --pile-step: 3px;
+  --row-pad: 9px;
 }
 
 .table-screen[data-seats='3'],
 .table-screen[data-seats='4'] {
   --attack-push: 8px;
+  --pile-step: 2px;
+  --row-pad: 7px;
 }
 
 /* An attacker moves up as it turns, and the room a turned card takes opens with the turn. */
