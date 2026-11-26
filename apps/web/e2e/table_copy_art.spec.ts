@@ -155,6 +155,11 @@ test.describe('A copy shows the art of what it copies', () => {
       .poll(() => tilesShowing(page, '.table-screen', CARD.squire))
       .toBeGreaterThanOrEqual(3);
     expect(await tilesShowing(page, '.table-screen', CARD.clone)).toBe(0);
+    // The Sandbox shows each copy with the power and toughness it copied, not its printed 0/0.
+    const sandboxCopies = page.locator('.table-screen .bf-tile', { hasText: 'Synthetic Squire' });
+    await expect(sandboxCopies.locator('.pt')).toHaveText(['2/2', '2/2', '2/2']);
+    await expect(page.locator('.table-screen .bf-tile .pt', { hasText: '0/0' })).toHaveCount(0);
+    await takeScreenshot(page, 'copy-art-sandbox.png');
   });
 
   test('a pile of copies and a copy of a token with its own art keep the art', async ({ page }) => {

@@ -201,13 +201,22 @@ pub struct PlayerFullView {
     pub graveyard: Vec<Group>,
 }
 
-/// The card types one permanent has now.
+/// The characteristics one permanent has now, after every continuous effect (rule 613): the
+/// same values a seat view sends in its object state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
-pub struct BattlefieldTypes {
+pub struct BattlefieldCharacteristics {
     pub group_id: GroupId,
     pub card_types: Vec<CardType>,
+    pub supertypes: Vec<SuperType>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<Color>,
+    pub effective_power: Option<i32>,
+    pub effective_toughness: Option<i32>,
+    pub effective_keywords: Vec<KeywordId>,
+    pub abilities: Vec<Ability>,
+    pub trace: Vec<crate::continuous::LayerTraceStep>,
 }
 
 /// Full game view exposing all information (omniscient / server / debug view).
@@ -222,9 +231,10 @@ pub struct FullView {
     pub step: Step,
     pub players: Vec<PlayerFullView>,
     pub battlefield: Vec<Group>,
-    /// The card types each permanent has in play now, from layer 4 (rule 613.1d): a Vehicle
-    /// that is crewed is a creature, and a God that is not a creature is not.
-    pub battlefield_card_types: Vec<BattlefieldTypes>,
+    /// The characteristics each permanent has in play now (rule 613): a crewed Vehicle is a
+    /// creature, a God that is not a creature is not, and a copy has the power and toughness
+    /// of what it copies.
+    pub battlefield_characteristics: Vec<BattlefieldCharacteristics>,
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
@@ -357,13 +367,24 @@ impl Game {
                     shown
                 })
                 .collect(),
-            battlefield_card_types: self
+            battlefield_characteristics: self
                 .battlefield
                 .groups
                 .iter()
-                .map(|g| BattlefieldTypes {
-                    group_id: g.id,
-                    card_types: self.compute_characteristics(g).card_types,
+                .map(|g| {
+                    let c = self.compute_characteristics(g);
+                    BattlefieldCharacteristics {
+                        group_id: g.id,
+                        card_types: c.card_types,
+                        supertypes: c.supertypes,
+                        subtypes: c.subtypes,
+                        colors: c.colors,
+                        effective_power: c.power,
+                        effective_toughness: c.toughness,
+                        effective_keywords: c.keywords,
+                        abilities: c.abilities,
+                        trace: c.trace,
+                    }
                 })
                 .collect(),
             stack: self.stack.runs.clone(),

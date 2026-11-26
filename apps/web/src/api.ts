@@ -16,7 +16,7 @@ import type { SaveDeckRequest } from './generated/SaveDeckRequest';
 import type { ValidateDeckRequest } from './generated/ValidateDeckRequest';
 import type { ValidationReport } from './generated/ValidationReport';
 import type { VersionResponse } from './generated/VersionResponse';
-import { withTypesInPlay } from './components/table/typesInPlay';
+import { withCharacteristicsInPlay } from './components/table/typesInPlay';
 
 export async function fetchEngineVersion(): Promise<string> {
   const response = await fetch('/api/version');
@@ -213,7 +213,8 @@ export function openGameSocket(gameId: string, view: number | 'full'): WebSocket
 export function parseServerMessage(data: string): ServerMessage {
   const message = JSON.parse(data) as ServerMessage;
   // The Sandbox view carries the types of each permanent beside the permanents.
-  if (message.type === 'fullView') return { ...message, view: withTypesInPlay(message.view) };
+  if (message.type === 'fullView')
+    return { ...message, view: withCharacteristicsInPlay(message.view) };
   return message;
 }
 

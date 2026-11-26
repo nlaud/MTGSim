@@ -30,18 +30,32 @@ export function isCreatureNow(group: GroupView | Group, printed: CardType[] = []
 }
 
 /**
- * The Sandbox view lists permanents the way the game stores them, with the types it sends
- * beside them. This puts those types on each permanent so that the table asks the same
- * question of a Sandbox permanent as of one in a seat view.
+ * The Sandbox view lists permanents the way the game stores them, with the characteristics
+ * they have in play sent beside them. This puts those characteristics on each permanent, so
+ * that the table asks the same questions of a Sandbox permanent as of one in a seat view: a
+ * copy shows the power and toughness it copied, and a crewed Vehicle sits with the creatures.
  */
-export function withTypesInPlay(view: FullView): FullView {
-  const byGroup = new Map(view.battlefieldCardTypes.map((t) => [t.groupId, t.cardTypes]));
+export function withCharacteristicsInPlay(view: FullView): FullView {
+  const byGroup = new Map(view.battlefieldCharacteristics.map((c) => [c.groupId, c]));
   return {
     ...view,
     battlefield: view.battlefield.map((group) => {
-      const types = byGroup.get(group.id);
-      if (types === undefined) return group;
-      return { ...group, state: { ...group.state, cardTypes: types, typesInPlay: true } };
+      const inPlay = byGroup.get(group.id);
+      if (inPlay === undefined) return group;
+      const state = {
+        ...group.state,
+        cardTypes: inPlay.cardTypes,
+        supertypes: inPlay.supertypes,
+        subtypes: inPlay.subtypes,
+        colors: inPlay.colors,
+        effectivePower: inPlay.effectivePower,
+        effectiveToughness: inPlay.effectiveToughness,
+        effectiveKeywords: inPlay.effectiveKeywords,
+        abilities: inPlay.abilities,
+        trace: inPlay.trace,
+        typesInPlay: true,
+      };
+      return { ...group, state };
     }),
   };
 }

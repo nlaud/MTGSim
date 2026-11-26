@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CardType } from '../../generated/CardType';
+import type { BattlefieldCharacteristics } from '../../generated/BattlefieldCharacteristics';
 import type { FullView } from '../../generated/FullView';
 import type { TokenDef } from '../../generated/TokenDef';
 import { laneOf } from './lanes';
 import { makeCardDetail, makeGroupView, makeObjectState, makeObjectViewState } from './testGroups';
-import { withTypesInPlay } from './typesInPlay';
+import { withCharacteristicsInPlay } from './typesInPlay';
 
 const cache = {
   'rig-id': makeCardDetail('Test Rig', { typeLine: 'Artifact - Vehicle' }),
@@ -96,11 +97,48 @@ describe('the lane of a permanent', () => {
     };
     const view = {
       battlefield: [group],
-      battlefieldCardTypes: [{ groupId: 7, cardTypes: ['artifact', 'creature'] }],
+      battlefieldCharacteristics: [inPlay(7, { cardTypes: ['artifact', 'creature'] })],
     } as unknown as FullView;
-    const shown = withTypesInPlay(view).battlefield[0];
+    const shown = withCharacteristicsInPlay(view).battlefield[0];
     expect(shown).toBeDefined();
     if (shown) expect(laneOf(shown, cache)).toBe('creatures');
     expect(laneOf(group, cache)).toBe('others');
   });
+
+  it('gives a Sandbox copy the power and toughness it copied', () => {
+    const group = {
+      id: 8,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({ kind: { kind: 'card', value: 'rig-id' } }),
+    };
+    const view = {
+      battlefield: [group],
+      battlefieldCharacteristics: [
+        inPlay(8, { cardTypes: ['creature'], effectivePower: 2, effectiveToughness: 2 }),
+      ],
+    } as unknown as FullView;
+    const shown = withCharacteristicsInPlay(view).battlefield[0];
+    expect(shown?.state).toMatchObject({ effectivePower: 2, effectiveToughness: 2 });
+  });
 });
+
+/** The characteristics in play of one Sandbox permanent, with empty defaults. */
+function inPlay(
+  groupId: number,
+  values: Partial<BattlefieldCharacteristics>,
+): BattlefieldCharacteristics {
+  return {
+    groupId,
+    cardTypes: [],
+    supertypes: [],
+    subtypes: [],
+    colors: [],
+    effectivePower: null,
+    effectiveToughness: null,
+    effectiveKeywords: [],
+    abilities: [],
+    trace: [],
+    ...values,
+  };
+}
