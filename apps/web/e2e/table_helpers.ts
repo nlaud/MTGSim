@@ -311,6 +311,21 @@ async function discardOne(page: Page, seat: number) {
   await switchPov(page, before);
 }
 
+/** True when the table already asks for attackers or blockers and the caller wants that step. */
+async function reachedByRequest(
+  page: Page,
+  view: SeatView | FullView,
+  reached: (view: SeatView | FullView) => boolean,
+) {
+  const asking = await page.evaluate(
+    () =>
+      (window as unknown as { __activeRequest?: { kind: string } | null }).__activeRequest?.kind,
+  );
+  if (asking === 'declareAttackers') return reached({ ...view, step: 'declareAttackers' });
+  if (asking === 'declareBlockers') return reached({ ...view, step: 'declareBlockers' });
+  return false;
+}
+
 /**
  * Passes priority until the table reaches a state, for the seat on view. Another seat's turn
  * passes by itself, but a seat on full control stops at every step.
@@ -322,14 +337,7 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
     // The table can already ask for attackers or blockers while the view still shows the step
     // before. That request is the state the caller wants: answering it here would declare
     // nothing for the caller.
-    const asking = await page.evaluate(
-      () =>
-        (window as unknown as { __activeRequest?: { kind: string } | null }).__activeRequest?.kind,
-    );
-    if (view && asking === 'declareAttackers' && reached({ ...view, step: 'declareAttackers' }))
-      return;
-    if (view && asking === 'declareBlockers' && reached({ ...view, step: 'declareBlockers' }))
-      return;
+    if (view && (await reachedByRequest(page, view, reached))) return;
     const status = await page.locator('.pass-status').innerText();
     const discarding = /^Seat (\d) discards to hand size/.exec(status);
     if (discarding?.[1] !== undefined) {
@@ -346,6 +354,9 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
     // Nobody attacks or blocks on the way to the state.
     const combat = page.locator('.pass-btn.combat-btn');
     if (!reached(view as SeatView) && (await combat.count()) > 0) {
+      // The request can arrive after the check above. Look again before answering it for the caller.
+      const fresh = await currentView(page);
+      if (fresh && (await reachedByRequest(page, fresh, reached))) return;
       await combat.click({ timeout: 2000 }).catch(() => undefined);
       continue;
     }
