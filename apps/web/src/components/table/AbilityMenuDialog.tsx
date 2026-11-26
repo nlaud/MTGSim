@@ -187,12 +187,14 @@ export function AbilityMenuDialog({
                 role="button"
                 tabIndex={item.isLegal ? 0 : -1}
                 aria-disabled={!item.isLegal}
-                aria-label={`${item.kindLabel} ability: ${item.costText}: ${item.effectText}${item.disabledReason ? ` (${item.disabledReason})` : ''}`}
+                aria-label={`${item.kindLabel === 'Loyalty' ? '' : `${item.kindLabel} `}ability: ${item.costText}: ${item.effectText}${item.disabledReason ? ` (${item.disabledReason})` : ''}`}
               >
                 <div className="ability-head">
-                  <span className={`ability-badge badge-${item.kindLabel.toLowerCase()}`}>
-                    {item.kindLabel}
-                  </span>
+                  {item.kindLabel !== 'Loyalty' && (
+                    <span className={`ability-badge badge-${item.kindLabel.toLowerCase()}`}>
+                      {item.kindLabel}
+                    </span>
+                  )}
                   <span className="ability-cost">{item.costText}</span>
                 </div>
                 <div className="ability-effect">{item.effectText}</div>
