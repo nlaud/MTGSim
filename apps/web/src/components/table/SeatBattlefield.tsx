@@ -11,7 +11,7 @@ import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { attachmentsByHost, tuckedIds } from './attachments';
-import { getGroupCardInfo } from './types';
+import { laneOf } from './lanes';
 import type { CardZoomHandler, PendingPart } from './types';
 
 interface SeatBattlefieldProps {
@@ -104,10 +104,10 @@ export function SeatBattlefield({
   const others: (GroupView | Group)[] = [];
 
   for (const group of seatPermanents) {
-    const info = getGroupCardInfo(group, cardCache, tokenArt);
-    if (info.isCreature) {
+    const lane = laneOf(group, cardCache, tokenArt);
+    if (lane === 'creatures') {
       creatures.push(group);
-    } else if (info.isLand) {
+    } else if (lane === 'lands') {
       lands.push(group);
     } else {
       others.push(group);

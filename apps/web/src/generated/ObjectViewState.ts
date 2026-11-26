@@ -17,7 +17,13 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * Sanitized view of an object's state where hidden information is obscured.
  */
-export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, 
+export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, 
+/**
+ * Whether the card types, subtypes and colors are the ones the object has in play now
+ * (rule 613.1d). It is false for an object outside the battlefield, which shows only
+ * what is printed.
+ */
+typesInPlay: boolean, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, 
 /**
  * The object whose art the permanent shows when it is a copy of something (rule 707.2).
  * None for a permanent that shows its own art, and for a face-down one.

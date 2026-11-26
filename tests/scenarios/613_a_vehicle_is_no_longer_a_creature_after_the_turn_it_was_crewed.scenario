@@ -1,0 +1,12 @@
+# 702.122a, 514.2 - A Vehicle stops being a creature when the turn ends, so it cannot attack the next turn without a new crew
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+seat 1 battlefield: Test Rig x1, Test Crewmate x1
+seat 2 life: 20
+turn 1 main1 seat 1
+activate seat 1 "Test Rig"
+pass all
+expect seat 1 "Test Rig" is 3/3
+turn 1 cleanup seat 1
+turn 3 declareattackers seat 1
+expect refused attack "Test Rig" defender seat 2

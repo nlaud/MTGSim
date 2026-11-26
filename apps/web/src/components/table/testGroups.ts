@@ -58,6 +58,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     trace: [],
     abilities: [],
     cardTypes: [],
+    typesInPlay: false,
     supertypes: [],
     subtypes: [],
     colors: [],

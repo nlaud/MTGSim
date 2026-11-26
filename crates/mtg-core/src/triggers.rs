@@ -787,8 +787,7 @@ impl Game {
                             DamageTargetFilter::Any => (snap.map(Box::new), None),
                             DamageTargetFilter::Creature(maybe_f) => {
                                 let s = snap.as_ref()?;
-                                let def = self.get_card_def(&s.state.kind)?;
-                                if !def.is_creature() {
+                                if !self.snapshot_has_type(s, CardType::Creature) {
                                     return None;
                                 }
                                 if let Some(f) = maybe_f {
@@ -806,12 +805,7 @@ impl Game {
                             DamageTargetFilter::Planeswalker
                             | DamageTargetFilter::PlayerOrPlaneswalker => {
                                 let s = snap.as_ref()?;
-                                let def = self.get_card_def(&s.state.kind)?;
-                                if !def
-                                    .active_face(&s.state)
-                                    .card_types
-                                    .contains(&CardType::Planeswalker)
-                                {
+                                if !self.snapshot_has_type(s, CardType::Planeswalker) {
                                     return None;
                                 }
                                 (snap.map(Box::new), None)
@@ -1736,6 +1730,39 @@ impl Game {
     }
 
     /// Snapshot an object in a zone for trigger context / lookback.
+    /// The types a permanent has now, from layer 4 (rule 613.1d), for last known information.
+    pub fn types_in_play(&self, id: GroupId) -> Option<crate::zone::SnapshotTypes> {
+        let group = self.battlefield.find(id)?;
+        let chars = self.compute_characteristics(group);
+        Some(crate::zone::SnapshotTypes {
+            card_types: chars.card_types,
+            supertypes: chars.supertypes,
+            subtypes: chars.subtypes,
+            colors: chars.colors,
+        })
+    }
+
+    /// Whether the object had a type when its snapshot was taken: the type in play when the
+    /// snapshot has them, otherwise the type on the card (rule 613.1d).
+    pub fn snapshot_has_type(&self, snapshot: &ObjectSnapshot, card_type: CardType) -> bool {
+        match &snapshot.types {
+            Some(types) => types.card_types.contains(&card_type),
+            None => self.get_card_def(&snapshot.state.kind).is_some_and(|d| {
+                d.active_face(&snapshot.state)
+                    .card_types
+                    .contains(&card_type)
+            }),
+        }
+    }
+
+    /// Records the last known information of a permanent that is about to leave, including the
+    /// types it has in play.
+    pub fn record_battlefield_lki(&mut self, id: GroupId, state: ObjectState) {
+        let types = self.types_in_play(id);
+        self.lki
+            .record_with_types(id, state, ZoneId::Battlefield, types);
+    }
+
     pub fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
         let state = match zone {
             ZoneId::Battlefield => self.battlefield.find(id).map(|g| g.state.clone()),
@@ -1757,10 +1784,16 @@ impl Game {
             ZoneId::Command => self.command.find(id).map(|g| g.state.clone()),
         }?;
 
+        let types = if zone == ZoneId::Battlefield {
+            self.types_in_play(id)
+        } else {
+            None
+        };
         Some(ObjectSnapshot {
             old_group_id: id,
             state,
             zone,
+            types,
         })
     }
 
@@ -1798,7 +1831,23 @@ impl Game {
             Filter::Not(inner) => {
                 !self.snapshot_matches_filter(snapshot, inner, source_gid, source_controller)
             }
-            _ => self.state_matches_filter(&snapshot.state, filter, source_controller),
+            Filter::PropertyCompare { .. }
+            | Filter::DealtDamageThisTurn
+            | Filter::ControlledByPlayer(_) => {
+                self.state_matches_filter(&snapshot.state, filter, source_controller)
+            }
+            // An object that was in play is judged by the types it had there (rule 613.1d).
+            leaf => match &snapshot.types {
+                Some(types) => leaf.matches_static(
+                    &types.card_types,
+                    &types.supertypes,
+                    &types.subtypes,
+                    &types.colors,
+                    snapshot.state.tapped,
+                    snapshot.state.controller.0 == source_controller,
+                ),
+                None => self.state_matches_filter(&snapshot.state, filter, source_controller),
+            },
         }
     }
 

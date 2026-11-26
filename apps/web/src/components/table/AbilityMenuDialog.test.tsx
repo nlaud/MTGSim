@@ -54,6 +54,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
         },
       ],
       cardTypes: ['planeswalker'],
+      typesInPlay: true,
       supertypes: [],
       subtypes: [],
       colors: [],

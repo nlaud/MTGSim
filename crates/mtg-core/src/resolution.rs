@@ -468,6 +468,7 @@ impl Game {
             old_group_id: spell_group.id,
             state: spell_group.state.clone(),
             zone: ZoneId::Stack,
+            types: None,
         });
         let spell_effects: Vec<Effect> = if spell_group.state.is_fused && def.faces.len() >= 2 {
             let mut effs = def.faces[0]
@@ -646,6 +647,7 @@ impl Game {
                             old_group_id: gid,
                             state,
                             zone: ZoneId::Graveyard(owner),
+                            types: None,
                         },
                     });
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
@@ -683,11 +685,12 @@ impl Game {
                     if self.consume_shield_counter(gid) {
                         continue;
                     }
-                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    self.record_battlefield_lki(gid, state.clone());
                     let snapshot = ObjectSnapshot {
                         old_group_id: gid,
                         state: state.clone(),
                         zone: ZoneId::Battlefield,
+                        types: self.types_in_play(gid),
                     };
                     step_res.objects.push(StepResultItem {
                         group_id: gid,
@@ -707,11 +710,12 @@ impl Game {
             Effect::Exile { target } => {
                 let affected = self.get_affected_groups(target, controller, context);
                 for (gid, qty, state) in affected {
-                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    self.record_battlefield_lki(gid, state.clone());
                     let snapshot = ObjectSnapshot {
                         old_group_id: gid,
                         state: state.clone(),
                         zone: ZoneId::Battlefield,
+                        types: self.types_in_play(gid),
                     };
                     step_res.objects.push(StepResultItem {
                         group_id: gid,
@@ -737,6 +741,7 @@ impl Game {
                         old_group_id: gid,
                         state,
                         zone: ZoneId::Battlefield,
+                        types: self.types_in_play(gid),
                     };
                     step_res.objects.push(StepResultItem {
                         group_id: gid,
@@ -979,7 +984,7 @@ impl Game {
                     }
                 };
                 for (gid, qty, state) in affected {
-                    self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                    self.record_battlefield_lki(gid, state.clone());
                     let owner = state.owner.0;
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                         object: gid,
@@ -1600,6 +1605,7 @@ impl Game {
             old_group_id: source,
             state: state.clone(),
             zone: ZoneId::Battlefield,
+            types: self.types_in_play(source),
         });
         context
     }

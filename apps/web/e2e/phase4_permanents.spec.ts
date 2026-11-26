@@ -157,6 +157,13 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await takeScreenshot(page, 'phase4-vehicle-attacked.png');
     const view = (await currentView(page)) as SeatView;
     expect(view.players[opp]?.life).toBe('17');
+
+    // At the end of the turn the Vehicle stops being a creature and goes back to its row.
+    await passUntil(page, (v) => v.turnNumber >= 4);
+    await expect(creatures.locator('.bf-tile', { hasText: 'Synthetic Skiff' })).toHaveCount(0);
+    await expect(
+      page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Skiff' }),
+    ).toBeVisible();
   });
 
   test('attackers choose a planeswalker or a battle to attack', async ({ page }) => {

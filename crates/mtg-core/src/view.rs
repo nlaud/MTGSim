@@ -46,6 +46,11 @@ pub struct ObjectViewState {
     pub abilities: Vec<Ability>,
     #[serde(default)]
     pub card_types: Vec<CardType>,
+    /// Whether the card types, subtypes and colors are the ones the object has in play now
+    /// (rule 613.1d). It is false for an object outside the battlefield, which shows only
+    /// what is printed.
+    #[serde(default)]
+    pub types_in_play: bool,
     #[serde(default)]
     pub supertypes: Vec<SuperType>,
     #[serde(default)]
@@ -130,6 +135,7 @@ impl GroupView {
                 trace: chars.map(|c| c.trace.clone()).unwrap_or_default(),
                 abilities: chars.map(|c| c.abilities.clone()).unwrap_or_default(),
                 card_types: chars.map(|c| c.card_types.clone()).unwrap_or_default(),
+                types_in_play: chars.is_some(),
                 supertypes: chars.map(|c| c.supertypes.clone()).unwrap_or_default(),
                 subtypes: chars.map(|c| c.subtypes.clone()).unwrap_or_default(),
                 colors: chars.map(|c| c.colors.clone()).unwrap_or_default(),
@@ -195,6 +201,15 @@ pub struct PlayerFullView {
     pub graveyard: Vec<Group>,
 }
 
+/// The card types one permanent has now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BattlefieldTypes {
+    pub group_id: GroupId,
+    pub card_types: Vec<CardType>,
+}
+
 /// Full game view exposing all information (omniscient / server / debug view).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -207,6 +222,9 @@ pub struct FullView {
     pub step: Step,
     pub players: Vec<PlayerFullView>,
     pub battlefield: Vec<Group>,
+    /// The card types each permanent has in play now, from layer 4 (rule 613.1d): a Vehicle
+    /// that is crewed is a creature, and a God that is not a creature is not.
+    pub battlefield_card_types: Vec<BattlefieldTypes>,
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
@@ -337,6 +355,15 @@ impl Game {
                     shown.state.controller = PlayerId(self.effective_controller(g));
                     shown.state.art_source = self.displayed_copy_art(g);
                     shown
+                })
+                .collect(),
+            battlefield_card_types: self
+                .battlefield
+                .groups
+                .iter()
+                .map(|g| BattlefieldTypes {
+                    group_id: g.id,
+                    card_types: self.compute_characteristics(g).card_types,
                 })
                 .collect(),
             stack: self.stack.runs.clone(),

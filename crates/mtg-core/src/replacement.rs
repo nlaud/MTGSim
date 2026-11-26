@@ -941,32 +941,17 @@ impl Game {
                         }
                         TargetChoice::Object(gid) => {
                             let dmg = amount.to_i64().unwrap_or(0) as i32;
-                            let is_planeswalker = self
+                            let (is_planeswalker, is_battle) = self
                                 .battlefield
                                 .find(gid)
                                 .map(|g| {
-                                    self.get_card_def(&g.state.kind)
-                                        .map(|d| {
-                                            d.active_face(&g.state)
-                                                .card_types
-                                                .contains(&CardType::Planeswalker)
-                                        })
-                                        .unwrap_or(false)
+                                    let chars = self.compute_characteristics(g);
+                                    (
+                                        chars.card_types.contains(&CardType::Planeswalker),
+                                        chars.card_types.contains(&CardType::Battle),
+                                    )
                                 })
-                                .unwrap_or(false);
-                            let is_battle = self
-                                .battlefield
-                                .find(gid)
-                                .map(|g| {
-                                    self.get_card_def(&g.state.kind)
-                                        .map(|d| {
-                                            d.active_face(&g.state)
-                                                .card_types
-                                                .contains(&CardType::Battle)
-                                        })
-                                        .unwrap_or(false)
-                                })
-                                .unwrap_or(false);
+                                .unwrap_or((false, false));
 
                             let modified = if is_planeswalker {
                                 self.modify_battlefield_state(gid, &qty, |state| {

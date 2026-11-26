@@ -1091,6 +1091,7 @@ impl Game {
             old_group_id: group_id,
             state: split_group.state.clone(),
             zone: ZoneId::Battlefield,
+            types: None,
         };
         let mut source_group_id = group_id;
 
@@ -1461,7 +1462,7 @@ impl Game {
         };
         let state = group.state.clone();
         let owner = state.owner.0;
-        self.lki.record(gid, state, ZoneId::Battlefield);
+        self.record_battlefield_lki(gid, state);
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::Sacrificed { object: gid },
             qty: qty.clone(),

@@ -51,6 +51,9 @@ impl Game {
         loop {
             let mut changed = false;
             self.track_control_changes();
+            if self.settle_new_land_creatures() {
+                changed = true;
+            }
 
             // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
             let mut newly_lost = Vec::new();
@@ -149,13 +152,17 @@ impl Game {
                 }
             }
 
+            // Rule 506.4: a permanent that is no longer a creature is removed from combat.
+            if self.remove_non_creatures_from_combat() {
+                changed = true;
+            }
+
             // Rule 704.5i: Planeswalker with loyalty 0 is put into its owner's graveyard
             for group in &self.battlefield.groups {
-                if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def
-                        .active_face(&group.state)
-                        .card_types
-                        .contains(&CardType::Planeswalker)
+                if self
+                    .compute_characteristics(group)
+                    .card_types
+                    .contains(&CardType::Planeswalker)
                 {
                     let loyalty = group
                         .state
@@ -171,13 +178,14 @@ impl Game {
 
             // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
-                let is_aura = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                    d.active_face(&group.state)
-                        .subtypes
-                        .iter()
-                        .any(|s| s.eq_ignore_ascii_case("Aura"))
-                        || d.active_face(&group.state).enchant_filter.is_some()
-                });
+                let is_aura = self
+                    .compute_characteristics(group)
+                    .subtypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("Aura"))
+                    || self
+                        .get_card_def(&group.state.kind)
+                        .is_some_and(|d| d.active_face(&group.state).enchant_filter.is_some());
                 if is_aura {
                     let dies = match group.state.attached_to {
                         None => true,
@@ -211,12 +219,11 @@ impl Game {
             // Rule 704.5n & Rule 301.5c: Equipment attached to illegal permanent or controller changed becomes unattached
             let mut unattach_equip = Vec::new();
             for group in &self.battlefield.groups {
-                let is_equipment = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                    d.active_face(&group.state)
-                        .subtypes
-                        .iter()
-                        .any(|s| s.eq_ignore_ascii_case("Equipment"))
-                });
+                let is_equipment = self
+                    .compute_characteristics(group)
+                    .subtypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("Equipment"));
                 if is_equipment {
                     if let Some(target_gid) = group.state.attached_to {
                         let unattach = match self.battlefield.find(target_gid) {
@@ -246,11 +253,10 @@ impl Game {
 
             // Rule 704.5v: Battle with 0 defense counters is put into its owner's graveyard
             for group in &self.battlefield.groups {
-                if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def
-                        .active_face(&group.state)
-                        .card_types
-                        .contains(&CardType::Battle)
+                if self
+                    .compute_characteristics(group)
+                    .card_types
+                    .contains(&CardType::Battle)
                 {
                     let defense = group
                         .state
@@ -271,8 +277,8 @@ impl Game {
             // Rule 714.4: Saga sacrificed after last chapter resolves
             for group in &self.battlefield.groups {
                 if let Some(def) = self.get_card_def(&group.state.kind)
-                    && def
-                        .face
+                    && self
+                        .compute_characteristics(group)
                         .subtypes
                         .iter()
                         .any(|s| s.eq_ignore_ascii_case("Saga"))
@@ -328,7 +334,7 @@ impl Game {
 
             for (gid, qty, state) in dead_groups {
                 changed = true;
-                self.lki.record(gid, state.clone(), ZoneId::Battlefield);
+                self.record_battlefield_lki(gid, state.clone());
                 let owner = state.owner.0;
                 self.apply_and_execute_event(PendingEvent::ZoneChange {
                     object: gid,
@@ -369,6 +375,81 @@ impl Game {
         } else {
             None
         }
+    }
+
+    /// A land that arrived this turn and is a creature now has not been under its controller's
+    /// control since the turn began, so it is summoning sick (rule 302.6). The lands that
+    /// arrived this turn split off their pile as sick ones. Returns whether any did.
+    fn settle_new_land_creatures(&mut self) -> bool {
+        if self.lands_arrived_this_turn.is_empty() {
+            return false;
+        }
+        let candidates: Vec<(crate::object::GroupId, String, usize, Qty)> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| !g.state.summoning_sick)
+            .filter_map(|g| match &g.state.kind {
+                ObjectKind::Card(id) => {
+                    Some((g.id, id.clone(), g.state.controller.0, g.qty.clone()))
+                }
+                _ => None,
+            })
+            .filter(|(gid, ..)| {
+                self.battlefield.find(*gid).is_some_and(|g| {
+                    self.compute_characteristics(g)
+                        .card_types
+                        .contains(&CardType::Creature)
+                })
+            })
+            .collect();
+        let mut changed = false;
+        for (gid, card_id, seat, qty) in candidates {
+            let Some(entry) = self
+                .lands_arrived_this_turn
+                .iter_mut()
+                .find(|(id, s, n)| *id == card_id && *s == seat && n.is_positive())
+            else {
+                continue;
+            };
+            let take = entry.2.clone().min(qty);
+            entry.2 = &entry.2 - &take;
+            self.modify_battlefield_state(gid, &take, |s| s.summoning_sick = true);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Takes every attacking or blocking permanent that is not a creature out of combat, using
+    /// the types it has now (rules 506.4 and 613.1d). Returns whether any was removed.
+    fn remove_non_creatures_from_combat(&mut self) -> bool {
+        let leaving: Vec<crate::object::GroupId> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| g.state.attacking.is_some() || g.state.blocking.is_some())
+            .filter(|g| {
+                !self
+                    .compute_characteristics(g)
+                    .card_types
+                    .contains(&CardType::Creature)
+            })
+            .map(|g| g.id)
+            .collect();
+        if leaving.is_empty() {
+            return false;
+        }
+        for gid in &leaving {
+            self.attacks.retain(|a| a.attacker_group != *gid);
+            self.blocks.retain(|b| b.blocker_group != *gid);
+            self.blocked_attackers.remove(gid);
+            if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == *gid) {
+                g.state.attacking = None;
+                g.state.blocking = None;
+            }
+        }
+        self.bump_characteristics_generation();
+        true
     }
 
     /// Rule 511.3: as the combat phase ends, creatures stop attacking and blocking, and the

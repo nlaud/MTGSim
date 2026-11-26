@@ -868,16 +868,9 @@ impl Game {
                 CombatDamageTarget::Group(gid) => {
                     let dmg = evt.amount.to_i64().unwrap_or(0);
                     if let Some(group) = self.battlefield.find(gid) {
-                        let is_pw = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                            d.active_face(&group.state)
-                                .card_types
-                                .contains(&CardType::Planeswalker)
-                        });
-                        let is_battle = self.get_card_def(&group.state.kind).is_some_and(|d| {
-                            d.active_face(&group.state)
-                                .card_types
-                                .contains(&CardType::Battle)
-                        });
+                        let chars = self.compute_characteristics(group);
+                        let is_pw = chars.card_types.contains(&CardType::Planeswalker);
+                        let is_battle = chars.card_types.contains(&CardType::Battle);
                         if is_pw {
                             let current = group
                                 .state

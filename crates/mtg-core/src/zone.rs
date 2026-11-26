@@ -50,6 +50,23 @@ pub struct ObjectSnapshot {
     pub old_group_id: GroupId,
     pub state: ObjectState,
     pub zone: ZoneId,
+    /// The types the object had in play, from layer 4 (rule 613.1d). A filter that looks at
+    /// the object after it left uses these instead of the printed types. None when the
+    /// snapshot was not taken on the battlefield.
+    #[serde(default)]
+    #[ts(optional)]
+    pub types: Option<SnapshotTypes>,
+}
+
+/// The types and colors an object had when its snapshot was taken (rule 113.7a).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct SnapshotTypes {
+    pub card_types: Vec<mtg_ir::card_type::CardType>,
+    pub supertypes: Vec<mtg_ir::card_type::SuperType>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<mtg_ir::mana::Color>,
 }
 
 /// Store for last known information keyed by group id.
@@ -64,12 +81,24 @@ impl LkiStore {
     }
 
     pub fn record(&mut self, old_id: GroupId, state: ObjectState, zone: ZoneId) {
+        self.record_with_types(old_id, state, zone, None);
+    }
+
+    /// Records the object together with the types it had in play.
+    pub fn record_with_types(
+        &mut self,
+        old_id: GroupId,
+        state: ObjectState,
+        zone: ZoneId,
+        types: Option<SnapshotTypes>,
+    ) {
         self.snapshots.insert(
             old_id,
             ObjectSnapshot {
                 old_group_id: old_id,
                 state,
                 zone,
+                types,
             },
         );
     }

@@ -12,6 +12,7 @@ function sampleGroup(): GroupView {
       effectiveToughness: 3,
       effectiveKeywords: ['trample'],
       cardTypes: ['creature'],
+      typesInPlay: true,
       subtypes: ['Bear'],
       colors: ['green'],
       trace: [

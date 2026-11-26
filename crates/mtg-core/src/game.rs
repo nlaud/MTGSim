@@ -232,6 +232,11 @@ pub struct Game {
     pub step: Step,
     pub consecutive_passes: usize,
     pub lands_played_this_turn: usize,
+    /// The lands each seat played this turn, by card. They have not been under their controller's
+    /// control since the turn began (rule 302.6), but a land is no creature, so it stays in its
+    /// pile of identical lands until an effect makes it one: then these members split off
+    /// summoning sick.
+    pub lands_arrived_this_turn: Vec<(String, usize, Qty)>,
     pub has_drawn_this_turn: bool,
     pub has_discarded_in_cleanup: bool,
 
@@ -378,6 +383,7 @@ impl Game {
             step: Step::Untap,
             consecutive_passes: 0,
             lands_played_this_turn: 0,
+            lands_arrived_this_turn: Vec::new(),
             has_drawn_this_turn: false,
             has_discarded_in_cleanup: false,
             attacks: Vec::new(),
@@ -768,6 +774,7 @@ impl Game {
             self.step = Step::Untap;
             self.phase = Phase::Beginning;
             self.lands_played_this_turn = 0;
+            self.lands_arrived_this_turn.clear();
             self.has_drawn_this_turn = false;
             self.has_discarded_in_cleanup = false;
             self.consecutive_passes = 0;
@@ -1091,6 +1098,7 @@ impl Game {
                     self.step = Step::Untap;
                     self.phase = Phase::Beginning;
                     self.lands_played_this_turn = 0;
+                    self.lands_arrived_this_turn.clear();
                     self.has_drawn_this_turn = false;
                     self.has_discarded_in_cleanup = false;
                     self.consecutive_passes = 0;
@@ -2071,6 +2079,7 @@ impl Game {
                                 old_group_id: group_id,
                                 state: group.state.clone(),
                                 zone: ZoneId::Battlefield,
+                                types: None,
                             },
                             chosen_modes: Vec::new(),
                             x_value: None,
@@ -2119,6 +2128,7 @@ impl Game {
                             old_group_id: group_id,
                             state: group.state.clone(),
                             zone: ZoneId::Battlefield,
+                            types: None,
                         },
                         chosen_modes: Vec::new(),
                         x_value: None,
@@ -2785,7 +2795,17 @@ impl Game {
                 if from_zone == ZoneId::Battlefield || to_zone == ZoneId::Battlefield {
                     self.bump_characteristics_generation();
                 }
-                self.lki.record(group_id, group.state.clone(), from_zone);
+                let lki_types = (from_zone == ZoneId::Battlefield).then(|| {
+                    let chars = self.compute_characteristics(&group);
+                    crate::zone::SnapshotTypes {
+                        card_types: chars.card_types,
+                        supertypes: chars.supertypes,
+                        subtypes: chars.subtypes,
+                        colors: chars.colors,
+                    }
+                });
+                self.lki
+                    .record_with_types(group_id, group.state.clone(), from_zone, lki_types);
 
                 let card_name = match &group.state.kind {
                     ObjectKind::Card(id) => self.card_name(id),
@@ -3319,12 +3339,17 @@ impl Game {
         let mut battlefield_state = split_group.state;
         battlefield_state.current_face = face_index;
 
-        // A land that is also a creature, such as a land creature, has
-        // summoning sickness like any creature (rule 302.6).
-        battlefield_state.summoning_sick = self
+        // A land that is also a creature, such as a land creature, has summoning sickness like
+        // any creature (rule 302.6). Any other land keeps its pile, and is noted as new this
+        // turn: if an effect makes it a creature, it splits off summoning sick.
+        let enters_as_creature = self
             .catalog
             .get(&card_id)
             .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
+        battlefield_state.summoning_sick = enters_as_creature;
+        if !enters_as_creature {
+            self.note_land_arrival(&card_id, seat);
+        }
 
         let new_gid = self.gen_group_id();
         let actual_gid = self
@@ -3358,6 +3383,20 @@ impl Game {
 
     /// Changes the state of `qty` members of a battlefield group, merges the result by state,
     /// and keeps the combat declarations pointing at the groups the creatures are now in.
+    /// Notes that a land of this card entered under this seat's control this turn.
+    fn note_land_arrival(&mut self, card_id: &str, seat: usize) {
+        if let Some((_, _, n)) = self
+            .lands_arrived_this_turn
+            .iter_mut()
+            .find(|(id, s, _)| id == card_id && *s == seat)
+        {
+            *n += &Qty::ONE;
+        } else {
+            self.lands_arrived_this_turn
+                .push((card_id.to_string(), seat, Qty::ONE));
+        }
+    }
+
     pub fn modify_battlefield_state<F>(
         &mut self,
         gid: GroupId,

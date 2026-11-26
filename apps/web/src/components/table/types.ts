@@ -7,7 +7,9 @@ import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
+import type { CardType } from '../../generated/CardType';
 import { formatQty } from '../cardStackUtils';
+import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
 
@@ -150,8 +152,9 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'token') {
     const token = kind.value;
-    const isCreature = token.cardTypes.includes('creature');
-    const isLand = token.cardTypes.includes('land');
+    // A token is what it is now: a Vehicle token is a creature while it is crewed.
+    const isCreature = hasTypeNow(group, 'creature', token.cardTypes);
+    const isLand = hasTypeNow(group, 'land', token.cardTypes);
     const pt =
       token.power !== null && token.toughness !== null
         ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
@@ -206,9 +209,13 @@ export function getGroupCardInfo(
   const name = (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
-  const types = 'cardTypes' in group.state ? group.state.cardTypes : [];
-  const isCreature = types.length > 0 ? types.includes('creature') : typeLine.includes('Creature');
-  const isLand = types.length > 0 ? types.includes('land') : typeLine.includes('Land');
+  // Without them, the card's own types do.
+  const printed: CardType[] = [
+    ...(typeLine.includes('Creature') ? (['creature'] as const) : []),
+    ...(typeLine.includes('Land') ? (['land'] as const) : []),
+  ];
+  const isCreature = hasTypeNow(group, 'creature', printed);
+  const isLand = hasTypeNow(group, 'land', printed);
   const power = face ? face.power : detail.power;
   const toughness = face ? face.toughness : detail.toughness;
   const pt = power && toughness ? currentPowerToughness(power, toughness, group.state) : null;
