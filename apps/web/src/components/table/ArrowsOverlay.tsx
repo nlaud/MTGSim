@@ -55,6 +55,10 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
 
       const stackRect = stackEl.getBoundingClientRect();
 
+      // The stack sits in the side column, so every arrow meets the entry at the middle of
+      // its side that faces the battlefield: the source arrow ends there and the target
+      // arrows start there.
+      const anchor = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
       const newArrows: ArrowLine[] = [];
       outlinedEls = [];
 
@@ -68,11 +72,9 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
           sourceEl.classList.add('stack-source-outline');
           outlinedEls.push(sourceEl);
           const sRect = sourceEl.getBoundingClientRect();
-          const sourceCenter = { x: sRect.left + sRect.width / 2, y: sRect.top + sRect.height / 2 };
-          const stackMiddle = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
           newArrows.push({
-            from: edgePoint(sRect, stackMiddle),
-            to: edgePoint(stackRect, sourceCenter),
+            from: edgePoint(sRect, anchor),
+            to: anchor,
             isSource: true,
           });
         }
@@ -96,12 +98,9 @@ export function ArrowsOverlay({ hoveredGroupId, stack }: ArrowsOverlayProps) {
             targetEl.classList.add('stack-target-outline');
             outlinedEls.push(targetEl);
             const tRect = targetEl.getBoundingClientRect();
-            // The stack sits in the side column, so arrows leave from the middle of the
-            // entry's side that faces the battlefield.
-            const from = { x: stackRect.left, y: stackRect.top + stackRect.height / 2 };
             newArrows.push({
-              from,
-              to: edgePoint(tRect, from),
+              from: anchor,
+              to: edgePoint(tRect, anchor),
             });
           }
         }
