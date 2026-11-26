@@ -358,6 +358,12 @@ impl Game {
             };
             state.targets.clear();
             state.summoning_sick = true;
+            // A copy of a permanent spell becomes a token as it resolves (rule 707.10f).
+            if state.is_copy
+                && let Some(token) = self.token_from_spell_copy(&state)
+            {
+                state = token;
+            }
             if let Some(target_gid) = aura_target {
                 let new_pin_id = self.gen_group_id();
                 let actual_target = self

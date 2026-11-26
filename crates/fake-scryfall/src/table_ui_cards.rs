@@ -256,6 +256,52 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "Enchantment",
             "",
             serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+            59,
+            "Synthetic Duplicator",
+            "{0}",
+            "Sorcery",
+            "Create a token that's a copy of target creature.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            60,
+            "Synthetic Swift Duplicator",
+            "{0}",
+            "Sorcery",
+            "Create a token that's a copy of target creature, except it has haste.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            61,
+            "Synthetic Swarm Duplicator",
+            "{0}",
+            "Sorcery",
+            "Create three tokens that are copies of target creature.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            62,
+            "Synthetic Goblin Maker",
+            "{0}",
+            "Sorcery",
+            "Create a 1/1 red Goblin creature token with haste.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        // The token that Synthetic Goblin Maker makes, which has art of its own.
+        card(
+            63,
+            "Goblin",
+            "",
+            "Token Creature - Goblin",
+            "Haste",
+            serde_json::json!({
+                "layout": "token",
+                "power": "1",
+                "toughness": "1",
+                "colors": ["R"],
+                "color_identity": ["R"],
+                "keywords": ["Haste"]
+            }),
         ),
     ]
 }

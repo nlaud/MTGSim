@@ -123,7 +123,7 @@ pub struct ObjectState {
     pub control_shifted: bool,
     /// For the full view only: the object whose art this permanent shows when it copies
     /// another. The game never sets it on a real object.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub art_source: Option<crate::copy::ArtSource>,
     pub counters: BTreeMap<CounterKind, Qty>,
