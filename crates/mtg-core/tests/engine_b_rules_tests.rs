@@ -1219,3 +1219,110 @@ fn rule_712_12_mdfc_offers_both_faces_when_both_legal_and_only_legal_otherwise()
         assert!(game.submit(Decision::CastSpell { group_id: card }).is_err());
     }
 }
+
+fn timing_catalog() -> SimpleCatalog {
+    let mut cat = SimpleCatalog::new();
+    let sorcery = CardFace {
+        name: "Test Sorcery".to_string(),
+        mana_cost: Some(ManaCost {
+            green: 1,
+            ..Default::default()
+        }),
+        additional_costs: Vec::new(),
+        alternative_costs: Vec::new(),
+        card_types: vec![CardType::Sorcery],
+        supertypes: Vec::new(),
+        subtypes: Vec::new(),
+        power: None,
+        toughness: None,
+        loyalty: None,
+        defense: None,
+        enchant_filter: None,
+        keywords: Vec::new(),
+        abilities: vec![Ability::Spell(vec![Effect::GainLife {
+            amount: Value::Fixed(Qty::from(3)),
+            player: PlayerRef::You,
+        }])],
+    };
+    let land = CardFace {
+        name: "Test Land".to_string(),
+        mana_cost: None,
+        card_types: vec![CardType::Land],
+        abilities: Vec::new(),
+        ..sorcery.clone()
+    };
+    cat.add(CardDef::from_face("test-sorcery", sorcery));
+    cat.add(CardDef::from_face("test-land", land));
+    cat
+}
+
+/// 601.2, 305.1: A card in the hand that cannot be played or cast comes with the reason.
+#[test]
+fn a_card_that_cannot_be_cast_or_played_says_why() {
+    use mtg_core::decision::{BlockedCard, CastBlock};
+    let blocked = |game: &Game| game.blocked_hand_cards(0, &game.legal_priority_actions(0));
+
+    // No mana for the sorcery.
+    let mut game = new_game(timing_catalog(), 7);
+    let sorcery = put_in_hand(&mut game, "test-sorcery", 0);
+    assert_eq!(
+        blocked(&game),
+        vec![BlockedCard {
+            group_id: sorcery,
+            reason: CastBlock::NotEnoughMana
+        }]
+    );
+
+    // With mana it can be cast, so nothing is blocked.
+    game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
+    assert!(blocked(&game).is_empty());
+
+    // Outside the main phase a sorcery waits for its timing.
+    game.step = Step::Upkeep;
+    game.phase = Phase::Beginning;
+    assert_eq!(
+        blocked(&game),
+        vec![BlockedCard {
+            group_id: sorcery,
+            reason: CastBlock::WrongTiming
+        }]
+    );
+
+    // With the stack not empty or on another turn it is the same.
+    game.step = Step::PreCombatMain;
+    game.phase = Phase::PreCombatMain;
+    game.active_player = 1;
+    assert_eq!(blocked(&game)[0].reason, CastBlock::WrongTiming);
+    game.active_player = 0;
+
+    // A land: the land drop, then the timing.
+    let land = put_in_hand(&mut game, "test-land", 0);
+    assert!(blocked(&game).is_empty());
+    game.lands_played_this_turn = 1;
+    assert_eq!(
+        blocked(&game),
+        vec![BlockedCard {
+            group_id: land,
+            reason: CastBlock::LandAlreadyPlayed
+        }]
+    );
+    game.step = Step::Upkeep;
+    game.phase = Phase::Beginning;
+    assert!(
+        blocked(&game)
+            .iter()
+            .any(|b| b.group_id == land && b.reason == CastBlock::WrongTiming)
+    );
+
+    // The priority request carries the same list.
+    game.step = Step::PreCombatMain;
+    game.phase = Phase::PreCombatMain;
+    match game.advance() {
+        DecisionRequest::Priority { blocked, .. } => {
+            assert_eq!(blocked.len(), 1);
+            assert_eq!(blocked[0].group_id, land);
+            assert_eq!(blocked[0].reason, CastBlock::LandAlreadyPlayed);
+        }
+        other => panic!("expected a priority request, got {other:?}"),
+    }
+}

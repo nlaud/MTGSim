@@ -1,6 +1,6 @@
-use crate::decision::PriorityAction;
+use crate::decision::{BlockedCard, CastBlock, PriorityAction};
 use crate::game::Game;
-use crate::object::ObjectKind;
+use crate::object::{GroupId, ObjectKind};
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
@@ -8,6 +8,138 @@ use mtg_ir::cost::Cost;
 use mtg_ir::obj_ref::{CounterKind, Value};
 
 impl Game {
+    /// Why playing a land is not legal now, or None when it is (rule 305.1).
+    fn land_play_blocker(&self, seat: usize) -> Option<CastBlock> {
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        if !(main_phase && seat == self.active_player && self.stack.runs.is_empty()) {
+            Some(CastBlock::WrongTiming)
+        } else if self.lands_played_this_turn >= 1 {
+            Some(CastBlock::LandAlreadyPlayed)
+        } else {
+            None
+        }
+    }
+
+    /// Why casting this spell face from the hand is not legal now, or None when it is
+    /// (rule 601.2). The checks run in the order of `CastBlock`, so the reason is the first
+    /// thing that stands in the way.
+    #[allow(clippy::too_many_arguments)]
+    fn spell_face_blocker(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        card_id: &str,
+        face: &CardFace,
+        main_phase: bool,
+        is_active: bool,
+        stack_empty: bool,
+    ) -> Option<CastBlock> {
+        // Timing check
+        let is_instant_speed = face.is_instant() || face.has_flash();
+        if !(is_instant_speed || (main_phase && is_active && stack_empty)) {
+            return Some(CastBlock::WrongTiming);
+        }
+
+        let can_afford_base = face.mana_cost.as_ref().is_some_and(|cost| {
+            let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
+            self.can_afford(seat, &total_cost)
+        });
+        let can_afford_alt = face.alternative_costs.iter().any(|c| match c {
+            Cost::Mana(mc) => {
+                let total_cost = self.compute_spell_cost(seat, mc, Some(card_id), 0, None);
+                self.can_afford(seat, &total_cost)
+            }
+            _ => false,
+        });
+        if !can_afford_base && !can_afford_alt {
+            return Some(CastBlock::NotEnoughMana);
+        }
+
+        // A modal spell needs enough modes with legal targets (rule 700.2a)
+        if let Some(modes) = face.modal_modes()
+            && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+        {
+            return Some(CastBlock::NoLegalModes);
+        }
+
+        // Target check: each target must have >= 1 legal choice
+        let targets = if face.modal_modes().is_some() {
+            Vec::new()
+        } else {
+            face.spell_targets_owned()
+        };
+        if !self.targets_choosable(seat, None, &targets) {
+            return Some(CastBlock::NoLegalTargets);
+        }
+
+        // Additional costs check
+        for cost in &face.additional_costs {
+            if let Cost::Sacrifice { filter, count } = cost
+                && !self.can_pay_sacrifice(seat, group_id, filter, count)
+            {
+                return Some(CastBlock::CannotPayCost);
+            }
+        }
+        None
+    }
+
+    /// The cards in the hand that `actions` does not let the seat play or cast, each with the
+    /// reason, so a client can say why instead of guessing. A card whose faces fail for
+    /// different reasons gets the reason of the face that came closest to legal.
+    pub fn blocked_hand_cards(&self, seat: usize, actions: &[PriorityAction]) -> Vec<BlockedCard> {
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let is_active = seat == self.active_player;
+        let stack_empty = self.stack.runs.is_empty();
+        let mut blocked = Vec::new();
+        for group in &self.players[seat].hand.groups {
+            let usable = actions.iter().any(|a| match a {
+                PriorityAction::PlayLand { group_id } | PriorityAction::CastSpell { group_id } => {
+                    *group_id == group.id
+                }
+                PriorityAction::ActivateAbility { .. } => false,
+            });
+            if usable {
+                continue;
+            }
+            let ObjectKind::Card(ref card_id) = group.state.kind else {
+                continue;
+            };
+            let Some(def) = self.catalog.get(card_id) else {
+                continue;
+            };
+            let faces: Vec<&CardFace> = if def.faces.is_empty() {
+                vec![&def.face]
+            } else {
+                def.faces.iter().collect()
+            };
+            let reason = faces
+                .iter()
+                .filter_map(|face| {
+                    if face.is_land() {
+                        self.land_play_blocker(seat)
+                    } else {
+                        self.spell_face_blocker(
+                            seat,
+                            group.id,
+                            card_id,
+                            face,
+                            main_phase,
+                            is_active,
+                            stack_empty,
+                        )
+                    }
+                })
+                .max();
+            if let Some(reason) = reason {
+                blocked.push(BlockedCard {
+                    group_id: group.id,
+                    reason,
+                });
+            }
+        }
+        blocked
+    }
+
     pub fn legal_priority_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
 
@@ -16,7 +148,7 @@ impl Game {
         let stack_empty = self.stack.runs.is_empty();
 
         // 1. Play Land (rule 305.1)
-        if main_phase && is_active && stack_empty && self.lands_played_this_turn < 1 {
+        if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
                     && let Some(def) = self.catalog.get(card_id)
@@ -45,62 +177,21 @@ impl Game {
                     if face.is_land() {
                         continue;
                     }
-                    let can_afford_base = face.mana_cost.as_ref().is_some_and(|cost| {
-                        let total_cost =
-                            self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-                        self.can_afford(seat, &total_cost)
-                    });
-                    let can_afford_alt = face.alternative_costs.iter().any(|c| match c {
-                        Cost::Mana(mc) => {
-                            let total_cost =
-                                self.compute_spell_cost(seat, mc, Some(card_id), 0, None);
-                            self.can_afford(seat, &total_cost)
-                        }
-                        _ => false,
-                    });
-                    if !can_afford_base && !can_afford_alt {
-                        continue;
-                    }
-                    // Timing check
-                    let is_instant_speed = face.is_instant() || face.has_flash();
-                    let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
-                    if !timing_ok {
-                        continue;
-                    }
-
-                    // A modal spell needs enough modes with legal targets (rule 700.2a)
-                    if let Some(modes) = face.modal_modes()
-                        && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+                    if self
+                        .spell_face_blocker(
+                            seat,
+                            group.id,
+                            card_id,
+                            face,
+                            main_phase,
+                            is_active,
+                            stack_empty,
+                        )
+                        .is_none()
                     {
-                        continue;
+                        can_cast_any = true;
+                        break;
                     }
-
-                    // Target check: each target must have >= 1 legal choice
-                    let targets = if face.modal_modes().is_some() {
-                        Vec::new()
-                    } else {
-                        face.spell_targets_owned()
-                    };
-                    if !self.targets_choosable(seat, None, &targets) {
-                        continue;
-                    }
-
-                    // Additional costs check
-                    let mut add_costs_ok = true;
-                    for cost in &face.additional_costs {
-                        if let Cost::Sacrifice { filter, count } = cost {
-                            if !self.can_pay_sacrifice(seat, group.id, filter, count) {
-                                add_costs_ok = false;
-                                break;
-                            }
-                        }
-                    }
-                    if !add_costs_ok {
-                        continue;
-                    }
-
-                    can_cast_any = true;
-                    break;
                 }
 
                 if can_cast_any {

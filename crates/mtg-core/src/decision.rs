@@ -40,6 +40,36 @@ pub enum PriorityAction {
     },
 }
 
+/// Why a card in the hand cannot be played or cast now. The variants run from the thing that
+/// stands furthest from legal to the one nearest to it, so for a card with two faces the
+/// greatest reason is the one of the face that came closest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CastBlock {
+    /// A sorcery-speed card outside the main phase of its owner with an empty stack.
+    WrongTiming,
+    /// The land drop of this turn is used (rule 305.2).
+    LandAlreadyPlayed,
+    /// The mana cost, with every cost increase and reduction, is more than the seat can pay.
+    NotEnoughMana,
+    /// A modal spell with too few modes that have a legal target (rule 700.2a).
+    NoLegalModes,
+    /// A target of the spell has no legal choice (rule 601.2c).
+    NoLegalTargets,
+    /// An additional cost, such as a sacrifice, cannot be paid.
+    CannotPayCost,
+}
+
+/// A card in the hand that cannot be played or cast now, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockedCard {
+    pub group_id: GroupId,
+    pub reason: CastBlock,
+}
+
 /// A request from the engine for a player to make a choice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
@@ -63,6 +93,10 @@ pub enum DecisionRequest {
     Priority {
         seat: usize,
         actions: Vec<PriorityAction>,
+        /// The cards in the hand that are not in `actions`, each with the reason, so the table
+        /// can say why a click on one does nothing. A card with no known reason is not listed.
+        #[serde(default)]
+        blocked: Vec<BlockedCard>,
     },
     DiscardToHandSize {
         seat: usize,
@@ -551,6 +585,7 @@ mod tests {
             DecisionRequest::Priority {
                 seat: 0,
                 actions: Vec::new(),
+                blocked: Vec::new(),
             },
             DecisionRequest::DiscardToHandSize {
                 seat: 0,

@@ -7,11 +7,15 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import { formatQty } from '../cardStackUtils';
+import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { groupIdOfKey } from './handOrder';
 import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
+
+/** How long the reason a card cannot be cast stays over the hand. */
+const NOTE_MS = 3500;
 
 /** How long the hand stays folded after a card leaves it, while the card lands. */
 const HAND_REST_MS = 700;
@@ -83,6 +87,23 @@ export function HandArea({
   // A card played or cast from the hand folds it, so the card is seen landing on the board.
   // The hand opens again when the pointer moves over it once the card is down, or comes back.
   const [resting, setResting] = useState(false);
+  // Why the last clicked card cannot be played or cast, shown over the hand for a moment.
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<number | null>(null);
+  const showNote = (text: string) => {
+    setNote(text);
+    if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
+    noteTimer.current = window.setTimeout(() => {
+      noteTimer.current = null;
+      setNote(null);
+    }, NOTE_MS);
+  };
+  useEffect(
+    () => () => {
+      if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
+    },
+    [],
+  );
   const restSince = useRef(0);
   const rest = (at: number) => {
     restSince.current = at;
@@ -93,6 +114,13 @@ export function HandArea({
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  // A click on a card the engine does not let the seat play or cast says why instead.
+  const explainsBlocks = !isMulligan && !isLondon && !isDiscard;
+  const blockedReasons = new Map(
+    decisionRequest?.kind === 'priority' && canAct
+      ? decisionRequest.blocked.map((b) => [b.groupId, b.reason] as const)
+      : [],
+  );
   const castableSpellIds = isPriority
     ? decisionRequest.actions.filter((a) => a.kind === 'castSpell').map((a) => a.groupId)
     : [];
@@ -209,6 +237,10 @@ export function HandArea({
         rest(timeStamp);
       } else if (isPickable) {
         togglePick(key);
+      } else if (explainsBlocks) {
+        showNote(
+          isPriority ? castBlockText(blockedReasons.get(group.id) ?? null) : NO_PRIORITY_TEXT,
+        );
       }
     };
 
@@ -266,7 +298,9 @@ export function HandArea({
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
-        role={isPlayableLand || isCastableSpell || isPickable ? 'button' : 'listitem'}
+        role={
+          isPlayableLand || isCastableSpell || isPickable || explainsBlocks ? 'button' : 'listitem'
+        }
         tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
         aria-label={`${label}${actionLabel}${isPicked ? ' (selected)' : ''}`}
       >
@@ -332,6 +366,12 @@ export function HandArea({
           )}
         </div>
       )}
+
+      {/* Why a clicked card cannot be played or cast. The region is always there, so a screen
+          reader announces the text when it appears. */}
+      <div className="hand-note" role="status">
+        {note}
+      </div>
 
       {/* Hand Cards */}
       <div className="hand" role="list" aria-label="Your hand">

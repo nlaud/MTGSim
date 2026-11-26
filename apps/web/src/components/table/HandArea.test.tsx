@@ -62,7 +62,7 @@ describe('HandArea', () => {
 
   it('shows every card on its own, with no stack and no count', () => {
     renderHand({ hand: [forestGroup(101, '3')], order: ['101:0', '101:1', '101:2'] });
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /Test Forest/ })).toHaveLength(3);
     expect(screen.getByLabelText('Test Forest, card 2 of 3')).toBeInTheDocument();
     expect(document.querySelector('.hand .count')).toBeNull();
   });
@@ -71,13 +71,73 @@ describe('HandArea', () => {
     const props = renderHand({
       hand: [forestGroup(101, '2')],
       order: ['101:0', '101:1'],
-      decisionRequest: { kind: 'priority', seat: 0, actions: [{ kind: 'playLand', groupId: 101 }] },
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [{ kind: 'playLand', groupId: 101 }],
+        blocked: [],
+      },
     });
     const cards = screen.getAllByRole('button', { name: /Test Forest/ });
     expect(cards[1]).toHaveClass('playable');
     fireEvent.click(nth(cards, 1));
     expect(props.onCardsLeaving).toHaveBeenCalledWith(['101:1']);
     expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
+  });
+
+  it('says why a card that cannot be cast cannot, and sends nothing', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [],
+        blocked: [{ groupId: 101, reason: 'landAlreadyPlayed' }],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest/ });
+    fireEvent.click(card);
+    expect(screen.getByRole('status')).toHaveTextContent('You already played a land this turn');
+    expect(props.onCastSpell).not.toHaveBeenCalled();
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+    expect(props.onCardsLeaving).not.toHaveBeenCalled();
+  });
+
+  it('says it from the keyboard too, with the reason the engine gave', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [],
+        blocked: [{ groupId: 101, reason: 'notEnoughMana' }],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest/ });
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onCastSpell).not.toHaveBeenCalled();
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+  });
+
+  it('says the seat has no priority when it cannot act', () => {
+    renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+  });
+
+  it('gives no reason when the engine gave none', () => {
+    renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: { kind: 'priority', seat: 0, actions: [], blocked: [] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('This card cannot be cast right now');
   });
 
   it('discards the exact cards picked, confirmed from the pass control', () => {
@@ -144,6 +204,7 @@ describe('HandArea', () => {
           { kind: 'playLand', groupId: 201 },
           { kind: 'castSpell', groupId: 201 },
         ],
+        blocked: [],
       },
     });
     const card = screen.getByRole('button', { name: /Test Forest.*play or cast/ });
