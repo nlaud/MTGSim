@@ -1715,70 +1715,23 @@ impl Game {
                             ));
                         }
                         let seat = *seat;
-                        let new_split_id = self.gen_group_id();
-                        let split_group = self.players[seat]
+                        let face_index = self.players[seat]
                             .hand
-                            .split_off(group_id, &Qty::ONE, new_split_id)
-                            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-
-                        let card_id = match &split_group.state.kind {
-                            ObjectKind::Card(id) => id.clone(),
-                            ObjectKind::Token(t) => t.name.clone(),
-                            ObjectKind::Ability(ab) => ab
-                                .source_card_id
-                                .clone()
-                                .unwrap_or_else(|| "Ability".to_string()),
-                        };
-
-                        self.lki
-                            .record(group_id, split_group.state.clone(), ZoneId::Hand(seat));
-
-                        let mut battlefield_state = split_group.state;
-                        if let Some(def) = self.catalog.get(&card_id) {
-                            if def.layout == mtg_ir::CardLayout::ModalDfc
-                                && def.faces.len() >= 2
-                                && def.faces[1].is_land()
-                                && !def.faces[0].is_land()
-                            {
-                                battlefield_state.current_face = 1;
-                            }
-                        }
-                        // A land that is also a creature, such as a land creature, has
-                        // summoning sickness like any creature (rule 302.6).
-                        battlefield_state.summoning_sick = self
-                            .catalog
-                            .get(&card_id)
-                            .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
-
-                        let new_gid = self.gen_group_id();
-                        let actual_gid =
-                            self.battlefield
-                                .insert(battlefield_state, Qty::ONE, false, new_gid);
-                        self.bump_characteristics_generation();
-                        self.apply_enters_battlefield_replacements(actual_gid, seat);
-
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::ZoneChange {
-                                object: new_gid,
-                                from: ZoneId::Hand(seat),
-                                to: ZoneId::Battlefield,
-                            },
-                            qty: Qty::ONE,
-                        });
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::LandPlayed {
-                                player: seat,
-                                land: new_gid,
-                            },
-                            qty: Qty::ONE,
-                        });
-
-                        self.lands_played_this_turn += 1;
-                        self.consecutive_passes = 0;
-                        self.priority_player = Some(self.active_player);
-
+                            .find(group_id)
+                            .and_then(|g| match &g.state.kind {
+                                ObjectKind::Card(id) => self.catalog.get(id),
+                                _ => None,
+                            })
+                            .and_then(|def| {
+                                if def.layout == mtg_ir::CardLayout::ModalDfc {
+                                    def.faces.iter().position(|f| f.is_land())
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        self.execute_play_land(seat, group_id, face_index)?;
                         self.decision_log.push(Decision::PlayLand { group_id });
-                        self.log_events.push(LogEvent::PlayLand { seat, card_id });
                         Ok(())
                     }
                     _ => Err(DecisionError::InvalidDecision(
@@ -3285,20 +3238,43 @@ impl Game {
                 Ok(())
             }
             Decision::ChooseFace { choice_index } => {
-                let req = self.pending_request.as_ref().ok_or_else(|| {
-                    DecisionError::InvalidDecision("No pending request".to_string())
-                })?;
-                let seat = req.seat().ok_or_else(|| {
-                    DecisionError::InvalidDecision("Request has no seat".to_string())
-                })?;
-                let DecisionRequest::ChooseFace { options, .. } = req else {
-                    return Err(DecisionError::InvalidDecision(
-                        "Not expecting ChooseFace".to_string(),
-                    ));
+                let (seat, opt) = {
+                    let req = self.pending_request.as_ref().ok_or_else(|| {
+                        DecisionError::InvalidDecision("No pending request".to_string())
+                    })?;
+                    let seat = req.seat().ok_or_else(|| {
+                        DecisionError::InvalidDecision("Request has no seat".to_string())
+                    })?;
+                    let DecisionRequest::ChooseFace { options, .. } = req else {
+                        return Err(DecisionError::InvalidDecision(
+                            "Not expecting ChooseFace".to_string(),
+                        ));
+                    };
+                    let opt = options.get(choice_index).cloned().ok_or_else(|| {
+                        DecisionError::InvalidDecision(
+                            "Face choice index out of bounds".to_string(),
+                        )
+                    })?;
+                    (seat, opt)
                 };
-                let opt = options.get(choice_index).ok_or_else(|| {
-                    DecisionError::InvalidDecision("Face choice index out of bounds".to_string())
-                })?;
+                if opt.is_land {
+                    let group_id = self
+                        .pending_cast
+                        .as_ref()
+                        .map(|p| p.spell_group_id)
+                        .ok_or_else(|| {
+                            DecisionError::InvalidDecision(
+                                "No pending cast for land play".to_string(),
+                            )
+                        })?;
+                    self.pending_cast = None;
+                    self.cast_checkpoint = None;
+                    self.release_pins();
+                    self.execute_play_land(seat, group_id, opt.face_index)?;
+                    self.decision_log
+                        .push(Decision::ChooseFace { choice_index });
+                    return Ok(());
+                }
                 if let Some(ref mut pending) = self.pending_cast {
                     pending.face_index = Some(opt.face_index);
                     pending.is_fused = opt.is_fused;
@@ -3314,6 +3290,70 @@ impl Game {
                 Ok(())
             }
         }
+    }
+
+    pub(crate) fn execute_play_land(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+        face_index: usize,
+    ) -> Result<(), DecisionError> {
+        let new_split_id = self.gen_group_id();
+        let split_group = self.players[seat]
+            .hand
+            .split_off(group_id, &Qty::ONE, new_split_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+        let card_id = match &split_group.state.kind {
+            ObjectKind::Card(id) => id.clone(),
+            ObjectKind::Token(t) => t.name.clone(),
+            ObjectKind::Ability(ab) => ab
+                .source_card_id
+                .clone()
+                .unwrap_or_else(|| "Ability".to_string()),
+        };
+
+        self.lki
+            .record(group_id, split_group.state.clone(), ZoneId::Hand(seat));
+
+        let mut battlefield_state = split_group.state;
+        battlefield_state.current_face = face_index;
+
+        // A land that is also a creature, such as a land creature, has
+        // summoning sickness like any creature (rule 302.6).
+        battlefield_state.summoning_sick = self
+            .catalog
+            .get(&card_id)
+            .is_some_and(|d| d.active_face(&battlefield_state).is_creature());
+
+        let new_gid = self.gen_group_id();
+        let actual_gid = self
+            .battlefield
+            .insert(battlefield_state, Qty::ONE, false, new_gid);
+        self.bump_characteristics_generation();
+        self.apply_enters_battlefield_replacements(actual_gid, seat);
+
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::ZoneChange {
+                object: new_gid,
+                from: ZoneId::Hand(seat),
+                to: ZoneId::Battlefield,
+            },
+            qty: Qty::ONE,
+        });
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::LandPlayed {
+                player: seat,
+                land: new_gid,
+            },
+            qty: Qty::ONE,
+        });
+
+        self.lands_played_this_turn += 1;
+        self.consecutive_passes = 0;
+        self.priority_player = Some(self.active_player);
+        self.log_events.push(LogEvent::PlayLand { seat, card_id });
+        Ok(())
     }
 
     /// Changes the state of `qty` members of a battlefield group, merges the result by state,

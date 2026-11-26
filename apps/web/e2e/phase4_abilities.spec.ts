@@ -387,14 +387,10 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
       page,
       (view) => view.turnNumber >= 3 && view.activePlayer === me && view.step === 'preCombatMain',
     );
-    // Pass preCombatMain and beginningOfCombat into declareAttackers
-    for (let i = 0; i < 5; i++) {
-      const view = await getCurrentView(page);
-      if (view?.step === 'declareAttackers') break;
-      await passOnce(page);
-      await page.waitForTimeout(200);
-    }
-    await expect(page.locator('.pass-btn.combat-btn')).toBeVisible({ timeout: 5000 });
+    // Pass preCombatMain and beginningOfCombat until the table asks for attackers
+    await passUntil(page, (view) => view.step === 'declareAttackers');
+    const combatBtn = page.locator('.pass-btn.combat-btn');
+    await expect(combatBtn).toBeVisible({ timeout: 5000 });
 
     // Both Raider and Vanguard are legal attackers. Click both to declare attacks.
     const raiderTile = page.locator('.bf-tile', { hasText: 'Synthetic Raider' }).first();
@@ -406,7 +402,6 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await vanguardTile.click();
 
     // Confirm attack with 2 attackers
-    const combatBtn = page.locator('.pass-btn.combat-btn');
     await expect(combatBtn).toContainText('Attack (2)');
     await combatBtn.click();
 

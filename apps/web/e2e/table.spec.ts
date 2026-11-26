@@ -610,21 +610,23 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     const badge = page.locator('.bf-tile .count', { hasText: 'x1,000,000,000,000' });
     await expect(badge).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.log')).toContainText('1,000,000,000,000');
-    const frameMs = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          const t0 = performance.now();
-          requestAnimationFrame(() => {
+    // The page stays responsive with huge numbers: measure the main thread in the page,
+    // not the wall clock of a Playwright call, which also waits on the test machine.
+    const nextFrameMs = () =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const t0 = performance.now();
             requestAnimationFrame(() => {
-              resolve(performance.now() - t0);
+              requestAnimationFrame(() => {
+                resolve(performance.now() - t0);
+              });
             });
-          });
-        }),
-    );
-    expect(frameMs).toBeLessThan(200);
-    const clickStart = Date.now();
+          }),
+      );
+    expect(await nextFrameMs()).toBeLessThan(200);
     await page.locator('.viewer-seat-area .life').hover();
-    expect(Date.now() - clickStart).toBeLessThan(200);
+    expect(await nextFrameMs()).toBeLessThan(200);
 
     // The land goes to the graveyard through the move form next to the pile.
     await moveOneToGraveyard(page);

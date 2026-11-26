@@ -45,6 +45,7 @@ function renderHand(overrides: Partial<Props>) {
     decisionRequest: null,
     canAct: true,
     onPlayLand: vi.fn(),
+    onCastSpell: vi.fn(),
     onConfirmBottom: vi.fn(),
     onConfirmDiscard: vi.fn(),
     ...overrides,
@@ -128,5 +129,38 @@ describe('HandArea', () => {
     renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
     expect(screen.getByText(/Keep opening hand\?/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /keep/i })).toBeNull();
+  });
+
+  it('calls onCastSpell when an MDFC with both playLand and castSpell is clicked or activated by keyboard', () => {
+    const onCastSpell = vi.fn();
+    const props = renderHand({
+      hand: [forestGroup(201, '1')],
+      order: ['201:0'],
+      onCastSpell,
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [
+          { kind: 'playLand', groupId: 201 },
+          { kind: 'castSpell', groupId: 201 },
+        ],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest.*play or cast/ });
+    expect(card).toHaveClass('playable');
+    expect(card).toHaveClass('castable');
+
+    // Click triggers onCastSpell (which opens the face choice dialog)
+    fireEvent.click(card);
+    expect(onCastSpell).toHaveBeenCalledWith(201);
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+
+    // Enter key also triggers onCastSpell
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onCastSpell).toHaveBeenCalledTimes(2);
+
+    // Space key also triggers onCastSpell
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(onCastSpell).toHaveBeenCalledTimes(3);
   });
 });

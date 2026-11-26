@@ -111,6 +111,35 @@ test.describe('Phase 4: multi-face cards', () => {
     await expect(tile.locator('img[src*="/1/art"]').first()).toBeVisible();
   });
 
+  test('a modal double-faced card in hand opens the face choice dialog when clicked', async ({
+    page,
+  }) => {
+    await startGame(page, 'Burst Deck');
+    await openHand(page);
+
+    // Clicking the MDFC in hand opens the Choose face dialog offering both faces
+    await page.locator('.hand .hand-card[aria-label*="Synthetic Burst"]').first().click();
+    const dialog = page.getByRole('dialog', { name: /Choose face/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /Synthetic Burst/i })).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /Synthetic Haven/i })).toBeVisible();
+
+    // Select the land face and confirm
+    await dialog.getByRole('radio', { name: /Synthetic Haven/i }).click();
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+
+    // The land face enters the battlefield
+    const tile = page.locator('.viewer-seat-area .bf-tile').first();
+    await expect(tile).toContainText('Synthetic Haven', { timeout: 5000 });
+    await expect(tile.locator('img[src*="/1/art"]').first()).toBeVisible();
+
+    // With land play already used for the turn, clicking another copy in hand casts the spell face directly
+    await openHand(page);
+    await page.locator('.hand .hand-card[aria-label*="Synthetic Burst"]').first().click();
+    // Spell face targets any target, so the target dialog appears directly without face choice dialog
+    await expect(page.getByRole('dialog', { name: /Choose face/i })).not.toBeVisible();
+  });
+
   test('a split card is cast as the half the player chooses', async ({ page }) => {
     await startGame(page, 'Spark Deck');
     const before = await currentView(page);

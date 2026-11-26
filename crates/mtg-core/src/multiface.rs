@@ -168,12 +168,11 @@ pub fn available_face_options(
 
             opts
         }
-        // A land face is played, never cast (rule 305.1).
+        // Rule 712.12: A player may cast or play either face of a modal double-faced card.
         CardLayout::ModalDfc if def.faces.len() >= 2 => def
             .faces
             .iter()
             .enumerate()
-            .filter(|(_, f)| !f.is_land())
             .map(|(idx, f)| FaceOption {
                 face_index: idx,
                 name: f.name.clone(),
