@@ -3,7 +3,7 @@ card "Test Swamp" Land - Swamp
 card "Test Island" Land - Island
 card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Doom" {B} Instant: Destroy target creature.
-card "Test Veil" {U} Instant: Target creature you control gains hexproof until end of turn.
+card "Test Veil" {U} Instant: Target creature you control gets +0/+2 and gains hexproof until end of turn.
 seat 1 battlefield: Test Swamp x1
 seat 1 hand: Test Doom x1
 seat 2 battlefield: Test Island x1, Test Bear x1

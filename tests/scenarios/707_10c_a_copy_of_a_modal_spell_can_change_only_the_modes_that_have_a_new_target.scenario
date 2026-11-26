@@ -3,7 +3,7 @@ card "Test Island" Land - Island
 card "Test Bear A" {1}{G} Creature - Bear 2/2
 card "Test Bear B" {1}{G} Creature - Bear 2/2
 card "Test Ward Aura" {1}{W} Enchantment - Aura
-card "Test Recall" {1}{U} Sorcery: Choose one or both -\n• Return target creature card from your graveyard to your hand.\n• Return target enchantment card from your graveyard to your hand.
+card "Test Recall" {1}{U} Sorcery: Choose one or both -\n• Return target creature card with mana value 3 or less from your graveyard to your hand.\n• Return target enchantment card with mana value 3 or less from your graveyard to your hand.
 card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
 seat 1 battlefield: Test Island x4
 seat 1 graveyard: Test Bear A x1, Test Bear B x1, Test Ward Aura x1

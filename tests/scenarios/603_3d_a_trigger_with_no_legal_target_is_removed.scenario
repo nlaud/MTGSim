@@ -1,7 +1,7 @@
 # 603.3d - A triggered ability that must target is removed from the game when it has no legal target
 card "Test Mountain" Land - Mountain
 card "Test Gear A" {1} Artifact - Gear
-card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact.
+card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact with mana value 1 or less.
 seat 1 battlefield: Test Mountain x1
 seat 1 hand: Test Smasher x1
 turn 1 main1 seat 1

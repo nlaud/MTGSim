@@ -2,7 +2,7 @@
 card "Test Mountain" Land - Mountain
 card "Test Gear A" {1} Artifact - Gear
 card "Test Gear B" {1} Artifact - Gear
-card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact.
+card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact with mana value 1 or less.
 seat 1 battlefield: Test Mountain x1
 seat 1 hand: Test Smasher x1
 seat 2 battlefield: Test Gear A x1, Test Gear B x1

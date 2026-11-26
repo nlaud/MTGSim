@@ -256,11 +256,13 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "Enchantment",
             "",
             serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
             59,
             "Synthetic Duplicator",
             "{0}",
             "Sorcery",
-            "Create a token that's a copy of target creature.",
+            "Create a token that's a copy of target creature with power 3 or less.",
             serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
         ),
         card(
