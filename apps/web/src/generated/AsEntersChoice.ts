@@ -3,4 +3,4 @@
 /**
  * What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
  */
-export type AsEntersChoice = { "kind": "color" } | { "kind": "opponent" } | { "kind": "cardType" };
+export type AsEntersChoice = { kind: 'color' } | { kind: 'opponent' } | { kind: 'cardType' };

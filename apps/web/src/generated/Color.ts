@@ -3,4 +3,4 @@
 /**
  * The five colors in Magic (rule 105.1).
  */
-export type Color = "white" | "blue" | "black" | "red" | "green";
+export type Color = 'white' | 'blue' | 'black' | 'red' | 'green';

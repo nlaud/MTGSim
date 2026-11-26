@@ -10,7 +10,7 @@ import { formatQty } from '../cardStackUtils';
 import { groupIdOfKey } from './handOrder';
 import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
-import { getGroupCardInfo } from './types';
+import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
 
 /** How long the hand stays folded after a card leaves it, while the card lands. */
@@ -53,9 +53,9 @@ interface HandAreaProps {
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
 }
 
 export function HandArea({
@@ -171,19 +171,20 @@ export function HandArea({
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
     const isPicked = key !== null && pickedKeys.includes(key);
 
-    const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
+    const zoomSrcs = zoomUrls(info);
+    const displayUrl = zoomSrcs[0] ?? null;
     const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
 
     const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
-      if (displayUrl && onHoverCard && !draggingKey) {
-        onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      if (zoomSrcs.length > 0 && onHoverCard && !draggingKey) {
+        onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
 
     const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
       e.preventDefault();
-      if (displayUrl && onContextMenuCard) {
-        onContextMenuCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      if (zoomSrcs.length > 0 && onContextMenuCard) {
+        onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
 

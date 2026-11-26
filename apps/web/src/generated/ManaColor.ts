@@ -3,4 +3,4 @@
 /**
  * Mana colors including colorless mana (rules 105.1, 106.1b).
  */
-export type ManaColor = "white" | "blue" | "black" | "red" | "green" | "colorless";
+export type ManaColor = 'white' | 'blue' | 'black' | 'red' | 'green' | 'colorless';

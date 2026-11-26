@@ -3,4 +3,4 @@
 /**
  * Identifies an object or set of objects referenced across steps of an ability (rules 608.2h, 611.2c).
  */
-export type ObjRef = { "target": number } | "source" | { "result": number } | "triggering";
+export type ObjRef = { target: number } | 'source' | { result: number } | 'triggering';

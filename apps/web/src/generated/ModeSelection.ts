@@ -3,4 +3,10 @@
 /**
  * Mode selection constraints (rule 700.2).
  */
-export type ModeSelection = { "exact": number } | { "upTo": number } | { "atLeast": number } | "oneOrBoth" | "oneOrMore" | "anyNumber";
+export type ModeSelection =
+  | { exact: number }
+  | { upTo: number }
+  | { atLeast: number }
+  | 'oneOrBoth'
+  | 'oneOrMore'
+  | 'anyNumber';

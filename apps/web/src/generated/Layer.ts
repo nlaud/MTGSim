@@ -3,4 +3,15 @@
 /**
  * Comprehensive Rules Layer system enumeration (Rule 613).
  */
-export type Layer = "copy" | "control" | "text" | "type" | "color" | "ability" | "pt7aCda" | "pt7bSet" | "pt7cModify" | "pt7dSwitch" | "rules";
+export type Layer =
+  | 'copy'
+  | 'control'
+  | 'text'
+  | 'type'
+  | 'color'
+  | 'ability'
+  | 'pt7aCda'
+  | 'pt7bSet'
+  | 'pt7cModify'
+  | 'pt7dSwitch'
+  | 'rules';

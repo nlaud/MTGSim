@@ -3,4 +3,4 @@
 /**
  * Supertypes in Magic (rule 205.4a).
  */
-export type SuperType = "basic" | "legendary" | "snow" | "world";
+export type SuperType = 'basic' | 'legendary' | 'snow' | 'world';

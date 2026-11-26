@@ -3,4 +3,13 @@
 /**
  * The layout kind of a card definition.
  */
-export type CardLayout = "normal" | "split" | "transform" | "modalDfc" | "adventure" | "flip" | "prototype" | "reversible" | "other";
+export type CardLayout =
+  | 'normal'
+  | 'split'
+  | 'transform'
+  | 'modalDfc'
+  | 'adventure'
+  | 'flip'
+  | 'prototype'
+  | 'reversible'
+  | 'other';

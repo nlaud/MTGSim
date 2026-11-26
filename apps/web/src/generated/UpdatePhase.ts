@@ -3,4 +3,4 @@
 /**
  * What a card data update is doing.
  */
-export type UpdatePhase = "downloading" | "importing";
+export type UpdatePhase = 'downloading' | 'importing';

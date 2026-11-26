@@ -3,4 +3,5 @@
 /**
  * Magic zone classifications (rule 400).
  */
-export type ZoneKind = "library" | "hand" | "battlefield" | "graveyard" | "stack" | "exile" | "command";
+export type ZoneKind =
+  'library' | 'hand' | 'battlefield' | 'graveyard' | 'stack' | 'exile' | 'command';

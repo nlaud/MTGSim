@@ -3,4 +3,4 @@
 /**
  * Relative controller specification for targeting and filtering.
  */
-export type TargetController = "you" | "opponent";
+export type TargetController = 'you' | 'opponent';

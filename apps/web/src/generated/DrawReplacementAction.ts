@@ -3,4 +3,4 @@
 /**
  * What happens instead of drawing a card.
  */
-export type DrawReplacementAction = { "kind": "skip" } | { "kind": "exileTopCard" };
+export type DrawReplacementAction = { kind: 'skip' } | { kind: 'exileTopCard' };

@@ -3,4 +3,4 @@
 /**
  * An option presented to a player when choosing between replacement/prevention effects (rule 616.1).
  */
-export type ReplacementOption = { effectId: bigint, description: string, sourceName: string, };
+export type ReplacementOption = { effectId: bigint; description: string; sourceName: string };

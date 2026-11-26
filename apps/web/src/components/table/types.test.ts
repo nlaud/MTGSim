@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupView } from '../../generated/GroupView';
-import { makeCardDetail, tokenGroup } from './testGroups';
+import { makeCardDetail, makeGroupView, makeObjectViewState, tokenGroup } from './testGroups';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
-import { activeEffects, getGroupCardInfo, tokenArtKey, turnOrderLabel } from './types';
+import { activeEffects, getGroupCardInfo, tokenArtKey, turnOrderLabel, zoomUrls } from './types';
 
 describe('getGroupCardInfo power and toughness', () => {
   it('shows the printed numbers when nothing changed them', () => {
@@ -135,5 +135,45 @@ describe('activeEffects', () => {
     });
     const group = tokenGroup({ effectiveKeywords: ['lifelink'], trace: [base, grant] });
     expect(activeEffects(group, info(group))).toEqual(['Lifelink from Synthetic Aura']);
+  });
+});
+
+describe('zoomUrls', () => {
+  const face = (name: string) =>
+    ({ name, typeLine: 'Creature', power: null, toughness: null }) as never;
+  const detailWith = (layout: string, faces: number) =>
+    makeCardDetail('Invented Card', {
+      layout,
+      faces: Array.from({ length: faces }, (_, i) => face(`Face ${i.toString()}`)),
+    });
+  const urlsFor = (layout: string, faces: number, currentFace = 0) => {
+    const detail = detailWith(layout, faces);
+    const group = makeGroupView(1, {
+      state: makeObjectViewState({ kind: { kind: 'card', value: detail.oracleId }, currentFace }),
+    });
+    return zoomUrls(getGroupCardInfo(group, { [detail.oracleId]: detail }));
+  };
+
+  it('shows both faces of a transforming or modal double-faced card, the face that is up first', () => {
+    const printing = 'invented-card-printing-id';
+    expect(urlsFor('transform', 2)).toEqual([
+      `/api/images/${printing}/0/display`,
+      `/api/images/${printing}/1/display`,
+    ]);
+    expect(urlsFor('modal_dfc', 2, 1)).toEqual([
+      `/api/images/${printing}/1/display`,
+      `/api/images/${printing}/0/display`,
+    ]);
+  });
+
+  it('shows one image for a card that prints on one image', () => {
+    expect(urlsFor('normal', 0)).toHaveLength(1);
+    expect(urlsFor('split', 2)).toHaveLength(1);
+    expect(urlsFor('adventure', 2)).toHaveLength(1);
+    expect(urlsFor('flip', 2)).toHaveLength(1);
+  });
+
+  it('shows nothing for a card with no printing', () => {
+    expect(zoomUrls(getGroupCardInfo(tokenGroup({}), {}))).toEqual([]);
   });
 });

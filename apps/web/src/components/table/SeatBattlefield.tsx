@@ -50,7 +50,7 @@ interface SeatBattlefieldProps {
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }

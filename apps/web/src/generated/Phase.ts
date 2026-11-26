@@ -3,4 +3,4 @@
 /**
  * Main phases of a turn (rules 500-514).
  */
-export type Phase = "beginning" | "preCombatMain" | "combat" | "postCombatMain" | "ending";
+export type Phase = 'beginning' | 'preCombatMain' | 'combat' | 'postCombatMain' | 'ending';

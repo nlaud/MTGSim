@@ -3,4 +3,4 @@
 /**
  * The Scryfall printing whose art shows a token, or `null` when no token card fits.
  */
-export type TokenArtResponse = { printingId: string | null, };
+export type TokenArtResponse = { printingId: string | null };

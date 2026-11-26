@@ -3,4 +3,4 @@
 /**
  * The kind of an ability on the stack (rule 113.3).
  */
-export type AbilityKind = "activated" | "triggered";
+export type AbilityKind = 'activated' | 'triggered';

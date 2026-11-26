@@ -3,4 +3,4 @@
 /**
  * Mode for choosing multiple mana colors or symbols.
  */
-export type ChoiceMode = "anyCombination" | "same";
+export type ChoiceMode = 'anyCombination' | 'same';

@@ -3,4 +3,4 @@
 /**
  * Frequency limits on triggering.
  */
-export type TriggerLimit = "onceEachTurn";
+export type TriggerLimit = 'onceEachTurn';

@@ -3,4 +3,4 @@
 /**
  * Indicates game termination details.
  */
-export type GameOver = { winner: number | null, reason: string, };
+export type GameOver = { winner: number | null; reason: string };

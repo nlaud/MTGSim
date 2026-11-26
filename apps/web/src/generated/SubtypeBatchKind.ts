@@ -3,4 +3,4 @@
 /**
  * Predefined batches of subtypes in the comprehensive rules.
  */
-export type SubtypeBatchKind = "outlaw";
+export type SubtypeBatchKind = 'outlaw';

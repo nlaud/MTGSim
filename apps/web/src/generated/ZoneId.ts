@@ -3,4 +3,11 @@
 /**
  * Identifies a specific zone in the game.
  */
-export type ZoneId = { "kind": "library", "seat": number } | { "kind": "hand", "seat": number } | { "kind": "graveyard", "seat": number } | { "kind": "battlefield" } | { "kind": "stack" } | { "kind": "exile" } | { "kind": "command" };
+export type ZoneId =
+  | { kind: 'library'; seat: number }
+  | { kind: 'hand'; seat: number }
+  | { kind: 'graveyard'; seat: number }
+  | { kind: 'battlefield' }
+  | { kind: 'stack' }
+  | { kind: 'exile' }
+  | { kind: 'command' };

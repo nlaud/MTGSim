@@ -3,4 +3,4 @@
 /**
  * Comparison operators for property filters.
  */
-export type Cmp = "equal" | "lessOrEqual" | "greaterOrEqual" | "less" | "greater";
+export type Cmp = 'equal' | 'lessOrEqual' | 'greaterOrEqual' | 'less' | 'greater';

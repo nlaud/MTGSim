@@ -3,4 +3,9 @@
 /**
  * Duration of a continuous effect.
  */
-export type EffectDuration = "untilEndOfTurn" | "untilYourNextTurn" | "whileSourceOnBattlefield" | "untilSourceLeaves" | "indefinite";
+export type EffectDuration =
+  | 'untilEndOfTurn'
+  | 'untilYourNextTurn'
+  | 'whileSourceOnBattlefield'
+  | 'untilSourceLeaves'
+  | 'indefinite';
