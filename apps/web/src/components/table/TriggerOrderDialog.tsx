@@ -85,6 +85,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
             const group = groups[origIdx];
             if (!group) return null;
             const sourceName = formatCardText(group.sourceName);
+            const abilityText = formatCardText(group.text, sourceName);
             const isTop = pos === 0;
             const isBottom = pos === order.length - 1;
             const isMulti = group.qty !== '1';
@@ -102,7 +103,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                   handleDrop(e, pos);
                 }}
                 role="listitem"
-                aria-label={`Position ${(pos + 1).toString()}: ${sourceName}${isMulti ? ` x${formatQty(group.qty)}` : ''}`}
+                aria-label={`Position ${(pos + 1).toString()}: ${sourceName}: ${abilityText}${isMulti ? ` x${formatQty(group.qty)}` : ''}`}
               >
                 <div className="trigger-drag-handle" title="Drag to reorder" aria-hidden="true">
                   ⋮⋮
@@ -112,6 +113,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                     <b>{sourceName}</b>
                     {isMulti && <span className="trigger-qty"> x{formatQty(group.qty)}</span>}
                   </div>
+                  <div className="trigger-order-text">{abilityText}</div>
                   <div className="trigger-order-timing">
                     {isTop && <span className="timing-tag tag-last">Resolves last</span>}
                     {isBottom && <span className="timing-tag tag-first">Resolves first</span>}
@@ -130,7 +132,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                     onClick={() => {
                       moveUp(pos);
                     }}
-                    aria-label={`Move ${sourceName} up`}
+                    aria-label={`Move ${sourceName} up: ${abilityText}`}
                   >
                     ▲ Up
                   </button>
@@ -141,7 +143,7 @@ export function TriggerOrderDialog({ groups, onConfirm }: TriggerOrderDialogProp
                     onClick={() => {
                       moveDown(pos);
                     }}
-                    aria-label={`Move ${sourceName} down`}
+                    aria-label={`Move ${sourceName} down: ${abilityText}`}
                   >
                     ▼ Down
                   </button>

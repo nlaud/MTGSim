@@ -92,6 +92,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
                     },
                 ],
             })])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -167,6 +168,7 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
                 target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::Player)),
                 amount: Value::X,
             }])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -260,6 +262,7 @@ fn test_sacrifice_additional_cost() {
                     TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 )),
             }])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -280,6 +283,7 @@ fn test_sacrifice_additional_cost() {
             enchant_filter: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
+            ability_texts: Vec::new(),
         },
     );
 
@@ -376,6 +380,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 amount: Value::Fixed(Qty::from(2)),
                 player: PlayerRef::You,
             }])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -465,6 +470,7 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
                 count: Value::Fixed(Qty::ONE),
                 player: PlayerRef::You,
             }])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -545,6 +551,7 @@ fn test_kicker_cast_choice_and_cost() {
                 amount: Value::Fixed(Qty::from(2)),
                 player: PlayerRef::You,
             }])],
+            ability_texts: Vec::new(),
         },
     );
 
@@ -626,6 +633,7 @@ fn test_alternative_cost_cast_choice_and_cost() {
                 amount: Value::Fixed(Qty::from(3)),
                 player: PlayerRef::You,
             }])],
+            ability_texts: Vec::new(),
         },
     );
 

@@ -10,4 +10,8 @@ import type { SuperType } from "./SuperType";
 /**
  * Characteristics of a card face (rule 201).
  */
-export type CardFace = { name: string, manaCost: ManaCost | null, additionalCosts: Array<Cost>, alternativeCosts: Array<Cost>, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, power: number | null, toughness: number | null, loyalty: number | null, defense: number | null, enchantFilter: Filter | null, keywords: Array<KeywordId>, abilities: Array<Ability>, };
+export type CardFace = { name: string, manaCost: ManaCost | null, additionalCosts: Array<Cost>, alternativeCosts: Array<Cost>, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, power: number | null, toughness: number | null, loyalty: number | null, defense: number | null, enchantFilter: Filter | null, keywords: Array<KeywordId>, abilities: Array<Ability>, 
+/**
+ * The line of rules text each ability came from, one per ability (empty when unknown).
+ */
+abilityTexts: Array<string>, };

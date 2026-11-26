@@ -2833,14 +2833,23 @@ html.vt-pov .hand-dock {
 
 .trigger-order-info {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+}
+
+.trigger-order-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--t-muted);
+  overflow-wrap: anywhere;
 }
 
 .trigger-order-name {
   font-size: 13px;
   color: var(--t-text);
+  overflow-wrap: anywhere;
 }
 
 .timing-tag {
@@ -2867,6 +2876,7 @@ html.vt-pov .hand-dock {
 
 .trigger-order-buttons {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
 }
 
@@ -3190,7 +3200,7 @@ html.vt-pov .hand-dock {
 .modal.table-dialog.optional-ability-dialog,
 .modal.table-dialog.trigger-order-dialog,
 .modal.table-dialog.replacement-choice-dialog {
-  width: min(440px, 100%);
+  width: min(480px, 100%);
 }
 
 .modal.table-dialog.why-inspector-dialog {

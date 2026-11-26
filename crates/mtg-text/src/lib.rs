@@ -436,6 +436,8 @@ pub fn parse_single_face(
 
     let mut keywords: Vec<KeywordId> = Vec::new();
     let mut abilities: Vec<Ability> = Vec::new();
+    // The text line each run of abilities came from, as (index of its first ability, line).
+    let mut line_starts: Vec<(usize, String)> = Vec::new();
     let mut additional_costs: Vec<Cost> = Vec::new();
     let mut enchant_filter = None;
 
@@ -499,6 +501,7 @@ pub fn parse_single_face(
             if line.is_empty() || parse_prototype_line(line).is_some() {
                 continue;
             }
+            line_starts.push((abilities.len(), line.to_string()));
 
             if let Some((selection, kicked_selection, inline)) = parse_modal_header(line)? {
                 let mut mode_texts: Vec<String> = Vec::new();
@@ -594,6 +597,17 @@ pub fn parse_single_face(
         }
     }
 
+    let ability_texts = (0..abilities.len())
+        .map(|i| {
+            line_starts
+                .iter()
+                .rev()
+                .find(|(start, _)| *start <= i)
+                .map(|(_, line)| line.clone())
+                .unwrap_or_default()
+        })
+        .collect();
+
     Ok(CardFace {
         name: name.to_string(),
         mana_cost: parsed_cost,
@@ -609,5 +623,6 @@ pub fn parse_single_face(
         enchant_filter,
         keywords,
         abilities,
+        ability_texts,
     })
 }

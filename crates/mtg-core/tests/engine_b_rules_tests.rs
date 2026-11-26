@@ -1088,6 +1088,7 @@ fn mdfc_catalog() -> SimpleCatalog {
             amount: Value::Fixed(Qty::from(3)),
             player: PlayerRef::You,
         }])],
+        ability_texts: Vec::new(),
     };
     let land_face = CardFace {
         name: "Test MDFC Land Face".to_string(),
@@ -1104,6 +1105,7 @@ fn mdfc_catalog() -> SimpleCatalog {
         enchant_filter: None,
         keywords: Vec::new(),
         abilities: Vec::new(),
+        ability_texts: Vec::new(),
     };
     cat.add(CardDef::with_faces(
         "test-mdfc-card",

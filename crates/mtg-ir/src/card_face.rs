@@ -28,6 +28,9 @@ pub struct CardFace {
     pub enchant_filter: Option<crate::filter::Filter>,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
+    /// The line of rules text each ability came from, one per ability (empty when unknown).
+    #[serde(default)]
+    pub ability_texts: Vec<String>,
 }
 
 impl CardFace {
@@ -47,6 +50,7 @@ impl CardFace {
             enchant_filter: None,
             keywords: Vec::new(),
             abilities: Vec::new(),
+            ability_texts: Vec::new(),
         }
     }
 
@@ -206,6 +210,8 @@ impl CardFace {
 
         let mut abilities = left.abilities.clone();
         abilities.extend(right.abilities.iter().cloned());
+        let mut ability_texts = pad_texts(&left.ability_texts, left.abilities.len());
+        ability_texts.extend(pad_texts(&right.ability_texts, right.abilities.len()));
 
         let mut additional_costs = left.additional_costs.clone();
         additional_costs.extend(right.additional_costs.iter().cloned());
@@ -231,6 +237,14 @@ impl CardFace {
                 .or_else(|| right.enchant_filter.clone()),
             keywords,
             abilities,
+            ability_texts,
         }
     }
+}
+
+/// The texts of `count` abilities, with empty text where none is known.
+fn pad_texts(texts: &[String], count: usize) -> Vec<String> {
+    (0..count)
+        .map(|i| texts.get(i).cloned().unwrap_or_default())
+        .collect()
 }

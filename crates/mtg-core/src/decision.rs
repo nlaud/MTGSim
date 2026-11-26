@@ -309,6 +309,10 @@ pub struct TriggerGroupView {
     pub source_name: String,
     pub ability_index: usize,
     pub qty: Qty,
+    /// The text of the triggered ability itself, so that two triggers of one source can be told
+    /// apart. It is the rules text line the ability came from, or a short description for an
+    /// ability that has no printed text, such as a granted or delayed one.
+    pub text: String,
 }
 
 /// An option presented to a player when choosing between replacement/prevention effects (rule 616.1).
