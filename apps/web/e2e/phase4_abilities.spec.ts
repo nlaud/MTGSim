@@ -5,6 +5,7 @@ import { openHand } from './hand';
 import {
   CARD,
   clickHandCard,
+  enableFullControl,
   moveCard,
   passButton,
   passOnce,
@@ -161,8 +162,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     // Switch POV to Seat 0 and enable full control
     await povSelect(page).selectOption('0');
     await expect(povSelect(page)).toHaveValue('0');
-    await page.locator('.pass-mode').click();
-    await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
+    await enableFullControl(page, 0);
 
     // Cast Synthetic Chronomancer from hand (costs {0})
     await openHand(page);
@@ -233,8 +233,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     // Switch POV to Seat 0 and enable full control
     await povSelect(page).selectOption('0');
     await expect(povSelect(page)).toHaveValue('0');
-    await page.locator('.pass-mode').click();
-    await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
+    await enableFullControl(page, 0);
 
     // Cast Synthetic Sage from hand (costs {0})
     await openHand(page);

@@ -6,22 +6,19 @@ import { defineConfig, devices } from '@playwright/test';
 const SERVER_PORT = process.env.E2E_SERVER_PORT ?? '7898';
 const FAKE_SCRYFALL_PORT = process.env.E2E_FAKE_SCRYFALL_PORT ?? '7899';
 
-// Clean temporary e2e cache and data folders before starting servers
+// Clean temporary e2e cache and data folders before starting servers.
 const rootDir = path.resolve(import.meta.dirname, '../..');
 const cacheDir = path.join(rootDir, 'target', 'e2e-cache');
 const dataDir = path.join(rootDir, 'target', 'e2e-data');
 
-try {
-  if (fs.existsSync(cacheDir)) {
-    fs.rmSync(cacheDir, { recursive: true, force: true });
+// Each worker loads this file too, and a new worker starts after a failed test: only the main
+// process cleans, so the folders never go away under a running server. A folder that cannot
+// be removed (a file still locked on Windows) stops the run instead of leaving stale data.
+if (process.env.TEST_WORKER_INDEX === undefined) {
+  for (const dir of [cacheDir, dataDir]) {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    fs.mkdirSync(dir, { recursive: true });
   }
-  if (fs.existsSync(dataDir)) {
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  }
-  fs.mkdirSync(cacheDir, { recursive: true });
-  fs.mkdirSync(dataDir, { recursive: true });
-} catch {
-  // Ignore cleanup errors
 }
 
 export default defineConfig({
@@ -36,8 +33,17 @@ export default defineConfig({
     trace: 'off',
   },
   projects: [
+    // The deck manager tests start with no card data, so they run before every other test,
+    // whatever the file names.
+    {
+      name: 'first-run',
+      testMatch: /deck_manager\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'chromium',
+      testIgnore: /deck_manager\.spec\.ts/,
+      dependencies: ['first-run'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openHand } from './hand';
+import { enableFullControl } from './table_helpers';
 import type { Decision } from '../src/generated/Decision';
 import type { FullView } from '../src/generated/FullView';
 import type { GroupView } from '../src/generated/GroupView';
@@ -52,8 +53,7 @@ async function startGame(page: Page, deckName: string) {
     timeout: 10000,
   });
   await povSelect(page).selectOption('0');
-  await page.locator('.pass-mode').click();
-  await expect(page.locator('.pass-mode')).toContainText('Seat 1: Full control');
+  await enableFullControl(page, 0);
 }
 
 async function passPriority(page: Page) {

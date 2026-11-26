@@ -72,6 +72,17 @@ export async function switchPov(page: Page, value: string) {
   await page.waitForFunction(() => !document.documentElement.classList.contains('vt-pov'));
 }
 
+/**
+ * Turns full control on for a seat. The button belongs to the seat on view, so this waits until
+ * it names that seat: a click during a change of point of view would toggle the seat before.
+ */
+export async function enableFullControl(page: Page, seat: number) {
+  const button = page.locator('.pass-mode');
+  await expect(button).toContainText(`Seat ${(seat + 1).toString()}:`);
+  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+  await expect(button).toContainText(`Seat ${(seat + 1).toString()}: Full control`);
+}
+
 /** Loads the fake Scryfall cards into the card database and waits until it is ready. */
 export async function syncCards(request: APIRequestContext) {
   await request.post('/api/cards/update');
