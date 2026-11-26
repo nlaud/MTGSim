@@ -6,4 +6,7 @@
   --t-muted: #8b96a3;
   --t-accent: #5aa8e3;
   --t-danger: #e56b5d;
+  /* A card or permanent the player can play or activate now. */
+  --t-playable: #10b981;
+  --t-playable-glow: rgb(16 185 129 / 0.5);
 }

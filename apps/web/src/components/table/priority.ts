@@ -28,6 +28,22 @@ export function actionsOfKind<K extends PriorityAction['kind']>(
   });
 }
 
+/**
+ * The permanents with an ability the player can activate now: loyalty abilities, Equip, Crew
+ * and every other ability that is not a mana ability. A mana ability does not count, or each
+ * untapped land would glow all the time. The engine lists an action only when it is legal.
+ */
+export function activatableAbilityIds(request: DecisionRequest | null): GroupId[] {
+  if (request?.kind !== 'priority') {
+    return [];
+  }
+  const ids = new Set<GroupId>();
+  for (const action of actionsOfKind(request.actions, 'activateAbility')) {
+    if (!action.isManaAbility) ids.add(action.groupId);
+  }
+  return [...ids];
+}
+
 /** The hand groups that the priority request lets the player play as a land. */
 export function playableLandIds(request: DecisionRequest | null): GroupId[] {
   if (request?.kind !== 'priority') {

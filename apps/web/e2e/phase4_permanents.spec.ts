@@ -118,6 +118,11 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
 
     // Crew the Vehicle: the game taps one creature of the pile, which splits the pile.
     const skiff = tile(page, 'viewer', 'Synthetic Skiff');
+    // The Vehicle has a crew ability the player can activate, so it glows. A creature with no
+    // ability does not.
+    await expect(skiff).toHaveClass(/can-activate/);
+    await expect(tile(page, 'viewer', 'Synthetic Squire')).not.toHaveClass(/can-activate/);
+    await takeScreenshot(page, 'phase4-vehicle-glows.png');
     await skiff.click();
     const crew = page.locator('.ability-menu .ability-item.legal');
     await expect(crew.locator('.ability-badge')).toHaveText('Crew');

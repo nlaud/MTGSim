@@ -72,7 +72,12 @@ import { canCancel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
-import { manaAbilityActions, shouldAutoPass, useFullControl } from './table/priority';
+import {
+  activatableAbilityIds,
+  manaAbilityActions,
+  shouldAutoPass,
+  useFullControl,
+} from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
@@ -966,6 +971,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     !shouldAutoPass(activeRequest, fullControl, currentView);
   const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
+  const activatableIds = viewerDecides ? activatableAbilityIds(activeRequest) : [];
 
   const handleSelectTargetChoice = (choice: TargetChoice) => {
     if (activeRequest?.kind !== 'chooseTargets') {
@@ -1376,6 +1382,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
+        activatableIds={activatableIds}
         attackTargetIds={attackTargetIds}
         castableGraveyardIds={castableGraveyardIds}
         onCastFromGraveyard={handleCastSpell}

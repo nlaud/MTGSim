@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Step } from '../../generated/Step';
 import {
+  activatableAbilityIds,
   manaAbilityActions,
   playableLandIds,
   priorityHasActions,
@@ -51,6 +52,27 @@ describe('manaAbilityActions', () => {
   it('lists only mana abilities, one per source', () => {
     const request = priorityWith([activate(3, true), activate(4, false), activate(3, true)]);
     expect(manaAbilityActions(request).map((a) => a.groupId)).toEqual([3]);
+  });
+});
+
+describe('activatableAbilityIds', () => {
+  it('lists permanents with a non-mana ability, once each', () => {
+    const request = priorityWith([
+      activate(3, true),
+      activate(4, false),
+      activate(4, false),
+      activate(5, false),
+    ]);
+    expect(activatableAbilityIds(request)).toEqual([4, 5]);
+  });
+
+  it('leaves out a permanent that has only mana abilities', () => {
+    expect(activatableAbilityIds(priorityWith([activate(3, true)]))).toEqual([]);
+  });
+
+  it('is empty when the request is not a priority request', () => {
+    expect(activatableAbilityIds(mulligan)).toEqual([]);
+    expect(activatableAbilityIds(null)).toEqual([]);
   });
 });
 

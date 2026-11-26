@@ -38,6 +38,8 @@ interface SeatBattlefieldProps {
   /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
+  /** Permanents with a non-mana ability the player can activate now: they glow green. */
+  activatableIds?: GroupId[] | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   /** Cards in this seat's graveyard that can be cast now, such as with flashback. */
@@ -73,6 +75,7 @@ export function SeatBattlefield({
   legalBlockerIds,
   selectedBlockerId,
   clickableManaSourceIds,
+  activatableIds,
   attackTargetIds,
   castableGraveyardIds,
   onCastFromGraveyard,
@@ -228,6 +231,7 @@ export function SeatBattlefield({
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      canActivate={activatableIds?.includes(g.id)}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}

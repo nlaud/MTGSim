@@ -34,6 +34,8 @@ interface BattlefieldTileProps {
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
   isManaClickable?: boolean | undefined;
+  /** The player can activate a non-mana ability of this permanent now. */
+  canActivate?: boolean | undefined;
   /** The attacker being placed can attack this planeswalker or battle. */
   isAttackTarget?: boolean | undefined;
   /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
@@ -79,6 +81,7 @@ export function BattlefieldTile({
   isLegalBlocker = false,
   isSelectedBlocker = false,
   isManaClickable = false,
+  canActivate = false,
   isAttackTarget = false,
   attachments = [],
   legalTargetIds = [],
@@ -196,6 +199,7 @@ export function BattlefieldTile({
     isSelectedBlocker ? 'selected-blocker' : '',
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
+    canActivate ? 'can-activate' : '',
     isAttackTarget ? 'attack-target' : '',
     attachments.length > 0 ? 'has-attachments' : '',
   ]

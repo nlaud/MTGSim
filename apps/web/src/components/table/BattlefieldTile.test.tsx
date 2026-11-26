@@ -199,3 +199,24 @@ describe('castNotes', () => {
     expect(castNotes(permanent(1, 'host'))).toEqual([]);
   });
 });
+
+describe('BattlefieldTile activatable glow', () => {
+  it('glows when an ability can be activated now', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(1, 'host')}
+        cardCache={cache}
+        isSandbox={false}
+        canActivate
+      />,
+    );
+    expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).toHaveClass('can-activate');
+  });
+
+  it('does not glow without an activatable ability', () => {
+    render(<BattlefieldTile group={permanent(1, 'host')} cardCache={cache} isSandbox={false} />);
+    expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).not.toHaveClass(
+      'can-activate',
+    );
+  });
+});

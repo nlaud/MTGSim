@@ -1823,7 +1823,13 @@ html.vt-pov .hand-dock {
 }
 
 .bf-tile.mana-clickable {
-  --hl: #10b981;
+  --hl: var(--t-playable);
+}
+
+/* A permanent with an ability the player can activate now, glowing like a playable card. */
+.bf-tile.can-activate {
+  --hl: var(--t-playable);
+  --glow: var(--t-playable-glow);
 }
 
 .bf-tile.legal-attacker {
@@ -1864,6 +1870,7 @@ html.vt-pov .hand-dock {
 }
 
 .bf-tile.attacking .face,
+.bf-tile.can-activate .face,
 .bf-tile.selected-blocker .face,
 .bf-tile.stack-target-outline .face {
   box-shadow:
@@ -1897,13 +1904,13 @@ html.vt-pov .hand-dock {
 }
 
 .hand-card.castable {
-  outline: 2px solid #10b981;
+  outline: 2px solid var(--t-playable);
   cursor: pointer;
 }
 
 .hand-card.castable:hover {
   transform: translateY(-8px);
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 4px 16px var(--t-playable-glow);
 }
 
 /* Stack hover arrow outline on a player */
