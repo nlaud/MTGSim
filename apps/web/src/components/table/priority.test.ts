@@ -105,6 +105,21 @@ describe('shouldAutoPass', () => {
     expect(shouldAutoPass(priorityWith([activate(3, true)]), {}, at('preCombatMain'))).toBe(true);
   });
 
+  it('holds after a spell of its own resolves while an ability can be activated', () => {
+    // A planeswalker that just resolved, or a Vehicle that can be crewed, keeps the priority.
+    expect(
+      shouldAutoPass(priorityWith([activate(3, false)]), {}, at('preCombatMain', 0, [], true)),
+    ).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('postCombatMain'))).toBe(
+      false,
+    );
+    // On an opponent's turn, an ability that can be used at instant speed holds at its stops.
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('endStep', 1))).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('declareAttackers', 1))).toBe(
+      false,
+    );
+  });
+
   it('never passes another kind of choice, or no request', () => {
     expect(shouldAutoPass(mulligan, {}, at('upkeep'))).toBe(false);
     expect(shouldAutoPass(null, {}, at('upkeep'))).toBe(false);
