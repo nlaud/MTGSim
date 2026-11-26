@@ -645,3 +645,41 @@ fn a_land_can_pay_for_the_ability_that_sacrifices_it() {
     assert_eq!(game.players[0].life, Qty::from(23));
     assert_eq!(game.battlefield.groups.len(), 1, "the land is gone");
 }
+
+/// Priority actions say whether an activated ability is a mana ability (rule 605), so a client
+/// can tell a player who only has mana abilities from one with a real ability to use.
+#[test]
+fn activate_actions_flag_mana_abilities() {
+    let mut cat = SimpleCatalog::new();
+    cat.add(forest_def());
+    cat.add(creature(
+        "test-pinger",
+        "Cleric",
+        1,
+        vec![Ability::Activated {
+            costs: vec![mtg_ir::cost::Cost::Tap],
+            effects: vec![Effect::GainLife {
+                amount: Value::Fixed(Qty::ONE),
+                player: PlayerRef::You,
+            }],
+            is_mana_ability: false,
+            restrictions: vec![],
+        }],
+    ));
+    let mut game = new_game(cat);
+    let pinger = put_on_battlefield(&mut game, "test-pinger", 0);
+    let forest = put_on_battlefield(&mut game, "test-forest", 0);
+    let flag_of = |game: &mut Game, id| match fresh_request(game) {
+        DecisionRequest::Priority { actions, .. } => actions.iter().find_map(|a| match a {
+            mtg_core::decision::PriorityAction::ActivateAbility {
+                group_id,
+                is_mana_ability,
+                ..
+            } if *group_id == id => Some(*is_mana_ability),
+            _ => None,
+        }),
+        other => panic!("expected priority, got {other:?}"),
+    };
+    assert_eq!(flag_of(&mut game, forest), Some(true));
+    assert_eq!(flag_of(&mut game, pinger), Some(false));
+}

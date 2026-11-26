@@ -1,4 +1,5 @@
 import type { Ability } from '../../generated/Ability';
+import type { CounterKind } from '../../generated/CounterKind';
 import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
@@ -6,10 +7,37 @@ import { formatQty } from '../cardStackUtils';
 /** A small label on a battlefield tile. */
 export interface TileBadge {
   /** Picks the color. */
-  kind: 'defense' | 'lore' | 'protector' | 'control';
+  kind: 'defense' | 'lore' | 'stun' | 'shield' | 'protector' | 'control';
   text: string;
   title: string;
 }
+
+/**
+ * How each kind of counter shows on a tile. A kind whose value is `null` has its own badge
+ * elsewhere (loyalty, +1/+1 and -1/-1 in BattlefieldTile, defense and lore below). The record
+ * is exhaustive over CounterKind, so a new engine counter kind fails to compile until it is
+ * placed here.
+ */
+const SIMPLE_COUNTER_BADGES: Record<
+  CounterKind,
+  { kind: 'stun' | 'shield'; label: string; title: (n: string) => string } | null
+> = {
+  p1P1: null,
+  m1M1: null,
+  loyalty: null,
+  defense: null,
+  lore: null,
+  stun: {
+    kind: 'stun',
+    label: 'Stun',
+    title: (n) => `Stun counters: ${n}, removed instead of untapping`,
+  },
+  shield: {
+    kind: 'shield',
+    label: 'Shield',
+    title: (n) => `Shield counters: ${n}, removed instead of damage or destruction`,
+  },
+};
 
 const seatLabel = (seat: number) => `Seat ${(seat + 1).toString()}`;
 
@@ -56,6 +84,17 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
           ? `Lore counters: ${formatQty(lore)}`
           : `Chapter ${formatQty(lore)} of ${chapters.toString()}`,
     });
+  }
+  for (const counterKind of Object.keys(SIMPLE_COUNTER_BADGES) as CounterKind[]) {
+    const spec = SIMPLE_COUNTER_BADGES[counterKind];
+    const count = state.counters[counterKind];
+    if (spec !== null && count !== undefined) {
+      badges.push({
+        kind: spec.kind,
+        text: `${spec.label} ${formatQty(count)}`,
+        title: spec.title(formatQty(count)),
+      });
+    }
   }
   if (state.protector !== null) {
     badges.push({

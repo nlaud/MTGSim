@@ -1,0 +1,23 @@
+# 608.2b, 608.2c - The part of a spell that names an illegal target does nothing, even what it says about "its controller"
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Rite" {1}{R} Instant: Destroy target creature. Its controller gains 3 life.\nTarget creature you control gets +1/+3 until end of turn.
+card "Test Vanish" {W} Instant: Exile target creature.
+seat 1 battlefield: Test Mountain x2, Test Cub x1
+seat 1 hand: Test Rite x1
+seat 1 life: 20
+seat 2 battlefield: Test Plains x1, Test Bear x1
+seat 2 hand: Test Vanish x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Rite" target seat 2 "Test Bear" target seat 1 "Test Cub"
+auto pay
+turn 1 main1 seat 2
+cast "Test Vanish" target seat 2 "Test Bear"
+auto pay
+pass all
+expect seat 2 life: 20
+expect seat 1 life: 20
+expect seat 1 "Test Cub" is 2/4

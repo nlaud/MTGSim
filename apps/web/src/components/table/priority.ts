@@ -7,11 +7,15 @@ import type { Step } from '../../generated/Step';
 /**
  * True when the seat that holds priority can do something other than pass.
  * The engine decides this: it lists an action only when it is fully legal (timing,
- * costs and, once spells exist, legal targets), so an empty list means pass is the
- * only choice. New action kinds need no change here.
+ * costs and, once spells exist, legal targets), so a list with only mana abilities
+ * (rule 605) means pass is the only real choice. Any other action, such as a loyalty ability
+ * or a tap ability, holds priority. New action kinds need no change here.
  */
 export function priorityHasActions(request: DecisionRequest): boolean {
-  return request.kind === 'priority' && request.actions.some((a) => a.kind !== 'activateAbility');
+  return (
+    request.kind === 'priority' &&
+    request.actions.some((a) => a.kind !== 'activateAbility' || !a.isManaAbility)
+  );
 }
 
 /** The actions of one kind from a list of priority actions. */
@@ -156,6 +160,7 @@ export function manaAbilityActions(
         : [];
   const seen = new Set<GroupId>();
   return actionsOfKind(actions, 'activateAbility').filter((a) => {
+    if (!a.isManaAbility) return false;
     if (seen.has(a.groupId)) return false;
     seen.add(a.groupId);
     return true;

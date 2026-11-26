@@ -46,6 +46,22 @@ impl Game {
         }
     }
 
+    /// The art a view shows for a permanent that is a copy of another object: what a copy
+    /// effect on it copies, or what a token copy was made to show. None for a permanent that
+    /// shows its own art.
+    pub fn displayed_copy_art(&self, group: &crate::object::Group) -> Option<ArtSource> {
+        if group.state.face_down {
+            return None;
+        }
+        if let Some(art) = self.copy_effect_art(group.id) {
+            return Some(art);
+        }
+        match &group.state.kind {
+            ObjectKind::Token(token) => token.copy_art.as_deref().cloned(),
+            _ => None,
+        }
+    }
+
     /// The art of what the permanent is a copy of: the source of the layer 1 copy effect with
     /// the latest timestamp that applies to it (rules 613.2 and 707.3). None when no copy
     /// effect applies, or when the effect did not record what it copied.
@@ -67,6 +83,42 @@ impl Game {
             .iter()
             .find(|(id, _)| *id == latest.id)
             .map(|(_, art)| art.clone())
+    }
+
+    /// A copy of a permanent spell that resolves, as the token it becomes (rule 707.10f). The
+    /// token has the copiable values of the spell and shows the art of the card that was
+    /// copied. None when the spell is not a card.
+    pub(crate) fn token_from_spell_copy(
+        &self,
+        state: &crate::object::ObjectState,
+    ) -> Option<crate::object::ObjectState> {
+        let ObjectKind::Card(oracle_id) = &state.kind else {
+            return None;
+        };
+        let def = self.catalog.get(oracle_id)?;
+        let chars = ComputedCharacteristics::from_base(state, self.catalog.as_ref());
+        let token = TokenDef {
+            name: chars.name,
+            card_types: chars.card_types,
+            supertypes: chars.supertypes,
+            subtypes: chars.subtypes,
+            colors: chars.colors,
+            power: chars.power,
+            toughness: chars.toughness,
+            keywords: chars.keywords,
+            abilities: chars.abilities,
+            mana_cost: def.active_face(state).mana_cost.clone(),
+            source: Some(oracle_id.clone()),
+            copy_art: Some(Box::new(ArtSource::Card {
+                oracle_id: oracle_id.clone(),
+                face: state.current_face,
+            })),
+        };
+        let mut made = state.clone();
+        made.kind = ObjectKind::Token(token);
+        made.is_copy = false;
+        made.reset_face();
+        Some(made)
     }
 
     /// Extracts the copiable values of an object on the battlefield (Rule 707.2).

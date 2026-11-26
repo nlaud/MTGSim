@@ -67,7 +67,8 @@ import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
 import { CrewChoiceDialog } from './table/CrewChoiceDialog';
 import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
-import { targetPromptText } from './table/targetPrompt';
+import { keepSingleChoices, slotChoices, targetPromptText } from './table/targetPrompt';
+import { canCancel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
@@ -880,6 +881,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     setPrevRequest(activeRequest);
     if (activeRequest?.kind !== 'chooseTargets') {
       setChosenTargets([]);
+    } else if (
+      prevRequest?.kind !== 'chooseTargets' ||
+      prevRequest.spellGroupId !== activeRequest.spellGroupId
+    ) {
+      // A copy keeps its target in a slot that has no other choice.
+      setChosenTargets(
+        keepSingleChoices(
+          activeRequest.targets,
+          activeRequest.legalChoices,
+          activeRequest.current,
+          [],
+        ),
+      );
     }
     // The picks are the player's own plan for this request. A moment without any request,
     // while the sockets of the table catch up with each other, must not throw them away.
@@ -914,7 +928,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   // Compute current legal targets
   const currentTargetChoices =
     activeRequest?.kind === 'chooseTargets'
-      ? (activeRequest.legalChoices[chosenTargets.length] ?? [])
+      ? slotChoices(
+          activeRequest.targets,
+          activeRequest.legalChoices,
+          chosenTargets,
+          chosenTargets.length,
+        )
       : [];
   const legalTargetGroupIds = currentTargetChoices
     .filter((c) => c.kind === 'object')
@@ -952,7 +971,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     if (activeRequest?.kind !== 'chooseTargets') {
       return;
     }
-    const nextTargets = [...chosenTargets, choice];
+    const nextTargets = keepSingleChoices(
+      activeRequest.targets,
+      activeRequest.legalChoices,
+      activeRequest.current,
+      [...chosenTargets, choice],
+    );
     if (nextTargets.length >= activeRequest.targets.length) {
       sendDecision({ action: 'chooseTargets', targets: nextTargets });
       setChosenTargets([]);
@@ -1529,7 +1553,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   ? { onKeep: handleKeep, onMulligan: handleMulligan }
                   : undefined
               }
-              onCancelCast={canViewerAct ? handleCancelCast : undefined}
+              onCancelCast={canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined}
               isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
               attackCount={Array.from(pendingAttacks.values())
                 .reduce((sum, a) => sum + BigInt(a.qty), 0n)
@@ -1545,7 +1569,12 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               }
               targetText={
                 activeRequest?.kind === 'chooseTargets'
-                  ? targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)
+                  ? targetPromptText(
+                      activeRequest.targets,
+                      chosenTargets.length,
+                      playerNames,
+                      activeRequest.current.length > 0,
+                    )
                   : undefined
               }
             />
@@ -1656,7 +1685,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(choiceIndex) => {
             sendDecision({ action: 'chooseFace', choiceIndex });
           }}
-          onCancel={handleCancelCast}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 
@@ -1674,11 +1703,31 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       {activeRequest?.kind === 'chooseTargets' && canViewerAct && offBoardTargetIds.length > 0 && (
         <CardTargetDialog
           key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
-          options={offBoardTargetIds.map((id) => ({ id, name: nameOfGroup(id) ?? 'Card' }))}
-          prompt={targetPromptText(activeRequest.targets, chosenTargets.length, playerNames)}
+          options={offBoardTargetIds.map((id) => {
+            const holder = currentView.players.findIndex((p) =>
+              p.graveyard.some((g) => g.id === id),
+            );
+            return {
+              id,
+              name: nameOfGroup(id) ?? 'Card',
+              ...(holder >= 0
+                ? {
+                    detail: `in ${playerNames[holder] ?? `Seat ${(holder + 1).toString()}`}'s graveyard`,
+                  }
+                : {}),
+            };
+          })}
+          prompt={targetPromptText(
+            activeRequest.targets,
+            chosenTargets.length,
+            playerNames,
+            activeRequest.current.length > 0,
+          )}
+          current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
           onConfirm={(id) => {
             handleSelectTargetChoice({ kind: 'object', value: id });
           }}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 
@@ -1718,7 +1767,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(modes) => {
             sendDecision({ action: 'chooseModes', modes });
           }}
-          onCancel={handleCancelCast}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 
@@ -1731,7 +1780,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(xValue) => {
             sendDecision({ action: 'chooseX', xValue });
           }}
-          onCancel={handleCancelCast}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 
@@ -1744,7 +1793,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(choices) => {
             sendDecision({ action: 'chooseSacrifice', choices });
           }}
-          onCancel={handleCancelCast}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 
@@ -1758,7 +1807,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={(choices) => {
             sendDecision({ action: 'chooseCrew', choices });
           }}
-          onCancel={handleCancelCast}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />
       )}
 

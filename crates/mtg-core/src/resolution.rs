@@ -49,6 +49,9 @@ pub struct ResolutionContext {
     pub current_targets: Vec<TargetChoice>,
     /// The effect that happens unless the controller pays, while they are asked.
     pub pending_unless: Option<Effect>,
+    /// For each of `targets`, whether it was an illegal target when the spell or ability began
+    /// to resolve. Such a target is not affected and gives no information (rule 608.2b).
+    pub illegal_targets: Vec<bool>,
 }
 
 impl ResolutionContext {
@@ -66,12 +69,23 @@ impl ResolutionContext {
             target_base: 0,
             current_targets: Vec::new(),
             pending_unless: None,
+            illegal_targets: Vec::new(),
         }
     }
 
-    /// The `i`-th target of the current mode, or of the whole ability when it has no modes.
+    /// Whether the target at this position of `targets` was illegal when resolution began.
+    pub fn is_illegal_target(&self, position: usize) -> bool {
+        self.illegal_targets.get(position).copied().unwrap_or(false)
+    }
+
+    /// The `i`-th target of the current mode, or of the whole ability when it has no modes. A
+    /// target that was illegal when resolution began gives nothing (rule 608.2b).
     pub fn target_at(&self, i: usize) -> Option<&TargetChoice> {
-        self.targets.get(self.target_base + i)
+        let position = self.target_base + i;
+        if self.is_illegal_target(position) {
+            return None;
+        }
+        self.targets.get(position)
     }
 
     /// The permanent that is the source of the ability, for "itself" and "another" in filters.
@@ -209,34 +223,12 @@ impl Game {
         if let ObjectKind::Ability(ref ab) = spell_group.state.kind {
             let targets = spell_group.state.targets.clone();
 
-            // Check if all targets are illegal (rule 608.2b)
-            if !targets.is_empty() {
-                let mut any_legal = false;
-                for t in &targets {
-                    match *t {
-                        TargetChoice::Object(gid) => {
-                            if self.battlefield.find(gid).is_some()
-                                || (gid != spell_group.id && self.stack.find(gid).is_some())
-                                || self.players.iter().any(|p| p.graveyard.find(gid).is_some())
-                            {
-                                any_legal = true;
-                                break;
-                            }
-                        }
-                        TargetChoice::Player(p) => {
-                            if !self.players[p.0].lost {
-                                any_legal = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if !any_legal {
-                    // Ability fizzles: ceases to exist (rule 608.2b)
-                    self.stack.pop_top_group();
-                    return;
-                }
+            // A spell or ability whose targets are all illegal does not resolve; otherwise it
+            // does what it can for the legal ones (rule 608.2b).
+            let illegal_targets = self.illegal_target_flags(&spell_group);
+            if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
+                self.stack.pop_top_group();
+                return;
             }
 
             let controller = spell_group.state.controller.0;
@@ -272,6 +264,7 @@ impl Game {
             }
 
             let mut context = ResolutionContext::new(spell_group.id, targets);
+            context.illegal_targets = illegal_targets;
             context.source_snapshot = ab.source_snapshot.as_deref().cloned();
             context.trigger_context = ab.trigger_context.clone();
             context.x_value = ab.x_value.clone();
@@ -325,7 +318,14 @@ impl Game {
                         } else {
                             true
                         };
-                        if ok {
+                        // The target must still be a legal target, as with hexproof gained
+                        // after the Aura was cast (rule 608.2b).
+                        let still_targetable = !self
+                            .illegal_target_flags(&spell_group)
+                            .first()
+                            .copied()
+                            .unwrap_or(false);
+                        if ok && still_targetable {
                             legal_target = Some(target_gid);
                         }
                     }
@@ -358,6 +358,12 @@ impl Game {
             };
             state.targets.clear();
             state.summoning_sick = true;
+            // A copy of a permanent spell becomes a token as it resolves (rule 707.10f).
+            if state.is_copy
+                && let Some(token) = self.token_from_spell_copy(&state)
+            {
+                state = token;
+            }
             if let Some(target_gid) = aura_target {
                 let new_pin_id = self.gen_group_id();
                 let actual_target = self
@@ -426,46 +432,35 @@ impl Game {
         // Instant / Sorcery resolution
         let targets = spell_group.state.targets.clone();
 
-        // Check if all targets are illegal (rule 608.2b)
-        if !targets.is_empty() {
-            let mut any_legal = false;
-            for t in &targets {
-                match *t {
-                    TargetChoice::Object(gid) => {
-                        if self.battlefield.find(gid).is_some()
-                            || (gid != spell_group.id && self.stack.find(gid).is_some())
-                            || self.players.iter().any(|p| p.graveyard.find(gid).is_some())
-                        {
-                            any_legal = true;
-                            break;
-                        }
-                    }
-                    TargetChoice::Player(p) => {
-                        if !self.players[p.0].lost {
-                            any_legal = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if !any_legal {
-                // Spell fizzles
-                self.stack.pop_top_group();
+        // A spell whose targets are all illegal does not resolve; otherwise it does what it can
+        // for the legal ones (rule 608.2b).
+        let illegal_targets = self.illegal_target_flags(&spell_group);
+        if !targets.is_empty() && illegal_targets.iter().all(|illegal| *illegal) {
+            self.stack.pop_top_group();
+            // A copy ceases to exist (rule 707.10a); a flashback card goes to exile (rule 702.34a).
+            if !spell_group.state.is_copy {
                 let owner = spell_group.state.owner.0;
                 let new_gid = self.gen_group_id();
                 let mut state = spell_group.state;
+                let flashback = state.cast_with_flashback;
                 state.reset_face();
-                self.players[owner]
-                    .graveyard
-                    .push_top(Group::new(new_gid, spell_group.qty, state));
-                return;
+                if flashback {
+                    self.exile.insert(state, spell_group.qty, false, new_gid);
+                } else {
+                    self.players[owner].graveyard.push_top(Group::new(
+                        new_gid,
+                        spell_group.qty,
+                        state,
+                    ));
+                }
             }
+            return;
         }
 
         // Execute spell effects
         let controller = spell_group.state.controller.0;
         let mut context = ResolutionContext::new(spell_group.id, targets);
+        context.illegal_targets = illegal_targets;
         context.batch_qty = spell_group.qty.clone();
         context.x_value = spell_group.state.x_value.clone();
         context.chosen_modes = spell_group.state.chosen_modes.clone();
@@ -563,7 +558,10 @@ impl Game {
             let slots = effect_target_slots(eff, self.players.len());
             let start = context.target_cursor.min(context.targets.len());
             let end = (start + slots).min(context.targets.len());
-            context.current_targets = context.targets[start..end].to_vec();
+            context.current_targets = (start..end)
+                .filter(|position| !context.is_illegal_target(*position))
+                .map(|position| context.targets[position])
+                .collect();
             context.target_cursor += slots;
         }
 
@@ -1059,17 +1057,8 @@ impl Game {
                 }
             }
             Effect::CounterSpell { target: _ } => {
-                if let Some(TargetChoice::Object(gid)) = context.current_targets.first()
-                    && let Some(pos) = self.stack.runs.iter().position(|r| r.id == *gid)
-                {
-                    let spell = self.stack.runs.remove(pos);
-                    let owner = spell.state.owner.0;
-                    let new_gid = self.gen_group_id();
-                    let mut state = spell.state;
-                    state.reset_face();
-                    self.players[owner]
-                        .graveyard
-                        .push_top(Group::new(new_gid, spell.qty, state));
+                if let Some(TargetChoice::Object(gid)) = context.current_targets.first().copied() {
+                    self.counter_stack_object(gid);
                 }
             }
             Effect::ContinuousMod {
@@ -1434,10 +1423,16 @@ impl Game {
         let owner = object.state.owner.0;
         let new_gid = self.gen_group_id();
         let mut state = object.state;
+        let flashback = state.cast_with_flashback;
         state.reset_face();
-        self.players[owner]
-            .graveyard
-            .push_top(Group::new(new_gid, object.qty, state));
+        if flashback {
+            // A countered flashback spell is exiled instead (rule 702.34a).
+            self.exile.insert(state, object.qty, false, new_gid);
+        } else {
+            self.players[owner]
+                .graveyard
+                .push_top(Group::new(new_gid, object.qty, state));
+        }
     }
 
     /// Puts the ward triggers of the permanents a new spell or ability targets on the stack,
@@ -1499,8 +1494,14 @@ impl Game {
                 .catalog
                 .get(card_id)
                 .map(|def| {
-                    def.active_face(state)
-                        .targets_for_modes(&state.chosen_modes)
+                    if state.is_fused && def.faces.len() >= 2 {
+                        let mut specs = def.faces[0].targets_for_modes(&state.chosen_modes);
+                        specs.extend(def.faces[1].targets_for_modes(&state.chosen_modes));
+                        specs
+                    } else {
+                        def.active_face(state)
+                            .targets_for_modes(&state.chosen_modes)
+                    }
                 })
                 .unwrap_or_default(),
             ObjectKind::Ability(ab) => ab
@@ -1510,12 +1511,45 @@ impl Game {
                 .collect(),
             ObjectKind::Token(_) => Vec::new(),
         };
-        mtg_ir::target::TargetSpec::into_slots(specs)
+        self.expand_target_slots(state.controller.0, specs)
+    }
+
+    /// For each target of a spell or ability on the stack, whether it is illegal now: no longer
+    /// where it was, or no longer something the spell or ability may target (rule 608.2b).
+    pub(crate) fn illegal_target_flags(&self, object: &Group) -> Vec<bool> {
+        let targets = &object.state.targets;
+        let controller = object.state.controller.0;
+        let source = match &object.state.kind {
+            ObjectKind::Ability(ab) => ab.source_group_id,
+            _ => object.id,
+        };
+        let slots = self.stack_object_target_slots(&object.state);
+        targets
+            .iter()
+            .enumerate()
+            .map(|(i, target)| {
+                if slots.len() == targets.len() {
+                    return !self
+                        .get_legal_target_choices_from(controller, &slots[i].filter, Some(source))
+                        .contains(target);
+                }
+                // The slots are not known, so only check that the target still exists.
+                match *target {
+                    TargetChoice::Object(gid) => {
+                        !(self.battlefield.find(gid).is_some()
+                            || (gid != object.id && self.stack.find(gid).is_some())
+                            || self.players.iter().any(|p| p.graveyard.find(gid).is_some()))
+                    }
+                    TargetChoice::Player(p) => self.players[p.0].lost,
+                }
+            })
+            .collect()
     }
 
     /// Lets the controller of a copy of a spell or ability on the stack choose new targets for
-    /// it (rule 707.10c). Choosing the same targets keeps them. Nothing is asked when no choice
-    /// exists.
+    /// it (rule 707.10c). Each target may be changed to a new legal target for it; a target
+    /// that has no legal new choice stays unchanged. Nothing is asked when every slot has at
+    /// most one legal choice (the original target).
     pub(crate) fn offer_new_targets(&mut self, copy: GroupId, controller: usize) {
         let Some(run) = self.stack.find(copy) else {
             return;
@@ -1524,12 +1558,24 @@ impl Game {
         if slots.is_empty() || slots.len() != run.state.targets.len() {
             return;
         }
+        let original_targets = run.state.targets.clone();
         let legal_choices: Vec<Vec<TargetChoice>> = slots
             .iter()
-            .map(|spec| self.get_legal_target_choices(controller, &spec.filter))
+            .enumerate()
+            .map(|(i, spec)| {
+                let mut choices = self.get_legal_target_choices(controller, &spec.filter);
+                // Rule 707.10c: a target that cannot be changed to another legal target
+                // stays unchanged, so the original target is always a legal choice here.
+                if let Some(orig) = original_targets.get(i) {
+                    if !choices.contains(orig) {
+                        choices.push(*orig);
+                    }
+                }
+                choices
+            })
             .collect();
-        if legal_choices.iter().any(|c| c.is_empty()) || legal_choices.iter().all(|c| c.len() == 1)
-        {
+        // When every slot has at most one legal choice there is nothing to change.
+        if legal_choices.iter().all(|c| c.len() <= 1) {
             return;
         }
         self.pending_retarget = Some(copy);
@@ -1538,6 +1584,8 @@ impl Game {
             spell_group_id: copy,
             targets: slots,
             legal_choices,
+            current: original_targets,
+            cancellable: false,
         });
     }
 

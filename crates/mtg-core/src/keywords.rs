@@ -49,6 +49,13 @@ pub fn is_hexproof_against(keywords: &[KeywordId], is_opponent: bool) -> bool {
     is_opponent && keywords.contains(&KeywordId::Hexproof)
 }
 
+/// Checks if a spell or ability controlled by a player cannot target an object with these
+/// keywords: shroud stops every player (rule 702.18b), hexproof stops the opponents of the
+/// object's controller (rule 702.11b).
+pub fn is_untargetable_by(keywords: &[KeywordId], is_opponent: bool) -> bool {
+    keywords.contains(&KeywordId::Shroud) || is_hexproof_against(keywords, is_opponent)
+}
+
 /// Checks if an object is indestructible (rule 702.12).
 pub fn is_indestructible(keywords: &[KeywordId]) -> bool {
     keywords.contains(&KeywordId::Indestructible)

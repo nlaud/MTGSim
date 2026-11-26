@@ -2,7 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Step } from '../../generated/Step';
-import { playableLandIds, priorityHasActions, shouldAutoPass, useFullControl } from './priority';
+import {
+  manaAbilityActions,
+  playableLandIds,
+  priorityHasActions,
+  shouldAutoPass,
+  useFullControl,
+} from './priority';
 import type { PriorityContext } from './priority';
 
 const priority = (landIds: number[]): DecisionRequest => ({
@@ -11,6 +17,17 @@ const priority = (landIds: number[]): DecisionRequest => ({
   actions: landIds.map((groupId) => ({ kind: 'playLand' as const, groupId })),
 });
 
+const activate = (groupId: number, isManaAbility: boolean) => ({
+  kind: 'activateAbility' as const,
+  groupId,
+  abilityIndex: 0,
+  qty: '1',
+  isManaAbility,
+});
+
+const priorityWith = (actions: Extract<DecisionRequest, { kind: 'priority' }>['actions']) =>
+  ({ kind: 'priority', seat: 0, actions }) satisfies DecisionRequest;
+
 const mulligan: DecisionRequest = { kind: 'mulligan', seat: 1, mulliganCount: 0 };
 
 describe('priorityHasActions', () => {
@@ -18,6 +35,22 @@ describe('priorityHasActions', () => {
     expect(priorityHasActions(priority([7]))).toBe(true);
     expect(priorityHasActions(priority([]))).toBe(false);
     expect(priorityHasActions(mulligan)).toBe(false);
+  });
+
+  it('holds priority for a loyalty or other non-mana activated ability', () => {
+    expect(priorityHasActions(priorityWith([activate(3, false)]))).toBe(true);
+    expect(priorityHasActions(priorityWith([activate(3, true), activate(4, false)]))).toBe(true);
+  });
+
+  it('lets a player with only mana abilities pass', () => {
+    expect(priorityHasActions(priorityWith([activate(3, true), activate(4, true)]))).toBe(false);
+  });
+});
+
+describe('manaAbilityActions', () => {
+  it('lists only mana abilities, one per source', () => {
+    const request = priorityWith([activate(3, true), activate(4, false), activate(3, true)]);
+    expect(manaAbilityActions(request).map((a) => a.groupId)).toEqual([3]);
   });
 });
 
@@ -43,6 +76,11 @@ describe('shouldAutoPass', () => {
     expect(shouldAutoPass(priority([]), { 0: true }, at('upkeep'))).toBe(false);
     // Another seat's full control does not stop seat 0.
     expect(shouldAutoPass(priority([]), { 1: true }, at('upkeep'))).toBe(true);
+  });
+
+  it('holds in the main phase for a loyalty ability and passes for mana abilities only', () => {
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('preCombatMain'))).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, true)]), {}, at('preCombatMain'))).toBe(true);
   });
 
   it('never passes another kind of choice, or no request', () => {

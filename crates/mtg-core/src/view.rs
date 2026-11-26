@@ -54,7 +54,7 @@ pub struct ObjectViewState {
     pub colors: Vec<Color>,
     /// The object whose art the permanent shows when it is a copy of something (rule 707.2).
     /// None for a permanent that shows its own art, and for a face-down one.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub art_source: Option<crate::copy::ArtSource>,
     /// The face in use, for a card with more than one face.
@@ -282,7 +282,7 @@ impl Game {
                         g,
                         Some(&self.compute_characteristics(g)),
                     );
-                    view.state.art_source = self.copy_effect_art(g.id);
+                    view.state.art_source = self.displayed_copy_art(g);
                     view
                 })
                 .collect(),
@@ -335,7 +335,7 @@ impl Game {
                 .map(|g| {
                     let mut shown = g.clone();
                     shown.state.controller = PlayerId(self.effective_controller(g));
-                    shown.state.art_source = self.copy_effect_art(g.id);
+                    shown.state.art_source = self.displayed_copy_art(g);
                     shown
                 })
                 .collect(),

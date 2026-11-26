@@ -409,7 +409,8 @@ fn rule_115_two_target_spec_makes_two_slots() {
         TargetSpec::single(TargetFilter::Player),
     ]);
     assert_eq!(slots.len(), 3);
-    assert!(slots.iter().all(|s| s.count == 1));
+    // The two land slots answer one use of the word "target", the player slot another.
+    assert_eq!(TargetSpec::slot_groups(&slots), vec![0, 0, 1]);
 }
 
 /// 701.21: sacrifice effect for "sacrifice this token" style abilities.

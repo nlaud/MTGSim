@@ -1,0 +1,23 @@
+# 707.10c, 115.7 - The controller of a copy may change its target to any legal target, and the original spell keeps its own
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+seat 1 battlefield: Test Island x2
+seat 1 hand: Test Twin x1
+seat 1 life: 20
+seat 2 battlefield: Test Mountain x1
+seat 2 hand: Test Zap x1
+seat 2 life: 20
+turn 1 main1 seat 2
+cast "Test Zap" target seat 1
+auto pay
+turn 1 main1 seat 1
+cast "Test Twin" target seat 2 "Test Zap"
+auto pay
+pass all
+expect legal targets 1: target seat 1, target seat 2
+choose target seat 2
+pass all
+expect seat 1 life: 18
+expect seat 2 life: 18

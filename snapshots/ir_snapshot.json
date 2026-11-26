@@ -15423,6 +15423,60 @@
       ]
     }
   ],
+  "093a20e5-ff14-41c7-b16c-1f745ddf6942": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Aura"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": {
+        "hasType": "creature"
+      },
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "093f6123-6b1d-456f-a526-8740bc969b4e": [
     {
       "name": "",
@@ -24367,6 +24421,44 @@
       ]
     }
   ],
+  "0fae1c73-fd34-433e-8989-fbd80e3b1c70": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Insect"
+      ],
+      "power": 3,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "0fb94fa4-2aff-4636-ac1b-ed39dc9451a6": [
     {
       "name": "",
@@ -27457,6 +27549,77 @@
       ]
     }
   ],
+  "11f17f85-ca97-4551-838f-7cb32f0e5f10": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Druid"
+      ],
+      "power": 0,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "spellCast": {
+                    "filter": {
+                      "hasType": "enchantment"
+                    },
+                    "caster": "you",
+                    "order": null,
+                    "from_zone": null
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ]
+    }
+  ],
   "11f77158-0240-4882-94a4-6bd6b3d94bcc": [
     {
       "name": "",
@@ -27854,6 +28017,89 @@
                       "count": 1
                     }
                   }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        }
+      ]
+    }
+  ],
+  "12134f7d-433a-416a-b668-c1a21984c94b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Bird",
+        "Wizard"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 1,
+                  "black": 0,
+                  "red": 0,
+                  "green": 1,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "power_mod": 0,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "shroud"
+                  ]
                 }
               }
             ],
@@ -33939,6 +34185,50 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ]
+    }
+  ],
+  "15d8f129-2518-45f4-9f34-a4fcd4d859af": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 3,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Spirit"
+      ],
+      "power": 6,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "trample",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "trample"
+        },
+        {
+          "keyword": "shroud"
         }
       ]
     }
@@ -50449,6 +50739,61 @@
       ]
     }
   ],
+  "1fba543c-bd22-4f7b-9ff4-0631af8ee814": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Aura"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": {
+        "hasType": "creature"
+      },
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              "cantBeBlocked",
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "1fd729f6-27ea-4b07-81f0-885f2c0c00eb": [
     {
       "name": "",
@@ -65763,6 +66108,49 @@
       ]
     }
   ],
+  "2b6aaa8b-b90d-459f-95d4-9e00ee134f8e": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 1,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Rogue"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "firstStrike",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "firstStrike"
+        },
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "2b75759a-c3cc-432d-9609-4f8fa2456870": [
     {
       "name": "",
@@ -72114,6 +72502,69 @@
       "abilities": [
         {
           "keyword": "doubleStrike"
+        }
+      ]
+    }
+  ],
+  "2f8b07ef-9d00-4eb6-a395-b5033aa3f80e": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 2,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Aura"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": {
+        "hasType": "creature"
+      },
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPt": {
+                  "power": 2,
+                  "toughness": 2
+                }
+              },
+              {
+                "addKeyword": "flying"
+              },
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
         }
       ]
     }
@@ -106658,6 +107109,71 @@
       ]
     }
   ],
+  "45657f7f-9760-41f9-bcf7-9fbd2bbdb918": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact",
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Thopter"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": {
+              "youControl": {
+                "and": [
+                  {
+                    "not": "selfRef"
+                  },
+                  {
+                    "hasType": "creature"
+                  },
+                  {
+                    "hasType": "artifact"
+                  }
+                ]
+              }
+            },
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "4567a528-75f0-4ea6-b927-3a500caf76ac": [
     {
       "name": "",
@@ -111578,6 +112094,76 @@
       ]
     }
   ],
+  "48936751-429b-4c40-88f5-72acde6278cc": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 2,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Rogue"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "dealsDamage": {
+                    "source": "selfRef",
+                    "target": {
+                      "player": "any"
+                    },
+                    "combat_only": true
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": true,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ]
+    }
+  ],
   "4893a301-29a8-4a0e-845c-8ddb5cb8db25": [
     {
       "name": "",
@@ -114044,6 +114630,44 @@
               }
             }
           ]
+        }
+      ]
+    }
+  ],
+  "49cade2f-92ab-48c8-aed3-d52ab3263506": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Cat"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
         }
       ]
     }
@@ -133672,6 +134296,51 @@
       ]
     }
   ],
+  "57b0205d-ad9d-45b7-8556-0733aa7a4987": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "hasType": "artifact"
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "57b37df5-fee4-4720-931f-f0cb0a8b338c": [
     {
       "name": "",
@@ -134129,6 +134798,68 @@
               }
             }
           ]
+        }
+      ]
+    }
+  ],
+  "57c5cbd6-432d-4d48-9fc6-5b8a6eb223f1": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 2,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Turtle"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": {
+              "controlCount": {
+                "filter": {
+                  "and": [
+                    {
+                      "hasType": "land"
+                    },
+                    {
+                      "not": "tapped"
+                    }
+                  ]
+                },
+                "cmp": "equal",
+                "count": {
+                  "fixed": "0"
+                }
+              }
+            },
+            "replacement": null
+          }
         }
       ]
     }
@@ -159530,6 +160261,44 @@
       ]
     }
   ],
+  "68d0b5c0-df6a-4eea-8dea-20358270f916": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 2,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Beast"
+      ],
+      "power": 9,
+      "toughness": 9,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "68df4c46-513a-4d75-9d4b-ac95d45be255": [
     {
       "name": "",
@@ -172869,6 +173638,83 @@
             ],
             "is_mana_ability": false,
             "restrictions": []
+          }
+        }
+      ]
+    }
+  ],
+  "7020dc51-8271-40a3-9c4c-ebd40c0b08b2": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Crocodile"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "dies": {
+                    "filter": {
+                      "and": [
+                        {
+                          "not": "selfRef"
+                        },
+                        {
+                          "hasType": "creature"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "ref": "source"
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": true,
+            "interveningIf": null,
+            "limit": null
           }
         }
       ]
@@ -201390,6 +202236,89 @@
       ]
     }
   ],
+  "82df38bc-f29b-49f8-b734-e4df6d0f645a": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact",
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Scarecrow"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "color": "blue"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1
+                    }
+                  },
+                  "power_mod": 0,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "shroud"
+                  ]
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        }
+      ]
+    }
+  ],
   "82e52a09-ce6f-417d-8460-8806df63f0bf": [
     {
       "name": "",
@@ -210379,6 +211308,48 @@
             "is_mana_ability": false,
             "restrictions": []
           }
+        }
+      ]
+    }
+  ],
+  "88aa710c-26ed-490d-9a4b-4a2b48df1733": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 2,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Illusion"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "shroud"
         }
       ]
     }
@@ -222817,6 +223788,101 @@
       ]
     }
   ],
+  "91924536-7a2b-44ec-9835-2efa402c83f9": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "or": [
+                    {
+                      "hasType": "creature"
+                    },
+                    {
+                      "hasType": "land"
+                    }
+                  ]
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "attacks": {
+                    "filter": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    },
+                    "alone": false
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "sacrifice": {
+                  "target": {
+                    "ref": "source"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ]
+    }
+  ],
   "91967284-6711-4ef3-bb9b-5ba873da8bb2": [
     {
       "name": "",
@@ -228467,6 +229533,45 @@
       ]
     }
   ],
+  "9508efe6-0528-4a13-9961-c2a1b05085a6": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Monk"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "954836f8-c225-450a-bb51-f2adb6923ef5": [
     {
       "name": "",
@@ -233258,6 +234363,44 @@
       ]
     }
   ],
+  "98273b0d-2b41-486b-9498-30a692c03982": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Insect"
+      ],
+      "power": 6,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "9827d01d-c822-4f1b-9042-a2092c72c914": [
     {
       "name": "",
@@ -237705,6 +238848,103 @@
       ]
     }
   ],
+  "9ad4f730-a18e-4a7c-a468-a926c718c741": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Equipment"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              "cantBeBlocked",
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 2,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "attach": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        }
+      ]
+    }
+  ],
   "9ad86d0e-3363-4d98-b0bb-dc491be1ddd5": [
     {
       "name": "",
@@ -239861,6 +241101,52 @@
       "enchantFilter": null,
       "keywords": [],
       "abilities": []
+    }
+  ],
+  "9cc092f9-e8f0-40ea-847d-813b70f889db": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Wall"
+      ],
+      "power": 0,
+      "toughness": 8,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "defender",
+        "flying",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "defender"
+        },
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "shroud"
+        }
+      ]
     }
   ],
   "9ccb6ce8-ccb6-4809-a1cc-cebd38744815": [
@@ -242210,6 +243496,44 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ]
+    }
+  ],
+  "9e9aea99-1eee-4bb6-9043-a1ac2884d071": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Elf"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
         }
       ]
     }
@@ -248774,6 +250098,62 @@
         },
         {
           "keyword": "haste"
+        }
+      ]
+    }
+  ],
+  "a3bf84b3-b28a-4531-95d9-d2967ade670b": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "filtered": {
+                    "and": [
+                      {
+                        "hasType": "creature"
+                      },
+                      {
+                        "controller": "you"
+                      }
+                    ]
+                  }
+                },
+                "power_mod": 0,
+                "toughness_mod": 0,
+                "keywords": [
+                  "shroud"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
@@ -273781,6 +275161,103 @@
       ]
     }
   ],
+  "b34601d2-2aeb-4649-9d73-d0895611bd69": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Faerie",
+        "Soldier"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flash",
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flash"
+        },
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "hasType": "creature"
+                },
+                {
+                  "hasSubtype": "Faerie"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPt": {
+                  "power": 1,
+                  "toughness": 1
+                }
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "hasSubtype": "Faerie"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6": [
     {
       "name": "",
@@ -285525,6 +287002,53 @@
       ]
     }
   ],
+  "ba3aa1eb-722a-47d3-83be-96daddb50265": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 1,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Sliver"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "hasSubtype": "Sliver"
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "ba5055ce-6809-47a4-bee6-fb97a5b60f8a": [
     {
       "name": "",
@@ -291241,6 +292765,86 @@
             "optional": false,
             "interveningIf": null,
             "limit": null
+          }
+        }
+      ]
+    }
+  ],
+  "bddf8f4a-3149-4dd6-a9e5-7747e7e45a1c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Wizard"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "sacrifice": {
+                  "filter": {
+                    "hasType": "land"
+                  },
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1
+                    }
+                  },
+                  "power_mod": 0,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "shroud"
+                  ]
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
           }
         }
       ]
@@ -297520,6 +299124,125 @@
                       },
                       "count": 1
                     }
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ]
+    }
+  ],
+  "c262e015-f379-484f-894f-1a1deb3c75cc": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flash"
+      ],
+      "abilities": [
+        {
+          "keyword": "flash"
+        },
+        {
+          "static": {
+            "filter": {
+              "hasType": "creature"
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfUpkeep",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "sacrifice": {
+                  "target": {
+                    "ref": "source"
+                  }
+                }
+              },
+              {
+                "reflexiveTrigger": {
+                  "ability": {
+                    "trigger": {
+                      "event": {
+                        "event": {
+                          "abilityActivated": {
+                            "filter": "selfRef",
+                            "not_mana": false
+                          }
+                        },
+                        "one_or_more": false
+                      }
+                    },
+                    "effects": [
+                      {
+                        "continuous": {
+                          "affected": {
+                            "target": {
+                              "filter": {
+                                "permanent": {
+                                  "and": [
+                                    {
+                                      "hasType": "creature"
+                                    },
+                                    {
+                                      "controller": "you"
+                                    }
+                                  ]
+                                }
+                              },
+                              "count": 1
+                            }
+                          },
+                          "modifications": [
+                            "cantBeBlocked"
+                          ],
+                          "duration": "untilEndOfTurn"
+                        }
+                      }
+                    ],
+                    "optional": false,
+                    "interveningIf": null,
+                    "limit": null
                   }
                 }
               }
@@ -308979,6 +310702,105 @@
             ],
             "is_mana_ability": false,
             "restrictions": []
+          }
+        }
+      ]
+    }
+  ],
+  "ca204b66-8d0c-431a-8d34-282f7c2d17da": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Equipment"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "haste"
+              },
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 0,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "attach": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
           }
         }
       ]
@@ -347739,6 +349561,48 @@
       ]
     }
   ],
+  "e3f4bc4c-e747-4bc1-bfba-4ecfa0a5d17f": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Insect"
+      ],
+      "power": 1,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "shroud"
+        }
+      ]
+    }
+  ],
   "e409c9be-0c9a-43c3-adb4-8c47afc1d551": [
     {
       "name": "",
@@ -349451,6 +351315,65 @@
       ]
     }
   ],
+  "e52eb1a6-fff1-4a47-b434-31a74d76231c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Aura"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": {
+        "hasType": "creature"
+      },
+      "keywords": [
+        "flash"
+      ],
+      "abilities": [
+        {
+          "keyword": "flash"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
+    }
+  ],
   "e56629ba-82d4-470f-9a6b-40c29d835af2": [
     {
       "name": "",
@@ -349938,6 +351861,52 @@
             "interveningIf": null,
             "limit": null
           }
+        }
+      ]
+    }
+  ],
+  "e5c48c6d-a7bf-45b3-b48c-dc884d49c5f7": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Leviathan"
+      ],
+      "power": 6,
+      "toughness": 6,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "trample",
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "trample"
+        },
+        {
+          "keyword": "shroud"
         }
       ]
     }
@@ -350494,6 +352463,68 @@
       "enchantFilter": null,
       "keywords": [],
       "abilities": []
+    }
+  ],
+  "e6527ba3-3293-4a29-a2f9-7a81f8f27b7c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Cleric"
+      ],
+      "power": 2,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "or": [
+                    {
+                      "hasType": "artifact"
+                    },
+                    {
+                      "hasType": "enchantment"
+                    }
+                  ]
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ]
     }
   ],
   "e654242f-c7c5-4713-bbd0-26d41de8e2e7": [
@@ -351809,6 +353840,83 @@
               }
             }
           ]
+        }
+      ]
+    }
+  ],
+  "e6e888ea-9935-4df2-a344-c54637e55f43": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "not": "selfRef"
+                },
+                {
+                  "hasType": "enchantment"
+                },
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf",
+                {
+                  "controller": "you"
+                }
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
         }
       ]
     }
@@ -369292,6 +371400,65 @@
             ],
             "is_mana_ability": false,
             "restrictions": []
+          }
+        }
+      ]
+    }
+  ],
+  "f1a3153c-0200-4ff2-b7d5-48d23920bb3c": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "enchantment"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Aura"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": {
+        "hasType": "creature"
+      },
+      "keywords": [
+        "shroud"
+      ],
+      "abilities": [
+        {
+          "keyword": "shroud"
+        },
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "shroud"
+              }
+            ],
+            "condition": null,
+            "replacement": null
           }
         }
       ]
@@ -391042,6 +393209,67 @@
               "loseLife": {
                 "amount": {
                   "fixed": "2"
+                },
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "ffcedb73-538a-45ea-8564-7b92624537e0": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "filtered": {
+                    "hasType": "land"
+                  }
+                },
+                "power_mod": 0,
+                "toughness_mod": 0,
+                "keywords": [
+                  "shroud"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "spell": [
+            {
+              "draw": {
+                "count": {
+                  "fixed": "1"
                 },
                 "player": "you"
               }

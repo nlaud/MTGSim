@@ -178,6 +178,7 @@
   container-type: size;
   padding-bottom: var(--hand-peek);
   --seats: 2;
+  --tile-min: 56px;
   /*
    * What one seat needs besides the cards of its two lanes: the name bar, the seat padding,
    * and in each lane the row padding, which leaves room for the copies behind a pile and
@@ -189,7 +190,8 @@
    * an untapped one is as tall as the tile, so the tile fits the lane either way.
    */
   --lane-room: calc((100cqh / var(--seats) - var(--seat-fixed)) / 2);
-  --tile-w: clamp(32px, min(var(--lane-room), (var(--lane-room) - 20px) / 0.75), 124px);
+  --tile-cap: clamp(32px, min(var(--lane-room), (var(--lane-room) - 20px) / 0.75), 124px);
+  --tile-w: var(--tile-cap);
   --tile-h: calc(var(--tile-w) * 0.75 + 20px);
   --pile-w: clamp(30px, calc(var(--tile-w) * 0.55), 56px);
 }
@@ -385,6 +387,8 @@
 .lanes {
   grid-area: lanes;
   position: relative;
+  /* Each lane sizes its tiles to the width of the lanes, so a full lane shrinks its tiles. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -398,6 +402,22 @@
   gap: 16px;
   flex: 1 1 0;
   min-height: 0;
+  /*
+   * A lane stays one row. Its tiles shrink from the size the height allows (--tile-cap) to
+   * a floor that keeps the name, the power and toughness and the badges readable, and past
+   * the floor the row scrolls. --lane-n is how many tiles the lane holds and --lane-rows
+   * how many rows share its width. A tile needs about 1.22 times its width with the gap
+   * to the next one, and 12px more when it is tapped.
+   */
+  --lane-n: 1;
+  --lane-rows: 1;
+  --tile-w: clamp(
+    var(--tile-min),
+    (100cqw - 40px * var(--lane-rows) - 16px * (var(--lane-rows) - 1) - 12px * var(--lane-n)) /
+      (1.22 * var(--lane-n)),
+    var(--tile-cap)
+  );
+  --tile-h: calc(var(--tile-w) * 0.75 + 20px);
   /* Cards may reach past their lane, in front of the rest of the board, rather than be cut. */
   overflow: visible;
 }
@@ -413,9 +433,13 @@
 
 .row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 10px calc(var(--tile-w) * 0.22);
   align-items: center;
+  /* The row scrolls inside itself when its tiles are at the floor size. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   /* Room above and at the sides for the pile layers and the count badge. */
   padding: 12px 18px 6px;
   min-width: 0;
@@ -449,16 +473,17 @@
 }
 
 .row {
-  justify-content: center;
+  /* safe: a row that overflows starts at its left edge, so no card is out of reach. */
+  justify-content: safe center;
 }
 
-.edge-lane .lands-row {
-  flex: 0 1 auto;
+.edge-lane {
+  --lane-rows: 2;
 }
 
+.edge-lane .lands-row,
 .edge-lane .others-row {
   flex: 0 1 auto;
-  max-width: 50%;
 }
 
 /* Zone Piles */
@@ -968,7 +993,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .hand {
   position: relative;
   display: flex;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: safe center;
   align-items: flex-end;
   gap: 10px;
   padding: 12px 16px 12px;
@@ -3093,6 +3119,18 @@ html.vt-pov .hand-dock {
   border: 1px solid #2d7396;
 }
 
+.badge-stun {
+  background: #1d3a3d;
+  color: #9fe3e8;
+  border: 1px solid #2f7b82;
+}
+
+.badge-shield {
+  background: #3a3516;
+  color: #efe08f;
+  border: 1px solid #8c7d2a;
+}
+
 .badge-protector {
   background: #3d1c19;
   color: #fca8a1;
@@ -3161,6 +3199,11 @@ html.vt-pov .hand-dock {
 .choice-text {
   flex: 1;
   line-height: 1.4;
+}
+
+.choice-detail {
+  color: var(--t-muted);
+  font-size: 0.9em;
 }
 
 .table-dialog-input.x-input {

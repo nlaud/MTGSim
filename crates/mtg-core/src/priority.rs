@@ -81,14 +81,7 @@ impl Game {
                     } else {
                         face.spell_targets_owned()
                     };
-                    let mut targets_ok = true;
-                    for spec in &targets {
-                        if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
-                            targets_ok = false;
-                            break;
-                        }
-                    }
-                    if !targets_ok {
+                    if !self.targets_choosable(seat, None, &targets) {
                         continue;
                     }
 
@@ -161,14 +154,7 @@ impl Game {
                     continue;
                 }
                 let targets = def.face.spell_targets_owned();
-                let mut targets_ok = true;
-                for spec in &targets {
-                    if self.get_legal_target_choices(seat, &spec.filter).is_empty() {
-                        targets_ok = false;
-                        break;
-                    }
-                }
-                if !targets_ok {
+                if !self.targets_choosable(seat, None, &targets) {
                     continue;
                 }
                 // Flashback keeps the additional costs of the spell (rule 702.34a).
@@ -334,18 +320,11 @@ impl Game {
                 }
 
                 // Target checks
-                let mut targets_ok = true;
-                for eff in effects {
-                    if let Some(spec) = eff.target_spec()
-                        && self
-                            .get_legal_target_choices_from(seat, &spec.filter, Some(group.id))
-                            .is_empty()
-                    {
-                        targets_ok = false;
-                        break;
-                    }
-                }
-                if !targets_ok {
+                let specs: Vec<_> = effects
+                    .iter()
+                    .filter_map(|eff| eff.target_spec().cloned())
+                    .collect();
+                if !self.targets_choosable(seat, Some(group.id), &specs) {
                     continue;
                 }
 
@@ -353,6 +332,7 @@ impl Game {
                     group_id: group.id,
                     ability_index: idx,
                     qty: group.qty.clone(),
+                    is_mana_ability: false,
                 });
             }
         }
@@ -423,6 +403,7 @@ impl Game {
                                 group_id: group.id,
                                 ability_index: idx,
                                 qty: group.qty.clone(),
+                                is_mana_ability: true,
                             });
                         }
                     }

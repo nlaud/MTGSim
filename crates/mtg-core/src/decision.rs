@@ -35,6 +35,8 @@ pub enum PriorityAction {
         group_id: GroupId,
         ability_index: usize,
         qty: Qty,
+        /// True for a mana ability (rule 605), which never needs a decision from the player.
+        is_mana_ability: bool,
     },
 }
 
@@ -72,6 +74,13 @@ pub enum DecisionRequest {
         spell_group_id: GroupId,
         targets: Vec<TargetSpec>,
         legal_choices: Vec<Vec<TargetChoice>>,
+        /// The targets a copy has now, when the question is about choosing new targets for it:
+        /// choosing the same target again leaves it unchanged (rule 707.10c). Empty otherwise.
+        #[serde(default)]
+        current: Vec<TargetChoice>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     PayMana {
         seat: usize,
@@ -82,6 +91,9 @@ pub enum DecisionRequest {
         can_auto_pay: bool,
         /// The mana abilities the player can activate to pay by hand.
         mana_abilities: Vec<PriorityAction>,
+        /// Whether the player may cancel (undo the cast or activation) instead of paying.
+        #[serde(default)]
+        cancellable: bool,
     },
     ChooseColorChoice {
         seat: usize,
@@ -130,6 +142,9 @@ pub enum DecisionRequest {
         /// be chosen (rules 700.2a, 601.2c).
         #[serde(default)]
         legal_modes: Vec<usize>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {
@@ -137,6 +152,9 @@ pub enum DecisionRequest {
         spell_group_id: GroupId,
         min: Qty,
         max: Option<Qty>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     /// Choice of permanents to sacrifice for a sacrifice cost (rules 118, 601.2h).
     ChooseSacrifice {
@@ -144,6 +162,9 @@ pub enum DecisionRequest {
         filter: mtg_ir::Filter,
         count: Qty,
         options: Vec<(GroupId, Qty)>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     /// The creatures to tap to crew a Vehicle (rule 702.122a). Each option is a pile of
     /// creatures with the power of each one; the chosen creatures need a total power of at
@@ -153,6 +174,9 @@ pub enum DecisionRequest {
         vehicle: GroupId,
         power: u32,
         options: Vec<(GroupId, Qty, i32)>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     /// A "you may" triggered ability is resolving: the controller says whether to do it
     /// (rule 603.5). `ability` is the ability on the stack.
@@ -165,6 +189,9 @@ pub enum DecisionRequest {
         seat: usize,
         spell_group_id: GroupId,
         options: Vec<FaceOption>,
+        /// Whether the player may cancel (undo the cast) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
     },
     /// The controller of a spell or ability that targeted a permanent with ward may pay the
     /// ward cost, or it is countered (rule 702.21a).
@@ -234,6 +261,20 @@ impl DecisionRequest {
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
+        }
+    }
+
+    /// Whether this request can be cancelled (e.g. undoing a cast or activation).
+    pub fn cancellable(&self) -> bool {
+        match self {
+            DecisionRequest::ChooseTargets { cancellable, .. }
+            | DecisionRequest::PayMana { cancellable, .. }
+            | DecisionRequest::ChooseModes { cancellable, .. }
+            | DecisionRequest::ChooseX { cancellable, .. }
+            | DecisionRequest::ChooseSacrifice { cancellable, .. }
+            | DecisionRequest::ChooseCrew { cancellable, .. }
+            | DecisionRequest::ChooseFace { cancellable, .. } => *cancellable,
+            _ => false,
         }
     }
 }
@@ -420,4 +461,165 @@ pub enum DecisionError {
     ZoneError(String),
     #[error("Game is already over")]
     GameAlreadyOver,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gid(n: u64) -> GroupId {
+        GroupId(n)
+    }
+
+    /// Only the questions of casting a spell or activating an ability, which the cast
+    /// checkpoint can undo, let the player cancel. Every other request is a mandatory choice.
+    #[test]
+    fn only_cast_steps_can_be_cancelled_when_the_engine_says_so() {
+        let cast_steps = [
+            DecisionRequest::ChooseTargets {
+                seat: 0,
+                spell_group_id: gid(1),
+                targets: Vec::new(),
+                legal_choices: Vec::new(),
+                current: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseModes {
+                seat: 0,
+                spell_group_id: gid(1),
+                min_modes: 1,
+                max_modes: 1,
+                modes: Vec::new(),
+                legal_modes: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseX {
+                seat: 0,
+                spell_group_id: gid(1),
+                min: Qty::ZERO,
+                max: None,
+                cancellable: true,
+            },
+            DecisionRequest::ChooseSacrifice {
+                seat: 0,
+                filter: mtg_ir::Filter::SelfRef,
+                count: Qty::ONE,
+                options: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseCrew {
+                seat: 0,
+                vehicle: gid(1),
+                power: 1,
+                options: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseFace {
+                seat: 0,
+                spell_group_id: gid(1),
+                options: Vec::new(),
+                cancellable: true,
+            },
+        ];
+        for request in &cast_steps {
+            assert!(request.cancellable(), "{request:?}");
+        }
+        // The same question is mandatory when the engine marks it so, as for a trigger or a copy.
+        let mandatory_targets = DecisionRequest::ChooseTargets {
+            seat: 0,
+            spell_group_id: gid(1),
+            targets: Vec::new(),
+            legal_choices: Vec::new(),
+            current: Vec::new(),
+            cancellable: false,
+        };
+        assert!(!mandatory_targets.cancellable());
+    }
+
+    #[test]
+    fn mandatory_requests_are_never_cancellable() {
+        let mandatory = [
+            DecisionRequest::Mulligan {
+                seat: 0,
+                mulligan_count: 0,
+            },
+            DecisionRequest::LondonMulliganBottom {
+                seat: 0,
+                count: 1,
+                cards: Vec::new(),
+            },
+            DecisionRequest::Priority {
+                seat: 0,
+                actions: Vec::new(),
+            },
+            DecisionRequest::DiscardToHandSize {
+                seat: 0,
+                count: 1,
+                cards: Vec::new(),
+            },
+            DecisionRequest::ChooseColorChoice {
+                seat: 0,
+                options: Vec::new(),
+                amount: Qty::ONE,
+                mode: ChoiceMode::Same,
+            },
+            DecisionRequest::DeclareAttackers {
+                seat: 0,
+                legal_attackers: Vec::new(),
+                defenders: Vec::new(),
+            },
+            DecisionRequest::DeclareBlockers {
+                seat: 0,
+                legal_blockers: Vec::new(),
+                attackers: Vec::new(),
+            },
+            DecisionRequest::AssignCombatDamage {
+                seat: 0,
+                first_strike: false,
+                choices: Vec::new(),
+            },
+            DecisionRequest::OrderTriggers {
+                seat: 0,
+                groups: Vec::new(),
+            },
+            DecisionRequest::ChooseOptional {
+                seat: 0,
+                ability: gid(1),
+            },
+            DecisionRequest::ChooseReplacement {
+                seat: 0,
+                event: crate::events::GameEvent {
+                    kind: crate::events::GameEventKind::LifeChange {
+                        player: 0,
+                        delta: 1,
+                    },
+                    qty: Qty::ONE,
+                },
+                options: Vec::new(),
+            },
+            DecisionRequest::PayWard {
+                seat: 0,
+                spell: gid(1),
+                ward_source: gid(2),
+                cost: Vec::new(),
+            },
+            DecisionRequest::PayUnless {
+                seat: 0,
+                source: gid(1),
+                cost: Vec::new(),
+            },
+            DecisionRequest::ChooseCopy {
+                seat: 0,
+                object: gid(1),
+                candidates: Vec::new(),
+            },
+            DecisionRequest::GameOver(GameOver {
+                winner: None,
+                reason: String::new(),
+            }),
+        ];
+        for request in &mandatory {
+            assert!(!request.cancellable(), "{request:?}");
+        }
+    }
 }

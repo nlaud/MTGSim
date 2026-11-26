@@ -102,13 +102,24 @@ export function artForSource(
 /** The art source of a group that copies another object, if it does. */
 export function copiedArtSource(group: GroupView | Group): ArtSource | null {
   const state = group.state;
-  if ('artSource' in state) {
-    return state.artSource ?? null;
+  // A view names the art of a copy effect, but says nothing (null) for a token that was made as
+  // a copy: that token carries the art it was made to show.
+  if (state.artSource) {
+    return state.artSource;
   }
   if (state.kind?.kind === 'token' && state.kind.value.copyArt) {
     return state.kind.value.copyArt;
   }
   return null;
+}
+
+/** The name of the object a copy copies, or null when that card is not loaded yet. */
+function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): string | null {
+  if (source.kind === 'token') return source.value.name;
+  const detail = cardCache[source.value.oracleId];
+  if (!detail) return null;
+  const face = detail.faces.length > 1 ? detail.faces[source.value.face] : undefined;
+  return face ? face.name : detail.name;
 }
 
 /**
@@ -191,7 +202,8 @@ export function getGroupCardInfo(
   const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
-  const name = face ? face.name : detail.name;
+  // A copy has the name of what it copies (rule 707.2).
+  const name = (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
   const types = 'cardTypes' in group.state ? group.state.cardTypes : [];
@@ -248,6 +260,7 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   lifelink: 'Lifelink',
   menace: 'Menace',
   reach: 'Reach',
+  shroud: 'Shroud',
   trample: 'Trample',
   vigilance: 'Vigilance',
 };
