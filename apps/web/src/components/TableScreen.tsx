@@ -521,6 +521,22 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       syncHandOrders(msg.view);
     };
 
+    /**
+     * Follows the decision: a seat view switches to the seat that must decide next, unless
+     * auto pass is about to pass for that seat. Sandbox keeps its view.
+     */
+    const followDecision = async (full: FullMessage) => {
+      const request = full.decisionRequest;
+      if (
+        request &&
+        'seat' in request &&
+        povRef.current !== 'sandbox' &&
+        !shouldAutoPass(request, fullControlRef.current, full.view)
+      ) {
+        await switchPov(request.seat);
+      }
+    };
+
     /** Shows one decision: the card glide first if the player played a land, then the view follows. */
     const presentBatch = async (batch: Batch) => {
       const apply = () => {
@@ -631,17 +647,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
       }
 
-      // Follow the decision: a seat view switches to the seat that must decide next,
-      // unless auto pass is about to pass for that seat. Sandbox keeps its view.
-      const request = batch.full?.decisionRequest;
-      if (
-        batch.full &&
-        request &&
-        'seat' in request &&
-        povRef.current !== 'sandbox' &&
-        !shouldAutoPass(request, fullControlRef.current, batch.full.view)
-      ) {
-        await switchPov(request.seat);
+      if (batch.full) {
+        await followDecision(batch.full);
       }
     };
 
@@ -669,10 +676,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         return; // Stale
       }
       if (index === appliedIndex) {
-        // A late message for a decision already shown, such as a socket that just opened.
-        enqueueStep(() => {
+        // A late message for a decision already shown, such as a socket that just opened. A
+        // full view that comes after the table stopped waiting for it still says who decides.
+        enqueueStep(async () => {
+          if (disposed) return;
           if (msg.type === 'fullView') {
             applyFull(msg);
+            await followDecision(msg);
           } else if (seat !== 'full') {
             applySeat(seat, msg);
           }
