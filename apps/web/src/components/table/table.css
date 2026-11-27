@@ -1248,6 +1248,33 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 12px;
 }
 
+/* The spell or ability that asks for targets, with its rules text, as the stack shows it. */
+.target-ability {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--t-accent);
+  border-radius: 4px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.target-ability b {
+  font-size: 12px;
+}
+
+.target-ability-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.card-target-dialog .target-ability {
+  margin-bottom: 10px;
+}
+
 .pass-mode {
   display: flex;
   align-items: center;

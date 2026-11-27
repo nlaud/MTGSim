@@ -15,6 +15,8 @@ export interface CardTargetDialogProps {
   options: CardTargetOption[];
   /** Says what the spell or ability asks for. */
   prompt: string;
+  /** The spell or ability that asks for the target, and its rules text. */
+  ability?: { name: string; text: string } | undefined;
   /** The cards that are the current targets of a copy, which choosing again leaves unchanged. */
   current?: readonly number[] | undefined;
   onConfirm: (id: number) => void;
@@ -29,6 +31,7 @@ export interface CardTargetDialogProps {
 export function CardTargetDialog({
   options,
   prompt,
+  ability,
   current = [],
   onConfirm,
   onCancel,
@@ -49,6 +52,12 @@ export function CardTargetDialog({
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
+        {ability && (
+          <div className="target-ability" aria-label="What the targets are for">
+            <b>{ability.name}</b>
+            <span className="target-ability-text">{ability.text}</span>
+          </div>
+        )}
         <div className="choice-list" role="radiogroup" aria-label="Cards to target">
           {options.map((opt, index) => {
             const on = selected === index;

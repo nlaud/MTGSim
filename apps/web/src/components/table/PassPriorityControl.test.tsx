@@ -232,4 +232,23 @@ describe('PassPriorityControl', () => {
       screen.getByText('Choose target (2/2): a creature controlled by Seat 3'),
     ).toBeInTheDocument();
   });
+
+  it('shows the rules text of the spell or ability that asks for targets', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        targetText="Choose target: any target"
+        targetAbility={{
+          name: 'Synthetic Flare',
+          text: 'Synthetic Flare deals 2 damage to any target.',
+        }}
+      />,
+    );
+    const ability = screen.getByLabelText('What the targets are for');
+    expect(ability).toHaveTextContent('Synthetic Flare');
+    expect(ability).toHaveTextContent('Synthetic Flare deals 2 damage to any target.');
+  });
 });

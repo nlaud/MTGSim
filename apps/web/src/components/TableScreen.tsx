@@ -97,6 +97,7 @@ import {
 } from './table/blockPlan';
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
+import { formatCardText } from './table/abilitySummary';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -1355,7 +1356,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
       : [];
 
-  /** The name of a card or permanent that the table can see, for the prompts about it. */
   // Targets that are cards in a graveyard have no tile on the board, so they are chosen from a list.
   const offBoardTargetIds = legalTargetGroupIds.filter(
     (id) =>
@@ -1363,6 +1363,16 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       !currentView.stack.some((g) => g.id === id),
   );
 
+  // The spell or ability that asks for targets, with its rules text, as the stack shows it.
+  const targetAbility =
+    activeRequest?.kind === 'chooseTargets' && activeRequest.text !== ''
+      ? {
+          name: formatCardText(activeRequest.sourceName),
+          text: formatCardText(activeRequest.text, activeRequest.sourceName),
+        }
+      : undefined;
+
+  /** The name of a card or permanent that the table can see, for the prompts about it. */
   const nameOfGroup = (id: GroupId): string | undefined => {
     const found =
       currentView.battlefield.find((g) => g.id === id) ??
@@ -1622,6 +1632,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                     )
                   : undefined
               }
+              targetAbility={targetAbility}
             />
           </aside>
         </div>
@@ -1768,6 +1779,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             playerNames,
             activeRequest.current.length > 0,
           )}
+          ability={targetAbility}
           current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
           onConfirm={(id) => {
             handleSelectTargetChoice({ kind: 'object', value: id });

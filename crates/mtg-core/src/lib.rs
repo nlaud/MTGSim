@@ -2,6 +2,7 @@
 
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
+pub mod ability_text;
 pub mod attachments;
 pub mod casting;
 pub mod catalog;

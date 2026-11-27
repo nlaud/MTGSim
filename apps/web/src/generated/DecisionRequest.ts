@@ -37,7 +37,16 @@ current: Array<TargetChoice>,
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
-cancellable: boolean, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
+cancellable: boolean, 
+/**
+ * The name of the spell, or of the source of the ability, that asks for the targets.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks for the targets, one ability or
+ * chosen mode a line, so the player sees what the targets are for. Empty when unknown.
+ */
+text: string, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
 /**
  * The part of `cost` that the mana pool does not cover yet.
  */

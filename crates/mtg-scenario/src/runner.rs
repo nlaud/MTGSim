@@ -455,6 +455,12 @@ pub fn run_scenario_commands_with_cards(
                     .map_err(|e| anyhow!("Failed to choose sacrifice for '{name}': {e}"))?;
                 }
 
+                // With no targets given, the question waits for a later command, as for a cast.
+                if targets.is_empty()
+                    && matches!(game.pending_request, Some(DecisionRequest::ChooseTargets { .. }))
+                {
+                    continue;
+                }
                 if let Some(DecisionRequest::ChooseTargets { .. }) = &game.pending_request {
                     let mut chosen_targets = Vec::new();
                     for target_arg in targets {
@@ -783,6 +789,22 @@ pub fn run_scenario_commands_with_cards(
                 }
                 if game.pending_request != before {
                     return Err(anyhow!("A refused choice of targets changed the question"));
+                }
+            }
+            ScenarioCmd::ExpectTargetText { source, text } => {
+                let Some(DecisionRequest::ChooseTargets {
+                    source_name,
+                    text: shown,
+                    ..
+                }) = game.pending_request.clone()
+                else {
+                    return Err(anyhow!("No question about targets is pending"));
+                };
+                let shown = shown.replace('\n', " | ");
+                if source_name != *source || shown != *text {
+                    return Err(anyhow!(
+                        "The question shows {source_name:?}: {shown:?}, expected {source:?}: {text:?}"
+                    ));
                 }
             }
             ScenarioCmd::ExpectLegalTargets { slot, targets } => {

@@ -1591,6 +1591,7 @@ impl Game {
         if legal_choices.iter().all(|c| c.len() <= 1) {
             return;
         }
+        let asker = self.stack_object_asker(&run.state);
         self.pending_retarget = Some(copy);
         self.pending_request = Some(DecisionRequest::ChooseTargets {
             seat: controller,
@@ -1599,6 +1600,8 @@ impl Game {
             legal_choices,
             current: original_targets,
             cancellable: false,
+            source_name: asker.source_name,
+            text: asker.text,
         });
     }
 

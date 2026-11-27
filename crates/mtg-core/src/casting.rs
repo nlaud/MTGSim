@@ -393,6 +393,11 @@ impl Game {
                         Some(pending.spell_group_id),
                     ));
                 }
+                let asker = self.ability_asker(
+                    &activation.source_snapshot,
+                    &activation.ability,
+                    &pending.chosen_modes,
+                );
                 self.pending_request = Some(DecisionRequest::ChooseTargets {
                     seat,
                     spell_group_id: pending.spell_group_id,
@@ -400,6 +405,8 @@ impl Game {
                     legal_choices,
                     current: Vec::new(),
                     cancellable: true,
+                    source_name: asker.source_name,
+                    text: asker.text,
                 });
                 return Ok(());
             }
@@ -660,6 +667,7 @@ impl Game {
             for spec in &targets {
                 legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
             }
+            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
             self.pending_request = Some(DecisionRequest::ChooseTargets {
                 seat,
                 spell_group_id: group_id,
@@ -667,6 +675,8 @@ impl Game {
                 legal_choices,
                 current: Vec::new(),
                 cancellable: true,
+                source_name: asker.source_name,
+                text: asker.text,
             });
             return Ok(());
         }

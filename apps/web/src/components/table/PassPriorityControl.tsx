@@ -46,6 +46,8 @@ interface PassPriorityControlProps {
   totalTargets?: number | undefined;
   /** What the target to choose can be, such as "a creature controlled by Seat 2". */
   targetText?: string | undefined;
+  /** The spell or ability that asks for the targets, and its rules text. */
+  targetAbility?: { name: string; text: string } | undefined;
 }
 
 export function PassPriorityControl({
@@ -76,6 +78,7 @@ export function PassPriorityControl({
   targetCount = 0,
   totalTargets = 1,
   targetText,
+  targetAbility,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
 
@@ -123,6 +126,12 @@ export function PassPriorityControl({
           </button>
         )}
       </span>
+      {isTargeting && targetAbility && (
+        <div className="target-ability" aria-label="What the targets are for">
+          <b>{targetAbility.name}</b>
+          <span className="target-ability-text">{targetAbility.text}</span>
+        </div>
+      )}
 
       {isPayMana && (
         <div className="pay-panel-group">

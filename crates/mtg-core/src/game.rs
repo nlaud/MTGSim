@@ -2097,6 +2097,11 @@ impl Game {
                             chosen_modes: Vec::new(),
                             x_value: None,
                         };
+                        let asker = self.ability_asker(
+                            &pending_act.source_snapshot,
+                            &pending_act.ability,
+                            &[],
+                        );
                         self.pending_cast = Some(PendingCast {
                             seat,
                             spell_group_id: group_id,
@@ -2121,6 +2126,8 @@ impl Game {
                             legal_choices,
                             current: Vec::new(),
                             cancellable: true,
+                            source_name: asker.source_name,
+                            text: asker.text,
                         });
                         self.decision_log.push(Decision::ActivateAbility {
                             group_id,

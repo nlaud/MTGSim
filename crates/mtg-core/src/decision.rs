@@ -116,6 +116,13 @@ pub enum DecisionRequest {
         /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks for the targets.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks for the targets, one ability or
+        /// chosen mode a line, so the player sees what the targets are for. Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     PayMana {
         seat: usize,
@@ -522,6 +529,8 @@ mod tests {
                 legal_choices: Vec::new(),
                 current: Vec::new(),
                 cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::ChooseModes {
                 seat: 0,
@@ -571,6 +580,8 @@ mod tests {
             legal_choices: Vec::new(),
             current: Vec::new(),
             cancellable: false,
+            source_name: String::new(),
+            text: String::new(),
         };
         assert!(!mandatory_targets.cancellable());
     }

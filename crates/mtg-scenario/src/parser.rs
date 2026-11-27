@@ -219,6 +219,12 @@ pub enum ScenarioCmd {
         slot: usize,
         targets: Vec<TargetArg>,
     },
+    /// The name and the rules text that the pending question about targets shows. The lines
+    /// of the text are joined with " | ".
+    ExpectTargetText {
+        source: String,
+        text: String,
+    },
     /// The engine must refuse to cancel the pending question: it is a mandatory choice.
     ExpectCancelRefused,
     /// What an entering permanent copies: a permanent of the seat, or nothing.
@@ -579,6 +585,16 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         {
             let (targets, _) = parse_cast_args(rest)?;
             cmds.push(ScenarioCmd::ExpectRefusedTargets(targets));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect target text \"")
+            && let Some((source, text)) = rest.split_once("\":")
+        {
+            cmds.push(ScenarioCmd::ExpectTargetText {
+                source: source.to_string(),
+                text: text.trim().to_string(),
+            });
             continue;
         }
 
