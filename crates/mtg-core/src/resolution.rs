@@ -1612,9 +1612,13 @@ impl Game {
         state: &ObjectState,
     ) -> ResolutionContext {
         let mut context = ResolutionContext::new(source, Vec::new());
+        let mut state = state.clone();
+        if let Some(group) = self.battlefield.find(source) {
+            state.controller = PlayerId(self.effective_controller(group));
+        }
         context.source_snapshot = Some(ObjectSnapshot {
             old_group_id: source,
-            state: state.clone(),
+            state,
             zone: ZoneId::Battlefield,
             types: self.types_in_play(source),
         });
@@ -1630,7 +1634,7 @@ impl Game {
         }
         let source = context.source_permanent();
         if let Some(group) = self.battlefield.find(source) {
-            return group.state.controller.0;
+            return self.effective_controller(group);
         }
         if let Some(group) = self.stack.find(context.source) {
             return group.state.controller.0;

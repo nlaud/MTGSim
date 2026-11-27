@@ -108,7 +108,7 @@ impl Game {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (g.id, g.state.controller.0, cid)
+                (g.id, self.effective_controller(g), cid)
             };
 
             let abilities = self.battlefield_abilities(g_idx);
@@ -175,7 +175,7 @@ impl Game {
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
             if let Some(g) = self.battlefield.find(gt.target) {
-                let ctrl = g.state.controller.0;
+                let ctrl = self.effective_controller(g);
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
@@ -218,9 +218,9 @@ impl Game {
                 };
                 (
                     g.id,
-                    g.state.controller.0,
+                    self.effective_controller(g),
                     cid,
-                    g.state.clone(),
+                    self.state_in_play(g),
                     g.qty.clone(),
                 )
             };
@@ -366,7 +366,7 @@ impl Game {
         let mut fired_granted = Vec::new();
         for gt in &self.granted_triggers {
             if let Some(g) = self.battlefield.find(gt.target) {
-                let ctrl = g.state.controller.0;
+                let ctrl = self.effective_controller(g);
                 let cid = match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
@@ -1757,15 +1757,18 @@ impl Game {
 
     /// Records the last known information of a permanent that is about to leave, including the
     /// types it has in play.
-    pub fn record_battlefield_lki(&mut self, id: GroupId, state: ObjectState) {
+    pub fn record_battlefield_lki(&mut self, id: GroupId, mut state: ObjectState) {
         let types = self.types_in_play(id);
+        if let Some(group) = self.battlefield.find(id) {
+            state.controller = PlayerId(self.effective_controller(group));
+        }
         self.lki
             .record_with_types(id, state, ZoneId::Battlefield, types);
     }
 
     pub fn snapshot_object(&self, id: GroupId, zone: ZoneId) -> Option<ObjectSnapshot> {
         let state = match zone {
-            ZoneId::Battlefield => self.battlefield.find(id).map(|g| g.state.clone()),
+            ZoneId::Battlefield => self.battlefield.find(id).map(|g| self.state_in_play(g)),
             ZoneId::Stack => self.stack.find(id).map(|g| g.state.clone()),
             ZoneId::Hand(s) => self.players.get(s)?.hand.find(id).map(|g| g.state.clone()),
             ZoneId::Graveyard(s) => self

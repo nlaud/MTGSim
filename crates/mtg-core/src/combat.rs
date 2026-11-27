@@ -907,7 +907,7 @@ impl Game {
             if let Some(src_group) = self.battlefield.find(evt.source)
                 && self.has_keyword(&src_group.state, KeywordId::Lifelink)
             {
-                let ctrl = src_group.state.controller.0;
+                let ctrl = self.effective_controller(src_group);
                 self.players[ctrl].life += &evt.amount;
             }
         }

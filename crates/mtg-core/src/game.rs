@@ -566,6 +566,15 @@ impl Game {
         self.compute_characteristics(group).controller
     }
 
+    /// The state of a permanent as it is in play, with the player who controls it now: an
+    /// effect that changes control changes the controller in play, not the stored one
+    /// (rule 613.1b). A snapshot of a permanent and its last known information use this.
+    pub fn state_in_play(&self, group: &Group) -> ObjectState {
+        let mut state = group.state.clone();
+        state.controller = PlayerId(self.effective_controller(group));
+        state
+    }
+
     pub fn eval_condition(&self, cond: &Condition, controller: usize) -> bool {
         self.evaluate_condition(cond, controller, &crate::events::TriggerContext::default())
     }
@@ -2822,8 +2831,10 @@ impl Game {
                 if from_zone == ZoneId::Battlefield || to_zone == ZoneId::Battlefield {
                     self.bump_characteristics_generation();
                 }
+                let mut lki_state = group.state.clone();
                 let lki_types = (from_zone == ZoneId::Battlefield).then(|| {
                     let chars = self.compute_characteristics(&group);
+                    lki_state.controller = PlayerId(chars.controller);
                     crate::zone::SnapshotTypes {
                         card_types: chars.card_types,
                         supertypes: chars.supertypes,
@@ -2832,7 +2843,7 @@ impl Game {
                     }
                 });
                 self.lki
-                    .record_with_types(group_id, group.state.clone(), from_zone, lki_types);
+                    .record_with_types(group_id, lki_state, from_zone, lki_types);
 
                 let card_name = match &group.state.kind {
                     ObjectKind::Card(id) => self.card_name(id),
