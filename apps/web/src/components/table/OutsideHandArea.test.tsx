@@ -1,0 +1,77 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { CardDetail } from '../../generated/CardDetail';
+import type { DecisionRequest } from '../../generated/DecisionRequest';
+import { OutsideHandArea } from './OutsideHandArea';
+import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
+
+const cardCache: Record<string, CardDetail> = {
+  'test-flare-id': makeCardDetail('Test Flare', { oracleId: 'test-flare-id' }),
+};
+
+const flare = makeGroupView(4, {
+  state: makeObjectViewState({ kind: { kind: 'card', value: 'test-flare-id' } }),
+});
+
+function priority(overrides: Partial<Extract<DecisionRequest, { kind: 'priority' }>> = {}) {
+  return { kind: 'priority', seat: 0, actions: [], blocked: [], ...overrides } as DecisionRequest;
+}
+
+function renderArea(decisionRequest: DecisionRequest | null, canAct = true) {
+  const onCastSpell = vi.fn();
+  render(
+    <OutsideHandArea
+      seat={0}
+      cards={[{ group: flare, zone: 'graveyard' }]}
+      cardCache={cardCache}
+      decisionRequest={decisionRequest}
+      canAct={canAct}
+      onPlayLand={vi.fn()}
+      onCastSpell={onCastSpell}
+    />,
+  );
+  return { onCastSpell };
+}
+
+describe('OutsideHandArea', () => {
+  it('shows nothing when no card outside the hand can be cast', () => {
+    const { container } = render(
+      <OutsideHandArea
+        seat={0}
+        cards={[]}
+        cardCache={cardCache}
+        decisionRequest={null}
+        canAct
+        onPlayLand={vi.fn()}
+        onCastSpell={vi.fn()}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('casts a card the seat can cast now, and names its zone', () => {
+    const { onCastSpell } = renderArea(priority({ actions: [{ kind: 'castSpell', groupId: 4 }] }));
+    const card = screen.getByRole('button', {
+      name: 'Test Flare, in Graveyard (click to cast spell)',
+    });
+    expect(card).toHaveClass('castable');
+    expect(card).toHaveTextContent('Graveyard');
+    fireEvent.click(card);
+    expect(onCastSpell).toHaveBeenCalledWith(4);
+  });
+
+  it('says why a card cannot be cast now', () => {
+    const { onCastSpell } = renderArea(
+      priority({ blocked: [{ groupId: 4, reason: 'notEnoughMana' }] }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Test Flare, in Graveyard' }));
+    expect(onCastSpell).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+  });
+
+  it('says that the seat does not have priority', () => {
+    renderArea(null, false);
+    fireEvent.click(screen.getByRole('button', { name: 'Test Flare, in Graveyard' }));
+    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+  });
+});

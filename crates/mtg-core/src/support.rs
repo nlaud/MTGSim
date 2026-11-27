@@ -68,7 +68,7 @@ pub enum TableLack {
 }
 
 /// The capabilities the web table lacks.
-pub const TABLE_LACKS: &[TableLack] = &[TableLack::CastFromExile];
+pub const TABLE_LACKS: &[TableLack] = &[];
 
 impl TableLack {
     /// The message that says why a card is not supported.
@@ -1291,12 +1291,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn adventure_cards_need_casting_from_exile_which_the_table_lacks() {
+    fn the_table_casts_adventure_cards_from_exile() {
         use mtg_ir::CardLayout;
-        assert_eq!(
-            table_lack(CardLayout::Adventure),
-            Some(TableLack::CastFromExile)
-        );
+        assert_eq!(table_lack(CardLayout::Adventure), None);
         assert_eq!(table_lack(CardLayout::Normal), None);
         assert_eq!(table_lack(CardLayout::Transform), None);
         assert_eq!(

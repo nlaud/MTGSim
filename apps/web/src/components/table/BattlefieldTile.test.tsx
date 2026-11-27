@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import { BattlefieldTile } from './BattlefieldTile';
-import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { PileQuantityDialog } from './PileQuantityDialog';
 import { castNotes } from './castNotes';
 import { makeCardDetail, permanent } from './testGroups';
@@ -123,39 +122,6 @@ describe('BattlefieldTile badges', () => {
       />,
     );
     expect(screen.getByRole('button', { name: /^1 Test Bastion/ })).toHaveClass('attack-target');
-  });
-});
-
-describe('graveyard cast', () => {
-  it('casts a card with flashback from the graveyard list', () => {
-    const onCast = vi.fn();
-    render(
-      <LibraryGraveyardPiles
-        seatName="Seat 1"
-        libraryCount="10"
-        graveyard={[permanent(9, 'aura')]}
-        cardCache={cache}
-        castableIds={[9]}
-        onCast={onCast}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /graveyard, 1 cards/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Test Rampart from the graveyard' }));
-    expect(onCast).toHaveBeenCalledWith(9);
-  });
-
-  it('offers no cast for a card that cannot be cast', () => {
-    render(
-      <LibraryGraveyardPiles
-        seatName="Seat 1"
-        libraryCount="10"
-        graveyard={[permanent(9, 'aura')]}
-        cardCache={cache}
-        castableIds={[]}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /graveyard, 1 cards/ }));
-    expect(screen.queryByRole('button', { name: /Cast/ })).toBeNull();
   });
 });
 

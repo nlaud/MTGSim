@@ -19,6 +19,7 @@ import {
   tile,
 } from './table_helpers';
 import type { SeatView } from '../src/generated/SeatView';
+import { openHand } from './hand';
 
 const MODES_DECK = 'UI2 Modes Deck';
 const KICKED_DECK = 'UI2 Kicked Modes Deck';
@@ -174,11 +175,11 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('23');
   });
 
-  test('flashback casts a card from the graveyard', async ({ page }) => {
+  test('flashback casts a card from the graveyard, from the second hand', async ({ page }) => {
     const { me, opp } = await startSandboxGame(page, [FLASHBACK_DECK, FLASHBACK_DECK], {
       needs: [CARD.flare, [CARD.mountain, 3]],
     });
-    await moveCard(page, CARD.mountain, 'hand', 'battlefield', me, '3');
+    await moveCard(page, CARD.mountain, 'hand', 'battlefield', me, '2');
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Flare');
@@ -188,20 +189,35 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await passOnce(page);
     await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('18');
 
-    // The spell is in the graveyard, and the graveyard shows that it can be cast.
-    const pile = page.locator('.viewer-seat-area .graveyard-zone .pile');
-    await expect(pile).toHaveClass(/has-castable/);
-    await pile.click();
-    await takeScreenshot(page, 'phase4-flashback-graveyard.png');
-    await page.getByRole('button', { name: 'Cast Synthetic Flare from the graveyard' }).click();
+    // The spell is in the graveyard, and the second hand next to the hand shows it. One
+    // Mountain is not the flashback cost, so a click says why it cannot be cast yet.
+    const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+    const flare = secondHand.getByRole('button', { name: /^Synthetic Flare, in Graveyard/ });
+    await expect(flare).toBeVisible();
+    await expect(flare).not.toHaveClass(/castable/);
+    await openHand(page, 'second');
+    await flare.click();
+    await expect(page.locator('.outside-hand .hand-note')).toHaveText('Not enough mana');
+    await takeScreenshot(page, 'phase4-flashback-second-hand-blocked.png');
+
+    // With a third Mountain it can be cast from there.
+    await switchPov(page, 'sandbox');
+    await moveCard(page, CARD.mountain, 'hand', 'battlefield', me);
+    await takeSeat(page, me);
+    await expect(flare).toHaveClass(/castable/);
+    await openHand(page, 'second');
+    await takeScreenshot(page, 'phase4-flashback-second-hand.png');
+    await flare.click();
     await page.locator('.other-seats .who.target-legal').click();
     await page.getByRole('button', { name: 'Auto pay' }).click();
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Flare' });
     await expect(stackEntry.locator('.stk-note')).toHaveText('Flashback');
     await passOnce(page);
     await expect.poll(() => life(page, opp), { timeout: 10000 }).toBe('16');
-    // Flashback exiles the card instead of putting it back in the graveyard.
+    // Flashback exiles the card instead of putting it back in the graveyard, and the second
+    // hand is gone with it.
     await expect(page.locator('.viewer-seat-area .graveyard-zone')).toContainText('Graveyard 0');
+    await expect(page.locator('.outside-hand')).toHaveCount(0);
   });
 
   test('a sacrifice cost takes a quantity from a pile', async ({ page }) => {

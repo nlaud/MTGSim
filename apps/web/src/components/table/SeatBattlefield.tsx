@@ -42,9 +42,6 @@ interface SeatBattlefieldProps {
   activatableIds?: GroupId[] | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
-  /** Cards in this seat's graveyard that can be cast now, such as with flashback. */
-  castableGraveyardIds?: GroupId[] | undefined;
-  onCastFromGraveyard?: ((groupId: GroupId) => void) | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
@@ -77,8 +74,6 @@ export function SeatBattlefield({
   clickableManaSourceIds,
   activatableIds,
   attackTargetIds,
-  castableGraveyardIds,
-  onCastFromGraveyard,
   onTileClick,
   onPlayerTargetClick,
   onSetLife,
@@ -314,8 +309,6 @@ export function SeatBattlefield({
         libraryCount={libraryCount}
         graveyard={graveyard}
         cardCache={cardCache}
-        castableIds={castableGraveyardIds}
-        onCast={onCastFromGraveyard}
         onHoverCard={onHoverCard}
         onLeaveCard={onLeaveCard}
         onContextMenuCard={onContextMenuCard}

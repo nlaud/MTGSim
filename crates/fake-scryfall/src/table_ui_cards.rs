@@ -1,5 +1,5 @@
 //! Invented cards for the table UI tests: attachments, a Vehicle, a Saga, a battle, modes, X,
-//! kicker, flashback, a sacrifice cost, control, and per-opponent targets.
+//! kicker, flashback, an Adventure, a sacrifice cost, control, and per-opponent targets.
 //! Most cost {0}, so a test can cast them without lands.
 //! Synthetic Surge has X in its cost, which asks for the value of X, and gains a fixed life.
 
@@ -306,6 +306,38 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "Legendary Planeswalker - Groundskeeper",
             "+1: Untap two target lands. You gain 1 life.",
             serde_json::json!({ "loyalty": "3", "colors": ["G"], "color_identity": ["G"] }),
+        ),
+        // An Adventure card, to cast its creature from exile after the adventure.
+        card(
+            82,
+            "Synthetic Wanderer // Synthetic Detour",
+            "{0}",
+            "Creature - Human Scout // Sorcery - Adventure",
+            "Vigilance\n//\nYou gain 4 life.",
+            serde_json::json!({
+                "layout": "adventure",
+                "colors": ["G"],
+                "color_identity": ["G"],
+                "keywords": ["Vigilance"],
+                "card_faces": [
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Wanderer",
+                        "mana_cost": "{0}",
+                        "type_line": "Creature - Human Scout",
+                        "oracle_text": "Vigilance",
+                        "power": "2",
+                        "toughness": "2"
+                    },
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Detour",
+                        "mana_cost": "{0}",
+                        "type_line": "Sorcery - Adventure",
+                        "oracle_text": "You gain 4 life."
+                    }
+                ]
+            }),
         ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(

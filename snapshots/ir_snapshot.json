@@ -9384,6 +9384,100 @@
       "abilityTexts": []
     }
   ],
+  "04fbb7aa-0dd4-4ac6-837d-822227fb6356": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Faerie"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 1,
+                "keywords": [
+                  "flying"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "05058594-608f-4046-bf44-b736a7072f0a": [
     {
       "name": "",
@@ -15218,6 +15312,94 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "09193c40-538c-4154-a671-076eece35e54": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Treefolk",
+        "Druid"
+      ],
+      "power": 6,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "putCounters": {
+                "target": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "counter": "p1P1",
+                "count": {
+                  "fixed": "2"
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -24108,6 +24290,100 @@
       "abilityTexts": []
     }
   ],
+  "0f222f3d-f02b-42b9-aedf-fb7ed92d4889": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Giant"
+      ],
+      "power": 5,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "menace"
+      ],
+      "abilities": [
+        {
+          "keyword": "menace"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 0,
+                "toughness_mod": 0,
+                "keywords": [
+                  "doubleStrike"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "0f35e73b-6a38-4185-a7d3-d237d67ba1cd": [
     {
       "name": "",
@@ -26543,6 +26819,98 @@
       "abilityTexts": []
     }
   ],
+  "10c0f814-e302-49ff-aded-1b8d8424fd60": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Zombie",
+        "Knight"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "deathtouch"
+      ],
+      "abilities": [
+        {
+          "keyword": "deathtouch"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "draw": {
+                "count": {
+                  "fixed": "1"
+                },
+                "player": "you"
+              }
+            },
+            {
+              "loseLife": {
+                "amount": {
+                  "fixed": "1"
+                },
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "10ea73c8-7cf8-4a48-a0cc-072bb541880f": [
     {
       "name": "",
@@ -27708,6 +28076,120 @@
             "interveningIf": null,
             "limit": null
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "11ad6e75-9bbd-40ea-b04a-e6a61db3bcda": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Knight"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "lifelink"
+      ],
+      "abilities": [
+        {
+          "keyword": "lifelink"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "gainLife": {
+                "amount": {
+                  "countMatching": {
+                    "and": [
+                      {
+                        "hasSubtype": "Knight"
+                      },
+                      {
+                        "controller": "you"
+                      }
+                    ]
+                  }
+                },
+                "player": "you"
+              }
+            },
+            {
+              "loseLife": {
+                "amount": {
+                  "countMatching": {
+                    "and": [
+                      {
+                        "hasSubtype": "Knight"
+                      },
+                      {
+                        "controller": "you"
+                      }
+                    ]
+                  }
+                },
+                "player": {
+                  "each": {
+                    "controller": "opponent"
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -32690,6 +33172,166 @@
               "sorcerySpeed"
             ]
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "147d1e5c-fcfd-4115-a2f9-bea9b7ad7bb6": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Boar"
+      ],
+      "power": 3,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "attacks": {
+                    "filter": "selfRef",
+                    "alone": true
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "power": 0,
+                  "toughness": 0,
+                  "colors": [],
+                  "subtypes": [
+                    "Food"
+                  ],
+                  "card_types": [
+                    "artifact"
+                  ],
+                  "keywords": [],
+                  "abilities": [
+                    {
+                      "activated": {
+                        "costs": [
+                          {
+                            "mana": {
+                              "generic": 2,
+                              "white": 0,
+                              "blue": 0,
+                              "black": 0,
+                              "red": 0,
+                              "green": 0,
+                              "colorless": 0,
+                              "hybrid": [],
+                              "x": 0
+                            }
+                          },
+                          "tap",
+                          "sacrificeSelf"
+                        ],
+                        "effects": [
+                          {
+                            "gainLife": {
+                              "amount": {
+                                "fixed": "3"
+                              },
+                              "player": "you"
+                            }
+                          }
+                        ],
+                        "is_mana_ability": false,
+                        "restrictions": []
+                      }
+                    }
+                  ],
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 2,
+                "keywords": []
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -51419,6 +52061,99 @@
       "abilityTexts": []
     }
   ],
+  "1f9efad1-9f51-47aa-a5a7-9c8103435a01": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 2,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Faerie"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "counterSpell": {
+                "target": {
+                  "filter": {
+                    "spell": {
+                      "propertyCompare": {
+                        "prop": "manaValue",
+                        "cmp": "lessOrEqual",
+                        "value": {
+                          "fixed": "3"
+                        }
+                      }
+                    }
+                  },
+                  "count": 1
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "1fa3839a-127e-4740-bd2e-97b18fdddedc": [
     {
       "name": "",
@@ -51515,6 +52250,148 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "1fc31651-70fe-4a58-9b7e-7359510bba51": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dragon"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "vigilance"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "vigilance"
+        },
+        {
+          "triggered": {
+            "trigger": {
+              "phase": {
+                "step": "beginningOfCombat",
+                "whose": "you"
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "and": [
+                            {
+                              "not": "selfRef"
+                            },
+                            {
+                              "hasType": "creature"
+                            },
+                            {
+                              "controller": "you"
+                            }
+                          ]
+                        }
+                      },
+                      "count": 1
+                    }
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 0,
+                  "keywords": []
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Omen"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 2,
+                "toughness": 2,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Soldier"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [],
+                "player": "you"
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -58377,6 +59254,104 @@
             "interveningIf": null,
             "limit": null
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "24db950b-e4fe-42d0-977b-4957eb8229d9": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dwarf",
+        "Knight"
+      ],
+      "power": 3,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              "cantBlock"
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 0,
+                "keywords": []
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -69991,6 +70966,105 @@
       "abilityTexts": []
     }
   ],
+  "2db17cfc-0947-407f-bd53-d64a48eec314": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Knight"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              "cantBlock"
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "returnCard": {
+                "target": {
+                  "filter": {
+                    "cardInYourGraveyard": {
+                      "hasType": "creature"
+                    }
+                  },
+                  "count": 1
+                },
+                "to": "hand"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "2db8dda3-8136-4cf2-ba2d-ecc344a36725": [
     {
       "name": "",
@@ -71391,6 +72465,166 @@
                     "target": 0
                   }
                 }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "2e728381-6db0-4c66-883d-82d718fef833": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Equipment"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "addKeyword": "hexproof"
+              },
+              "cantBeBlocked"
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 2,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              },
+              {
+                "payLife": {
+                  "fixed": "2"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "attach": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [
+        {
+          "sacrifice": {
+            "filter": {
+              "hasType": "creature"
+            },
+            "count": {
+              "fixed": "1"
+            }
+          }
+        }
+      ],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "draw": {
+                "count": {
+                  "fixed": "2"
+                },
+                "player": "you"
               }
             }
           ]
@@ -73623,6 +74857,143 @@
       "abilities": [
         {
           "keyword": "doubleStrike"
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "2f865ae9-9328-4f6f-924f-d5e0a65aaa96": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dragon"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              "cantBlock"
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 0,
+                "toughness": 0,
+                "colors": [],
+                "subtypes": [
+                  "Treasure"
+                ],
+                "card_types": [
+                  "artifact"
+                ],
+                "keywords": [],
+                "abilities": [
+                  {
+                    "activated": {
+                      "costs": [
+                        "tap",
+                        "sacrificeSelf"
+                      ],
+                      "effects": [
+                        {
+                          "addMana": {
+                            "player": "you",
+                            "mana": {
+                              "flexible": {
+                                "amount": {
+                                  "fixed": "1"
+                                },
+                                "options": [
+                                  "white",
+                                  "blue",
+                                  "black",
+                                  "red",
+                                  "green"
+                                ],
+                                "mode": "anyCombination"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "is_mana_ability": true,
+                      "restrictions": []
+                    }
+                  }
+                ],
+                "player": "you"
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -89756,6 +91127,99 @@
       "abilities": [
         {
           "keyword": "hexproof"
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "396b088d-f9af-4ee1-843f-dbe1633f9cc8": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Faerie",
+        "Wizard"
+      ],
+      "power": 3,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": -4,
+                "toughness_mod": 0,
+                "keywords": []
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -115579,6 +117043,93 @@
       "abilityTexts": []
     }
   ],
+  "496c9633-ff17-48df-9b24-1d8cbfd06126": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Warrior"
+      ],
+      "power": 3,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 2,
+                "keywords": []
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "498ec48f-cb28-48d4-96f4-9d60bb4bb45c": [
     {
       "name": "",
@@ -118267,6 +119818,179 @@
       "abilities": [
         {
           "keyword": "hexproof"
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "4af03564-1d1c-4582-9248-cfe9551bad30": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Equipment"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "dies": {
+                    "filter": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "putCounters": {
+                  "target": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        "attachedToSelf"
+                      ]
+                    }
+                  },
+                  "counter": "p1P1",
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "attach": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "returnCard": {
+                "target": {
+                  "filter": {
+                    "cardInYourGraveyard": {
+                      "hasType": "creature"
+                    }
+                  },
+                  "count": 1
+                },
+                "to": "hand"
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -121245,6 +122969,172 @@
       "abilityTexts": []
     }
   ],
+  "4cc014f3-05e0-442e-9dee-03eab1aa65a3": [
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "land"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Town"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "entersTapped",
+                "filter": null
+              }
+            }
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "fixed": {
+                      "generic": 0,
+                      "white": 0,
+                      "blue": 0,
+                      "black": 0,
+                      "red": 1,
+                      "green": 0,
+                      "colorless": 0,
+                      "hybrid": [],
+                      "x": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 0,
+                "toughness": 1,
+                "colors": [
+                  "black"
+                ],
+                "subtypes": [
+                  "Wizard"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [
+                  {
+                    "triggered": {
+                      "trigger": {
+                        "event": {
+                          "event": {
+                            "spellCast": {
+                              "filter": {
+                                "not": {
+                                  "hasType": "creature"
+                                }
+                              },
+                              "caster": "you",
+                              "order": null,
+                              "from_zone": null
+                            }
+                          },
+                          "one_or_more": false
+                        }
+                      },
+                      "effects": [
+                        {
+                          "dealDamage": {
+                            "target": {
+                              "players": {
+                                "each": {
+                                  "controller": "opponent"
+                                }
+                              }
+                            },
+                            "amount": {
+                              "fixed": "1"
+                            }
+                          }
+                        }
+                      ],
+                      "optional": false,
+                      "interveningIf": null,
+                      "limit": null
+                    }
+                  }
+                ],
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "4cd9b48e-5774-4a1c-857f-9f4a92db9b41": [
     {
       "name": "",
@@ -124186,6 +126076,89 @@
       "abilityTexts": []
     }
   ],
+  "4f5096d4-bbb5-4a48-9dd0-9dabdd2ac125": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Merfolk",
+        "Wizard"
+      ],
+      "power": 0,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "mill": {
+                "count": {
+                  "fixed": "4"
+                },
+                "player": {
+                  "target": {
+                    "filter": "player",
+                    "count": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "4f598459-b776-4ac1-bc69-8fde21674451": [
     {
       "name": "",
@@ -126351,6 +128324,142 @@
                     "prop": "toughness"
                   }
                 },
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "50bee80e-89df-48c2-b608-ba66ff3e794a": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Knight"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 0,
+                  "keywords": [
+                    "haste"
+                  ]
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "2"
+                },
+                "power": 2,
+                "toughness": 2,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Knight"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [
+                  "vigilance"
+                ],
+                "abilities": [],
                 "player": "you"
               }
             }
@@ -129730,6 +131839,90 @@
             "is_mana_ability": true,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "52e439d0-a263-4d53-9ae3-fa1f8aa8293e": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Knight"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "destroy": {
+                "target": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "artifact"
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -148134,6 +150327,151 @@
       "abilityTexts": []
     }
   ],
+  "5f2b3ea8-99ee-47a4-8a1c-4b27478d524c": [
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "land"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Town"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "entersTapped",
+                "filter": null
+              }
+            }
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "fixed": {
+                      "generic": 0,
+                      "white": 0,
+                      "blue": 0,
+                      "black": 0,
+                      "red": 0,
+                      "green": 1,
+                      "colorless": 0,
+                      "hybrid": [],
+                      "x": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 2,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 1,
+                "toughness": 1,
+                "colors": [],
+                "subtypes": [
+                  "Hero"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [],
+                "player": "you"
+              }
+            },
+            {
+              "putCounters": {
+                "target": {
+                  "ref": {
+                    "result": 0
+                  }
+                },
+                "counter": "p1P1",
+                "count": {
+                  "countMatching": {
+                    "and": [
+                      {
+                        "hasType": "land"
+                      },
+                      {
+                        "controller": "you"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "5f444efc-3bc2-4ca8-986c-f804f9e1a95e": [
     {
       "name": "",
@@ -156317,6 +158655,128 @@
                     "colorless": 0,
                     "hybrid": [],
                     "x": 0
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "639a8804-8513-4ba4-8683-ea1e2e5a9530": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Elf",
+        "Druid"
+      ],
+      "power": 2,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "flexible": {
+                      "amount": {
+                        "fixed": "1"
+                      },
+                      "options": [
+                        "white",
+                        "blue",
+                        "black",
+                        "red",
+                        "green"
+                      ],
+                      "mode": "anyCombination"
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "addMana": {
+                "player": "you",
+                "mana": {
+                  "flexible": {
+                    "amount": {
+                      "fixed": "1"
+                    },
+                    "options": [
+                      "white",
+                      "blue",
+                      "black",
+                      "red",
+                      "green"
+                    ],
+                    "mode": "anyCombination"
                   }
                 }
               }
@@ -198318,6 +200778,140 @@
       "abilityTexts": []
     }
   ],
+  "7e84aff5-2cb6-4214-befd-3d2de31229e5": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Beast",
+        "Noble"
+      ],
+      "power": 5,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [
+              "cantAttack"
+            ],
+            "condition": {
+              "not": {
+                "youControl": {
+                  "and": [
+                    {
+                      "hasType": "creature"
+                    },
+                    {
+                      "and": [
+                        {
+                          "propertyCompare": {
+                            "prop": "power",
+                            "cmp": "equal",
+                            "value": {
+                              "fixed": "1"
+                            }
+                          }
+                        },
+                        {
+                          "propertyCompare": {
+                            "prop": "toughness",
+                            "cmp": "equal",
+                            "value": {
+                              "fixed": "1"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "replacement": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 1,
+                "toughness": 1,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Human"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [],
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "7e86fb1e-9987-43ba-b59e-0cb03bbdedb6": [
     {
       "name": "",
@@ -216362,6 +218956,118 @@
       "abilityTexts": []
     }
   ],
+  "8a0e35ac-6c03-4922-b3b4-e419419fe3d7": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Dwarf",
+        "Scout"
+      ],
+      "power": 1,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "lifelink"
+      ],
+      "abilities": [
+        {
+          "keyword": "lifelink"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "or": [
+                              {
+                                "hasType": "artifact"
+                              },
+                              {
+                                "hasType": "creature"
+                              }
+                            ]
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 0,
+                "toughness_mod": 0,
+                "keywords": [
+                  "hexproof",
+                  "indestructible"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "8a0f4e8e-b541-4327-80fe-4fecc23e0df3": [
     {
       "name": "",
@@ -227920,6 +230626,142 @@
       "abilityTexts": []
     }
   ],
+  "91e71279-c9d2-4873-916a-59da03a65741": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Peasant"
+      ],
+      "power": 1,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 1,
+                  "white": 1,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              },
+              "tap"
+            ],
+            "effects": [
+              {
+                "tap": {
+                  "target": {
+                    "target": {
+                      "filter": {
+                        "permanent": {
+                          "hasType": "creature"
+                        }
+                      },
+                      "count": 1
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "destroy": {
+                "target": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "propertyCompare": {
+                              "prop": "power",
+                              "cmp": "greaterOrEqual",
+                              "value": {
+                                "fixed": "4"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "91fc862d-fdde-45ea-a05d-30d38e7a735c": [
     {
       "name": "",
@@ -230901,6 +233743,102 @@
             "is_mana_ability": true,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "93e4308e-e701-440e-861a-a30324654095": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Soldier"
+      ],
+      "power": 2,
+      "toughness": 1,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 2,
+                "keywords": []
+              }
+            },
+            {
+              "untap": {
+                "target": {
+                  "ref": {
+                    "target": 0
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -243955,6 +246893,163 @@
       "abilityTexts": []
     }
   ],
+  "9c247a17-361c-435e-90c8-ce9c6b71f7db": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ]
+        ],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Elf",
+        "Knight",
+        "Ranger"
+      ],
+      "power": 2,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "continuousMod": {
+                  "affected": {
+                    "filtered": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "power_mod": 1,
+                  "toughness_mod": 1,
+                  "keywords": []
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ],
+          [
+            "green",
+            "white"
+          ]
+        ],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "2"
+                },
+                "power": 1,
+                "toughness": 1,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Human"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [],
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "9c30147a-1131-402e-bdaf-9006b1022b83": [
     {
       "name": "",
@@ -251320,6 +254415,99 @@
             "is_mana_ability": false,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "a1d17244-9c92-4094-9843-d7ee31c85ea4": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Giant"
+      ],
+      "power": 7,
+      "toughness": 7,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "vigilance"
+      ],
+      "abilities": [
+        {
+          "keyword": "vigilance"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "destroy": {
+                "target": {
+                  "filtered": {
+                    "and": [
+                      {
+                        "hasType": "creature"
+                      },
+                      {
+                        "not": {
+                          "hasSubtype": "Giant"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -296130,6 +299318,100 @@
       "abilityTexts": []
     }
   ],
+  "bd575e82-99e7-44c7-ab93-d33f5678e1ad": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Faerie"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "destroy": {
+                "target": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          "tapped"
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "bd5eb181-6a69-4dc2-93a0-fa000291bc3d": [
     {
       "name": "",
@@ -300468,6 +303750,102 @@
       "enchantFilter": null,
       "keywords": [],
       "abilities": [],
+      "abilityTexts": []
+    }
+  ],
+  "c075637a-e94c-4b8d-8a9e-20ee3dfa8fe7": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 2,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dragon"
+      ],
+      "power": 6,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "dealDamage": {
+                "target": {
+                  "filtered": {
+                    "and": [
+                      {
+                        "hasType": "creature"
+                      },
+                      {
+                        "not": {
+                          "controller": "you"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "amount": {
+                  "fixed": "1"
+                }
+              }
+            }
+          ]
+        }
+      ],
       "abilityTexts": []
     }
   ],
@@ -313892,6 +317270,104 @@
       "abilityTexts": []
     }
   ],
+  "c8f6cc1f-b7e4-470d-8d48-ef848d7c1116": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Unicorn"
+      ],
+      "power": 3,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "vigilance"
+      ],
+      "abilities": [
+        {
+          "keyword": "vigilance"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 2,
+                "toughness": 2,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Knight"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [
+                  "vigilance"
+                ],
+                "abilities": [],
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "c930b1f3-9bc3-4708-8d05-02295483c9d8": [
     {
       "name": "",
@@ -316233,6 +319709,106 @@
             "is_mana_ability": true,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "ca8535f2-1f96-4836-bd32-5e952f9bee72": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 2,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dragon"
+      ],
+      "power": 4,
+      "toughness": 4,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying",
+        "deathtouch"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        },
+        {
+          "keyword": "deathtouch"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "filtered": {
+                    "and": [
+                      {
+                        "hasType": "creature"
+                      },
+                      {
+                        "controller": "you"
+                      }
+                    ]
+                  }
+                },
+                "power_mod": 0,
+                "toughness_mod": 0,
+                "keywords": [
+                  "deathtouch"
+                ]
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -325775,6 +329351,183 @@
         },
         {
           "keyword": "vigilance"
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "d02179a0-a6b7-49ef-a73e-cf11cabb896f": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 1,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "artifact"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Equipment"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": {
+              "and": [
+                {
+                  "hasType": "creature"
+                },
+                "attachedToSelf"
+              ]
+            },
+            "modifications": [
+              {
+                "modifyPtValue": {
+                  "power": {
+                    "countMatching": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  },
+                  "toughness": {
+                    "countMatching": {
+                      "and": [
+                        {
+                          "hasType": "creature"
+                        },
+                        {
+                          "controller": "you"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ],
+            "condition": null,
+            "replacement": null
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 3,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 0,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              }
+            ],
+            "effects": [
+              {
+                "attach": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "and": [
+                          {
+                            "hasType": "creature"
+                          },
+                          {
+                            "controller": "you"
+                          }
+                        ]
+                      }
+                    },
+                    "count": 1
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": [
+              "sorcerySpeed"
+            ]
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 2,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 1
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": "x",
+                "power": 1,
+                "toughness": 1,
+                "colors": [
+                  "white"
+                ],
+                "subtypes": [
+                  "Soldier"
+                ],
+                "card_types": [
+                  "creature"
+                ],
+                "keywords": [],
+                "abilities": [],
+                "player": "you"
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -347661,6 +351414,93 @@
       "abilityTexts": []
     }
   ],
+  "df555f60-2164-49dc-be67-00aca9eb0d45": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Dwarf",
+        "Knight"
+      ],
+      "power": 4,
+      "toughness": 2,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": 2,
+                "toughness_mod": 1,
+                "keywords": []
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "df5c1f34-94e4-4f89-b1af-943c430862d0": [
     {
       "name": "",
@@ -358132,6 +361972,129 @@
       "abilityTexts": []
     }
   ],
+  "e67bd8eb-66db-48af-82f8-74f5595f1928": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Human",
+        "Peasant"
+      ],
+      "power": 1,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 0,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 0,
+                "toughness": 0,
+                "colors": [],
+                "subtypes": [
+                  "Food"
+                ],
+                "card_types": [
+                  "artifact"
+                ],
+                "keywords": [],
+                "abilities": [
+                  {
+                    "activated": {
+                      "costs": [
+                        {
+                          "mana": {
+                            "generic": 2,
+                            "white": 0,
+                            "blue": 0,
+                            "black": 0,
+                            "red": 0,
+                            "green": 0,
+                            "colorless": 0,
+                            "hybrid": [],
+                            "x": 0
+                          }
+                        },
+                        "tap",
+                        "sacrificeSelf"
+                      ],
+                      "effects": [
+                        {
+                          "gainLife": {
+                            "amount": {
+                              "fixed": "3"
+                            },
+                            "player": "you"
+                          }
+                        }
+                      ],
+                      "is_mana_ability": false,
+                      "restrictions": []
+                    }
+                  }
+                ],
+                "player": "you"
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "e68dc47c-692f-4420-9799-eee104017273": [
     {
       "name": "",
@@ -359236,6 +363199,181 @@
             "condition": null,
             "replacement": null
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "e6f59807-eaf6-4889-8c89-2ac915afefff": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 3,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Giant"
+      ],
+      "power": 4,
+      "toughness": 3,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "reach"
+      ],
+      "abilities": [
+        {
+          "keyword": "reach"
+        },
+        {
+          "activated": {
+            "costs": [
+              {
+                "mana": {
+                  "generic": 2,
+                  "white": 0,
+                  "blue": 0,
+                  "black": 0,
+                  "red": 1,
+                  "green": 0,
+                  "colorless": 0,
+                  "hybrid": [],
+                  "x": 0
+                }
+              },
+              {
+                "sacrifice": {
+                  "filter": {
+                    "or": [
+                      {
+                        "hasType": "artifact"
+                      },
+                      {
+                        "hasType": "land"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "fixed": "1"
+                  }
+                }
+              }
+            ],
+            "effects": [
+              {
+                "draw": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "player": "you"
+                }
+              }
+            ],
+            "is_mana_ability": false,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 1,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "createToken": {
+                "count": {
+                  "fixed": "1"
+                },
+                "power": 0,
+                "toughness": 0,
+                "colors": [],
+                "subtypes": [
+                  "Treasure"
+                ],
+                "card_types": [
+                  "artifact"
+                ],
+                "keywords": [],
+                "abilities": [
+                  {
+                    "activated": {
+                      "costs": [
+                        "tap",
+                        "sacrificeSelf"
+                      ],
+                      "effects": [
+                        {
+                          "addMana": {
+                            "player": "you",
+                            "mana": {
+                              "flexible": {
+                                "amount": {
+                                  "fixed": "1"
+                                },
+                                "options": [
+                                  "white",
+                                  "blue",
+                                  "black",
+                                  "red",
+                                  "green"
+                                ],
+                                "mode": "anyCombination"
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "is_mana_ability": true,
+                      "restrictions": []
+                    }
+                  }
+                ],
+                "player": "you"
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -382482,6 +386620,131 @@
       "abilityTexts": []
     }
   ],
+  "f4b47eff-88b0-49c0-b92a-286d083652f8": [
+    {
+      "name": "",
+      "manaCost": null,
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "land"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Town"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "static": {
+            "filter": "selfRef",
+            "modifications": [],
+            "condition": null,
+            "replacement": {
+              "isSelf": true,
+              "condition": null,
+              "kind": {
+                "kind": "entersTapped",
+                "filter": null
+              }
+            }
+          }
+        },
+        {
+          "activated": {
+            "costs": [
+              "tap"
+            ],
+            "effects": [
+              {
+                "addMana": {
+                  "player": "you",
+                  "mana": {
+                    "flexible": {
+                      "amount": {
+                        "fixed": "1"
+                      },
+                      "options": [
+                        "blue",
+                        "red"
+                      ],
+                      "mode": "anyCombination"
+                    }
+                  }
+                }
+              }
+            ],
+            "is_mana_ability": true,
+            "restrictions": []
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 1,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "draw": {
+                "count": {
+                  "fixed": "2"
+                },
+                "player": "you"
+              }
+            },
+            {
+              "dealDamage": {
+                "target": {
+                  "players": {
+                    "each": {
+                      "controller": "opponent"
+                    }
+                  }
+                },
+                "amount": {
+                  "fixed": "2"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
   "f4e15575-2277-4cb1-a343-e9407c050eb1": [
     {
       "name": "",
@@ -386611,6 +390874,167 @@
             "is_mana_ability": true,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "f762c225-1c8c-4f12-aa88-c8c89e0a7185": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 0,
+        "green": 1,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Giant"
+      ],
+      "power": 5,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "triggered": {
+            "trigger": {
+              "event": {
+                "event": {
+                  "zoneChange": {
+                    "filter": "selfRef",
+                    "from": null,
+                    "to": "battlefield"
+                  }
+                },
+                "one_or_more": false
+              }
+            },
+            "effects": [
+              {
+                "createToken": {
+                  "count": {
+                    "fixed": "1"
+                  },
+                  "power": 0,
+                  "toughness": 0,
+                  "colors": [],
+                  "subtypes": [
+                    "Food"
+                  ],
+                  "card_types": [
+                    "artifact"
+                  ],
+                  "keywords": [],
+                  "abilities": [
+                    {
+                      "activated": {
+                        "costs": [
+                          {
+                            "mana": {
+                              "generic": 2,
+                              "white": 0,
+                              "blue": 0,
+                              "black": 0,
+                              "red": 0,
+                              "green": 0,
+                              "colorless": 0,
+                              "hybrid": [],
+                              "x": 0
+                            }
+                          },
+                          "tap",
+                          "sacrificeSelf"
+                        ],
+                        "effects": [
+                          {
+                            "gainLife": {
+                              "amount": {
+                                "fixed": "3"
+                              },
+                              "player": "you"
+                            }
+                          }
+                        ],
+                        "is_mana_ability": false,
+                        "restrictions": []
+                      }
+                    }
+                  ],
+                  "player": "you"
+                }
+              }
+            ],
+            "optional": false,
+            "interveningIf": null,
+            "limit": null
+          }
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 2,
+        "white": 0,
+        "blue": 0,
+        "black": 1,
+        "red": 0,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "instant"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "continuousMod": {
+                "affected": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "power_mod": -2,
+                "toughness_mod": -2,
+                "keywords": []
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []
@@ -394396,6 +398820,100 @@
             "is_mana_ability": false,
             "restrictions": []
           }
+        }
+      ],
+      "abilityTexts": []
+    }
+  ],
+  "fc75cfec-e1f6-4cb5-8a3c-2f7b2c39c03f": [
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 5,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 2,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "creature"
+      ],
+      "supertypes": [
+        "legendary"
+      ],
+      "subtypes": [
+        "Dragon"
+      ],
+      "power": 5,
+      "toughness": 5,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [
+        "flying"
+      ],
+      "abilities": [
+        {
+          "keyword": "flying"
+        }
+      ],
+      "abilityTexts": []
+    },
+    {
+      "name": "",
+      "manaCost": {
+        "generic": 4,
+        "white": 0,
+        "blue": 0,
+        "black": 0,
+        "red": 1,
+        "green": 0,
+        "colorless": 0,
+        "hybrid": [],
+        "x": 0
+      },
+      "additionalCosts": [],
+      "alternativeCosts": [],
+      "cardTypes": [
+        "sorcery"
+      ],
+      "supertypes": [],
+      "subtypes": [
+        "Adventure"
+      ],
+      "power": null,
+      "toughness": null,
+      "loyalty": null,
+      "defense": null,
+      "enchantFilter": null,
+      "keywords": [],
+      "abilities": [
+        {
+          "spell": [
+            {
+              "dealDamage": {
+                "target": {
+                  "target": {
+                    "filter": {
+                      "permanent": {
+                        "hasType": "creature"
+                      }
+                    },
+                    "count": 1
+                  }
+                },
+                "amount": {
+                  "fixed": "5"
+                }
+              }
+            }
+          ]
         }
       ],
       "abilityTexts": []

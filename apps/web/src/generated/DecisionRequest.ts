@@ -24,8 +24,9 @@ import type { TriggerGroupView } from "./TriggerGroupView";
  */
 export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, 
 /**
- * The cards in the hand that are not in `actions`, each with the reason, so the table
- * can say why a click on one does nothing. A card with no known reason is not listed.
+ * The cards in the hand, and the cards outside it the seat has a way to cast, that are
+ * not in `actions`, each with the reason, so the table can say why a click on one does
+ * nothing. A card with no known reason is not listed.
  */
 blocked: Array<BlockedCard>, } | { "kind": "discardToHandSize", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "chooseTargets", seat: number, spellGroupId: GroupId, targets: Array<TargetSpec>, legalChoices: Array<Array<TargetChoice>>, 
 /**

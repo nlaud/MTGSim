@@ -926,6 +926,8 @@
   z-index: 30;
   display: flex;
   justify-content: center;
+  align-items: flex-end;
+  gap: 12px;
   /* The folded part of the hand is cut off at the foot of the battlefield. Room above the
      hand keeps its shadow and the lift of a hovered card whole. */
   padding-top: 40px;
@@ -1121,6 +1123,43 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   box-shadow: 0 4px 10px rgb(0 0 0 / 0.5);
   display: block;
   object-fit: cover;
+}
+
+/*
+ * The second hand, right of the hand: the cards the player can cast from other zones. It folds
+ * and opens like the hand, and each card says which zone it is in.
+ */
+.outside-hand {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.outside-hand .hand {
+  min-width: 0;
+}
+
+.outside-hand .hand-card .count {
+  top: auto;
+  bottom: 5px;
+}
+
+/* The tag sits at the top of the card, so it shows while the second hand is folded. */
+.zone-tag {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: rgb(12 15 19 / 0.88);
+  color: var(--t-text);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .hand-card-fallback {
@@ -3315,37 +3354,6 @@ html.vt-pov .hand-dock {
 .btn2.sacrifice-toggle.on {
   border-color: var(--t-accent);
   color: var(--t-accent);
-}
-
-/* A graveyard card that can be cast, such as with flashback */
-.zone .pile.has-castable {
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.gy-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.gy-cast {
-  flex: none;
-  padding: 0 8px;
-  border: 1px solid var(--t-accent);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--t-accent);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.gy-cast:hover {
-  background: var(--t-accent);
-  color: #06141c;
 }
 
 /* What was chosen as a spell was cast, on its stack entry */

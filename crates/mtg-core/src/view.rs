@@ -162,6 +162,11 @@ pub struct PlayerSeatView {
     pub hand: Option<Vec<GroupView>>,
     pub library_count: Qty,
     pub graveyard: Vec<GroupView>,
+    /// The cards outside the hand this player has a way to cast, such as a card with flashback
+    /// in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
+    /// can cast them now or not. Each names a group of the graveyard or exile.
+    #[serde(default)]
+    pub castable_outside_hand: Vec<GroupId>,
 }
 
 /// Complete game view visible to a single seat (with hidden info masked).
@@ -199,6 +204,11 @@ pub struct PlayerFullView {
     pub hand: Vec<Group>,
     pub library: Vec<Group>,
     pub graveyard: Vec<Group>,
+    /// The cards outside the hand this player has a way to cast, such as a card with flashback
+    /// in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
+    /// can cast them now or not. Each names a group of the graveyard or exile.
+    #[serde(default)]
+    pub castable_outside_hand: Vec<GroupId>,
 }
 
 /// The characteristics one permanent has now, after every continuous effect (rule 613): the
@@ -290,6 +300,7 @@ impl Game {
                 },
                 library_count: p.library.total_count(),
                 graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
+                castable_outside_hand: self.castable_outside_hand_ids(p.seat),
             })
             .collect();
 
@@ -345,6 +356,7 @@ impl Game {
                 hand: p.hand.groups.clone(),
                 library: p.library.runs.clone(),
                 graveyard: p.graveyard.runs.clone(),
+                castable_outside_hand: self.castable_outside_hand_ids(p.seat),
             })
             .collect();
 

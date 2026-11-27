@@ -93,8 +93,9 @@ pub enum DecisionRequest {
     Priority {
         seat: usize,
         actions: Vec<PriorityAction>,
-        /// The cards in the hand that are not in `actions`, each with the reason, so the table
-        /// can say why a click on one does nothing. A card with no known reason is not listed.
+        /// The cards in the hand, and the cards outside it the seat has a way to cast, that are
+        /// not in `actions`, each with the reason, so the table can say why a click on one does
+        /// nothing. A card with no known reason is not listed.
         #[serde(default)]
         blocked: Vec<BlockedCard>,
     },

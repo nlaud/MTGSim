@@ -47,6 +47,8 @@ import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAni
 import { findRegroups, planRegroups, playRegroups } from './table/regroupAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
+import { OutsideHandArea } from './table/OutsideHandArea';
+import { outsideHandCards } from './table/outsideHand';
 import type { HandPick } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
@@ -1298,6 +1300,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
   const handGroups = (viewerHand ?? []).map((g) => ({ id: g.id, qty: g.qty }));
+  // The cards outside the hand that the seat has a way to cast, shown in a second hand.
+  const outsideCards = handPlayer
+    ? outsideHandCards(
+        handPlayer.castableOutsideHand,
+        handPlayer.graveyard,
+        currentView.exile,
+        currentView.command,
+      )
+    : [];
   const storedOrder = handOrders[handSeat];
   const viewerHandOrder =
     storedOrder && orderMatchesHand(storedOrder, handGroups)
@@ -1342,12 +1353,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const attackTargetIds =
     aimingAttack && activeRequest?.kind === 'declareAttackers'
       ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
-      : [];
-
-  // Cards in a graveyard that the player with priority can cast, such as with flashback.
-  const castableGraveyardIds =
-    activeRequest?.kind === 'priority' && canViewerAct && !autoPassing
-      ? activeRequest.actions.flatMap((a) => (a.kind === 'castSpell' ? [a.groupId] : []))
       : [];
 
   /** The name of a card or permanent that the table can see, for the prompts about it. */
@@ -1409,8 +1414,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         clickableManaSourceIds={clickableManaSourceIds}
         activatableIds={activatableIds}
         attackTargetIds={attackTargetIds}
-        castableGraveyardIds={castableGraveyardIds}
-        onCastFromGraveyard={handleCastSpell}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
@@ -1506,6 +1509,16 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 onCastSpell={handleCastSpell}
                 onConfirmBottom={handleConfirmBottom}
                 onConfirmDiscard={handleConfirmDiscard}
+                {...makeZoomHandlers(handSeat, true)}
+              />
+              <OutsideHandArea
+                seat={handSeat}
+                cards={outsideCards}
+                cardCache={cardCache}
+                decisionRequest={activeRequest}
+                canAct={canViewerAct}
+                onPlayLand={handlePlayLand}
+                onCastSpell={handleCastSpell}
                 {...makeZoomHandlers(handSeat, true)}
               />
             </div>

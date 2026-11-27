@@ -5,8 +5,6 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 ## Table UI
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
-- [ ] UI: a second hand next to the hand that shows every card the player can cast or play from outside the hand, and plays it from there like a hand card.
-      It covers flashback and other graveyard casting, adventures and other cast-from-exile effects, foretell, and the command zone.
 
 ## Phase 5 - Headless simulator and bot API
 

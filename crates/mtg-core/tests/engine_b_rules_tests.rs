@@ -1263,7 +1263,7 @@ fn timing_catalog() -> SimpleCatalog {
 #[test]
 fn a_card_that_cannot_be_cast_or_played_says_why() {
     use mtg_core::decision::{BlockedCard, CastBlock};
-    let blocked = |game: &Game| game.blocked_hand_cards(0, &game.legal_priority_actions(0));
+    let blocked = |game: &Game| game.blocked_cards(0, &game.legal_priority_actions(0));
 
     // No mana for the sorcery.
     let mut game = new_game(timing_catalog(), 7);
@@ -1328,4 +1328,64 @@ fn a_card_that_cannot_be_cast_or_played_says_why() {
         }
         other => panic!("expected a priority request, got {other:?}"),
     }
+}
+
+/// 702.34a, 601.2a: A card with flashback in the graveyard is a card the seat has a way to cast.
+/// The view lists it, and while it cannot be cast it comes with the reason, like a hand card.
+#[test]
+fn a_flashback_card_in_the_graveyard_is_listed_with_the_reason_it_cannot_be_cast() {
+    use mtg_core::CardCatalog;
+    use mtg_core::decision::{BlockedCard, CastBlock, PriorityAction};
+    let mut cat = timing_catalog();
+    let base = cat.get("test-sorcery").expect("sorcery").face;
+    cat.add(CardDef::from_face(
+        "test-flashback",
+        CardFace {
+            name: "Test Flashback".to_string(),
+            alternative_costs: vec![Cost::Flashback(ManaCost {
+                green: 2,
+                ..Default::default()
+            })],
+            ..base
+        },
+    ));
+    let mut game = new_game(cat, 7);
+    let id = game.gen_group_id();
+    game.players[0].graveyard.push_top(Group::new(
+        id,
+        Qty::ONE,
+        ObjectState::new_card("test-flashback", PlayerId(0)),
+    ));
+    let other = game.gen_group_id();
+    game.players[0].graveyard.push_top(Group::new(
+        other,
+        Qty::ONE,
+        ObjectState::new_card("test-sorcery", PlayerId(0)),
+    ));
+
+    assert_eq!(game.seat_view(0).players[0].castable_outside_hand, vec![id]);
+    assert_eq!(game.full_view().players[0].castable_outside_hand, vec![id]);
+    assert!(
+        game.seat_view(0).players[1]
+            .castable_outside_hand
+            .is_empty()
+    );
+
+    // One green is not the flashback cost.
+    game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
+    let actions = game.legal_priority_actions(0);
+    assert!(!actions.contains(&PriorityAction::CastSpell { group_id: id }));
+    assert_eq!(
+        game.blocked_cards(0, &actions),
+        vec![BlockedCard {
+            group_id: id,
+            reason: CastBlock::NotEnoughMana
+        }]
+    );
+
+    // With the flashback cost it can be cast from the graveyard.
+    game.players[0].mana_pool.add(ManaColor::Green, &Qty::ONE);
+    let actions = game.legal_priority_actions(0);
+    assert!(actions.contains(&PriorityAction::CastSpell { group_id: id }));
+    assert!(game.blocked_cards(0, &actions).is_empty());
 }

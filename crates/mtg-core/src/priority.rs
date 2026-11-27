@@ -5,7 +5,17 @@ use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
 use mtg_ir::cost::Cost;
+use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::{CounterKind, Value};
+
+/// A card outside the hand that a seat has a way to cast: the face it is cast as, and the mana
+/// costs it may be cast for.
+struct OutsideHandCast {
+    group_id: GroupId,
+    card_id: String,
+    face: CardFace,
+    costs: Vec<ManaCost>,
+}
 
 impl Game {
     /// Why playing a land is not legal now, or None when it is (rule 305.1).
@@ -23,35 +33,49 @@ impl Game {
     /// Why casting this spell face from the hand is not legal now, or None when it is
     /// (rule 601.2). The checks run in the order of `CastBlock`, so the reason is the first
     /// thing that stands in the way.
-    #[allow(clippy::too_many_arguments)]
     fn spell_face_blocker(
         &self,
         seat: usize,
         group_id: GroupId,
         card_id: &str,
         face: &CardFace,
-        main_phase: bool,
-        is_active: bool,
-        stack_empty: bool,
+    ) -> Option<CastBlock> {
+        let costs: Vec<ManaCost> = face
+            .mana_cost
+            .iter()
+            .chain(face.alternative_costs.iter().filter_map(|c| match c {
+                Cost::Mana(mc) => Some(mc),
+                _ => None,
+            }))
+            .cloned()
+            .collect();
+        self.spell_blocker(seat, group_id, card_id, face, &costs)
+    }
+
+    /// Why casting this spell face for one of `costs` is not legal now, or None when it is
+    /// (rule 601.2). The checks run in the order of `CastBlock`, so the reason is the first
+    /// thing that stands in the way.
+    fn spell_blocker(
+        &self,
+        seat: usize,
+        group_id: GroupId,
+        card_id: &str,
+        face: &CardFace,
+        costs: &[ManaCost],
     ) -> Option<CastBlock> {
         // Timing check
+        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+        let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
         let is_instant_speed = face.is_instant() || face.has_flash();
-        if !(is_instant_speed || (main_phase && is_active && stack_empty)) {
+        if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
         }
 
-        let can_afford_base = face.mana_cost.as_ref().is_some_and(|cost| {
+        let can_afford = costs.iter().any(|cost| {
             let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
             self.can_afford(seat, &total_cost)
         });
-        let can_afford_alt = face.alternative_costs.iter().any(|c| match c {
-            Cost::Mana(mc) => {
-                let total_cost = self.compute_spell_cost(seat, mc, Some(card_id), 0, None);
-                self.can_afford(seat, &total_cost)
-            }
-            _ => false,
-        });
-        if !can_afford_base && !can_afford_alt {
+        if !can_afford {
             return Some(CastBlock::NotEnoughMana);
         }
 
@@ -83,22 +107,73 @@ impl Game {
         None
     }
 
-    /// The cards in the hand that `actions` does not let the seat play or cast, each with the
-    /// reason, so a client can say why instead of guessing. A card whose faces fail for
-    /// different reasons gets the reason of the face that came closest to legal.
-    pub fn blocked_hand_cards(&self, seat: usize, actions: &[PriorityAction]) -> Vec<BlockedCard> {
-        let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
-        let is_active = seat == self.active_player;
-        let stack_empty = self.stack.runs.is_empty();
-        let mut blocked = Vec::new();
-        for group in &self.players[seat].hand.groups {
-            let usable = actions.iter().any(|a| match a {
+    /// The cards outside the hand that a seat has a way to cast (rule 601.2a): a card with
+    /// flashback in its graveyard (rule 702.34a), and an Adventure card it owns that is on an
+    /// adventure in exile, as its creature (rule 715.3d). Each comes with the face it is cast
+    /// as and the mana costs it may be cast for.
+    fn castable_outside_hand(&self, seat: usize) -> Vec<OutsideHandCast> {
+        let mut cards = Vec::new();
+        for group in &self.exile.groups {
+            if group.state.owner.0 == seat
+                && group.state.on_an_adventure
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && def.layout == mtg_ir::CardLayout::Adventure
+            {
+                let face = def.faces.first().unwrap_or(&def.face).clone();
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    costs: face.mana_cost.iter().cloned().collect(),
+                    face,
+                });
+            }
+        }
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(flashback) = def.face.alternative_costs.iter().find_map(|c| match c {
+                    Cost::Flashback(mc) => Some(mc.clone()),
+                    _ => None,
+                })
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![flashback],
+                });
+            }
+        }
+        cards
+    }
+
+    /// The groups of the cards outside the hand that a seat has a way to cast, whether it can
+    /// cast them now or not, so a client can show them with the hand.
+    pub fn castable_outside_hand_ids(&self, seat: usize) -> Vec<GroupId> {
+        self.castable_outside_hand(seat)
+            .into_iter()
+            .map(|c| c.group_id)
+            .collect()
+    }
+
+    /// The cards in the hand, and the cards outside it the seat has a way to cast, that
+    /// `actions` does not let the seat play or cast, each with the reason, so a client can say
+    /// why instead of guessing. A card whose faces fail for different reasons gets the reason
+    /// of the face that came closest to legal.
+    pub fn blocked_cards(&self, seat: usize, actions: &[PriorityAction]) -> Vec<BlockedCard> {
+        let usable = |id: GroupId| {
+            actions.iter().any(|a| match a {
                 PriorityAction::PlayLand { group_id } | PriorityAction::CastSpell { group_id } => {
-                    *group_id == group.id
+                    *group_id == id
                 }
                 PriorityAction::ActivateAbility { .. } => false,
-            });
-            if usable {
+            })
+        };
+        let mut blocked = Vec::new();
+        for group in &self.players[seat].hand.groups {
+            if usable(group.id) {
                 continue;
             }
             let ObjectKind::Card(ref card_id) = group.state.kind else {
@@ -118,21 +193,26 @@ impl Game {
                     if face.is_land() {
                         self.land_play_blocker(seat)
                     } else {
-                        self.spell_face_blocker(
-                            seat,
-                            group.id,
-                            card_id,
-                            face,
-                            main_phase,
-                            is_active,
-                            stack_empty,
-                        )
+                        self.spell_face_blocker(seat, group.id, card_id, face)
                     }
                 })
                 .max();
             if let Some(reason) = reason {
                 blocked.push(BlockedCard {
                     group_id: group.id,
+                    reason,
+                });
+            }
+        }
+        for c in self.castable_outside_hand(seat) {
+            if usable(c.group_id) {
+                continue;
+            }
+            if let Some(reason) =
+                self.spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
+            {
+                blocked.push(BlockedCard {
+                    group_id: c.group_id,
                     reason,
                 });
             }
@@ -178,15 +258,7 @@ impl Game {
                         continue;
                     }
                     if self
-                        .spell_face_blocker(
-                            seat,
-                            group.id,
-                            card_id,
-                            face,
-                            main_phase,
-                            is_active,
-                            stack_empty,
-                        )
+                        .spell_face_blocker(seat, group.id, card_id, face)
                         .is_none()
                     {
                         can_cast_any = true;
@@ -200,65 +272,16 @@ impl Game {
             }
         }
 
-        // 2b. Adventure creature face from exile (rule 715.3d)
-        for group in &self.exile.groups {
-            if group.state.owner.0 == seat
-                && group.state.on_an_adventure
-                && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
-                && def.layout == mtg_ir::CardLayout::Adventure
+        // 2b. Cards outside the hand the seat has a way to cast: flashback (rule 702.34a) and
+        // an Adventure card on an adventure (rule 715.3d).
+        for c in self.castable_outside_hand(seat) {
+            if self
+                .spell_blocker(seat, c.group_id, &c.card_id, &c.face, &c.costs)
+                .is_none()
             {
-                let creature_face = def.faces.first().unwrap_or(&def.face);
-                if let Some(ref cost) = creature_face.mana_cost {
-                    let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-                    let is_instant_speed = creature_face.is_instant() || creature_face.has_flash();
-                    let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
-                    if timing_ok && self.can_afford(seat, &total_cost) {
-                        actions.push(PriorityAction::CastSpell { group_id: group.id });
-                    }
-                }
-            }
-        }
-
-        // Flashback from graveyard (rule 702.34)
-        for group in &self.players[seat].graveyard.runs {
-            if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
-            {
-                if def.is_land() {
-                    continue;
-                }
-                let fb_cost = def.face.alternative_costs.iter().find_map(|c| match c {
-                    Cost::Flashback(mc) => Some(mc),
-                    _ => None,
+                actions.push(PriorityAction::CastSpell {
+                    group_id: c.group_id,
                 });
-                let Some(fb_cost) = fb_cost else {
-                    continue;
-                };
-                let total_cost = self.compute_spell_cost(seat, fb_cost, Some(card_id), 0, None);
-                if !self.can_afford(seat, &total_cost) {
-                    continue;
-                }
-                let is_instant_speed = def.is_instant() || def.has_flash();
-                let timing_ok = is_instant_speed || (main_phase && is_active && stack_empty);
-                if !timing_ok {
-                    continue;
-                }
-                let targets = def.face.spell_targets_owned();
-                if !self.targets_choosable(seat, None, &targets) {
-                    continue;
-                }
-                // Flashback keeps the additional costs of the spell (rule 702.34a).
-                let add_costs_ok = def.face.additional_costs.iter().all(|cost| match cost {
-                    Cost::Sacrifice { filter, count } => {
-                        self.can_pay_sacrifice(seat, group.id, filter, count)
-                    }
-                    _ => true,
-                });
-                if !add_costs_ok {
-                    continue;
-                }
-                actions.push(PriorityAction::CastSpell { group_id: group.id });
             }
         }
 

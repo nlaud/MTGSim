@@ -13,9 +13,6 @@ interface LibraryGraveyardPilesProps {
   libraryCount: Qty;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
-  /** Cards in the graveyard that can be cast now, such as with flashback. */
-  castableIds?: readonly number[] | undefined;
-  onCast?: ((groupId: number) => void) | undefined;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -26,8 +23,6 @@ export function LibraryGraveyardPiles({
   libraryCount,
   graveyard,
   cardCache,
-  castableIds = [],
-  onCast,
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
@@ -54,7 +49,6 @@ export function LibraryGraveyardPiles({
 
   const totalGyCount = sumQty(graveyard);
   const gyHasCards = totalGyCount !== '0';
-  const hasCastable = graveyard.some((g) => castableIds.includes(g.id));
 
   const handleTopMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     if (topZoomSrcs.length > 0 && onHoverCard) {
@@ -91,9 +85,7 @@ export function LibraryGraveyardPiles({
         title={`${seatName}'s graveyard: ${formatQty(totalGyCount)} cards. Click to see all.`}
       >
         <div
-          className={[!gyHasCards ? 'pile empty-pile' : 'pile', hasCastable ? 'has-castable' : '']
-            .filter(Boolean)
-            .join(' ')}
+          className={gyHasCards ? 'pile' : 'pile empty-pile'}
           onClick={(e) => {
             if (gyHasCards) {
               toggleGy(e.currentTarget);
@@ -179,20 +171,6 @@ export function LibraryGraveyardPiles({
                         {idx + 1}. {card.name} {idx === 0 ? '(top)' : ''}
                         {g.qty !== '1' && ` (x${formatQty(g.qty)})`}
                       </span>
-                      {castableIds.includes(g.id) && (
-                        <button
-                          type="button"
-                          className="gy-cast"
-                          data-sound="confirm"
-                          aria-label={`Cast ${card.name} from the graveyard`}
-                          onClick={() => {
-                            setGyOpen(false);
-                            onCast?.(g.id);
-                          }}
-                        >
-                          Cast
-                        </button>
-                      )}
                     </li>
                   );
                 })}

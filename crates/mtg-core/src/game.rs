@@ -1120,7 +1120,7 @@ impl Game {
 
     fn priority_request(&self, seat: usize) -> DecisionRequest {
         let actions = self.legal_priority_actions(seat);
-        let blocked = self.blocked_hand_cards(seat, &actions);
+        let blocked = self.blocked_cards(seat, &actions);
         DecisionRequest::Priority {
             seat,
             actions,
