@@ -1855,8 +1855,7 @@ impl Game {
     /// ability came from, or a short description when it has no printed text (a granted or
     /// delayed trigger).
     fn pending_trigger_text(&self, pt: &PendingTrigger) -> String {
-        let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
-        let def = pt
+        let source = pt
             .source_snapshot
             .as_ref()
             .and_then(|snap| self.get_card_def(&snap.state.kind))
@@ -1865,18 +1864,39 @@ impl Game {
                     .as_deref()
                     .and_then(|id| self.catalog.get(id))
             });
-        if let Some(def) = def {
-            let found = def.faces.iter().find_map(|face| {
-                let at = face.abilities.iter().position(|a| *a == wanted)?;
-                face.ability_texts.get(at).filter(|text| !text.is_empty())
-            });
-            if let Some(text) = found {
-                return text.clone();
+        // The source's own text first, then every other card in play or in a public zone: a
+        // trigger an Aura or an Equipment grants is in that permanent's text, and a delayed
+        // trigger is in the text of the spell or ability that created it.
+        let others = self
+            .battlefield
+            .groups
+            .iter()
+            .chain(self.stack.runs.iter())
+            .chain(self.exile.groups.iter())
+            .chain(self.players.iter().flat_map(|p| p.graveyard.runs.iter()))
+            .filter_map(|g| self.get_card_def(&g.state.kind));
+        let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
+        let nested = serde_json::to_string(&pt.ability).unwrap_or_default();
+        for def in source.into_iter().chain(others) {
+            for face in &def.faces {
+                for (ability, text) in face.abilities.iter().zip(&face.ability_texts) {
+                    if text.is_empty() {
+                        continue;
+                    }
+                    if *ability == wanted {
+                        return text.clone();
+                    }
+                    let holds_it = !nested.is_empty()
+                        && serde_json::to_string(ability).is_ok_and(|json| json.contains(&nested));
+                    if holds_it && let Some(part) = triggered_part(text) {
+                        return part;
+                    }
+                }
             }
         }
         match &pt.ability.trigger {
-            Trigger::Phase { step, .. } => format!("Granted trigger: at the {}", step_label(*step)),
-            _ => "Granted or delayed triggered ability".to_string(),
+            Trigger::Phase { step, .. } => format!("At the {}", step_label(*step)),
+            _ => "A triggered ability".to_string(),
         }
     }
 
@@ -2118,5 +2138,63 @@ fn step_label(step: mtg_ir::trigger::StepPattern) -> &'static str {
         EndOfCombat => "end of combat",
         BeginningOfPostCombatMain => "beginning of the postcombat main phase",
         BeginningOfEndStep => "beginning of the end step",
+    }
+}
+
+/// The part of a line of rules text that is a triggered ability held inside another ability:
+/// the text in quotes when an ability grants it (`Enchanted creature has "Whenever ..."`), or
+/// else the sentence that starts with "When", "Whenever" or "At", as a delayed trigger that a
+/// spell creates.
+fn triggered_part(text: &str) -> Option<String> {
+    for (open, close) in [('"', '"'), ('\u{201c}', '\u{201d}')] {
+        if let Some(start) = text.find(open) {
+            let rest = &text[start + open.len_utf8()..];
+            if let Some(end) = rest.find(close) {
+                let inner = rest[..end].trim();
+                if !inner.is_empty() {
+                    return Some(inner.to_string());
+                }
+            }
+        }
+    }
+    text.split_inclusive(". ")
+        .map(str::trim)
+        .find(|sentence| {
+            ["When ", "Whenever ", "At "]
+                .iter()
+                .any(|start| sentence.starts_with(start))
+        })
+        .map(str::to_string)
+}
+
+#[cfg(test)]
+mod triggered_part_tests {
+    use super::triggered_part;
+
+    #[test]
+    fn takes_the_quoted_ability_a_permanent_grants() {
+        assert_eq!(
+            triggered_part(
+                "Enchanted creature has \"Whenever this creature attacks, you gain 2 life and scry 1.\""
+            )
+            .as_deref(),
+            Some("Whenever this creature attacks, you gain 2 life and scry 1.")
+        );
+    }
+
+    #[test]
+    fn takes_the_delayed_trigger_sentence_of_a_spell() {
+        assert_eq!(
+            triggered_part(
+                "Target creature gets +2/+1 and gains reach until end of turn. When that creature leaves the battlefield, you gain 3 life."
+            )
+            .as_deref(),
+            Some("When that creature leaves the battlefield, you gain 3 life.")
+        );
+    }
+
+    #[test]
+    fn has_nothing_for_a_line_without_a_trigger() {
+        assert_eq!(triggered_part("Draw a card."), None);
     }
 }
