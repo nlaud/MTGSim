@@ -708,7 +708,13 @@ impl Game {
                 }
             }
             Effect::Exile { target } => {
-                let affected = self.get_affected_groups(target, controller, context);
+                let followed = matches!(target, Affected::Ref(ObjRef::Triggering))
+                    && self.exile_triggering_object_from_its_new_zone(context, &mut step_res);
+                let affected = if followed {
+                    Vec::new()
+                } else {
+                    self.get_affected_groups(target, controller, context)
+                };
                 for (gid, qty, state) in affected {
                     self.record_battlefield_lki(gid, state.clone());
                     let snapshot = ObjectSnapshot {
@@ -1960,6 +1966,61 @@ impl Game {
         }
 
         context.eval_player(pref, controller, &controller_lookup, &owner_lookup)
+    }
+
+    /// Exiles the object a trigger is about after it left the battlefield, such as "exile it" in
+    /// a dies trigger. It is the same card in its new zone as long as it is still there
+    /// (rule 400.7, 603.10a). Returns whether the object was found off the battlefield.
+    fn exile_triggering_object_from_its_new_zone(
+        &mut self,
+        context: &ResolutionContext,
+        step_res: &mut StepResult,
+    ) -> bool {
+        let Some(snap) = context
+            .trigger_context
+            .as_ref()
+            .and_then(|tc| tc.triggering_object.as_ref())
+        else {
+            return false;
+        };
+        let old_id = snap.old_group_id;
+        if self.battlefield.find(old_id).is_some() {
+            return false;
+        }
+        let Some((zone, gid)) = self.lki.moved_to(old_id) else {
+            return false;
+        };
+        let held = match zone {
+            ZoneId::Graveyard(s) => self.players[s].graveyard.find(gid).map(|g| g.qty.clone()),
+            ZoneId::Hand(s) => self.players[s].hand.find(gid).map(|g| g.qty.clone()),
+            ZoneId::Library(s) => self.players[s].library.find(gid).map(|g| g.qty.clone()),
+            ZoneId::Exile => self.exile.find(gid).map(|g| g.qty.clone()),
+            _ => None,
+        };
+        let Some(held) = held else {
+            // The card moved again, so it is a new object this trigger cannot touch.
+            return true;
+        };
+        let wanted = context
+            .trigger_context
+            .as_ref()
+            .and_then(|tc| tc.amount.clone())
+            .unwrap_or(Qty::ONE);
+        let qty = if wanted <= held { wanted } else { held };
+        if zone != ZoneId::Exile {
+            step_res.objects.push(StepResultItem {
+                group_id: gid,
+                qty: qty.clone(),
+                snapshot: (**snap).clone(),
+            });
+            self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                object: gid,
+                from: zone,
+                to: ZoneId::Exile,
+                qty,
+            });
+        }
+        true
     }
 
     /// Puts the top cards of a player's library into their graveyard (rule 701.17).

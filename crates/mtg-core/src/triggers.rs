@@ -1851,6 +1851,35 @@ impl Game {
         }
     }
 
+    /// The text of a waiting trigger's own ability: the rules text line of the card face the
+    /// ability came from, or a short description when it has no printed text (a granted or
+    /// delayed trigger).
+    fn pending_trigger_text(&self, pt: &PendingTrigger) -> String {
+        let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
+        let def = pt
+            .source_snapshot
+            .as_ref()
+            .and_then(|snap| self.get_card_def(&snap.state.kind))
+            .or_else(|| {
+                pt.source_card_id
+                    .as_deref()
+                    .and_then(|id| self.catalog.get(id))
+            });
+        if let Some(def) = def {
+            let found = def.faces.iter().find_map(|face| {
+                let at = face.abilities.iter().position(|a| *a == wanted)?;
+                face.ability_texts.get(at).filter(|text| !text.is_empty())
+            });
+            if let Some(text) = found {
+                return text.clone();
+            }
+        }
+        match &pt.ability.trigger {
+            Trigger::Phase { step, .. } => format!("Granted trigger: at the {}", step_label(*step)),
+            _ => "Granted or delayed triggered ability".to_string(),
+        }
+    }
+
     /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).
     /// If an active/next player has 2+ distinct trigger groups, requests `DecisionRequest::OrderTriggers`.
     pub fn process_pending_triggers_apnap(&mut self) -> Option<DecisionRequest> {
@@ -1899,6 +1928,7 @@ impl Game {
                         source_name: name,
                         ability_index: pt.ability_index,
                         qty: pt.qty.clone(),
+                        text: self.pending_trigger_text(pt),
                     });
                 }
 
@@ -2075,5 +2105,18 @@ fn names_opponent(filter: &Filter) -> bool {
         Filter::Controller(mtg_ir::filter::TargetController::Opponent) => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(names_opponent),
         _ => false,
+    }
+}
+
+fn step_label(step: mtg_ir::trigger::StepPattern) -> &'static str {
+    use mtg_ir::trigger::StepPattern::*;
+    match step {
+        BeginningOfUpkeep => "beginning of upkeep",
+        BeginningOfDraw => "beginning of the draw step",
+        BeginningOfPreCombatMain => "beginning of the precombat main phase",
+        BeginningOfCombat => "beginning of combat",
+        EndOfCombat => "end of combat",
+        BeginningOfPostCombatMain => "beginning of the postcombat main phase",
+        BeginningOfEndStep => "beginning of the end step",
     }
 }

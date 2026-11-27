@@ -122,7 +122,15 @@ describe('Cancel in the dialogs of mandatory choices', () => {
     [
       'TriggerOrderDialog',
       <TriggerOrderDialog
-        groups={[{ sourceId: 1, sourceName: 'Test Raider', abilityIndex: 0, qty: '1' }]}
+        groups={[
+          {
+            sourceId: 1,
+            sourceName: 'Test Raider',
+            abilityIndex: 0,
+            qty: '1',
+            text: 'Whenever ~ attacks, draw a card.',
+          },
+        ]}
         onConfirm={vi.fn()}
       />,
     ],

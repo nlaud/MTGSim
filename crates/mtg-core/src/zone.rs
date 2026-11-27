@@ -73,6 +73,10 @@ pub struct SnapshotTypes {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LkiStore {
     snapshots: BTreeMap<GroupId, ObjectSnapshot>,
+    /// Where an object went when it changed zones: the zone and the group that now holds it.
+    /// "Exile it" in a dies trigger follows the object through this (rule 400.7 and 603.10a).
+    #[serde(default)]
+    moves: BTreeMap<GroupId, (ZoneId, GroupId)>,
 }
 
 impl LkiStore {
@@ -105,6 +109,16 @@ impl LkiStore {
 
     pub fn get(&self, id: GroupId) -> Option<&ObjectSnapshot> {
         self.snapshots.get(&id)
+    }
+
+    /// Records that the object known as `old_id` now sits in `group` of `zone`.
+    pub fn record_move(&mut self, old_id: GroupId, zone: ZoneId, group: GroupId) {
+        self.moves.insert(old_id, (zone, group));
+    }
+
+    /// The zone and group an object moved to when it left the zone it was last known in.
+    pub fn moved_to(&self, old_id: GroupId) -> Option<(ZoneId, GroupId)> {
+        self.moves.get(&old_id).copied()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&GroupId, &ObjectSnapshot)> {

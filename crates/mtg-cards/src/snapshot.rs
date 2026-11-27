@@ -20,6 +20,7 @@ fn strip_effect_text(eff: &mut mtg_ir::Effect) {
 /// Strips all card names and text descriptions from a card face IR node.
 pub fn strip_card_face_text(face: &mut mtg_ir::CardFace) {
     face.name.clear();
+    face.ability_texts.clear();
     for ability in &mut face.abilities {
         match ability {
             mtg_ir::Ability::Spell(effects) => {

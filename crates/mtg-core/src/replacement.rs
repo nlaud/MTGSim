@@ -851,22 +851,29 @@ impl Game {
                     if !(from == ZoneId::Stack && to == ZoneId::Battlefield) {
                         group.state.reset_face();
                     }
+                    let mut landed: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
-                            self.exile.insert(group.state, group.qty, false, exile_gid);
+                            landed =
+                                Some(self.exile.insert(group.state, group.qty, false, exile_gid));
                         }
                         ZoneId::Graveyard(owner) => {
                             self.players[owner].graveyard.push_top(group);
+                            landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
                         }
                         ZoneId::Hand(owner) => {
                             let new_gid = self.gen_group_id();
-                            self.players[owner]
-                                .hand
-                                .insert(group.state, group.qty, false, new_gid);
+                            landed = Some(self.players[owner].hand.insert(
+                                group.state,
+                                group.qty,
+                                false,
+                                new_gid,
+                            ));
                         }
                         ZoneId::Library(owner) => {
                             self.players[owner].library.push_top(group);
+                            landed = self.players[owner].library.runs.first().map(|r| r.id);
                         }
                         ZoneId::Battlefield => {
                             let ctrl = group.state.controller.0;
@@ -879,9 +886,13 @@ impl Game {
                                 self.battlefield
                                     .insert(group.state, group.qty, false, new_gid);
                             self.bump_characteristics_generation();
+                            landed = Some(actual_gid);
                             self.apply_enters_battlefield_replacements(actual_gid, ctrl);
                         }
                         _ => {}
+                    }
+                    if let Some(group) = landed {
+                        self.lki.record_move(object, to, group);
                     }
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::ZoneChange { object, from, to },

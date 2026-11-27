@@ -289,6 +289,15 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "Create a 1/1 red Goblin creature token with haste.",
             serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
         ),
+        // Two triggered abilities on one event, for the dialog that orders triggers.
+        card(
+            80,
+            "Synthetic Twinflame",
+            "{0}",
+            "Creature - Elemental",
+            "When Synthetic Twinflame enters, you gain 2 life.\nWhen Synthetic Twinflame enters, draw a card and you gain 3 life.",
+            serde_json::json!({ "power": "1", "toughness": "1", "colors": ["R"], "color_identity": ["R"] }),
+        ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,

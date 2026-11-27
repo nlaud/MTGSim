@@ -50,6 +50,7 @@ export const CARD = {
   swiftDuplicator: 60,
   swarmDuplicator: 61,
   goblinMaker: 62,
+  twinflame: 80,
   mountain: 17,
   forest: 18,
 } as const;
