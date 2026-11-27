@@ -41,7 +41,8 @@ pub use combat::{
 };
 pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
-    BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
+    BlockAssignment, BlockedCard, CastBlock, Decision, DecisionError, DecisionRequest, GameOver,
+    PriorityAction,
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};

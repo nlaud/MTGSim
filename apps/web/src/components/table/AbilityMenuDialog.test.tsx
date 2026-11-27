@@ -92,6 +92,26 @@ describe('AbilityMenuDialog', () => {
     expect(screen.getByText('Deal 2 damage')).toBeInTheDocument();
   });
 
+  it('shows no loyalty label on loyalty abilities', () => {
+    const legal: PriorityAction[] = [
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 0, qty: '1', isManaAbility: false },
+      { kind: 'activateAbility', groupId: 10, abilityIndex: 1, qty: '1', isManaAbility: false },
+    ];
+    render(
+      <AbilityMenuDialog
+        group={sampleGroup()}
+        cardName="Synthetic Sage"
+        legalActions={legal}
+        isPriority={true}
+        onActivate={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/loyalty/i)).not.toBeInTheDocument();
+    expect(document.querySelector('.ability-badge')).toBeNull();
+    expect(screen.getByText('[+1]')).toBeInTheDocument();
+  });
+
   it('greys out disabled abilities with reason', () => {
     const group = sampleGroup();
     // Only ability 0 is legal; ability 1 is disabled

@@ -16,6 +16,7 @@ const priority = (landIds: number[]): DecisionRequest => ({
   kind: 'priority',
   seat: 0,
   actions: landIds.map((groupId) => ({ kind: 'playLand' as const, groupId })),
+  blocked: [],
 });
 
 const activate = (groupId: number, isManaAbility: boolean) => ({
@@ -27,7 +28,7 @@ const activate = (groupId: number, isManaAbility: boolean) => ({
 });
 
 const priorityWith = (actions: Extract<DecisionRequest, { kind: 'priority' }>['actions']) =>
-  ({ kind: 'priority', seat: 0, actions }) satisfies DecisionRequest;
+  ({ kind: 'priority', seat: 0, actions, blocked: [] }) satisfies DecisionRequest;
 
 const mulligan: DecisionRequest = { kind: 'mulligan', seat: 1, mulliganCount: 0 };
 

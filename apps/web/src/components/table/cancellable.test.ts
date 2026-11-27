@@ -140,7 +140,7 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'londonMulliganBottom', seat: 0, count: 1, cards: [] },
     false,
   ],
-  ['priority', { kind: 'priority', seat: 0, actions: [] }, false],
+  ['priority', { kind: 'priority', seat: 0, actions: [], blocked: [] }, false],
   ['discard to hand size', { kind: 'discardToHandSize', seat: 0, count: 1, cards: [] }, false],
   [
     'colors of mana',

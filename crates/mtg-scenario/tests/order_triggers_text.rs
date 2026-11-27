@@ -11,7 +11,7 @@ fn order_triggers_request_names_each_ability_by_its_text() {
         Some("{2}{B}"),
         "Creature - Vampire",
         Some(
-            "Whenever a creature you control dies, you gain 2 life.\nWhenever a creature you control dies, draw a card.",
+            "Whenever a creature you control dies, you gain 2 life.\nWhenever a creature you control dies, you draw a card and lose 1 life.",
         ),
         Some("2"),
         Some("2"),
@@ -76,7 +76,7 @@ fn order_triggers_request_names_each_ability_by_its_text() {
         texts,
         vec![
             "Whenever a creature you control dies, you gain 2 life.",
-            "Whenever a creature you control dies, draw a card.",
+            "Whenever a creature you control dies, you draw a card and lose 1 life.",
         ]
     );
     assert!(groups.iter().all(|g| g.source_name == "Test Twin"));

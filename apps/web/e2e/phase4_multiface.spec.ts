@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openHand } from './hand';
-import { enableFullControl } from './table_helpers';
+import { enableFullControl, takeScreenshot } from './table_helpers';
 import type { Decision } from '../src/generated/Decision';
 import type { FullView } from '../src/generated/FullView';
 import type { GroupView } from '../src/generated/GroupView';
@@ -54,6 +54,26 @@ async function startGame(page: Page, deckName: string) {
   });
   await povSelect(page).selectOption('0');
   await enableFullControl(page, 0);
+}
+
+/** Every image of the zoom lies inside the window, and the two faces do not overlap. */
+async function expectZoomInViewport(page: Page, viewport: { width: number; height: number }) {
+  const boxes = await page.locator('.zoom-wrap img.zoom').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+  expect(boxes.length).toBeGreaterThan(0);
+  for (const box of boxes) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(viewport.width);
+    expect(box.bottom).toBeLessThanOrEqual(viewport.height);
+  }
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i]?.left ?? 0).toBeGreaterThanOrEqual(boxes[i - 1]?.right ?? 0);
+  }
 }
 
 async function passPriority(page: Page) {
@@ -157,5 +177,55 @@ test.describe('Phase 4: multi-face cards', () => {
     expect(after.players[0]?.life).toBe('23');
     const graveyard = after.players[0]?.graveyard ?? [];
     expect(graveyard.length).toBeGreaterThan(0);
+  });
+
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(`hovering a double-faced card shows both faces at ${viewport.width.toString()}x${viewport.height.toString()}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await startGame(page, 'Dawn Deck');
+      await openHand(page);
+      const zoomImages = page.locator('.zoom-wrap img.zoom');
+
+      // In hand: the front face first, then the back face.
+      await page.locator('.hand .hand-card[aria-label^="Synthetic Dawn"]').first().hover();
+      await expect(zoomImages).toHaveCount(2);
+      await expect(zoomImages.nth(0)).toHaveAttribute('src', /\/0\/display/);
+      await expect(zoomImages.nth(1)).toHaveAttribute('src', /\/1\/display/);
+      await expectZoomInViewport(page, viewport);
+      await takeScreenshot(page, `zoom-both-faces-hand-${viewport.width.toString()}.png`);
+
+      // On the battlefield: the face that is up comes first.
+      await page.locator('.hand .hand-card[aria-label^="Synthetic Dawn"]').first().click();
+      await passPriority(page);
+      const tile = page.locator('.viewer-seat-area .bf-tile').first();
+      await expect(tile).toContainText('Synthetic Dawn', { timeout: 5000 });
+      await tile.hover();
+      await expect(zoomImages).toHaveCount(2);
+      await expect(zoomImages.nth(0)).toHaveAttribute('src', /\/0\/display/);
+      await expectZoomInViewport(page, viewport);
+
+      await tile.click();
+      await page.locator('.ability-menu .ability-item.legal').first().click();
+      await passPriority(page);
+      await expect(tile).toContainText('Synthetic Dusk', { timeout: 5000 });
+      await tile.hover();
+      await expect(zoomImages).toHaveCount(2);
+      await expect(zoomImages.nth(0)).toHaveAttribute('src', /\/1\/display/);
+      await expect(zoomImages.nth(1)).toHaveAttribute('src', /\/0\/display/);
+      await expectZoomInViewport(page, viewport);
+      await takeScreenshot(page, `zoom-both-faces-battlefield-${viewport.width.toString()}.png`);
+    });
+  }
+
+  test('hovering a single-faced or split card shows one image', async ({ page }) => {
+    await startGame(page, 'Spark Deck');
+    await openHand(page);
+    await page.locator('.hand .hand-card[aria-label^="Synthetic Spark"]').first().hover();
+    await expect(page.locator('.zoom-wrap img.zoom')).toHaveCount(1);
   });
 });

@@ -2463,10 +2463,14 @@ html.vt-pov .hand-dock {
   position: absolute;
   z-index: 40;
   pointer-events: none;
+  display: flex;
+  gap: 8px;
 }
 
 .zoom-wrap .zoom {
   position: static;
+  flex: 1 1 0;
+  min-width: 0;
   width: 100%;
   height: 100%;
 }
@@ -3586,4 +3590,27 @@ html.vt-pov .hand-dock {
   padding: 6px 12px;
   margin-top: 4px;
   text-align: center;
+}
+
+/* Why a clicked card in the hand cannot be played or cast, above the hand. */
+.hand-note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 5px 12px;
+  border: 1px solid var(--t-danger);
+  border-radius: 8px;
+  background: var(--t-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  color: var(--t-danger);
+  font-size: 12px;
+  font-style: italic;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hand-note:empty {
+  display: none;
 }

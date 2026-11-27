@@ -10,7 +10,7 @@ import {
   isCountGreaterThan,
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
-import { activeEffects, getGroupCardInfo } from './types';
+import { activeEffects, getGroupCardInfo, zoomUrls } from './types';
 import { tileBadges } from './tileBadges';
 import { kindKey } from './zoneAnimation';
 import type { CardZoomHandler, PendingPart } from './types';
@@ -46,7 +46,7 @@ interface BattlefieldTileProps {
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }
@@ -97,13 +97,14 @@ export function BattlefieldTile({
   const tapped = group.state.tapped || (isDeclaredAttacker && !info.vigilance);
   const layers = getStackLayers(group.qty, MAX_STACKED_COPIES);
   const faceIndex = info.faceIndex ?? 0;
-  const displayUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'display') : null;
+  const zoomSrcs = zoomUrls(info);
+  const displayUrl = zoomSrcs[0] ?? null;
   const artUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
 
   const notes = activeEffects(group, info);
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
     if (onHoverCard) {
-      onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect(), notes);
+      onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
     }
   };
 
@@ -116,7 +117,7 @@ export function BattlefieldTile({
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (onContextMenuCard) {
-      onContextMenuCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
     }
   };
 
@@ -135,8 +136,8 @@ export function BattlefieldTile({
 
   /** The zoom follows the pointer between the tile and an attachment tucked under it. */
   const showHostZoom = () => {
-    if (onHoverCard && (displayUrl || notes.length > 0)) {
-      onHoverCard(displayUrl, rootRef.current?.getBoundingClientRect() ?? null, notes);
+    if (onHoverCard && (zoomSrcs.length > 0 || notes.length > 0)) {
+      onHoverCard(zoomSrcs, rootRef.current?.getBoundingClientRect() ?? null, notes);
     }
   };
 
@@ -367,9 +368,7 @@ function AttachedStrip({
 }: AttachedStripProps) {
   const info = getGroupCardInfo(group, cardCache, tokenArt);
   const attachedFace = info.faceIndex ?? 0;
-  const displayUrl = info.printingId
-    ? cardImageUrl(info.printingId, attachedFace, 'display')
-    : null;
+  const zoomSrcs = zoomUrls(info);
   const artUrl = info.printingId ? cardImageUrl(info.printingId, attachedFace, 'art') : null;
   const pile = group.qty !== '1';
   const activate = (e: MouseEvent<HTMLDivElement>) => {
@@ -400,9 +399,9 @@ function AttachedStrip({
         }
       }}
       onMouseEnter={(e) => {
-        if (displayUrl) {
+        if (zoomSrcs.length > 0) {
           onHoverCard?.(
-            displayUrl,
+            zoomSrcs,
             e.currentTarget.getBoundingClientRect(),
             activeEffects(group, info),
           );

@@ -8,6 +8,7 @@ import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
+import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
 import { hasTypeNow } from './typesInPlay';
 
@@ -24,6 +25,27 @@ export interface CardInfo {
   /** Damage marked on the object this turn (rule 120.3). */
   damage: number;
   faceIndex?: number;
+  /** A card printed on two faces, each with its own image: a transforming or modal double-faced card. */
+  twoSided?: boolean;
+}
+
+/** Layouts with one image per face. Split, adventure and flip cards print on one image. */
+export const TWO_SIDED_LAYOUTS: ReadonlySet<string> = new Set([
+  'transform',
+  'modal_dfc',
+  'reversible_card',
+]);
+
+/**
+ * The images a zoom shows for a card: the face that is up first, then the other face of a
+ * two-sided card. Empty when the card has no art.
+ */
+export function zoomUrls(info: CardInfo): string[] {
+  if (!info.printingId) return [];
+  const face = info.faceIndex ?? 0;
+  const urls = [cardImageUrl(info.printingId, face, 'display')];
+  if (info.twoSided) urls.push(cardImageUrl(info.printingId, face === 0 ? 1 : 0, 'display'));
+  return urls;
 }
 
 /**
@@ -229,12 +251,13 @@ export function getGroupCardInfo(
     vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
     damage: group.state.markedDamage,
     faceIndex: copiedArt ? copiedArt.faceIndex : faceIndex,
+    twoSided: !copiedArt && detail.faces.length > 1 && TWO_SIDED_LAYOUTS.has(detail.layout),
   };
 }
 
 export interface ZoomState {
-  /** The card image, or null for a permanent with no art. */
-  src: string | null;
+  /** The card images, one per face shown side by side. Empty for a permanent with no art. */
+  srcs: string[];
   /** What is in effect on the permanent: boosts, counters, granted keywords, damage. */
   notes: string[];
   /** The box of the card the pointer is on. */
@@ -248,7 +271,7 @@ export interface ZoomState {
 
 /** Called when the pointer is on a card that can be zoomed. */
 export type CardZoomHandler = (
-  displayUrl: string | null,
+  displayUrls: string[],
   targetRect: DOMRect | null,
   notes?: string[],
 ) => void;

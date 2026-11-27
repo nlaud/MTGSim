@@ -320,7 +320,7 @@ fn priority_lists_only_legal_actions() {
     let mut saw_empty_main = false;
 
     for _ in 0..400 {
-        let DecisionRequest::Priority { seat, actions } = request.clone() else {
+        let DecisionRequest::Priority { seat, actions, .. } = request.clone() else {
             if let DecisionRequest::DiscardToHandSize { cards, count, .. } = request {
                 game.submit(Decision::Discard {
                     card_ids: cards.into_iter().take(count).collect(),

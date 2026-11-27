@@ -264,7 +264,9 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     // Check loyalty items: [+1] and [-2]
     const plusOne = abilityMenu.locator('.ability-item', { hasText: '[+1]' });
     await expect(plusOne).toBeVisible();
-    await expect(plusOne.locator('.ability-badge')).toHaveText('Loyalty');
+    await expect(plusOne.locator('.ability-badge')).toHaveCount(0);
+    await expect(plusOne).not.toContainText(/loyalty/i);
+    await takeScreenshot(page, 'phase4-planeswalker-menu.png');
     await expect(plusOne.locator('.ability-effect')).toHaveText('Draw 1 card');
 
     const minusTwo = abilityMenu.locator('.ability-item', { hasText: '[-2]' });

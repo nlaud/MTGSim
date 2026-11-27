@@ -1120,7 +1120,12 @@ impl Game {
 
     fn priority_request(&self, seat: usize) -> DecisionRequest {
         let actions = self.legal_priority_actions(seat);
-        DecisionRequest::Priority { seat, actions }
+        let blocked = self.blocked_hand_cards(seat, &actions);
+        DecisionRequest::Priority {
+            seat,
+            actions,
+            blocked,
+        }
     }
 
     pub(crate) fn priority_request_or_triggers(&mut self, seat: usize) -> DecisionRequest {
@@ -1716,7 +1721,7 @@ impl Game {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
                 match req {
-                    DecisionRequest::Priority { seat, actions } => {
+                    DecisionRequest::Priority { seat, actions, .. } => {
                         if !actions.contains(&PriorityAction::PlayLand { group_id }) {
                             return Err(DecisionError::InvalidDecision(
                                 "Cannot play land right now or illegal land choice".to_string(),
@@ -1751,7 +1756,7 @@ impl Game {
                 let req = self.pending_request.as_ref().ok_or_else(|| {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
-                let DecisionRequest::Priority { seat, actions } = req else {
+                let DecisionRequest::Priority { seat, actions, .. } = req else {
                     return Err(DecisionError::InvalidDecision(
                         "CastSpell only valid with priority".to_string(),
                     ));
@@ -1976,7 +1981,7 @@ impl Game {
                     DecisionError::InvalidDecision("No pending request".to_string())
                 })?;
                 let seat = match req {
-                    DecisionRequest::Priority { seat, actions } => {
+                    DecisionRequest::Priority { seat, actions, .. } => {
                         if !actions.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
                             return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
                         }
