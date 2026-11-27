@@ -844,12 +844,10 @@ impl Game {
                 };
 
                 if let Some(mut group) = moved_group {
-                    // What left the battlefield is a new object, attached to nothing (rule 400.7).
-                    if from == ZoneId::Battlefield {
-                        group.state.attached_to = None;
-                    }
+                    // What moves is a new object with no memory of its old zone (rule 400.7),
+                    // except a permanent spell that becomes a permanent as it resolves.
                     if !(from == ZoneId::Stack && to == ZoneId::Battlefield) {
-                        group.state.reset_face();
+                        group.state.become_new_object();
                     }
                     let mut landed: Option<GroupId> = None;
                     match to {

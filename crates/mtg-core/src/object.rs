@@ -189,6 +189,16 @@ impl ObjectState {
         self.on_an_adventure = false;
     }
 
+    /// Makes this the new object a card becomes as it moves to another zone (rule 400.7). It
+    /// has no memory of its old one: no status, damage, counters, combat role, attachment,
+    /// controller other than its owner, or choices made while casting it. Its card, owner and
+    /// whether it is a copy stay.
+    pub fn become_new_object(&mut self) {
+        let old = std::mem::replace(self, Self::new_card(String::new(), self.owner));
+        self.kind = old.kind;
+        self.is_copy = old.is_copy;
+    }
+
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
         Self {
             kind: ObjectKind::Card(card_id.into()),

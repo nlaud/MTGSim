@@ -2804,7 +2804,14 @@ impl Game {
                     }
                 };
 
-                let group = split.ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+                let mut group = split.ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+                if from_zone == ZoneId::Battlefield {
+                    self.move_combat_members(
+                        group_id,
+                        crate::combat::CombatMove::Left(new_split_id),
+                        &qty,
+                    );
+                }
                 if from_zone == ZoneId::Battlefield || to_zone == ZoneId::Battlefield {
                     self.bump_characteristics_generation();
                 }
@@ -2830,6 +2837,10 @@ impl Game {
                         .unwrap_or_else(|| "Ability".to_string()),
                 };
 
+                // A card put in another zone by hand is a new object there too (rule 400.7).
+                if from_zone != to_zone && to_zone != ZoneId::Stack {
+                    group.state.become_new_object();
+                }
                 let new_gid = self.gen_group_id();
                 match to_zone {
                     ZoneId::Battlefield => {

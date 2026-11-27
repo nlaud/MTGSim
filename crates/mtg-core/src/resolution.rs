@@ -336,7 +336,7 @@ impl Game {
                     let owner = spell_group.state.owner.0;
                     let new_gid = self.gen_group_id();
                     let mut state = spell_group.state;
-                    state.reset_face();
+                    state.become_new_object();
                     self.players[owner].graveyard.push_top(Group::new(
                         new_gid,
                         spell_group.qty,
@@ -443,7 +443,7 @@ impl Game {
                 let new_gid = self.gen_group_id();
                 let mut state = spell_group.state;
                 let flashback = state.cast_with_flashback;
-                state.reset_face();
+                state.become_new_object();
                 if flashback {
                     self.exile.insert(state, spell_group.qty, false, new_gid);
                 } else {
@@ -532,8 +532,9 @@ impl Game {
             let new_gid = self.gen_group_id();
             let adventure = spell_group.state.cast_as_adventure;
             let mut state = spell_group.state;
-            state.reset_face();
-            if state.cast_with_flashback {
+            let flashback = state.cast_with_flashback;
+            state.become_new_object();
+            if flashback {
                 self.exile.insert(state, spell_group.qty, false, new_gid);
             } else if adventure {
                 state.on_an_adventure = true;
@@ -1436,7 +1437,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         let mut state = object.state;
         let flashback = state.cast_with_flashback;
-        state.reset_face();
+        state.become_new_object();
         if flashback {
             // A countered flashback spell is exiled instead (rule 702.34a).
             self.exile.insert(state, object.qty, false, new_gid);
