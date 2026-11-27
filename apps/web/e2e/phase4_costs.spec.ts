@@ -136,6 +136,12 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await takeScreenshot(page, 'phase4-modes-choose-two.png');
     await page.keyboard.press('Space');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
+    // The prompt shows the text of the modes chosen, as the stack does.
+    const asks = page.getByLabel('What the targets are for');
+    await expect(asks).toContainText('Synthetic Duet');
+    await expect(asks).toContainText('Draw a card.');
+    await expect(asks).toContainText('Synthetic Duet deals 1 damage to any target.');
+    await takeScreenshot(page, 'target-text-modes.png');
     await page.locator('.other-seats .who.target-legal').click();
     await expect(
       page.locator('.stack-panel .stk', { hasText: 'Synthetic Duet' }).locator('.stk-note'),
@@ -184,6 +190,10 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
 
     await clickHandCard(page, 'Synthetic Flare');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
+    await expect(page.getByLabel('What the targets are for')).toHaveText(
+      'Synthetic FlareSynthetic Flare deals 2 damage to any target.',
+    );
+    await takeScreenshot(page, 'target-text-spell.png');
     await page.locator('.other-seats .who.target-legal').click();
     await page.getByRole('button', { name: 'Auto pay' }).click();
     await passOnce(page);
@@ -342,6 +352,9 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await clickHandCard(page, 'Synthetic Twin');
     await expect(page.locator('.pass-status')).toHaveText(
       'Choose target: an instant or sorcery spell',
+    );
+    await expect(page.getByLabel('What the targets are for')).toContainText(
+      'Copy target instant or sorcery spell. You may choose new targets for the copy.',
     );
     await page.locator('.stack-panel .stk.target-legal').click();
     await passOnce(page);

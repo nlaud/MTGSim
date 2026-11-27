@@ -54,6 +54,10 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     // Cast the Aura on the creature: the prompt names what the Aura can enchant.
     await clickHandCard(page, 'Synthetic Rampart');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature/);
+    await expect(page.getByLabel('What the targets are for')).toContainText(
+      'Enchanted creature gets +2/+2.',
+    );
+    await takeScreenshot(page, 'target-text-aura.png');
     const squire = tile(page, 'viewer', 'Synthetic Squire');
     await squire.click();
     await passOnce(page);
@@ -77,6 +81,8 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await expect(equip.locator('.ability-badge')).toHaveText('Equip');
     await equip.click();
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature you control/);
+    await expect(page.getByLabel('What the targets are for')).toContainText('Equip {0}');
+    await takeScreenshot(page, 'target-text-equip.png');
     await squire.click();
     await passOnce(page);
     await expect(squire.locator('.bf-attach')).toHaveCount(2, { timeout: 10000 });
