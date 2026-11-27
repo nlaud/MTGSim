@@ -1,7 +1,7 @@
 use crate::continuous::ContinuousEffectRecord;
 use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
-use crate::game::{CombatMove, Game, LogEvent, PendingResolution};
+use crate::game::{Game, LogEvent, PendingResolution};
 use crate::keywords::*;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
@@ -729,14 +729,15 @@ impl Game {
                         snapshot,
                     });
 
-                    let detached = self.gen_group_id();
-                    self.battlefield.split_off(gid, &qty, detached);
-                    self.bump_characteristics_generation();
-                    self.move_combat_members(gid, CombatMove::Left(detached), &qty);
-                    let new_gid = self.gen_group_id();
-                    let mut state = state;
-                    state.attached_to = None;
-                    self.exile.insert(state, qty, false, new_gid);
+                    // The same zone change as any other move (rule 400.7): replacement effects
+                    // apply, leaves-the-battlefield triggers see it, and the card is front face
+                    // up in exile.
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Battlefield,
+                        to: ZoneId::Exile,
+                        qty,
+                    });
                 }
             }
             Effect::Tap { target } | Effect::Untap { target } => {

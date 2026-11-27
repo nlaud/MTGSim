@@ -1629,6 +1629,20 @@ fn parse_damage_target_filter(stream: &mut TokenStream) -> mtg_ir::trigger::Dama
     DamageTargetFilter::Any
 }
 
+/// Matches "leaves the battlefield" or "leave the battlefield" (rule 603.6c). Another zone,
+/// such as "leaves your graveyard", does not match, and the stream stays where it was.
+fn match_leaves_the_battlefield(stream: &mut TokenStream) -> bool {
+    let cp = stream.checkpoint();
+    if (stream.match_word("leaves") || stream.match_word("leave"))
+        && stream.match_word("the")
+        && stream.match_word("battlefield")
+    {
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let Some(first_word) = stream.peek_word().map(|w| w.to_lowercase()) else {
         return Ok(None);
@@ -1817,6 +1831,12 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                     EventPatternAst::Dies {
                         filter: NounPhraseAst::self_ref(),
                     }
+                } else if match_leaves_the_battlefield(stream) {
+                    EventPatternAst::ZoneChange {
+                        filter: NounPhraseAst::self_ref(),
+                        from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                        to: None,
+                    }
                 } else {
                     return Ok(None);
                 }
@@ -1927,6 +1947,12 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 let np = parse_noun_phrase(stream)?;
                 if stream.match_word("dies") || stream.match_word("die") {
                     EventPatternAst::Dies { filter: np }
+                } else if match_leaves_the_battlefield(stream) {
+                    EventPatternAst::ZoneChange {
+                        filter: np,
+                        from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                        to: None,
+                    }
                 } else if stream.match_word("enters") {
                     let _ = stream.match_word("the");
                     let _ = stream.match_word("battlefield");

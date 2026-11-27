@@ -1340,7 +1340,8 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.players[seat].graveyard.runs {
                 if let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && (public_card_has_name(&def, &g.state, name)
+                        || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -1372,7 +1373,8 @@ fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                 if g.state.owner.0 == seat
                     && let ObjectKind::Card(ref cid) = g.state.kind
                     && let Some(def) = game.catalog.get(cid)
-                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                    && (public_card_has_name(&def, &g.state, name)
+                        || cid.eq_ignore_ascii_case(name))
                 {
                     count += &g.qty;
                 }
@@ -1413,6 +1415,19 @@ fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
             total
         }
         _ => Qty::ZERO,
+    }
+}
+
+/// Whether a card in a graveyard or in exile is called `name`. A double-faced card there has only
+/// the characteristics of the face that is up, its front face (rule 712.8a), so the name of its
+/// other face does not match. Other cards match as `def_has_name` does.
+fn public_card_has_name(def: &CardDef, state: &mtg_core::ObjectState, name: &str) -> bool {
+    use mtg_ir::layout::CardLayout;
+    match def.layout {
+        CardLayout::Transform | CardLayout::ModalDfc | CardLayout::Reversible => {
+            def.name.eq_ignore_ascii_case(name) || def.active_name(state).eq_ignore_ascii_case(name)
+        }
+        _ => def_has_name(def, name),
     }
 }
 
