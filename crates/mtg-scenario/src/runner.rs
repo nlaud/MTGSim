@@ -12,9 +12,23 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub fn run_scenario_commands(cmds: Vec<ScenarioCmd>) -> Result<()> {
+    run_scenario_commands_with_cards(cmds, Vec::new())
+}
+
+/// Runs a scenario with extra card definitions built elsewhere, each under its name, besides
+/// the cards the scenario defines itself. A local tool uses this to run a scenario with real
+/// cards from the card database, which never goes into a committed scenario.
+pub fn run_scenario_commands_with_cards(
+    cmds: Vec<ScenarioCmd>,
+    extra_cards: Vec<(String, CardDef)>,
+) -> Result<()> {
     // 1. First pass: parse cards and populate catalog
     let mut catalog = SimpleCatalog::new();
     let mut card_name_to_id: HashMap<String, String> = HashMap::new();
+    for (name, def) in extra_cards {
+        card_name_to_id.insert(name, def.card_id.clone());
+        catalog.add(def);
+    }
     let mut max_seat = 2usize;
     let mut faces_by_name: HashMap<String, mtg_ir::CardFace> = HashMap::new();
 

@@ -15,6 +15,7 @@ clap.workspace = true
 mtg-cards.workspace = true
 mtg-core.workspace = true
 mtg-ir.workspace = true
+mtg-scenario.workspace = true
 mtg-text.workspace = true
 regex.workspace = true
 rusqlite.workspace = true

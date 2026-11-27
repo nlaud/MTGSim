@@ -1674,6 +1674,7 @@ dependencies = [
  "mtg-cards",
  "mtg-core",
  "mtg-ir",
+ "mtg-scenario",
  "mtg-text",
  "regex",
  "rusqlite",

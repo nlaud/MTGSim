@@ -10,6 +10,7 @@ mod ir_snapshot;
 mod oracle_text_check;
 mod parse_audit;
 mod parse_coverage;
+mod real_scenario;
 mod rules;
 
 /// Returns the repository root, so that every task works from any directory.
@@ -105,6 +106,17 @@ enum Commands {
         steps: usize,
     },
 
+    /// Runs a scenario file in which `realcard "Name"` lines load real cards from the local card
+    /// database. Such a file names real cards, so it stays outside the repository.
+    RealScenario {
+        /// The scenario file
+        path: PathBuf,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+
     /// Verifies or updates the committed IR snapshot of all supported cards
     IrSnapshot {
         /// Update the snapshot file on disk instead of verifying against it
@@ -159,6 +171,9 @@ fn main() -> anyhow::Result<()> {
                 seed,
                 steps,
             )?;
+        }
+        Commands::RealScenario { path, db } => {
+            real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref())?;
         }
         Commands::IrSnapshot { update, db } => {
             ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;
