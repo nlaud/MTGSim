@@ -161,12 +161,20 @@ export async function deleteDeck(slug: string): Promise<void> {
   }
 }
 
+/**
+ * The version of the card image URLs. A browser keeps a card image for a year without asking
+ * the server again, so a new version makes every browser fetch each image again. Version 2
+ * drops the images that a download race once saved under the wrong card.
+ */
+const IMAGE_URL_VERSION = 2;
+
 export function cardImageUrl(
   printingId: string,
   face: number,
   size: 'grid' | 'display' | 'full' | 'art',
 ): string {
-  return `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
+  const path = `/api/images/${encodeURIComponent(printingId)}/${face.toString()}/${size}`;
+  return `${path}?v=${IMAGE_URL_VERSION.toString()}`;
 }
 
 export async function createGame(req: CreateGameRequest): Promise<string> {

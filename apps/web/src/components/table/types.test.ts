@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cardImageUrl } from '../../api';
 import type { GroupView } from '../../generated/GroupView';
 import { makeCardDetail, makeGroupView, makeObjectViewState, tokenGroup } from './testGroups';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
@@ -178,12 +179,12 @@ describe('zoomUrls', () => {
   it('shows both faces of a transforming or modal double-faced card, the face that is up first', () => {
     const printing = 'invented-card-printing-id';
     expect(urlsFor('transform', 2)).toEqual([
-      `/api/images/${printing}/0/display`,
-      `/api/images/${printing}/1/display`,
+      cardImageUrl(printing, 0, 'display'),
+      cardImageUrl(printing, 1, 'display'),
     ]);
     expect(urlsFor('modal_dfc', 2, 1)).toEqual([
-      `/api/images/${printing}/1/display`,
-      `/api/images/${printing}/0/display`,
+      cardImageUrl(printing, 1, 'display'),
+      cardImageUrl(printing, 0, 'display'),
     ]);
   });
 
