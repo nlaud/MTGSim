@@ -2131,12 +2131,20 @@ impl Game {
         match affected {
             Affected::Target(_) => {
                 // A target is one object, even when it sits in a counted pile of equal objects.
-                let mut list = Vec::new();
+                // Targets that name one pile several times are that many objects of it, up to
+                // what the pile still holds.
+                let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
                 for t in &context.current_targets {
                     if let TargetChoice::Object(gid) = t
                         && let Some(g) = self.battlefield.find(*gid)
                     {
-                        list.push((g.id, Qty::ONE, g.state.clone()));
+                        if let Some(entry) = list.iter_mut().find(|(id, _, _)| *id == g.id) {
+                            if entry.1 < g.qty {
+                                entry.1 = &entry.1 + &Qty::ONE;
+                            }
+                        } else {
+                            list.push((g.id, Qty::ONE, g.state.clone()));
+                        }
                     }
                 }
                 list

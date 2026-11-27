@@ -1,4 +1,5 @@
 import type { Filter } from '../../generated/Filter';
+import type { GroupId } from '../../generated/GroupId';
 import type { TargetChoice } from '../../generated/TargetChoice';
 import type { TargetFilter } from '../../generated/TargetFilter';
 import type { TargetSpec } from '../../generated/TargetSpec';
@@ -117,20 +118,31 @@ export function targetSlotGroups(specs: readonly TargetSpec[]): number[] {
 
 const sameChoice = (a: TargetChoice, b: TargetChoice) => a.kind === b.kind && a.value === b.value;
 
+/** How many objects a pile holds. A pile the table does not know counts as one object. */
+export type PileSize = (id: GroupId) => number;
+
+const onePerPile: PileSize = () => 1;
+
 /**
  * What the player may choose for slot `index` once the earlier slots hold `chosen`: the legal
- * choices of the slot, without what another slot of the same use of the word "target" holds
- * (rule 601.2c). A different use of the word may choose the same object.
+ * choices of the slot, without what other slots of the same use of the word "target" already
+ * hold (rule 601.2c). A pile of equal objects holds that many objects, so one use of the word
+ * may choose it once for each object in it. A different use of the word may choose the same
+ * object again.
  */
 export function slotChoices(
   specs: readonly TargetSpec[],
   legalChoices: readonly (readonly TargetChoice[])[],
   chosen: readonly TargetChoice[],
   index: number,
+  pileSize: PileSize = onePerPile,
 ): TargetChoice[] {
   const groups = targetSlotGroups(specs);
   const taken = chosen.filter((_, i) => groups[i] === groups[index]);
-  return (legalChoices[index] ?? []).filter((c) => !taken.some((t) => sameChoice(t, c)));
+  return (legalChoices[index] ?? []).filter((c) => {
+    const times = taken.filter((t) => sameChoice(t, c)).length;
+    return times < (c.kind === 'object' ? pileSize(c.value) : 1);
+  });
 }
 
 /**
@@ -143,11 +155,12 @@ export function keepSingleChoices(
   legalChoices: readonly (readonly TargetChoice[])[],
   current: readonly TargetChoice[],
   chosen: readonly TargetChoice[],
+  pileSize: PileSize = onePerPile,
 ): TargetChoice[] {
   const out = [...chosen];
   if (current.length === 0) return out;
   while (out.length < specs.length) {
-    const choices = slotChoices(specs, legalChoices, out, out.length);
+    const choices = slotChoices(specs, legalChoices, out, out.length, pileSize);
     const only = choices[0];
     if (choices.length !== 1 || only === undefined) break;
     out.push(only);

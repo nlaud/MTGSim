@@ -1859,15 +1859,23 @@ impl Game {
                     }
                 }
                 // One use of the word "target" cannot take the same object or player twice,
-                // though two uses can (rule 601.2c).
+                // though two uses can (rule 601.2c). A counted pile holds several equal
+                // objects, so one use may name it once for each object in it.
                 let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
-                for first in 0..targets.len() {
-                    for second in first + 1..targets.len() {
-                        if groups[first] == groups[second] && targets[first] == targets[second] {
-                            return Err(DecisionError::InvalidDecision(
-                                "The same target cannot be chosen twice for one target".to_string(),
-                            ));
-                        }
+                for (index, target) in targets.iter().enumerate() {
+                    let times = (0..targets.len())
+                        .filter(|&other| {
+                            groups[other] == groups[index] && targets[other] == *target
+                        })
+                        .count();
+                    let allowed = match target {
+                        TargetChoice::Player(_) => 1,
+                        TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
+                    };
+                    if times > allowed {
+                        return Err(DecisionError::InvalidDecision(
+                            "The same target cannot be chosen twice for one target".to_string(),
+                        ));
                     }
                 }
 

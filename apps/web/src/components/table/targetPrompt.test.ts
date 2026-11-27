@@ -116,6 +116,21 @@ describe('target slot groups', () => {
     expect(slotChoices(specs, legal, [bear], 1)).toEqual([ogre]);
   });
 
+  it('offers a pile again while it holds an object no slot of the group has taken', () => {
+    const three: TargetSpec = { ...creature, count: 3 };
+    const specs = [three, three, three];
+    const legal = [
+      [bear, ogre],
+      [bear, ogre],
+      [bear, ogre],
+    ];
+    // Bear is a pile of two equal creatures, Ogre a single one.
+    const pileSize = (id: number) => (id === 4 ? 2 : 1);
+    expect(slotChoices(specs, legal, [bear], 1, pileSize)).toEqual([bear, ogre]);
+    expect(slotChoices(specs, legal, [bear, bear], 2, pileSize)).toEqual([ogre]);
+    expect(slotChoices(specs, legal, [ogre], 1, pileSize)).toEqual([bear]);
+  });
+
   it('offers the same creature again to a different use of the word target', () => {
     const specs: TargetSpec[] = [
       { filter: { permanent: { hasType: 'creature' } }, count: 1 },

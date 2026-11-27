@@ -298,6 +298,15 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
             "When Synthetic Twinflame enters, you gain 2 life.\nWhen Synthetic Twinflame enters, draw a card and you gain 3 life.",
             serde_json::json!({ "power": "1", "toughness": "1", "colors": ["R"], "color_identity": ["R"] }),
         ),
+        // A loyalty ability with two targets of one kind, to target two objects of one pile.
+        card(
+            81,
+            "Synthetic Groundskeeper",
+            "{0}",
+            "Legendary Planeswalker - Groundskeeper",
+            "+1: Untap two target lands. You gain 1 life.",
+            serde_json::json!({ "loyalty": "3", "colors": ["G"], "color_identity": ["G"] }),
+        ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,

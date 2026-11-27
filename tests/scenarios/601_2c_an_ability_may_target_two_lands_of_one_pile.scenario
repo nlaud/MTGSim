@@ -1,0 +1,8 @@
+# 601.2c - An ability that untaps two target lands can take both from one pile of tapped lands
+card "Test Forest" Land - Forest
+card "Test Grove Keeper" {G} Creature - Elf 1/1: {T}: Untap two target lands. You gain 1 life.
+seat 1 battlefield: Test Forest x3 tapped, Test Forest x1, Test Grove Keeper x1
+turn 3 main1 seat 1
+activate seat 1 "Test Grove Keeper" target seat 1 "Test Forest" target seat 1 "Test Forest"
+pass all
+expect seat 1 battlefield: Test Forest x3 untapped, Test Forest x1 tapped

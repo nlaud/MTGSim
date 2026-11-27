@@ -105,15 +105,56 @@ impl Game {
                 continue;
             }
             let needed = groups.iter().filter(|g| **g == groups[index]).count();
-            if self
-                .get_legal_target_choices_from(seat, &slot.filter, source)
-                .len()
-                < needed
-            {
+            let choices = self.get_legal_target_choices_from(seat, &slot.filter, source);
+            if self.distinct_targets_available(&choices, needed) < needed {
                 return false;
             }
         }
         true
+    }
+
+    /// How many different objects and players these choices offer, counted up to `needed`. A
+    /// counted pile holds that many equal objects, and each is a target of its own, so one use
+    /// of the word "target" may take several objects of one pile (rule 601.2c).
+    pub(crate) fn distinct_targets_available(
+        &self,
+        choices: &[TargetChoice],
+        needed: usize,
+    ) -> usize {
+        let mut total = 0usize;
+        for choice in choices {
+            total += match choice {
+                TargetChoice::Player(_) => 1,
+                TargetChoice::Object(gid) => self.objects_in_pile(*gid, needed),
+            };
+            if total >= needed {
+                return total;
+            }
+        }
+        total
+    }
+
+    /// How many objects the pile `gid` holds, wherever it is, counted up to `cap`.
+    pub(crate) fn objects_in_pile(&self, gid: GroupId, cap: usize) -> usize {
+        let qty = self
+            .battlefield
+            .find(gid)
+            .map(|g| g.qty.clone())
+            .or_else(|| self.stack.find(gid).map(|g| g.qty.clone()))
+            .or_else(|| self.exile.find(gid).map(|g| g.qty.clone()))
+            .or_else(|| {
+                self.players.iter().find_map(|p| {
+                    p.graveyard
+                        .find(gid)
+                        .or_else(|| p.hand.find(gid))
+                        .map(|g| g.qty.clone())
+                })
+            });
+        match qty {
+            Some(q) if q >= Qty::from(cap) => cap,
+            Some(q) => q.to_string().parse::<usize>().unwrap_or(cap),
+            None => 0,
+        }
     }
 
     /// The generic mana a "costs {X} less" static ability takes off a spell.

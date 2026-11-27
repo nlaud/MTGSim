@@ -940,6 +940,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
   }
 
+  // How many equal objects a pile holds: each is a target of its own (rule 601.2c).
+  const pileSize = (id: GroupId): number => {
+    const view = currentView;
+    if (!view) return 1;
+    const groups: readonly { id: GroupId; qty: string }[] = [
+      ...view.battlefield,
+      ...view.stack,
+      ...view.players.flatMap((p): readonly { id: GroupId; qty: string }[] => p.graveyard),
+    ];
+    const group = groups.find((g) => g.id === id);
+    return group ? Number(group.qty) : 1;
+  };
+
   // Compute current legal targets
   const currentTargetChoices =
     activeRequest?.kind === 'chooseTargets'
@@ -948,6 +961,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           activeRequest.legalChoices,
           chosenTargets,
           chosenTargets.length,
+          pileSize,
         )
       : [];
   const legalTargetGroupIds = currentTargetChoices
@@ -992,6 +1006,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       activeRequest.legalChoices,
       activeRequest.current,
       [...chosenTargets, choice],
+      pileSize,
     );
     if (nextTargets.length >= activeRequest.targets.length) {
       sendDecision({ action: 'chooseTargets', targets: nextTargets });

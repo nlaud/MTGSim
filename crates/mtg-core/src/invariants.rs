@@ -1304,6 +1304,35 @@ fn is_pile_target(snap: &EffectSnapshot, gid: GroupId) -> bool {
 
 /// Whether a group that did not exist before the effect is a part split off an affected pile:
 /// it holds the same kind of object as a pile the effect acted on part of.
+/// Whether the objects an effect tapped or untapped in the pile `gid` are now `tapped`. When the
+/// effect acts on part of a pile, that part splits off, and it may join another pile of the same
+/// object. So this counts objects: the same object in the new state grew by at least as many as
+/// the effect acted on.
+fn tapped_state_reached(game: &Game, snap: &EffectSnapshot, gid: GroupId, tapped: bool) -> bool {
+    let (Some(before), Some(acted_on)) = (snap.battlefield.get(&gid), snap.affected_qty.get(&gid))
+    else {
+        return game
+            .battlefield
+            .find(gid)
+            .is_none_or(|g| g.state.tapped == tapped);
+    };
+    if before.tapped == tapped {
+        return true;
+    }
+    let count_before = snap
+        .battlefield
+        .values()
+        .filter(|p| p.kind == before.kind && p.tapped == tapped)
+        .fold(Qty::ZERO, |sum, p| &sum + &p.qty);
+    let count_after = game
+        .battlefield
+        .groups
+        .iter()
+        .filter(|g| g.state.kind == before.kind && g.state.tapped == tapped)
+        .fold(Qty::ZERO, |sum, g| &sum + &g.qty);
+    count_after >= &count_before + acted_on
+}
+
 fn split_from_affected_pile(snap: &EffectSnapshot, g: &Group) -> bool {
     !snap.battlefield.contains_key(&g.id)
         && snap.affected_groups.iter().any(|gid| {
@@ -1897,10 +1926,8 @@ pub fn verify_effect(
             let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
 
             for &(gid, _, _) in &target_groups {
-                if let Some(cur_g) = game.battlefield.find(gid) {
-                    if !cur_g.state.tapped {
-                        return Err(format!("Tap: permanent {} is not tapped", gid));
-                    }
+                if !tapped_state_reached(game, snap, gid, true) {
+                    return Err(format!("Tap: permanent {} is not tapped", gid));
                 }
             }
 
@@ -1929,10 +1956,8 @@ pub fn verify_effect(
                     .counters
                     .get(&CounterKind::Stun)
                     .is_some_and(|q| *q > Qty::ZERO);
-                if let Some(cur_g) = game.battlefield.find(gid) {
-                    if cur_g.state.tapped && !had_stun {
-                        return Err(format!("Untap: permanent {} was not untapped", gid));
-                    }
+                if !had_stun && !tapped_state_reached(game, snap, gid, false) {
+                    return Err(format!("Untap: permanent {} was not untapped", gid));
                 }
             }
 
