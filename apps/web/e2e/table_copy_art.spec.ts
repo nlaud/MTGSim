@@ -135,6 +135,10 @@ test.describe('A copy shows the art of what it copies', () => {
       'src',
       new RegExp(`/api/images/${printingOf(CARD.squire)}/`),
     );
+    // What is in effect names the copy, not a change from the Clone's 0/0 to 2/2.
+    const notes = page.locator('.zoom-notes');
+    await expect(notes).toContainText('Copy of Synthetic Squire');
+    await expect(notes).not.toContainText('+2/+2');
     await copies
       .last()
       .getByRole('button', { name: /Inspect layer trace/ })

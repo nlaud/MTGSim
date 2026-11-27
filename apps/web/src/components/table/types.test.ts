@@ -127,6 +127,27 @@ describe('activeEffects', () => {
     expect(activeEffects(group, info(group))).toEqual(['+2/+2 until end of turn']);
   });
 
+  it('says what a copy copies, not a change to its power and toughness', () => {
+    const printed = step({
+      layer: 'copy',
+      characteristic: 'base',
+      duration: null,
+      valueAfter: '0/0',
+    });
+    const copy = step({ layer: 'copy', characteristic: 'Copy', valueAfter: '2/2' });
+    const pump = step({ valueAfter: '3/3', duration: 'untilEndOfTurn', sourceName: 'Spell' });
+    const group = tokenGroup({
+      effectivePower: 3,
+      effectiveToughness: 3,
+      trace: [printed, copy, pump],
+    });
+    const name = info(group).name;
+    expect(activeEffects(group, info(group))).toEqual([
+      `Copy of ${name}`,
+      '+1/+1 until end of turn',
+    ]);
+  });
+
   it('names where a granted keyword comes from', () => {
     const grant = step({
       layer: 'ability',

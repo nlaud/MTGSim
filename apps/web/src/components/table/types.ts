@@ -317,9 +317,9 @@ export function durationPhrase(step: LayerTraceStep): string {
 const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 
 /**
- * What is in effect on a permanent right now, one line each: changes to power and toughness and
- * granted keywords with how long each lasts and where it comes from, counters, damage marked
- * this turn, and summoning sickness. Printed values and counters are not effects of the trace.
+ * What is in effect on a permanent right now, one line each: what it is a copy of, changes to
+ * power and toughness and granted keywords with how long each lasts and where it comes from,
+ * counters, damage marked this turn, and summoning sickness. Printed values and counters are not effects of the trace.
  */
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
@@ -327,16 +327,21 @@ export function activeEffects(group: GroupView | Group, info: CardInfo): string[
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
   for (const step of trace) {
+    const isEffect = step.duration !== null && step.characteristic !== 'base';
+    // A copy effect (rule 707.2) replaces the copiable values, so its new power and toughness
+    // are the copied object's printed numbers, not a change to them.
+    const isCopy = isEffect && step.layer === 'copy';
+    if (isCopy && !notes.includes(`Copy of ${info.name}`)) notes.push(`Copy of ${info.name}`);
     const match = POWER_TOUGHNESS.exec(step.valueAfter);
     if (match?.[1] !== undefined && match[2] !== undefined) {
       const after: [number, number] = [Number(match[1]), Number(match[2])];
-      const isEffect = step.duration !== null && step.characteristic !== 'base';
-      if (isEffect && before && (after[0] !== before[0] || after[1] !== before[1])) {
+      if (isEffect && !isCopy && before && (after[0] !== before[0] || after[1] !== before[1])) {
         const change = `${signed(after[0] - before[0])}/${signed(after[1] - before[1])}`;
         notes.push(`${change} ${durationPhrase(step)}`.trim());
       }
       before = after;
     }
+    if (isCopy) continue;
     for (const keyword of step.grantedKeywords) {
       const name = KEYWORD_NAMES[keyword];
       if (name) notes.push(`${name} ${durationPhrase(step)}`.trim());
