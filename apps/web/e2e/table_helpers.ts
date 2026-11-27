@@ -53,6 +53,7 @@ export const CARD = {
   twinflame: 80,
   groundskeeper: 81,
   wanderer: 82,
+  spiritcaller: 83,
   mountain: 17,
   forest: 18,
 } as const;

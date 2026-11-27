@@ -24,6 +24,9 @@ const noPool: ManaPool = {
   colorless: '0',
 };
 
+/** A question whose spell or ability text is unknown. */
+const NO_TEXT = { sourceName: '', text: '' };
+
 /** One request of every kind the table answers, with whether Cancel may show for it. */
 const requests: [string, DecisionRequest, boolean][] = [
   [
@@ -36,8 +39,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       legalChoices: [],
       current: [],
       cancellable: true,
-      sourceName: '',
-      text: '',
+      ...NO_TEXT,
     },
     true,
   ],
@@ -51,8 +53,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       legalChoices: [],
       current: [],
       cancellable: false,
-      sourceName: '',
-      text: '',
+      ...NO_TEXT,
     },
     false,
   ],
@@ -66,8 +67,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       legalChoices: [],
       current: [{ kind: 'player', value: 1 }],
       cancellable: false,
-      sourceName: '',
-      text: '',
+      ...NO_TEXT,
     },
     false,
   ],
@@ -115,7 +115,15 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'X of a spell being cast',
-    { kind: 'chooseX', seat: 0, spellGroupId: 1, min: '0', max: null, cancellable: true },
+    {
+      kind: 'chooseX',
+      seat: 0,
+      spellGroupId: 1,
+      min: '0',
+      max: null,
+      cancellable: true,
+      ...NO_TEXT,
+    },
     true,
   ],
   [
@@ -127,6 +135,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       count: '1',
       options: [],
       cancellable: true,
+      ...NO_TEXT,
     },
     true,
   ],
@@ -171,10 +180,18 @@ const requests: [string, DecisionRequest, boolean][] = [
     },
     false,
   ],
-  ['a "you may" ability', { kind: 'chooseOptional', seat: 0, ability: 1 }, false],
-  ['ward payment', { kind: 'payWard', seat: 0, spell: 1, wardSource: 2, cost: [] }, false],
-  ['an "unless you pay" effect', { kind: 'payUnless', seat: 0, source: 1, cost: [] }, false],
-  ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [] }, false],
+  ['a "you may" ability', { kind: 'chooseOptional', seat: 0, ability: 1, ...NO_TEXT }, false],
+  [
+    'ward payment',
+    { kind: 'payWard', seat: 0, spell: 1, wardSource: 2, cost: [], ...NO_TEXT },
+    false,
+  ],
+  [
+    'an "unless you pay" effect',
+    { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
+    false,
+  ],
+  ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
   ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],
 ];
 

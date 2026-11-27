@@ -4,6 +4,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { Qty } from '../../generated/Qty';
 import { formatQty, parseCount } from '../cardStackUtils';
 import { TableDialog } from './TableDialog';
+import type { AskerText } from './askerText';
 
 interface SacrificeChoiceDialogProps {
   /** The permanents that can be sacrificed, each a pile with the number it holds. */
@@ -13,6 +14,8 @@ interface SacrificeChoiceDialogProps {
   nameOf: (id: GroupId) => string;
   /** The name of the spell or ability that has the cost. */
   sourceName?: string | undefined;
+  /** The spell or ability that asks, with its rules text. */
+  ability?: AskerText | undefined;
   onConfirm: (choices: [GroupId, Qty][]) => void;
   /** Stops casting the spell. */
   onCancel?: (() => void) | undefined;
@@ -27,6 +30,7 @@ export function SacrificeChoiceDialog({
   count,
   nameOf,
   sourceName,
+  ability,
   onConfirm,
   onCancel,
 }: SacrificeChoiceDialogProps) {
@@ -63,6 +67,7 @@ export function SacrificeChoiceDialog({
     <TableDialog
       title={sourceName ? `Sacrifice: ${sourceName}` : 'Choose what to sacrifice'}
       subtitle={`Sacrifice ${what} as a cost.`}
+      ability={ability}
       className="sacrifice-choice-dialog"
       onCancel={onCancel}
     >

@@ -137,7 +137,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await page.keyboard.press('Space');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
     // The prompt shows the text of the modes chosen, as the stack does.
-    const asks = page.getByLabel('What the targets are for');
+    const asks = page.getByLabel('Rules text');
     await expect(asks).toContainText('Synthetic Duet');
     await expect(asks).toContainText('Draw a card.');
     await expect(asks).toContainText('Synthetic Duet deals 1 damage to any target.');
@@ -160,6 +160,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await clickHandCard(page, 'Synthetic Surge');
     const dialog = page.getByRole('dialog', { name: 'Choose X: Synthetic Surge' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Rules text')).toHaveText('Synthetic SurgeYou gain 3 life.');
     const input = dialog.getByLabel('X', { exact: true });
     await input.fill('123456789012345678901234567890');
     await expect(dialog.getByRole('status')).toHaveText(
@@ -190,7 +191,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
 
     await clickHandCard(page, 'Synthetic Flare');
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: any target/);
-    await expect(page.getByLabel('What the targets are for')).toHaveText(
+    await expect(page.getByLabel('Rules text')).toHaveText(
       'Synthetic FlareSynthetic Flare deals 2 damage to any target.',
     );
     await takeScreenshot(page, 'target-text-spell.png');
@@ -238,8 +239,9 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Altar');
-    const dialog = page.getByRole('dialog', { name: 'Choose what to sacrifice' });
+    const dialog = page.getByRole('dialog', { name: 'Sacrifice: Synthetic Altar' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Rules text')).toHaveText('Synthetic AltarDraw two cards.');
     await expect(dialog.getByText('pile of 5')).toBeVisible();
     const confirm = dialog.getByRole('button', { name: 'Sacrifice', exact: true });
     await expect(confirm).toBeDisabled();
@@ -353,7 +355,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await expect(page.locator('.pass-status')).toHaveText(
       'Choose target: an instant or sorcery spell',
     );
-    await expect(page.getByLabel('What the targets are for')).toContainText(
+    await expect(page.getByLabel('Rules text')).toContainText(
       'Copy target instant or sorcery spell. You may choose new targets for the copy.',
     );
     await page.locator('.stack-panel .stk.target-legal').click();

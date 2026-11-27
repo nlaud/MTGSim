@@ -1,6 +1,6 @@
-//! The rules text of spells and abilities, for the questions that name them: a request for
-//! targets shows the text of the spell or ability that asks, and the order of triggers shows
-//! the text of each trigger.
+//! The rules text of spells and abilities, for the questions that name them: a question such
+//! as a request for targets shows the text of the spell or ability that asks, and the order of
+//! triggers shows the text of each trigger.
 
 use crate::catalog::CardDef;
 use crate::game::Game;
@@ -9,10 +9,10 @@ use crate::zone::ObjectSnapshot;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
 
-/// What a request for targets is for: the name of the spell or of the source of the ability,
-/// and its rules text.
+/// The spell or ability that asks a question, such as for targets: the name of the spell or of
+/// the source of the ability, and its rules text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TargetAsker {
+pub struct Asker {
     pub source_name: String,
     pub text: String,
 }
@@ -87,16 +87,48 @@ impl Game {
     /// modal one: the modes chosen, or else the line of rules text it came from.
     pub(crate) fn ability_asker(
         &self,
-        source: &ObjectSnapshot,
+        source: &ObjectState,
         ability: &Ability,
         chosen_modes: &[usize],
-    ) -> TargetAsker {
+    ) -> Asker {
         let text = chosen_mode_text(ability, chosen_modes).unwrap_or_else(|| {
-            self.ability_rules_text(self.get_card_def(&source.state.kind), ability)
+            self.ability_rules_text(self.get_card_def(&source.kind), ability)
                 .unwrap_or_default()
         });
-        TargetAsker {
-            source_name: self.permanent_name(&source.state),
+        Asker {
+            source_name: self.permanent_name(source),
+            text,
+        }
+    }
+
+    /// What the spell or ability on the stack in group `id` says, or nothing when it is gone.
+    pub(crate) fn stack_group_asker(&self, id: crate::object::GroupId) -> Asker {
+        self.stack
+            .find(id)
+            .map(|g| self.stack_object_asker(&g.state))
+            .unwrap_or_default()
+    }
+
+    /// What the ability of an entering permanent that lets it enter as a copy says
+    /// ("You may have this creature enter as a copy of ...").
+    pub(crate) fn enters_as_copy_asker(&self, state: &ObjectState) -> Asker {
+        let text = self
+            .get_card_def(&state.kind)
+            .and_then(|def| {
+                let face = def.active_face(state);
+                face.abilities
+                    .iter()
+                    .zip(&face.ability_texts)
+                    .find(|(ability, _)| {
+                        matches!(ability, Ability::Static(sa) if sa.replacement.as_ref().is_some_and(
+                            |r| matches!(r.kind, mtg_ir::replacement::ReplacementKind::EntersAsCopy { .. })
+                        ))
+                    })
+                    .map(|(_, text)| text.clone())
+            })
+            .unwrap_or_default();
+        Asker {
+            source_name: self.permanent_name(state),
             text,
         }
     }
@@ -108,7 +140,7 @@ impl Game {
         face: &CardFace,
         fused: bool,
         chosen_modes: &[usize],
-    ) -> TargetAsker {
+    ) -> Asker {
         if fused && def.faces.len() >= 2 {
             let text = def.faces[..2]
                 .iter()
@@ -116,19 +148,19 @@ impl Game {
                 .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n");
-            return TargetAsker {
+            return Asker {
                 source_name: def.name.clone(),
                 text,
             };
         }
-        TargetAsker {
+        Asker {
             source_name: face.name.clone(),
             text: spell_text(face, chosen_modes),
         }
     }
 
     /// What a spell or ability on the stack says, for choosing new targets for a copy of it.
-    pub(crate) fn stack_object_asker(&self, state: &ObjectState) -> TargetAsker {
+    pub(crate) fn stack_object_asker(&self, state: &ObjectState) -> Asker {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog
@@ -158,9 +190,9 @@ impl Game {
                         })
                     })
                     .unwrap_or_default();
-                TargetAsker { source_name, text }
+                Asker { source_name, text }
             }
-            ObjectKind::Token(_) => TargetAsker::default(),
+            ObjectKind::Token(_) => Asker::default(),
         }
     }
 }

@@ -1,18 +1,26 @@
 import { TableDialog } from './TableDialog';
+import type { AskerText } from './askerText';
 
 interface OptionalAbilityDialogProps {
   /** The name of the card with the "you may" ability. */
   sourceName?: string | undefined;
+  /** The spell or ability that asks, with its rules text. */
+  ability?: AskerText | undefined;
   /** Says whether to do what the ability offers. */
   onAnswer: (accept: boolean) => void;
 }
 
 /** Asks whether to do what a "you may" triggered ability offers (rule 603.5). */
-export function OptionalAbilityDialog({ sourceName, onAnswer }: OptionalAbilityDialogProps) {
+export function OptionalAbilityDialog({
+  sourceName,
+  ability,
+  onAnswer,
+}: OptionalAbilityDialogProps) {
   return (
     <TableDialog
       title={sourceName ? `Optional: ${sourceName}` : 'Optional ability'}
       subtitle="You may do this when the ability resolves."
+      ability={ability}
       className="optional-ability-dialog"
     >
       <div className="modal-foot">

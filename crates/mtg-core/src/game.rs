@@ -2062,7 +2062,8 @@ impl Game {
                     qty: qty.clone(),
                     color_choices: color_choices.clone(),
                 };
-                if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone())? {
+                let asker = self.ability_asker(&group.state, ability, &[]);
+                if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)? {
                     return Ok(());
                 }
                 if self.begin_activation_crew(seat, group_id, &costs, again)? {
@@ -2107,7 +2108,7 @@ impl Game {
                             x_value: None,
                         };
                         let asker = self.ability_asker(
-                            &pending_act.source_snapshot,
+                            &pending_act.source_snapshot.state,
                             &pending_act.ability,
                             &[],
                         );

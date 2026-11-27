@@ -97,7 +97,7 @@ import {
 } from './table/blockPlan';
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
-import { formatCardText } from './table/abilitySummary';
+import { askerText } from './table/askerText';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -1363,14 +1363,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       !currentView.stack.some((g) => g.id === id),
   );
 
-  // The spell or ability that asks for targets, with its rules text, as the stack shows it.
-  const targetAbility =
-    activeRequest?.kind === 'chooseTargets' && activeRequest.text !== ''
-      ? {
-          name: formatCardText(activeRequest.sourceName),
-          text: formatCardText(activeRequest.text, activeRequest.sourceName),
-        }
-      : undefined;
+  // The spell or ability that asks the pending question, with its rules text, as the stack
+  // shows it. Its name is also the name the dialogs use, when the engine knows it.
+  const asker = askerText(activeRequest);
+  const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
 
   /** The name of a card or permanent that the table can see, for the prompts about it. */
   const nameOfGroup = (id: GroupId): string | undefined => {
@@ -1749,7 +1745,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         <WardPayDialog
           key={currentView.decisionIndex}
           cost={activeRequest.cost}
-          sourceName={nameOfGroup(activeRequest.wardSource)}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.wardSource)}
+          ability={asker}
           onAnswer={(pay) => {
             sendDecision({ action: 'payWard', pay });
           }}
@@ -1792,7 +1789,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         <PayUnlessDialog
           key={currentView.decisionIndex}
           cost={activeRequest.cost}
-          sourceName={nameOfGroup(activeRequest.source)}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.source)}
+          ability={asker}
           onAnswer={(pay) => {
             sendDecision({ action: 'payUnless', pay });
           }}
@@ -1806,7 +1804,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             id,
             name: nameOfGroup(id) ?? 'Permanent',
           }))}
-          sourceName={nameOfGroup(activeRequest.object)}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
+          ability={asker}
           onConfirm={(choice) => {
             sendDecision({ action: 'chooseCopy', choice });
           }}
@@ -1833,7 +1832,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           key={currentView.decisionIndex}
           min={activeRequest.min}
           max={activeRequest.max}
-          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
+          ability={asker}
           onConfirm={(xValue) => {
             sendDecision({ action: 'chooseX', xValue });
           }}
@@ -1846,6 +1846,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           key={currentView.decisionIndex}
           options={activeRequest.options}
           count={activeRequest.count}
+          sourceName={asker?.name}
+          ability={asker}
           nameOf={(id) => nameOfGroup(id) ?? 'Permanent'}
           onConfirm={(choices) => {
             sendDecision({ action: 'chooseSacrifice', choices });
@@ -1871,7 +1873,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       {activeRequest?.kind === 'chooseOptional' && canViewerAct && (
         <OptionalAbilityDialog
           key={currentView.decisionIndex}
-          sourceName={nameOfGroup(activeRequest.ability)}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.ability)}
+          ability={asker}
           onAnswer={(accept) => {
             sendDecision({ action: 'chooseOptional', accept });
           }}

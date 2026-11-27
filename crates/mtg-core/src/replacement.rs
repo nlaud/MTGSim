@@ -1131,10 +1131,17 @@ impl Game {
         if let Some((filter, exceptions)) = copy_choice {
             let candidates = self.enter_copy_candidates(gid, controller, filter.as_ref());
             if !candidates.is_empty() {
+                let asker = self
+                    .battlefield
+                    .find(gid)
+                    .map(|g| self.enters_as_copy_asker(&g.state))
+                    .unwrap_or_default();
                 self.pending_request = Some(DecisionRequest::ChooseCopy {
                     seat: controller,
                     object: gid,
                     candidates: candidates.clone(),
+                    source_name: asker.source_name,
+                    text: asker.text,
                 });
                 self.pending_enter_copy = Some(PendingEnterCopy {
                     event: ev,

@@ -3,6 +3,8 @@ import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
 import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
+import { AbilityTextBlock } from './AbilityTextBlock';
+import type { AskerText } from './askerText';
 
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
@@ -47,7 +49,7 @@ interface PassPriorityControlProps {
   /** What the target to choose can be, such as "a creature controlled by Seat 2". */
   targetText?: string | undefined;
   /** The spell or ability that asks for the targets, and its rules text. */
-  targetAbility?: { name: string; text: string } | undefined;
+  targetAbility?: AskerText | undefined;
 }
 
 export function PassPriorityControl({
@@ -126,12 +128,7 @@ export function PassPriorityControl({
           </button>
         )}
       </span>
-      {isTargeting && targetAbility && (
-        <div className="target-ability" aria-label="What the targets are for">
-          <b>{targetAbility.name}</b>
-          <span className="target-ability-text">{targetAbility.text}</span>
-        </div>
-      )}
+      {isTargeting && targetAbility && <AbilityTextBlock asker={targetAbility} />}
 
       {isPayMana && (
         <div className="pay-panel-group">

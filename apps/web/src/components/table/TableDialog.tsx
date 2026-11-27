@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { AbilityTextBlock } from './AbilityTextBlock';
+import type { AskerText } from './askerText';
 
 interface TableDialogProps {
   title: string;
   /** One line under the title that says what the choice does. */
   subtitle?: string;
+  /** The spell or ability that asks, with its rules text, shown under the subtitle. */
+  ability?: AskerText | undefined;
   className?: string;
   /**
    * Closes the dialog on Escape and on a click outside it.
@@ -21,7 +25,14 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disa
  * A small window over the table, for a choice that needs more than a click on a card.
  * It uses the same window style as the decklist editor.
  */
-export function TableDialog({ title, subtitle, className, onCancel, children }: TableDialogProps) {
+export function TableDialog({
+  title,
+  subtitle,
+  ability,
+  className,
+  onCancel,
+  children,
+}: TableDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const pressedOutsideRef = useRef(false);
 
@@ -74,6 +85,7 @@ export function TableDialog({ title, subtitle, className, onCancel, children }: 
           <h3>{title}</h3>
         </div>
         {subtitle && <p className="table-dialog-sub">{subtitle}</p>}
+        {ability && <AbilityTextBlock asker={ability} />}
         {children}
       </div>
     </div>,

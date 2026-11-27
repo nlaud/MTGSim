@@ -9,6 +9,7 @@ import {
   startSandboxGame,
   switchPov,
   syncCards,
+  takeScreenshot,
   takeSeat,
 } from './table_helpers';
 import type { GroupView } from '../src/generated/GroupView';
@@ -74,6 +75,10 @@ test.describe('Card images show the right card', () => {
     await passOnce(page);
     const dialog = page.locator('.copy-choice-dialog');
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Rules text')).toContainText(
+      'You may have Synthetic Clone enter as a copy of a creature with power 2 or less.',
+    );
+    await takeScreenshot(page, 'ability-text-copy.png');
     await dialog.getByRole('radio', { name: /Synthetic Squire/ }).click();
     await dialog.locator('button[type=submit]').click();
     await expect(dialog).toBeHidden();

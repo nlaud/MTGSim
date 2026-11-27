@@ -457,7 +457,10 @@ pub fn run_scenario_commands_with_cards(
 
                 // With no targets given, the question waits for a later command, as for a cast.
                 if targets.is_empty()
-                    && matches!(game.pending_request, Some(DecisionRequest::ChooseTargets { .. }))
+                    && matches!(
+                        game.pending_request,
+                        Some(DecisionRequest::ChooseTargets { .. })
+                    )
                 {
                     continue;
                 }
@@ -791,17 +794,14 @@ pub fn run_scenario_commands_with_cards(
                     return Err(anyhow!("A refused choice of targets changed the question"));
                 }
             }
-            ScenarioCmd::ExpectTargetText { source, text } => {
-                let Some(DecisionRequest::ChooseTargets {
-                    source_name,
-                    text: shown,
-                    ..
-                }) = game.pending_request.clone()
+            ScenarioCmd::ExpectQuestionText { source, text } => {
+                let Some((source_name, shown)) =
+                    game.pending_request.as_ref().and_then(|r| r.asker_text())
                 else {
-                    return Err(anyhow!("No question about targets is pending"));
+                    return Err(anyhow!("No question that shows a rules text is pending"));
                 };
                 let shown = shown.replace('\n', " | ");
-                if source_name != *source || shown != *text {
+                if source_name != source || shown != *text {
                     return Err(anyhow!(
                         "The question shows {source_name:?}: {shown:?}, expected {source:?}: {text:?}"
                     ));

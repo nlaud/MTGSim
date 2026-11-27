@@ -197,6 +197,13 @@ pub enum DecisionRequest {
         /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     /// Choice of permanents to sacrifice for a sacrifice cost (rules 118, 601.2h).
     ChooseSacrifice {
@@ -207,6 +214,13 @@ pub enum DecisionRequest {
         /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     /// The creatures to tap to crew a Vehicle (rule 702.122a). Each option is a pile of
     /// creatures with the power of each one; the chosen creatures need a total power of at
@@ -225,6 +239,13 @@ pub enum DecisionRequest {
     ChooseOptional {
         seat: usize,
         ability: GroupId,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
     ChooseFace {
@@ -243,6 +264,13 @@ pub enum DecisionRequest {
         spell: GroupId,
         ward_source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     /// The controller of an ability may pay a cost, or its effect happens (rule 118.12).
     PayUnless {
@@ -250,6 +278,13 @@ pub enum DecisionRequest {
         /// The permanent the ability is on.
         source: GroupId,
         cost: Vec<mtg_ir::cost::Cost>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
@@ -257,6 +292,13 @@ pub enum DecisionRequest {
         /// The permanent that is entering.
         object: GroupId,
         candidates: Vec<GroupId>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     GameOver(GameOver),
 }
@@ -303,6 +345,35 @@ impl DecisionRequest {
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
+        }
+    }
+
+    /// The name and the rules text of the spell or ability that asks, for a question that
+    /// shows them.
+    pub fn asker_text(&self) -> Option<(&str, &str)> {
+        match self {
+            DecisionRequest::ChooseTargets {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseX {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseSacrifice {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseOptional {
+                source_name, text, ..
+            }
+            | DecisionRequest::PayWard {
+                source_name, text, ..
+            }
+            | DecisionRequest::PayUnless {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseCopy {
+                source_name, text, ..
+            } => Some((source_name, text)),
+            _ => None,
         }
     }
 
@@ -547,6 +618,8 @@ mod tests {
                 min: Qty::ZERO,
                 max: None,
                 cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::ChooseSacrifice {
                 seat: 0,
@@ -554,6 +627,8 @@ mod tests {
                 count: Qty::ONE,
                 options: Vec::new(),
                 cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::ChooseCrew {
                 seat: 0,
@@ -636,6 +711,8 @@ mod tests {
             DecisionRequest::ChooseOptional {
                 seat: 0,
                 ability: gid(1),
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::ChooseReplacement {
                 seat: 0,
@@ -653,16 +730,22 @@ mod tests {
                 spell: gid(1),
                 ward_source: gid(2),
                 cost: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::PayUnless {
                 seat: 0,
                 source: gid(1),
                 cost: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::ChooseCopy {
                 seat: 0,
                 object: gid(1),
                 candidates: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
             },
             DecisionRequest::GameOver(GameOver {
                 winner: None,

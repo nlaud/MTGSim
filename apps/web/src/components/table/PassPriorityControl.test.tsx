@@ -247,7 +247,7 @@ describe('PassPriorityControl', () => {
         }}
       />,
     );
-    const ability = screen.getByLabelText('What the targets are for');
+    const ability = screen.getByLabelText('Rules text');
     expect(ability).toHaveTextContent('Synthetic Flare');
     expect(ability).toHaveTextContent('Synthetic Flare deals 2 damage to any target.');
   });

@@ -1248,8 +1248,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   font-size: 12px;
 }
 
-/* The spell or ability that asks for targets, with its rules text, as the stack shows it. */
-.target-ability {
+/* The spell or ability that asks a question, with its rules text, as the stack shows it. */
+.ability-text-block {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1262,17 +1262,17 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   line-height: 1.35;
 }
 
-.target-ability b {
+.ability-text-block b {
   font-size: 12px;
 }
 
-.target-ability-text {
+.ability-text-block-text {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.card-target-dialog .target-ability {
-  margin-bottom: 10px;
+.table-dialog .ability-text-block {
+  margin: 0 0 12px;
 }
 
 .pass-mode {

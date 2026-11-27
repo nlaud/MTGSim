@@ -255,10 +255,13 @@ impl Game {
                 && ta.optional
                 && self.optional_accepted.take() != Some(spell_group.id)
             {
+                let asker = self.stack_object_asker(&spell_group.state);
                 self.pending_optional = Some(spell_group.id);
                 self.pending_request = Some(DecisionRequest::ChooseOptional {
                     seat: controller,
                     ability: spell_group.id,
+                    source_name: asker.source_name,
+                    text: asker.text,
                 });
                 return;
             }
@@ -1029,10 +1032,13 @@ impl Game {
             Effect::UnlessPays { cost, effect } => {
                 if self.can_pay_ward_cost(controller, cost) {
                     context.pending_unless = Some((**effect).clone());
+                    let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
                         source: context.source_permanent(),
                         cost: cost.clone(),
+                        source_name: asker.source_name,
+                        text: asker.text,
                     });
                 } else {
                     self.execute_effect(effect, controller, context);
@@ -1044,11 +1050,14 @@ impl Game {
                 {
                     let payer = run.state.controller.0;
                     if self.can_pay_ward_cost(payer, cost) {
+                        let asker = self.stack_group_asker(context.source);
                         self.pending_request = Some(DecisionRequest::PayWard {
                             seat: payer,
                             spell,
                             ward_source: context.source,
                             cost: cost.clone(),
+                            source_name: asker.source_name,
+                            text: asker.text,
                         });
                     } else {
                         self.counter_stack_object(spell);

@@ -3,6 +3,7 @@ import type { SyntheticEvent } from 'react';
 import type { Qty } from '../../generated/Qty';
 import { formatQty, parseCount } from '../cardStackUtils';
 import { TableDialog } from './TableDialog';
+import type { AskerText } from './askerText';
 
 interface XValueDialogProps {
   /** The smallest value of X the game allows. */
@@ -11,6 +12,8 @@ interface XValueDialogProps {
   max: Qty | null;
   /** The name of the spell or ability with X in its cost. */
   sourceName?: string | undefined;
+  /** The spell or ability that asks, with its rules text. */
+  ability?: AskerText | undefined;
   onConfirm: (x: Qty) => void;
   /** Stops casting the spell. */
   onCancel?: (() => void) | undefined;
@@ -20,7 +23,14 @@ interface XValueDialogProps {
  * Asks for the value of X (rule 107.3). The number can be as large as the game allows, so it
  * is read as a whole number of any size, and shown with digit grouping.
  */
-export function XValueDialog({ min, max, sourceName, onConfirm, onCancel }: XValueDialogProps) {
+export function XValueDialog({
+  min,
+  max,
+  sourceName,
+  ability,
+  onConfirm,
+  onCancel,
+}: XValueDialogProps) {
   const [text, setText] = useState(formatQty(min));
   const lowest = BigInt(min);
   const highest = max === null ? null : BigInt(max);
@@ -41,6 +51,7 @@ export function XValueDialog({ min, max, sourceName, onConfirm, onCancel }: XVal
     <TableDialog
       title={sourceName ? `Choose X: ${sourceName}` : 'Choose X'}
       subtitle="The value of X in the cost."
+      ability={ability}
       className="x-value-dialog"
       onCancel={onCancel}
     >

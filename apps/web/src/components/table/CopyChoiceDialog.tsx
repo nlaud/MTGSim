@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { TableDialog } from './TableDialog';
+import type { AskerText } from './askerText';
 
 export interface CopyChoiceOption {
   /** The group id of the permanent that can be copied. */
@@ -13,6 +14,8 @@ export interface CopyChoiceDialogProps {
   options: CopyChoiceOption[];
   /** The name of the permanent that is entering. */
   sourceName?: string | undefined;
+  /** The spell or ability that asks, with its rules text. */
+  ability?: AskerText | undefined;
   /** Chooses the permanent to copy, or `null` to enter as itself. */
   onConfirm: (choice: number | null) => void;
 }
@@ -21,7 +24,12 @@ export interface CopyChoiceDialogProps {
  * Asks what a permanent that "may enter as a copy" copies (rule 614.12). The game waits for
  * the answer, so the dialog offers every candidate and a way to decline.
  */
-export function CopyChoiceDialog({ options, sourceName, onConfirm }: CopyChoiceDialogProps) {
+export function CopyChoiceDialog({
+  options,
+  sourceName,
+  ability,
+  onConfirm,
+}: CopyChoiceDialogProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -33,6 +41,7 @@ export function CopyChoiceDialog({ options, sourceName, onConfirm }: CopyChoiceD
     <TableDialog
       title={sourceName ? `Copy: ${sourceName}` : 'Choose what to copy'}
       subtitle="Choose a permanent to enter as a copy of, or enter as itself."
+      ability={ability}
       className="copy-choice-dialog"
     >
       <form onSubmit={submit}>

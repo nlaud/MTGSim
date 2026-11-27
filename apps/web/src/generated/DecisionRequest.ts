@@ -79,15 +79,42 @@ cancellable: boolean, } | { "kind": "chooseX", seat: number, spellGroupId: Group
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
-cancellable: boolean, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
+cancellable: boolean, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
-cancellable: boolean, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, 
+cancellable: boolean, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "chooseCrew", seat: number, vehicle: GroupId, power: number, options: Array<[GroupId, Qty, number]>, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
-cancellable: boolean, } | { "kind": "chooseOptional", seat: number, ability: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
+cancellable: boolean, } | { "kind": "chooseOptional", seat: number, ability: GroupId, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
 /**
  * Whether the player may cancel (undo the cast) instead of choosing.
  */
@@ -95,12 +122,39 @@ cancellable: boolean, } | { "kind": "payWard", seat: number,
 /**
  * The spell or ability on the stack that is countered unless the cost is paid.
  */
-spell: GroupId, wardSource: GroupId, cost: Array<Cost>, } | { "kind": "payUnless", seat: number, 
+spell: GroupId, wardSource: GroupId, cost: Array<Cost>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "payUnless", seat: number, 
 /**
  * The permanent the ability is on.
  */
-source: GroupId, cost: Array<Cost>, } | { "kind": "chooseCopy", seat: number, 
+source: GroupId, cost: Array<Cost>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "chooseCopy", seat: number, 
 /**
  * The permanent that is entering.
  */
-object: GroupId, candidates: Array<GroupId>, } | { "kind": "gameOver" } & GameOver;
+object: GroupId, candidates: Array<GroupId>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "gameOver" } & GameOver;

@@ -9,14 +9,14 @@ seat 1 hand: Test Zap x1, Test Healer x1
 seat 2 battlefield: Test Bear x1
 turn 3 main1 seat 1
 cast "Test Zap"
-expect target text "Test Zap": ~ deals 2 damage to any target.
+expect question text "Test Zap": ~ deals 2 damage to any target.
 cancel cast
 activate seat 1 "Test Pinger"
-expect target text "Test Pinger": {T}: ~ deals 1 damage to any target.
+expect question text "Test Pinger": {T}: ~ deals 1 damage to any target.
 cancel cast
 cast "Test Healer"
 pass all
-expect target text "Test Healer": When ~ enters, target player gains 3 life.
+expect question text "Test Healer": When ~ enters, target player gains 3 life.
 target seat 1
 pass all
 expect seat 1 life: 23

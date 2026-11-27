@@ -1,5 +1,6 @@
 //! Invented cards for the table UI tests: attachments, a Vehicle, a Saga, a battle, modes, X,
-//! kicker, flashback, an Adventure, a sacrifice cost, control, and per-opponent targets.
+//! kicker, flashback, an Adventure, a sacrifice cost, control, per-opponent targets, and a
+//! "you may" trigger.
 //! Most cost {0}, so a test can cast them without lands.
 //! Synthetic Surge has X in its cost, which asks for the value of X, and gains a fixed life.
 
@@ -337,6 +338,20 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
                         "oracle_text": "You gain 4 life."
                     }
                 ]
+            }),
+        ),
+        // A "you may" trigger, for the question that shows the text of the ability.
+        card(
+            83,
+            "Synthetic Spiritcaller",
+            "{0}",
+            "Creature - Human Monk",
+            "Whenever you cast an Aura spell, you may gain 2 life.",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["W"],
+                "color_identity": ["W"]
             }),
         ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.

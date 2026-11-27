@@ -370,12 +370,19 @@ impl Game {
             }
 
             if activation.ability.has_x() && pending.x_value.is_none() {
+                let asker = self.ability_asker(
+                    &activation.source_snapshot.state,
+                    &activation.ability,
+                    &pending.chosen_modes,
+                );
                 self.pending_request = Some(DecisionRequest::ChooseX {
                     seat,
                     spell_group_id: pending.spell_group_id,
                     min: Qty::ZERO,
                     max: None,
                     cancellable: true,
+                    source_name: asker.source_name,
+                    text: asker.text,
                 });
                 return Ok(());
             }
@@ -394,7 +401,7 @@ impl Game {
                     ));
                 }
                 let asker = self.ability_asker(
-                    &activation.source_snapshot,
+                    &activation.source_snapshot.state,
                     &activation.ability,
                     &pending.chosen_modes,
                 );
@@ -428,12 +435,19 @@ impl Game {
                             Value::Fixed(q) => q.clone(),
                             _ => Qty::ONE,
                         };
+                        let asker = self.ability_asker(
+                            &activation.source_snapshot.state,
+                            &activation.ability,
+                            &pending.chosen_modes,
+                        );
                         self.pending_request = Some(DecisionRequest::ChooseSacrifice {
                             seat,
                             filter: filter.clone(),
                             count: count_qty,
                             options,
                             cancellable: true,
+                            source_name: asker.source_name,
+                            text: asker.text,
                         });
                         return Ok(());
                     }
@@ -642,12 +656,15 @@ impl Game {
 
         // 2. Check X value
         if active_face.has_x() && pending.x_value.is_none() {
+            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
                 min: Qty::ZERO,
                 max: None,
                 cancellable: true,
+                source_name: asker.source_name,
+                text: asker.text,
             });
             return Ok(());
         }
@@ -695,12 +712,16 @@ impl Game {
                         Value::Fixed(q) => q.clone(),
                         _ => Qty::ONE,
                     };
+                    let asker =
+                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
                     self.pending_request = Some(DecisionRequest::ChooseSacrifice {
                         seat,
                         filter: filter.clone(),
                         count: count_qty,
                         options,
                         cancellable: true,
+                        source_name: asker.source_name,
+                        text: asker.text,
                     });
                     return Ok(());
                 }
@@ -1328,6 +1349,7 @@ impl Game {
         source: GroupId,
         costs: &[Cost],
         activation: crate::decision::Decision,
+        asker: crate::ability_text::Asker,
     ) -> Result<bool, DecisionError> {
         if self.activation_sacrifice.is_some() {
             return Ok(false);
@@ -1364,6 +1386,8 @@ impl Game {
             count: count_qty,
             options,
             cancellable: true,
+            source_name: asker.source_name,
+            text: asker.text,
         });
         Ok(true)
     }

@@ -219,9 +219,9 @@ pub enum ScenarioCmd {
         slot: usize,
         targets: Vec<TargetArg>,
     },
-    /// The name and the rules text that the pending question about targets shows. The lines
-    /// of the text are joined with " | ".
-    ExpectTargetText {
+    /// The name and the rules text that the pending question shows, such as one about targets.
+    /// The lines of the text are joined with " | ".
+    ExpectQuestionText {
         source: String,
         text: String,
     },
@@ -588,10 +588,10 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
-        if let Some(rest) = line.strip_prefix("expect target text \"")
+        if let Some(rest) = line.strip_prefix("expect question text \"")
             && let Some((source, text)) = rest.split_once("\":")
         {
-            cmds.push(ScenarioCmd::ExpectTargetText {
+            cmds.push(ScenarioCmd::ExpectQuestionText {
                 source: source.to_string(),
                 text: text.trim().to_string(),
             });

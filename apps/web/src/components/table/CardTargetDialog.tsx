@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { TableDialog } from './TableDialog';
+import type { AskerText } from './askerText';
 
 export interface CardTargetOption {
   /** The group id of the card that can be targeted. */
@@ -16,7 +17,7 @@ export interface CardTargetDialogProps {
   /** Says what the spell or ability asks for. */
   prompt: string;
   /** The spell or ability that asks for the target, and its rules text. */
-  ability?: { name: string; text: string } | undefined;
+  ability?: AskerText | undefined;
   /** The cards that are the current targets of a copy, which choosing again leaves unchanged. */
   current?: readonly number[] | undefined;
   onConfirm: (id: number) => void;
@@ -48,16 +49,11 @@ export function CardTargetDialog({
     <TableDialog
       title="Choose a target"
       subtitle={prompt}
+      ability={ability}
       className="card-target-dialog"
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
-        {ability && (
-          <div className="target-ability" aria-label="What the targets are for">
-            <b>{ability.name}</b>
-            <span className="target-ability-text">{ability.text}</span>
-          </div>
-        )}
         <div className="choice-list" role="radiogroup" aria-label="Cards to target">
           {options.map((opt, index) => {
             const on = selected === index;
