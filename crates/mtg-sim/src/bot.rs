@@ -1,0 +1,1065 @@
+//! Bot trait, context, and legal decision generation.
+
+use mtg_core::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
+use mtg_core::game::Game;
+use mtg_core::invariants::generate_legal_decision;
+use mtg_core::qty::Qty;
+use mtg_core::rng::Rng;
+use mtg_core::view::SeatView;
+
+/// A bot that plays Magic: The Gathering seats.
+pub trait Bot: Send {
+    fn name(&self) -> String;
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision;
+}
+
+/// Context provided to a bot when asked for a decision.
+pub struct BotContext<'a> {
+    seat: usize,
+    view: &'a SeatView,
+    request: &'a DecisionRequest,
+    rng: &'a mut Rng,
+    candidates: &'a [Decision],
+    game: &'a Game,
+}
+
+impl<'a> BotContext<'a> {
+    pub fn new(
+        seat: usize,
+        view: &'a SeatView,
+        request: &'a DecisionRequest,
+        rng: &'a mut Rng,
+        candidates: &'a [Decision],
+        game: &'a Game,
+    ) -> Self {
+        Self {
+            seat,
+            view,
+            request,
+            rng,
+            candidates,
+            game,
+        }
+    }
+
+    pub fn seat(&self) -> usize {
+        self.seat
+    }
+
+    pub fn view(&self) -> &SeatView {
+        self.view
+    }
+
+    pub fn request(&self) -> &DecisionRequest {
+        self.request
+    }
+
+    pub fn rng(&mut self) -> &mut Rng {
+        self.rng
+    }
+
+    pub fn candidate_decisions(&self) -> &[Decision] {
+        self.candidates
+    }
+
+    pub fn all_legal_decisions(&self) -> impl Iterator<Item = Decision> + '_ {
+        all_legal_decisions(self.game)
+    }
+
+    pub fn is_legal(&self, decision: &Decision) -> bool {
+        is_legal(self.game, decision)
+    }
+
+    pub fn sample_world(&mut self) -> Game {
+        self.game.determinize(self.seat, self.rng)
+    }
+}
+
+/// A bot that chooses uniformly at random from legal candidate decisions.
+pub struct RandomBot {
+    name: String,
+}
+
+impl RandomBot {
+    pub fn new() -> Self {
+        Self {
+            name: "random".to_string(),
+        }
+    }
+
+    pub fn with_name(name: impl Into<String>) -> Self {
+        Self { name: name.into() }
+    }
+}
+
+impl Default for RandomBot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Bot for RandomBot {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
+    fn decide(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+        let len = ctx.candidate_decisions().len();
+        if len == 0 {
+            return Decision::PassPriority;
+        }
+        let idx = ctx.rng().next_bounded(len as u64) as usize;
+        ctx.candidate_decisions()[idx].clone()
+    }
+}
+
+/// Checks whether a decision is legal in the current game state by submitting it to a clone.
+pub fn is_legal(game: &Game, decision: &Decision) -> bool {
+    let mut clone = game.clone();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        clone.submit(decision.clone()).is_ok()
+    }))
+    .unwrap_or(false)
+}
+
+/// Generates a bounded subset of legal candidate decisions for bots.
+///
+/// Every returned candidate is verified legal, and the returned list is never empty
+/// while a decision request is pending.
+pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
+    let Some(req) = &game.pending_request else {
+        return Vec::new();
+    };
+
+    let mut raw = Vec::new();
+
+    match req {
+        DecisionRequest::Mulligan { .. } => {
+            raw.push(Decision::Keep);
+            raw.push(Decision::Mulligan);
+        }
+        DecisionRequest::LondonMulliganBottom { seat, cards, count } => {
+            if *count == 0 {
+                raw.push(Decision::LondonMulliganBottom {
+                    card_ids: Vec::new(),
+                });
+            } else {
+                let mut expanded = Vec::new();
+                if let Some(player) = game.players.get(*seat) {
+                    for g in &player.hand.groups {
+                        let q = g.qty.to_usize().unwrap_or(1);
+                        for _ in 0..q {
+                            expanded.push(g.id);
+                        }
+                    }
+                }
+                if expanded.len() < *count {
+                    for &cid in cards {
+                        while expanded.len() < *count {
+                            expanded.push(cid);
+                        }
+                    }
+                }
+                if expanded.len() >= *count {
+                    raw.push(Decision::LondonMulliganBottom {
+                        card_ids: expanded.iter().take(*count).copied().collect(),
+                    });
+                    if expanded.len() > *count {
+                        raw.push(Decision::LondonMulliganBottom {
+                            card_ids: expanded.iter().rev().take(*count).copied().collect(),
+                        });
+                    }
+                }
+            }
+        }
+        DecisionRequest::Priority { actions, .. } => {
+            raw.push(Decision::PassPriority);
+            for a in actions {
+                match a {
+                    PriorityAction::PlayLand { group_id } => {
+                        raw.push(Decision::PlayLand {
+                            group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::CastSpell { group_id } => {
+                        raw.push(Decision::CastSpell {
+                            group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::ActivateAbility {
+                        group_id,
+                        ability_index,
+                        qty,
+                        ..
+                    } => {
+                        raw.push(Decision::ActivateAbility {
+                            group_id: *group_id,
+                            ability_index: *ability_index,
+                            qty: Qty::ONE,
+                            color_choices: None,
+                        });
+                        if qty > &Qty::ONE {
+                            raw.push(Decision::ActivateAbility {
+                                group_id: *group_id,
+                                ability_index: *ability_index,
+                                qty: qty.clone(),
+                                color_choices: None,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        DecisionRequest::DiscardToHandSize { seat, cards, count } => {
+            if *count == 0 {
+                raw.push(Decision::Discard {
+                    card_ids: Vec::new(),
+                });
+            } else {
+                let mut expanded = Vec::new();
+                if let Some(player) = game.players.get(*seat) {
+                    for g in &player.hand.groups {
+                        let q = g.qty.to_usize().unwrap_or(1);
+                        for _ in 0..q {
+                            expanded.push(g.id);
+                        }
+                    }
+                }
+                if expanded.len() < *count {
+                    for &cid in cards {
+                        while expanded.len() < *count {
+                            expanded.push(cid);
+                        }
+                    }
+                }
+                if expanded.len() >= *count {
+                    raw.push(Decision::Discard {
+                        card_ids: expanded.iter().take(*count).copied().collect(),
+                    });
+                    if expanded.len() > *count {
+                        raw.push(Decision::Discard {
+                            card_ids: expanded.iter().rev().take(*count).copied().collect(),
+                        });
+                    }
+                }
+            }
+        }
+        DecisionRequest::ChooseTargets {
+            targets,
+            legal_choices,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            if targets.is_empty() || targets.iter().all(|t| t.count == 0) {
+                raw.push(Decision::ChooseTargets {
+                    targets: Vec::new(),
+                });
+            } else if targets.len() == legal_choices.len() {
+                // Forward pick of distinct choices
+                let mut chosen = Vec::new();
+                for (i, spec) in targets.iter().enumerate() {
+                    if spec.count == 0 {
+                        continue;
+                    }
+                    let fresh: Vec<_> = legal_choices[i]
+                        .iter()
+                        .filter(|c| !chosen.contains(*c))
+                        .copied()
+                        .collect();
+                    let pool = if fresh.is_empty() {
+                        &legal_choices[i]
+                    } else {
+                        &fresh
+                    };
+                    if let Some(&first) = pool.first() {
+                        chosen.push(first);
+                    }
+                }
+                if chosen.len() == targets.iter().filter(|t| t.count > 0).count() {
+                    raw.push(Decision::ChooseTargets { targets: chosen });
+                }
+
+                // Reverse pick of distinct choices
+                let mut rev_chosen = Vec::new();
+                for (i, spec) in targets.iter().enumerate() {
+                    if spec.count == 0 {
+                        continue;
+                    }
+                    let fresh: Vec<_> = legal_choices[i]
+                        .iter()
+                        .filter(|c| !rev_chosen.contains(*c))
+                        .copied()
+                        .collect();
+                    let pool = if fresh.is_empty() {
+                        &legal_choices[i]
+                    } else {
+                        &fresh
+                    };
+                    if let Some(&last) = pool.last() {
+                        rev_chosen.push(last);
+                    }
+                }
+                if rev_chosen.len() == targets.iter().filter(|t| t.count > 0).count() {
+                    raw.push(Decision::ChooseTargets {
+                        targets: rev_chosen,
+                    });
+                }
+            }
+        }
+        DecisionRequest::PayMana {
+            can_auto_pay,
+            mana_abilities,
+            cancellable,
+            ..
+        } => {
+            if *can_auto_pay {
+                raw.push(Decision::PayMana { auto: true });
+            }
+            for a in mana_abilities {
+                if let PriorityAction::ActivateAbility {
+                    group_id,
+                    ability_index,
+                    ..
+                } = a
+                {
+                    raw.push(Decision::ActivateAbility {
+                        group_id: *group_id,
+                        ability_index: *ability_index,
+                        qty: Qty::ONE,
+                        color_choices: None,
+                    });
+                }
+            }
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+        }
+        DecisionRequest::ChooseColorChoice {
+            options, amount, ..
+        } => {
+            for color in options {
+                raw.push(Decision::ChooseColorChoice {
+                    choices: vec![(*color, amount.clone())],
+                });
+            }
+        }
+        DecisionRequest::DeclareAttackers {
+            legal_attackers,
+            defenders,
+            ..
+        } => {
+            raw.push(Decision::DeclareAttackers {
+                attacks: Vec::new(),
+            });
+            for def in defenders {
+                // All out attack
+                if !legal_attackers.is_empty() {
+                    raw.push(Decision::DeclareAttackers {
+                        attacks: legal_attackers
+                            .iter()
+                            .map(|&id| (id, Qty::ONE, *def))
+                            .collect(),
+                    });
+                }
+                // Single attacker
+                for &id in legal_attackers {
+                    raw.push(Decision::DeclareAttackers {
+                        attacks: vec![(id, Qty::ONE, *def)],
+                    });
+                }
+            }
+        }
+        DecisionRequest::DeclareBlockers {
+            legal_blockers,
+            attackers,
+            ..
+        } => {
+            raw.push(Decision::DeclareBlockers { blocks: Vec::new() });
+            for &blk in legal_blockers {
+                for &att in attackers {
+                    raw.push(Decision::DeclareBlockers {
+                        blocks: vec![BlockAssignment {
+                            blocker: blk,
+                            blockers: Qty::ONE,
+                            attacker: att,
+                            attackers: Qty::ONE,
+                            with_block: None,
+                        }],
+                    });
+                }
+            }
+        }
+        DecisionRequest::AssignCombatDamage { choices, .. } => {
+            raw.push(Decision::AssignCombatDamage {
+                assignments: choices.iter().map(|c| c.suggested.clone()).collect(),
+            });
+        }
+        DecisionRequest::OrderTriggers { groups, .. } => {
+            raw.push(Decision::OrderTriggers {
+                order: (0..groups.len()).collect(),
+            });
+            if groups.len() > 1 {
+                raw.push(Decision::OrderTriggers {
+                    order: (0..groups.len()).rev().collect(),
+                });
+            }
+        }
+        DecisionRequest::ChooseReplacement { options, .. } => {
+            for i in 0..options.len() {
+                raw.push(Decision::ChooseReplacement { option_index: i });
+            }
+        }
+        DecisionRequest::ChooseModes {
+            legal_modes,
+            min_modes,
+            max_modes,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            if legal_modes.len() >= *min_modes {
+                raw.push(Decision::ChooseModes {
+                    modes: legal_modes.iter().take(*min_modes).copied().collect(),
+                });
+                if *max_modes > *min_modes && legal_modes.len() >= *max_modes {
+                    raw.push(Decision::ChooseModes {
+                        modes: legal_modes.iter().take(*max_modes).copied().collect(),
+                    });
+                }
+            }
+        }
+        DecisionRequest::ChooseX {
+            min,
+            max,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            raw.push(Decision::ChooseX {
+                x_value: min.clone(),
+            });
+            let min_i64 = min.to_i64().unwrap_or(0);
+            if let Some(max_qty) = max {
+                let max_i64 = max_qty.to_i64().unwrap_or(min_i64);
+                if max_i64 > min_i64 {
+                    raw.push(Decision::ChooseX {
+                        x_value: Qty::from(min_i64 + 1),
+                    });
+                    raw.push(Decision::ChooseX {
+                        x_value: max_qty.clone(),
+                    });
+                }
+            } else {
+                raw.push(Decision::ChooseX {
+                    x_value: Qty::from(min_i64 + 1),
+                });
+                raw.push(Decision::ChooseX {
+                    x_value: Qty::from(min_i64 + 3),
+                });
+            }
+        }
+        DecisionRequest::ChooseSacrifice {
+            count,
+            options,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            let needed = count.to_i64().unwrap_or(1);
+            let mut choices = Vec::new();
+            let mut so_far = 0i64;
+            for (gid, qty) in options {
+                if so_far >= needed {
+                    break;
+                }
+                let q = qty.to_i64().unwrap_or(1);
+                let take = (needed - so_far).min(q);
+                choices.push((*gid, Qty::from(take)));
+                so_far += take;
+            }
+            if so_far >= needed {
+                raw.push(Decision::ChooseSacrifice { choices });
+            }
+        }
+        DecisionRequest::ChooseCrew {
+            power,
+            options,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            let mut choices = Vec::new();
+            let mut total = 0i64;
+            for (gid, qty, p) in options {
+                if total >= i64::from(*power) {
+                    break;
+                }
+                let per = i64::from(*p).max(1);
+                let have = qty.to_i64().unwrap_or(1);
+                let need = (i64::from(*power) - total + per - 1) / per;
+                let take = need.min(have);
+                choices.push((*gid, Qty::from(take)));
+                total += take * i64::from(*p);
+            }
+            if total >= i64::from(*power) {
+                raw.push(Decision::ChooseCrew { choices });
+            }
+        }
+        DecisionRequest::ChooseOptional { .. } => {
+            raw.push(Decision::ChooseOptional { accept: true });
+            raw.push(Decision::ChooseOptional { accept: false });
+        }
+        DecisionRequest::ChooseFace {
+            options,
+            cancellable,
+            ..
+        } => {
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+            for i in 0..options.len() {
+                raw.push(Decision::ChooseFace { choice_index: i });
+            }
+        }
+        DecisionRequest::PayWard { .. } => {
+            raw.push(Decision::PayWard { pay: true });
+            raw.push(Decision::PayWard { pay: false });
+        }
+        DecisionRequest::PayUnless { .. } => {
+            raw.push(Decision::PayUnless { pay: true });
+            raw.push(Decision::PayUnless { pay: false });
+        }
+        DecisionRequest::ChooseCopy { candidates, .. } => {
+            raw.push(Decision::ChooseCopy { choice: None });
+            for &c in candidates {
+                raw.push(Decision::ChooseCopy { choice: Some(c) });
+            }
+        }
+        DecisionRequest::ChooseLegend { options, .. } => {
+            for &keep in options {
+                raw.push(Decision::ChooseLegend { keep });
+            }
+        }
+        DecisionRequest::GameOver(_) => {
+            return Vec::new();
+        }
+    }
+
+    // Filter to retain only decisions that submit successfully
+    let mut verified: Vec<Decision> = raw.into_iter().filter(|d| is_legal(game, d)).collect();
+
+    // Deduplicate
+    let mut deduped = Vec::with_capacity(verified.len());
+    for d in verified.drain(..) {
+        if !deduped.contains(&d) {
+            deduped.push(d);
+        }
+    }
+
+    // Ensure candidate list is never empty while a request is pending
+    if deduped.is_empty() {
+        let mut fallback_rng = Rng::seed_from_u64(1337);
+        if let Some(legal) = generate_legal_decision(game, &mut fallback_rng)
+            && is_legal(game, &legal)
+        {
+            deduped.push(legal);
+        }
+        if deduped.is_empty() {
+            // Absolute last resort fallback
+            if is_legal(game, &Decision::PassPriority) {
+                deduped.push(Decision::PassPriority);
+            } else if is_legal(game, &Decision::Keep) {
+                deduped.push(Decision::Keep);
+            }
+        }
+    }
+
+    deduped
+}
+
+/// Generates a lazy iterator over legal decisions for the pending request.
+pub fn all_legal_decisions(game: &Game) -> impl Iterator<Item = Decision> + '_ {
+    let raw_iter = generate_raw_decisions(game);
+    raw_iter.filter(move |d| is_legal(game, d))
+}
+
+fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_> {
+    let Some(req) = &game.pending_request else {
+        return Box::new(std::iter::empty());
+    };
+
+    match req {
+        DecisionRequest::Mulligan { .. } => {
+            Box::new(vec![Decision::Keep, Decision::Mulligan].into_iter())
+        }
+        DecisionRequest::LondonMulliganBottom { seat, cards, count } => {
+            let count = *count;
+            if count == 0 {
+                Box::new(std::iter::once(Decision::LondonMulliganBottom {
+                    card_ids: Vec::new(),
+                }))
+            } else {
+                let mut expanded = Vec::new();
+                if let Some(player) = game.players.get(*seat) {
+                    for g in &player.hand.groups {
+                        let q = g.qty.to_usize().unwrap_or(1);
+                        for _ in 0..q {
+                            expanded.push(g.id);
+                        }
+                    }
+                }
+                if expanded.len() < count {
+                    for &cid in cards {
+                        while expanded.len() < count {
+                            expanded.push(cid);
+                        }
+                    }
+                }
+                let mut combs = combinations(&expanded, count);
+                let mut deduped = Vec::with_capacity(combs.len());
+                for mut c in combs.drain(..) {
+                    c.sort();
+                    if !deduped.contains(&c) {
+                        deduped.push(c);
+                    }
+                }
+                Box::new(
+                    deduped
+                        .into_iter()
+                        .map(|card_ids| Decision::LondonMulliganBottom { card_ids }),
+                )
+            }
+        }
+        DecisionRequest::Priority { actions, .. } => {
+            let mut direct = vec![Decision::PassPriority];
+            let mut qty_abilities = Vec::new();
+
+            for a in actions {
+                match a {
+                    PriorityAction::PlayLand { group_id } => {
+                        direct.push(Decision::PlayLand {
+                            group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::CastSpell { group_id } => {
+                        direct.push(Decision::CastSpell {
+                            group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::ActivateAbility {
+                        group_id,
+                        ability_index,
+                        qty,
+                        ..
+                    } => {
+                        let max_q = qty.to_i64().unwrap_or(1).clamp(1, 1000);
+                        qty_abilities.push((*group_id, *ability_index, max_q));
+                    }
+                }
+            }
+
+            let qty_iter = qty_abilities.into_iter().flat_map(|(gid, idx, max_q)| {
+                (1..=max_q).map(move |q| Decision::ActivateAbility {
+                    group_id: gid,
+                    ability_index: idx,
+                    qty: Qty::from(q),
+                    color_choices: None,
+                })
+            });
+
+            Box::new(direct.into_iter().chain(qty_iter))
+        }
+        DecisionRequest::DiscardToHandSize { seat, cards, count } => {
+            let count = *count;
+            if count == 0 {
+                Box::new(std::iter::once(Decision::Discard {
+                    card_ids: Vec::new(),
+                }))
+            } else {
+                let mut expanded = Vec::new();
+                if let Some(player) = game.players.get(*seat) {
+                    for g in &player.hand.groups {
+                        let q = g.qty.to_usize().unwrap_or(1);
+                        for _ in 0..q {
+                            expanded.push(g.id);
+                        }
+                    }
+                }
+                if expanded.len() < count {
+                    for &cid in cards {
+                        while expanded.len() < count {
+                            expanded.push(cid);
+                        }
+                    }
+                }
+                let mut combs = combinations(&expanded, count);
+                let mut deduped = Vec::with_capacity(combs.len());
+                for mut c in combs.drain(..) {
+                    c.sort();
+                    if !deduped.contains(&c) {
+                        deduped.push(c);
+                    }
+                }
+                Box::new(
+                    deduped
+                        .into_iter()
+                        .map(|card_ids| Decision::Discard { card_ids }),
+                )
+            }
+        }
+        DecisionRequest::ChooseTargets {
+            targets,
+            legal_choices,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            if targets.is_empty() || targets.iter().all(|t| t.count == 0) {
+                list.push(Decision::ChooseTargets {
+                    targets: Vec::new(),
+                });
+            } else {
+                let active_slots: Vec<usize> = targets
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| t.count > 0)
+                    .map(|(i, _)| i)
+                    .collect();
+                let mut per_slot = Vec::new();
+                for &slot in &active_slots {
+                    if slot < legal_choices.len() {
+                        per_slot.push(legal_choices[slot].clone());
+                    } else {
+                        per_slot.push(Vec::new());
+                    }
+                }
+                // Generate cartesian product
+                let assignments = cartesian_product(&per_slot);
+                for assign in assignments {
+                    list.push(Decision::ChooseTargets { targets: assign });
+                }
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::PayMana {
+            can_auto_pay,
+            mana_abilities,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *can_auto_pay {
+                list.push(Decision::PayMana { auto: true });
+            }
+            for a in mana_abilities {
+                if let PriorityAction::ActivateAbility {
+                    group_id,
+                    ability_index,
+                    ..
+                } = a
+                {
+                    list.push(Decision::ActivateAbility {
+                        group_id: *group_id,
+                        ability_index: *ability_index,
+                        qty: Qty::ONE,
+                        color_choices: None,
+                    });
+                }
+            }
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseColorChoice {
+            options, amount, ..
+        } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|color| Decision::ChooseColorChoice {
+                    choices: vec![(*color, amount.clone())],
+                })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::DeclareAttackers {
+            legal_attackers,
+            defenders,
+            ..
+        } => {
+            // Lazy combinations of attackers
+            let mut list = vec![Decision::DeclareAttackers {
+                attacks: Vec::new(),
+            }];
+            for def in defenders {
+                for &id in legal_attackers {
+                    list.push(Decision::DeclareAttackers {
+                        attacks: vec![(id, Qty::ONE, *def)],
+                    });
+                }
+                if legal_attackers.len() > 1 {
+                    list.push(Decision::DeclareAttackers {
+                        attacks: legal_attackers
+                            .iter()
+                            .map(|&id| (id, Qty::ONE, *def))
+                            .collect(),
+                    });
+                }
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::DeclareBlockers {
+            legal_blockers,
+            attackers,
+            ..
+        } => {
+            let mut list = vec![Decision::DeclareBlockers { blocks: Vec::new() }];
+            for &blk in legal_blockers {
+                for &att in attackers {
+                    list.push(Decision::DeclareBlockers {
+                        blocks: vec![BlockAssignment {
+                            blocker: blk,
+                            blockers: Qty::ONE,
+                            attacker: att,
+                            attackers: Qty::ONE,
+                            with_block: None,
+                        }],
+                    });
+                }
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::AssignCombatDamage { choices, .. } => {
+            Box::new(std::iter::once(Decision::AssignCombatDamage {
+                assignments: choices.iter().map(|c| c.suggested.clone()).collect(),
+            }))
+        }
+        DecisionRequest::OrderTriggers { groups, .. } => {
+            let mut list = vec![Decision::OrderTriggers {
+                order: (0..groups.len()).collect(),
+            }];
+            if groups.len() > 1 {
+                list.push(Decision::OrderTriggers {
+                    order: (0..groups.len()).rev().collect(),
+                });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseReplacement { options, .. } => {
+            let list: Vec<Decision> = (0..options.len())
+                .map(|i| Decision::ChooseReplacement { option_index: i })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseModes {
+            legal_modes,
+            min_modes,
+            max_modes,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            for k in *min_modes..=(*max_modes).min(legal_modes.len()) {
+                for comb in combinations(legal_modes, k) {
+                    list.push(Decision::ChooseModes { modes: comb });
+                }
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseX {
+            min,
+            max,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            let min_i64 = min.to_i64().unwrap_or(0);
+            let max_i64 = max
+                .as_ref()
+                .and_then(|m| m.to_i64())
+                .unwrap_or(min_i64 + 10);
+            for x in min_i64..=max_i64 {
+                list.push(Decision::ChooseX {
+                    x_value: Qty::from(x),
+                });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseSacrifice {
+            count,
+            options,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            let needed = count.to_i64().unwrap_or(1);
+            let mut choices = Vec::new();
+            let mut so_far = 0i64;
+            for (gid, qty) in options {
+                if so_far >= needed {
+                    break;
+                }
+                let q = qty.to_i64().unwrap_or(1);
+                let take = (needed - so_far).min(q);
+                choices.push((*gid, Qty::from(take)));
+                so_far += take;
+            }
+            if so_far >= needed {
+                list.push(Decision::ChooseSacrifice { choices });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseCrew {
+            power,
+            options,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            let mut choices = Vec::new();
+            let mut total = 0i64;
+            for (gid, qty, p) in options {
+                if total >= i64::from(*power) {
+                    break;
+                }
+                let per = i64::from(*p).max(1);
+                let have = qty.to_i64().unwrap_or(1);
+                let need = (i64::from(*power) - total + per - 1) / per;
+                let take = need.min(have);
+                choices.push((*gid, Qty::from(take)));
+                total += take * i64::from(*p);
+            }
+            if total >= i64::from(*power) {
+                list.push(Decision::ChooseCrew { choices });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseOptional { .. } => Box::new(
+            vec![
+                Decision::ChooseOptional { accept: true },
+                Decision::ChooseOptional { accept: false },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ChooseFace {
+            options,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            for i in 0..options.len() {
+                list.push(Decision::ChooseFace { choice_index: i });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::PayWard { .. } => Box::new(
+            vec![
+                Decision::PayWard { pay: true },
+                Decision::PayWard { pay: false },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::PayUnless { .. } => Box::new(
+            vec![
+                Decision::PayUnless { pay: true },
+                Decision::PayUnless { pay: false },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ChooseCopy { candidates, .. } => {
+            let mut list = vec![Decision::ChooseCopy { choice: None }];
+            for &c in candidates {
+                list.push(Decision::ChooseCopy { choice: Some(c) });
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseLegend { options, .. } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|&keep| Decision::ChooseLegend { keep })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::GameOver(_) => Box::new(std::iter::empty()),
+    }
+}
+
+fn combinations<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {
+    if k == 0 {
+        return vec![Vec::new()];
+    }
+    if items.len() < k {
+        return Vec::new();
+    }
+    let mut res = Vec::new();
+    fn recurse<T: Clone>(
+        items: &[T],
+        k: usize,
+        start: usize,
+        current: &mut Vec<T>,
+        res: &mut Vec<Vec<T>>,
+    ) {
+        if current.len() == k {
+            res.push(current.clone());
+            return;
+        }
+        for i in start..items.len() {
+            current.push(items[i].clone());
+            recurse(items, k, i + 1, current, res);
+            current.pop();
+        }
+    }
+    recurse(items, k, 0, &mut Vec::new(), &mut res);
+    res
+}
+
+fn cartesian_product<T: Clone>(pools: &[Vec<T>]) -> Vec<Vec<T>> {
+    if pools.is_empty() {
+        return vec![Vec::new()];
+    }
+    let mut result = vec![Vec::new()];
+    for pool in pools {
+        if pool.is_empty() {
+            return Vec::new();
+        }
+        let mut next = Vec::new();
+        for item in pool {
+            for existing in &result {
+                let mut extended = existing.clone();
+                extended.push(item.clone());
+                next.push(extended);
+            }
+        }
+        result = next;
+    }
+    result
+}

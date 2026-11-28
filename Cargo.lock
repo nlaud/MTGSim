@@ -785,7 +785,15 @@ name = "mtg-sim"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "fake-scryfall",
+ "mtg-cards",
  "mtg-core",
+ "mtg-ir",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
