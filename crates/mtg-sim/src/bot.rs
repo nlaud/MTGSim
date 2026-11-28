@@ -8,6 +8,7 @@ use mtg_core::rng::Rng;
 use mtg_core::view::SeatView;
 
 pub use crate::bots::heuristic::HeuristicBot;
+pub use crate::bots::search::SearchBot;
 
 /// A bot that plays Magic: The Gathering seats.
 pub trait Bot: Send {

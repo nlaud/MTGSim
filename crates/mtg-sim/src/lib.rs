@@ -6,7 +6,8 @@ pub mod decks;
 pub mod runner;
 
 pub use bot::{
-    Bot, BotContext, HeuristicBot, RandomBot, all_legal_decisions, candidate_decisions, is_legal,
+    Bot, BotContext, HeuristicBot, RandomBot, SearchBot, all_legal_decisions, candidate_decisions,
+    is_legal,
 };
 pub use decks::{LoadedDeck, build_catalog, build_catalog_for_decks, load_deck};
 pub use runner::{

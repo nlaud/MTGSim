@@ -208,7 +208,6 @@ impl std::ops::Deref for CharacteristicsCache {
 }
 
 /// Main game engine struct for rules, state, decisions and views.
-#[derive(Clone)]
 pub struct Game {
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
@@ -305,6 +304,78 @@ pub struct Game {
 }
 
 pub use crate::combat::CombatMove;
+
+impl Clone for Game {
+    fn clone(&self) -> Self {
+        Self {
+            config: self.config.clone(),
+            decks: self.decks.clone(),
+            seed: self.seed,
+            rng: self.rng.clone(),
+            catalog: Arc::clone(&self.catalog),
+            next_group_id: self.next_group_id,
+            players: self.players.clone(),
+            battlefield: self.battlefield.clone(),
+            stack: self.stack.clone(),
+            exile: self.exile.clone(),
+            command: self.command.clone(),
+            lki: self.lki.clone(),
+            starting_player: self.starting_player,
+            active_player: self.active_player,
+            priority_player: self.priority_player,
+            turn_number: self.turn_number,
+            phase: self.phase,
+            step: self.step,
+            consecutive_passes: self.consecutive_passes,
+            lands_played_this_turn: self.lands_played_this_turn,
+            lands_arrived_this_turn: self.lands_arrived_this_turn.clone(),
+            has_drawn_this_turn: self.has_drawn_this_turn,
+            has_discarded_in_cleanup: self.has_discarded_in_cleanup,
+            attacks: self.attacks.clone(),
+            blocks: self.blocks.clone(),
+            combat_damage_events: self.combat_damage_events.clone(),
+            stack_just_resolved: self.stack_just_resolved,
+            game_events: self.game_events.clone(),
+            declared_attackers_this_step: self.declared_attackers_this_step,
+            declared_blockers_this_step: self.declared_blockers_this_step,
+            blockers_declared_by: self.blockers_declared_by.clone(),
+            first_strike_damage_done: self.first_strike_damage_done,
+            regular_damage_done: self.regular_damage_done,
+            damage_assignments: self.damage_assignments.clone(),
+            pending_resolution: self.pending_resolution.clone(),
+            delayed_triggers: self.delayed_triggers.clone(),
+            granted_triggers: self.granted_triggers.clone(),
+            pending_triggers: self.pending_triggers.clone(),
+            pending_trigger: self.pending_trigger.clone(),
+            continuous_effects: self.continuous_effects.clone(),
+            effect_mismatches: self.effect_mismatches.clone(),
+            replacement_effects: self.replacement_effects.clone(),
+            next_effect_id: self.next_effect_id,
+            next_replacement_id: self.next_replacement_id,
+            next_timestamp: self.next_timestamp,
+            characteristics_generation: self.characteristics_generation,
+            characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
+            pending_replacement: self.pending_replacement.clone(),
+            pending_enter_copy: self.pending_enter_copy.clone(),
+            copy_art: self.copy_art.clone(),
+            pending_retarget: self.pending_retarget,
+            blocked_attackers: self.blocked_attackers.clone(),
+            loop_recorder: self.loop_recorder.clone(),
+            loop_detector: self.loop_detector.clone(),
+            stage: self.stage.clone(),
+            decision_log: self.decision_log.clone(),
+            pending_request: self.pending_request.clone(),
+            pending_cast: self.pending_cast.clone(),
+            cast_checkpoint: self.cast_checkpoint.clone(),
+            pending_activation: self.pending_activation.clone(),
+            activation_sacrifice: self.activation_sacrifice.clone(),
+            activation_crew: self.activation_crew.clone(),
+            pending_optional: self.pending_optional,
+            optional_accepted: self.optional_accepted,
+            log_events: self.log_events.clone(),
+        }
+    }
+}
 
 impl Game {
     pub fn new(
