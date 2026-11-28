@@ -23,23 +23,14 @@ impl EndpointClass {
     }
 }
 
+/// Spaces the requests of each endpoint class. The last request of a class is `None` until the
+/// first one, so the first request never waits.
+#[derive(Default)]
 pub struct RateLimiter {
-    last_named: Instant,
-    last_manifest: Instant,
-    last_general: Instant,
+    last_named: Option<Instant>,
+    last_manifest: Option<Instant>,
+    last_general: Option<Instant>,
     blocked_until: Option<Instant>,
-}
-
-impl Default for RateLimiter {
-    fn default() -> Self {
-        let past = Instant::now() - Duration::from_secs(100);
-        Self {
-            last_named: past,
-            last_manifest: past,
-            last_general: past,
-            blocked_until: None,
-        }
-    }
 }
 
 impl RateLimiter {
@@ -62,12 +53,14 @@ impl RateLimiter {
             EndpointClass::General => (self.last_general, class.min_spacing()),
         };
 
-        let elapsed = now.duration_since(last_call);
-        if elapsed < min_space {
-            std::thread::sleep(min_space - elapsed);
+        if let Some(last_call) = last_call {
+            let elapsed = now.saturating_duration_since(last_call);
+            if elapsed < min_space {
+                std::thread::sleep(min_space - elapsed);
+            }
         }
 
-        let updated_now = Instant::now();
+        let updated_now = Some(Instant::now());
         match class {
             EndpointClass::NamedOrSearch => self.last_named = updated_now,
             EndpointClass::Manifest => self.last_manifest = updated_now,

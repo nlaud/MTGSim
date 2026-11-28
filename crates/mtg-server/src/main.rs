@@ -24,6 +24,10 @@ struct Args {
     #[arg(long, default_value = "data")]
     data_dir: PathBuf,
 
+    /// The only folder the server opens runs from.
+    #[arg(long, default_value = "runs")]
+    runs_dir: PathBuf,
+
     #[arg(long)]
     scryfall_api_base: Option<String>,
 }
@@ -57,6 +61,7 @@ async fn main() {
         cache_dir: args.cache_dir,
         data_dir: args.data_dir,
         scryfall_api_base: args.scryfall_api_base,
+        runs_dir: args.runs_dir,
     };
 
     let app = mtg_server::app_with_options(opts);

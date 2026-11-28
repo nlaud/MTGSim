@@ -23,6 +23,7 @@ import type { SeatView } from '../generated/SeatView';
 import type { ServerMessage } from '../generated/ServerMessage';
 import type { ManaColor } from '../generated/ManaColor';
 import type { Qty } from '../generated/Qty';
+import type { ReplayFrameResponse } from '../generated/ReplayFrameResponse';
 import type { TargetChoice } from '../generated/TargetChoice';
 import type { TokenDef } from '../generated/TokenDef';
 import type { ZoneId } from '../generated/ZoneId';
@@ -184,20 +185,41 @@ function serialFrom(start: number): () => number {
 
 interface ActiveGameScreenProps {
   /** Leaves the game for the new game screen. */
-  onLeaveGame: () => void;
-  gameId: string;
-  onError: (msg: string) => void;
-  onSwitchGame: (newGameId: string) => void;
+  onLeaveGame?: (() => void) | undefined;
+  gameId?: string | undefined;
+  onError?: ((msg: string) => void) | undefined;
+  onSwitchGame?: ((newGameId: string) => void) | undefined;
+  readOnly?: boolean | undefined;
+  readOnlyFrame?: ReplayFrameResponse | null | undefined;
+  readOnlyPov?: PointOfView | undefined;
+  onPovChange?: ((pov: PointOfView) => void) | undefined;
+  replayControls?: React.ReactNode | undefined;
 }
 
-function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: ActiveGameScreenProps) {
+function ActiveGameScreen({
+  gameId,
+  onError,
+  onSwitchGame,
+  onLeaveGame,
+  readOnly = false,
+  readOnlyFrame = null,
+  readOnlyPov,
+  onPovChange,
+  replayControls,
+}: ActiveGameScreenProps) {
   // The sockets live as long as the game screen. A new error callback from the parent must
   // not close and reopen them, so the socket effect reads the callback through a ref.
   const onErrorRef = useRef(onError);
   useEffect(() => {
     onErrorRef.current = onError;
   }, [onError]);
-  const [pov, setPov] = useState<PointOfView>(0);
+  const handleNewGame = () => {
+    if (onLeaveGame) {
+      onLeaveGame();
+    }
+  };
+  const [internalPov, setInternalPov] = useState<PointOfView>(0);
+  const pov = readOnly && readOnlyPov !== undefined ? readOnlyPov : internalPov;
 
   // Game Views
   const [fullView, setFullView] = useState<FullView | null>(null);
@@ -482,6 +504,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   // The point of view, mirrored in a ref for the presentation queue below.
   const povRef = useRef<PointOfView>(pov);
+  useEffect(() => {
+    povRef.current = pov;
+  }, [pov]);
 
   /**
    * Presentation queue. Every change to what the table shows runs here, one step at a
@@ -499,15 +524,27 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   /** A land the player clicked, which glides to the battlefield when its view arrives. */
   const pendingMoveRef = useRef<PendingMove | null>(null);
 
-  const switchPov = useCallback(async (next: PointOfView) => {
-    if (povRef.current === next) {
-      return;
-    }
-    await runTableTransition('pov', () => {
-      povRef.current = next;
-      setPov(next);
-    });
-  }, []);
+  const onPovChangeRef = useRef(onPovChange);
+  useEffect(() => {
+    onPovChangeRef.current = onPovChange;
+  }, [onPovChange]);
+
+  const switchPov = useCallback(
+    async (next: PointOfView) => {
+      if (povRef.current === next) {
+        return;
+      }
+      await runTableTransition('pov', () => {
+        povRef.current = next;
+        if (readOnly && onPovChangeRef.current) {
+          onPovChangeRef.current(next);
+        } else {
+          setInternalPov(next);
+        }
+      });
+    },
+    [readOnly],
+  );
 
   /** Changes the point of view after anything already queued has played. */
   const requestPov = useCallback(
@@ -518,6 +555,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   );
 
   useEffect(() => {
+    if (readOnly && readOnlyFrame) {
+      const v = readOnlyFrame.view;
+      syncHandOrders(v);
+      inspectCardIds(v);
+    }
+  }, [readOnly, readOnlyFrame, syncHandOrders, inspectCardIds]);
+
+  useEffect(() => {
+    if (readOnly || !gameId) {
+      return;
+    }
     const sockets = socketsRef.current;
     let disposed = false;
     const batches = new Map<number, Batch>();
@@ -742,7 +790,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             setLoopError(msg.message);
             return;
           }
-          onErrorRef.current(msg.message);
+          onErrorRef.current?.(msg.message);
           // A refused division of damage asks again.
           setDamageSentAt(null);
           return;
@@ -784,7 +832,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     };
 
     fullWs.onerror = () => {
-      onErrorRef.current('Connection error. Server may not know this game.');
+      onErrorRef.current?.('Connection error. Server may not know this game.');
     };
 
     return () => {
@@ -803,15 +851,21 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       }
       sockets.seats.clear();
     };
-  }, [gameId, inspectCardIds, syncHandOrders, enqueueStep, switchPov]);
+  }, [gameId, readOnly, inspectCardIds, syncHandOrders, enqueueStep, switchPov]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
-    fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null;
+    readOnly && readOnlyFrame
+      ? readOnlyFrame.decisionRequest
+      : (fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null);
 
   // Active view based on point of view
   const currentView: FullView | SeatView | null =
-    pov === 'sandbox' ? fullView : (seatViews[pov] ?? fullView);
+    readOnly && readOnlyFrame
+      ? readOnlyFrame.view
+      : pov === 'sandbox'
+        ? fullView
+        : (seatViews[pov] ?? fullView);
 
   // Player names
   const playerCount = currentView ? currentView.players.length : 2;
@@ -820,6 +874,9 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   // Send a decision through the appropriate socket
   const sendDecision = useCallback(
     (decision: Decision, isSandbox = false) => {
+      if (readOnly) {
+        return;
+      }
       if (isSandbox) {
         if (socketsRef.current.full?.readyState === WebSocket.OPEN) {
           socketsRef.current.full.send(encodeClientMessage({ type: 'decision', decision }));
@@ -840,7 +897,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         socketsRef.current.full.send(encodeClientMessage({ type: 'decision', decision }));
       }
     },
-    [activeRequest, currentView],
+    [activeRequest, currentView, readOnly],
   );
 
   useEffect(() => {
@@ -1268,12 +1325,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   };
 
   const handleRewind = async (upto: number) => {
+    if (!gameId) return;
     try {
       const replay = await fetchGameReplay(gameId);
       const newGameId = await startReplayGame({ replay, upto });
-      onSwitchGame(newGameId);
+      onSwitchGame?.(newGameId);
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : 'Rewind failed');
+      onError?.(err instanceof Error ? err.message : 'Rewind failed');
     }
   };
 
@@ -1349,7 +1407,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const priorityPlayerName =
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
   const canViewerAct =
-    pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
+    !readOnly &&
+    (pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat);
 
   // The spell or ability that asks the pending question, with its rules text, as the stack
   // shows it. Its name is also the name the dialogs use, when the engine knows it.
@@ -1476,6 +1535,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
     const libraryCount = 'libraryCount' in player ? player.libraryCount : sumQty(player.library);
     const handCount = 'handCount' in player ? player.handCount : sumQty(player.hand);
+    const revealedHand =
+      pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand) ? player.hand : null;
     return (
       <SeatBattlefield
         key={seatIdx}
@@ -1483,6 +1544,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         seatName={playerNames[seatIdx] ?? `Seat ${(seatIdx + 1).toString()}`}
         life={player.life}
         handCount={handCount}
+        revealedHand={revealedHand}
         manaPool={player.manaPool}
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
@@ -1540,13 +1602,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       playerNames={playerNames}
       pov={pov}
       onPovChange={requestPov}
+      hidePov={readOnly}
     />
   );
 
   return (
     <div className="table-screen" role="region" aria-label="Table screen" data-seats={playerCount}>
       {/* The turn and phase bar sits at the right of the top bar. */}
-      {topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar}
+      {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
 
       <div className="table-main">
         <div className="table-body">
@@ -1575,7 +1638,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 }
                 reason={activeRequest.reason}
                 details={currentView.log.filter((line) => line.includes(' lost: '))}
-                onNewGame={onLeaveGame}
+                onNewGame={handleNewGame}
               />
             )}
             {/* The hand floats over the bottom of the battlefield. It shows the top of its
@@ -1619,17 +1682,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               />
             </div>
 
-            <LoopControls
-              isRecording={isRecording}
-              onStartRecording={handleStartRecording}
-              onStopRecording={handleStopRecording}
-              onRepeatRecorded={handleRepeatRecorded}
-              errorMessage={loopError}
-              onClearError={() => {
-                setLoopError(null);
-              }}
-              disabled={activeRequest?.kind === 'gameOver'}
-            />
+            {!readOnly && (
+              <LoopControls
+                isRecording={isRecording}
+                onStartRecording={handleStartRecording}
+                onStopRecording={handleStopRecording}
+                onRepeatRecorded={handleRepeatRecorded}
+                errorMessage={loopError}
+                onClearError={() => {
+                  setLoopError(null);
+                }}
+                disabled={activeRequest?.kind === 'gameOver'}
+              />
+            )}
           </div>
 
           {/* Side Column */}
@@ -1648,7 +1713,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 }}
               />
               <GameLogPanel log={currentView.log} />
-              {pov === 'sandbox' && (
+              {!readOnly && pov === 'sandbox' && (
                 <SandboxPanel
                   playerCount={playerCount}
                   playerNames={playerNames}
@@ -1660,67 +1725,73 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 />
               )}
             </div>
-            <PassPriorityControl
-              priorityPlayerName={shownPriorityName}
-              canPass={canPassPriority}
-              onPass={handlePassPriority}
-              gameOver={activeRequest?.kind === 'gameOver'}
-              choiceText={choiceText(activeRequest, playerNames, currentView.step === 'cleanup')}
-              fullControl={controlSeat !== null && fullControl[controlSeat] === true}
-              controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
-              onToggleFullControl={
-                controlSeat !== null
-                  ? () => {
-                      toggleFullControl(controlSeat);
-                    }
-                  : undefined
-              }
-              waitingFor={waitingForSeat?.name ?? null}
-              onViewWaitingSeat={
-                waitingForSeat
-                  ? () => {
-                      requestPov(waitingForSeat.index);
-                    }
-                  : undefined
-              }
-              isPayMana={activeRequest?.kind === 'payMana'}
-              payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
-              payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
-              canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
-              onAutoPay={handleAutoPay}
-              confirmPick={handPick ?? undefined}
-              mulligan={
-                activeRequest?.kind === 'mulligan' && canViewerAct
-                  ? { onKeep: handleKeep, onMulligan: handleMulligan }
-                  : undefined
-              }
-              onCancelCast={canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined}
-              isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
-              attackCount={Array.from(pendingAttacks.values())
-                .reduce((sum, a) => sum + BigInt(a.qty), 0n)
-                .toString()}
-              onConfirmAttackers={handleConfirmAttackers}
-              isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
-              blockCount={pendingBlocks.reduce((sum, b) => sum + BigInt(b.blockers), 0n).toString()}
-              onConfirmBlockers={handleConfirmBlockers}
-              isTargeting={activeRequest?.kind === 'chooseTargets'}
-              targetCount={chosenTargets.length}
-              totalTargets={
-                activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
-              }
-              targetText={
-                activeRequest?.kind === 'chooseTargets'
-                  ? targetPromptText(
-                      activeRequest.targets,
-                      chosenTargets.length,
-                      playerNames,
-                      activeRequest.current.length > 0,
-                    )
-                  : undefined
-              }
-              targetAbility={targetAbility}
-              boardPick={boardPickPanel}
-            />
+            {!readOnly && (
+              <PassPriorityControl
+                priorityPlayerName={shownPriorityName}
+                canPass={canPassPriority}
+                onPass={handlePassPriority}
+                gameOver={activeRequest?.kind === 'gameOver'}
+                choiceText={choiceText(activeRequest, playerNames, currentView.step === 'cleanup')}
+                fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+                controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+                onToggleFullControl={
+                  controlSeat !== null
+                    ? () => {
+                        toggleFullControl(controlSeat);
+                      }
+                    : undefined
+                }
+                waitingFor={waitingForSeat?.name ?? null}
+                onViewWaitingSeat={
+                  waitingForSeat
+                    ? () => {
+                        requestPov(waitingForSeat.index);
+                      }
+                    : undefined
+                }
+                isPayMana={activeRequest?.kind === 'payMana'}
+                payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
+                payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+                canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
+                onAutoPay={handleAutoPay}
+                confirmPick={handPick ?? undefined}
+                mulligan={
+                  activeRequest?.kind === 'mulligan' && canViewerAct
+                    ? { onKeep: handleKeep, onMulligan: handleMulligan }
+                    : undefined
+                }
+                onCancelCast={
+                  canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
+                }
+                isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+                attackCount={Array.from(pendingAttacks.values())
+                  .reduce((sum, a) => sum + BigInt(a.qty), 0n)
+                  .toString()}
+                onConfirmAttackers={handleConfirmAttackers}
+                isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+                blockCount={pendingBlocks
+                  .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
+                  .toString()}
+                onConfirmBlockers={handleConfirmBlockers}
+                isTargeting={activeRequest?.kind === 'chooseTargets'}
+                targetCount={chosenTargets.length}
+                totalTargets={
+                  activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+                }
+                targetText={
+                  activeRequest?.kind === 'chooseTargets'
+                    ? targetPromptText(
+                        activeRequest.targets,
+                        chosenTargets.length,
+                        playerNames,
+                        activeRequest.current.length > 0,
+                      )
+                    : undefined
+                }
+                targetAbility={targetAbility}
+                boardPick={boardPickPanel}
+              />
+            )}
           </aside>
         </div>
 
@@ -1735,7 +1806,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       </div>
 
       {/* Sandbox move form, anchored to the clicked pile */}
-      {movePopover && (
+      {!readOnly && movePopover && (
         <MovePopover
           popoverState={movePopover}
           playerCount={playerCount}
@@ -2007,7 +2078,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   );
 }
 
-export function TableScreen() {
+export interface TableScreenProps {
+  readOnly?: boolean;
+  frame?: ReplayFrameResponse | null;
+  pov?: PointOfView;
+  onPovChange?: (pov: PointOfView) => void;
+  replayControls?: React.ReactNode;
+}
+
+export function TableScreen(props?: TableScreenProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const gameId = searchParams.get('game');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -2037,6 +2116,18 @@ export function TableScreen() {
     },
     [setSearchParams],
   );
+
+  if (props?.readOnly) {
+    return (
+      <ActiveGameScreen
+        readOnly
+        readOnlyFrame={props.frame}
+        readOnlyPov={props.pov}
+        onPovChange={props.onPovChange}
+        replayControls={props.replayControls}
+      />
+    );
+  }
 
   if (!gameId) {
     return <NewGameForm onGameStarted={handleGameStarted} errorMessage={errorMessage} />;

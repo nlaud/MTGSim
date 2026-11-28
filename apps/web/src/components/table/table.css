@@ -3612,3 +3612,327 @@ html.vt-pov .hand-dock {
 .hand-note:empty {
   display: none;
 }
+
+/* --- Replay Viewer Screen and Controls Bar --- */
+.replay-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  overflow: clip;
+  min-height: 0;
+  background: var(--t-bg);
+  color: var(--t-text);
+}
+
+.revealed-hand-row {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  gap: 6px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  min-height: 52px;
+  flex-shrink: 0;
+  background: rgb(0 0 0 / 0.15);
+  border-radius: 6px;
+  margin-bottom: 2px;
+}
+
+.revealed-hand-card {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 50px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.revealed-hand-card:hover {
+  transform: translateY(-4px) scale(1.08);
+  z-index: 10;
+}
+
+.revealed-hand-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+  display: block;
+  object-fit: cover;
+}
+
+.revealed-hand-fallback {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  color: var(--t-text);
+  font-size: 8px;
+  padding: 2px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.revealed-hand-qty {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--t-accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+.replay-controls-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--t-surface);
+  border-bottom: 1px solid var(--t-line);
+  color: var(--t-text);
+  font-size: 13px;
+  min-height: 48px;
+  user-select: none;
+  flex-shrink: 0;
+  z-index: 20;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.replay-step-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.replay-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 6px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.replay-btn:hover:not(:disabled) {
+  background: var(--t-line);
+  border-color: var(--t-accent);
+}
+
+.replay-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.replay-step-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t-muted);
+  white-space: nowrap;
+  width: 96px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-step-info strong {
+  color: var(--t-text);
+  font-weight: 600;
+}
+
+.replay-decision-pill {
+  display: inline-block;
+  width: 170px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+  padding: 2px 8px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--t-text);
+  text-align: center;
+}
+
+/* The scrubber takes the room the other controls leave. It shrinks before anything else, so
+   the bar stays on one line with a wider font, as on Linux, at 1024 wide. */
+.replay-scrubber-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 80px;
+  height: 28px;
+}
+
+.replay-scrubber {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--t-accent);
+  cursor: pointer;
+  margin: 0;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.replay-scrubber:focus,
+.replay-scrubber:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--t-accent);
+  border-radius: 4px;
+}
+
+.replay-turn-marks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.replay-turn-mark {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 12px;
+  background: rgb(255 255 255 / 0.45);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 1px;
+  transition:
+    background 0.15s,
+    height 0.15s;
+}
+
+.replay-turn-mark:hover {
+  background: var(--t-accent);
+  height: 14px;
+}
+
+.replay-turn-mark.active {
+  background: var(--t-accent);
+  width: 3px;
+  height: 14px;
+  box-shadow: 0 0 4px var(--t-accent);
+}
+
+.replay-turn-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+.replay-turn-input {
+  width: 52px;
+  height: 28px;
+  padding: 2px 6px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+
+.replay-turn-input:focus {
+  outline: none;
+  border-color: var(--t-accent);
+}
+
+/* The point of view shrinks after the scrubber, down to a short name. */
+.replay-perspective-control {
+  display: flex;
+  align-items: center;
+  min-width: 96px;
+}
+
+.replay-perspective-select {
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 2px 8px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.replay-perspective-select:focus {
+  outline: none;
+  border-color: var(--t-accent);
+}
+
+.replay-takeover-btn {
+  height: 28px;
+  padding: 0 12px;
+  background: var(--t-accent);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+
+.replay-takeover-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.replay-takeover-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.replay-table-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: clip;
+}

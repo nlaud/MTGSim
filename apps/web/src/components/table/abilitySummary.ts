@@ -1,8 +1,20 @@
 import type { Cost } from '../../generated/Cost';
+import type { CounterKind } from '../../generated/CounterKind';
 import type { Effect } from '../../generated/Effect';
 import type { Value } from '../../generated/Value';
 import type { Ability } from '../../generated/Ability';
 import { formatManaCost } from './manaCost';
+
+/** How each counter kind reads in a sentence, such as "Put 1 -1/-1 counter". */
+const COUNTER_NAMES: Record<CounterKind, string> = {
+  p1P1: '+1/+1',
+  m1M1: '-1/-1',
+  loyalty: 'loyalty',
+  defense: 'defense',
+  lore: 'lore',
+  shield: 'shield',
+  stun: 'stun',
+};
 
 /** Formats an atomic value (fixed quantity or variable) for display in summaries. */
 export function formatValue(val: Value): string {
@@ -99,7 +111,7 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('putCounters' in eff) {
     const c = formatValue(eff.putCounters.count);
-    return `Put ${c} ${eff.putCounters.counter} counter${c === '1' ? '' : 's'}`;
+    return `Put ${c} ${COUNTER_NAMES[eff.putCounters.counter]} counter${c === '1' ? '' : 's'}`;
   }
   if ('counterSpell' in eff) {
     return 'Counter target spell';

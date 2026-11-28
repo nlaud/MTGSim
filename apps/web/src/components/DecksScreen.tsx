@@ -16,6 +16,7 @@ import type { CardDetail } from '../generated/CardDetail';
 import type { DeckDetail } from '../generated/DeckDetail';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
+import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
@@ -24,7 +25,7 @@ import { CardStack } from './CardStack';
 import { MAX_STACKED_COPIES, STACK_STEP_PX } from './cardStackUtils';
 import { CardViewer } from './CardViewer';
 import { DecklistEditor } from './DecklistEditor';
-import { DeckTitle } from './DeckTitle';
+import { EditableTitle } from './EditableTitle';
 import { DeleteIcon, DuplicateIcon, EditIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
 
@@ -50,28 +51,6 @@ const SAVED_NOTE_MS = 2000;
 
 /** The number of shimmering placeholder cards while the first report for a deck loads. */
 const PLACEHOLDER_TILES = 8;
-
-const ALL_FORMATS: FormatKey[] = [
-  'standard',
-  'pioneer',
-  'modern',
-  'legacy',
-  'vintage',
-  'pauper',
-  'commander',
-  'freeform',
-];
-
-const FORMAT_LABELS: Record<FormatKey, string> = {
-  standard: 'Standard',
-  pioneer: 'Pioneer',
-  modern: 'Modern',
-  legacy: 'Legacy',
-  vintage: 'Vintage',
-  pauper: 'Pauper',
-  commander: 'Commander',
-  freeform: 'Freeform',
-};
 
 interface DeckGroup {
   format: FormatKey;
@@ -578,27 +557,27 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         {/* Middle Column: Deck Editor */}
         <main className="ed">
           <div className="deck-head">
-            <DeckTitle
+            <EditableTitle
               key={slug ?? 'none'}
               name={currentDeckName}
+              label="Deck name"
+              hint="Rename deck"
               onRename={handleRename}
-              aside={
-                <span className="save-state" role="status">
-                  {saveState.status === 'saving' && (
-                    <>
-                      <Spinner />
-                      Saving
-                    </>
-                  )}
-                  {saveState.status === 'saved' && 'Saved'}
-                  {saveState.status === 'error' && (
-                    <span className="save-error" title={saveState.message}>
-                      Not saved
-                    </span>
-                  )}
-                </span>
-              }
             />
+            <span className="save-state" role="status">
+              {saveState.status === 'saving' && (
+                <>
+                  <Spinner />
+                  Saving
+                </>
+              )}
+              {saveState.status === 'saved' && 'Saved'}
+              {saveState.status === 'error' && (
+                <span className="save-error" title={saveState.message}>
+                  Not saved
+                </span>
+              )}
+            </span>
 
             <select
               className="inp"

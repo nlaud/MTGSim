@@ -15,25 +15,31 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-fake-scryfall = { path = "crates/fake-scryfall" }
+fake-scryfall = { path = "crates/fake-scryfall", default-features = false }
 mtg-cards = { path = "crates/mtg-cards" }
 mtg-core = { path = "crates/mtg-core" }
 mtg-ir = { path = "crates/mtg-ir" }
+mtg-replay = { path = "crates/mtg-replay" }
 mtg-scenario = { path = "crates/mtg-scenario" }
+mtg-sim = { path = "crates/mtg-sim" }
 mtg-text = { path = "crates/mtg-text" }
 
 aho-corasick = "1.1.5"
 anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["ws"] }
 clap = { version = "4.6.7", features = ["derive"] }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 flate2 = "1.1.11"
 futures-core = "0.3.34"
 http-body-util = "0.1.5"
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
 png = "0.18.1"
+pyo3 = "0.30.1"
+pythonize = "0.30.0"
 regex = "1.13.1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+self_cell = "1.3.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
@@ -49,4 +55,14 @@ unicode-normalization = "0.1.26"
 ureq = "3.5.2"
 
 [profile.dev.package."*"]
+opt-level = 2
+
+# The engine and bots are too slow unoptimized for simulation heavy tests.
+[profile.dev.package.mtg-core]
+opt-level = 2
+
+[profile.dev.package.mtg-ir]
+opt-level = 2
+
+[profile.dev.package.mtg-sim]
 opt-level = 2

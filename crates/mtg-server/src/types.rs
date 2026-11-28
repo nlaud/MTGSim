@@ -1,7 +1,8 @@
 //! Server API request and response data types with TypeScript generation.
 
 use mtg_cards::{FormatKey, UpdatePhase};
-use mtg_core::{Decision, DecisionRequest, FormatConfig, FullView, ReplayFile, SeatView};
+pub use mtg_core::protocol::{ClientMessage, ServerMessage};
+use mtg_core::{FormatConfig, ReplayFile};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -13,6 +14,11 @@ pub struct CreateGameRequest {
     #[ts(type = "number | null")]
     pub seed: Option<u64>,
     pub config: Option<FormatConfig>,
+    /// One entry per seat: `null` for a human or outside client, or a built-in bot name
+    /// (`random`, `heuristic`, `search`) that the server plays itself.
+    #[serde(default)]
+    #[ts(optional)]
+    pub bots: Option<Vec<Option<String>>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -28,38 +34,6 @@ pub struct CreateGameResponse {
 pub struct ReplayGameRequest {
     pub replay: ReplayFile,
     pub upto: Option<usize>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum ServerMessage {
-    FullView {
-        view: FullView,
-        decision_request: Option<DecisionRequest>,
-    },
-    SeatView {
-        view: SeatView,
-        decision_request: Option<DecisionRequest>,
-    },
-    Error {
-        message: String,
-    },
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum ClientMessage {
-    Decision { decision: Decision },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]

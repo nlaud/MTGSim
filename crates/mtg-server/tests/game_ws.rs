@@ -103,6 +103,7 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         cache_dir: cache.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
     });
 
     // Card data, then two single-card-type decks so each seat has distinct hidden ids.
@@ -173,6 +174,19 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             .await
             .is_err()
     );
+
+    // Every connection starts with a hello that names its seat.
+    for (socket, seat) in [
+        (&mut seat0, json!(0)),
+        (&mut seat1, json!(1)),
+        (&mut full, Value::Null),
+    ] {
+        let (_, hello) = next_message(socket).await;
+        assert_eq!(hello["type"], "hello");
+        assert_eq!(hello["protocolVersion"], 1);
+        assert_eq!(hello["seat"], seat);
+        assert_eq!(hello["playerCount"], 2);
+    }
 
     let (_, first_full) = next_message(&mut full).await;
     let (_, first0) = next_message(&mut seat0).await;
@@ -273,6 +287,8 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             .await
             .unwrap()
             .0;
+    let (_, replay_hello) = next_message(&mut replay_full).await;
+    assert_eq!(replay_hello["type"], "hello");
     let (_, replay_first) = next_message(&mut replay_full).await;
     assert_eq!(
         serde_json::to_string(&replay_first["view"]).unwrap(),
@@ -305,6 +321,7 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
         cache_dir: cache.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
     });
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);

@@ -20,6 +20,7 @@ pub mod mana_pool;
 pub mod multiface;
 pub mod object;
 pub mod priority;
+pub mod protocol;
 pub mod qty {
     pub use mtg_ir::Qty;
 }

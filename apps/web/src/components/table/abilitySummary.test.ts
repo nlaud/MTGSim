@@ -80,6 +80,16 @@ describe('abilitySummary', () => {
     expect(summarizeEffects([])).toBe('No effect');
   });
 
+  it('names counter kinds the way cards do', () => {
+    const put = (counter: 'p1P1' | 'm1M1' | 'shield', count: string) =>
+      summarizeEffect({
+        putCounters: { target: { ref: 'source' }, counter, count: { fixed: count } },
+      });
+    expect(put('m1M1', '1')).toBe('Put 1 -1/-1 counter');
+    expect(put('p1P1', '2')).toBe('Put 2 +1/+1 counters');
+    expect(put('shield', '1')).toBe('Put 1 shield counter');
+  });
+
   it('labels ability kinds', () => {
     expect(
       abilityKindLabel({

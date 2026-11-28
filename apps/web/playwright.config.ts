@@ -10,12 +10,13 @@ const FAKE_SCRYFALL_PORT = process.env.E2E_FAKE_SCRYFALL_PORT ?? '7899';
 const rootDir = path.resolve(import.meta.dirname, '../..');
 const cacheDir = path.join(rootDir, 'target', 'e2e-cache');
 const dataDir = path.join(rootDir, 'target', 'e2e-data');
+const runsDir = path.join(rootDir, 'target', 'e2e-runs');
 
 // Each worker loads this file too, and a new worker starts after a failed test: only the main
 // process cleans, so the folders never go away under a running server. A folder that cannot
 // be removed (a file still locked on Windows) stops the run instead of leaving stale data.
 if (process.env.TEST_WORKER_INDEX === undefined) {
-  for (const dir of [cacheDir, dataDir]) {
+  for (const dir of [cacheDir, dataDir, runsDir]) {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -57,7 +58,7 @@ export default defineConfig({
       timeout: 120 * 1000,
     },
     {
-      command: `cargo run --target-dir target/e2e -p mtg-server -- --port ${SERVER_PORT} --cache-dir target/e2e-cache --data-dir target/e2e-data --scryfall-api-base http://127.0.0.1:${FAKE_SCRYFALL_PORT}`,
+      command: `cargo run --target-dir target/e2e -p mtg-server -- --port ${SERVER_PORT} --cache-dir target/e2e-cache --data-dir target/e2e-data --runs-dir target/e2e-runs --scryfall-api-base http://127.0.0.1:${FAKE_SCRYFALL_PORT}`,
       url: `http://127.0.0.1:${SERVER_PORT}/api/version`,
       cwd: '../..',
       // Always start fresh servers: a dev server on these ports has other data and flags.

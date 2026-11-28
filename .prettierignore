@@ -18,9 +18,16 @@ plan.md
 .git/**
 .cache
 .cache/**
+runs
+runs/**
 data
 data/**
 apps/web/src/generated
 apps/web/src/generated/**
 snapshots
 snapshots/**
+crates/mtg-py/.venv
+crates/mtg-py/.venv/**
+crates/mtg-py/.pytest_cache
+crates/mtg-py/.pytest_cache/**
+crates/mtg-py/uv.lock

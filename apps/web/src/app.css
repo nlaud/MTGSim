@@ -503,25 +503,16 @@ button .spinner:first-child {
   min-height: 36px;
 }
 
-/* The negative margin lines the title text up with the content below, past the padding of the
-   title button. It sits on the area, because on the button it would cut 7 px off the title. */
-.deck-title-area {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  margin-left: -7px;
-}
-
-.deck-title {
+/* A name as a title that a click turns into a text box, for decks and runs. The negative margin
+   lines the title text up with the content below, past the padding of the button. */
+.title-edit {
   flex: 0 1 auto;
   min-width: 0;
-  margin: 0;
+  margin: 0 0 0 -7px;
   font-size: inherit;
 }
 
-.deck-title-btn {
+.title-edit-btn {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -539,36 +530,36 @@ button .spinner:first-child {
   cursor: text;
 }
 
-.deck-title-btn:hover,
-.deck-title-btn:focus-visible {
+.title-edit-btn:hover,
+.title-edit-btn:focus-visible {
   background: var(--t-surface);
   border-color: var(--t-line);
   outline: none;
 }
 
-.deck-title-text {
+.title-edit-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.deck-title-pencil {
-  display: inline-flex;
+.title-edit-btn svg {
   flex-shrink: 0;
   color: var(--t-muted);
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
 
-.deck-title-btn:hover .deck-title-pencil,
-.deck-title-btn:focus-visible .deck-title-pencil {
+.title-edit-btn:hover svg,
+.title-edit-btn:focus-visible svg {
   opacity: 1;
 }
 
-.deck-title-input {
+.title-edit-input {
   flex: 1;
   min-width: 0;
+  margin-left: -7px;
   padding: 3px 7px;
   border: 1px solid var(--t-accent);
   border-radius: 6px;
@@ -627,6 +618,22 @@ button .spinner:first-child {
 .icon-btn.danger:focus-visible {
   border-color: var(--t-danger);
   color: var(--t-danger);
+}
+
+/* An icon button without a frame, for the rows of a list: only its color answers the pointer. */
+.icon-btn.ghost {
+  color: var(--t-muted);
+}
+
+.icon-btn.ghost,
+.icon-btn.ghost:hover:not(:disabled),
+.icon-btn.ghost:focus-visible {
+  border-color: transparent;
+}
+
+.icon-btn.ghost:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: -2px;
 }
 
 .icon-btn:disabled {

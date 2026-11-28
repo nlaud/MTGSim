@@ -1,0 +1,700 @@
+/* The Replays screen before a game opens: runs, game lists and the file picker.
+   It reads as a document on the page background: no cards or badges. Tables are rows between
+   hairlines, figures and tags are plain text, and row actions are text buttons.
+   Colors follow tokens.css. */
+
+/* The start of the screen and the page that opens a game: one centered column that scrolls. */
+.replay-page {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1036px);
+  align-content: start;
+  justify-content: center;
+  gap: 32px;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 32px 32px;
+  overflow-y: auto;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-size: 13px;
+}
+
+/* A file dragged over the page: the whole page takes it. */
+.replay-page.drag-active {
+  outline: 2px dashed var(--t-accent);
+  outline-offset: -12px;
+  background: rgb(90 168 227 / 0.04);
+}
+
+/* A run or an uploaded pack: the head, tabs and filters stay, and the content scrolls. */
+.replay-browser {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1280px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 20px 32px 24px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-size: 13px;
+}
+
+.replay-error {
+  color: var(--t-danger);
+}
+
+.replay-loading,
+.replay-notice {
+  margin: 0;
+  color: var(--t-muted);
+}
+
+.runs-section h2,
+.new-run h2,
+.open-file h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.runs-section .replay-error {
+  margin-bottom: 10px;
+}
+
+.runs-empty,
+.open-file p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--t-muted);
+  line-height: 1.5;
+}
+
+/* A button that reads as a link, for the actions of a row or a list. */
+.text-btn {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--t-accent);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.text-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.text-btn:focus-visible,
+.text-btn:has(input:focus-visible) {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.text-btn:disabled {
+  color: var(--t-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.text-btn.quiet {
+  color: var(--t-muted);
+}
+
+.text-btn.quiet:hover:not(:disabled) {
+  color: var(--t-text);
+}
+
+/* Tables: rows between hairlines, with the first and last columns flush with the page. */
+.browser-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-table th,
+.browser-table td {
+  padding: 9px 12px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--t-line);
+}
+
+.browser-table th:first-child,
+.browser-table td:first-child {
+  padding-left: 0;
+}
+
+.browser-table th:last-child,
+.browser-table td:last-child {
+  padding-right: 0;
+}
+
+.browser-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 0;
+  background: var(--t-bg);
+  color: var(--t-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.browser-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.browser-table .num {
+  text-align: right;
+}
+
+.run-link {
+  color: var(--t-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.run-link:hover {
+  text-decoration: underline;
+}
+
+.run-link:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* The state of a run after its name, as plain text. */
+.run-tag {
+  margin-left: 8px;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.run-tag.playing {
+  color: var(--t-accent);
+}
+
+/* The head of a run or pack: back | title | action, with the facts below the title. */
+.browser-head {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'back action'
+    'title action'
+    'facts action';
+  align-items: center;
+}
+
+.browser-back {
+  grid-area: back;
+  justify-self: start;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.browser-head > h2,
+.browser-head > input {
+  grid-area: title;
+  justify-self: start;
+  max-width: 100%;
+}
+
+/* The text box of a rename spans the title area, past the padding it lines up with. */
+.browser-head > .title-edit-input {
+  width: calc(100% + 7px);
+  max-width: none;
+  box-sizing: border-box;
+}
+
+/* A title that cannot be renamed, with the size and text position of one that can. */
+.browser-name {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 1px;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-facts {
+  grid-area: facts;
+  margin: 0 0 0 1px;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.browser-head > .icon-btn {
+  grid-area: action;
+}
+
+/* Game list */
+.browser-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  flex-shrink: 0;
+}
+
+.browser-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+/* Clear filters lines up with the controls, not with their labels. */
+.browser-filters .text-btn {
+  height: 28px;
+}
+
+.browser-filters select,
+.browser-filters input,
+.new-run-panel select,
+.new-run-panel input {
+  height: 28px;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.browser-filters input[type='number'] {
+  width: 72px;
+}
+
+.browser-filters select:focus,
+.browser-filters input:focus,
+.new-run-panel select:focus,
+.new-run-panel input:focus {
+  outline: none;
+  border-color: var(--t-accent);
+}
+
+/* The table of games scrolls under its sticky head, between the filters and the pager. */
+.browser-table-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  transition: opacity 0.15s;
+}
+
+.browser-table-wrap.loading {
+  opacity: 0.55;
+}
+
+.browser-table tbody tr[data-game] {
+  cursor: pointer;
+}
+
+.browser-table tbody tr[data-game]:hover td {
+  background: rgb(90 168 227 / 0.06);
+}
+
+.browser-table tbody tr.busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.seat-cell {
+  line-height: 1.35;
+}
+
+.seat-cell.empty {
+  color: var(--t-muted);
+}
+
+.seat-cell .seat-deck {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.seat-cell .seat-bot {
+  color: var(--t-muted);
+  margin-right: 8px;
+}
+
+/* The place of a seat and the notes of a game, as plain text. */
+.place,
+.note {
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.place.winner {
+  color: var(--t-playable);
+  font-weight: 600;
+}
+
+.note + .note {
+  margin-left: 10px;
+}
+
+.note.error {
+  color: var(--t-danger);
+}
+
+.open-cell {
+  text-align: right;
+}
+
+/* Row buttons keep the rows as tall as the text. */
+.open-cell .icon-btn {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  vertical-align: middle;
+}
+
+/* The icon of the last column lines up with the text buttons of other tables. */
+.open-cell .icon-btn.ghost {
+  margin-right: -7px;
+}
+
+.browser-empty {
+  padding: 28px 0;
+  color: var(--t-muted);
+}
+
+.browser-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.pager-count {
+  color: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Start a run: the decks, then a row of fields, then the hint and the button. The hint takes
+   more room than the fields leave, so it always starts a row of its own. */
+.new-run-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 12px;
+}
+
+.field-label {
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+/* One row of name, bot and Remove for every deck, then the menu that adds one. */
+.entrants {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: 220px auto auto;
+  align-items: center;
+  justify-content: start;
+  gap: 6px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entrants legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.entrants .add-deck-select {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-width: 220px;
+}
+
+.entrants .replay-error {
+  grid-column: 1 / -1;
+}
+
+.entrant-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.new-run-panel .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.new-run-panel .name-field input {
+  width: 220px;
+}
+
+.new-run-panel .number-field {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-run-panel input[aria-invalid='true'] {
+  border-color: var(--t-danger);
+}
+
+.new-run-hint {
+  flex: 1 0 60%;
+  align-self: center;
+  margin: 0;
+  color: var(--t-muted);
+}
+
+.new-run-hint.warn {
+  color: var(--t-danger);
+}
+
+.new-run-panel > .btn2 {
+  padding: 7px 16px;
+  font-size: 13px;
+}
+
+.new-run-panel > .replay-error {
+  flex: 1 0 100%;
+  max-height: 168px;
+  overflow-y: auto;
+  /* Deck problems come one per line. */
+  white-space: pre-line;
+}
+
+/* The run list while a run plays */
+.run-progress-cell {
+  min-width: 180px;
+}
+
+.run-progress-cell .track {
+  display: block;
+  margin-top: 4px;
+}
+
+/* One run while it plays: the count and rate, Stop, and the track below. */
+.run-progress-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-progress-rate {
+  grid-area: 2 / 1;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.run-progress-panel .text-btn {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+.run-progress-panel .track,
+.run-progress-panel .replay-error {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+.run-tabs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--t-line);
+}
+
+.run-tab {
+  margin-bottom: -1px;
+  padding: 7px 14px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* The first tab lines up with the title and the content. */
+.run-tab:first-child {
+  padding-left: 0;
+}
+
+.run-tab:hover {
+  color: var(--t-text);
+}
+
+.run-tab.active {
+  border-bottom-color: var(--t-accent);
+  color: var(--t-text);
+}
+
+.run-tab:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* The statistics scroll below the tabs, also sideways when a table is wider than the page. */
+.run-stats {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  min-height: 0;
+  padding: 4px 0 8px;
+  overflow: auto;
+}
+
+/* The headline numbers of a run: a row of figures, with no frames. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.figure dt {
+  color: var(--t-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.figure dd {
+  margin: 0;
+}
+
+.figure-value {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-detail {
+  overflow: hidden;
+  color: var(--t-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stats-table th {
+  position: static;
+}
+
+.stats-table th,
+.stats-table td {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.stats-table .stats-name {
+  font-weight: 600;
+}
+
+.stats-table .muted {
+  color: var(--t-muted);
+}
+
+.side-note {
+  margin-left: 6px;
+  color: var(--t-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.stats-note {
+  margin: 8px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.rate-cell {
+  min-width: 150px;
+}
+
+.rate-value {
+  display: inline-block;
+  width: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A win rate on a 0 to 100% line, from --low, --high and --rate: the band is the 95% interval,
+   the tick is the rate, and the faint notch in the middle is 50%. */
+.rate-bar {
+  position: relative;
+  display: inline-block;
+  width: 88px;
+  height: 12px;
+  vertical-align: middle;
+  background:
+    linear-gradient(var(--t-line), var(--t-line)) calc(50% + 0.5px) 50% / 1px 8px no-repeat,
+    linear-gradient(var(--t-line), var(--t-line)) 0 50% / 100% 2px no-repeat;
+}
+
+.rate-bar::before,
+.rate-bar::after {
+  position: absolute;
+  content: '';
+}
+
+.rate-bar::before {
+  top: 3px;
+  bottom: 3px;
+  left: var(--low);
+  width: calc(var(--high) - var(--low));
+  min-width: 2px;
+  background: rgb(90 168 227 / 0.35);
+  border-radius: 2px;
+}
+
+.rate-bar::after {
+  top: 0;
+  bottom: 0;
+  left: var(--rate);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--t-accent);
+  border-radius: 1px;
+}

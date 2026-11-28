@@ -13,6 +13,8 @@ axum = { workspace = true, features = ["ws"] }
 clap.workspace = true
 mtg-cards.workspace = true
 mtg-core.workspace = true
+mtg-replay.workspace = true
+mtg-sim.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
@@ -21,7 +23,7 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true
-fake-scryfall.workspace = true
+fake-scryfall = { workspace = true, features = ["server"] }
 http-body-util.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
