@@ -260,9 +260,9 @@ impl Game {
 
         // 3. Static abilities on battlefield
         for g in &self.battlefield.groups {
-            let ctrl = g.state.controller.0;
-            if let Some(def) = self.get_card_def(&g.state.kind) {
-                for ab in &def.active_face(&g.state).abilities {
+            let ctrl = self.effective_controller(g);
+            if self.get_card_def(&g.state.kind).is_some() {
+                for ab in &self.abilities_in_play(g) {
                     if let Ability::Static(sa) = ab {
                         if let Some(ref cond) = sa.condition
                             && !self.cost_condition_holds(cond, ctrl, targets)
@@ -866,13 +866,13 @@ impl Game {
     ) -> Vec<ManaSource> {
         let mut sources = Vec::new();
         for g in &self.battlefield.groups {
-            if g.state.controller.0 != seat || !self.can_pay_tap_cost(g) {
+            if self.effective_controller(g) != seat || !self.can_pay_tap_cost(g) {
                 continue;
             }
-            let Some(def) = self.get_card_def(&g.state.kind) else {
+            if self.get_card_def(&g.state.kind).is_none() {
                 continue;
-            };
-            for ab in &def.active_face(&g.state).abilities {
+            }
+            for ab in &self.abilities_in_play(g) {
                 let Ability::Activated {
                     costs,
                     effects,
@@ -1133,12 +1133,11 @@ impl Game {
         if group.qty < qty {
             return Err(DecisionError::InsufficientQuantity);
         }
-        let def = self
-            .get_card_def(&group.state.kind)
-            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-        let ability = def
-            .active_face(&group.state)
-            .abilities
+        if self.get_card_def(&group.state.kind).is_none() {
+            return Err(DecisionError::ObjectNotFound(group_id.0));
+        }
+        let abilities = self.abilities_in_play(group);
+        let ability = abilities
             .get(ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
         let Ability::Activated {

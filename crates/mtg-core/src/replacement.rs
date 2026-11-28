@@ -88,7 +88,7 @@ impl PendingEvent {
             Self::ZoneChange { object, .. } => game
                 .battlefield
                 .find(*object)
-                .map(|g| g.state.controller.0)
+                .map(|g| game.effective_controller(g))
                 .unwrap_or(0),
             Self::Draw { player, .. } => *player,
             Self::Damage { target, .. } => match target {
@@ -96,7 +96,7 @@ impl PendingEvent {
                 TargetChoice::Object(gid) => game
                     .battlefield
                     .find(*gid)
-                    .map(|g| g.state.controller.0)
+                    .map(|g| game.effective_controller(g))
                     .unwrap_or(0),
             },
             Self::CreateTokens { seat, .. } => *seat,

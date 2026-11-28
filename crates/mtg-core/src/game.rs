@@ -566,6 +566,13 @@ impl Game {
         self.compute_characteristics(group).controller
     }
 
+    /// The abilities a permanent has now: its printed abilities in order, as a copy effect
+    /// sets them, then the abilities effects grant it, and none after it loses all abilities
+    /// (rules 613.1a, 613.1f). An activated ability is named by its index in this list.
+    pub fn abilities_in_play(&self, group: &Group) -> Vec<Ability> {
+        self.compute_characteristics(group).abilities
+    }
+
     /// The state of a permanent as it is in play, with the player who controls it now: an
     /// effect that changes control changes the controller in play, not the stored one
     /// (rule 613.1b). A snapshot of a permanent and its last known information use this.
@@ -2030,16 +2037,13 @@ impl Game {
                     return Err(DecisionError::InsufficientQuantity);
                 }
 
-                let def = self
-                    .get_card_def(&group.state.kind)
-                    .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
-                let ability = def
-                    .active_face(&group.state)
-                    .abilities
-                    .get(ability_index)
-                    .ok_or_else(|| {
-                        DecisionError::InvalidDecision("Ability not found".to_string())
-                    })?;
+                if self.get_card_def(&group.state.kind).is_none() {
+                    return Err(DecisionError::ObjectNotFound(group_id.0));
+                }
+                let abilities = self.abilities_in_play(&group);
+                let ability = abilities.get(ability_index).ok_or_else(|| {
+                    DecisionError::InvalidDecision("Ability not found".to_string())
+                })?;
                 let Ability::Activated {
                     costs,
                     effects,
@@ -2254,8 +2258,8 @@ impl Game {
                                 if needed <= 0 {
                                     break;
                                 }
-                                if g.state.controller.0 == seat && !g.state.tapped {
-                                    let chars = self.compute_characteristics(g);
+                                let chars = self.compute_characteristics(g);
+                                if chars.controller == seat && !g.state.tapped {
                                     if chars.card_types.contains(&CardType::Creature) {
                                         if let Some(p) = chars.power {
                                             if p > 0 {
@@ -2384,7 +2388,7 @@ impl Game {
                         crate::combat::AttackTarget::Planeswalker(pw_gid) => self
                             .battlefield
                             .find(pw_gid)
-                            .map(|g| g.state.controller.0)
+                            .map(|g| self.effective_controller(g))
                             .unwrap_or(0),
                         crate::combat::AttackTarget::Battle(b_gid) => self
                             .battlefield

@@ -199,7 +199,7 @@ impl Game {
                                         !self.matches_filter_static(
                                             target_group,
                                             filter,
-                                            group.state.controller.0,
+                                            self.effective_controller(group),
                                         )
                                     } else {
                                         false
@@ -390,9 +390,12 @@ impl Game {
             .iter()
             .filter(|g| !g.state.summoning_sick)
             .filter_map(|g| match &g.state.kind {
-                ObjectKind::Card(id) => {
-                    Some((g.id, id.clone(), g.state.controller.0, g.qty.clone()))
-                }
+                ObjectKind::Card(id) => Some((
+                    g.id,
+                    id.clone(),
+                    self.effective_controller(g),
+                    g.qty.clone(),
+                )),
                 _ => None,
             })
             .filter(|(gid, ..)| {

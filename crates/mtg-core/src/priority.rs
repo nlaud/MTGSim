@@ -290,10 +290,10 @@ impl Game {
             if self.effective_controller(group) != seat {
                 continue;
             }
-            let Some(def) = self.get_card_def(&group.state.kind) else {
+            if self.get_card_def(&group.state.kind).is_none() {
                 continue;
-            };
-            for (idx, ab) in def.active_face(&group.state).abilities.iter().enumerate() {
+            }
+            for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
                 let Ability::Activated {
                     costs,
                     effects,
@@ -462,9 +462,9 @@ impl Game {
         let mut actions = Vec::new();
         for group in &self.battlefield.groups {
             if self.effective_controller(group) == seat
-                && let Some(def) = self.get_card_def(&group.state.kind)
+                && self.get_card_def(&group.state.kind).is_some()
             {
-                for (idx, ab) in def.active_face(&group.state).abilities.iter().enumerate() {
+                for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
                     if let Ability::Activated {
                         costs,
                         is_mana_ability: true,

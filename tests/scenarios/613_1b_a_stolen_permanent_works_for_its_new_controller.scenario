@@ -1,0 +1,30 @@
+# 613.1b - A player who gains control of a permanent taps it for mana, equips it, and is "its controller" for effects
+card "Test Elf" {G} Creature - Elf Druid 1/1: {T}: Add {G}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Blade" {0} Artifact - Equipment: Equipped creature gets +1/+1.\nEquip {0}
+card "Test Seize" {0} Sorcery: Gain control of target creature. It gains haste until end of turn. You gain 1 life.
+card "Test Sprout" {G} Sorcery: You gain 4 life.
+card "Test Banish" {0} Instant: Exile target creature. Its controller gains 5 life.
+seat 1 battlefield: Test Elf x1, Test Bear x1
+seat 1 hand: Test Banish x1
+seat 2 battlefield: Test Blade x1
+seat 2 hand: Test Seize x2, Test Sprout x1
+turn 2 main1 seat 2
+cast "Test Seize" target seat 1 "Test Elf"
+pass all
+cast "Test Seize" target seat 1 "Test Bear"
+pass all
+expect seat 2 life: 22
+cast "Test Sprout"
+auto pay
+pass all
+expect seat 2 life: 26
+expect seat 2 battlefield: Test Blade x1, Test Elf x1 tapped, Test Bear x1
+activate seat 2 "Test Blade" ability 1 target seat 2 "Test Bear"
+pass all
+expect seat 2 "Test Bear" is 3/3
+pass
+cast "Test Banish" target seat 2 "Test Bear"
+pass all
+expect seat 2 life: 31
+expect seat 1 life: 20

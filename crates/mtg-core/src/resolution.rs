@@ -1315,7 +1315,7 @@ impl Game {
                     if let Some(target_group) = self.battlefield.find(target_gid) {
                         let chars = self.compute_characteristics(target_group);
                         if chars.card_types.contains(&CardType::Creature)
-                            && target_group.state.controller.0 == controller
+                            && chars.controller == controller
                         {
                             let source_gid = context
                                 .source_snapshot
@@ -1885,7 +1885,7 @@ impl Game {
                 ObjRef::Target(i) => {
                     if let Some(TargetChoice::Object(gid)) = context.target_at(*i) {
                         if let Some(g) = self.battlefield.find(*gid) {
-                            return vec![g.state.controller.0];
+                            return vec![self.effective_controller(g)];
                         }
                         if let Some(snap) = self.lki.get(*gid) {
                             return vec![snap.state.controller.0];
