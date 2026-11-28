@@ -131,6 +131,7 @@ Ways to open a game:
   The Games tab lists its games with the decks, bots, placements, turns and mulligans of each seat.
   The list pages and filters on the server (winner, deck, opponent deck, turns, turn cap), so it stays fast for 100,000 games.
   The Games button of a deck or matchup row opens the games of that deck or pair of decks.
+  A click on the name of a run renames its folder, the same way as the name of a deck.
   The delete button of a run deletes its folder after a confirmation.
 - **A link:** `http://127.0.0.1:7878/replays?run=<name>&game=<n>` opens game `n` of a run directly.
   `/replays?run=<name>` opens the run, and `&view=stats` or `&view=games` picks its tab.
@@ -146,6 +147,8 @@ Server endpoints:
   The decks are deck slugs, and the bots are `random`, `heuristic` or `search`, one for every deck or one for all.
 - `GET /api/runs/{run}/status` returns the `summary.json` of the run, or its progress while it plays.
 - `POST /api/runs/{run}/stop` stops a run that plays. The games already started finish.
+- `PATCH /api/runs/{run}` renames a run folder: `{"name"}`. A run that plays must stop first.
+  On Windows, the rename fails while another program, such as a second server on the same runs folder, has a file of the run open.
 - `DELETE /api/runs/{run}` deletes a run folder. A run that plays must stop first.
 - `GET /api/runs/{run}` returns the header of a run.
 - `GET /api/runs/{run}/games?winner=&deck=&vs=&turns_min=&turns_max=&capped=&offset=&limit=` returns one page of the index.

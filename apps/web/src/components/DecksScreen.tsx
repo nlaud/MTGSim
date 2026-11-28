@@ -25,7 +25,7 @@ import { CardStack } from './CardStack';
 import { MAX_STACKED_COPIES, STACK_STEP_PX } from './cardStackUtils';
 import { CardViewer } from './CardViewer';
 import { DecklistEditor } from './DecklistEditor';
-import { DeckTitle } from './DeckTitle';
+import { EditableTitle } from './EditableTitle';
 import { DeleteIcon, DuplicateIcon, EditIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
 
@@ -557,27 +557,27 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         {/* Middle Column: Deck Editor */}
         <main className="ed">
           <div className="deck-head">
-            <DeckTitle
+            <EditableTitle
               key={slug ?? 'none'}
               name={currentDeckName}
+              label="Deck name"
+              hint="Rename deck"
               onRename={handleRename}
-              aside={
-                <span className="save-state" role="status">
-                  {saveState.status === 'saving' && (
-                    <>
-                      <Spinner />
-                      Saving
-                    </>
-                  )}
-                  {saveState.status === 'saved' && 'Saved'}
-                  {saveState.status === 'error' && (
-                    <span className="save-error" title={saveState.message}>
-                      Not saved
-                    </span>
-                  )}
-                </span>
-              }
             />
+            <span className="save-state" role="status">
+              {saveState.status === 'saving' && (
+                <>
+                  <Spinner />
+                  Saving
+                </>
+              )}
+              {saveState.status === 'saved' && 'Saved'}
+              {saveState.status === 'error' && (
+                <span className="save-error" title={saveState.message}>
+                  Not saved
+                </span>
+              )}
+            </span>
 
             <select
               className="inp"

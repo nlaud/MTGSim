@@ -283,19 +283,17 @@ export function ReplayScreen() {
 
   if (runParam && gameParam) {
     return (
-      <div className="replay-open-page" role="region" aria-label="Opening game">
-        <div className="replay-open-inner">
-          {linkError?.key === urlKey ? (
-            <>
-              <div className="replay-error">{linkError.message}</div>
-              <Link className="run-link" to={`/replays?run=${encodeURIComponent(runParam)}`}>
-                Back to the games of {runParam}
-              </Link>
-            </>
-          ) : (
-            <div className="replay-loading">Opening game {gameParam}...</div>
-          )}
-        </div>
+      <div className="replay-page" role="region" aria-label="Opening game">
+        {linkError?.key === urlKey ? (
+          <>
+            <div className="replay-error">{linkError.message}</div>
+            <Link className="run-link" to={`/replays?run=${encodeURIComponent(runParam)}`}>
+              Back to the games of {runParam}
+            </Link>
+          </>
+        ) : (
+          <p className="replay-loading">Opening game {gameParam}...</p>
+        )}
       </div>
     );
   }
@@ -317,6 +315,9 @@ export function ReplayScreen() {
         }}
         onDeleted={() => {
           setParams({});
+        }}
+        onRenamed={(name) => {
+          setParams(runView ? { run: name, view: runView } : { run: name }, { replace: true });
         }}
       />
     );

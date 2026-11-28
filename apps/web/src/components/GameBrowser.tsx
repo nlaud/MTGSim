@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NO_GAME_FILTERS, type GameFilters, type GameSource } from '../api';
 import type { PackInfo } from '../generated/PackInfo';
 import { GameList } from './GameList';
@@ -26,6 +26,30 @@ export function TruncatedNotice({ info }: { info: PackInfo | null }) {
   );
 }
 
+interface BrowserHeadProps {
+  backLabel: string;
+  onBack: () => void;
+  /** The title, a heading of its own such as an editable title. */
+  title: ReactNode;
+  facts?: string | null;
+  /** Shown at the right, such as a delete button. */
+  action?: ReactNode;
+}
+
+/** The head of a run or pack: a button back, the title with its facts below, and an action. */
+export function BrowserHead({ backLabel, onBack, title, facts, action }: BrowserHeadProps) {
+  return (
+    <div className="browser-head">
+      <button type="button" className="replay-btn browser-back" onClick={onBack}>
+        {backLabel}
+      </button>
+      {title}
+      {facts && <p className="browser-facts">{facts}</p>}
+      {action}
+    </div>
+  );
+}
+
 /** The paged, filtered list of the games of one run or uploaded pack. */
 export function GameBrowser({
   source,
@@ -40,15 +64,12 @@ export function GameBrowser({
 
   return (
     <div className="replay-browser" role="region" aria-label="Games">
-      <div className="browser-head">
-        <button type="button" className="replay-btn browser-back" onClick={onClose}>
-          {closeLabel}
-        </button>
-        <div className="browser-title">
-          <h2>{title}</h2>
-          {info && <p>{packFacts(info)}</p>}
-        </div>
-      </div>
+      <BrowserHead
+        backLabel={closeLabel}
+        onBack={onClose}
+        title={<h2 className="browser-name">{title}</h2>}
+        facts={info && packFacts(info)}
+      />
       <TruncatedNotice info={info} />
       {error && <div className="replay-error">{error}</div>}
       <GameList

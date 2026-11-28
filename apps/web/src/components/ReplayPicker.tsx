@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { deleteRun, fetchRuns, stopRun } from '../api';
 import type { RunSummary } from '../generated/RunSummary';
@@ -63,7 +63,6 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
   const [busyRun, setBusyRun] = useState<string | null>(null);
   // Bumped to list the runs again after a change.
   const [listCount, setListCount] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,169 +107,144 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
   };
 
   return (
-    <div className="replay-open-page" role="region" aria-label="Open replay screen">
-      <div className="replay-open-inner">
-        <NewRunForm onStarted={onRunStarted} />
+    <div className="replay-page" role="region" aria-label="Open replay screen">
+      <NewRunForm onStarted={onRunStarted} />
 
-        <section className="runs-section" aria-label="Runs on this server">
-          <h2>Runs on this server</h2>
-          {runsError && <div className="replay-error">{runsError}</div>}
-          {actionError && <div className="replay-error">{actionError}</div>}
-          {runs === null && !runsError && <p className="runs-empty">Looking for runs...</p>}
-          {runs?.length === 0 && (
-            <p className="runs-empty">
-              No runs yet. Start one above, or run the simulator with a run folder in the runs
-              folder of the server.
-            </p>
-          )}
-          {runs !== null && runs.length > 0 && (
-            <table className="browser-table runs-table" aria-label="Runs">
-              <thead>
-                <tr>
-                  <th>Run</th>
-                  <th>Date</th>
-                  <th className="num">Games</th>
-                  <th className="num">Kept</th>
-                  <th className="num">Decks</th>
-                  <th className="num">Seats</th>
-                  <th>Bots</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map((run) => (
-                  <tr key={run.name} data-run={run.name}>
-                    <td>
-                      <Link
-                        className="run-link"
-                        to={`/replays?run=${encodeURIComponent(run.name)}`}
+      <section className="runs-section" aria-label="Runs on this server">
+        <h2>Runs on this server</h2>
+        {runsError && <div className="replay-error">{runsError}</div>}
+        {actionError && <div className="replay-error">{actionError}</div>}
+        {runs === null && !runsError && <p className="runs-empty">Looking for runs...</p>}
+        {runs?.length === 0 && (
+          <p className="runs-empty">
+            No runs yet. Start one above, or run the simulator with a run folder in the runs folder
+            of the server.
+          </p>
+        )}
+        {runs !== null && runs.length > 0 && (
+          <table className="browser-table" aria-label="Runs">
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>Date</th>
+                <th className="num">Games</th>
+                <th className="num">Kept</th>
+                <th className="num">Decks</th>
+                <th className="num">Seats</th>
+                <th>Bots</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((run) => (
+                <tr key={run.name} data-run={run.name}>
+                  <td>
+                    <Link className="run-link" to={`/replays?run=${encodeURIComponent(run.name)}`}>
+                      {run.name}
+                    </Link>
+                    <RunTag run={run} />
+                  </td>
+                  <td>{formatDate(run.date)}</td>
+                  {run.progress ? (
+                    <td className="num run-progress-cell" colSpan={2}>
+                      {formatCount(run.progress.done)} / {formatCount(run.progress.total)}
+                      <span
+                        className="track"
+                        role="progressbar"
+                        aria-label={`Games played in ${run.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={run.progress.total}
+                        aria-valuenow={run.progress.done}
                       >
-                        {run.name}
-                      </Link>
-                      <RunTag run={run} />
+                        <i
+                          style={{
+                            width: `${((run.progress.done / Math.max(1, run.progress.total)) * 100).toFixed(2)}%`,
+                          }}
+                        />
+                      </span>
                     </td>
-                    <td>{formatDate(run.date)}</td>
+                  ) : (
+                    <>
+                      <td className="num">{formatCount(run.games)}</td>
+                      <td className="num">{formatCount(run.keptGames)}</td>
+                    </>
+                  )}
+                  <td className="num">{run.decks}</td>
+                  <td className="num">{run.playerCount}</td>
+                  <td>{run.bots.join(', ')}</td>
+                  <td className="open-cell">
                     {run.progress ? (
-                      <td className="num run-progress-cell" colSpan={2}>
-                        <span>
-                          {formatCount(run.progress.done)} / {formatCount(run.progress.total)}
-                        </span>
-                        <span
-                          className="track"
-                          role="progressbar"
-                          aria-label={`Games played in ${run.name}`}
-                          aria-valuemin={0}
-                          aria-valuemax={run.progress.total}
-                          aria-valuenow={run.progress.done}
-                        >
-                          <i
-                            style={{
-                              width: `${((run.progress.done / Math.max(1, run.progress.total)) * 100).toFixed(2)}%`,
-                            }}
-                          />
-                        </span>
-                      </td>
+                      <button
+                        type="button"
+                        className="btn2"
+                        disabled={busyRun === run.name || run.progress.stopping}
+                        onClick={() => {
+                          void act(run.name, () => stopRun(run.name));
+                        }}
+                        aria-label={`Stop ${run.name}`}
+                      >
+                        {run.progress.stopping ? 'Stopping' : 'Stop'}
+                      </button>
                     ) : (
-                      <>
-                        <td className="num">{formatCount(run.games)}</td>
-                        <td className="num">{formatCount(run.keptGames)}</td>
-                      </>
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        disabled={busyRun === run.name}
+                        onClick={() => {
+                          removeRun(run);
+                        }}
+                        aria-label={`Delete ${run.name}`}
+                        title="Delete run"
+                      >
+                        <DeleteIcon />
+                      </button>
                     )}
-                    <td className="num">{run.decks}</td>
-                    <td className="num">{run.playerCount}</td>
-                    <td>{run.bots.join(', ')}</td>
-                    <td className="open-cell">
-                      {run.progress ? (
-                        <button
-                          type="button"
-                          className="btn2"
-                          disabled={busyRun === run.name || run.progress.stopping}
-                          onClick={() => {
-                            void act(run.name, () => stopRun(run.name));
-                          }}
-                          aria-label={`Stop ${run.name}`}
-                        >
-                          {run.progress.stopping ? 'Stopping' : 'Stop'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="icon-btn danger"
-                          disabled={busyRun === run.name}
-                          onClick={() => {
-                            removeRun(run);
-                          }}
-                          aria-label={`Delete ${run.name}`}
-                          title="Delete run"
-                        >
-                          <DeleteIcon />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
-        <div
-          className={`replay-drop-zone ${dragActive ? 'drag-active' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
+      {/* The whole zone is the label of the file input: a click anywhere chooses a file. */}
+      <label
+        className={dragActive ? 'replay-drop-zone drag-active' : 'replay-drop-zone'}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => {
+          setDragActive(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragActive(false);
+          const dropped = e.dataTransfer.files[0];
+          if (dropped) onFile(dropped);
+        }}
+      >
+        <input
+          type="file"
+          className="sr-only"
+          accept=".json,.mtgr,.mtgpack,application/json"
+          onChange={(e) => {
+            const selected = e.target.files?.[0];
+            e.target.value = '';
+            if (selected) onFile(selected);
           }}
-          onDragLeave={() => {
-            setDragActive(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragActive(false);
-            const dropped = e.dataTransfer.files[0];
-            if (dropped) onFile(dropped);
-          }}
-          onClick={() => {
-            fileInputRef.current?.click();
-          }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              fileInputRef.current?.click();
-            }
-          }}
-          aria-label="Upload replay file"
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.mtgr,.mtgpack,application/json"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const selected = e.target.files?.[0];
-              e.target.value = '';
-              if (selected) onFile(selected);
-            }}
-            aria-label="Replay file input"
-          />
-          <div className="replay-drop-title">Open a Replay</div>
-          <div className="replay-drop-subtitle">
-            Drop a .json, .mtgr or .mtgpack file here, or click to choose from your computer
-          </div>
-          <button
-            type="button"
-            className="replay-choose-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              fileInputRef.current?.click();
-            }}
-          >
-            Choose replay file
-          </button>
-        </div>
-        {error && <div className="replay-error">{error}</div>}
-        {isLoading && <div className="replay-loading">Loading replay...</div>}
-      </div>
+          aria-label="Open a replay file"
+        />
+        <span className="replay-drop-title">Open a Replay</span>
+        <span className="replay-drop-subtitle">
+          Drop a .json, .mtgr or .mtgpack file here, or click to choose from your computer
+        </span>
+        <span className="replay-choose-btn" aria-hidden="true">
+          Choose replay file
+        </span>
+      </label>
+      {error && <div className="replay-error">{error}</div>}
+      {isLoading && <p className="replay-loading">Loading replay...</p>}
     </div>
   );
 }

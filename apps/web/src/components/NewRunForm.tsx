@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { listDecks, startRun } from '../api';
 import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
 import type { DeckSummary } from '../generated/DeckSummary';
@@ -73,7 +73,6 @@ function wholeNumber(text: string, min: number): number | null {
 
 /** Starts a run of the simulator on the server. */
 export function NewRunForm({ onStarted }: NewRunFormProps) {
-  const id = useId();
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [decksError, setDecksError] = useState<string | null>(null);
   const [entrants, setEntrants] = useState<Entrant[]>([]);
@@ -160,44 +159,38 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
           void start();
         }}
       >
-        <div className="new-run-decks">
-          <span className="field-label" id={`${id}-decks`}>
-            Decks and bots
-          </span>
+        <fieldset className="entrants">
+          <legend className="field-label">Decks and bots</legend>
           {decksError && <div className="replay-error">{decksError}</div>}
-          {entrants.length > 0 && (
-            <ul className="entrant-list" aria-labelledby={`${id}-decks`}>
-              {entrants.map((entrant, i) => (
-                <li key={entrant.id} className="entrant-row" data-deck={entrant.slug}>
-                  <span className="entrant-name">{entrantName(i)}</span>
-                  <select
-                    value={entrant.bot}
-                    aria-label={`Bot for ${entrantName(i)}`}
-                    onChange={(e) => {
-                      const bot = e.target.value as BotName;
-                      setEntrants((list) => list.map((x, j) => (j === i ? { ...x, bot } : x)));
-                    }}
-                  >
-                    {BOTS.map((b) => (
-                      <option key={b} value={b}>
-                        {BOT_LABELS[b]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="replay-btn"
-                    aria-label={`Remove ${entrantName(i)}`}
-                    onClick={() => {
-                      setEntrants((list) => list.filter((_, j) => j !== i));
-                    }}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {entrants.map((entrant, i) => (
+            <Fragment key={entrant.id}>
+              <span className="entrant-name">{entrantName(i)}</span>
+              <select
+                value={entrant.bot}
+                aria-label={`Bot for ${entrantName(i)}`}
+                onChange={(e) => {
+                  const bot = e.target.value as BotName;
+                  setEntrants((list) => list.map((x, j) => (j === i ? { ...x, bot } : x)));
+                }}
+              >
+                {BOTS.map((b) => (
+                  <option key={b} value={b}>
+                    {BOT_LABELS[b]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="replay-btn"
+                aria-label={`Remove ${entrantName(i)}`}
+                onClick={() => {
+                  setEntrants((list) => list.filter((_, j) => j !== i));
+                }}
+              >
+                Remove
+              </button>
+            </Fragment>
+          ))}
           <select
             className="add-deck-select"
             value=""
@@ -223,115 +216,111 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
               </option>
             ))}
           </select>
-        </div>
+        </fieldset>
 
-        <div className="new-run-fields">
-          <label className="field name-field">
-            <span className="field-label">Name</span>
-            <input
-              value={name}
-              maxLength={200}
-              onChange={(e) => {
-                setName(e.target.value);
-              }}
-              aria-label="Run name"
-            />
-          </label>
+        <label className="field name-field">
+          <span className="field-label">Name</span>
+          <input
+            value={name}
+            maxLength={200}
+            onChange={(e) => {
+              setName(e.target.value);
+            }}
+            aria-label="Run name"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Seats</span>
+          <select
+            value={players}
+            onChange={(e) => {
+              setPlayers(Number(e.target.value));
+            }}
+            aria-label="Seats"
+          >
+            {[2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Games</span>
+          <input
+            className="number-field"
+            inputMode="numeric"
+            value={games}
+            aria-invalid={gameCount === null}
+            onChange={(e) => {
+              setGames(e.target.value);
+            }}
+            aria-label="Games"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Seed</span>
+          <input
+            className="number-field"
+            inputMode="numeric"
+            value={seed}
+            aria-invalid={seedValue === null}
+            onChange={(e) => {
+              setSeed(e.target.value);
+            }}
+            aria-label="Seed"
+          />
+        </label>
+        <label className="field">
+          <span className="field-label">Format</span>
+          <select
+            value={format}
+            onChange={(e) => {
+              setFormat(e.target.value as FormatKey);
+            }}
+            aria-label="Format"
+          >
+            {ALL_FORMATS.map((f) => (
+              <option key={f} value={f}>
+                {FORMAT_LABELS[f]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Replays</span>
+          <select
+            value={keep}
+            onChange={(e) => {
+              setKeep(e.target.value as KeepChoice);
+            }}
+            aria-label="Replays to keep"
+          >
+            <option value="all">Keep all</option>
+            <option value="sample">Keep a sample</option>
+            <option value="none">Keep none</option>
+          </select>
+        </label>
+        {keep === 'sample' && (
           <label className="field">
-            <span className="field-label">Seats</span>
-            <select
-              value={players}
-              onChange={(e) => {
-                setPlayers(Number(e.target.value));
-              }}
-              aria-label="Seats"
-            >
-              {[2, 3, 4].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">Games</span>
+            <span className="field-label">Sample</span>
             <input
               className="number-field"
               inputMode="numeric"
-              value={games}
-              aria-invalid={gameCount === null}
+              value={sample}
+              aria-invalid={sampleCount === null}
               onChange={(e) => {
-                setGames(e.target.value);
+                setSample(e.target.value);
               }}
-              aria-label="Games"
+              aria-label="Games in the sample"
             />
           </label>
-          <label className="field">
-            <span className="field-label">Seed</span>
-            <input
-              className="number-field"
-              inputMode="numeric"
-              value={seed}
-              aria-invalid={seedValue === null}
-              onChange={(e) => {
-                setSeed(e.target.value);
-              }}
-              aria-label="Seed"
-            />
-          </label>
-          <label className="field">
-            <span className="field-label">Format</span>
-            <select
-              value={format}
-              onChange={(e) => {
-                setFormat(e.target.value as FormatKey);
-              }}
-              aria-label="Format"
-            >
-              {ALL_FORMATS.map((f) => (
-                <option key={f} value={f}>
-                  {FORMAT_LABELS[f]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">Replays</span>
-            <select
-              value={keep}
-              onChange={(e) => {
-                setKeep(e.target.value as KeepChoice);
-              }}
-              aria-label="Replays to keep"
-            >
-              <option value="all">Keep all</option>
-              <option value="sample">Keep a sample</option>
-              <option value="none">Keep none</option>
-            </select>
-          </label>
-          {keep === 'sample' && (
-            <label className="field">
-              <span className="field-label">Sample</span>
-              <input
-                className="number-field"
-                inputMode="numeric"
-                value={sample}
-                aria-invalid={sampleCount === null}
-                onChange={(e) => {
-                  setSample(e.target.value);
-                }}
-                aria-label="Games in the sample"
-              />
-            </label>
-          )}
-        </div>
+        )}
 
-        <div className="new-run-footer">
-          <span className={hint.warn ? 'new-run-hint warn' : 'new-run-hint'}>{hint.text}</span>
-          <button type="submit" className="btn2 pri" disabled={!canStart}>
-            {starting ? 'Starting...' : 'Start run'}
-          </button>
-        </div>
+        <p className={hint.warn ? 'new-run-hint warn' : 'new-run-hint'}>{hint.text}</p>
+        <button type="submit" className="btn2 pri" disabled={!canStart}>
+          {starting ? 'Starting...' : 'Start run'}
+        </button>
         {error && <div className="replay-error">{error}</div>}
       </form>
     </section>

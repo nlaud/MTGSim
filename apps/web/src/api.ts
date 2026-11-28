@@ -7,6 +7,7 @@ import type { CreateReplayResponse } from './generated/CreateReplayResponse';
 import type { GamePage } from './generated/GamePage';
 import type { PackInfo } from './generated/PackInfo';
 import type { ReplayFile } from './generated/ReplayFile';
+import type { RenameRunRequest } from './generated/RenameRunRequest';
 import type { ReplayFrameResponse } from './generated/ReplayFrameResponse';
 import type { ReplayGameRequest } from './generated/ReplayGameRequest';
 import type { RunStatus } from './generated/RunStatus';
@@ -338,6 +339,17 @@ export async function startRun(req: StartRunRequest): Promise<RunStatus> {
 export async function stopRun(name: string): Promise<void> {
   const response = await fetch(`/api/runs/${encodeURIComponent(name)}/stop`, { method: 'POST' });
   if (!response.ok) throw await failure('Failed to stop the run', response);
+}
+
+/** Renames a run folder. */
+export async function renameRun(name: string, newName: string): Promise<void> {
+  const body: RenameRunRequest = { name: newName };
+  const response = await fetch(`/api/runs/${encodeURIComponent(name)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await failure('Failed to rename the run', response);
 }
 
 /** Deletes a run folder with its replays and statistics. */

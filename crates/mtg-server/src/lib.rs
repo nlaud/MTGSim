@@ -159,7 +159,9 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         )
         .route(
             "/runs/{run}",
-            get(runs::handle_run_info).delete(run_jobs::handle_run_delete),
+            get(runs::handle_run_info)
+                .patch(run_jobs::handle_run_rename)
+                .delete(run_jobs::handle_run_delete),
         )
         .route("/runs/{run}/status", get(run_jobs::handle_run_status))
         .route("/runs/{run}/stop", post(run_jobs::handle_run_stop))

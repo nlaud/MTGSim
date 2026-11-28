@@ -44,6 +44,14 @@ pub struct StartRunRequest {
     pub keep: String,
 }
 
+/// A request to rename a run folder.
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RenameRunRequest {
+    /// The new folder name, with the rules of a new run name.
+    pub name: String,
+}
+
 /// How far a run that the server plays has come.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -165,12 +173,12 @@ fn valid_new_run_name(name: &str) -> bool {
         && name.ends_with(|c: char| c.is_ascii_alphanumeric())
 }
 
+/// Why a name is not a valid new run name.
+const RUN_NAME_RULE: &str = "Run names use letters, digits, '-', '_', '.' and spaces, and start and end with a letter or digit";
+
 fn check_request(req: &StartRunRequest) -> Result<(), String> {
     if !valid_new_run_name(&req.name) {
-        return Err(
-            "Run names use letters, digits, '-', '_', '.' and spaces, and start and end with a letter or digit"
-                .to_string(),
-        );
+        return Err(RUN_NAME_RULE.to_string());
     }
     if req.decks.is_empty() {
         return Err("Choose at least one deck".to_string());
@@ -435,4 +443,73 @@ pub async fn handle_run_delete(
         ),
         Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Deleting the run failed"),
     }
+}
+
+/// `PATCH /api/runs/{run}`: renames a run folder. A run that plays keeps its name until it ends.
+pub async fn handle_run_rename(
+    State(state): State<AppState>,
+    AxumPath(run): AxumPath<String>,
+    Json(req): Json<RenameRunRequest>,
+) -> Response {
+    let dir = match run_dir(&state.options.runs_dir, &run) {
+        Ok(dir) => dir,
+        Err(r) => return *r,
+    };
+    if !valid_new_run_name(&req.name) {
+        return error_response(StatusCode::BAD_REQUEST, RUN_NAME_RULE);
+    }
+    if req.name == run {
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    match tokio::task::spawn_blocking(move || rename_run(&state, &run, &dir, &req.name)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err((code, e))) => error_response(code, &e),
+        Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Renaming the run failed"),
+    }
+}
+
+fn rename_run(
+    state: &AppState,
+    run: &str,
+    dir: &Path,
+    name: &str,
+) -> Result<(), (StatusCode, String)> {
+    let target = state.options.runs_dir.join(name);
+    // The lock keeps a run from starting with the new name while the folder moves.
+    let mut jobs = state.run_jobs.lock();
+    if jobs.get(run).is_some_and(Job::is_running) {
+        return Err((
+            StatusCode::CONFLICT,
+            "This run is playing. Stop it or wait for it to finish before you rename it"
+                .to_string(),
+        ));
+    }
+    // A name that changes only in case is the same folder on a file system that ignores case.
+    let same_folder = target.canonicalize().ok() == dir.canonicalize().ok();
+    if target.exists() && !same_folder {
+        return Err((
+            StatusCode::CONFLICT,
+            "A run with this name already exists".to_string(),
+        ));
+    }
+    // The open pack holds the file, and Windows cannot move a folder with an open file in it.
+    state.packs.forget_run(run);
+    std::fs::rename(dir, &target).map_err(|e| {
+        // Windows cannot move a folder while another program, such as a second server on the
+        // same runs folder, has a file of it open.
+        let hint = if e.kind() == std::io::ErrorKind::PermissionDenied {
+            ". Another program may have a file of this run open"
+        } else {
+            ""
+        };
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Cannot rename the run: {e}{hint}"),
+        )
+    })?;
+    // A failed run keeps its error under the new name.
+    if let Some(job) = jobs.remove(run) {
+        jobs.insert(name.to_string(), job);
+    }
+    Ok(())
 }

@@ -1,5 +1,5 @@
-//! Runs that the server starts: a three seat run to its summary, stopping a run, deleting a run,
-//! and the requests the server refuses.
+//! Runs that the server starts: a three seat run to its summary, stopping a run, renaming and
+//! deleting a run, and the requests the server refuses.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -171,12 +171,53 @@ async fn a_three_seat_run_plays_to_its_summary_and_can_be_deleted() {
     let (status, _) = call(&t.app, "POST", "/api/runs", Some(run_request("pod", 9))).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    let (status, _) = call(&t.app, "DELETE", "/api/runs/pod", None).await;
+    // A rename moves the folder, and the games follow it, also after the pack was opened.
+    let rename = |name: &str| Some(json!({ "name": name }));
+    let (status, _) = call(&t.app, "PATCH", "/api/runs/pod", rename("pod-2")).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!t.runs.path().join("pod").exists());
     let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
-    assert_eq!(list, json!([]));
-    let (status, _) = call(&t.app, "DELETE", "/api/runs/pod", None).await;
+    assert_eq!(list[0]["name"], "pod-2");
+    assert_eq!(list[0]["games"], 9);
+    let (status, page) = call(&t.app, "GET", "/api/runs/pod-2/games?limit=50", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 9);
+    let (status, _) = call(&t.app, "GET", "/api/runs/pod/games?limit=50", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // A change of case only is a rename too, on every file system.
+    let (status, body) = call(&t.app, "PATCH", "/api/runs/pod-2", rename("Pod-2")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
+    assert_eq!(list[0]["name"], "Pod-2");
+
+    // A name that is taken or not valid keeps the run where it is.
+    std::fs::create_dir(t.runs.path().join("taken")).unwrap();
+    let (status, body) = call(&t.app, "PATCH", "/api/runs/Pod-2", rename("taken")).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    for bad in ["../escape", "trailing.", ""] {
+        let (status, body) = call(&t.app, "PATCH", "/api/runs/Pod-2", rename(bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("Run names"),
+            "{body}"
+        );
+    }
+    let (status, _) = call(&t.app, "PATCH", "/api/runs/no-such-run", rename("other")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(t.runs.path().join("Pod-2").is_dir());
+
+    let (status, _) = call(&t.app, "DELETE", "/api/runs/Pod-2", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!t.runs.path().join("Pod-2").exists());
+    let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
+    assert!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["name"] != "Pod-2"),
+        "{list}"
+    );
+    let (status, _) = call(&t.app, "DELETE", "/api/runs/Pod-2", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -198,6 +239,14 @@ async fn a_stopped_run_keeps_the_games_it_played() {
     assert_eq!(list[0]["progress"]["total"], 1_000_000);
     assert_eq!(list[0]["unfinished"], false);
     let (status, _) = call(&t.app, "DELETE", "/api/runs/long", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &t.app,
+        "PATCH",
+        "/api/runs/long",
+        Some(json!({ "name": "longer" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT);
     // One run plays at a time.
     let (status, _) = call(&t.app, "POST", "/api/runs", Some(run_request("second", 5))).await;

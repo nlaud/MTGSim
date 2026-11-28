@@ -10,6 +10,7 @@ const DECKS = [
   { slug: 'run-pod-cubs', name: 'Run Pod Cubs', creature: 'Synthetic Bear' },
 ];
 const POD_RUN = 'e2e-pod';
+const RENAMED_RUN = 'e2e-pod-renamed';
 const STOP_RUN = 'e2e-stop';
 const MIRROR_RUN = 'e2e-mirror';
 
@@ -49,6 +50,7 @@ test.describe('Runs started from the Replays screen', () => {
       await seedDeck(request, deck.name, `20 Synthetic Forest\n20 ${deck.creature}`);
     }
     await removeRun(request, POD_RUN);
+    await removeRun(request, RENAMED_RUN);
     await removeRun(request, STOP_RUN);
     await removeRun(request, MIRROR_RUN);
   });
@@ -68,7 +70,7 @@ test.describe('Runs started from the Replays screen', () => {
       'true',
       { timeout: 90_000 },
     );
-    await expect(page.locator('.browser-title p')).toContainText('12 games, 3 seats');
+    await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
 
     const decks = page.getByRole('region', { name: 'Decks' });
     for (const place of ['1st', '2nd', '3rd']) {
@@ -108,18 +110,34 @@ test.describe('Runs started from the Replays screen', () => {
     await expect(page.locator('.pager-count')).toContainText(`of ${pairGames} games`);
     await expect(page.locator('tr[data-game]').first().locator('td[data-seat="2"]')).toBeVisible();
 
-    // The run is listed, then deleted from its page.
+    // A click on the title renames the run. A name the server refuses keeps the old one.
     await page.getByRole('tab', { name: 'Statistics' }).click();
+    const title = page.getByTitle('Rename run');
+    await title.click();
+    await page.getByRole('textbox', { name: 'Run name' }).fill('trailing.');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.replay-error')).toContainText('Run names use letters');
+    await expect(page.getByRole('heading', { name: POD_RUN, exact: true })).toBeVisible();
+    await title.click();
+    await page.getByRole('textbox', { name: 'Run name' }).fill(RENAMED_RUN);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/replays\\?run=${RENAMED_RUN}&view=stats$`));
+    await expect(page.getByRole('heading', { name: RENAMED_RUN, exact: true })).toBeVisible();
+    await expect(page.locator('.browser-facts')).toContainText('12 games, 3 seats');
+    await expect(page.locator('.replay-error')).toHaveCount(0);
+    await shot(page, 'run-start-06-renamed.png');
+
+    // The run is deleted from its page.
     page.once('dialog', (dialog) => {
       expect(dialog.message()).toBe(
-        `Delete the run "${POD_RUN}" and its 12 replays? This cannot be undone.`,
+        `Delete the run "${RENAMED_RUN}" and its 12 replays? This cannot be undone.`,
       );
       void dialog.accept();
     });
     await page.getByRole('button', { name: 'Delete run' }).click();
     await expect(page).toHaveURL(/\/replays$/);
     await expect(page.getByRole('region', { name: 'Runs on this server' })).toBeVisible();
-    await expect(page.locator(`tr[data-run="${POD_RUN}"]`)).toHaveCount(0);
+    await expect(page.locator(`tr[data-run="${RENAMED_RUN}"]`)).toHaveCount(0);
   });
 
   test('a long run can be stopped and keeps the games it played', async ({ page }) => {

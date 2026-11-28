@@ -3,6 +3,7 @@ import {
   NO_GAME_FILTERS,
   deleteRun,
   fetchRunStatus,
+  renameRun,
   stopRun,
   type GameFilters,
   type GameSource,
@@ -10,9 +11,10 @@ import {
 import type { RunProgress } from '../generated/RunProgress';
 import type { RunReport } from '../generated/RunReport';
 import type { RunStatus } from '../generated/RunStatus';
-import { DeleteIcon } from './Icons';
+import { EditableTitle } from './EditableTitle';
+import { BrowserHead, TruncatedNotice } from './GameBrowser';
 import { GameList } from './GameList';
-import { TruncatedNotice } from './GameBrowser';
+import { DeleteIcon } from './Icons';
 import { packFacts, usePackInfo } from './packInfo';
 import { RunStats } from './RunStats';
 import { formatCount } from './runFormat';
@@ -31,6 +33,8 @@ interface RunPageProps {
   onClose: () => void;
   onOpen: (game: number) => void;
   onDeleted: () => void;
+  /** The run now has this name. */
+  onRenamed: (name: string) => void;
 }
 
 function reportFacts(report: RunReport): string {
@@ -61,30 +65,18 @@ function ProgressPanel({ run, progress }: { run: string; progress: RunProgress }
   const left = minutesLeft(progress);
   return (
     <div className="run-progress-panel" role="status" aria-label="Run progress">
-      <div className="run-progress-text">
-        <strong>
-          {progress.stopping ? 'Stopping' : 'Playing'} {formatCount(progress.done)} of{' '}
-          {formatCount(progress.total)} games
-        </strong>
-        <span>
-          {progress.stopping
-            ? 'The games already started are finishing.'
-            : [`${progress.gamesPerSecond.toFixed(1)} games/s`, left].filter(Boolean).join(', ')}
-        </span>
-      </div>
-      <div
-        className="track run-progress-track"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={progress.total}
-        aria-valuenow={progress.done}
-        aria-label="Games played"
-      >
-        <i style={{ width: `${(fraction * 100).toFixed(2)}%` }} />
-      </div>
+      <strong>
+        {progress.stopping ? 'Stopping' : 'Playing'} {formatCount(progress.done)} of{' '}
+        {formatCount(progress.total)} games
+      </strong>
+      <span className="run-progress-rate">
+        {progress.stopping
+          ? 'The games already started are finishing.'
+          : [`${progress.gamesPerSecond.toFixed(1)} games/s`, left].filter(Boolean).join(', ')}
+      </span>
       <button
         type="button"
-        className="btn2 run-stop-btn"
+        className="btn2"
         disabled={progress.stopping}
         onClick={() => {
           stopRun(run).catch((err: unknown) => {
@@ -94,18 +86,37 @@ function ProgressPanel({ run, progress }: { run: string; progress: RunProgress }
       >
         Stop
       </button>
+      <div
+        className="track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={progress.total}
+        aria-valuenow={progress.done}
+        aria-label="Games played"
+      >
+        <i style={{ width: `${(fraction * 100).toFixed(2)}%` }} />
+      </div>
       {error && <div className="replay-error">{error}</div>}
     </div>
   );
 }
 
 /** One run of the server: its statistics, its games, and its progress while it plays. */
-export function RunPage({ run, view, onViewChange, onClose, onOpen, onDeleted }: RunPageProps) {
+export function RunPage({
+  run,
+  view,
+  onViewChange,
+  onClose,
+  onOpen,
+  onDeleted,
+  onRenamed,
+}: RunPageProps) {
   const source = useMemo<GameSource>(() => ({ kind: 'run', name: run }), [run]);
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // The run is being deleted or renamed.
+  const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState<GameFilters>(NO_GAME_FILTERS);
   // Bumped when a run that played has finished: its pack is complete now.
   const [finishedCount, setFinishedCount] = useState(0);
@@ -149,42 +160,70 @@ export function RunPage({ run, view, onViewChange, onClose, onOpen, onDeleted }:
   const handleDelete = async () => {
     const kept = info ? ` and its ${formatCount(info.gameCount)} replays` : '';
     if (!window.confirm(`Delete the run "${run}"${kept}? This cannot be undone.`)) return;
-    setDeleting(true);
+    setBusy(true);
     setActionError(null);
     try {
       await deleteRun(run);
       onDeleted();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to delete the run');
-      setDeleting(false);
+      setBusy(false);
     }
   };
 
+  const handleRename = async (name: string) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await renameRun(run, name);
+      onRenamed(name);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to rename the run');
+      setBusy(false);
+    }
+  };
+
+  // The run is known and does not play: it can be renamed and deleted.
+  const settled = (status !== null || statusError !== null) && !playing;
+
   return (
     <div className="replay-browser" role="region" aria-label="Games">
-      <div className="browser-head">
-        <button type="button" className="replay-btn browser-back" onClick={onClose}>
-          All runs
-        </button>
-        <div className="browser-title">
-          <h2>{run}</h2>
-          {report ? <p>{reportFacts(report)}</p> : info && !playing && <p>{packFacts(info)}</p>}
-        </div>
-        {(status !== null || statusError !== null) && !playing && (
-          <button
-            type="button"
-            className="icon-btn danger run-delete-btn"
-            disabled={deleting}
-            aria-label="Delete run"
-            title="Delete run"
-            onClick={() => {
-              void handleDelete();
-            }}
-          >
-            <DeleteIcon />
-          </button>
-        )}
-      </div>
+      <BrowserHead
+        backLabel="All runs"
+        onBack={onClose}
+        title={
+          settled && !busy ? (
+            <EditableTitle
+              name={run}
+              label="Run name"
+              hint="Rename run"
+              maxLength={200}
+              onRename={(name) => {
+                void handleRename(name);
+              }}
+            />
+          ) : (
+            <h2 className="browser-name">{run}</h2>
+          )
+        }
+        facts={report ? reportFacts(report) : info && !playing ? packFacts(info) : null}
+        action={
+          settled && (
+            <button
+              type="button"
+              className="icon-btn danger"
+              disabled={busy}
+              aria-label="Delete run"
+              title="Delete run"
+              onClick={() => {
+                void handleDelete();
+              }}
+            >
+              <DeleteIcon />
+            </button>
+          )
+        }
+      />
 
       {actionError && <div className="replay-error">{actionError}</div>}
       {statusError && <div className="replay-error">{statusError}</div>}
@@ -196,7 +235,7 @@ export function RunPage({ run, view, onViewChange, onClose, onOpen, onDeleted }:
       {status?.progress ? (
         <ProgressPanel run={run} progress={status.progress} />
       ) : (
-        (status !== null || statusError !== null) && (
+        settled && (
           <>
             {report && (
               <div className="run-tabs" role="tablist" aria-label="Run views">
@@ -217,15 +256,13 @@ export function RunPage({ run, view, onViewChange, onClose, onOpen, onDeleted }:
               </div>
             )}
             {tab === 'stats' && report ? (
-              <div className="run-stats-scroll">
-                <RunStats
-                  report={report}
-                  onShowGames={(next) => {
-                    setFilters({ ...NO_GAME_FILTERS, ...next });
-                    onViewChange('games');
-                  }}
-                />
-              </div>
+              <RunStats
+                report={report}
+                onShowGames={(next) => {
+                  setFilters({ ...NO_GAME_FILTERS, ...next });
+                  onViewChange('games');
+                }}
+              />
             ) : (
               <>
                 <TruncatedNotice info={info} />
