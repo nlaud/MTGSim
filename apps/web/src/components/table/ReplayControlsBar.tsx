@@ -31,7 +31,7 @@ export function ReplayControlsBar({
   const maxTurn = useMemo(() => {
     if (timeline.length === 0) return 1;
     const last = timeline[timeline.length - 1];
-    return last ? last.turn : 1;
+    return last ? Math.max(1, last.turn) : 1;
   }, [timeline]);
 
   // Current turn of the step
@@ -39,7 +39,7 @@ export function ReplayControlsBar({
     if (timeline.length === 0) return 1;
     const idx = Math.min(step, timeline.length - 1);
     const entry = timeline[idx];
-    return entry ? entry.turn : 1;
+    return entry ? Math.max(1, entry.turn) : 1;
   }, [timeline, step]);
 
   const [prevCurrentTurn, setPrevCurrentTurn] = useState<number>(currentTurn);
@@ -64,8 +64,12 @@ export function ReplayControlsBar({
     if (step >= totalSteps) {
       return 'End of replay';
     }
-    return timeline[step]?.label ?? '';
-  }, [step, totalSteps, timeline]);
+    const entry = timeline[step];
+    if (!entry) return '';
+    const deciderName =
+      playerNames[entry.decidingSeat] ?? `Seat ${(entry.decidingSeat + 1).toString()}`;
+    return `${deciderName}: ${entry.label}`;
+  }, [step, totalSteps, timeline, playerNames]);
 
   return (
     <div className="replay-controls-bar" role="toolbar" aria-label="Replay controls">
@@ -126,11 +130,9 @@ export function ReplayControlsBar({
         </span>
       </div>
 
-      {currentLabel && (
-        <span className="replay-decision-pill" title={currentLabel}>
-          {currentLabel}
-        </span>
-      )}
+      <span className="replay-decision-pill" title={currentLabel}>
+        {currentLabel || '\u00A0'}
+      </span>
 
       <div className="replay-scrubber-wrap">
         <input
@@ -144,24 +146,24 @@ export function ReplayControlsBar({
             onStepChange(parseInt(e.target.value, 10));
           }}
           aria-label="Replay timeline scrubber"
-          list="replay-turn-datalist"
         />
-        <datalist id="replay-turn-datalist">
-          {turnMarks.map((m) => (
-            <option key={m.turn} value={m.step} label={`Turn ${m.turn.toString()}`} />
-          ))}
-        </datalist>
         {totalSteps > 0 && (
-          <div className="replay-turn-marks" aria-hidden="true">
+          <div className="replay-turn-marks">
             {turnMarks.map((m) => {
               const pct = (m.step / totalSteps) * 100;
-              const isActive = m.turn === currentTurn;
+              const stepEntry = timeline[Math.min(step, timeline.length - 1)];
+              const isActive = stepEntry ? m.turn === stepEntry.turn : m.turn === 1;
+              const markTitle = m.turn === 0 ? 'Mulligans' : `Turn ${m.turn.toString()}`;
               return (
                 <span
                   key={m.turn}
                   className={`replay-turn-mark ${isActive ? 'active' : ''}`}
                   style={{ left: `${pct.toString()}%` }}
-                  title={`Turn ${m.turn.toString()}`}
+                  title={markTitle}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStepChange(m.step);
+                  }}
                 />
               );
             })}

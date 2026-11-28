@@ -12,6 +12,7 @@ interface SecondBarProps {
   step: Step;
   pov: PointOfView;
   onPovChange: (pov: PointOfView) => void;
+  hidePov?: boolean | undefined;
 }
 
 export function SecondBar({
@@ -23,6 +24,7 @@ export function SecondBar({
   step,
   pov,
   onPovChange,
+  hidePov = false,
 }: SecondBarProps) {
   const activeName = playerNames[activePlayer] ?? `Seat ${(activePlayer + 1).toString()}`;
 
@@ -40,9 +42,9 @@ export function SecondBar({
       <span
         key={`${turnNumber.toString()}-${activePlayer.toString()}`}
         className="turn turn-label"
-        aria-label={`Turn ${turnNumber.toString()}, ${activeName}`}
+        aria-label={turnNumber <= 0 ? 'Mulligans' : `Turn ${turnNumber.toString()}, ${activeName}`}
       >
-        Turn {turnNumber.toString()} - {activeName}
+        {turnNumber <= 0 ? 'Mulligans' : `Turn ${turnNumber.toString()} - ${activeName}`}
       </span>
 
       <div className="phase" aria-label="Turn phases">
@@ -92,23 +94,25 @@ export function SecondBar({
 
       <div className="bar-spacer" />
 
-      <label className="pov-control">
-        <select
-          aria-label="Point of view"
-          value={pov === 'sandbox' ? 'sandbox' : pov.toString()}
-          onChange={handleSelectChange}
-        >
-          {Array.from({ length: playerCount }, (_, i) => {
-            const name = playerNames[i] ?? `Seat ${(i + 1).toString()}`;
-            return (
-              <option key={i} value={i.toString()}>
-                {name}
-              </option>
-            );
-          })}
-          <option value="sandbox">Sandbox - see everything</option>
-        </select>
-      </label>
+      {!hidePov && (
+        <label className="pov-control">
+          <select
+            aria-label="Point of view"
+            value={pov === 'sandbox' ? 'sandbox' : pov.toString()}
+            onChange={handleSelectChange}
+          >
+            {Array.from({ length: playerCount }, (_, i) => {
+              const name = playerNames[i] ?? `Seat ${(i + 1).toString()}`;
+              return (
+                <option key={i} value={i.toString()}>
+                  {name}
+                </option>
+              );
+            })}
+            <option value="sandbox">Sandbox - see everything</option>
+          </select>
+        </label>
+      )}
     </div>
   );
 }

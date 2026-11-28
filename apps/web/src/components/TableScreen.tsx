@@ -1535,6 +1535,8 @@ function ActiveGameScreen({
     }
     const libraryCount = 'libraryCount' in player ? player.libraryCount : sumQty(player.library);
     const handCount = 'handCount' in player ? player.handCount : sumQty(player.hand);
+    const revealedHand =
+      pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand) ? player.hand : null;
     return (
       <SeatBattlefield
         key={seatIdx}
@@ -1542,6 +1544,7 @@ function ActiveGameScreen({
         seatName={playerNames[seatIdx] ?? `Seat ${(seatIdx + 1).toString()}`}
         life={player.life}
         handCount={handCount}
+        revealedHand={revealedHand}
         manaPool={player.manaPool}
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
@@ -1599,6 +1602,7 @@ function ActiveGameScreen({
       playerNames={playerNames}
       pov={pov}
       onPovChange={requestPov}
+      hidePov={readOnly}
     />
   );
 

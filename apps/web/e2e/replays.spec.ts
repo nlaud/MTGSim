@@ -128,11 +128,36 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
     await expect(page.locator('.table-screen')).toBeVisible();
 
+    // 1. Exactly one perspective control: top bar select must be hidden in replay mode
+    await expect(page.locator('.top-bar .pov-control')).toHaveCount(0);
+    await expect(page.locator('.replay-perspective-select')).toBeVisible();
+
+    // 4. Before turn 1 (mulligans) the header shows "Mulligans" and Turn field shows 1
+    await expect(page.locator('.turn-label')).toContainText('Mulligans');
+    await expect(page.locator('.replay-turn-input')).toHaveValue('1');
+
+    // 5. Decision pill says who decides (e.g. "Seat 1: Keep opening hand")
+    await expect(page.locator('.replay-decision-pill')).toContainText(/Seat \d+: /);
+
+    // 2. Full information reveals opponent hand cards face up
+    await expect(page.locator('.revealed-hand-card')).toHaveCount(7);
+
+    // 3. Clear turn marks across the track
+    const marks = page.locator('.replay-turn-mark');
+    await expect(marks.first()).toBeVisible();
+    await expect(marks.first()).toHaveAttribute('title', 'Mulligans');
+    await expect(marks.first()).toHaveClass(/active/);
+
     // Verify PassPriorityControl is NOT present in read-only mode
     await expect(page.locator('.pass')).toHaveCount(0);
 
     // Initial state screenshot
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-02-initial-step.png') });
+
+    // Focus scrubber and verify accent focus ring screenshot
+    const scrubber = page.locator('.replay-scrubber');
+    await scrubber.focus();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-10-scrubber-focus.png') });
 
     // Step forward with next button
     const nextBtn = page.getByRole('button', { name: 'Next decision' });
@@ -155,7 +180,6 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-step-info')).toContainText('Step 0 /');
 
     // Use range scrubber
-    const scrubber = page.locator('.replay-scrubber');
     await scrubber.fill('5');
     await expect(page.locator('.replay-step-info')).toContainText('Step 5 /');
 
@@ -233,19 +257,70 @@ test.describe('Replay Viewer', () => {
 
     const perspectiveSelect = page.locator('.replay-perspective-select');
 
-    // Full Information: all players' cards are visible
+    // Full Information: all players' cards are visible (Seat 2 revealed cards shown in seat area)
     await perspectiveSelect.selectOption('full');
+    await expect(page.locator('.revealed-hand-card')).toHaveCount(7);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-04-perspective-full.png') });
 
-    // Seat 1 view: Seat 1's hand visible, Seat 2's hand concealed
+    // Seat 1 view: Seat 1's hand visible at bottom dock, Seat 2's hand concealed (0 revealed hand cards)
     await perspectiveSelect.selectOption('0');
     await page.waitForTimeout(300);
+    await expect(page.locator('.revealed-hand-card')).toHaveCount(0);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-05-perspective-seat1.png') });
 
-    // Seat 2 view: Seat 2's hand visible, Seat 1's hand concealed
+    // Seat 2 view: Seat 2's hand visible at bottom dock, Seat 1's hand concealed (0 revealed hand cards)
     await perspectiveSelect.selectOption('1');
     await page.waitForTimeout(300);
+    await expect(page.locator('.revealed-hand-card')).toHaveCount(0);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-06-perspective-seat2.png') });
+  });
+
+  test('controls bar does not wrap or overflow at 1280x720 and 1024 wide with no layout shift', async ({
+    page,
+  }) => {
+    await page.goto('/replays');
+    await page.locator('input[type="file"]').setInputFiles(replay2SeatPath);
+    await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
+
+    for (const viewport of [
+      { width: 1280, height: 720 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(150);
+
+      const bar = page.locator('.replay-controls-bar');
+      const box = await bar.boundingBox();
+      expect(box).not.toBeNull();
+      // Controls bar remains single-line (height <= 52px)
+      expect(box?.height).toBeLessThanOrEqual(52);
+
+      // Verify no horizontal overflow
+      const isOverflowing = await bar.evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(isOverflowing).toBeFalsy();
+
+      // Verify fixed widths on step info and pill
+      const stepInfoWidth = await page.locator('.replay-step-info').evaluate((el) => {
+        return window.getComputedStyle(el).width;
+      });
+      expect(stepInfoWidth).toBe('96px');
+
+      const pillWidth = await page.locator('.replay-decision-pill').evaluate((el) => {
+        return window.getComputedStyle(el).width;
+      });
+      expect(pillWidth).toBe('170px');
+
+      // Test stepping causes no layout shift (bar height and position remain constant)
+      const nextBtn = page.getByRole('button', { name: 'Next decision' });
+      await nextBtn.click();
+      const boxAfterStep = await bar.boundingBox();
+      expect(boxAfterStep?.height).toBe(box?.height);
+      expect(boxAfterStep?.y).toBe(box?.y);
+    }
+
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, 'replay-09-controls-responsive.png'),
+    });
   });
 
   test('opens 4-seat replay file with 4 player options and table layout', async ({ page }) => {

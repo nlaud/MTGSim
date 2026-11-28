@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -12,6 +12,8 @@ import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import { laneOf } from './lanes';
+import { cardImageUrl } from '../../api';
+import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler, PendingPart } from './types';
 
 interface SeatBattlefieldProps {
@@ -19,6 +21,7 @@ interface SeatBattlefieldProps {
   seatName: string;
   life: Qty;
   handCount: Qty;
+  revealedHand?: (GroupView | Group)[] | null | undefined;
   manaPool?: ManaPool | undefined;
   isViewer: boolean;
   isSandbox: boolean;
@@ -59,6 +62,7 @@ export function SeatBattlefield({
   seatName,
   life,
   handCount,
+  revealedHand,
   manaPool,
   isViewer,
   isSandbox,
@@ -275,6 +279,54 @@ export function SeatBattlefield({
     </div>
   );
 
+  const revealedCards = useMemo(() => {
+    if (!revealedHand || revealedHand.length === 0) return [];
+    const list: { group: GroupView | Group; copyIndex: number }[] = [];
+    for (const group of revealedHand) {
+      const count = Math.max(1, Number(group.qty));
+      for (let i = 0; i < count; i++) {
+        list.push({ group, copyIndex: i });
+      }
+    }
+    return list;
+  }, [revealedHand]);
+
+  const revealedHandRow = !isViewer && revealedCards.length > 0 && (
+    <div className="revealed-hand-row" aria-label={`${seatName} hand cards`}>
+      {revealedCards.map(({ group, copyIndex }) => {
+        const info = getGroupCardInfo(group, cardCache, tokenArt);
+        const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
+        const zoomSrcs = zoomUrls(info);
+        return (
+          <div
+            key={`${group.id.toString()}-${copyIndex.toString()}`}
+            className="revealed-hand-card"
+            data-group-id={group.id.toString()}
+            title={info.name}
+            onMouseEnter={(e) => {
+              if (zoomSrcs.length > 0 && onHoverCard) {
+                onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
+              }
+            }}
+            onMouseLeave={onLeaveCard}
+            onContextMenu={(e) => {
+              if (zoomSrcs.length > 0 && onContextMenuCard) {
+                e.preventDefault();
+                onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
+              }
+            }}
+          >
+            {gridUrl ? (
+              <img src={gridUrl} alt={info.name} className="revealed-hand-img" draggable={false} />
+            ) : (
+              <div className="revealed-hand-fallback">{info.name}</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
   const edgeLane = (
     <div className="lane edge-lane" style={laneStyle(landTiles.length + otherTiles.length)}>
       <div className="row lands-row" data-row="lands">
@@ -299,7 +351,8 @@ export function SeatBattlefield({
       {!isViewer && whoHeader}
 
       <div className="lanes">
-        {/* For opponent: edge lane (lands) is top, creature lane is bottom (nearest middle) */}
+        {/* For opponent: revealed hand row is top, edge lane (lands) is next, creature lane is bottom */}
+        {!isViewer && revealedHandRow}
         {!isViewer && edgeLane}
         {!isViewer && creaturesLane}
 
