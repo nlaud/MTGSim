@@ -1,7 +1,7 @@
 # 613.1b - After a player gains control of a creature, its own triggers and its lifelink work for that player, not for its owner
 card "Test Mountain" Land - Mountain
-card "Test Monk" {1}{W} Creature - Human Monk 2/2: Lifelink\nWhenever ~ deals combat damage to a player, create two 1/1 white Human Soldier creature tokens.
-card "Test Threaten" {0} Sorcery: Gain control of target creature until end of turn. It gains haste until end of turn. You gain 1 life.
+card "Test Monk" {1}{W} Creature - Human Monk 2/2: Lifelink\nWhenever ~ attacks, create two Treasure tokens and you gain 1 life.
+card "Test Threaten" {0} Sorcery: Gain control of target creature. It gains haste until end of turn. You gain 1 life.
 seat 1 battlefield: Test Monk x1
 seat 2 battlefield: Test Mountain x1
 seat 2 hand: Test Threaten x1
@@ -12,5 +12,5 @@ turn 2 declareattackers seat 2
 attack "Test Monk" defender seat 1
 pass all
 expect seat 1 life: 18
-expect seat 2 life: 23
-expect seat 2 battlefield: Test Mountain x1, Test Monk x1, Human Soldier x2
+expect seat 2 life: 24
+expect seat 2 battlefield: Test Mountain x1, Test Monk x1, Treasure x2
