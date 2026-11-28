@@ -1,10 +1,13 @@
 //! MTGSim: Headless simulator, bot API, and batch game runner.
 
 pub mod bot;
+pub mod bots;
 pub mod decks;
 pub mod runner;
 
-pub use bot::{Bot, BotContext, RandomBot, all_legal_decisions, candidate_decisions, is_legal};
+pub use bot::{
+    Bot, BotContext, HeuristicBot, RandomBot, all_legal_decisions, candidate_decisions, is_legal,
+};
 pub use decks::{LoadedDeck, build_catalog, build_catalog_for_decks, load_deck};
 pub use runner::{
     GameCaps, GameOptions, GameRecord, SeatRecord, calculate_placements, play_game,
