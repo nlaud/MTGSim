@@ -12,6 +12,9 @@ interface ReplayControlsBarProps {
   onStepChange: (newStep: number) => void;
   onPerspectiveChange: (newPov: 'full' | number) => void;
   onTakeOver: () => void;
+  /** Leaves the viewer for the list of games or files it came from. */
+  onBack?: (() => void) | undefined;
+  backLabel?: string;
   disabled?: boolean;
 }
 
@@ -25,6 +28,8 @@ export function ReplayControlsBar({
   onStepChange,
   onPerspectiveChange,
   onTakeOver,
+  onBack,
+  backLabel = 'the list',
   disabled = false,
 }: ReplayControlsBarProps) {
   const turnMarks = useMemo(() => getTurnMarks(timeline), [timeline]);
@@ -73,6 +78,17 @@ export function ReplayControlsBar({
 
   return (
     <div className="replay-controls-bar" role="toolbar" aria-label="Replay controls">
+      {onBack && (
+        <button
+          type="button"
+          className="replay-btn"
+          onClick={onBack}
+          aria-label={`Back to ${backLabel}`}
+          title={`Back to ${backLabel}`}
+        >
+          ←
+        </button>
+      )}
       <div className="replay-step-buttons">
         <button
           type="button"

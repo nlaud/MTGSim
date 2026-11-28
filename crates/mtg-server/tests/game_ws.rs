@@ -103,6 +103,7 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
         cache_dir: cache.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
     });
 
     // Card data, then two single-card-type decks so each seat has distinct hidden ids.
@@ -320,6 +321,7 @@ async fn token_art_comes_from_the_card_that_makes_the_token() {
         cache_dir: cache.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
     });
     let (status, _) = call(&app, "POST", "/api/cards/update", None).await;
     assert_eq!(status, StatusCode::ACCEPTED);

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 /** Creates a deck, which opens the decklist editor, and returns the editor's text box. */
 async function newDeckEditor(page: Page) {
   await page.goto('/decks');
-  await page.getByRole('button', { name: 'New deck' }).click();
+  await page.getByRole('button', { name: 'Create new deck' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit decklist' });
   await expect(dialog).toBeVisible();
   const textarea = dialog.getByRole('textbox', { name: 'Decklist input' });

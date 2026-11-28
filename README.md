@@ -108,6 +108,37 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Loop shortcuts:** Record recurring loops and repeat them any number of times with instant fast-path resolution.
 - **Procedural audio:** Procedural Web Audio effects for card movements, clicks, confirmations, phase changes, and damage smashing, with a top-bar mute control.
 
+## Replay viewer
+
+The Replays screen (top bar) opens a replay and steps through it on the table.
+It steps forward and back, jumps to a turn or phase, switches between any seat and full information, and takes over from any step to play on by hand.
+
+Ways to open a game:
+
+- **A run on the server:** the Replays screen lists the run folders in the runs folder of the server (`--runs-dir`, default `runs`).
+  A run is a folder with a `replays.mtgpack` file, as written by `mtg-sim run --out runs/<name>`.
+  Open a run to see its games with the decks, bots, placements, turns and mulligans of each seat.
+  The list pages and filters on the server (winner, deck, turns, turn cap), so it stays fast for 100,000 games.
+- **A link:** `http://127.0.0.1:7878/replays?run=<name>&game=<n>` opens game `n` of a run directly.
+  `/replays?run=<name>` opens the list of the run.
+- **A file:** drop or choose a `.json` replay, an `.mtgr` file (one game) or an `.mtgpack` file (a run).
+  A pack lists its games the same way as a run.
+
+The server only opens runs from its runs folder, and a run name can never leave it.
+
+Server endpoints:
+
+- `GET /api/runs` lists the runs: name, date, games, kept games, decks, seats and bots.
+- `GET /api/runs/{run}` returns the header of a run.
+- `GET /api/runs/{run}/games?winner=&deck=&turns_min=&turns_max=&capped=&offset=&limit=` returns one page of the index.
+  `winner` is a seat number from 0 or `none`.
+- `POST /api/runs/{run}/games/{n}/open` returns a replay session of one game.
+- `POST /api/replays` takes the bytes of a `.json`, `.mtgr` or `.mtgpack` file.
+  A pack answers with its header and a `packId`, and `/api/packs/{id}`, `/api/packs/{id}/games` and `/api/packs/{id}/games/{n}/open` work like the run endpoints.
+- `GET /api/replays/{id}/timeline`, `GET /api/replays/{id}/frame?at=<k>&view=full|<seat>` and `GET /api/replays/{id}/file` serve a session.
+
+To try the viewer without a simulator run, `cargo run -p mtg-server --example pack_replays -- out.mtgpack a.json b.json` packs replay files (from `GET /api/games/{id}/replay`) into a pack with invented results.
+
 ## Fake Scryfall server
 
 For end-to-end testing and offline development without querying Scryfall, run the synthetic fake server:

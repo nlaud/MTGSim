@@ -4,9 +4,12 @@ import type { ClientMessage } from './generated/ClientMessage';
 import type { CreateGameRequest } from './generated/CreateGameRequest';
 import type { CreateGameResponse } from './generated/CreateGameResponse';
 import type { CreateReplayResponse } from './generated/CreateReplayResponse';
+import type { GamePage } from './generated/GamePage';
+import type { PackInfo } from './generated/PackInfo';
 import type { ReplayFile } from './generated/ReplayFile';
 import type { ReplayFrameResponse } from './generated/ReplayFrameResponse';
 import type { ReplayGameRequest } from './generated/ReplayGameRequest';
+import type { RunSummary } from './generated/RunSummary';
 import type { TimelineEntry } from './generated/TimelineEntry';
 import type { ServerMessage } from './generated/ServerMessage';
 import type { CardDetail } from './generated/CardDetail';
@@ -233,19 +236,121 @@ export function encodeClientMessage(message: ClientMessage): string {
   return JSON.stringify(message);
 }
 
+async function failure(what: string, response: Response): Promise<Error> {
+  let detail = '';
+  try {
+    const body = (await response.json()) as { error?: string };
+    detail = body.error ? ` - ${body.error}` : '';
+  } catch {
+    // The body is not JSON: the status is enough.
+  }
+  return new Error(`${what}: HTTP ${response.status.toString()}${detail}`);
+}
+
 export async function createReplaySession(file: ReplayFile): Promise<CreateReplayResponse> {
   const response = await fetch('/api/replays', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(file),
   });
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(
-      `Failed to create replay session: HTTP ${response.status.toString()} - ${errText}`,
-    );
-  }
+  if (!response.ok) throw await failure('Failed to create replay session', response);
   return (await response.json()) as CreateReplayResponse;
+}
+
+/**
+ * Uploads a `.json`, `.mtgr` or `.mtgpack` file. The server tells them apart by the header bytes.
+ * A pack answers with its header and an id, any other file with a replay session.
+ */
+export async function uploadReplayFile(
+  bytes: Blob | ArrayBuffer,
+): Promise<CreateReplayResponse | PackInfo> {
+  const response = await fetch('/api/replays', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: bytes,
+  });
+  if (!response.ok) throw await failure('Failed to open the file', response);
+  return (await response.json()) as CreateReplayResponse | PackInfo;
+}
+
+export function isPackInfo(response: CreateReplayResponse | PackInfo): response is PackInfo {
+  return 'packId' in response;
+}
+
+/** Where a list of games comes from: a run folder on the server or an uploaded pack. */
+export type GameSource = { kind: 'run'; name: string } | { kind: 'pack'; id: string };
+
+export interface GameFilters {
+  /** A seat number from 0, `none` for no single winner, or empty for any. */
+  winner: string;
+  turnsMin: string;
+  turnsMax: string;
+  /** `true`, `false` or empty for any. */
+  capped: string;
+  /** A deck index of the run's deck table, or empty for any. */
+  deck: string;
+}
+
+export const NO_GAME_FILTERS: GameFilters = {
+  winner: '',
+  turnsMin: '',
+  turnsMax: '',
+  capped: '',
+  deck: '',
+};
+
+function sourcePath(source: GameSource): string {
+  return source.kind === 'run'
+    ? `/api/runs/${encodeURIComponent(source.name)}`
+    : `/api/packs/${encodeURIComponent(source.id)}`;
+}
+
+export async function fetchRuns(): Promise<RunSummary[]> {
+  const response = await fetch('/api/runs');
+  if (!response.ok) throw await failure('Failed to list runs', response);
+  return (await response.json()) as RunSummary[];
+}
+
+export async function fetchPackInfo(source: GameSource): Promise<PackInfo> {
+  const response = await fetch(sourcePath(source));
+  if (!response.ok) throw await failure('Failed to open the run', response);
+  return (await response.json()) as PackInfo;
+}
+
+/** One page of games, with the filters applied on the server. */
+export async function fetchGames(
+  source: GameSource,
+  filters: GameFilters,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<GamePage> {
+  const params = new URLSearchParams({ offset: offset.toString(), limit: limit.toString() });
+  if (filters.winner) params.set('winner', filters.winner);
+  if (filters.turnsMin) params.set('turns_min', filters.turnsMin);
+  if (filters.turnsMax) params.set('turns_max', filters.turnsMax);
+  if (filters.capped) params.set('capped', filters.capped);
+  if (filters.deck) params.set('deck', filters.deck);
+  const init: RequestInit = signal ? { signal } : {};
+  const response = await fetch(`${sourcePath(source)}/games?${params.toString()}`, init);
+  if (!response.ok) throw await failure('Failed to list games', response);
+  return (await response.json()) as GamePage;
+}
+
+/** Opens one game of a run or pack as a replay session. */
+export async function openGame(source: GameSource, game: number): Promise<CreateReplayResponse> {
+  const response = await fetch(`${sourcePath(source)}/games/${game.toString()}/open`, {
+    method: 'POST',
+  });
+  if (!response.ok) throw await failure('Failed to open the game', response);
+  return (await response.json()) as CreateReplayResponse;
+}
+
+/** The replay of a session as a JSON file, for taking over from a point. */
+export async function fetchReplayFile(replayId: string): Promise<ReplayFile> {
+  const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/file`);
+  if (!response.ok) throw await failure('Failed to fetch the replay', response);
+  return (await response.json()) as ReplayFile;
 }
 
 export async function fetchReplayTimeline(replayId: string): Promise<TimelineEntry[]> {
