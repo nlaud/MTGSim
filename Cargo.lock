@@ -749,6 +749,18 @@ name = "mtg-py"
 version = "0.1.0"
 
 [[package]]
+name = "mtg-replay"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "mtg-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "mtg-scenario"
 version = "0.1.0"
 dependencies = [
