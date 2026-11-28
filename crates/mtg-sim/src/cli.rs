@@ -3,10 +3,8 @@
 use crate::bot::{Bot, HeuristicBot, RandomBot, SearchBot};
 use crate::bots::ExternalBot;
 use crate::decks::{LoadedDeck, build_catalog_for_decks, load_deck};
-use crate::keep::{KeepPolicy, Keeper, PackSink};
-use crate::output::{self, OutputFormat, RunInfo, Summary, Timing};
-use crate::runner::{BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, run_batch};
-use crate::stats::{Collector, StatsContext};
+use crate::output::{self, OutputFormat};
+use crate::runner::{BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps};
 use clap::Args;
 use mtg_cards::FormatKey;
 use mtg_cards::db::CardDatabase;
@@ -14,7 +12,7 @@ use mtg_cards::decklist::parse_decklist;
 use mtg_cards::validate::validate_deck;
 use mtg_core::FormatConfig;
 use mtg_core::qty::Qty;
-use mtg_replay::{PackHeader, PackReader, encode_replay};
+use mtg_replay::{PackReader, encode_replay};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -403,139 +401,32 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
 /// Runs `mtg-sim run`.
 pub fn run(args: RunArgs) -> Result<(), String> {
     let output: OutputFormat = args.output.parse()?;
-    let keep_text = args
-        .keep
-        .clone()
-        .unwrap_or_else(|| if args.out.is_some() { "all" } else { "none" }.to_string());
-    let policy: KeepPolicy = keep_text.parse()?;
-    if args.out.is_none() && policy != KeepPolicy::None {
-        return Err("--keep needs --out, the run folder that holds the replays".to_string());
-    }
-    let plan = plan_run(&args)?;
-    let spec = plan.spec;
-    let run_name = args
-        .out
-        .as_deref()
-        .and_then(|p| p.file_name())
-        .and_then(|n| n.to_str())
-        .unwrap_or("run")
-        .to_string();
-    let ctx = StatsContext {
-        deck_slugs: plan.deck_slugs.clone(),
-        run_name,
-        server_url: args.server_url.clone(),
-    };
-
-    let sink = match &args.out {
-        Some(dir) => {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-            let mut bot_names: Vec<String> = plan.entrant_labels.clone();
-            bot_names.sort();
-            bot_names.dedup();
-            let header = PackHeader::new(
-                mtg_core::ENGINE_VERSION.to_string(),
-                spec.config.clone(),
-                spec.deck_table.clone(),
-                bot_names,
-            )
-            .with_deck_names(plan.deck_slugs.clone());
-            Some(
-                PackSink::spawn(&dir.join(PACK_FILE), header)
-                    .map_err(|e| format!("cannot write replays: {e}"))?,
-            )
-        }
-        None => None,
-    };
-    let keeper = Keeper::new(
-        policy.clone(),
-        args.seed,
-        args.games,
-        plan.deck_slugs.clone(),
-    );
-    let threads = spec.threads.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-    });
-
-    let mut collector = Collector::new();
-    let total = args.games;
-    let start = Instant::now();
-    let mut last_report = start;
-    let mut done = 0u64;
-    run_batch(spec.clone(), |record| {
-        let keep = keeper.keeps(&record);
-        if let Some(sink) = &sink {
-            sink.offer(&record, keep);
-        }
-        collector.add(&record, keep && sink.is_some());
-        done += 1;
-        if last_report.elapsed() >= Duration::from_secs(1) {
+    let prepared = crate::run::prepare(args)?;
+    let total = prepared.args().games;
+    let control = crate::run::RunControl::new();
+    let mut last_report = Instant::now();
+    let report = crate::run::execute(prepared, &control, |done, elapsed| {
+        if done == total || last_report.elapsed() >= Duration::from_secs(1) {
             last_report = Instant::now();
-            report_progress(done, total, start.elapsed());
+            report_progress(done, total, elapsed);
         }
-    });
-    let elapsed = start.elapsed();
-    report_progress(done, total, elapsed);
-    let kept_games = match sink {
-        Some(sink) => sink
-            .finish()
-            .map_err(|e| format!("cannot write replays: {e}"))?,
-        None => 0,
-    };
-
-    let finished = collector.finish(&ctx);
-    let seconds = elapsed.as_secs_f64();
-    let timing = Timing {
-        seconds,
-        games_per_second: if seconds > 0.0 {
-            total as f64 / seconds
-        } else {
-            0.0
-        },
-        threads,
-    };
-    let mut bots = plan.entrant_labels.clone();
-    bots.sort();
-    bots.dedup();
-    let info = RunInfo {
-        engine_version: mtg_core::ENGINE_VERSION.to_string(),
-        format: plan.format.display_name().to_lowercase(),
-        players: args.players,
-        games: total,
-        seed: args.seed,
-        max_turns: args.max_turns,
-        max_decisions: args.max_decisions,
-        keep: keep_text,
-        kept_games,
-        decks: plan.deck_slugs.clone(),
-        bots,
-    };
-    if let Some(dir) = &args.out {
-        output::write_run_files(dir, &info, &timing, &finished.stats, &finished.rows, &ctx)
-            .map_err(|e| format!("cannot write run files: {e}"))?;
-    }
-    if finished.stats.errors.count > 0 {
+    })?;
+    let stats = &report.stats;
+    if stats.errors.count > 0 {
         eprintln!(
             "warning: {} games ended in an engine error (games {})",
-            finished.stats.errors.count, finished.stats.errors.game_ranges
+            stats.errors.count, stats.errors.game_ranges
         );
     }
 
     match output {
         OutputFormat::Json => {
-            let summary = Summary {
-                run: &info,
-                timing: &timing,
-                stats: &finished.stats,
-            };
-            let text = serde_json::to_string_pretty(&summary)
+            let text = serde_json::to_string_pretty(&report)
                 .map_err(|e| format!("cannot write summary: {e}"))?;
             println!("{text}");
         }
-        OutputFormat::Csv => print!("{}", output::decks_csv(&finished.stats)),
-        OutputFormat::Table => print!("{}", output::table(&info, &timing, &finished.stats)),
+        OutputFormat::Csv => print!("{}", output::decks_csv(stats)),
+        OutputFormat::Table => print!("{}", output::table(&report.run, &report.timing, stats)),
     }
     Ok(())
 }

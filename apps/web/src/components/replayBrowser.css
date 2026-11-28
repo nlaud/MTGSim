@@ -40,6 +40,7 @@
 }
 
 .runs-section h2,
+.new-run h2,
 .browser-title h2 {
   margin: 0;
   font-size: 15px;
@@ -47,7 +48,8 @@
   color: var(--t-text);
 }
 
-.runs-section h2 {
+.runs-section h2,
+.new-run h2 {
   margin-bottom: 10px;
 }
 
@@ -162,7 +164,9 @@
 }
 
 .browser-filters select,
-.browser-filters input {
+.browser-filters input,
+.new-run-panel select,
+.new-run-panel input {
   height: 28px;
   padding: 2px 8px;
   box-sizing: border-box;
@@ -179,7 +183,9 @@
 }
 
 .browser-filters select:focus,
-.browser-filters input:focus {
+.browser-filters input:focus,
+.new-run-panel select:focus,
+.new-run-panel input:focus {
   outline: none;
   border-color: var(--t-accent);
 }
@@ -252,8 +258,13 @@
   margin-left: 6px;
 }
 
-.run-unfinished {
+.run-tag {
   margin-left: 8px;
+}
+
+.run-tag.playing {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
 }
 
 .note-badge.error {
@@ -263,6 +274,19 @@
 
 .open-cell {
   text-align: right;
+}
+
+/* Row buttons keep the rows as tall as the text. */
+.open-cell .icon-btn {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  vertical-align: middle;
+}
+
+.open-cell .btn2 {
+  height: 28px;
+  padding: 0 11px;
 }
 
 .browser-empty {
@@ -295,4 +319,338 @@
 
 .browser-back {
   padding: 0 12px;
+}
+
+/* Start a run */
+.new-run-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.new-run-panel .replay-error {
+  max-height: 168px;
+  margin-top: 0;
+  overflow-y: auto;
+  /* Deck problems come one per line. */
+  white-space: pre-line;
+}
+
+.field-label {
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+.new-run-decks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.entrant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entrant-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.entrant-name {
+  width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.add-deck-select {
+  min-width: 220px;
+}
+
+.new-run-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.new-run-fields .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.new-run-fields .name-field input {
+  width: 220px;
+}
+
+.new-run-fields .number-field {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-run-panel input[aria-invalid='true'] {
+  border-color: var(--t-danger);
+}
+
+.new-run-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.new-run-hint {
+  color: var(--t-muted);
+}
+
+.new-run-hint.warn {
+  color: var(--t-danger);
+}
+
+.new-run-footer .btn2 {
+  padding: 7px 16px;
+  font-size: 13px;
+}
+
+/* The run list while a run plays */
+.run-progress-cell {
+  min-width: 180px;
+}
+
+.run-progress-cell span:first-child {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.run-progress-cell .track {
+  display: block;
+}
+
+/* One run: progress, tabs and statistics */
+.run-delete-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.run-progress-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.run-progress-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-progress-text span {
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.run-progress-track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.run-stop-btn {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.run-progress-panel .replay-error {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.run-tabs {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--t-line);
+}
+
+.run-tab {
+  margin-bottom: -1px;
+  padding: 7px 14px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.run-tab:hover {
+  color: var(--t-text);
+}
+
+.run-tab.active {
+  border-bottom-color: var(--t-accent);
+  color: var(--t-text);
+}
+
+.run-tab:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.run-stats-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.run-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 8px;
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.stat-label {
+  color: var(--t-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-detail {
+  overflow: hidden;
+  color: var(--t-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stats-table-wrap {
+  overflow-x: auto;
+  border-radius: 8px;
+}
+
+.stats-table th {
+  position: static;
+}
+
+.stats-table th,
+.stats-table td {
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.stats-table .stats-name {
+  font-weight: 600;
+}
+
+.stats-table .muted {
+  color: var(--t-muted);
+}
+
+.stats-note {
+  margin: 6px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.rate-cell {
+  min-width: 150px;
+}
+
+.rate-value {
+  display: inline-block;
+  width: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A win rate on a 0 to 100% track: the band is the 95% interval, the tick is the rate. */
+.rate-bar {
+  position: relative;
+  display: inline-block;
+  width: 88px;
+  height: 10px;
+  vertical-align: middle;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 5px;
+}
+
+.rate-bar-mid {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 50%;
+  width: 1px;
+  background: var(--t-line);
+}
+
+.rate-bar-band {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  min-width: 2px;
+  background: rgb(90 168 227 / 0.35);
+  border-radius: 3px;
+}
+
+.rate-bar-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--t-accent);
+  border-radius: 1px;
 }

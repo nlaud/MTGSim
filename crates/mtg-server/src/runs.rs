@@ -6,12 +6,14 @@
 //! entries leaves the server.
 
 use crate::replays::{CreateReplayResponse, ReplaySession, build_catalog};
+use crate::run_jobs::RunProgress;
 use crate::{AppState, error_response};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use mtg_core::{CardCatalog, ReplayFile};
 use mtg_replay::{PackReader, ReplayMeta};
+use mtg_sim::output::SUMMARY_FILE;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -34,7 +36,8 @@ pub struct RunSummary {
     /// Milliseconds since the Unix epoch: the date of the pack file.
     #[ts(type = "number")]
     pub date: u64,
-    /// Games played in the run, from `summary.json` when it has the count, else the kept games.
+    /// Games played in the run, from `summary.json`, else the kept games. While the server plays
+    /// the run, the games it is asked to play.
     #[ts(type = "number")]
     pub games: u64,
     #[ts(type = "number")]
@@ -42,8 +45,13 @@ pub struct RunSummary {
     pub decks: usize,
     pub player_count: usize,
     pub bots: Vec<String>,
-    /// True while the run has no `summary.json`: it is still running, or it stopped early.
+    /// The run has no `summary.json` and the server does not play it: another process plays it,
+    /// or it ended before it wrote its summary.
     pub unfinished: bool,
+    /// The run was stopped before it played all its games.
+    pub stopped: bool,
+    /// Set while the server plays the run.
+    pub progress: Option<RunProgress>,
 }
 
 /// The run header and index size of one pack, from a run folder or an upload.
@@ -132,6 +140,8 @@ pub struct GamesQuery {
     pub capped: Option<bool>,
     /// A deck of the run's deck table that one of the seats played.
     pub deck: Option<u32>,
+    /// A deck that another seat played against `deck`: the games of one matchup.
+    pub vs: Option<u32>,
     pub offset: Option<usize>,
     pub limit: Option<usize>,
 }
@@ -141,6 +151,15 @@ fn sole_winner(placements: &[u8]) -> Option<usize> {
     let mut winners = placements.iter().enumerate().filter(|(_, p)| **p == 1);
     let first = winners.next()?;
     winners.next().is_none().then_some(first.0)
+}
+
+/// Whether a seat other than one seat of `deck` played `vs`. A mirror needs the deck twice.
+fn plays_against(decks: &[u32], deck: Option<u32>, vs: u32) -> bool {
+    let count = |d: u32| decks.iter().filter(|&&x| x == d).count();
+    match deck {
+        Some(d) if d == vs => count(vs) >= 2,
+        _ => count(vs) >= 1,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -155,6 +174,9 @@ fn matches_filter(meta: &ReplayMeta, query: &GamesQuery, winner: WinnerFilter) -
         || query.turns_max.is_some_and(|m| meta.turns > m)
         || query.capped.is_some_and(|c| meta.capped != c)
         || query.deck.is_some_and(|d| !meta.decks.contains(&d))
+        || query
+            .vs
+            .is_some_and(|v| !plays_against(&meta.decks, query.deck, v))
     {
         return false;
     }
@@ -260,6 +282,14 @@ impl PackRegistry {
         Some(Arc::clone(&entry.0))
     }
 
+    /// Drops the open pack of a run folder, before the folder is deleted.
+    pub fn forget_run(&self, name: &str) {
+        self.runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(name);
+    }
+
     /// The pack of a run folder, reopened when the file changed on disk.
     fn run_pack(&self, path: &Path, name: &str) -> Result<Arc<PackReader>, String> {
         let meta = std::fs::metadata(path).map_err(|e| format!("Run pack not readable: {e}"))?;
@@ -323,11 +353,17 @@ fn millis(time: SystemTime) -> u64 {
         .unwrap_or(0)
 }
 
-/// Games played, from the run's `summary.json` when it has a top level `games` count.
-fn summary_game_count(run_dir: &Path) -> Option<u64> {
-    let text = std::fs::read_to_string(run_dir.join("summary.json")).ok()?;
+/// Games played and whether the run stopped early, from the run's `summary.json`.
+fn summary_facts(run_dir: &Path) -> Option<(u64, bool)> {
+    let text = std::fs::read_to_string(run_dir.join(SUMMARY_FILE)).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-    json.get("games")?.as_u64()
+    let played = json.get("stats")?.get("games")?.as_u64()?;
+    let stopped = json
+        .get("run")
+        .and_then(|r| r.get("stopped"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    Some((played, stopped))
 }
 
 fn list_runs(state: &AppState) -> Vec<RunSummary> {
@@ -343,6 +379,21 @@ fn list_runs(state: &AppState) -> Vec<RunSummary> {
             continue;
         }
         let dir = entry.path();
+        if let Some(active) = state.run_jobs.active(&name) {
+            runs.push(RunSummary {
+                date: millis(active.started_at),
+                games: active.progress.total,
+                kept_games: 0,
+                decks: active.decks,
+                player_count: active.players,
+                bots: active.bots,
+                unfinished: false,
+                stopped: false,
+                progress: Some(active.progress),
+                name,
+            });
+            continue;
+        }
         let pack_path = dir.join(RUN_PACK_FILE);
         let Ok(file_meta) = std::fs::metadata(&pack_path) else {
             continue;
@@ -351,10 +402,13 @@ fn list_runs(state: &AppState) -> Vec<RunSummary> {
             continue;
         };
         let kept = pack.record_count() as u64;
+        let summary = summary_facts(&dir);
         runs.push(RunSummary {
             date: millis(file_meta.modified().unwrap_or(UNIX_EPOCH)),
-            games: summary_game_count(&dir).unwrap_or(kept),
-            unfinished: !dir.join("summary.json").is_file(),
+            games: summary.map_or(kept, |(played, _)| played),
+            unfinished: summary.is_none(),
+            stopped: summary.is_some_and(|(_, stopped)| stopped),
+            progress: None,
             kept_games: kept,
             decks: pack.header().deck_table.len(),
             player_count: pack.header().format_config.player_count,

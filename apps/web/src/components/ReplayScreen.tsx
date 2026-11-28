@@ -15,6 +15,7 @@ import type { ReplayFrameResponse } from '../generated/ReplayFrameResponse';
 import type { TimelineEntry } from '../generated/TimelineEntry';
 import { GameBrowser } from './GameBrowser';
 import { ReplayPicker } from './ReplayPicker';
+import { RunPage, type RunView } from './RunPage';
 import { TableScreen } from './TableScreen';
 import { ReplayControlsBar } from './table/ReplayControlsBar';
 import {
@@ -36,6 +37,8 @@ export function ReplayScreen() {
   const [params, setParams] = useSearchParams();
   const runParam = params.get('run');
   const gameParam = params.get('game');
+  const viewParam = params.get('view');
+  const runView: RunView | null = viewParam === 'stats' || viewParam === 'games' ? viewParam : null;
 
   // Which replay the page shows: the address for a game of a run, else the opened file.
   const urlKey = runParam ? (gameParam ? gameKey(runParam, gameParam) : null) : LOCAL_KEY;
@@ -52,6 +55,12 @@ export function ReplayScreen() {
   const [error, setError] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<{ key: string; message: string } | null>(null);
   const [uploadedPack, setUploadedPack] = useState<string | null>(null);
+
+  // One object per pack, so the game list does not load again on every render.
+  const packSource = useMemo<GameSource | null>(
+    () => (uploadedPack ? { kind: 'pack', id: uploadedPack } : null),
+    [uploadedPack],
+  );
 
   const playerNames = useMemo(() => {
     return Array.from({ length: playerCount }, (_, i) => `Seat ${(i + 1).toString()}`);
@@ -180,7 +189,7 @@ export function ReplayScreen() {
   // Leaves the viewer: back to the games of the run or of the uploaded pack, or to the picker.
   const handleBack = useCallback(() => {
     if (runParam) {
-      setParams({ run: runParam });
+      setParams({ run: runParam, view: 'games' });
     } else {
       setViewerKey(null);
       setFrame(null);
@@ -293,23 +302,30 @@ export function ReplayScreen() {
 
   if (runParam) {
     return (
-      <GameBrowser
-        source={{ kind: 'run', name: runParam }}
-        closeLabel="All runs"
+      <RunPage
+        key={runParam}
+        run={runParam}
+        view={runView}
+        onViewChange={(view) => {
+          setParams({ run: runParam, view });
+        }}
         onClose={() => {
           setParams({});
         }}
         onOpen={(game) => {
           setParams({ run: runParam, game: game.toString() });
         }}
+        onDeleted={() => {
+          setParams({});
+        }}
       />
     );
   }
 
-  if (uploadedPack) {
+  if (packSource) {
     return (
       <GameBrowser
-        source={{ kind: 'pack', id: uploadedPack }}
+        source={packSource}
         closeLabel="Open another"
         onClose={() => {
           setUploadedPack(null);
@@ -326,6 +342,9 @@ export function ReplayScreen() {
     <ReplayPicker
       onFile={(file) => {
         void openFile(file);
+      }}
+      onRunStarted={(name) => {
+        setParams({ run: name });
       }}
       error={error}
       isLoading={isLoading}

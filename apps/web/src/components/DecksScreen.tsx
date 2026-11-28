@@ -16,6 +16,7 @@ import type { CardDetail } from '../generated/CardDetail';
 import type { DeckDetail } from '../generated/DeckDetail';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
+import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
@@ -50,28 +51,6 @@ const SAVED_NOTE_MS = 2000;
 
 /** The number of shimmering placeholder cards while the first report for a deck loads. */
 const PLACEHOLDER_TILES = 8;
-
-const ALL_FORMATS: FormatKey[] = [
-  'standard',
-  'pioneer',
-  'modern',
-  'legacy',
-  'vintage',
-  'pauper',
-  'commander',
-  'freeform',
-];
-
-const FORMAT_LABELS: Record<FormatKey, string> = {
-  standard: 'Standard',
-  pioneer: 'Pioneer',
-  modern: 'Modern',
-  legacy: 'Legacy',
-  vintage: 'Vintage',
-  pauper: 'Pauper',
-  commander: 'Commander',
-  freeform: 'Freeform',
-};
 
 interface DeckGroup {
   format: FormatKey;

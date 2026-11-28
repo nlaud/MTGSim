@@ -88,10 +88,10 @@ test.describe('Runs and packs in the replay viewer', () => {
     for (const seats of SEAT_COUNTS) files.push(await playReplay(request, seats, 30));
 
     // The fixture tool packs the games: a run folder in the server's runs folder, and one
-    // pack file to upload.
+    // pack file to upload. The folder has no summary, like a run that ended before it wrote one.
     const runDir = path.join(RUNS_DIR, RUN_NAME);
+    fs.rmSync(runDir, { recursive: true, force: true });
     fs.mkdirSync(runDir, { recursive: true });
-    fs.writeFileSync(path.join(runDir, 'summary.json'), JSON.stringify({ games: 5000 }));
     const cargo = ['run', '--quiet', '--target-dir', 'target/e2e', '-p', 'mtg-server'];
     const tool = ['--example', 'pack_replays', '--'];
     execFileSync(
@@ -117,7 +117,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.goto('/replays');
     const row = page.locator(`tr[data-run="${RUN_NAME}"]`);
     await expect(row).toBeVisible();
-    await expect(row).toContainText('5,000');
+    await expect(row.getByText('Unfinished')).toBeVisible();
     await expect(row).toContainText(GAMES.toString());
     await expect(page.locator('.replay-drop-title')).toContainText('Open a Replay');
     await shot(page, 'runs-01-run-list.png');
@@ -209,7 +209,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.goto(`/replays?run=${RUN_NAME}&game=1`);
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await page.getByRole('button', { name: 'Back to the games' }).click();
-    await expect(page).toHaveURL(/\/replays\?run=e2e-run$/);
+    await expect(page).toHaveURL(/\/replays\?run=e2e-run&view=games$/);
     await expect(page.locator('tr[data-game]').first()).toBeVisible();
   });
 

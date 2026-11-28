@@ -18,7 +18,7 @@
 //!   ties included in the games.
 
 use crate::runner::GameRecord;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Two sided z value of a 95% interval.
@@ -130,7 +130,7 @@ impl StatsContext {
         format!(
             "{}/replays?run={}&game={}",
             self.server_url.trim_end_matches('/'),
-            self.run_name,
+            self.run_name.replace('%', "%25").replace(' ', "%20"),
             game
         )
     }
@@ -144,28 +144,37 @@ impl StatsContext {
 }
 
 /// A list of games as ranges and the link to the first kept one.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct GameSet {
+    #[ts(type = "number")]
     pub count: u64,
     pub game_ranges: String,
+    #[ts(type = "number | null")]
     pub first_kept_game: Option<u64>,
     pub link: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct SubjectStats {
     pub label: String,
     pub deck: String,
     pub bot: String,
+    #[ts(type = "number")]
     pub games: u64,
+    #[ts(type = "number")]
     pub wins: u64,
+    #[ts(type = "number")]
     pub draws: u64,
+    #[ts(type = "number")]
     pub losses: u64,
     pub win_rate: f64,
     pub win_ci_low: f64,
     pub win_ci_high: f64,
     pub avg_placement: f64,
     /// Seats that finished in place 1, 2, 3 and so on.
+    #[ts(type = "Array<number>")]
     pub placement_counts: Vec<u64>,
     pub mean_mulligans: f64,
     pub keep_rate_on_7: f64,
@@ -173,13 +182,18 @@ pub struct SubjectStats {
     pub set: GameSet,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct MatchupRow {
     pub a: String,
     pub b: String,
+    #[ts(type = "number")]
     pub games: u64,
+    #[ts(type = "number")]
     pub a_wins: u64,
+    #[ts(type = "number")]
     pub b_wins: u64,
+    #[ts(type = "number")]
     pub ties: u64,
     pub a_win_rate: f64,
     pub a_ci_low: f64,
@@ -189,20 +203,25 @@ pub struct MatchupRow {
 }
 
 /// Win rate of the row subject against the column subject, in subject order.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Matrix {
     pub labels: Vec<String>,
     pub win_rates: Vec<Vec<Option<f64>>>,
+    #[ts(type = "Array<Array<number>>")]
     pub games: Vec<Vec<u64>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct OrderRow {
     /// Turn position, 1 is the starting player.
     pub position: usize,
     /// `play` and `draw` in 2 seat games, `position N` otherwise.
     pub label: String,
+    #[ts(type = "number")]
     pub seats: u64,
+    #[ts(type = "number")]
     pub wins: u64,
     pub win_rate: f64,
     pub win_ci_low: f64,
@@ -211,14 +230,16 @@ pub struct OrderRow {
     pub set: GameSet,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Distribution {
     pub mean: f64,
     pub median: f64,
     pub p90: f64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct LengthStats {
     pub turns: Distribution,
     pub decisions: Distribution,
@@ -226,7 +247,8 @@ pub struct LengthStats {
     pub set: GameSet,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct MulliganStats {
     pub mean_per_seat: f64,
     pub keep_rate_on_7: f64,
@@ -234,8 +256,10 @@ pub struct MulliganStats {
     pub set: GameSet,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Stats {
+    #[ts(type = "number")]
     pub games: u64,
     pub players: usize,
     pub capped: GameSet,

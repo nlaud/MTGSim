@@ -77,7 +77,11 @@ fn header(seats: usize) -> PackHeader {
 fn write_run(dir: &Path, name: &str) {
     let run = dir.join(name);
     std::fs::create_dir_all(&run).unwrap();
-    std::fs::write(run.join("summary.json"), r#"{"games": 1000}"#).unwrap();
+    std::fs::write(
+        run.join("summary.json"),
+        r#"{"run": {"stopped": false}, "stats": {"games": 1000}}"#,
+    )
+    .unwrap();
     let mut writer = PackWriter::create(run.join("replays.mtgpack"), header(3)).unwrap();
     let rows = [
         (Some(0), 5, false),
@@ -233,6 +237,11 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     assert_eq!(games(&uncapped_w1), vec![1, 5]);
     let (_, deck) = get("?deck=2").await;
     assert_eq!(deck["total"], 6);
+    // A matchup: every game seats the three decks once, so it has no mirror.
+    let (_, matchup) = get("?deck=0&vs=2").await;
+    assert_eq!(matchup["total"], 6);
+    let (_, mirror) = get("?deck=1&vs=1").await;
+    assert_eq!(mirror["total"], 0);
     let (status, _) = get("?winner=abc").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 

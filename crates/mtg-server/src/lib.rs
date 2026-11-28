@@ -2,6 +2,7 @@
 
 pub mod games;
 pub mod replays;
+pub mod run_jobs;
 pub mod runs;
 pub mod types;
 
@@ -68,6 +69,7 @@ pub struct AppState {
     pub games: games::GameRegistry,
     pub replays: replays::ReplayRegistry,
     pub packs: runs::PackRegistry,
+    pub run_jobs: run_jobs::RunJobs,
 }
 
 /// A JSON error body with the given status.
@@ -109,6 +111,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         games: games::GameRegistry::default(),
         replays: replays::ReplayRegistry::default(),
         packs: runs::PackRegistry::default(),
+        run_jobs: run_jobs::RunJobs::default(),
     };
 
     // Card data from an older import version is rebuilt from the cached bulk files, with no network.
@@ -150,8 +153,16 @@ pub fn app_with_options(options: ServerOptions) -> Router {
             get(replays::handle_replay_timeline),
         )
         .route("/replays/{id}/frame", get(replays::handle_replay_frame))
-        .route("/runs", get(runs::handle_runs_list))
-        .route("/runs/{run}", get(runs::handle_run_info))
+        .route(
+            "/runs",
+            get(runs::handle_runs_list).post(run_jobs::handle_run_start),
+        )
+        .route(
+            "/runs/{run}",
+            get(runs::handle_run_info).delete(run_jobs::handle_run_delete),
+        )
+        .route("/runs/{run}/status", get(run_jobs::handle_run_status))
+        .route("/runs/{run}/stop", post(run_jobs::handle_run_stop))
         .route("/runs/{run}/games", get(runs::handle_run_games))
         .route(
             "/runs/{run}/games/{n}/open",

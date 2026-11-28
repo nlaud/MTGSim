@@ -115,14 +115,23 @@ The web table runs 2 to 4 seat games driven from any point of view:
 The Replays screen (top bar) opens a replay and steps through it on the table.
 It steps forward and back, jumps to a turn or phase, switches between any seat and full information, and takes over from any step to play on by hand.
 
+The Replays screen also starts runs of the simulator.
+Choose the decks and a bot for each deck, then the seats, games, seed, format and which replays to keep.
+The run plays on the server on every core but one, and the run page shows its progress with a Stop button.
+A stopped run keeps the games it played, and its statistics count those games.
+One run plays at a time.
+
 Ways to open a game:
 
 - **A run on the server:** the Replays screen lists the run folders in the runs folder of the server (`--runs-dir`, default `runs`).
-  A run is a folder with a `replays.mtgpack` file, as written by `mtg-sim run --out runs/<name>`.
-  Open a run to see its games with the decks, bots, placements, turns and mulligans of each seat.
-  The list pages and filters on the server (winner, deck, turns, turn cap), so it stays fast for 100,000 games.
+  A run is a folder with a `replays.mtgpack` file, as written by `mtg-sim run --out runs/<name>` or started from the Replays screen.
+  Open a run to see its statistics from `summary.json`: win rates with 95% intervals, average placement, the count of each place, matchups, turn order, game length and mulligans.
+  The Games tab lists its games with the decks, bots, placements, turns and mulligans of each seat.
+  The list pages and filters on the server (winner, deck, opponent deck, turns, turn cap), so it stays fast for 100,000 games.
+  The Games button of a deck or matchup row opens the games of that deck or pair of decks.
+  The delete button of a run deletes its folder after a confirmation.
 - **A link:** `http://127.0.0.1:7878/replays?run=<name>&game=<n>` opens game `n` of a run directly.
-  `/replays?run=<name>` opens the list of the run.
+  `/replays?run=<name>` opens the run, and `&view=stats` or `&view=games` picks its tab.
 - **A file:** drop or choose a `.json` replay, an `.mtgr` file (one game) or an `.mtgpack` file (a run).
   A pack lists its games the same way as a run.
 
@@ -130,10 +139,15 @@ The server only opens runs from its runs folder, and a run name can never leave 
 
 Server endpoints:
 
-- `GET /api/runs` lists the runs: name, date, games, kept games, decks, seats and bots.
+- `GET /api/runs` lists the runs: name, date, games, kept games, decks, seats and bots, and the progress of a run that plays.
+- `POST /api/runs` starts a run: `{"name", "decks", "bots", "players", "format", "games", "seed", "keep"}`.
+  The decks are deck slugs, and the bots are `random`, `heuristic` or `search`, one for every deck or one for all.
+- `GET /api/runs/{run}/status` returns the `summary.json` of the run, or its progress while it plays.
+- `POST /api/runs/{run}/stop` stops a run that plays. The games already started finish.
+- `DELETE /api/runs/{run}` deletes a run folder. A run that plays must stop first.
 - `GET /api/runs/{run}` returns the header of a run.
-- `GET /api/runs/{run}/games?winner=&deck=&turns_min=&turns_max=&capped=&offset=&limit=` returns one page of the index.
-  `winner` is a seat number from 0 or `none`.
+- `GET /api/runs/{run}/games?winner=&deck=&vs=&turns_min=&turns_max=&capped=&offset=&limit=` returns one page of the index.
+  `winner` is a seat number from 0 or `none`, and `vs` is a deck that another seat played against `deck`.
 - `POST /api/runs/{run}/games/{n}/open` returns a replay session of one game.
 - `POST /api/replays` takes the bytes of a `.json`, `.mtgr` or `.mtgpack` file.
   A pack answers with its header and a `packId`, and `/api/packs/{id}`, `/api/packs/{id}/games` and `/api/packs/{id}/games/{n}/open` work like the run endpoints.

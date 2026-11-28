@@ -9,7 +9,9 @@ import type { PackInfo } from './generated/PackInfo';
 import type { ReplayFile } from './generated/ReplayFile';
 import type { ReplayFrameResponse } from './generated/ReplayFrameResponse';
 import type { ReplayGameRequest } from './generated/ReplayGameRequest';
+import type { RunStatus } from './generated/RunStatus';
 import type { RunSummary } from './generated/RunSummary';
+import type { StartRunRequest } from './generated/StartRunRequest';
 import type { TimelineEntry } from './generated/TimelineEntry';
 import type { ServerMessage } from './generated/ServerMessage';
 import type { CardDetail } from './generated/CardDetail';
@@ -289,6 +291,8 @@ export interface GameFilters {
   capped: string;
   /** A deck index of the run's deck table, or empty for any. */
   deck: string;
+  /** A deck index that another seat played against `deck`, or empty for any. */
+  vs: string;
 }
 
 export const NO_GAME_FILTERS: GameFilters = {
@@ -297,6 +301,7 @@ export const NO_GAME_FILTERS: GameFilters = {
   turnsMax: '',
   capped: '',
   deck: '',
+  vs: '',
 };
 
 function sourcePath(source: GameSource): string {
@@ -309,6 +314,36 @@ export async function fetchRuns(): Promise<RunSummary[]> {
   const response = await fetch('/api/runs');
   if (!response.ok) throw await failure('Failed to list runs', response);
   return (await response.json()) as RunSummary[];
+}
+
+/** The summary of a finished run, or the progress of a run the server plays. */
+export async function fetchRunStatus(name: string): Promise<RunStatus> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(name)}/status`);
+  if (!response.ok) throw await failure('Failed to read the run', response);
+  return (await response.json()) as RunStatus;
+}
+
+/** Starts a run of the simulator on the server. */
+export async function startRun(req: StartRunRequest): Promise<RunStatus> {
+  const response = await fetch('/api/runs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  });
+  if (!response.ok) throw await failure('Failed to start the run', response);
+  return (await response.json()) as RunStatus;
+}
+
+/** Asks a run that the server plays to stop. The games already started finish. */
+export async function stopRun(name: string): Promise<void> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(name)}/stop`, { method: 'POST' });
+  if (!response.ok) throw await failure('Failed to stop the run', response);
+}
+
+/** Deletes a run folder with its replays and statistics. */
+export async function deleteRun(name: string): Promise<void> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  if (!response.ok) throw await failure('Failed to delete the run', response);
 }
 
 export async function fetchPackInfo(source: GameSource): Promise<PackInfo> {
@@ -331,6 +366,7 @@ export async function fetchGames(
   if (filters.turnsMax) params.set('turns_max', filters.turnsMax);
   if (filters.capped) params.set('capped', filters.capped);
   if (filters.deck) params.set('deck', filters.deck);
+  if (filters.vs) params.set('vs', filters.vs);
   const init: RequestInit = signal ? { signal } : {};
   const response = await fetch(`${sourcePath(source)}/games?${params.toString()}`, init);
   if (!response.ok) throw await failure('Failed to list games', response);

@@ -18,6 +18,8 @@ plan.md
 .git/**
 .cache
 .cache/**
+runs
+runs/**
 data
 data/**
 apps/web/src/generated

@@ -1,7 +1,7 @@
 //! Rendering of run results: JSON, CSV and table output and the run folder files.
 
 use crate::stats::{GameRow, Stats, StatsContext};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::str::FromStr;
@@ -28,34 +28,56 @@ impl FromStr for OutputFormat {
 }
 
 /// Facts about the run that the summary repeats.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct RunInfo {
     pub engine_version: String,
     pub format: String,
     pub players: usize,
+    /// Games the run was asked to play.
+    #[ts(type = "number")]
     pub games: u64,
+    /// The run was stopped before it played all its games. The statistics count the games played.
+    #[serde(default)]
+    pub stopped: bool,
+    #[ts(type = "number")]
     pub seed: u64,
     pub max_turns: u32,
     pub max_decisions: u32,
     pub keep: String,
+    #[ts(type = "number")]
     pub kept_games: u64,
     pub decks: Vec<String>,
     pub bots: Vec<String>,
 }
 
 /// Wall clock facts, kept apart so the rest of the summary is the same on every run.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Timing {
     pub seconds: f64,
     pub games_per_second: f64,
     pub threads: usize,
 }
 
-#[derive(Serialize)]
-pub struct Summary<'a> {
-    pub run: &'a RunInfo,
-    pub timing: &'a Timing,
-    pub stats: &'a Stats,
+/// The summary of a finished run: the `summary.json` file of its folder.
+#[derive(Clone, Debug, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct RunReport {
+    pub run: RunInfo,
+    pub timing: Timing,
+    pub stats: Stats,
+}
+
+/// The file name of the summary inside a run folder.
+pub const SUMMARY_FILE: &str = "summary.json";
+
+impl RunReport {
+    /// Reads the `summary.json` file of a run folder.
+    pub fn read(dir: &Path) -> std::io::Result<Self> {
+        let bytes = std::fs::read(dir.join(SUMMARY_FILE))?;
+        serde_json::from_slice(&bytes).map_err(std::io::Error::other)
+    }
 }
 
 /// Quotes a CSV field when needed.
@@ -330,24 +352,21 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
 }
 
 /// Writes `summary.json`, `decks.csv`, `matchups.csv` and `games.csv` into the run folder.
+///
+/// `summary.json` is written last, under a temporary name first: a folder with a summary always
+/// holds the complete run.
 pub fn write_run_files(
     dir: &Path,
-    info: &RunInfo,
-    timing: &Timing,
-    stats: &Stats,
+    report: &RunReport,
     rows: &[GameRow],
     ctx: &StatsContext,
 ) -> std::io::Result<()> {
-    let summary = Summary {
-        run: info,
-        timing,
-        stats,
-    };
-    let json = serde_json::to_vec_pretty(&summary)
-        .map_err(|e| std::io::Error::other(format!("summary json: {e}")))?;
-    std::fs::write(dir.join("summary.json"), json)?;
-    std::fs::write(dir.join("decks.csv"), decks_csv(stats))?;
-    std::fs::write(dir.join("matchups.csv"), matchups_csv(stats))?;
+    std::fs::write(dir.join("decks.csv"), decks_csv(&report.stats))?;
+    std::fs::write(dir.join("matchups.csv"), matchups_csv(&report.stats))?;
     std::fs::write(dir.join("games.csv"), games_csv(rows, &ctx.deck_slugs, ctx))?;
-    Ok(())
+    let json = serde_json::to_vec_pretty(report)
+        .map_err(|e| std::io::Error::other(format!("summary json: {e}")))?;
+    let partial = dir.join(format!("{SUMMARY_FILE}.partial"));
+    std::fs::write(&partial, json)?;
+    std::fs::rename(partial, dir.join(SUMMARY_FILE))
 }

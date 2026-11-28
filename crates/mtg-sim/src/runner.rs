@@ -12,6 +12,7 @@ use mtg_core::turn::{Phase, Step};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Default and configurable caps for a simulated game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -601,7 +602,15 @@ pub struct BatchSpec {
 }
 
 /// Executes a batch of games across multiple worker threads, streaming results as they finish.
-pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
+pub fn run_batch(spec: BatchSpec, on_game: impl FnMut(GameRecord)) {
+    run_batch_until(spec, &AtomicBool::new(false), on_game);
+}
+
+/// Runs a batch like [`run_batch`] until `stop` is set.
+///
+/// After `stop` is set, no worker starts a new game. The games already started still finish and
+/// reach `on_game`, so the games played are always complete.
+pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnMut(GameRecord)) {
     if spec.games == 0 {
         return;
     }
@@ -617,7 +626,7 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
     });
 
     let (tx, rx) = std::sync::mpsc::channel::<GameRecord>();
-    let next_game = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let next_game = Arc::new(AtomicU64::new(0));
 
     std::thread::scope(|s| {
         for _ in 0..num_threads {
@@ -628,7 +637,10 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
 
             s.spawn(move || {
                 loop {
-                    let game_num = next_game.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let game_num = next_game.fetch_add(1, Ordering::Relaxed);
                     if game_num >= spec.games {
                         break;
                     }
