@@ -106,6 +106,23 @@ pub struct ReplayExportArgs {
     pub out: PathBuf,
 }
 
+/// Options of `mtg-sim bench-check`.
+#[derive(Args, Debug, Clone)]
+pub struct BenchCheckArgs {
+    /// Budget file with the minimum games per second.
+    #[arg(long, default_value = "crates/mtg-sim/perf-budget.json")]
+    pub budget: PathBuf,
+}
+
+/// The tracked performance budget.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PerfBudget {
+    pub workload: String,
+    pub games: u64,
+    pub threads: usize,
+    pub min_games_per_second: f64,
+}
+
 /// A parsed `--bot` value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BotSpec {
@@ -511,6 +528,39 @@ pub fn replay_export(args: ReplayExportArgs) -> Result<(), String> {
     std::fs::write(&args.out, bytes)
         .map_err(|e| format!("cannot write {}: {e}", args.out.display()))?;
     eprintln!("wrote game {} to {}", args.game, args.out.display());
+    Ok(())
+}
+
+/// Runs `mtg-sim bench-check`: a fixed workload that fails below the budget.
+///
+/// The workload is heuristic against heuristic, 2 seats, invented cards, one thread, so the
+/// number does not depend on the core count of the machine.
+/// Build with `--release`; a debug build is far below the budget.
+pub fn bench_check(args: BenchCheckArgs) -> Result<(), String> {
+    use crate::workload::{Workload, WorkloadBot};
+    let text = std::fs::read_to_string(&args.budget)
+        .map_err(|e| format!("cannot read {}: {e}", args.budget.display()))?;
+    let budget: PerfBudget = serde_json::from_str(&text)
+        .map_err(|e| format!("bad budget file {}: {e}", args.budget.display()))?;
+    let workload = Workload::new()?;
+    // Warm up caches and allocators before timing.
+    workload.play(10, 0, WorkloadBot::Heuristic, budget.threads);
+    let elapsed = workload.play(budget.games, 1, WorkloadBot::Heuristic, budget.threads);
+    let measured = budget.games as f64 / elapsed.as_secs_f64().max(1e-9);
+    println!(
+        "{}: {} games in {:.2}s = {:.1} games/s (budget {:.1} games/s)",
+        budget.workload,
+        budget.games,
+        elapsed.as_secs_f64(),
+        measured,
+        budget.min_games_per_second
+    );
+    if measured < budget.min_games_per_second {
+        return Err(format!(
+            "{measured:.1} games/s is below the budget of {:.1} games/s",
+            budget.min_games_per_second
+        ));
+    }
     Ok(())
 }
 

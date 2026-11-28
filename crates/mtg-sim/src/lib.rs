@@ -8,6 +8,7 @@ pub mod keep;
 pub mod output;
 pub mod runner;
 pub mod stats;
+pub mod workload;
 
 pub use bot::{
     Bot, BotContext, HeuristicBot, RandomBot, SearchBot, all_legal_decisions, candidate_decisions,

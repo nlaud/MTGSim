@@ -10,15 +10,20 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+fake-scryfall.workspace = true
 mtg-cards.workspace = true
 mtg-core.workspace = true
 mtg-ir.workspace = true
 mtg-replay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-fake-scryfall.workspace = true
-tempfile.workspace = true
+criterion.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[[bench]]
+name = "sim"
+harness = false

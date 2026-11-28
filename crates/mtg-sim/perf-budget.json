@@ -1,0 +1,6 @@
+{
+  "workload": "heuristic-vs-heuristic-2-seats-invented-deck",
+  "games": 100,
+  "threads": 1,
+  "min_games_per_second": 1.0
+}

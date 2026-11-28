@@ -140,12 +140,79 @@ Vite reloads the page on every change and sends `/api` requests to the server on
 
 ## Simulator
 
+`mtg-sim` plays bot games without a UI, in batches, one thread per core.
+Every game gets its own seed, derived from the run seed and the game number, so a run repeats exactly.
+
 ```sh
-cargo run -p mtg-sim -- --version
+cargo run --release -p mtg-sim -- run \
+  --deck phase-4-red phase-4-green phase-4-blue \
+  --bot heuristic --players 2 --games 10000 --seed 1 \
+  --keep sample:200 --out runs/demo
 ```
 
-The command prints the engine version.
-The simulator itself arrives in Phase 5.
+Options of `run`:
+
+- `--deck <slug|path>...`: deck slugs from `data/decks`, or paths to deck files.
+- `--bot <random|heuristic|search[:rollouts=8,depth=2]>...`: one bot for every deck, or one bot for each deck in the same order.
+- `--players N`: seats per game, 2 to 4.
+  One entrant per seat plays a fixed table.
+  More decks than seats play every pod of decks, with every seat rotation, in turn.
+  One deck alone plays itself.
+- `--format <standard|pioneer|modern|legacy|vintage|commander|pauper|freeform>`: decks must be legal in the format, except for `freeform`.
+- `--games N`, `--seed S`, `--threads N`, `--max-turns N` (default 60), `--max-decisions N` (default 20000).
+  A game that reaches a cap stops, and the seats that are still alive share first place.
+- `--keep <policy>`: which games keep a replay.
+  `all` (the default with `--out`), `none`, `sample:<n>` (the same n games for the same seed), or `filter:<terms>`.
+  Terms are comma joined and all must match: `winner=<deck slug>`, `turns>=N`, `turns<=N`, `capped`, `mulligans>=N`, `errors`, `seats=N`.
+- `--out <dir>`: the run folder.
+- `--output <json|csv|table>`: the summary printed on stdout.
+  Progress goes to stderr.
+- `--cache-dir`, `--data-dir`: where `cards.sqlite` and `decks/` are.
+- `--server-url`: base of the replay links, default `http://127.0.0.1:7878`.
+
+### Run folder
+
+`--out runs/<name>` writes these files, and `/runs/` is ignored by git:
+
+- `summary.json`: the run options, timing and all statistics.
+- `decks.csv`: one row per deck and bot.
+  Games, wins, draws, win rate with a 95% Wilson interval, average placement, placement counts, mulligans.
+- `matchups.csv`: one row per pair of decks.
+  In 2 seat games this is the head to head result.
+  In larger games it counts which of the two placed higher.
+  A matrix of the pairs is in `summary.json` and the table output for 3 or more decks.
+- `games.csv`: one row per game, with its replay link when the game was kept.
+- `replays.mtgpack`: the kept games, each as a deflated list of decisions.
+  Games are small, so keeping all of them for a large run is practical.
+
+The summary also has the turn order split (play and draw for 2 seats, position N for more), game length in turns and decisions (mean, median, p90) and the mulligan rate.
+A win is a sole first place.
+Games that ended in an engine error are left out of the numbers and listed in `errors`.
+Every row lists the game numbers behind it as ranges such as `0-99,205`, and links to the first kept game of that row.
+A link looks like `http://127.0.0.1:7878/replays?run=<name>&game=<n>`.
+The server opens runs from its `--runs-dir`.
+
+### Replays
+
+```sh
+cargo run -p mtg-sim -- replay export --run runs/demo --game 3 --out game3.mtgr
+cargo run -p mtg-sim -- replay export --run runs/demo --game 3 --out game3.json
+```
+
+`.mtgr` is the compact one game format, and `.json` is the plain replay file that the engine and the table UI read.
+
+### Benchmarks
+
+```sh
+cargo bench -p mtg-sim
+cargo run --release -p mtg-sim -- bench-check
+```
+
+The Criterion benches measure games per second for random and heuristic bots, `Game::clone` and `Game::determinize` on a mid game state.
+`bench-check` plays a fixed workload of invented cards in a release build and fails when games per second fall below `crates/mtg-sim/perf-budget.json`.
+The `bench` job in CI runs it.
+The budget is set well under what CI measures, so only a real slowdown fails it.
+Raise it when the simulator gets faster for good.
 
 ## Checks
 
