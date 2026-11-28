@@ -1,6 +1,6 @@
 //! Single game runner and result records.
 
-use crate::bot::{Bot, BotContext, candidate_decisions};
+use crate::bot::{Bot, BotContext};
 use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::Game;
@@ -167,22 +167,17 @@ pub fn play_game_with_options(
                 }
             };
 
-            let candidates = candidate_decisions(&game);
-            if candidates.is_empty() {
-                turns = game.turn_number;
-                for (s, p) in game.players.iter().enumerate() {
-                    mulligans[s] = p.mulligan_count;
-                }
-                return (
-                    Some(game),
-                    Some("Candidate decisions list was empty".to_string()),
-                    false,
-                );
-            }
-
-            let view = game.seat_view(seat);
-            let mut ctx = BotContext::new(seat, &view, &req, &mut bot_rng, &candidates, &game);
-            let choice = bots[seat].decide(&mut ctx);
+            // Passing is the only choice when no action is available, so skip the bot.
+            let only_pass = matches!(
+                &req,
+                DecisionRequest::Priority { actions, .. } if actions.is_empty()
+            );
+            let choice = if only_pass {
+                Decision::PassPriority
+            } else {
+                let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game);
+                bots[seat].decide(&mut ctx)
+            };
 
             match game.submit(choice.clone()) {
                 Ok(()) => {

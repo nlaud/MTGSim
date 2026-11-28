@@ -7,6 +7,7 @@ use mtg_core::invariants::generate_legal_decision;
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
 use mtg_core::view::SeatView;
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 pub use crate::bots::heuristic::HeuristicBot;
@@ -19,16 +20,22 @@ pub trait Bot: Send {
 }
 
 /// Context provided to a bot when asked for a decision.
+///
+/// With [`BotContext::lazy`] the seat view and the candidate decisions are computed on first
+/// use, so a bot that does not read them does not pay for them.
 pub struct BotContext<'a> {
     seat: usize,
-    view: &'a SeatView,
+    view: Option<&'a SeatView>,
+    lazy_view: OnceCell<SeatView>,
     request: &'a DecisionRequest,
     rng: &'a mut Rng,
-    candidates: &'a [Decision],
+    candidates: Option<&'a [Decision]>,
+    lazy_candidates: OnceCell<Vec<Decision>>,
     game: &'a Game,
 }
 
 impl<'a> BotContext<'a> {
+    /// A context with a ready seat view and candidate list.
     pub fn new(
         seat: usize,
         view: &'a SeatView,
@@ -39,10 +46,31 @@ impl<'a> BotContext<'a> {
     ) -> Self {
         Self {
             seat,
-            view,
+            view: Some(view),
+            lazy_view: OnceCell::new(),
             request,
             rng,
-            candidates,
+            candidates: Some(candidates),
+            lazy_candidates: OnceCell::new(),
+            game,
+        }
+    }
+
+    /// A context that builds the seat view and the candidates only when a bot asks for them.
+    pub fn lazy(
+        seat: usize,
+        request: &'a DecisionRequest,
+        rng: &'a mut Rng,
+        game: &'a Game,
+    ) -> Self {
+        Self {
+            seat,
+            view: None,
+            lazy_view: OnceCell::new(),
+            request,
+            rng,
+            candidates: None,
+            lazy_candidates: OnceCell::new(),
             game,
         }
     }
@@ -52,7 +80,12 @@ impl<'a> BotContext<'a> {
     }
 
     pub fn view(&self) -> &SeatView {
-        self.view
+        match self.view {
+            Some(view) => view,
+            None => self
+                .lazy_view
+                .get_or_init(|| self.game.seat_view(self.seat)),
+        }
     }
 
     pub fn request(&self) -> &DecisionRequest {
@@ -64,7 +97,12 @@ impl<'a> BotContext<'a> {
     }
 
     pub fn candidate_decisions(&self) -> &[Decision] {
-        self.candidates
+        match self.candidates {
+            Some(candidates) => candidates,
+            None => self
+                .lazy_candidates
+                .get_or_init(|| candidate_decisions(self.game)),
+        }
     }
 
     pub fn all_legal_decisions(&self) -> impl Iterator<Item = Decision> + '_ {
@@ -565,8 +603,22 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         }
     }
 
-    // Filter to retain only decisions that submit successfully
-    let mut verified: Vec<Decision> = raw.into_iter().filter(|d| is_legal(game, d)).collect();
+    // Candidates built from the engine's own list of choices are legal by construction.
+    // The others are checked by submitting them to a clone of the game.
+    let legal_by_construction = matches!(
+        req,
+        DecisionRequest::Priority { .. }
+            | DecisionRequest::ChooseOptional { .. }
+            | DecisionRequest::ChooseReplacement { .. }
+            | DecisionRequest::OrderTriggers { .. }
+            | DecisionRequest::ChooseLegend { .. }
+            | DecisionRequest::ChooseCopy { .. }
+    );
+    let mut verified: Vec<Decision> = if legal_by_construction {
+        raw
+    } else {
+        raw.into_iter().filter(|d| is_legal(game, d)).collect()
+    };
 
     // Deduplicate
     let mut deduped = Vec::with_capacity(verified.len());

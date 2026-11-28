@@ -183,3 +183,13 @@ pub fn mirror_match(
     }
     result
 }
+
+/// The release-only slow tests run only when `MTGSIM_SLOW_TESTS=1`, so `cargo test -- --ignored`
+/// in a debug build (the scheduled real-data CI job) does not hang on them.
+pub fn slow_tests_enabled(name: &str) -> bool {
+    let enabled = std::env::var("MTGSIM_SLOW_TESTS").is_ok_and(|v| v == "1");
+    if !enabled {
+        println!("skipping {name}: set MTGSIM_SLOW_TESTS=1 and run with --release to run it");
+    }
+    enabled
+}

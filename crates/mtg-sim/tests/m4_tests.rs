@@ -1,3 +1,5 @@
+mod common;
+
 use fake_scryfall::FakeScryfallServer;
 use mtg_cards::db::CardDatabase;
 use mtg_cards::scryfall::ScryfallClient;
@@ -361,10 +363,15 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
     println!("Successfully ran 300 random games across 2, 3, and 4 seats with 0 engine errors!");
 }
 
-// Run with: cargo test --release -p mtg-sim -- --ignored
-#[ignore = "Slow in debug profile; run in release with --ignored"]
+// Run with: MTGSIM_SLOW_TESTS=1 cargo test --release -p mtg-sim -- --ignored
+#[ignore = "Slow; run in release with MTGSIM_SLOW_TESTS=1 and --ignored"]
 #[tokio::test(flavor = "multi_thread")]
 async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
+    if !common::slow_tests_enabled(
+        "test_2000_random_games_across_2_3_4_seats_with_no_engine_errors",
+    ) {
+        return;
+    }
     let ctx = setup_test_environment().await;
     create_sample_decks(&ctx);
 
