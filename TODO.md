@@ -6,25 +6,11 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
 
-## Phase 5 - Headless simulator and bot API
+## Simulator
 
-- [ ] `Bot` trait: receives a seat view and a `DecisionRequest`, returns a choice.
-- [ ] Built-in bots: random, rule-based heuristic, and a search bot using cheap state clones.
-- [ ] Determinization: sample hidden zones consistent with one seat's view for search bots.
-- [ ] Batch runner with a thread per core and one seed per game.
-- [ ] Every bot game can write a replay file, with options to keep all games, a sample, or only games matching a filter.
-- [ ] Replay files stay small enough to keep for every game of a large run.
-- [ ] CLI: decks, bots, format, game count, seed, replay options, output as JSON and CSV.
-- [ ] Statistics: win rate with confidence intervals, play and draw split, game length, mulligans, matchup matrix.
-- [ ] Each statistics row links back to the replay files behind it.
-- [ ] Benchmarks with Criterion and a tracked games-per-second budget in CI.
-- [ ] Python bindings with a turn-based multi-agent environment interface.
-- [ ] Language-neutral JSON protocol over stdio and WebSocket, shared with the UI.
-- [ ] UI: replay viewer built as an extension of the table player.
-      It opens a replay file, steps forward and back, jumps to a turn, and switches perspective between any seat and full information.
-- [ ] UI: take over from any point of a replay and continue playing by hand.
-
-Verify in the UI: run 100,000 bot games from the CLI, open any one of them in the replay viewer, and watch it from each seat's perspective.
+- [ ] The search bot beats the heuristic bot by a clear margin in mirror matches.
+- [ ] Priority steps stay cheap: compute castable and blocked cards in one pass.
+- [ ] A mandatory loop where a token copies the spell that made it ends the game in a draw (rule 104.4b).
 
 ## Phase 6 - Commander and multiplayer
 

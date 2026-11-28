@@ -46,7 +46,8 @@ crates/
   mtg-scenario  Rules scenario scripts: set up a board, apply decisions, assert the result
   mtg-sim       Headless runner, Bot trait, built-in bots, statistics, replay files, CLI
   mtg-server    HTTP and WebSocket session host, per-seat views, image proxy cache
-  mtg-py        Python bindings for bots (later phase)
+  mtg-replay    Compact replay files: one game (.mtgr) and all games of a run (.mtgpack)
+  mtg-py        Python bindings for bots
 apps/web        TypeScript UI, types generated from the Rust protocol
 docs/rules      Local copy of the Comprehensive Rules (ignored by git)
 tests/          Rules scenario scripts and golden replays

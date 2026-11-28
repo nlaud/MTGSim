@@ -4,10 +4,12 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 4: the rules engine implements deep abilities and effects, including the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
+The project is at Phase 5: the rules engine implements deep abilities and effects, including the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
 Rule 733 loop recording and repetition allow shortcuts for arbitrarily large combos, with rule 104.4b mandatory loop draw detection.
 A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
-The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, visual combat damage smashing, interactive stack triggers, multi-face selection, loop controls, and procedural sound effects.
+The headless simulator plays random, heuristic and search bots over every core, keeps each game as a small replay, and writes statistics that link back to those replays.
+Outside bots play through the same JSON protocol as the table, over stdio or WebSocket, or through the Python bindings.
+The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, visual combat damage smashing, interactive stack triggers, multi-face selection, loop controls, and procedural sound effects, and a replay viewer that steps through any game from any seat and takes over at any point.
 The plan is in [docs/plan.md](docs/plan.md), and the tasks for the next phases are in [TODO.md](TODO.md).
 
 ## Prerequisites
