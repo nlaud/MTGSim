@@ -5,6 +5,7 @@ pub mod bots;
 pub mod decks;
 pub mod keep;
 pub mod runner;
+pub mod stats;
 
 pub use bot::{
     Bot, BotContext, HeuristicBot, RandomBot, SearchBot, all_legal_decisions, candidate_decisions,
