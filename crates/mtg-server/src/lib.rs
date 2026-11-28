@@ -1,6 +1,7 @@
 //! MTGSim local server router and API handlers.
 
 pub mod games;
+pub mod replays;
 pub mod types;
 
 use axum::Router;
@@ -12,6 +13,7 @@ use mtg_cards::{
     BulkImporter, CardDatabase, DeckStore, DownloadProgress, ScryfallClient, UpdatePhase,
     parse_decklist, validate_deck,
 };
+pub use replays::{CreateReplayResponse, ReplayFrameResponse, ReplayFrameView, TimelineEntry};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -57,6 +59,7 @@ pub struct AppState {
     pub scryfall_client: ScryfallClient,
     pub status: Arc<Mutex<StatusState>>,
     pub games: games::GameRegistry,
+    pub replays: replays::ReplayRegistry,
 }
 
 /// A JSON error body with the given status.
@@ -96,6 +99,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         scryfall_client,
         status,
         games: games::GameRegistry::default(),
+        replays: replays::ReplayRegistry::default(),
     };
 
     // Card data from an older import version is rebuilt from the cached bulk files, with no network.
@@ -127,6 +131,12 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         .route("/games/replay", post(games::handle_game_replay_start))
         .route("/games/{id}/replay", get(games::handle_game_replay_file))
         .route("/games/{id}/ws", get(games::handle_game_ws))
+        .route("/replays", post(replays::handle_replay_create))
+        .route(
+            "/replays/{id}/timeline",
+            get(replays::handle_replay_timeline),
+        )
+        .route("/replays/{id}/frame", get(replays::handle_replay_frame))
         .route(
             "/images/{printing_id}/{face}/{size}",
             get(handle_card_image),
