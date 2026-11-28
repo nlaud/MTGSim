@@ -76,7 +76,7 @@ function ProgressPanel({ run, progress }: { run: string; progress: RunProgress }
       </span>
       <button
         type="button"
-        className="btn2"
+        className="text-btn"
         disabled={progress.stopping}
         onClick={() => {
           stopRun(run).catch((err: unknown) => {
@@ -211,7 +211,7 @@ export function RunPage({
           settled && (
             <button
               type="button"
-              className="icon-btn danger"
+              className="icon-btn ghost danger"
               disabled={busy}
               aria-label="Delete run"
               title="Delete run"

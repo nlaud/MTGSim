@@ -1,5 +1,7 @@
 /* The Replays screen before a game opens: runs, game lists and the file picker.
-   Colors, borders and radii follow tokens.css and the replay controls in table.css. */
+   It reads as a document on the page background: no cards or badges. Tables are rows between
+   hairlines, figures and tags are plain text, and row actions are text buttons.
+   Colors follow tokens.css. */
 
 /* The start of the screen and the page that opens a game: one centered column that scrolls. */
 .replay-page {
@@ -8,7 +10,7 @@
   grid-template-columns: minmax(0, 1036px);
   align-content: start;
   justify-content: center;
-  gap: 24px;
+  gap: 32px;
   min-width: 0;
   min-height: 0;
   padding: 24px 32px 32px;
@@ -18,12 +20,19 @@
   font-size: 13px;
 }
 
+/* A file dragged over the page: the whole page takes it. */
+.replay-page.drag-active {
+  outline: 2px dashed var(--t-accent);
+  outline-offset: -12px;
+  background: rgb(90 168 227 / 0.04);
+}
+
 /* A run or an uploaded pack: the head, tabs and filters stay, and the content scrolls. */
 .replay-browser {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
   max-width: 1280px;
   min-width: 0;
@@ -38,29 +47,19 @@
 }
 
 .replay-error {
-  padding: 8px 16px;
-  background: rgb(229 107 93 / 0.15);
-  border: 1px solid var(--t-danger);
-  border-radius: 6px;
   color: var(--t-danger);
 }
 
-.replay-loading {
+.replay-loading,
+.replay-notice {
   margin: 0;
   color: var(--t-muted);
 }
 
-.replay-notice {
-  padding: 8px 12px;
-  background: rgb(90 168 227 / 0.1);
-  border: 1px solid var(--t-accent);
-  border-radius: 6px;
-  color: var(--t-text);
-}
-
 .runs-section h2,
-.new-run h2 {
-  margin: 0 0 10px;
+.new-run h2,
+.open-file h2 {
+  margin: 0 0 12px;
   font-size: 15px;
   font-weight: 600;
   color: var(--t-text);
@@ -70,39 +69,83 @@
   margin-bottom: 10px;
 }
 
-.runs-empty {
+.runs-empty,
+.open-file p {
   margin: 0;
   max-width: 560px;
   color: var(--t-muted);
   line-height: 1.5;
 }
 
-/* Tables */
+/* A button that reads as a link, for the actions of a row or a list. */
+.text-btn {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--t-accent);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.text-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.text-btn:focus-visible,
+.text-btn:has(input:focus-visible) {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.text-btn:disabled {
+  color: var(--t-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.text-btn.quiet {
+  color: var(--t-muted);
+}
+
+.text-btn.quiet:hover:not(:disabled) {
+  color: var(--t-text);
+}
+
+/* Tables: rows between hairlines, with the first and last columns flush with the page. */
 .browser-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 8px;
-  overflow: clip;
   font-variant-numeric: tabular-nums;
 }
 
 .browser-table th,
 .browser-table td {
-  padding: 8px 12px;
+  padding: 9px 12px;
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
   border-bottom: 1px solid var(--t-line);
 }
 
+.browser-table th:first-child,
+.browser-table td:first-child {
+  padding-left: 0;
+}
+
+.browser-table th:last-child,
+.browser-table td:last-child {
+  padding-right: 0;
+}
+
 .browser-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--t-surface);
+  padding-top: 0;
+  background: var(--t-bg);
   color: var(--t-muted);
   font-size: 11px;
   font-weight: 600;
@@ -134,76 +177,34 @@
   border-radius: 2px;
 }
 
-/* The file picker: the whole zone is the label of the file input. */
-.replay-drop-zone {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 32px;
-  background: var(--t-surface);
-  border: 2px dashed var(--t-line);
-  border-radius: 12px;
-  text-align: center;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.replay-drop-zone:hover,
-.replay-drop-zone.drag-active {
-  border-color: var(--t-accent);
-  background: rgb(90 168 227 / 0.05);
-}
-
-.replay-drop-zone:has(input:focus-visible) {
-  border-color: var(--t-accent);
-  outline: 2px solid var(--t-accent);
-  outline-offset: 2px;
-}
-
-.replay-drop-title {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.replay-drop-subtitle {
-  max-width: 360px;
+/* The state of a run after its name, as plain text. */
+.run-tag {
+  margin-left: 8px;
   color: var(--t-muted);
-  line-height: 1.5;
+  font-size: 12px;
 }
 
-/* It looks like a button, but a click anywhere in the zone chooses the file. */
-.replay-choose-btn {
-  padding: 8px 18px;
-  background: var(--t-bg);
-  border: 1px solid var(--t-line);
-  border-radius: 6px;
-  font-weight: 500;
-  transition: border-color 0.15s;
-}
-
-.replay-drop-zone:hover .replay-choose-btn {
-  border-color: var(--t-accent);
+.run-tag.playing {
+  color: var(--t-accent);
 }
 
 /* The head of a run or pack: back | title | action, with the facts below the title. */
 .browser-head {
   display: grid;
   flex-shrink: 0;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    'back title action'
-    'back facts action';
+    'back action'
+    'title action'
+    'facts action';
   align-items: center;
-  column-gap: 14px;
 }
 
 .browser-back {
   grid-area: back;
-  padding: 0 12px;
+  justify-self: start;
+  margin-bottom: 4px;
+  font-size: 12px;
 }
 
 .browser-head > h2,
@@ -249,12 +250,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: 12px 16px;
   flex-shrink: 0;
-  padding: 10px 12px;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 8px;
 }
 
 .browser-filters label {
@@ -263,6 +260,11 @@
   gap: 4px;
   color: var(--t-muted);
   font-size: 11px;
+}
+
+/* Clear filters lines up with the controls, not with their labels. */
+.browser-filters .text-btn {
+  height: 28px;
 }
 
 .browser-filters select,
@@ -298,13 +300,7 @@
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
-  border-radius: 8px;
   transition: opacity 0.15s;
-}
-
-.browser-table-wrap .browser-table {
-  /* The wrapper scrolls and clips: the table keeps its own frame. */
-  overflow: visible;
 }
 
 .browser-table-wrap.loading {
@@ -316,7 +312,7 @@
 }
 
 .browser-table tbody tr[data-game]:hover td {
-  background: rgb(90 168 227 / 0.08);
+  background: rgb(90 168 227 / 0.06);
 }
 
 .browser-table tbody tr.busy {
@@ -342,36 +338,23 @@
   margin-right: 8px;
 }
 
-.place-badge,
-.note-badge {
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid var(--t-line);
-  border-radius: 4px;
-  font-size: 11px;
+/* The place of a seat and the notes of a game, as plain text. */
+.place,
+.note {
   color: var(--t-muted);
+  font-size: 12px;
 }
 
-.place-badge.winner {
-  border-color: var(--t-playable);
+.place.winner {
   color: var(--t-playable);
+  font-weight: 600;
 }
 
-.note-badge + .note-badge {
-  margin-left: 6px;
+.note + .note {
+  margin-left: 10px;
 }
 
-.run-tag {
-  margin-left: 8px;
-}
-
-.run-tag.playing {
-  border-color: var(--t-accent);
-  color: var(--t-accent);
-}
-
-.note-badge.error {
-  border-color: var(--t-danger);
+.note.error {
   color: var(--t-danger);
 }
 
@@ -387,14 +370,13 @@
   vertical-align: middle;
 }
 
-.open-cell .btn2 {
-  height: 28px;
-  padding: 0 11px;
+/* The icon of the last column lines up with the text buttons of other tables. */
+.open-cell .icon-btn.ghost {
+  margin-right: -7px;
 }
 
 .browser-empty {
-  padding: 28px 12px;
-  text-align: center;
+  padding: 28px 0;
   color: var(--t-muted);
 }
 
@@ -402,12 +384,11 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 16px;
   flex-shrink: 0;
 }
 
 .pager-count {
-  margin-right: 8px;
   color: var(--t-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -419,10 +400,6 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 14px 12px;
-  padding: 14px 16px;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 8px;
 }
 
 .field-label {
@@ -437,7 +414,7 @@
   grid-template-columns: 220px auto auto;
   align-items: center;
   justify-content: start;
-  gap: 6px 8px;
+  gap: 6px 12px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -519,16 +496,12 @@
   margin-top: 4px;
 }
 
-/* One run: progress, tabs and statistics */
+/* One run while it plays: the count and rate, Stop, and the track below. */
 .run-progress-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 16px;
-  padding: 14px 16px;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -538,7 +511,7 @@
   font-size: 12px;
 }
 
-.run-progress-panel .btn2 {
+.run-progress-panel .text-btn {
   grid-area: 1 / 2 / 3 / 3;
 }
 
@@ -568,6 +541,11 @@
   cursor: pointer;
 }
 
+/* The first tab lines up with the title and the content. */
+.run-tab:first-child {
+  padding-left: 0;
+}
+
 .run-tab:hover {
   color: var(--t-text);
 }
@@ -588,30 +566,28 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 20px;
+  gap: 28px;
   min-height: 0;
-  padding-bottom: 8px;
+  padding: 4px 0 8px;
   overflow: auto;
 }
 
-.stat-tiles {
+/* The headline numbers of a run: a row of figures, with no frames. */
+.figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
 }
 
-.stat-tile {
+.figure {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: 10px 12px;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 8px;
 }
 
-.stat-label {
+.figure dt {
   color: var(--t-muted);
   font-size: 11px;
   font-weight: 600;
@@ -619,13 +595,17 @@
   text-transform: uppercase;
 }
 
-.stat-value {
-  font-size: 20px;
+.figure dd {
+  margin: 0;
+}
+
+.figure-value {
+  font-size: 22px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.stat-detail {
+.figure-detail {
   overflow: hidden;
   color: var(--t-muted);
   font-size: 12px;
@@ -664,13 +644,8 @@
   font-weight: 400;
 }
 
-.mirror-badge {
-  margin-left: 8px;
-  font-weight: 400;
-}
-
 .stats-note {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--t-muted);
   font-size: 12px;
 }
@@ -685,20 +660,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A win rate on a 0 to 100% track, from --low, --high and --rate: the band is the 95% interval,
-   the tick is the rate, and the faint line in the background marks 50%. */
+/* A win rate on a 0 to 100% line, from --low, --high and --rate: the band is the 95% interval,
+   the tick is the rate, and the faint notch in the middle is 50%. */
 .rate-bar {
   position: relative;
   display: inline-block;
   width: 88px;
-  height: 10px;
+  height: 12px;
   vertical-align: middle;
   background:
-    linear-gradient(var(--t-line), var(--t-line)) calc(50% + 0.5px) 1px / 1px calc(100% - 2px)
-      no-repeat,
-    var(--t-bg);
-  border: 1px solid var(--t-line);
-  border-radius: 5px;
+    linear-gradient(var(--t-line), var(--t-line)) calc(50% + 0.5px) 50% / 1px 8px no-repeat,
+    linear-gradient(var(--t-line), var(--t-line)) 0 50% / 100% 2px no-repeat;
 }
 
 .rate-bar::before,
@@ -708,18 +680,18 @@
 }
 
 .rate-bar::before {
-  top: 1px;
-  bottom: 1px;
+  top: 3px;
+  bottom: 3px;
   left: var(--low);
   width: calc(var(--high) - var(--low));
   min-width: 2px;
   background: rgb(90 168 227 / 0.35);
-  border-radius: 3px;
+  border-radius: 2px;
 }
 
 .rate-bar::after {
-  top: -2px;
-  bottom: -2px;
+  top: 0;
+  bottom: 0;
   left: var(--rate);
   width: 2px;
   margin-left: -1px;

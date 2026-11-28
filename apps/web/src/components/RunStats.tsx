@@ -40,12 +40,13 @@ function interval(low: number, high: number): string {
   return `${formatPercent(low)} - ${formatPercent(high)}`;
 }
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
+/** One headline number of the run, with its name above and a detail below. */
+function Figure({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="stat-tile">
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {detail && <span className="stat-detail">{detail}</span>}
+    <div className="figure">
+      <dt>{label}</dt>
+      <dd className="figure-value">{value}</dd>
+      {detail && <dd className="figure-detail">{detail}</dd>}
     </div>
   );
 }
@@ -75,40 +76,40 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
         </div>
       )}
 
-      <div className="stat-tiles">
-        <Tile
+      <dl className="figures">
+        <Figure
           label="Games"
           value={formatCount(stats.games)}
           detail={`${run.players.toString()} seats`}
         />
-        <Tile
+        <Figure
           label="Turns"
           value={stats.length.turns.mean.toFixed(1)}
           detail={`median ${stats.length.turns.median.toFixed(0)}, p90 ${stats.length.turns.p90.toFixed(0)}`}
         />
-        <Tile
+        <Figure
           label="Decisions"
           value={formatCount(Math.round(stats.length.decisions.mean))}
           detail={`median ${formatCount(Math.round(stats.length.decisions.median))}`}
         />
-        <Tile
+        <Figure
           label="Mulligans"
           value={stats.mulligans.mean_per_seat.toFixed(2)}
           detail={`per seat, ${formatPercent(stats.mulligans.keep_rate_on_7)} keep 7`}
         />
-        <Tile
+        <Figure
           label="Capped"
           value={formatCount(stats.capped.count)}
           detail={
             stats.games > 0 ? `${formatPercent(stats.capped.count / stats.games)} of games` : ''
           }
         />
-        <Tile
+        <Figure
           label="Engine errors"
           value={formatCount(stats.errors.count)}
           detail={stats.errors.count > 0 ? 'left out of the statistics' : 'none'}
         />
-      </div>
+      </dl>
 
       <section className="stats-section" aria-label="Decks">
         <h3>Decks</h3>
@@ -150,7 +151,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                 <td className="open-cell">
                   <button
                     type="button"
-                    className="replay-btn"
+                    className="text-btn"
                     onClick={() => {
                       showGames(d.deck);
                     }}
@@ -200,10 +201,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                       {m.b}
                       {self && <span className="side-note">plays later</span>}
                       {m.mirror && (
-                        <span
-                          className="note-badge mirror-badge"
-                          title="Both sides play this deck."
-                        >
+                        <span className="side-note" title="Both sides play this deck.">
                           Mirror
                         </span>
                       )}
@@ -227,7 +225,7 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                     <td className="open-cell">
                       <button
                         type="button"
-                        className="replay-btn"
+                        className="text-btn"
                         onClick={() => {
                           showGames(deckOfLabel.get(m.a) ?? m.a, deckOfLabel.get(m.b) ?? m.b);
                         }}

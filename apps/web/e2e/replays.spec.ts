@@ -114,10 +114,26 @@ test.describe('Replay Viewer', () => {
     await replaysLink.click();
 
     await expect(page).toHaveURL(/\/replays/);
-    await expect(page.locator('.replay-drop-title')).toContainText('Open a Replay');
-    await expect(page.locator('.replay-choose-btn')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
+    await expect(page.getByText('choose one')).toBeVisible();
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'replay-01-picker.png') });
+  });
+
+  test('a file dropped anywhere on the page opens', async ({ page }) => {
+    await page.goto('/replays');
+    const json = fs.readFileSync(replay2SeatPath, 'utf-8');
+    const transfer = await page.evaluateHandle((text) => {
+      const data = new DataTransfer();
+      data.items.add(new File([text], 'replay.json', { type: 'application/json' }));
+      return data;
+    }, json);
+    // The drop lands on the heading of the runs, far from the file chooser.
+    const target = page.getByRole('heading', { name: 'Runs on this server' });
+    await target.dispatchEvent('dragover', { dataTransfer: transfer });
+    await expect(page.locator('.replay-page.drag-active')).toBeVisible();
+    await target.dispatchEvent('drop', { dataTransfer: transfer });
+    await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
   });
 
   test('opens 2-seat replay file, navigates with buttons and scrubber', async ({ page }) => {

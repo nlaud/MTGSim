@@ -181,7 +181,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
               </select>
               <button
                 type="button"
-                className="replay-btn"
+                className="text-btn quiet"
                 aria-label={`Remove ${entrantName(i)}`}
                 onClick={() => {
                   setEntrants((list) => list.filter((_, j) => j !== i));

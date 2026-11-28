@@ -56,7 +56,7 @@ function SeatCell({
       </span>
       <span className="seat-bot">{game.bots[seat] ?? ''}</span>
       {place !== undefined && (
-        <span className={isWinner ? 'place-badge winner' : 'place-badge'}>{ordinal(place)}</span>
+        <span className={isWinner ? 'place winner' : 'place'}>{ordinal(place)}</span>
       )}
     </td>
   );
@@ -218,7 +218,7 @@ export function GameList({
         </label>
         <button
           type="button"
-          className="replay-btn"
+          className="text-btn"
           disabled={!filtered}
           onClick={() => {
             onFiltersChange(NO_GAME_FILTERS);
@@ -272,16 +272,16 @@ export function GameList({
                     {game.mulligans.join(' / ')}
                   </td>
                   <td className="notes">
-                    {game.capped && <span className="note-badge">Turn cap</span>}
-                    {game.engineError && <span className="note-badge error">Engine error</span>}
+                    {game.capped && <span className="note">Turn cap</span>}
+                    {game.engineError && <span className="note error">Engine error</span>}
                     {winner === null && !game.capped && !game.engineError && (
-                      <span className="note-badge">No single winner</span>
+                      <span className="note">No single winner</span>
                     )}
                   </td>
                   <td className="open-cell">
                     <button
                       type="button"
-                      className="replay-btn"
+                      className="text-btn"
                       disabled={busy}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -310,7 +310,7 @@ export function GameList({
         </span>
         <button
           type="button"
-          className="replay-btn"
+          className="text-btn"
           disabled={offset === 0}
           onClick={() => {
             setOffset(Math.max(0, offset - PAGE_SIZE));
@@ -320,7 +320,7 @@ export function GameList({
         </button>
         <button
           type="button"
-          className="replay-btn"
+          className="text-btn"
           disabled={offset + PAGE_SIZE >= total}
           onClick={() => {
             setOffset(offset + PAGE_SIZE);

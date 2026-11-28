@@ -40,7 +40,8 @@ interface BrowserHeadProps {
 export function BrowserHead({ backLabel, onBack, title, facts, action }: BrowserHeadProps) {
   return (
     <div className="browser-head">
-      <button type="button" className="replay-btn browser-back" onClick={onBack}>
+      <button type="button" className="text-btn browser-back" onClick={onBack}>
+        <span aria-hidden="true">&larr; </span>
         {backLabel}
       </button>
       {title}

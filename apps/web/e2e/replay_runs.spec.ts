@@ -119,7 +119,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     await expect(row).toBeVisible();
     await expect(row.getByText('Unfinished')).toBeVisible();
     await expect(row).toContainText(GAMES.toString());
-    await expect(page.locator('.replay-drop-title')).toContainText('Open a Replay');
+    await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
     await shot(page, 'runs-01-run-list.png');
 
     await row.getByRole('link', { name: RUN_NAME }).click();
@@ -152,14 +152,14 @@ test.describe('Runs and packs in the replay viewer', () => {
     const winner0 = await total();
     expect(winner0).toBeGreaterThan(0);
     for (const row of await rows.all()) {
-      await expect(row.locator('td[data-seat="0"] .place-badge')).toHaveText('1st');
+      await expect(row.locator('td[data-seat="0"] .place')).toHaveText('1st');
     }
 
     await page.getByLabel('Capped').selectOption('true');
     await expect(async () => {
       expect(await total()).toBeLessThan(winner0);
     }).toPass();
-    await expect(rows.first().locator('.note-badge')).toContainText('Turn cap');
+    await expect(rows.first().locator('.note')).toContainText('Turn cap');
     await page.getByLabel('Turns at least').fill('5');
     await page.getByLabel('Turns at most').fill('12');
     await shot(page, 'runs-03-filtered.png');
@@ -265,7 +265,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     await page.getByRole('button', { name: 'Back to the games' }).click();
     await expect(page.locator('tr[data-game]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Open another' }).click();
-    await expect(page.locator('.replay-drop-title')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   });
 
   test('a .json file still opens', async ({ page }) => {
@@ -276,6 +276,6 @@ test.describe('Runs and packs in the replay viewer', () => {
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.table-screen[data-seats="2"]')).toBeVisible();
     await page.getByRole('button', { name: 'Back to the file picker' }).click();
-    await expect(page.locator('.replay-drop-title')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open a replay file' })).toBeVisible();
   });
 });

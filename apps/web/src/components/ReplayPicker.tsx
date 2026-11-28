@@ -29,14 +29,11 @@ function formatDate(ms: number): string {
 
 function RunTag({ run }: { run: RunSummary }) {
   if (run.progress) {
-    return <span className="note-badge run-tag playing">Playing</span>;
+    return <span className="run-tag playing">Playing</span>;
   }
   if (run.stopped) {
     return (
-      <span
-        className="note-badge run-tag"
-        title="This run was stopped before it played all its games."
-      >
+      <span className="run-tag" title="This run was stopped before it played all its games.">
         Stopped
       </span>
     );
@@ -44,7 +41,7 @@ function RunTag({ run }: { run: RunSummary }) {
   if (run.unfinished) {
     return (
       <span
-        className="note-badge run-tag"
+        className="run-tag"
         title="This run has no summary yet: another program plays it, or it ended early."
       >
         Unfinished
@@ -54,7 +51,10 @@ function RunTag({ run }: { run: RunSummary }) {
   return null;
 }
 
-/** The start of the Replays screen: a new run, the runs on the server, and a file to open. */
+/**
+ * The start of the Replays screen: a new run, the runs on the server, and a file to open.
+ * A file dropped anywhere on the page opens.
+ */
 export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayPickerProps) {
   const [dragActive, setDragActive] = useState(false);
   const [runs, setRuns] = useState<RunSummary[] | null>(null);
@@ -107,7 +107,25 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
   };
 
   return (
-    <div className="replay-page" role="region" aria-label="Open replay screen">
+    <div
+      className={dragActive ? 'replay-page drag-active' : 'replay-page'}
+      role="region"
+      aria-label="Open replay screen"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragActive(true);
+      }}
+      onDragLeave={(e) => {
+        // Moving between the children of the page is no leave.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragActive(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragActive(false);
+        const dropped = e.dataTransfer.files[0];
+        if (dropped) onFile(dropped);
+      }}
+    >
       <NewRunForm onStarted={onRunStarted} />
 
       <section className="runs-section" aria-label="Runs on this server">
@@ -176,7 +194,7 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
                     {run.progress ? (
                       <button
                         type="button"
-                        className="btn2"
+                        className="text-btn"
                         disabled={busyRun === run.name || run.progress.stopping}
                         onClick={() => {
                           void act(run.name, () => stopRun(run.name));
@@ -188,7 +206,7 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
                     ) : (
                       <button
                         type="button"
-                        className="icon-btn danger"
+                        className="icon-btn ghost danger"
                         disabled={busyRun === run.name}
                         onClick={() => {
                           removeRun(run);
@@ -207,42 +225,27 @@ export function ReplayPicker({ onFile, onRunStarted, error, isLoading }: ReplayP
         )}
       </section>
 
-      {/* The whole zone is the label of the file input: a click anywhere chooses a file. */}
-      <label
-        className={dragActive ? 'replay-drop-zone drag-active' : 'replay-drop-zone'}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragActive(true);
-        }}
-        onDragLeave={() => {
-          setDragActive(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragActive(false);
-          const dropped = e.dataTransfer.files[0];
-          if (dropped) onFile(dropped);
-        }}
-      >
-        <input
-          type="file"
-          className="sr-only"
-          accept=".json,.mtgr,.mtgpack,application/json"
-          onChange={(e) => {
-            const selected = e.target.files?.[0];
-            e.target.value = '';
-            if (selected) onFile(selected);
-          }}
-          aria-label="Open a replay file"
-        />
-        <span className="replay-drop-title">Open a Replay</span>
-        <span className="replay-drop-subtitle">
-          Drop a .json, .mtgr or .mtgpack file here, or click to choose from your computer
-        </span>
-        <span className="replay-choose-btn" aria-hidden="true">
-          Choose replay file
-        </span>
-      </label>
+      <section className="open-file" aria-label="Open a replay file">
+        <h2>Open a replay file</h2>
+        <p>
+          Drop a .json, .mtgr or .mtgpack file anywhere on this page, or{' '}
+          <label className="text-btn">
+            choose one
+            <input
+              type="file"
+              className="sr-only"
+              accept=".json,.mtgr,.mtgpack,application/json"
+              onChange={(e) => {
+                const selected = e.target.files?.[0];
+                e.target.value = '';
+                if (selected) onFile(selected);
+              }}
+              aria-label="Choose a replay file"
+            />
+          </label>
+          .
+        </p>
+      </section>
       {error && <div className="replay-error">{error}</div>}
       {isLoading && <p className="replay-loading">Loading replay...</p>}
     </div>
