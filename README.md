@@ -117,6 +117,7 @@ It steps forward and back, jumps to a turn or phase, switches between any seat a
 
 The Replays screen also starts runs of the simulator.
 Choose the decks and a bot for each deck, then the seats, games, seed, format and which replays to keep.
+A deck added twice plays mirror games, for example to compare its game length against itself with the game length against other decks.
 The run plays on the server on every core but one, and the run page shows its progress with a Stop button.
 A stopped run keeps the games it played, and its statistics count those games.
 One run plays at a time.
@@ -125,7 +126,8 @@ Ways to open a game:
 
 - **A run on the server:** the Replays screen lists the run folders in the runs folder of the server (`--runs-dir`, default `runs`).
   A run is a folder with a `replays.mtgpack` file, as written by `mtg-sim run --out runs/<name>` or started from the Replays screen.
-  Open a run to see its statistics from `summary.json`: win rates with 95% intervals, average placement, the count of each place, matchups, turn order, game length and mulligans.
+  Open a run to see its statistics from `summary.json`: win rates with 95% intervals, average placement, the count of each place, matchups with the turns of their games, turn order, game length and mulligans.
+  A mirror of one deck and bot has its own matchup row, which counts the wins of the copy that plays first.
   The Games tab lists its games with the decks, bots, placements, turns and mulligans of each seat.
   The list pages and filters on the server (winner, deck, opponent deck, turns, turn cap), so it stays fast for 100,000 games.
   The Games button of a deck or matchup row opens the games of that deck or pair of decks.

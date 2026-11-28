@@ -599,6 +599,18 @@
   color: var(--t-muted);
 }
 
+.side-note {
+  margin-left: 6px;
+  color: var(--t-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.mirror-badge {
+  margin-left: 8px;
+  font-weight: 400;
+}
+
 .stats-note {
   margin: 6px 0 0;
   color: var(--t-muted);

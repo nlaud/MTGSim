@@ -11,6 +11,7 @@ const DECKS = [
 ];
 const POD_RUN = 'e2e-pod';
 const STOP_RUN = 'e2e-stop';
+const MIRROR_RUN = 'e2e-mirror';
 
 const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, name) });
@@ -49,6 +50,7 @@ test.describe('Runs started from the Replays screen', () => {
     }
     await removeRun(request, POD_RUN);
     await removeRun(request, STOP_RUN);
+    await removeRun(request, MIRROR_RUN);
   });
 
   test('a three seat run plays to its statistics, filters a matchup and is deleted', async ({
@@ -153,5 +155,39 @@ test.describe('Runs started from the Replays screen', () => {
     page.once('dialog', (dialog) => void dialog.accept());
     await row.getByRole('button', { name: `Delete ${STOP_RUN}` }).click();
     await expect(row).toHaveCount(0);
+  });
+
+  test('a deck added twice plays a mirror with its own matchup row', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.goto('/replays');
+    const form = page.getByRole('region', { name: 'Start a run' });
+    const bears = DECKS[0];
+    if (!bears) throw new Error('no deck');
+    await form.getByLabel('Add a deck').selectOption(bears.slug);
+    await form.getByLabel('Add a deck').selectOption(bears.slug);
+    await form.getByLabel('Add a deck').selectOption(DECKS[1]?.slug ?? '');
+    await expect(form.getByText(`${bears.name} (2)`)).toBeVisible();
+    await expect(form.getByText(/A deck added twice plays mirror games\./)).toBeVisible();
+    await form.getByLabel('Run name').fill(MIRROR_RUN);
+    await form.getByLabel('Games', { exact: true }).fill('12');
+    await form.getByRole('button', { name: 'Start run' }).click();
+
+    await expect(page.getByRole('tab', { name: 'Statistics' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+      { timeout: 90_000 },
+    );
+    // Three entries in pods of 2: the two bear copies meet in a third of the games.
+    const mirror = page.locator(`tr[data-matchup="${bears.slug}|${bears.slug}"]`);
+    await expect(mirror.getByText('Mirror')).toBeVisible();
+    await expect(mirror.getByText('plays first')).toBeVisible();
+    await expect(mirror.locator('td').nth(2)).toHaveText('4');
+    const turns = Number(await mirror.locator('td').nth(8).textContent());
+    expect(turns).toBeGreaterThan(0);
+    await shot(page, 'run-start-05-mirror.png');
+
+    await mirror.getByRole('button', { name: /^Games of / }).click();
+    await expect(page.locator('.pager-count')).toContainText('of 4 games');
+    await removeRun(request, MIRROR_RUN);
   });
 });

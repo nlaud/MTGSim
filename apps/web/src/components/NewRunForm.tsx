@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { listDecks, startRun } from '../api';
 import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
 import type { DeckSummary } from '../generated/DeckSummary';
@@ -17,7 +17,9 @@ const BOT_LABELS: Record<BotName, string> = {
 
 type KeepChoice = 'all' | 'sample' | 'none';
 
+/** One deck of the run with its bot. A deck added twice plays mirror games. */
 interface Entrant {
+  id: number;
   slug: string;
   bot: BotName;
 }
@@ -33,7 +35,18 @@ function defaultRunName(now: Date): string {
 }
 
 /** What the chosen decks do with the seats, or why they cannot fill them. */
-function seatingHint(decks: number, seats: number): { text: string; ok: boolean; warn?: boolean } {
+function seatingHint(
+  decks: number,
+  seats: number,
+  mirrors: boolean,
+): { text: string; ok: boolean; warn?: boolean } {
+  const hint = fillHint(decks, seats);
+  return mirrors && hint.ok
+    ? { ...hint, text: `${hint.text} A deck added twice plays mirror games.` }
+    : hint;
+}
+
+function fillHint(decks: number, seats: number): { text: string; ok: boolean; warn?: boolean } {
   if (decks === 0) return { text: 'Add the decks to play.', ok: false };
   if (decks === 1) return { text: 'Every seat plays this deck.', ok: true };
   if (decks === seats) {
@@ -64,6 +77,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [decksError, setDecksError] = useState<string | null>(null);
   const [entrants, setEntrants] = useState<Entrant[]>([]);
+  const nextEntrant = useRef(0);
   const [name, setName] = useState(() => defaultRunName(new Date()));
   const [players, setPlayers] = useState(2);
   const [games, setGames] = useState('1000');
@@ -90,8 +104,16 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
   }, []);
 
   const deckName = (slug: string) => decks?.find((d) => d.slug === slug)?.name ?? slug;
-  const available = (decks ?? []).filter((d) => !entrants.some((e) => e.slug === d.slug));
-  const hint = seatingHint(entrants.length, players);
+  // A deck added more than once is numbered, so each copy has its own name.
+  const entrantName = (index: number) => {
+    const slug = entrants[index]?.slug ?? '';
+    const copies = entrants.filter((e) => e.slug === slug).length;
+    if (copies < 2) return deckName(slug);
+    const copy = entrants.slice(0, index + 1).filter((e) => e.slug === slug).length;
+    return `${deckName(slug)} (${copy.toString()})`;
+  };
+  const mirrors = new Set(entrants.map((e) => e.slug)).size < entrants.length;
+  const hint = seatingHint(entrants.length, players, mirrors);
   const gameCount = wholeNumber(games, 1);
   const seedValue = wholeNumber(seed, 0);
   const sampleCount = wholeNumber(sample, 1);
@@ -146,11 +168,11 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
           {entrants.length > 0 && (
             <ul className="entrant-list" aria-labelledby={`${id}-decks`}>
               {entrants.map((entrant, i) => (
-                <li key={entrant.slug} className="entrant-row" data-deck={entrant.slug}>
-                  <span className="entrant-name">{deckName(entrant.slug)}</span>
+                <li key={entrant.id} className="entrant-row" data-deck={entrant.slug}>
+                  <span className="entrant-name">{entrantName(i)}</span>
                   <select
                     value={entrant.bot}
-                    aria-label={`Bot for ${deckName(entrant.slug)}`}
+                    aria-label={`Bot for ${entrantName(i)}`}
                     onChange={(e) => {
                       const bot = e.target.value as BotName;
                       setEntrants((list) => list.map((x, j) => (j === i ? { ...x, bot } : x)));
@@ -165,7 +187,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
                   <button
                     type="button"
                     className="replay-btn"
-                    aria-label={`Remove ${deckName(entrant.slug)}`}
+                    aria-label={`Remove ${entrantName(i)}`}
                     onClick={() => {
                       setEntrants((list) => list.filter((_, j) => j !== i));
                     }}
@@ -180,10 +202,12 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
             className="add-deck-select"
             value=""
             aria-label="Add a deck"
-            disabled={decks === null || available.length === 0}
+            disabled={decks === null || decks.length === 0}
             onChange={(e) => {
               const slug = e.target.value;
-              if (slug) setEntrants((list) => [...list, { slug, bot: 'heuristic' }]);
+              if (!slug) return;
+              const id = nextEntrant.current++;
+              setEntrants((list) => [...list, { id, slug, bot: 'heuristic' }]);
             }}
           >
             <option value="">
@@ -191,11 +215,9 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
                 ? 'Loading decks...'
                 : decks.length === 0
                   ? 'No saved decks yet'
-                  : available.length === 0
-                    ? 'Every deck is added'
-                    : 'Add a deck...'}
+                  : 'Add a deck...'}
             </option>
-            {available.map((d) => (
+            {(decks ?? []).map((d) => (
               <option key={d.slug} value={d.slug}>
                 {d.name}
               </option>

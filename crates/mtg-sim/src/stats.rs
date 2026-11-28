@@ -11,11 +11,17 @@
 //! - Games that ended in an engine error are left out of every statistic and listed separately.
 //! - A win is a sole first place.
 //!   Seats that share first place (a game stopped at a cap, or a draw) count as a draw.
-//! - A matchup counts one result for each pair of seats that hold two different subjects.
+//! - A matchup counts one result for each pair of seats in a game.
 //!   The lower placement wins, equal placements tie.
 //!   In a 2 seat game this is the head to head result.
 //! - The win rate of a matchup row is the wins of the first subject over all games of the pair,
 //!   ties included in the games.
+//! - Two seats with the same deck are a mirror. Two seats with the same subject (the same deck
+//!   and bot) make a matchup row of their own, with the subject on both sides. Its first side is
+//!   the copy that plays first of the two, so its wins and win rate are those of the copy on the
+//!   play.
+//! - Every matchup row has the turns of the games of its pair, so a mirror shows how long the
+//!   games of a deck last against itself.
 
 use crate::runner::GameRecord;
 use serde::{Deserialize, Serialize};
@@ -198,6 +204,12 @@ pub struct MatchupRow {
     pub a_win_rate: f64,
     pub a_ci_low: f64,
     pub a_ci_high: f64,
+    /// Both sides play the same deck.
+    #[serde(default)]
+    pub mirror: bool,
+    /// Turns of the games of the pair. Zero in a summary written before matchups had turns.
+    #[serde(default)]
+    pub turns: Distribution,
     #[serde(flatten)]
     pub set: GameSet,
 }
@@ -230,7 +242,7 @@ pub struct OrderRow {
     pub set: GameSet,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export)]
 pub struct Distribution {
     pub mean: f64,
@@ -301,6 +313,7 @@ struct SubjectAcc {
 #[derive(Default)]
 struct PairAcc {
     games: Vec<u64>,
+    turns: Vec<f64>,
     a_wins: u64,
     b_wins: u64,
     ties: u64,
@@ -445,16 +458,21 @@ impl Collector {
             for i in 0..n {
                 for j in (i + 1)..n {
                     let (x, y) = (seat_subjects[i], seat_subjects[j]);
-                    if x == y {
-                        continue;
-                    }
                     let (lo, hi, lo_seat, hi_seat) =
-                        if x < y { (x, y, i, j) } else { (y, x, j, i) };
+                        if x <= y { (x, y, i, j) } else { (y, x, j, i) };
                     let p = pairs.entry((lo, hi)).or_default();
                     if p.games.last() != Some(&r.game) {
                         p.games.push(r.game);
+                        p.turns.push(f64::from(r.turns));
                     }
-                    match r.placements[lo_seat].cmp(&r.placements[hi_seat]) {
+                    // Two copies of one subject: the first side is the copy that plays first.
+                    let position = |seat: usize| (seat + n - r.starting_player % n) % n;
+                    let (a_seat, b_seat) = if x == y && position(hi_seat) < position(lo_seat) {
+                        (hi_seat, lo_seat)
+                    } else {
+                        (lo_seat, hi_seat)
+                    };
+                    match r.placements[a_seat].cmp(&r.placements[b_seat]) {
                         std::cmp::Ordering::Less => p.a_wins += 1,
                         std::cmp::Ordering::Greater => p.b_wins += 1,
                         std::cmp::Ordering::Equal => p.ties += 1,
@@ -493,7 +511,7 @@ impl Collector {
             .collect();
 
         let matchups: Vec<MatchupRow> = pairs
-            .iter()
+            .iter_mut()
             .map(|(&(x, y), p)| {
                 let games = p.games.len() as u64;
                 let total = p.a_wins + p.b_wins + p.ties;
@@ -508,6 +526,8 @@ impl Collector {
                     a_win_rate: ratio(p.a_wins, total),
                     a_ci_low: low,
                     a_ci_high: high,
+                    mirror: subjects[x].0 == subjects[y].0,
+                    turns: distribution(&mut p.turns),
                     set: set_of(&p.games),
                 }
             })
@@ -517,7 +537,7 @@ impl Collector {
             let k = subjects.len();
             let mut win_rates = vec![vec![None; k]; k];
             let mut games = vec![vec![0u64; k]; k];
-            for (&(x, y), p) in &pairs {
+            for (&(x, y), p) in pairs.iter().filter(|((x, y), _)| x != y) {
                 let total = p.a_wins + p.b_wins + p.ties;
                 win_rates[x][y] = Some(ratio(p.a_wins, total));
                 win_rates[y][x] = Some(ratio(p.b_wins, total));
@@ -709,6 +729,51 @@ mod tests {
         assert_eq!(draw.label, "draw");
         assert_eq!((draw.seats, draw.wins), (5, 0));
         assert!(s.matrix.is_none());
+    }
+
+    #[test]
+    fn a_deck_in_two_seats_makes_a_mirror_row_with_its_turns() {
+        let mut c = Collector::new();
+        // Red sits twice next to green. Game 0: seat 0 starts, its red copy wins and green is
+        // second. Game 1: green wins and the red copies tie for second. Game 2 is a plain red
+        // mirror where seat 1 starts and wins.
+        let mut g0 = game(0, &[0, 0, 1], &[1, 3, 2], 0, true);
+        g0.turns = 8;
+        let mut g1 = game(1, &[0, 0, 1], &[2, 2, 1], 0, true);
+        g1.turns = 12;
+        let mut g2 = game(2, &[0, 0], &[2, 1], 1, true);
+        g2.turns = 13;
+        for g in [g0, g1, g2] {
+            c.add_row(g);
+        }
+        let s = c.finish(&ctx()).stats;
+
+        // Red counts each of its seats: 6 seats, 2 of them wins.
+        let red = &s.decks[0];
+        assert_eq!((red.games, red.wins), (6, 2));
+        close(red.win_rate, 1.0 / 3.0);
+
+        assert_eq!(s.matchups.len(), 2);
+        let mirror = &s.matchups[0];
+        assert_eq!((mirror.a.as_str(), mirror.b.as_str()), ("red", "red"));
+        assert!(mirror.mirror);
+        assert_eq!(mirror.games, 3);
+        // The red copy that plays first wins games 0 and 2, and game 1 ties the pair.
+        assert_eq!((mirror.a_wins, mirror.b_wins, mirror.ties), (2, 0, 1));
+        close(mirror.a_win_rate, 2.0 / 3.0);
+        close(mirror.turns.mean, 11.0);
+        close(mirror.turns.median, 12.0);
+        assert_eq!(mirror.set.game_ranges, "0-2");
+
+        let red_green = &s.matchups[1];
+        assert!(!red_green.mirror);
+        // Two red seats meet green in each of games 0 and 1.
+        assert_eq!(
+            (red_green.a_wins, red_green.b_wins, red_green.ties),
+            (1, 3, 0)
+        );
+        close(red_green.turns.mean, 10.0);
+        assert_eq!(red_green.set.game_ranges, "0-1");
     }
 
     #[test]

@@ -71,7 +71,23 @@ function report(stopped: boolean): RunReport {
           a_win_rate: 16 / 30,
           a_ci_low: 0.35,
           a_ci_high: 0.7,
+          mirror: false,
+          turns: { mean: 11.2, median: 11, p90: 14 },
           ...set(30),
+        },
+        {
+          a: 'red',
+          b: 'red',
+          games: 10,
+          a_wins: 9,
+          b_wins: 9,
+          ties: 1,
+          a_win_rate: 9 / 19,
+          a_ci_low: 0.27,
+          a_ci_high: 0.68,
+          mirror: true,
+          turns: { mean: 14.5, median: 14, p90: 18 },
+          ...set(10),
         },
       ],
       matrix: null,
@@ -119,6 +135,28 @@ describe('RunStats', () => {
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '2', vs: '' });
     fireEvent.click(screen.getByRole('button', { name: 'Games of green against blue' }));
     expect(onShowGames).toHaveBeenLastCalledWith({ deck: '1', vs: '2' });
+  });
+
+  it('shows the length of every matchup and the mirror of a deck against itself', () => {
+    const onShowGames = vi.fn();
+    render(<RunStats report={report(false)} onShowGames={onShowGames} />);
+    const matchups = screen.getByRole('region', { name: 'Matchups' });
+    const pair = matchups.querySelector('tr[data-matchup="green|blue"]');
+    const mirror = matchups.querySelector('tr[data-matchup="red|red"]');
+    if (!(pair instanceof HTMLElement) || !(mirror instanceof HTMLElement)) {
+      throw new Error('matchup rows not found');
+    }
+    expect(within(pair).getByText('11.2')).toHaveAttribute('title', 'median 11, p90 14');
+    expect(within(pair).queryByText('Mirror')).toBeNull();
+    // A deck against itself compares its copies by turn order.
+    expect(within(mirror).getByText('Mirror')).toBeInTheDocument();
+    expect(within(mirror).getByText('plays first')).toBeInTheDocument();
+    expect(within(mirror).getByText('plays later')).toBeInTheDocument();
+    expect(within(mirror).getByText('14.5')).toBeInTheDocument();
+    expect(within(mirror).getByText('47.4%')).toBeInTheDocument();
+    expect(screen.getByText(/the wins are those of the copy that plays first/)).toBeVisible();
+    fireEvent.click(within(mirror).getByRole('button', { name: 'Games of red against red' }));
+    expect(onShowGames).toHaveBeenLastCalledWith({ deck: '0', vs: '0' });
   });
 
   it('says when the run was stopped', () => {

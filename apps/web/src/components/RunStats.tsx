@@ -183,37 +183,75 @@ export function RunStats({ report, onShowGames }: RunStatsProps) {
                   <th className="num">Ties</th>
                   <th>Win rate</th>
                   <th className="num">95% interval</th>
+                  <th className="num" title="Mean turns of the games of the pair">
+                    Turns
+                  </th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {stats.matchups.map((m) => (
-                  <tr key={`${m.a}|${m.b}`} data-matchup={`${m.a}|${m.b}`}>
-                    <td className="stats-name">{m.a}</td>
-                    <td className="stats-name">{m.b}</td>
-                    <td className="num">{formatCount(m.games)}</td>
-                    <td className="num">{formatCount(m.a_wins)}</td>
-                    <td className="num">{formatCount(m.b_wins)}</td>
-                    <td className="num">{formatCount(m.ties)}</td>
-                    <RateCell rate={m.a_win_rate} low={m.a_ci_low} high={m.a_ci_high} />
-                    <td className="num muted">{interval(m.a_ci_low, m.a_ci_high)}</td>
-                    <td className="open-cell">
-                      <button
-                        type="button"
-                        className="replay-btn"
-                        onClick={() => {
-                          showGames(deckOfLabel.get(m.a) ?? m.a, deckOfLabel.get(m.b) ?? m.b);
-                        }}
-                        aria-label={`Games of ${m.a} against ${m.b}`}
+                {stats.matchups.map((m) => {
+                  // The same deck and bot on both sides: the sides are the copy that plays first
+                  // of the two and the copy that plays later.
+                  const self = m.a === m.b;
+                  return (
+                    <tr key={`${m.a}|${m.b}`} data-matchup={`${m.a}|${m.b}`}>
+                      <td className="stats-name">
+                        {m.a}
+                        {self && <span className="side-note">plays first</span>}
+                      </td>
+                      <td className="stats-name">
+                        {m.b}
+                        {self && <span className="side-note">plays later</span>}
+                        {m.mirror && (
+                          <span
+                            className="note-badge mirror-badge"
+                            title="Both sides play this deck."
+                          >
+                            Mirror
+                          </span>
+                        )}
+                      </td>
+                      <td className="num">{formatCount(m.games)}</td>
+                      <td className="num">{formatCount(m.a_wins)}</td>
+                      <td className="num">{formatCount(m.b_wins)}</td>
+                      <td className="num">{formatCount(m.ties)}</td>
+                      <RateCell rate={m.a_win_rate} low={m.a_ci_low} high={m.a_ci_high} />
+                      <td className="num muted">{interval(m.a_ci_low, m.a_ci_high)}</td>
+                      <td
+                        className="num"
+                        title={
+                          m.turns.mean > 0
+                            ? `median ${m.turns.median.toFixed(0)}, p90 ${m.turns.p90.toFixed(0)}`
+                            : undefined
+                        }
                       >
-                        Games
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        {m.turns.mean > 0 ? m.turns.mean.toFixed(1) : '-'}
+                      </td>
+                      <td className="open-cell">
+                        <button
+                          type="button"
+                          className="replay-btn"
+                          onClick={() => {
+                            showGames(deckOfLabel.get(m.a) ?? m.a, deckOfLabel.get(m.b) ?? m.b);
+                          }}
+                          aria-label={`Games of ${m.a} against ${m.b}`}
+                        >
+                          Games
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          {stats.matchups.some((m) => m.a === m.b) && (
+            <p className="stats-note">
+              A mirror of one deck and bot compares its two copies by turn order: the wins are those
+              of the copy that plays first.
+            </p>
+          )}
           {stats.players > 2 && (
             <p className="stats-note">
               With more than 2 seats, a matchup counts every pair of seats in a game: the better

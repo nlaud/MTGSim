@@ -55,8 +55,6 @@ describe('NewRunForm', () => {
 
     addDeck('blue');
     expect(screen.getByText('Every game seats these 3 decks.')).toBeInTheDocument();
-    // An added deck leaves the menu.
-    expect(screen.queryByRole('option', { name: 'Red Aggro' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Bot for Green Ramp'), { target: { value: 'random' } });
     fireEvent.change(screen.getByLabelText('Run name'), { target: { value: 'pod check' } });
     fireEvent.change(screen.getByLabelText('Games'), { target: { value: '300' } });
@@ -80,6 +78,32 @@ describe('NewRunForm', () => {
         keep: 'sample:25',
       },
     ]);
+  });
+
+  it('adds the same deck twice for mirror games, with a bot for each copy', async () => {
+    const onStarted = vi.fn();
+    render(<NewRunForm onStarted={onStarted} />);
+    await screen.findByRole('option', { name: 'Red Aggro' });
+    addDeck('red');
+    addDeck('red');
+    expect(screen.getByText('Red Aggro (1)')).toBeInTheDocument();
+    expect(screen.getByText('Red Aggro (2)')).toBeInTheDocument();
+    expect(
+      screen.getByText('Every game seats these 2 decks. A deck added twice plays mirror games.'),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Bot for Red Aggro (2)'), {
+      target: { value: 'search' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Start run' }));
+    await waitFor(() => {
+      expect(onStarted).toHaveBeenCalled();
+    });
+    expect(posted[0]).toMatchObject({ decks: ['red', 'red'], bots: ['heuristic', 'search'] });
+
+    // Removing one copy leaves the other, without a number.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Red Aggro (1)' }));
+    expect(screen.getByText('Red Aggro', { selector: '.entrant-name' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Bot for Red Aggro')).toHaveValue('search');
   });
 
   it('refuses a game count that is not a whole number', async () => {

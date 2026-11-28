@@ -166,6 +166,10 @@ pub fn matchups_csv(stats: &Stats) -> String {
         "a_win_rate".into(),
         "a_ci_low".into(),
         "a_ci_high".into(),
+        "mirror".into(),
+        "turns_mean".into(),
+        "turns_median".into(),
+        "turns_p90".into(),
         "game_ranges".into(),
         "first_kept_game".into(),
         "link".into(),
@@ -181,6 +185,10 @@ pub fn matchups_csv(stats: &Stats) -> String {
             num(m.a_win_rate),
             num(m.a_ci_low),
             num(m.a_ci_high),
+            m.mirror.to_string(),
+            num(m.turns.mean),
+            num(m.turns.median),
+            num(m.turns.p90),
             m.set.game_ranges.clone(),
             opt(m.set.first_kept_game.map(|g| g.to_string())),
             opt(m.set.link.clone()),
@@ -334,17 +342,53 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
     } else if !stats.matchups.is_empty() {
         let _ = writeln!(out, "\nmatchups");
         for m in &stats.matchups {
+            if m.a == m.b {
+                let _ = writeln!(
+                    out,
+                    "  {} mirror: {} - {} - {} ties on the play ({}, {} - {}), turns mean {:.1}",
+                    m.a,
+                    m.a_wins,
+                    m.b_wins,
+                    m.ties,
+                    pct(m.a_win_rate),
+                    pct(m.a_ci_low),
+                    pct(m.a_ci_high),
+                    m.turns.mean
+                );
+            } else {
+                let _ = writeln!(
+                    out,
+                    "  {} vs {}: {} - {} - {} ties ({}, {} - {}), turns mean {:.1}",
+                    m.a,
+                    m.b,
+                    m.a_wins,
+                    m.b_wins,
+                    m.ties,
+                    pct(m.a_win_rate),
+                    pct(m.a_ci_low),
+                    pct(m.a_ci_high),
+                    m.turns.mean
+                );
+            }
+        }
+    }
+    let mirrors: Vec<_> = stats.matchups.iter().filter(|m| m.a == m.b).collect();
+    if stats.matrix.is_some() && !mirrors.is_empty() {
+        let _ = writeln!(
+            out,
+            "
+mirrors"
+        );
+        for m in mirrors {
             let _ = writeln!(
                 out,
-                "  {} vs {}: {} - {} - {} ties ({}, {} - {})",
+                "  {}: {} games, on the play wins {} ({} - {}), turns mean {:.1}",
                 m.a,
-                m.b,
-                m.a_wins,
-                m.b_wins,
-                m.ties,
+                m.games,
                 pct(m.a_win_rate),
                 pct(m.a_ci_low),
-                pct(m.a_ci_high)
+                pct(m.a_ci_high),
+                m.turns.mean
             );
         }
     }
