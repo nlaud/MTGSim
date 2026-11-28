@@ -112,8 +112,7 @@ pub fn play_game_with_options(
 
     let mut decision_list = Vec::new();
     let mut refused_decisions = vec![0u32; player_count];
-    let mut elimination_history: Vec<Vec<usize>> = Vec::new();
-    let mut eliminated_set: HashSet<usize> = HashSet::new();
+    let mut eliminations = EliminationOrder::new(player_count);
 
     let mut bot_rng = Rng::seed_from_u64(seed ^ 0x9e3779b97f4a7c15);
     let mut starting_player = 0;
@@ -146,17 +145,7 @@ pub fn play_game_with_options(
 
             let req = game.advance();
 
-            // Track eliminations
-            let mut newly_lost = Vec::new();
-            for (seat, p) in game.players.iter().enumerate() {
-                if p.lost && !eliminated_set.contains(&seat) {
-                    eliminated_set.insert(seat);
-                    newly_lost.push(seat);
-                }
-            }
-            if !newly_lost.is_empty() {
-                elimination_history.push(newly_lost);
-            }
+            eliminations.observe(&game);
 
             if let DecisionRequest::GameOver(_) = req {
                 turns = game.turn_number;
@@ -265,20 +254,10 @@ pub fn play_game_with_options(
         engine_error = Some(err);
     }
 
-    let alive: Vec<usize> = if let Some(ref g) = final_game {
-        g.players
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| !p.lost)
-            .map(|(i, _)| i)
-            .collect()
-    } else {
-        (0..player_count)
-            .filter(|s| !eliminated_set.contains(s))
-            .collect()
-    };
-
-    let placements = calculate_placements(player_count, &alive, &elimination_history);
+    if let Some(ref g) = final_game {
+        eliminations.observe(g);
+    }
+    let placements = eliminations.placements();
 
     let mut seats = Vec::with_capacity(player_count);
     for s in 0..player_count {
@@ -405,6 +384,49 @@ impl LoopGuard {
                 }
             }
         }
+    }
+}
+
+/// The order in which seats left a game, for placements.
+///
+/// Call [`EliminationOrder::observe`] after every `Game::advance`: seats that lost since the last
+/// call leave together, and the seats still in the game share first place.
+#[derive(Clone, Debug)]
+pub struct EliminationOrder {
+    player_count: usize,
+    eliminated: HashSet<usize>,
+    history: Vec<Vec<usize>>,
+}
+
+impl EliminationOrder {
+    pub fn new(player_count: usize) -> Self {
+        Self {
+            player_count,
+            eliminated: HashSet::new(),
+            history: Vec::new(),
+        }
+    }
+
+    /// Records the seats that have lost since the last call.
+    pub fn observe(&mut self, game: &Game) {
+        let mut newly_lost = Vec::new();
+        for (seat, p) in game.players.iter().enumerate() {
+            if p.lost && self.eliminated.insert(seat) {
+                newly_lost.push(seat);
+            }
+        }
+        if !newly_lost.is_empty() {
+            self.history.push(newly_lost);
+        }
+    }
+
+    /// The placement of every seat: 1 for the seats still in the game, then one place more for
+    /// each seat or group of seats that left, the last to leave first.
+    pub fn placements(&self) -> Vec<u8> {
+        let alive: Vec<usize> = (0..self.player_count)
+            .filter(|s| !self.eliminated.contains(s))
+            .collect();
+        calculate_placements(self.player_count, &alive, &self.history)
     }
 }
 
@@ -650,6 +672,48 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
             on_game(record);
         }
     });
+}
+
+#[cfg(test)]
+mod elimination_tests {
+    use super::*;
+    use mtg_core::SimpleCatalog;
+
+    fn three_seat_game() -> Game {
+        let config = FormatConfig {
+            player_count: 3,
+            starting_hand_size: 0,
+            ..FormatConfig::default()
+        };
+        Game::new(
+            config,
+            vec![Vec::new(); 3],
+            1,
+            Arc::new(SimpleCatalog::new()),
+        )
+        .expect("game")
+    }
+
+    #[test]
+    fn seats_place_by_the_order_they_left_the_game() {
+        let mut game = three_seat_game();
+        let mut order = EliminationOrder::new(3);
+        order.observe(&game);
+        assert_eq!(order.placements(), vec![1, 1, 1]);
+        game.players[2].lost = true;
+        order.observe(&game);
+        assert_eq!(order.placements(), vec![1, 1, 3]);
+        game.players[0].lost = true;
+        order.observe(&game);
+        assert_eq!(order.placements(), vec![2, 1, 3]);
+        // Seats that lose at the same time share a place.
+        let mut game = three_seat_game();
+        let mut order = EliminationOrder::new(3);
+        game.players[0].lost = true;
+        game.players[1].lost = true;
+        order.observe(&game);
+        assert_eq!(order.placements(), vec![2, 2, 1]);
+    }
 }
 
 #[cfg(test)]

@@ -212,7 +212,16 @@ async fn three_seats_with_two_bots_play_to_game_over() {
     assert_eq!(status, StatusCode::CREATED);
     let game_id = created["gameId"].as_str().unwrap().to_string();
     let over = play_seat_zero(&server, &game_id, 3).await;
-    assert_eq!(over["placements"].as_array().unwrap().len(), 3);
+    // Seats that left at different times place by the order they left: one winner, then second
+    // and third place, not a shared second place.
+    let mut placements: Vec<u64> = over["placements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_u64().unwrap())
+        .collect();
+    placements.sort_unstable();
+    assert_eq!(placements, vec![1, 2, 3], "{over}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

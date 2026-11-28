@@ -13,6 +13,7 @@ use mtg_core::protocol::PROTOCOL_VERSION;
 use mtg_core::rng::Rng;
 use mtg_core::{CardCatalog, Decision, DecisionRequest, Game, SimpleCatalog, replay};
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
+use mtg_sim::runner::EliminationOrder;
 use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
@@ -25,6 +26,8 @@ use tokio::sync::broadcast;
 pub struct GameSession {
     game: Mutex<Game>,
     bots: Mutex<BotSeats>,
+    /// The order in which seats left the game, for the placements of `gameOver`.
+    eliminations: Mutex<EliminationOrder>,
     updates: broadcast::Sender<()>,
 }
 
@@ -48,7 +51,7 @@ impl BotSeats {
 
     /// Plays every pending request that belongs to a bot seat, until a person has to decide or the
     /// game is over.
-    fn play(&mut self, game: &mut Game) {
+    fn play(&mut self, game: &mut Game, eliminations: &mut EliminationOrder) {
         if self.bots.iter().all(Option::is_none) {
             return;
         }
@@ -79,22 +82,30 @@ impl BotSeats {
                 }
             }
             game.advance();
+            eliminations.observe(game);
         }
     }
 }
 
 impl GameSession {
-    fn new(game: Game, bots: BotSeats) -> Self {
+    fn new(game: Game, bots: BotSeats, eliminations: EliminationOrder) -> Self {
         let (updates, _) = broadcast::channel(64);
         Self {
             game: Mutex::new(game),
             bots: Mutex::new(bots),
+            eliminations: Mutex::new(eliminations),
             updates,
         }
     }
 
     fn lock_bots(&self) -> std::sync::MutexGuard<'_, BotSeats> {
         self.bots.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_eliminations(&self) -> std::sync::MutexGuard<'_, EliminationOrder> {
+        self.eliminations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Game> {
@@ -110,14 +121,17 @@ pub struct GameRegistry {
 }
 
 impl GameRegistry {
-    fn insert(&self, game: Game, bots: BotSeats) -> String {
+    fn insert(&self, game: Game, bots: BotSeats, eliminations: EliminationOrder) -> String {
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let nanos = now_nanos();
         let id = format!("{:x}{:03x}", nanos & 0xffff_ffff_ffff, n & 0xfff);
         self.games
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.clone(), Arc::new(GameSession::new(game, bots)));
+            .insert(
+                id.clone(),
+                Arc::new(GameSession::new(game, bots, eliminations)),
+            );
         id
     }
 
@@ -236,23 +250,27 @@ pub async fn handle_game_create(
 
     let worker_state = state.clone();
     let slugs = req.deck_slugs;
-    let built = tokio::task::spawn_blocking(move || -> Result<(Game, BotSeats), String> {
-        let mut decks = Vec::new();
-        for slug in &slugs {
-            decks.push(resolve_deck(&worker_state, slug)?);
-        }
-        let ids: BTreeSet<String> = decks.iter().flatten().cloned().collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
-        let mut game = Game::new(config, decks, seed, catalog).map_err(|e| e.to_string())?;
-        game.advance();
-        bot_seats.play(&mut game);
-        Ok((game, bot_seats))
-    })
+    let built = tokio::task::spawn_blocking(
+        move || -> Result<(Game, BotSeats, EliminationOrder), String> {
+            let mut decks = Vec::new();
+            for slug in &slugs {
+                decks.push(resolve_deck(&worker_state, slug)?);
+            }
+            let ids: BTreeSet<String> = decks.iter().flatten().cloned().collect();
+            let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+            let mut game = Game::new(config, decks, seed, catalog).map_err(|e| e.to_string())?;
+            let mut eliminations = EliminationOrder::new(game.players.len());
+            game.advance();
+            eliminations.observe(&game);
+            bot_seats.play(&mut game, &mut eliminations);
+            Ok((game, bot_seats, eliminations))
+        },
+    )
     .await;
 
     match built {
-        Ok(Ok((game, bot_seats))) => {
-            let game_id = state.games.insert(game, bot_seats);
+        Ok(Ok((game, bot_seats, eliminations))) => {
+            let game_id = state.games.insert(game, bot_seats, eliminations);
             (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
@@ -274,7 +292,11 @@ pub async fn handle_game_replay_start(
 
     match built {
         Ok(Ok(game)) => {
-            let game_id = state.games.insert(game, BotSeats::none());
+            // A replay is rebuilt from its decisions, so the order in which seats left is not
+            // known: the seats that have lost by now leave together.
+            let mut eliminations = EliminationOrder::new(game.players.len());
+            eliminations.observe(&game);
+            let game_id = state.games.insert(game, BotSeats::none(), eliminations);
             (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
@@ -350,15 +372,18 @@ fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
 }
 
 /// The view, followed by `gameOver` when the game has ended.
-fn messages_for(game: &Game, viewer: Viewer) -> Vec<ServerMessage> {
+fn messages_for(
+    game: &Game,
+    eliminations: &EliminationOrder,
+    viewer: Viewer,
+) -> Vec<ServerMessage> {
     let mut messages = vec![message_for(game, viewer)];
     if let Some(DecisionRequest::GameOver(over)) = &game.pending_request {
-        // Seats that are still in the game share first place; the others share second.
-        let placements = game
-            .players
-            .iter()
-            .map(|p| if p.lost { 2 } else { 1 })
-            .collect();
+        // The seats still in the game share first place, and the others follow in the reverse
+        // order in which they left, as in a simulator run.
+        let mut eliminations = eliminations.clone();
+        eliminations.observe(game);
+        let placements = eliminations.placements();
         messages.push(ServerMessage::GameOver {
             placements,
             reason: over.reason.clone(),
@@ -404,7 +429,11 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
     }
     game.submit(decision).map_err(|e| e.to_string())?;
     game.advance();
-    session.lock_bots().play(&mut game);
+    {
+        let mut eliminations = session.lock_eliminations();
+        eliminations.observe(&game);
+        session.lock_bots().play(&mut game, &mut eliminations);
+    }
     drop(game);
     // No receivers just means nobody is connected.
     let _ = session.updates.send(());
@@ -423,7 +452,7 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
     let first = {
         let game = session.lock();
         let mut messages = vec![hello_for(&game, viewer)];
-        messages.extend(messages_for(&game, viewer));
+        messages.extend(messages_for(&game, &session.lock_eliminations(), viewer));
         messages
     };
     for message in &first {
@@ -446,7 +475,10 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
             },
             changed = updates.recv() => match changed {
                 Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
-                    let messages = messages_for(&session.lock(), viewer);
+                    let messages = {
+                        let game = session.lock();
+                        messages_for(&game, &session.lock_eliminations(), viewer)
+                    };
                     for message in &messages {
                         if !send_message(&mut socket, message).await {
                             return;
