@@ -838,6 +838,19 @@ pub fn run_scenario_commands_with_cards(
                     return Err(anyhow!("A refused cancel changed the question"));
                 }
             }
+            ScenarioCmd::KeepLegend(index) => {
+                let Some(DecisionRequest::ChooseLegend { options, .. }) =
+                    game.pending_request.clone()
+                else {
+                    return Err(anyhow!("No legend rule question is pending"));
+                };
+                let keep = *options
+                    .get(index.saturating_sub(1))
+                    .ok_or_else(|| anyhow!("The legend rule question has no pile {index}"))?;
+                game.submit(Decision::ChooseLegend { keep })
+                    .map_err(|e| anyhow!("Failed to keep a legendary permanent: {e}"))?;
+                let _ = game.advance();
+            }
             ScenarioCmd::ChooseCopy(choice) => {
                 let choice = match choice {
                     Some((seat, name)) => Some(

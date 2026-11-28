@@ -144,7 +144,7 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseCopy", seat: number, 
+text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseCopy", seat: number, 
 /**
  * The permanent that is entering.
  */

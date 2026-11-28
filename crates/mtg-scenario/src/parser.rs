@@ -229,6 +229,9 @@ pub enum ScenarioCmd {
     ExpectCancelRefused,
     /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
+    /// The legendary permanent to keep under the legend rule, as `keep legend 2`: the second
+    /// pile the question offers, counting from 1.
+    KeepLegend(usize),
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
@@ -616,6 +619,11 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         {
             let (targets, _) = parse_cast_args(line)?;
             cmds.push(ScenarioCmd::ChooseTargets(targets));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("keep legend ") {
+            cmds.push(ScenarioCmd::KeepLegend(rest.trim().parse::<usize>()?));
             continue;
         }
 

@@ -123,6 +123,7 @@ fn remap_decision(
         Decision::ChooseCopy { choice } => Decision::ChooseCopy {
             choice: choice.as_ref().map(id),
         },
+        Decision::ChooseLegend { keep } => Decision::ChooseLegend { keep: id(keep) },
         Decision::Discard { card_ids } => Decision::Discard {
             card_ids: card_ids.iter().map(id).collect(),
         },

@@ -98,6 +98,8 @@ import {
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import { askerText } from './table/askerText';
+import { LegendChoiceDialog } from './table/LegendChoiceDialog';
+import { legendPileDetail } from './table/legendChoice';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -166,6 +168,8 @@ function choiceText(
       return `${name} chooses a face`;
     case 'chooseCopy':
       return `${name} chooses what to copy`;
+    case 'chooseLegend':
+      return `${name} chooses which ${request.name} to keep`;
     case 'payWard':
       return `${name} decides whether to pay ward`;
     case 'payUnless':
@@ -1793,6 +1797,20 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           ability={asker}
           onAnswer={(pay) => {
             sendDecision({ action: 'payUnless', pay });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseLegend' && canViewerAct && (
+        <LegendChoiceDialog
+          key={currentView.decisionIndex}
+          name={activeRequest.name}
+          options={activeRequest.options.map((id) => {
+            const pile = currentView.battlefield.find((g) => g.id === id);
+            return { id, detail: pile ? legendPileDetail(pile) : '' };
+          })}
+          onConfirm={(keep) => {
+            sendDecision({ action: 'chooseLegend', keep });
           }}
         />
       )}

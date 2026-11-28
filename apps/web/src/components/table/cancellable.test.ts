@@ -191,6 +191,7 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
     false,
   ],
+  ['the legend rule', { kind: 'chooseLegend', seat: 0, name: 'X', options: [1, 2] }, false],
   ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
   ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],
 ];

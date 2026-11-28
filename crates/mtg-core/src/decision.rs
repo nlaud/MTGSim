@@ -286,6 +286,14 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
+    /// A player controls two or more legendary permanents with the same name: the player
+    /// chooses one to keep, and the others go to their owners' graveyards (rule 704.5j).
+    /// `options` are the piles of those permanents; one object of the pile chosen stays.
+    ChooseLegend {
+        seat: usize,
+        name: String,
+        options: Vec<GroupId>,
+    },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
@@ -342,6 +350,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseOptional { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseLegend { seat, .. } => Some(*seat),
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
@@ -547,6 +556,10 @@ pub enum Decision {
     /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).
     ChooseCopy {
         choice: Option<GroupId>,
+    },
+    /// The legendary permanent to keep: one object of this pile stays (rule 704.5j).
+    ChooseLegend {
+        keep: GroupId,
     },
     /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
     StartRecording,

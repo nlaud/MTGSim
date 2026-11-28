@@ -731,6 +731,10 @@ impl Game {
             self.pending_request = Some(req.clone());
             return req;
         }
+        // A state-based action may ask a question, such as which legendary permanent to keep.
+        if let Some(ref req) = self.pending_request {
+            return req.clone();
+        }
 
         let player_count = self.players.len();
 
@@ -886,6 +890,9 @@ impl Game {
                         self.pending_request = Some(req.clone());
                         return req;
                     }
+                    if let Some(ref req) = self.pending_request {
+                        return req.clone();
+                    }
 
                     let seat = self.priority_player.unwrap_or(self.active_player);
                     return self.priority_request_or_triggers(seat);
@@ -992,6 +999,9 @@ impl Game {
                             self.pending_request = Some(req.clone());
                             return req;
                         }
+                        if let Some(ref req) = self.pending_request {
+                            return req.clone();
+                        }
                     }
                     let seat = self.priority_player.unwrap_or(self.active_player);
                     return self.priority_request_or_triggers(seat);
@@ -1009,6 +1019,9 @@ impl Game {
                             let req = DecisionRequest::GameOver(go);
                             self.pending_request = Some(req.clone());
                             return req;
+                        }
+                        if let Some(ref req) = self.pending_request {
+                            return req.clone();
                         }
                     }
                     let seat = self.priority_player.unwrap_or(self.active_player);
@@ -3092,6 +3105,24 @@ impl Game {
                     self.continue_resolution();
                     self.release_pins();
                 }
+                Ok(())
+            }
+            Decision::ChooseLegend { keep } => {
+                let Some(DecisionRequest::ChooseLegend { options, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not choosing a legendary permanent to keep".to_string(),
+                    ));
+                };
+                if !options.contains(&keep) {
+                    return Err(DecisionError::InvalidDecision(
+                        "That permanent is not one of the choices".to_string(),
+                    ));
+                }
+                self.pending_request = None;
+                self.apply_legend_rule(&options, keep);
+                self.decision_log.push(Decision::ChooseLegend { keep });
                 Ok(())
             }
             Decision::ChooseCopy { choice } => {

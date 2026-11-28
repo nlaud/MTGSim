@@ -805,7 +805,8 @@ pub fn check_decision_request_has_legal_answer(
         DecisionRequest::ChooseOptional { .. }
         | DecisionRequest::PayWard { .. }
         | DecisionRequest::PayUnless { .. }
-        | DecisionRequest::ChooseCopy { .. } => Ok(()),
+        | DecisionRequest::ChooseCopy { .. }
+        | DecisionRequest::ChooseLegend { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -1136,6 +1137,12 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             Some(Decision::ChooseCopy {
                 choice: candidates.get(pick).copied(),
             })
+        }
+        DecisionRequest::ChooseLegend { options, .. } => {
+            let pick = rng.next_bounded(options.len() as u64) as usize;
+            options
+                .get(pick)
+                .map(|&keep| Decision::ChooseLegend { keep })
         }
         DecisionRequest::GameOver(_) => None,
     }

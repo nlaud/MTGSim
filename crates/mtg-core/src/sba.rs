@@ -10,11 +10,69 @@ use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
 use mtg_ir::Ability;
 use mtg_ir::Trigger;
-use mtg_ir::card_type::CardType;
+use mtg_ir::card_type::{CardType, SuperType};
 use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::trigger::EventPattern;
 
 impl Game {
+    /// The legendary permanents that break the legend rule (rule 704.5j): for each player and
+    /// name, the piles of legendary permanents with that name the player controls, when they
+    /// hold two or more objects.
+    fn legend_conflicts(&self) -> Vec<(usize, String, Vec<crate::object::GroupId>)> {
+        let mut by_name: std::collections::BTreeMap<
+            (usize, String),
+            Vec<(crate::object::GroupId, Qty)>,
+        > = std::collections::BTreeMap::new();
+        for g in &self.battlefield.groups {
+            let chars = self.compute_characteristics(g);
+            if chars.supertypes.contains(&SuperType::Legendary) {
+                by_name
+                    .entry((chars.controller, chars.name))
+                    .or_default()
+                    .push((g.id, g.qty.clone()));
+            }
+        }
+        by_name
+            .into_iter()
+            .filter(|(_, piles)| piles.iter().fold(Qty::ZERO, |sum, (_, q)| sum + q) > Qty::ONE)
+            .map(|((seat, name), piles)| (seat, name, piles.into_iter().map(|(g, _)| g).collect()))
+            .collect()
+    }
+
+    /// Puts every permanent of `options` into its owner's graveyard except one object of the
+    /// pile `keep` (rule 704.5j). This is not destruction, so indestructible does not stop it.
+    pub(crate) fn apply_legend_rule(
+        &mut self,
+        options: &[crate::object::GroupId],
+        keep: crate::object::GroupId,
+    ) {
+        for &gid in options {
+            let Some(group) = self.battlefield.find(gid) else {
+                continue;
+            };
+            let qty = if gid == keep {
+                &group.qty - &Qty::ONE
+            } else {
+                group.qty.clone()
+            };
+            if qty.is_zero() {
+                continue;
+            }
+            let state = group.state.clone();
+            self.record_battlefield_lki(gid, state.clone());
+            self.apply_and_execute_event(PendingEvent::ZoneChange {
+                object: gid,
+                from: ZoneId::Battlefield,
+                to: ZoneId::Graveyard(state.owner.0),
+                qty,
+            });
+            // A replacement choice stops here; the next check asks about the rest again.
+            if self.pending_request.is_some() {
+                return;
+            }
+        }
+    }
+
     /// A permanent that comes under another player's control, or returns to its controller,
     /// has not been under that control since the turn began (rule 302.6). This covers every
     /// way control changes, including an Aura that grants control.
@@ -344,6 +402,28 @@ impl Game {
                 });
                 if self.pending_request.is_some() {
                     return None;
+                }
+            }
+
+            // Rule 704.5j: the legend rule. A pile of identical copies keeps one without a
+            // question; copies in different piles ask their controller which one stays.
+            if !changed {
+                for (seat, name, options) in self.legend_conflicts() {
+                    if let [only] = options[..] {
+                        self.apply_legend_rule(&options, only);
+                        changed = true;
+                    } else {
+                        self.pending_request =
+                            Some(crate::decision::DecisionRequest::ChooseLegend {
+                                seat,
+                                name,
+                                options,
+                            });
+                        return None;
+                    }
+                    if self.pending_request.is_some() {
+                        return None;
+                    }
                 }
             }
 
