@@ -19,6 +19,8 @@ interface PileQuantityDialogProps {
   playerNames?: string[];
   /** The name of a planeswalker or battle by its group, to say which one is attacked. */
   defenderName?: ((groupId: number) => string | undefined) | undefined;
+  /** The confirm button for a valid count, such as "Sacrifice 2"; "{verb} with {count}" otherwise. */
+  confirmLabel?: ((count: string) => string) | undefined;
   onConfirm: (qty: Qty, defender: AttackTarget) => void;
   onCancel: () => void;
 }
@@ -33,6 +35,7 @@ export function PileQuantityDialog({
   defenders = [],
   playerNames = [],
   defenderName,
+  confirmLabel,
   onConfirm,
   onCancel,
 }: PileQuantityDialogProps) {
@@ -129,7 +132,10 @@ export function PileQuantityDialog({
               data-sound="confirm"
               disabled={!valid}
             >
-              {valid ? `${verb} with ${formatQty(count.toString())}` : verb}
+              {valid
+                ? (confirmLabel?.(formatQty(count.toString())) ??
+                  `${verb} with ${formatQty(count.toString())}`)
+                : verb}
             </button>
           </span>
         </div>

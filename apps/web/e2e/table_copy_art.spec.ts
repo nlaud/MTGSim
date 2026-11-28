@@ -115,14 +115,10 @@ test.describe('A copy shows the art of what it copies', () => {
     // A Clone that enters as a copy of the token shows the art of the token, too.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
-    const dialog = page.locator('.copy-choice-dialog');
-    await expect(dialog).toBeVisible();
-    await dialog
-      .getByRole('radio', { name: /Synthetic Squire/ })
-      .first()
-      .click();
-    await dialog.locator('button[type=submit]').click();
-    await expect(dialog).toBeHidden();
+    const status = page.locator('.pass-status');
+    await expect(status).toHaveText('Choose a permanent for Synthetic Clone to copy');
+    await page.locator(`${mine} .bf-tile`, { hasText: 'Synthetic Squire' }).first().click();
+    await expect(status).not.toHaveText(/to copy/);
     await expect.poll(() => tilesShowing(page, mine, CARD.squire)).toBe(3);
     expect(await tilesShowing(page, mine, CARD.clone)).toBe(0);
     // The Clone has the name of the token it copies, too.

@@ -4,6 +4,7 @@ import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
+import type { Qty } from '../../generated/Qty';
 import {
   formatQty,
   getStackLayers,
@@ -33,6 +34,8 @@ interface BattlefieldTileProps {
   isLegalAttacker?: boolean | undefined;
   isLegalBlocker?: boolean | undefined;
   isSelectedBlocker?: boolean | undefined;
+  /** How many objects of this pile are picked for a cost on the board, if any. */
+  pickedQty?: Qty | undefined;
   isManaClickable?: boolean | undefined;
   /** The player can activate a non-mana ability of this permanent now. */
   canActivate?: boolean | undefined;
@@ -80,6 +83,7 @@ export function BattlefieldTile({
   isLegalAttacker = false,
   isLegalBlocker = false,
   isSelectedBlocker = false,
+  pickedQty,
   isManaClickable = false,
   canActivate = false,
   isAttackTarget = false,
@@ -198,6 +202,7 @@ export function BattlefieldTile({
     isLegalAttacker ? 'legal-attacker' : '',
     isLegalBlocker ? 'legal-blocker' : '',
     isSelectedBlocker ? 'selected-blocker' : '',
+    pickedQty !== undefined ? 'picked' : '',
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
     canActivate ? 'can-activate' : '',
@@ -308,6 +313,11 @@ export function BattlefieldTile({
                 {badge.text}
               </span>
             ))}
+            {pickedQty !== undefined && group.qty !== '1' && (
+              <span className="badge badge-picked" title={`${formatQty(pickedQty)} chosen`}>
+                {formatQty(pickedQty)} chosen
+              </span>
+            )}
             {group.state.counters.p1P1 && (
               <span
                 className="badge badge-counter badge-plus"

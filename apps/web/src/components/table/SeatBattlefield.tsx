@@ -37,6 +37,8 @@ interface SeatBattlefieldProps {
   legalBlockerIds?: GroupId[] | undefined;
   /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
+  /** The permanents picked for a cost on the board, each pile with how many of it. */
+  pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
@@ -71,6 +73,7 @@ export function SeatBattlefield({
   pendingParts,
   legalBlockerIds,
   selectedBlockerId,
+  pickedQty,
   clickableManaSourceIds,
   activatableIds,
   attackTargetIds,
@@ -225,6 +228,7 @@ export function SeatBattlefield({
       isLegalAttacker={legalAttackerIds?.includes(g.id)}
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
+      pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
       canActivate={activatableIds?.includes(g.id)}
       isAttackTarget={attackTargetIds?.includes(g.id)}

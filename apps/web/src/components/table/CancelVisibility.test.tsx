@@ -3,15 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FaceOption } from '../../generated/FaceOption';
 import { CardTargetDialog } from './CardTargetDialog';
 import { ColorChoiceDialog } from './ColorChoiceDialog';
-import { CopyChoiceDialog } from './CopyChoiceDialog';
-import { CrewChoiceDialog } from './CrewChoiceDialog';
 import { FaceChoiceDialog } from './FaceChoiceDialog';
 import { ModeChoiceDialog } from './ModeChoiceDialog';
 import { OptionalAbilityDialog } from './OptionalAbilityDialog';
 import { PassPriorityControl } from './PassPriorityControl';
 import { PayUnlessDialog } from './PayUnlessDialog';
 import { ReplacementChoiceDialog } from './ReplacementChoiceDialog';
-import { SacrificeChoiceDialog } from './SacrificeChoiceDialog';
 import { TriggerOrderDialog } from './TriggerOrderDialog';
 import { WardPayDialog } from './WardPayDialog';
 import { XValueDialog } from './XValueDialog';
@@ -46,30 +43,6 @@ const castDialogs: [string, (onCancel: (() => void) | undefined) => React.ReactE
   [
     'XValueDialog',
     (onCancel) => <XValueDialog min="0" max={null} onConfirm={vi.fn()} onCancel={onCancel} />,
-  ],
-  [
-    'SacrificeChoiceDialog',
-    (onCancel) => (
-      <SacrificeChoiceDialog
-        options={[[1, '1']]}
-        count="1"
-        nameOf={() => 'Test Squire'}
-        onConfirm={vi.fn()}
-        onCancel={onCancel}
-      />
-    ),
-  ],
-  [
-    'CrewChoiceDialog',
-    (onCancel) => (
-      <CrewChoiceDialog
-        options={[[1, '1', 2]]}
-        power={2}
-        nameOf={() => 'Test Squire'}
-        onConfirm={vi.fn()}
-        onCancel={onCancel}
-      />
-    ),
   ],
   [
     'FaceChoiceDialog',
@@ -136,10 +109,6 @@ describe('Cancel in the dialogs of mandatory choices', () => {
     ],
     ['PayUnlessDialog', <PayUnlessDialog cost={[]} onAnswer={vi.fn()} />],
     ['WardPayDialog', <WardPayDialog cost={[]} onAnswer={vi.fn()} />],
-    [
-      'CopyChoiceDialog',
-      <CopyChoiceDialog options={[{ id: 1, name: 'Test Bear' }]} onConfirm={vi.fn()} />,
-    ],
   ];
 
   it.each(mandatory)('%s has no Cancel button', (_name, dialog) => {

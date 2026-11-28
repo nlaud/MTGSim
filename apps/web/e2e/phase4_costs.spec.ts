@@ -239,19 +239,24 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
     await sitDown(page, me);
 
     await clickHandCard(page, 'Synthetic Altar');
-    const dialog = page.getByRole('dialog', { name: 'Sacrifice: Synthetic Altar' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel('Rules text')).toHaveText('Synthetic AltarDraw two cards.');
-    await expect(dialog.getByText('pile of 5')).toBeVisible();
-    const confirm = dialog.getByRole('button', { name: 'Sacrifice', exact: true });
+    // The creatures that can be sacrificed glow on the table; the player clicks them.
+    const status = page.locator('.pass-status');
+    await expect(status).toHaveText('Sacrifice 1: creature (0/1 chosen)');
+    await expect(page.getByLabel('Rules text')).toHaveText('Synthetic AltarDraw two cards.');
+    const confirm = page.getByRole('button', { name: 'Sacrifice', exact: true });
     await expect(confirm).toBeDisabled();
-    await expect(dialog.getByRole('status')).toHaveText('0 of 1 chosen');
-    await dialog.getByLabel('Quantity of Synthetic Squire').fill('2');
-    await expect(dialog.getByRole('status')).toHaveText('1 too many');
-    await takeScreenshot(page, 'phase4-sacrifice-too-many.png');
-    await dialog.getByLabel('Quantity of Synthetic Squire').fill('1');
-    await expect(dialog.getByRole('status')).toHaveText('1 of 1 chosen');
+    const squires = tile(page, 'viewer', 'Synthetic Squire');
+    await expect(squires).toHaveClass(/target-legal/);
+    // A pile asks how many of it, starting with what the cost still needs.
+    await squires.click();
+    const howMany = page.getByRole('dialog', { name: 'Sacrifice Synthetic Squire' });
+    await expect(howMany.getByLabel('How many Synthetic Squire')).toHaveValue('1');
     await takeScreenshot(page, 'phase4-sacrifice-pile.png');
+    await howMany.getByRole('button', { name: 'Sacrifice 1' }).click();
+    await expect(status).toHaveText('Sacrifice 1: creature (1/1 chosen)');
+    await expect(squires.locator('.badge-picked')).toHaveText('1 chosen');
+    await expect(squires).toHaveClass(/picked/);
+    await takeScreenshot(page, 'phase4-sacrifice-picked.png');
     await confirm.click();
     await passOnce(page);
     await expect(tile(page, 'viewer', 'Synthetic Squire')).toHaveAttribute('data-qty', '4', {

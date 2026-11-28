@@ -1963,6 +1963,13 @@ html.vt-pov .hand-dock {
   }
 }
 
+/* A permanent picked for a cost on the board: it stops pulsing and glows like a held blocker. */
+.bf-tile.picked {
+  animation: none;
+  --hl: #60a5fa;
+  --glow: rgb(96 165 250 / 0.85);
+}
+
 .bf-tile .face,
 .bf-tile .ly {
   outline: 2px solid var(--hl);
@@ -1972,6 +1979,7 @@ html.vt-pov .hand-dock {
 .bf-tile.attacking .face,
 .bf-tile.can-activate .face,
 .bf-tile.selected-blocker .face,
+.bf-tile.picked .face,
 .bf-tile.stack-target-outline .face {
   box-shadow:
     0 2px 6px rgb(0 0 0 / 0.45),
@@ -2638,6 +2646,12 @@ html.vt-pov .hand-dock {
   border-color: #2e7a50;
 }
 
+.badge-picked {
+  background: #14304a;
+  color: #b9dcfb;
+  border-color: #3b82c4;
+}
+
 .badge-minus {
   background: #3d1c19;
   color: #fca8a1;
@@ -3264,9 +3278,8 @@ html.vt-pov .hand-dock {
   border: 1px solid #5b4fa8;
 }
 
-/* Prompts for modes, X, triggers, replacement and sacrifice choices */
+/* Prompts for modes, X, triggers and replacement choices */
 .modal.table-dialog.mode-choice-dialog,
-.modal.table-dialog.sacrifice-choice-dialog,
 .modal.table-dialog.optional-ability-dialog,
 .modal.table-dialog.trigger-order-dialog,
 .modal.table-dialog.replacement-choice-dialog {
@@ -3331,56 +3344,6 @@ html.vt-pov .hand-dock {
   font-size: 18px;
   font-weight: 600;
   text-align: right;
-}
-
-.sacrifice-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: min(50vh, 360px);
-  overflow-y: auto;
-}
-
-.sacrifice-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  background: var(--t-surface);
-  border: 1px solid var(--t-line);
-  border-radius: 6px;
-}
-
-.sacrifice-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-  font-size: 13px;
-}
-
-.sacrifice-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sacrifice-pile {
-  color: var(--t-muted);
-  font-size: 11px;
-}
-
-.sacrifice-qty {
-  display: grid;
-  grid-template-columns: 30px 80px 30px auto;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn2.sacrifice-toggle.on {
-  border-color: var(--t-accent);
-  color: var(--t-accent);
 }
 
 /* What was chosen as a spell was cast, on its stack entry */

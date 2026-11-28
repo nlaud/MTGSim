@@ -48,14 +48,18 @@ test('the legend rule asks which legendary permanent to keep', async ({ page }) 
 
   // The second one breaks the legend rule: its controller keeps one of the two.
   await moveCard(page, CARD.groundskeeper, 'hand', 'battlefield', me);
-  const dialog = page.getByRole('dialog', { name: 'Legend rule: Synthetic Groundskeeper' });
-  await expect(dialog).toBeVisible({ timeout: 10000 });
-  await expect(dialog.getByRole('radio')).toHaveCount(2);
+  // Both glow on the table, and a click on one keeps it.
+  const status = page.locator('.pass-status');
+  await expect(status).toHaveText('Legend rule: choose the Synthetic Groundskeeper to keep', {
+    timeout: 10000,
+  });
+  const both = page.locator('.viewer-seat-area .bf-tile.target-legal', {
+    hasText: 'Synthetic Groundskeeper',
+  });
+  await expect(both).toHaveCount(2);
   await takeScreenshot(page, 'legend-rule.png');
-  await expect(dialog.getByRole('radio', { name: /4 loyalty/ })).toBeVisible();
-  await dialog.getByRole('radio', { name: /4 loyalty/ }).click();
-  await dialog.getByRole('button', { name: /Keep/ }).click();
-  await expect(dialog).toBeHidden();
+  await both.filter({ has: page.locator('.badge-loyalty', { hasText: 'Loyalty 4' }) }).click();
+  await expect(status).not.toHaveText(/Legend rule/);
   await expect.poll(() => countCard(page, 'battlefield', me, CARD.groundskeeper)).toBe(1);
   await expect.poll(() => countCard(page, 'graveyard', me, CARD.groundskeeper)).toBe(1);
   await expect(walker.locator('.badge-loyalty')).toHaveText('Loyalty 4');

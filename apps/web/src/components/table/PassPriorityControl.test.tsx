@@ -251,4 +251,37 @@ describe('PassPriorityControl', () => {
     expect(ability).toHaveTextContent('Synthetic Flare');
     expect(ability).toHaveTextContent('Synthetic Flare deals 2 damage to any target.');
   });
+
+  it('asks for a pick on the board with its rules text and a button that waits for it', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        boardPick={{
+          status: 'Sacrifice 1: creature (0/1 chosen)',
+          ability: { name: 'Test Altar', text: 'Draw two cards.' },
+          confirm: { label: 'Sacrifice', ready: false, onConfirm },
+        }}
+      />,
+    );
+    expect(screen.getByText('Sacrifice 1: creature (0/1 chosen)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rules text')).toHaveTextContent('Draw two cards.');
+    expect(screen.getByRole('button', { name: 'Sacrifice' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        boardPick={{
+          status: 'Sacrifice 1: creature (1/1 chosen)',
+          confirm: { label: 'Sacrifice', ready: true, onConfirm },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sacrifice' }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
 });

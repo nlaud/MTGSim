@@ -60,13 +60,10 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
-import { CopyChoiceDialog } from './table/CopyChoiceDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
-import { SacrificeChoiceDialog } from './table/SacrificeChoiceDialog';
-import { CrewChoiceDialog } from './table/CrewChoiceDialog';
 import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
 import { keepSingleChoices, slotChoices, targetPromptText } from './table/targetPrompt';
@@ -98,8 +95,8 @@ import {
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import { askerText } from './table/askerText';
-import { LegendChoiceDialog } from './table/LegendChoiceDialog';
-import { legendPileDetail } from './table/legendChoice';
+import { boardPickOf, defaultPileQty, pickReady, pickStatus } from './table/boardPick';
+import type { Picked } from './table/boardPick';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -295,6 +292,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   // Targeting state
   const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+  // The permanents picked on the board for a sacrifice or crew cost, for one question: a new
+  // question starts with nothing picked.
+  const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
+    index: -1,
+    picked: new Map(),
+  });
+  // The pile that is choosing how many of its objects a sacrifice or crew cost takes.
+  const [pickPile, setPickPile] = useState<{
+    groupId: GroupId;
+    name: string;
+    max: Qty;
+    initial: Qty;
+  } | null>(null);
 
   // Combat declarations state
   const [pendingAttacks, setPendingAttacks] = useState<
@@ -1045,6 +1055,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
 
   const handleTileClick = (group: GroupView | Group, part?: PendingPart) => {
+    if (boardPick) {
+      if (boardPick.candidates.includes(group.id)) handleBoardPick(group);
+      return;
+    }
     if (activeRequest?.kind === 'chooseTargets') {
       if (legalTargetGroupIds.includes(group.id)) {
         handleSelectTargetChoice({ kind: 'object', value: group.id });
@@ -1336,6 +1350,82 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
   const canViewerAct =
     pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
+
+  // The spell or ability that asks the pending question, with its rules text, as the stack
+  // shows it. Its name is also the name the dialogs use, when the engine knows it.
+  const asker = askerText(activeRequest);
+  const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
+
+  // A question answered by clicking permanents on the board, such as a sacrifice cost.
+  const boardPick = canViewerAct ? boardPickOf(activeRequest) : null;
+  const picked: Picked =
+    pickedFor.index === currentView.decisionIndex ? pickedFor.picked : new Map<GroupId, Qty>();
+  const setPicked = (next: Map<GroupId, Qty>) => {
+    setPickedFor({ index: currentView.decisionIndex, picked: next });
+  };
+  const handleBoardPick = (group: GroupView | Group) => {
+    if (!boardPick) return;
+    if (boardPick.kind === 'copy') {
+      sendDecision({ action: 'chooseCopy', choice: group.id });
+      return;
+    }
+    if (boardPick.kind === 'legend') {
+      sendDecision({ action: 'chooseLegend', keep: group.id });
+      return;
+    }
+    const next = new Map(picked);
+    if (next.has(group.id)) {
+      next.delete(group.id);
+      setPicked(next);
+      return;
+    }
+    const max = boardPick.max.get(group.id) ?? '1';
+    if (max === '1') {
+      next.set(group.id, '1');
+      setPicked(next);
+      return;
+    }
+    setPickPile({
+      groupId: group.id,
+      name: getGroupCardInfo(group, cardCache, tokenArt).name,
+      max,
+      initial: defaultPileQty(boardPick, picked, group.id).toString(),
+    });
+  };
+  const confirmBoardPick = () => {
+    if (!boardPick || !pickReady(boardPick, picked)) return;
+    const choices: [GroupId, Qty][] = [...picked];
+    sendDecision(
+      boardPick.kind === 'crew'
+        ? { action: 'chooseCrew', choices }
+        : { action: 'chooseSacrifice', choices },
+    );
+  };
+  const boardPickPanel = boardPick
+    ? {
+        status: pickStatus(boardPick, picked, asker?.name ?? ''),
+        ability: asker,
+        ...(boardPick.kind === 'sacrifice' || boardPick.kind === 'crew'
+          ? {
+              confirm: {
+                label: boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice',
+                ready: pickReady(boardPick, picked),
+                onConfirm: confirmBoardPick,
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'copy'
+          ? {
+              decline: {
+                label: "Don't copy",
+                onDecline: () => {
+                  sendDecision({ action: 'chooseCopy', choice: null });
+                },
+              },
+            }
+          : {}),
+      }
+    : undefined;
   // Auto pass passes a priority right after it arrives. Showing each of those would make the
   // pass button and the priority line blink, so both keep their last value until play stops
   // for someone.
@@ -1366,11 +1456,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       !currentView.battlefield.some((g) => g.id === id) &&
       !currentView.stack.some((g) => g.id === id),
   );
-
-  // The spell or ability that asks the pending question, with its rules text, as the stack
-  // shows it. Its name is also the name the dialogs use, when the engine knows it.
-  const asker = askerText(activeRequest);
-  const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
 
   /** The name of a card or permanent that the table can see, for the prompts about it. */
   const nameOfGroup = (id: GroupId): string | undefined => {
@@ -1406,7 +1491,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         graveyard={player.graveyard}
         cardCache={cardCache}
         tokenArt={tokenArt}
-        legalTargetIds={legalTargetGroupIds}
+        legalTargetIds={boardPick ? boardPick.candidates : legalTargetGroupIds}
+        pickedQty={picked}
         isSeatTargetCandidate={
           legalTargetSeats.includes(seatIdx) ||
           (aimingAttack &&
@@ -1633,6 +1719,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   : undefined
               }
               targetAbility={targetAbility}
+              boardPick={boardPickPanel}
             />
           </aside>
         </div>
@@ -1656,6 +1743,27 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           onConfirm={handleMoveConfirm}
           onCancel={() => {
             setMovePopover(null);
+          }}
+        />
+      )}
+
+      {pickPile && boardPick && (
+        <PileQuantityDialog
+          verb={boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice'}
+          groupName={pickPile.name}
+          {...(boardPick.kind === 'sacrifice'
+            ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
+            : {})}
+          maxQty={pickPile.max}
+          initialQty={pickPile.initial}
+          onConfirm={(qty) => {
+            const next = new Map(picked);
+            next.set(pickPile.groupId, qty);
+            setPicked(next);
+            setPickPile(null);
+          }}
+          onCancel={() => {
+            setPickPile(null);
           }}
         />
       )}
@@ -1801,35 +1909,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         />
       )}
 
-      {activeRequest?.kind === 'chooseLegend' && canViewerAct && (
-        <LegendChoiceDialog
-          key={currentView.decisionIndex}
-          name={activeRequest.name}
-          options={activeRequest.options.map((id) => {
-            const pile = currentView.battlefield.find((g) => g.id === id);
-            return { id, detail: pile ? legendPileDetail(pile) : '' };
-          })}
-          onConfirm={(keep) => {
-            sendDecision({ action: 'chooseLegend', keep });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseCopy' && canViewerAct && (
-        <CopyChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.candidates.map((id) => ({
-            id,
-            name: nameOfGroup(id) ?? 'Permanent',
-          }))}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
-          ability={asker}
-          onConfirm={(choice) => {
-            sendDecision({ action: 'chooseCopy', choice });
-          }}
-        />
-      )}
-
       {activeRequest?.kind === 'chooseModes' && canViewerAct && (
         <ModeChoiceDialog
           key={currentView.decisionIndex}
@@ -1854,35 +1933,6 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           ability={asker}
           onConfirm={(xValue) => {
             sendDecision({ action: 'chooseX', xValue });
-          }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseSacrifice' && canViewerAct && (
-        <SacrificeChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options}
-          count={activeRequest.count}
-          sourceName={asker?.name}
-          ability={asker}
-          nameOf={(id) => nameOfGroup(id) ?? 'Permanent'}
-          onConfirm={(choices) => {
-            sendDecision({ action: 'chooseSacrifice', choices });
-          }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseCrew' && canViewerAct && (
-        <CrewChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options}
-          power={activeRequest.power}
-          nameOf={(id) => nameOfGroup(id) ?? 'Creature'}
-          vehicleName={nameOfGroup(activeRequest.vehicle)}
-          onConfirm={(choices) => {
-            sendDecision({ action: 'chooseCrew', choices });
           }}
           onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
         />

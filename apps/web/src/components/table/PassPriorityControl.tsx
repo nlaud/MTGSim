@@ -50,6 +50,18 @@ interface PassPriorityControlProps {
   targetText?: string | undefined;
   /** The spell or ability that asks for the targets, and its rules text. */
   targetAbility?: AskerText | undefined;
+  /**
+   * A question answered by clicking permanents on the board: what it asks, the rules text of
+   * what asks it, and its buttons.
+   */
+  boardPick?:
+    | {
+        status: string;
+        ability?: AskerText | undefined;
+        confirm?: { label: string; ready: boolean; onConfirm: () => void };
+        decline?: { label: string; onDecline: () => void };
+      }
+    | undefined;
 }
 
 export function PassPriorityControl({
@@ -81,6 +93,7 @@ export function PassPriorityControl({
   totalTargets = 1,
   targetText,
   targetAbility,
+  boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
 
@@ -95,6 +108,8 @@ export function PassPriorityControl({
     status = 'Declare attackers';
   } else if (isDeclareBlockers) {
     status = 'Declare blockers';
+  } else if (boardPick) {
+    status = boardPick.status;
   } else if (isTargeting) {
     status =
       targetText ?? `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
@@ -129,6 +144,7 @@ export function PassPriorityControl({
         )}
       </span>
       {isTargeting && targetAbility && <AbilityTextBlock asker={targetAbility} />}
+      {boardPick?.ability && <AbilityTextBlock asker={boardPick.ability} />}
 
       {isPayMana && (
         <div className="pay-panel-group">
@@ -152,7 +168,7 @@ export function PassPriorityControl({
         </div>
       )}
 
-      {(isPayMana || isTargeting) && onCancelCast && (
+      {(isPayMana || isTargeting || boardPick) && onCancelCast && (
         <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
           Cancel
         </button>
@@ -220,20 +236,46 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {!mulligan && !confirmPick && !isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
+      {boardPick?.decline && (
+        <button type="button" className="btn2" onClick={boardPick.decline.onDecline}>
+          {boardPick.decline.label}
+        </button>
+      )}
+
+      {boardPick?.confirm && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
           data-sound="confirm"
-          disabled={!canPass}
-          onClick={onPass}
-          aria-label="Pass priority"
+          disabled={!boardPick.confirm.ready}
+          onClick={boardPick.confirm.onConfirm}
+          aria-label={boardPick.confirm.label}
         >
-          Pass priority
+          {boardPick.confirm.label}
           <kbd>Space</kbd>
         </button>
       )}
+
+      {!mulligan &&
+        !confirmPick &&
+        !boardPick &&
+        !isPayMana &&
+        !isDeclareAttackers &&
+        !isDeclareBlockers && (
+          <button
+            {...{ [SPACE_PRIMARY]: '' }}
+            type="button"
+            className="pass-btn"
+            data-sound="confirm"
+            disabled={!canPass}
+            onClick={onPass}
+            aria-label="Pass priority"
+          >
+            Pass priority
+            <kbd>Space</kbd>
+          </button>
+        )}
     </div>
   );
 }

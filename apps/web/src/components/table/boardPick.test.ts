@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { DecisionRequest } from '../../generated/DecisionRequest';
+import { boardPickOf, defaultPileQty, pickReady, pickStatus } from './boardPick';
+
+const sacrifice: DecisionRequest = {
+  kind: 'chooseSacrifice',
+  seat: 0,
+  filter: { hasType: 'creature' },
+  count: '2',
+  options: [
+    [1, '5'],
+    [2, '1'],
+  ],
+  cancellable: true,
+  sourceName: 'Test Altar',
+  text: '',
+};
+
+const crew: DecisionRequest = {
+  kind: 'chooseCrew',
+  seat: 0,
+  vehicle: 9,
+  power: 5,
+  options: [
+    [1, '4', 2],
+    [2, '1', 1],
+  ],
+  cancellable: true,
+};
+
+describe('boardPickOf', () => {
+  it('answers the copy, legend, sacrifice and crew questions on the board, and no other', () => {
+    expect(
+      boardPickOf({
+        kind: 'chooseCopy',
+        seat: 0,
+        object: 3,
+        candidates: [1, 2],
+        sourceName: '',
+        text: '',
+      }),
+    ).toEqual({ kind: 'copy', candidates: [1, 2] });
+    expect(boardPickOf({ kind: 'chooseLegend', seat: 0, name: 'Hero', options: [4, 5] })).toEqual({
+      kind: 'legend',
+      candidates: [4, 5],
+      name: 'Hero',
+    });
+    expect(boardPickOf(sacrifice)?.candidates).toEqual([1, 2]);
+    expect(boardPickOf(crew)?.candidates).toEqual([1, 2]);
+    expect(boardPickOf({ kind: 'mulligan', seat: 0, mulliganCount: 0 })).toBeNull();
+    expect(boardPickOf(null)).toBeNull();
+  });
+});
+
+describe('a sacrifice cost picked on the board', () => {
+  const pick = boardPickOf(sacrifice);
+  if (!pick) throw new Error('no pick');
+
+  it('is ready with exactly the count, from a pile and a single permanent', () => {
+    expect(pickReady(pick, new Map([[1, '1']]))).toBe(false);
+    expect(
+      pickReady(
+        pick,
+        new Map([
+          [1, '1'],
+          [2, '1'],
+        ]),
+      ),
+    ).toBe(true);
+    expect(pickReady(pick, new Map([[1, '3']]))).toBe(false);
+  });
+
+  it('takes what the cost still needs from a pile, and says how many are chosen', () => {
+    expect(defaultPileQty(pick, new Map(), 1)).toBe(2n);
+    expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(1n);
+    expect(pickStatus(pick, new Map([[2, '1']]))).toBe('Sacrifice 2: creature (1/2 chosen)');
+  });
+});
+
+describe('a crew cost picked on the board', () => {
+  const pick = boardPickOf(crew);
+  if (!pick) throw new Error('no pick');
+
+  it('is ready with enough power, and takes enough of a pile to reach it', () => {
+    expect(pickReady(pick, new Map([[1, '2']]))).toBe(false);
+    expect(pickReady(pick, new Map([[1, '3']]))).toBe(true);
+    expect(defaultPileQty(pick, new Map([[2, '1']]), 1)).toBe(2n);
+    expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
+      'Crew 5: tap creatures with power 5 or more (2 chosen)',
+    );
+  });
+});

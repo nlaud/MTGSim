@@ -132,11 +132,18 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await expect(crew.locator('.ability-badge')).toHaveText('Crew');
     await expect(crew.locator('.ability-cost')).toHaveText('Crew 1');
     await crew.click();
-    // The player picks which creatures to tap: one of the pile.
-    const crewDialog = page.getByRole('dialog', { name: /^Crew 1/ });
-    await expect(crewDialog).toBeVisible();
-    await crewDialog.getByLabel('Quantity of Synthetic Squire').fill('1');
-    await crewDialog.getByRole('button', { name: 'Crew', exact: true }).click();
+    // The player clicks the creatures to tap on the table: one of the pile.
+    await expect(page.locator('.pass-status')).toHaveText(
+      'Crew 1: tap creatures with power 1 or more (0 chosen)',
+    );
+    await tile(page, 'viewer', 'Synthetic Squire').click();
+    const howMany = page.getByRole('dialog', { name: 'Crew with Synthetic Squire' });
+    await howMany.getByRole('button', { name: 'Crew with 1' }).click();
+    await expect(page.locator('.pass-status')).toHaveText(
+      'Crew 1: tap creatures with power 1 or more (2 chosen)',
+    );
+    await takeScreenshot(page, 'phase4-crew-picked.png');
+    await page.getByRole('button', { name: 'Crew', exact: true }).click();
     await passOnce(page);
     // The Vehicle is a creature until end of turn, so it moves to the creature lane.
     const creatures = page.locator('.viewer-seat-area .creature-lane');

@@ -73,15 +73,17 @@ test.describe('Card images show the right card', () => {
     // The clone enters as a copy of the squire: its tile shows the squire art.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
-    const dialog = page.locator('.copy-choice-dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel('Rules text')).toContainText(
+    // The permanents it may copy glow on the table, and a click on one answers.
+    const status = page.locator('.pass-status');
+    await expect(status).toHaveText('Choose a permanent for Synthetic Clone to copy');
+    await expect(page.getByLabel('Rules text')).toContainText(
       'You may have Synthetic Clone enter as a copy of a creature with power 2 or less.',
     );
+    const squire = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Squire' });
+    await expect(squire.first()).toHaveClass(/target-legal/);
     await takeScreenshot(page, 'ability-text-copy.png');
-    await dialog.getByRole('radio', { name: /Synthetic Squire/ }).click();
-    await dialog.locator('button[type=submit]').click();
-    await expect(dialog).toBeHidden();
+    await squire.first().click();
+    await expect(status).not.toHaveText(/to copy/);
 
     const view = (await currentView(page)) as { battlefield: GroupView[] };
     const clone = view.battlefield.find(
@@ -100,10 +102,12 @@ test.describe('Card images show the right card', () => {
     // A second clone copies the mage: it shows the mage art, and the first clone keeps the squire.
     await clickHandCard(page, 'Synthetic Clone');
     await passOnce(page);
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('radio', { name: /Synthetic Mirror Mage/ }).click();
-    await dialog.locator('button[type=submit]').click();
-    await expect(dialog).toBeHidden();
+    await expect(status).toHaveText('Choose a permanent for Synthetic Clone to copy');
+    await page
+      .locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Mirror Mage' })
+      .first()
+      .click();
+    await expect(status).not.toHaveText(/to copy/);
     const after = (await currentView(page)) as { battlefield: GroupView[] };
     const arts = after.battlefield.flatMap((g) =>
       g.state.kind?.kind === 'card' && g.state.kind.value.endsWith('58') && g.state.artSource
