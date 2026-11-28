@@ -512,6 +512,22 @@ pub fn run_smoke_test_for_card_def(
             }
         };
 
+        // SMOKE_TRACE prints each question and the answer chosen, to replay a failure by eye.
+        if std::env::var("SMOKE_TRACE").is_ok() {
+            let mut asked = format!("{req:?}");
+            asked.truncate(240);
+            let stack: Vec<String> = game
+                .stack
+                .runs
+                .iter()
+                .map(|r| format!("{}:{:?}", r.id.0, r.state.targets))
+                .collect();
+            eprintln!(
+                "#{step_idx} {:?} active {} stack {stack:?}\n  {asked}\n    -> {decision:?}",
+                game.step, game.active_player
+            );
+        }
+
         // Random attack and block declarations are often illegal (flying, menace, ...) and the
         // generator does not model that, so those retry a few times and then declare nothing.
         // Every other rejected decision is a finding: the engine offered an illegal answer.

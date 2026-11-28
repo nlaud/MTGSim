@@ -87,6 +87,8 @@ pub struct InvariantsChecker {
     pub last_step: Option<Step>,
     pub last_turn: Option<u32>,
     pub last_stack_size: usize,
+    /// The top object of the stack after the last decision.
+    pub last_stack_top: Option<GroupId>,
     pub seen_pass_trigger_fingerprints: HashMap<String, usize>,
     /// Attachment group id to the group id it was attached to, before the last decision.
     pub prev_attachments: HashMap<GroupId, GroupId>,
@@ -351,9 +353,14 @@ impl InvariantsChecker {
             if step_changed {
                 self.consecutive_priority_passes = 1;
                 self.seen_pass_trigger_fingerprints.clear();
-            } else if current_stack_size < self.last_stack_size {
+            } else if current_stack_size < self.last_stack_size
+                || self
+                    .last_stack_top
+                    .is_some_and(|top| game.stack.find(top).is_none())
+            {
                 // Something on the stack resolved, which is progress: a stack of several
-                // objects takes two passes for each one.
+                // objects takes two passes for each one. The object that resolved may leave
+                // triggers behind, so the stack can stay as large or grow.
                 self.consecutive_priority_passes = 1;
                 self.seen_pass_trigger_fingerprints.clear();
             } else {
@@ -404,6 +411,7 @@ impl InvariantsChecker {
         self.last_step = Some(game.step);
         self.last_turn = Some(game.turn_number);
         self.last_stack_size = current_stack_size;
+        self.last_stack_top = game.stack.runs.first().map(|r| r.id);
 
         Ok(())
     }
@@ -1765,7 +1773,18 @@ pub fn verify_effect(
                         .and_then(|q| q.to_i64())
                         .unwrap_or(0);
                     let expected = snap_cnt + expected_cnt;
-                    if actual_cnt != expected && !replaced {
+                    // A target that is one object of a pile splits off the pile, and the
+                    // counters are on the group that split off.
+                    let on_split_off = game.battlefield.groups.iter().any(|g| {
+                        split_from_affected_pile(snap, g)
+                            && g.state
+                                .counters
+                                .get(counter)
+                                .and_then(|q| q.to_i64())
+                                .unwrap_or(0)
+                                == expected
+                    });
+                    if actual_cnt != expected && !replaced && !on_split_off {
                         return Err(format!(
                             "PutCounters: object {} expected {:?} count {}, got {}",
                             gid, counter, expected, actual_cnt
@@ -1775,7 +1794,7 @@ pub fn verify_effect(
             }
 
             for g in &game.battlefield.groups {
-                if !target_set.contains(&g.id) {
+                if !target_set.contains(&g.id) && !split_from_affected_pile(snap, g) {
                     let snap_cnt = snap
                         .battlefield
                         .get(&g.id)
@@ -1889,6 +1908,16 @@ pub fn verify_effect(
             }
         }
         Effect::ReturnCard { to, .. } => {
+            // A target that is one card of a pile leaves the pile, which keeps its id with
+            // fewer cards: then a graveyard holds fewer cards than before.
+            let left_its_pile = snap.players.iter().any(|before| {
+                game.players[before.seat]
+                    .graveyard
+                    .total_count()
+                    .to_usize()
+                    .unwrap_or(0)
+                    < before.graveyard_count
+            });
             for t in &context.current_targets {
                 if let TargetChoice::Object(gid) = t {
                     match to {
@@ -1902,6 +1931,7 @@ pub fn verify_effect(
                             let still_in_exile = game.exile.find(*gid).is_some();
                             if game.battlefield.find(*gid).is_none()
                                 && (still_in_graveyard || still_in_exile)
+                                && !left_its_pile
                             {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to battlefield",
@@ -1917,7 +1947,8 @@ pub fn verify_effect(
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
                             // A card that changes zones is a new object (rule 400.7).
-                            if !in_hand && (still_in_graveyard || still_in_exile) {
+                            if !in_hand && (still_in_graveyard || still_in_exile) && !left_its_pile
+                            {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to hand",
                                     gid
@@ -1959,10 +1990,18 @@ pub fn verify_effect(
             let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
 
             for &(gid, _, ref state) in &target_groups {
-                let had_stun = state
-                    .counters
-                    .get(&CounterKind::Stun)
-                    .is_some_and(|q| *q > Qty::ZERO);
+                // A stun counter stops the untap and is removed instead (rule 122.1d); the last
+                // one is gone afterwards, so the counters from before the effect count too.
+                let stunned = |counters: &BTreeMap<CounterKind, Qty>| {
+                    counters
+                        .get(&CounterKind::Stun)
+                        .is_some_and(|q| *q > Qty::ZERO)
+                };
+                let had_stun = stunned(&state.counters)
+                    || snap
+                        .battlefield
+                        .get(&gid)
+                        .is_some_and(|before| stunned(&before.counters));
                 if !had_stun && !tapped_state_reached(game, snap, gid, false) {
                     return Err(format!("Untap: permanent {} was not untapped", gid));
                 }
