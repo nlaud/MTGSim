@@ -115,6 +115,47 @@ impl ManaCost {
             + self.hybrid.len() as u32
     }
 
+    /// Mana value accounting for X (rule 202.3e, on the stack X has its announced value).
+    pub fn mana_value_with_x(&self, x: u32) -> u32 {
+        self.mana_value() + self.x * x
+    }
+
+    /// Adds another mana cost to this one.
+    pub fn add(&self, other: &ManaCost) -> ManaCost {
+        let mut res = self.clone();
+        res.generic += other.generic;
+        res.white += other.white;
+        res.blue += other.blue;
+        res.black += other.black;
+        res.red += other.red;
+        res.green += other.green;
+        res.colorless += other.colorless;
+        res.hybrid.extend(other.hybrid.iter().cloned());
+        res.x += other.x;
+        res
+    }
+
+    /// Reduces this mana cost by another (Rule 601.2f, generic cost not below 0).
+    pub fn reduce(&self, reduction: &ManaCost) -> ManaCost {
+        let mut res = self.clone();
+        res.generic = res.generic.saturating_sub(reduction.generic);
+        res.white = res.white.saturating_sub(reduction.white);
+        res.blue = res.blue.saturating_sub(reduction.blue);
+        res.black = res.black.saturating_sub(reduction.black);
+        res.red = res.red.saturating_sub(reduction.red);
+        res.green = res.green.saturating_sub(reduction.green);
+        res.colorless = res.colorless.saturating_sub(reduction.colorless);
+        res
+    }
+
+    /// Replaces X in the cost with an announced X value as generic mana (Rule 107.3).
+    pub fn apply_x(&self, x: u32) -> ManaCost {
+        let mut res = self.clone();
+        res.generic += res.x * x;
+        res.x = 0;
+        res
+    }
+
     pub fn cmc(&self) -> u32 {
         self.mana_value()
     }

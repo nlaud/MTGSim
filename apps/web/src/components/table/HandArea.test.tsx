@@ -5,45 +5,24 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import { HandArea } from './HandArea';
 import type { HandPick } from './HandArea';
+import { makeCardDetail, makeGroupView, makeObjectViewState } from './testGroups';
 
-const testForest = {
+const testForest = makeCardDetail('Test Forest', {
   oracleId: 'test-forest-id',
-  name: 'Test Forest',
-  manaCost: '',
   typeLine: 'Land',
-  oracleText: '',
-  keywords: [],
-  power: null,
-  toughness: null,
-  loyalty: null,
-  defense: null,
   defaultPrintingId: 'test-forest-printing',
-} as unknown as CardDetail;
+});
 
 const cardCache: Record<string, CardDetail> = { 'test-forest-id': testForest };
 
 function forestGroup(id: number, qty: string): GroupView {
-  return {
-    id,
+  return makeGroupView(id, {
     qty,
-    pinned: false,
-    state: {
+    state: makeObjectViewState({
       kind: { kind: 'card', value: 'test-forest-id' },
-      owner: 0,
-      controller: 0,
-      tapped: false,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      powerModifier: 0,
-      toughnessModifier: 0,
-      grantedKeywords: [],
-      targets: [],
-      attacking: null,
-      blocking: null,
-    },
-  };
+      cardTypes: ['land'],
+    }),
+  });
 }
 
 type Props = ComponentProps<typeof HandArea>;
@@ -66,6 +45,7 @@ function renderHand(overrides: Partial<Props>) {
     decisionRequest: null,
     canAct: true,
     onPlayLand: vi.fn(),
+    onCastSpell: vi.fn(),
     onConfirmBottom: vi.fn(),
     onConfirmDiscard: vi.fn(),
     ...overrides,
@@ -82,7 +62,7 @@ describe('HandArea', () => {
 
   it('shows every card on its own, with no stack and no count', () => {
     renderHand({ hand: [forestGroup(101, '3')], order: ['101:0', '101:1', '101:2'] });
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /Test Forest/ })).toHaveLength(3);
     expect(screen.getByLabelText('Test Forest, card 2 of 3')).toBeInTheDocument();
     expect(document.querySelector('.hand .count')).toBeNull();
   });
@@ -91,13 +71,73 @@ describe('HandArea', () => {
     const props = renderHand({
       hand: [forestGroup(101, '2')],
       order: ['101:0', '101:1'],
-      decisionRequest: { kind: 'priority', seat: 0, actions: [{ kind: 'playLand', groupId: 101 }] },
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [{ kind: 'playLand', groupId: 101 }],
+        blocked: [],
+      },
     });
     const cards = screen.getAllByRole('button', { name: /Test Forest/ });
     expect(cards[1]).toHaveClass('playable');
     fireEvent.click(nth(cards, 1));
     expect(props.onCardsLeaving).toHaveBeenCalledWith(['101:1']);
     expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
+  });
+
+  it('says why a card that cannot be cast cannot, and sends nothing', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [],
+        blocked: [{ groupId: 101, reason: 'landAlreadyPlayed' }],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest/ });
+    fireEvent.click(card);
+    expect(screen.getByRole('status')).toHaveTextContent('You already played a land this turn');
+    expect(props.onCastSpell).not.toHaveBeenCalled();
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+    expect(props.onCardsLeaving).not.toHaveBeenCalled();
+  });
+
+  it('says it from the keyboard too, with the reason the engine gave', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [],
+        blocked: [{ groupId: 101, reason: 'notEnoughMana' }],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest/ });
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onCastSpell).not.toHaveBeenCalled();
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+  });
+
+  it('says the seat has no priority when it cannot act', () => {
+    renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+  });
+
+  it('gives no reason when the engine gave none', () => {
+    renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      decisionRequest: { kind: 'priority', seat: 0, actions: [], blocked: [] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('This card cannot be cast right now');
   });
 
   it('discards the exact cards picked, confirmed from the pass control', () => {
@@ -149,5 +189,39 @@ describe('HandArea', () => {
     renderHand({ decisionRequest: { kind: 'mulligan', seat: 0, mulliganCount: 1 } });
     expect(screen.getByText(/Keep opening hand\?/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /keep/i })).toBeNull();
+  });
+
+  it('calls onCastSpell when an MDFC with both playLand and castSpell is clicked or activated by keyboard', () => {
+    const onCastSpell = vi.fn();
+    const props = renderHand({
+      hand: [forestGroup(201, '1')],
+      order: ['201:0'],
+      onCastSpell,
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [
+          { kind: 'playLand', groupId: 201 },
+          { kind: 'castSpell', groupId: 201 },
+        ],
+        blocked: [],
+      },
+    });
+    const card = screen.getByRole('button', { name: /Test Forest.*play or cast/ });
+    expect(card).toHaveClass('playable');
+    expect(card).toHaveClass('castable');
+
+    // Click triggers onCastSpell (which opens the face choice dialog)
+    fireEvent.click(card);
+    expect(onCastSpell).toHaveBeenCalledWith(201);
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+
+    // Enter key also triggers onCastSpell
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onCastSpell).toHaveBeenCalledTimes(2);
+
+    // Space key also triggers onCastSpell
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(onCastSpell).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,0 +1,12 @@
+# 603.5 - A "you may" triggered ability shows its rules text when it asks its controller whether to do it
+card "Test Swamp" Land - Swamp
+card "Test Dancer" {1}{W} Creature - Human Monk 1/1: Whenever you cast an Aura spell, you may gain 2 life.
+card "Test Wings" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+seat 1 battlefield: Test Swamp x1, Test Dancer x1
+seat 1 hand: Test Wings x1
+turn 1 main1 seat 1
+cast "Test Wings" target seat 1 "Test Dancer"
+pass all
+expect question text "Test Dancer": Whenever you cast an Aura spell, you may gain 2 life.
+choose optional yes
+expect seat 1 life: 22

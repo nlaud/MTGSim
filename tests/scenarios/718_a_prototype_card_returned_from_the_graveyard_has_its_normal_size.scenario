@@ -1,0 +1,24 @@
+# 718.4 - A prototype card put onto the battlefield without being cast has its normal characteristics,
+# also after it was cast as a prototype earlier
+card "Test Golem" {5} Artifact Creature - Golem 5/4
+card "Test Golem Prototype" {1}{B} Artifact Creature - Golem 1/1
+multiface prototype "Test Golem" = "Test Golem" + "Test Golem Prototype"
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Raise" {1}{B} Sorcery: Return target artifact creature card from your graveyard to the battlefield.
+seat 1 battlefield: Test Swamp x5
+seat 1 hand: Test Golem x1, Test Doom x1, Test Raise x1
+turn 1 main1 seat 1
+cast "Test Golem (Prototype)"
+auto pay
+pass all
+expect seat 1 "Test Golem" is 1/1
+cast "Test Doom" target seat 1 "Test Golem"
+auto pay
+pass all
+expect seat 1 graveyard: Test Golem x1
+cast "Test Raise" target seat 1 "Test Golem"
+auto pay
+pass all
+expect seat 1 battlefield: Test Golem x1
+expect seat 1 "Test Golem" is 5/4

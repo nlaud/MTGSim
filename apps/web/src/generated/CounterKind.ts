@@ -3,4 +3,4 @@
 /**
  * Kinds of counters on objects (rule 122).
  */
-export type CounterKind = "p1P1" | "m1M1";
+export type CounterKind = "p1P1" | "m1M1" | "loyalty" | "defense" | "lore" | "shield" | "stun";

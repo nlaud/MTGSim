@@ -19,8 +19,10 @@ pub enum KeywordId {
     Lifelink,
     Menace,
     Reach,
+    Shroud,
     Trample,
     Vigilance,
+    Fuse,
 }
 
 impl KeywordId {
@@ -39,8 +41,10 @@ impl KeywordId {
             Self::Lifelink => "702.15",
             Self::Menace => "702.111",
             Self::Reach => "702.17",
+            Self::Shroud => "702.18",
             Self::Trample => "702.19",
             Self::Vigilance => "702.20",
+            Self::Fuse => "702.102",
         }
     }
 
@@ -59,8 +63,10 @@ impl KeywordId {
             Self::Lifelink => "lifelink",
             Self::Menace => "menace",
             Self::Reach => "reach",
+            Self::Shroud => "shroud",
             Self::Trample => "trample",
             Self::Vigilance => "vigilance",
+            Self::Fuse => "fuse",
         }
     }
 
@@ -90,10 +96,14 @@ impl KeywordId {
             Some(Self::Menace)
         } else if trimmed.eq_ignore_ascii_case("reach") {
             Some(Self::Reach)
+        } else if trimmed.eq_ignore_ascii_case("shroud") {
+            Some(Self::Shroud)
         } else if trimmed.eq_ignore_ascii_case("trample") {
             Some(Self::Trample)
         } else if trimmed.eq_ignore_ascii_case("vigilance") {
             Some(Self::Vigilance)
+        } else if trimmed.eq_ignore_ascii_case("fuse") {
+            Some(Self::Fuse)
         } else {
             None
         }

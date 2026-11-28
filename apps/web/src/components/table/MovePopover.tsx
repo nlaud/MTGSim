@@ -151,7 +151,7 @@ export function MovePopover({
             <button type="button" className="btn-cancel" onClick={onCancel}>
               Cancel
             </button>
-            <button type="submit" className="btn-submit">
+            <button type="submit" className="btn-submit" data-sound="confirm">
               Move
             </button>
           </div>

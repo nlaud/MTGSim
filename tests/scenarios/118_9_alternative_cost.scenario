@@ -1,0 +1,11 @@
+# 118.9 - Alternative costs: a player may pay an alternative cost rather than the spell's mana cost.
+card "Test Swift Spell" {3}{U} Instant: You may pay {1} rather than pay this spell's mana cost. ~ deals 2 damage to any target.
+card "Test Island" Land - Island
+seat 1 battlefield: Test Island x1
+seat 1 hand: Test Swift Spell x1
+turn 1 main1 seat 1
+cast "Test Swift Spell (Alternative)" target seat 2
+auto pay
+pass all
+expect seat 2 life: 18
+expect seat 1 graveyard: Test Swift Spell x1

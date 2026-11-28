@@ -6,16 +6,16 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import { formatQty, sumQty } from '../cardStackUtils';
-import { getGroupCardInfo } from './types';
+import { getGroupCardInfo, zoomUrls } from './types';
 
 interface LibraryGraveyardPilesProps {
   seatName: string;
   libraryCount: Qty;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
 }
 
 export function LibraryGraveyardPiles({
@@ -43,22 +43,23 @@ export function LibraryGraveyardPiles({
   // The first group of a graveyard is its top card.
   const topGroup = graveyard.length > 0 ? graveyard[0] : null;
   const topInfo = topGroup ? getGroupCardInfo(topGroup, cardCache) : null;
-  const topDisplayUrl = topInfo?.printingId ? cardImageUrl(topInfo.printingId, 0, 'display') : null;
+  const topZoomSrcs = topInfo ? zoomUrls(topInfo) : [];
+  const topDisplayUrl = topZoomSrcs[0] ?? null;
   const topGridUrl = topInfo?.printingId ? cardImageUrl(topInfo.printingId, 0, 'grid') : null;
 
   const totalGyCount = sumQty(graveyard);
   const gyHasCards = totalGyCount !== '0';
 
   const handleTopMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
-    if (topDisplayUrl && onHoverCard) {
-      onHoverCard(topDisplayUrl, e.currentTarget.getBoundingClientRect());
+    if (topZoomSrcs.length > 0 && onHoverCard) {
+      onHoverCard(topZoomSrcs, e.currentTarget.getBoundingClientRect());
     }
   };
 
   const handleTopContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (topDisplayUrl && onContextMenuCard) {
-      onContextMenuCard(topDisplayUrl, e.currentTarget.getBoundingClientRect());
+    if (topZoomSrcs.length > 0 && onContextMenuCard) {
+      onContextMenuCard(topZoomSrcs, e.currentTarget.getBoundingClientRect());
     }
   };
 
@@ -84,7 +85,7 @@ export function LibraryGraveyardPiles({
         title={`${seatName}'s graveyard: ${formatQty(totalGyCount)} cards. Click to see all.`}
       >
         <div
-          className={!gyHasCards ? 'pile empty-pile' : 'pile'}
+          className={gyHasCards ? 'pile' : 'pile empty-pile'}
           onClick={(e) => {
             if (gyHasCards) {
               toggleGy(e.currentTarget);
@@ -146,29 +147,30 @@ export function LibraryGraveyardPiles({
               <ol className="gy-items">
                 {graveyard.map((g, idx) => {
                   const card = getGroupCardInfo(g, cardCache);
-                  const display = card.printingId
-                    ? cardImageUrl(card.printingId, 0, 'display')
-                    : null;
+                  const zoomSrcs = zoomUrls(card);
+                  const display = zoomSrcs[0] ?? null;
                   return (
                     <li
                       key={g.id.toString() || idx}
                       className="gy-item"
                       data-zoom={display ?? undefined}
                       onMouseEnter={(e) => {
-                        if (display && onHoverCard) {
-                          onHoverCard(display, e.currentTarget.getBoundingClientRect());
+                        if (zoomSrcs.length > 0 && onHoverCard) {
+                          onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
                         }
                       }}
                       onMouseLeave={onLeaveCard}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        if (display && onContextMenuCard) {
-                          onContextMenuCard(display, e.currentTarget.getBoundingClientRect());
+                        if (zoomSrcs.length > 0 && onContextMenuCard) {
+                          onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
                         }
                       }}
                     >
-                      {idx + 1}. {card.name} {idx === 0 ? '(top)' : ''}
-                      {g.qty !== '1' && ` (x${formatQty(g.qty)})`}
+                      <span className="gy-item-name">
+                        {idx + 1}. {card.name} {idx === 0 ? '(top)' : ''}
+                        {g.qty !== '1' && ` (x${formatQty(g.qty)})`}
+                      </span>
                     </li>
                   );
                 })}

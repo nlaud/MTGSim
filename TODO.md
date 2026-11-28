@@ -6,28 +6,6 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
 
-## Phase 4 - Abilities and effects in depth
-
-- [ ] Triggered abilities with counted triggers and player ordering (rule 603).
-- [ ] Activated abilities and loyalty abilities (rules 602, 606).
-- [ ] Static abilities and continuous effects with the full layer system, timestamps and dependencies (rules 611, 613).
-- [ ] Characteristic caching so layers recompute only when something relevant changed.
-- [ ] Replacement and prevention effects with affected-player ordering (rules 614-616).
-- [ ] Copy effects and copiable values (rule 707).
-- [ ] Auras, Equipment, Vehicles, planeswalkers, Sagas and battles.
-- [ ] Modal spells, X costs, additional and alternative costs, cost reduction.
-- [ ] Sacrifice costs ask which permanent to sacrifice, and count sacrifices of more than one.
-- [ ] Gain control effects, and spells that make each opponent a separate target.
-- [ ] Multi-face cards: split, double-faced, adventure, flip, prototype.
-- [ ] Batch resolution: resolve K identical stack objects in one step when the result is provably the same as K single steps.
-- [ ] Shortcuts and loops (rule 733): repeat a recorded sequence N times, with mandatory-loop draw detection (rule 104.4b).
-- [ ] Coverage report per format in `cargo xtask parse-coverage`.
-- [ ] Override file for cards whose text cannot be parsed yet, with a tracked count that must trend down.
-- [ ] UI: hovering an ability on the stack draws an accent arrow from its source permanent and outlines it.
-- [ ] UI: stack viewer with grouped triggers, trigger ordering, replacement choice prompts and a "why" inspector for computed characteristics.
-
-Verify in the UI: build an infinite token combo, name a number of iterations, and watch the board stay responsive.
-
 ## Phase 5 - Headless simulator and bot API
 
 - [ ] `Bot` trait: receives a seat view and a `DecisionRequest`, returns a choice.
@@ -84,7 +62,6 @@ Verify in the UI: two browsers on two machines play the same game with correct h
 
 ## Cross-cutting
 
-- [ ] Snapshot tests for Oracle text to IR that read card text from the local cache and commit only card ids and IR.
 - [ ] Rules scenario tests named by rule number.
 - [ ] End-to-end browser tests for every UI flow, including screenshots.
 - [ ] Keyboard control for every decision.

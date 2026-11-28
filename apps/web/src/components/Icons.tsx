@@ -50,3 +50,36 @@ export function DeleteIcon() {
     </Icon>
   );
 }
+
+/** A speaker with sound waves, for unmuted sound. */
+export function SpeakerIcon() {
+  return (
+    <Icon>
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    </Icon>
+  );
+}
+
+/** A speaker with a slash, for muted sound. */
+export function SpeakerMutedIcon() {
+  return (
+    <Icon>
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <line x1="2" y1="2" x2="22" y2="22" />
+    </Icon>
+  );
+}
+
+/** Two cyclical arrows, for loops or repeats. */
+export function RepeatIcon() {
+  return (
+    <Icon>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="m7 22-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    </Icon>
+  );
+}

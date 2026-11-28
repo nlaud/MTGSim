@@ -1,0 +1,27 @@
+# 707.10c, 115.7 - The copy's controller changes the target that has a new legal choice; a target with none stays unchanged
+card "Test Island" Land - Island
+card "Test Bear A" {1}{G} Creature - Bear 2/2
+card "Test Ward Aura A" {1}{W} Enchantment - Aura
+card "Test Ward Aura B" {1}{W} Enchantment - Aura
+card "Test Recall" {1}{U} Sorcery: Choose one or both -\n• Return target creature card with mana value 3 or less from your graveyard to your hand.\n• Return target enchantment card with mana value 3 or less from your graveyard to your hand.
+card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+seat 1 battlefield: Test Island x2
+seat 1 graveyard: Test Bear A x1, Test Ward Aura A x1
+seat 1 hand: Test Recall x1
+seat 2 battlefield: Test Island x2
+seat 2 graveyard: Test Ward Aura B x1
+seat 2 hand: Test Twin x1
+turn 1 main1 seat 1
+cast "Test Recall" modes 0,1 target seat 1 "Test Bear A" target seat 1 "Test Ward Aura A"
+auto pay
+turn 1 main1 seat 2
+cast "Test Twin" target seat 1 "Test Recall"
+auto pay
+pass all
+expect legal targets 1: target seat 1 "Test Bear A"
+expect legal targets 2: target seat 2 "Test Ward Aura B", target seat 1 "Test Ward Aura A"
+expect cancel refused
+choose target seat 1 "Test Bear A" target seat 2 "Test Ward Aura B"
+pass all
+expect seat 2 hand: Test Ward Aura B x1
+expect seat 1 hand: Test Ward Aura A x1, Test Bear A x1

@@ -1,37 +1,65 @@
 //! Game state and rules engine for Magic: The Gathering, with no I/O.
 
+#![allow(clippy::collapsible_if, clippy::large_enum_variant)]
+
+pub mod ability_text;
+pub mod attachments;
+pub mod casting;
 pub mod catalog;
 pub mod combat;
+pub mod continuous;
+pub mod copy;
 pub mod decision;
 pub mod events;
 pub mod game;
+pub mod invariants;
 pub mod keywords;
+pub mod layers;
 pub mod mana_payment;
 pub mod mana_pool;
+pub mod multiface;
 pub mod object;
+pub mod priority;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
+pub mod batch;
+pub mod loops;
+pub mod replacement;
 pub mod replay;
 pub mod resolution;
 pub mod rng;
+pub mod sba;
+pub mod support;
+pub mod triggers;
 pub mod turn;
 pub mod view;
 pub mod zone;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
-pub use combat::{AttackDeclaration, BlockDeclaration, CombatDamageEvent, CombatDamageTarget};
+pub use combat::{
+    AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
+};
+pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
-    BlockAssignment, Decision, DecisionError, DecisionRequest, GameOver, PriorityAction,
+    BlockAssignment, BlockedCard, CastBlock, Decision, DecisionError, DecisionRequest, GameOver,
+    PriorityAction,
 };
 pub use events::{GameEvent, GameEventKind, TriggerCollector, TriggerGroup};
 pub use game::{Game, GameStage, PlayerState};
+pub use invariants::{
+    InvariantError, InvariantsChecker, PermanentSnapshot, check_decision_request_has_legal_answer,
+    check_game_invariants, generate_legal_decision,
+};
 pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
 pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
+pub use replacement::{PendingEvent, ReplacementEffectRecord};
 pub use replay::{FormatConfig, ReplayFile, replay};
 pub use resolution::{ResolutionContext, StepResult, StepResultItem};
 pub use rng::Rng;
+pub use support::{Unsupported, engine_supports};
+pub use triggers::{DelayedTrigger, GrantedTrigger, PendingTrigger};
 pub use turn::{Phase, Step};
 pub use view::{FullView, GroupView, ObjectViewState, PlayerFullView, PlayerSeatView, SeatView};
 pub use zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId, ZoneKind};

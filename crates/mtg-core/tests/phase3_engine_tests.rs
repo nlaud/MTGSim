@@ -1,4 +1,6 @@
-use mtg_core::combat::{AttackerInCombat, CombatDamageTarget, CombatantInfo, assign_combat_damage};
+use mtg_core::combat::{
+    AttackTarget, AttackerInCombat, CombatDamageTarget, CombatantInfo, assign_combat_damage,
+};
 use mtg_core::keywords::{
     can_attack, can_block, has_deathtouch, has_first_strike_damage, has_lifelink,
     has_regular_combat_damage, has_trample, is_indestructible, min_blockers, taps_on_attack,
@@ -29,10 +31,10 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                 ..Default::default()
             }),
             abilities: vec![Ability::Spell(vec![Effect::DealDamage {
-                target: TargetSpec {
+                target: mtg_ir::effect::Affected::Target(TargetSpec {
                     filter: TargetFilter::AnyTarget,
                     count: 1,
-                },
+                }),
                 amount: Value::Fixed(Qty::from(3)),
             }])],
             ..Default::default()
@@ -73,6 +75,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     }),
                 }],
                 is_mana_ability: true,
+                restrictions: vec![],
             }],
             ..Default::default()
         },
@@ -95,6 +98,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                     ),
                 }],
                 is_mana_ability: true,
+                restrictions: vec![],
             }],
             ..Default::default()
         },
@@ -172,6 +176,7 @@ fn test_combat_damage_assignment_trample_and_deathtouch() {
     let events = assign_combat_damage(
         &[AttackerInCombat {
             info: attacker,
+            target: AttackTarget::Player(1),
             defender_seat: 1,
             blocked: true,
             blockers: vec![blocker],
@@ -214,6 +219,7 @@ fn test_trample_damage_events_follow_assignment_order() {
     let events = assign_combat_damage(
         &[AttackerInCombat {
             info: combatant(1, 7, 7, vec![KeywordId::Trample]),
+            target: AttackTarget::Player(1),
             defender_seat: 1,
             blocked: true,
             blockers: vec![combatant(2, 0, 2, vec![]), combatant(3, 0, 3, vec![])],
@@ -252,6 +258,7 @@ fn test_first_strike_blocker_hits_in_the_first_step_only() {
         assign_combat_damage(
             &[AttackerInCombat {
                 info: combatant(1, 2, 2, vec![]),
+                target: AttackTarget::Player(1),
                 defender_seat: 1,
                 blocked: true,
                 blockers: vec![combatant(2, 2, 1, vec![KeywordId::FirstStrike])],
@@ -282,6 +289,7 @@ fn test_blocked_attacker_without_blockers_deals_no_damage_without_trample() {
             keywords,
             marked_damage: 0,
         },
+        target: AttackTarget::Player(1),
         defender_seat: 1,
         blocked: true,
         blockers: vec![],
@@ -375,6 +383,7 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
     let huge: Qty = "1000000000000".parse().unwrap();
     let attacker = AttackerInCombat {
         info: combatant(1, Qty::ONE, 4, 4, vec![KeywordId::Trample]),
+        target: AttackTarget::Player(1),
         defender_seat: 1,
         blocked: true,
         blockers: vec![combatant(2, huge.clone(), 0, 1, vec![])],
@@ -409,6 +418,7 @@ fn test_damage_choice_suggests_lethal_in_order_and_checks_divisions() {
     // One attacker against one blocker without trample has no choice to make.
     let single = AttackerInCombat {
         info: combatant(1, Qty::ONE, 4, 4, vec![]),
+        target: AttackTarget::Player(1),
         defender_seat: 1,
         blocked: true,
         blockers: vec![combatant(2, Qty::ONE, 0, 1, vec![])],

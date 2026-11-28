@@ -1,0 +1,12 @@
+# 702.18b - Shroud stops every player, even the controller, from targeting the permanent
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Mist" {1}{U} Creature - Spirit 2/2: Shroud.
+seat 1 battlefield: Test Swamp x1, Test Mist x1
+seat 1 hand: Test Doom x1
+seat 2 battlefield: Test Swamp x1
+seat 2 hand: Test Doom x1
+turn 1 main1 seat 1
+expect seat 1 cannot cast "Test Doom"
+turn 1 main1 seat 2
+expect seat 2 cannot cast "Test Doom"

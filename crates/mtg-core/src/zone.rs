@@ -3,21 +3,7 @@ use crate::qty::Qty;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Magic zone classifications (rule 400).
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
-#[serde(rename_all = "camelCase")]
-#[ts(export, rename_all = "camelCase")]
-pub enum ZoneKind {
-    Library,
-    Hand,
-    Battlefield,
-    Graveyard,
-    Stack,
-    Exile,
-    Command,
-}
+pub use mtg_ir::ZoneKind;
 
 /// Identifies a specific zone in the game.
 #[derive(
@@ -57,19 +43,40 @@ impl ZoneId {
 }
 
 /// Snapshot of an object before a zone change (last known information).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct ObjectSnapshot {
     pub old_group_id: GroupId,
     pub state: ObjectState,
     pub zone: ZoneId,
+    /// The types the object had in play, from layer 4 (rule 613.1d). A filter that looks at
+    /// the object after it left uses these instead of the printed types. None when the
+    /// snapshot was not taken on the battlefield.
+    #[serde(default)]
+    #[ts(optional)]
+    pub types: Option<SnapshotTypes>,
+}
+
+/// The types and colors an object had when its snapshot was taken (rule 113.7a).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct SnapshotTypes {
+    pub card_types: Vec<mtg_ir::card_type::CardType>,
+    pub supertypes: Vec<mtg_ir::card_type::SuperType>,
+    pub subtypes: Vec<String>,
+    pub colors: Vec<mtg_ir::mana::Color>,
 }
 
 /// Store for last known information keyed by group id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LkiStore {
     snapshots: BTreeMap<GroupId, ObjectSnapshot>,
+    /// Where an object went when it changed zones: the zone and the group that now holds it.
+    /// "Exile it" in a dies trigger follows the object through this (rule 400.7 and 603.10a).
+    #[serde(default)]
+    moves: BTreeMap<GroupId, (ZoneId, GroupId)>,
 }
 
 impl LkiStore {
@@ -78,18 +85,44 @@ impl LkiStore {
     }
 
     pub fn record(&mut self, old_id: GroupId, state: ObjectState, zone: ZoneId) {
+        self.record_with_types(old_id, state, zone, None);
+    }
+
+    /// Records the object together with the types it had in play.
+    pub fn record_with_types(
+        &mut self,
+        old_id: GroupId,
+        state: ObjectState,
+        zone: ZoneId,
+        types: Option<SnapshotTypes>,
+    ) {
         self.snapshots.insert(
             old_id,
             ObjectSnapshot {
                 old_group_id: old_id,
                 state,
                 zone,
+                types,
             },
         );
     }
 
     pub fn get(&self, id: GroupId) -> Option<&ObjectSnapshot> {
         self.snapshots.get(&id)
+    }
+
+    /// Records that the object known as `old_id` now sits in `group` of `zone`.
+    pub fn record_move(&mut self, old_id: GroupId, zone: ZoneId, group: GroupId) {
+        self.moves.insert(old_id, (zone, group));
+    }
+
+    /// The zone and group an object moved to when it left the zone it was last known in.
+    pub fn moved_to(&self, old_id: GroupId) -> Option<(ZoneId, GroupId)> {
+        self.moves.get(&old_id).copied()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&GroupId, &ObjectSnapshot)> {
+        self.snapshots.iter()
     }
 }
 
@@ -328,6 +361,24 @@ impl OrderedZone {
     /// Returns a mutable reference to the group with the given id, if present.
     pub fn find_mut(&mut self, id: GroupId) -> Option<&mut Group> {
         self.runs.iter_mut().find(|g| g.id == id)
+    }
+
+    /// Splits `qty` members off a group, returning a detached Group.
+    pub fn split_off(&mut self, id: GroupId, qty: &Qty, new_id: GroupId) -> Option<Group> {
+        let idx = self.runs.iter().position(|g| g.id == id)?;
+        if &self.runs[idx].qty < qty || !qty.is_positive() {
+            return None;
+        }
+        if &self.runs[idx].qty == qty {
+            return Some(self.runs.remove(idx));
+        }
+        self.runs[idx].qty -= qty;
+        Some(Group {
+            id: new_id,
+            state: self.runs[idx].state.clone(),
+            qty: qty.clone(),
+            pinned: false,
+        })
     }
 
     /// Pops the entire top group from the zone, if any.

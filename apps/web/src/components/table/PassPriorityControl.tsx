@@ -3,6 +3,8 @@ import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
 import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
+import { AbilityTextBlock } from './AbilityTextBlock';
+import type { AskerText } from './askerText';
 
 interface PassPriorityControlProps {
   priorityPlayerName: string | null;
@@ -44,6 +46,22 @@ interface PassPriorityControlProps {
   isTargeting?: boolean | undefined;
   targetCount?: number | undefined;
   totalTargets?: number | undefined;
+  /** What the target to choose can be, such as "a creature controlled by Seat 2". */
+  targetText?: string | undefined;
+  /** The spell or ability that asks for the targets, and its rules text. */
+  targetAbility?: AskerText | undefined;
+  /**
+   * A question answered by clicking permanents on the board: what it asks, the rules text of
+   * what asks it, and its buttons.
+   */
+  boardPick?:
+    | {
+        status: string;
+        ability?: AskerText | undefined;
+        confirm?: { label: string; ready: boolean; onConfirm: () => void };
+        decline?: { label: string; onDecline: () => void };
+      }
+    | undefined;
 }
 
 export function PassPriorityControl({
@@ -73,6 +91,9 @@ export function PassPriorityControl({
   isTargeting = false,
   targetCount = 0,
   totalTargets = 1,
+  targetText,
+  targetAbility,
+  boardPick,
 }: PassPriorityControlProps) {
   useSpaceConfirms();
 
@@ -87,8 +108,11 @@ export function PassPriorityControl({
     status = 'Declare attackers';
   } else if (isDeclareBlockers) {
     status = 'Declare blockers';
+  } else if (boardPick) {
+    status = boardPick.status;
   } else if (isTargeting) {
-    status = `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
+    status =
+      targetText ?? `Choose target (${(targetCount + 1).toString()}/${totalTargets.toString()})`;
   } else if (priorityPlayerName) {
     status = `${priorityPlayerName} has priority`;
   } else {
@@ -119,6 +143,8 @@ export function PassPriorityControl({
           </button>
         )}
       </span>
+      {isTargeting && targetAbility && <AbilityTextBlock asker={targetAbility} />}
+      {boardPick?.ability && <AbilityTextBlock asker={boardPick.ability} />}
 
       {isPayMana && (
         <div className="pay-panel-group">
@@ -131,6 +157,7 @@ export function PassPriorityControl({
             {...{ [SPACE_PRIMARY]: '' }}
             type="button"
             className="auto-pay-btn"
+            data-sound="confirm"
             disabled={!canAutoPay}
             onClick={onAutoPay}
             aria-label="Auto pay"
@@ -141,7 +168,7 @@ export function PassPriorityControl({
         </div>
       )}
 
-      {(isPayMana || isTargeting) && onCancelCast && (
+      {(isPayMana || isTargeting || boardPick) && onCancelCast && (
         <button type="button" className="btn2 cancel-cast-btn" onClick={onCancelCast}>
           Cancel
         </button>
@@ -152,6 +179,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
+          data-sound="confirm"
           onClick={onConfirmAttackers}
           aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
         >
@@ -165,6 +193,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn combat-btn"
+          data-sound="confirm"
           onClick={onConfirmBlockers}
           aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
         >
@@ -179,6 +208,7 @@ export function PassPriorityControl({
             {...{ [SPACE_PRIMARY]: '' }}
             type="button"
             className="pass-btn"
+            data-sound="confirm"
             onClick={mulligan.onKeep}
             aria-label="Keep"
           >
@@ -196,6 +226,7 @@ export function PassPriorityControl({
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
+          data-sound="confirm"
           disabled={!confirmPick.ready}
           onClick={confirmPick.confirm}
           aria-label="Confirm"
@@ -205,19 +236,46 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {!mulligan && !confirmPick && !isPayMana && !isDeclareAttackers && !isDeclareBlockers && (
+      {boardPick?.decline && (
+        <button type="button" className="btn2" onClick={boardPick.decline.onDecline}>
+          {boardPick.decline.label}
+        </button>
+      )}
+
+      {boardPick?.confirm && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
           type="button"
           className="pass-btn"
-          disabled={!canPass}
-          onClick={onPass}
-          aria-label="Pass priority"
+          data-sound="confirm"
+          disabled={!boardPick.confirm.ready}
+          onClick={boardPick.confirm.onConfirm}
+          aria-label={boardPick.confirm.label}
         >
-          Pass priority
+          {boardPick.confirm.label}
           <kbd>Space</kbd>
         </button>
       )}
+
+      {!mulligan &&
+        !confirmPick &&
+        !boardPick &&
+        !isPayMana &&
+        !isDeclareAttackers &&
+        !isDeclareBlockers && (
+          <button
+            {...{ [SPACE_PRIMARY]: '' }}
+            type="button"
+            className="pass-btn"
+            data-sound="confirm"
+            disabled={!canPass}
+            onClick={onPass}
+            aria-label="Pass priority"
+          >
+            Pass priority
+            <kbd>Space</kbd>
+          </button>
+        )}
     </div>
   );
 }

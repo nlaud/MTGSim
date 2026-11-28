@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { ZoomState } from './types';
 
@@ -22,7 +22,6 @@ const MAX_ZOOM_WIDTH_PX = 260;
  * above the open hand, and any other card stays above the folded hand.
  */
 export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
-  const zoomRef = useRef<HTMLImageElement | null>(null);
   const [style, setStyle] = useState<CSSProperties | null>(null);
   // The spot depends on the size of the window, so a resize places the zoom again.
   const [resizeTick, setResizeTick] = useState(0);
@@ -56,12 +55,15 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     const folded = parseFloat(getComputedStyle(field).paddingBottom) || 0;
     const freeBottom = fieldRect.bottom - (fromHand ? handHeight : folded);
     const free = freeBottom - fieldRect.top;
+    // Both faces of a double-faced card sit side by side, so they may use more of the width.
+    const faces = Math.max(1, zoomState.srcs.length);
+    const widthCap = faces > 1 ? fieldRect.width * 0.6 : fieldRect.width * 0.4 * CARD_RATIO;
     const height = Math.min(
       free - 2 * GAP_PX,
       MAX_ZOOM_WIDTH_PX / CARD_RATIO,
-      fieldRect.width * 0.4,
+      (widthCap - (faces - 1) * GAP_PX) / faces / CARD_RATIO,
     );
-    const width = height * CARD_RATIO;
+    const width = faces * height * CARD_RATIO + (faces - 1) * GAP_PX;
 
     // Default spot: just left of the piles, centered on the seat. A card from the hand shows
     // in the middle of the battlefield above the hand.
@@ -79,6 +81,11 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
         left = target.left - GAP_PX - width;
       }
     }
+    const maxAllowedLeft = Math.min(
+      (zonesRect ? zonesRect.left : fieldRect.right) - GAP_PX - width,
+      fieldRect.right - GAP_PX - width,
+    );
+    left = Math.min(left, maxAllowedLeft);
     left = Math.max(fieldRect.left + GAP_PX, left);
 
     setStyle({
@@ -103,15 +110,26 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     };
   }, [pinned, onDismiss]);
 
-  if (!zoomState || (!zoomState.src && zoomState.notes.length === 0) || !style) {
+  if (!zoomState || (zoomState.srcs.length === 0 && zoomState.notes.length === 0) || !style) {
     return null;
   }
 
   return (
     <div className="zoom-wrap" style={style} data-seat={zoomState.seat}>
-      {zoomState.src && (
-        <img ref={zoomRef} className="zoom show" src={zoomState.src} alt="Card zoom" />
-      )}
+      {zoomState.srcs.map((src, index) => (
+        <img
+          key={src}
+          className={index === 0 ? 'zoom show' : 'zoom show zoom-other-face'}
+          src={src}
+          alt={
+            zoomState.srcs.length > 1
+              ? index === 0
+                ? 'Card zoom'
+                : 'Card zoom, other face'
+              : 'Card zoom'
+          }
+        />
+      ))}
       {zoomState.notes.length > 0 && (
         <ul className="zoom-notes" aria-label="In effect">
           {zoomState.notes.map((note) => (

@@ -16,8 +16,10 @@ pub fn parse_keyword(word: &str) -> Option<KeywordId> {
         "menace" => Some(KeywordId::Menace),
         "defender" => Some(KeywordId::Defender),
         "hexproof" => Some(KeywordId::Hexproof),
+        "shroud" => Some(KeywordId::Shroud),
         "indestructible" => Some(KeywordId::Indestructible),
         "flash" => Some(KeywordId::Flash),
+        "fuse" => Some(KeywordId::Fuse),
         _ => None,
     }
 }

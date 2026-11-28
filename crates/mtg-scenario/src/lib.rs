@@ -2,7 +2,7 @@ pub mod parser;
 pub mod runner;
 
 pub use parser::{ScenarioCmd, parse_scenario};
-pub use runner::run_scenario_commands;
+pub use runner::{run_scenario_commands, run_scenario_commands_with_cards};
 
 use anyhow::Result;
 use std::path::Path;

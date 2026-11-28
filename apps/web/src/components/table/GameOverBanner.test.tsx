@@ -20,6 +20,19 @@ describe('GameOverBanner', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The game is a draw');
   });
 
+  it('clearly shows a draw by mandatory loop under rule 104.4b', () => {
+    render(
+      <GameOverBanner
+        winnerName={null}
+        reason="Game drawn: a mandatory loop repeated a game state (rule 104.4b)."
+        details={[]}
+        onNewGame={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('The game is a draw');
+    expect(screen.getByText(/104\.4b/)).toBeInTheDocument();
+  });
+
   it('offers a new game', () => {
     const onNewGame = vi.fn();
     render(<GameOverBanner winnerName="Seat 1" details={[]} onNewGame={onNewGame} />);

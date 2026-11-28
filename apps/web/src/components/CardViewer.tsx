@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { cardImageUrl } from '../api';
 import { CardImage } from './CardImage';
+import { TWO_SIDED_LAYOUTS } from './table/types';
 import type { CardDetail } from '../generated/CardDetail';
 import type { FormatKey } from '../generated/FormatKey';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
-
-/** Layouts with a separate image for each face, which the viewer can turn over. */
-const TWO_SIDED_LAYOUTS = new Set(['transform', 'modal_dfc', 'reversible_card']);
 
 function TurnOverIcon() {
   return (

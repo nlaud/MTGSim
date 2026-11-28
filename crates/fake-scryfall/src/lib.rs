@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
+mod table_ui_cards;
 
 pub const DEFAULT_UPDATED_AT: &str = "2026-11-16T12:00:00Z";
 
@@ -131,6 +132,12 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
 }
 
 pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
+    let mut cards = build_core_synthetic_cards(base_url);
+    cards.extend(table_ui_cards::build_table_ui_cards(base_url));
+    cards
+}
+
+fn build_core_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     vec![
         // 1. Normal creature
         serde_json::json!({
@@ -1174,7 +1181,483 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
             },
             "artist": "Synthetic Artist 26"
         }),
+        // 27. Invented planeswalker: Synthetic Sage
+        serde_json::json!({
+            "id": "27272727-2727-2727-2727-272727272727",
+            "oracle_id": "00000000-0000-0000-0000-000000000027",
+            "name": "Synthetic Sage",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Legendary Planeswalker - Sage",
+            "oracle_text": "+1: Draw a card.\n-2: Synthetic Sage deals 2 damage to any target.",
+            "loyalty": "3",
+            "colors": ["R", "U"],
+            "color_identity": ["R", "U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "27",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/27272727-2727-2727-2727-272727272727/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 27"
+        }),
+        // 28. Invented creature with timing restriction: Synthetic Chronomancer
+        serde_json::json!({
+            "id": "28282828-2828-2828-2828-282828282828",
+            "oracle_id": "00000000-0000-0000-0000-000000000028",
+            "name": "Synthetic Chronomancer",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Creature - Human Wizard",
+            "oracle_text": "Haste\n{T}: Draw a card. Activate only as a sorcery.",
+            "power": "1",
+            "toughness": "2",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": ["Haste"],
+            "legalities": {
+                "standard": "legal",
+                "pioneer": "legal",
+                "modern": "legal",
+                "legacy": "legal",
+                "vintage": "legal",
+                "pauper": "legal",
+                "commander": "legal"
+            },
+            "games": ["paper"],
+            "set": "syn",
+            "collector_number": "28",
+            "lang": "en",
+            "released_at": "2026-01-01",
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/28282828-2828-2828-2828-282828282828/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 28"
+        }),
+        // 29. Invented ETB trigger: Synthetic Visionary
+        serde_json::json!({
+            "id": "29292929-2929-2929-2929-292929292929",
+            "oracle_id": "00000000-0000-0000-0000-000000000029",
+            "name": "Synthetic Visionary",
+            "layout": "normal",
+            "mana_cost": "{0}",
+            "cmc": 0.0,
+            "type_line": "Creature - Human Wizard",
+            "oracle_text": "When Synthetic Visionary enters the battlefield, draw a card.",
+            "power": "1",
+            "toughness": "2",
+            "colors": ["U"],
+            "color_identity": ["U"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/29292929-2929-2929-2929-292929292929/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 29"
+        }),
+        // 30. Invented dies trigger: Synthetic Phoenix
+        serde_json::json!({
+            "id": "30303030-3030-3030-3030-303030303030",
+            "oracle_id": "00000000-0000-0000-0000-000000000030",
+            "name": "Synthetic Phoenix",
+            "layout": "normal",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "type_line": "Creature - Phoenix",
+            "oracle_text": "When Synthetic Phoenix dies, each opponent loses 2 life.",
+            "power": "2",
+            "toughness": "1",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/30303030-3030-3030-3030-303030303030/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 30"
+        }),
+        // 31. Invented upkeep trigger: Synthetic Warden
+        serde_json::json!({
+            "id": "31313131-3131-3131-3131-313131313131",
+            "oracle_id": "00000000-0000-0000-0000-000000000031",
+            "name": "Synthetic Warden",
+            "layout": "normal",
+            "mana_cost": "{2}{W}",
+            "cmc": 3.0,
+            "type_line": "Creature - Human Soldier",
+            "oracle_text": "At the beginning of your upkeep, if you control 3 or more creatures, you gain 1 life.",
+            "power": "2",
+            "toughness": "3",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/31313131-3131-3131-3131-313131313131/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 31"
+        }),
+        // 32. Trigger ordering source 1: Synthetic Raider
+        serde_json::json!({
+            "id": "32323232-3232-3232-3232-323232323232",
+            "oracle_id": "00000000-0000-0000-0000-000000000032",
+            "name": "Synthetic Raider",
+            "layout": "normal",
+            "mana_cost": "{1}{R}",
+            "cmc": 2.0,
+            "type_line": "Creature - Human Warrior",
+            "oracle_text": "When Synthetic Raider attacks, you gain 1 life.",
+            "power": "2",
+            "toughness": "2",
+            "colors": ["R"],
+            "color_identity": ["R"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/32323232-3232-3232-3232-323232323232/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 32"
+        }),
+        // 33. Trigger ordering source 2: Synthetic Vanguard
+        serde_json::json!({
+            "id": "33333333-3333-3333-3333-333333333333",
+            "oracle_id": "00000000-0000-0000-0000-000000000033",
+            "name": "Synthetic Vanguard",
+            "layout": "normal",
+            "mana_cost": "{2}{W}",
+            "cmc": 3.0,
+            "type_line": "Creature - Human Knight",
+            "oracle_text": "When Synthetic Vanguard attacks, draw a card.",
+            "power": "2",
+            "toughness": "3",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/33333333-3333-3333-3333-333333333333/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 33"
+        }),
+        // 34. Anthem source: Synthetic Anthem
+        serde_json::json!({
+            "id": "34343434-3434-3434-3434-343434343434",
+            "oracle_id": "00000000-0000-0000-0000-000000000034",
+            "name": "Synthetic Anthem",
+            "layout": "normal",
+            "mana_cost": "{1}{W}{W}",
+            "cmc": 3.0,
+            "type_line": "Enchantment",
+            "oracle_text": "Creatures you control get +1/+1.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/34343434-3434-3434-3434-343434343434/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 34"
+        }),
+        // 35. Replacement effect source 1: Synthetic Void
+        serde_json::json!({
+            "id": "35353535-3535-3535-3535-353535353535",
+            "oracle_id": "00000000-0000-0000-0000-000000000035",
+            "name": "Synthetic Void",
+            "layout": "normal",
+            "mana_cost": "{1}{B}",
+            "cmc": 2.0,
+            "type_line": "Enchantment",
+            "oracle_text": "If a creature would die, exile it instead.",
+            "colors": ["B"],
+            "color_identity": ["B"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/35353535-3535-3535-3535-353535353535/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 35"
+        }),
+        // 36. Replacement effect source 2: Synthetic Purifier
+        serde_json::json!({
+            "id": "36363636-3636-3636-3636-363636363636",
+            "oracle_id": "00000000-0000-0000-0000-000000000036",
+            "name": "Synthetic Purifier",
+            "layout": "normal",
+            "mana_cost": "{1}{W}",
+            "cmc": 2.0,
+            "type_line": "Enchantment",
+            "oracle_text": "If a card would be put into a graveyard from anywhere, exile it instead.",
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "keywords": [],
+            "legalities": {
+                "standard": "legal",
+                "modern": "legal",
+                "commander": "legal"
+            },
+            "image_status": "highres_scan",
+            "image_uris": {
+                "grid": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/grid.png?t=1700000000"),
+                "display": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/display.png?t=1700000000"),
+                "normal": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/normal.png?t=1700000000"),
+                "large": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/large.png?t=1700000000"),
+                "art_crop": format!("{base_url}/images/36363636-3636-3636-3636-363636363636/0/art_crop.png?t=1700000000")
+            },
+            "artist": "Synthetic Artist 36"
+        }),
+        // 37. Transforming card with a transform ability
+        multiface_card(
+            base_url,
+            "37373737-3737-3737-3737-373737373737",
+            "00000000-0000-0000-0000-000000000037",
+            "Synthetic Dawn // Synthetic Dusk",
+            "transform",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Dawn",
+                    "mana_cost": "{0}",
+                    "type_line": "Creature - Human",
+                    "oracle_text": "{0}: Transform ~.",
+                    "power": "2",
+                    "toughness": "2",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Dusk",
+                    "mana_cost": "",
+                    "type_line": "Creature - Werewolf",
+                    "oracle_text": "",
+                    "power": "4",
+                    "toughness": "4",
+                }),
+            ],
+            true,
+        ),
+        // 38. Modal double-faced card: a sorcery, or a land
+        multiface_card(
+            base_url,
+            "38383838-3838-3838-3838-383838383838",
+            "00000000-0000-0000-0000-000000000038",
+            "Synthetic Burst // Synthetic Haven",
+            "modal_dfc",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Burst",
+                    "mana_cost": "{0}",
+                    "type_line": "Sorcery",
+                    "oracle_text": "~ deals 2 damage to any target.",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Haven",
+                    "mana_cost": "",
+                    "type_line": "Land",
+                    "oracle_text": "",
+                }),
+            ],
+            true,
+        ),
+        // 39. Split card with two instant halves
+        multiface_card(
+            base_url,
+            "39393939-3939-3939-3939-393939393939",
+            "00000000-0000-0000-0000-000000000039",
+            "Synthetic Spark // Synthetic Mend",
+            "split",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Spark",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant",
+                    "oracle_text": "~ deals 2 damage to any target.",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Mend",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant",
+                    "oracle_text": "You gain 3 life.",
+                }),
+            ],
+            false,
+        ),
+        // 40. Adventure card: a creature with an instant Adventure
+        multiface_card(
+            base_url,
+            "40404040-4040-4040-4040-404040404040",
+            "00000000-0000-0000-0000-000000000040",
+            "Synthetic Paladin // Synthetic Oath",
+            "adventure",
+            &[
+                serde_json::json!({
+                    "name": "Synthetic Paladin",
+                    "mana_cost": "{0}",
+                    "type_line": "Creature - Human Knight",
+                    "oracle_text": "",
+                    "power": "2",
+                    "toughness": "2",
+                }),
+                serde_json::json!({
+                    "name": "Synthetic Oath",
+                    "mana_cost": "{0}",
+                    "type_line": "Instant - Adventure",
+                    "oracle_text": "You gain 2 life.",
+                }),
+            ],
+            false,
+        ),
     ]
+}
+
+/// Builds a two-faced synthetic card. Cards with `face_images` have an image per face, like
+/// transforming cards; the others have one image on the card, like split and Adventure cards.
+fn multiface_card(
+    base_url: &str,
+    id: &str,
+    oracle_id: &str,
+    name: &str,
+    layout: &str,
+    faces: &[serde_json::Value],
+    face_images: bool,
+) -> serde_json::Value {
+    let images = |face: usize| {
+        serde_json::json!({
+            "grid": format!("{base_url}/images/{id}/{face}/grid.png?t=1700000000"),
+            "display": format!("{base_url}/images/{id}/{face}/display.png?t=1700000000"),
+            "normal": format!("{base_url}/images/{id}/{face}/normal.png?t=1700000000"),
+            "large": format!("{base_url}/images/{id}/{face}/large.png?t=1700000000"),
+            "art_crop": format!("{base_url}/images/{id}/{face}/art_crop.png?t=1700000000"),
+        })
+    };
+    let card_faces: Vec<serde_json::Value> = faces
+        .iter()
+        .enumerate()
+        .map(|(index, face)| {
+            let mut face = face.clone();
+            face["object"] = serde_json::json!("card_face");
+            if face_images {
+                face["image_uris"] = images(index);
+            }
+            face
+        })
+        .collect();
+    let type_line = faces
+        .iter()
+        .map(|f| f["type_line"].as_str().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" // ");
+    let mut card = serde_json::json!({
+        "id": id,
+        "oracle_id": oracle_id,
+        "name": name,
+        "layout": layout,
+        "cmc": 0.0,
+        "type_line": type_line,
+        "colors": [],
+        "color_identity": [],
+        "keywords": [],
+        "legalities": {
+            "standard": "legal",
+            "modern": "legal",
+            "commander": "legal"
+        },
+        "games": ["paper"],
+        "set": "syn",
+        "collector_number": &id[..2],
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "card_faces": card_faces,
+        "artist": "Synthetic Artist Faces"
+    });
+    if !face_images {
+        card["image_uris"] = images(0);
+    }
+    card
 }
 
 // 11. Secret single card (only through single card route)

@@ -1,0 +1,1821 @@
+//! Engine support validation for CardFace IR.
+//!
+//! Walks the full IR of a card and validates that every node is supported by the engine.
+//! Unimplemented variants are listed in `UNSUPPORTED_IR_VARIANTS`.
+
+use mtg_ir::ability::{Ability, ActivationRestriction, StaticAbility, TriggeredAbility};
+use mtg_ir::card_face::CardFace;
+use mtg_ir::continuous::ContinuousModification;
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::{Affected, Effect};
+use mtg_ir::filter::{Filter, SubtypeBatchKind, TargetController};
+use mtg_ir::keyword::KeywordId;
+use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use mtg_ir::replacement::{
+    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    ReplacementEffect, ReplacementKind,
+};
+use mtg_ir::target::{TargetFilter, TargetSpec};
+use mtg_ir::trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger,
+};
+
+/// An unsupported IR node detected on a card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsupported {
+    pub node: String,
+}
+
+impl Unsupported {
+    pub fn new(node: impl Into<String>) -> Self {
+        Self { node: node.into() }
+    }
+}
+
+impl std::fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "unsupported IR: {}", self.node)
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+/// Single source of truth for all IR variants not yet implemented by the engine.
+pub const UNSUPPORTED_IR_VARIANTS: &[&str] = &[
+    "Cost::DiscardCard",
+    "Trigger::State",
+    "EventPattern::BecomesBlocked",
+    "PlayerFilter::ControllerOf",
+    "AttackTargetFilter::Planeswalker",
+    "AttackTargetFilter::Battle",
+    "DamageTargetFilter::Planeswalker",
+    "DamageTargetFilter::Battle",
+    "ObjProperty::Controller",
+    "ObjProperty::Owner",
+    "ObjProperty::Colors",
+    "ObjProperty::CardTypes",
+    "ObjProperty::Subtypes",
+];
+
+/// Something the web table cannot do yet, although the engine can. A card that needs one of
+/// these is not supported until the table offers it: remove the entry from `TABLE_LACKS` when
+/// the table does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableLack {
+    /// The player cannot pick a card in exile to cast it (rule 601.2a, 715.3d).
+    CastFromExile,
+}
+
+/// The capabilities the web table lacks.
+pub const TABLE_LACKS: &[TableLack] = &[];
+
+impl TableLack {
+    /// The message that says why a card is not supported.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::CastFromExile => "Casting from exile is not available in the table yet",
+        }
+    }
+}
+
+/// What a card needs from the table that the table lacks, if anything. An Adventure card goes
+/// to exile and is cast from there (rule 715.3d).
+pub fn table_lack(layout: mtg_ir::CardLayout) -> Option<TableLack> {
+    let needs = match layout {
+        mtg_ir::CardLayout::Adventure => Some(TableLack::CastFromExile),
+        _ => None,
+    };
+    needs.filter(|n| TABLE_LACKS.contains(n))
+}
+
+#[inline]
+fn check_variant(name: &'static str) -> Result<(), Unsupported> {
+    if UNSUPPORTED_IR_VARIANTS.contains(&name) {
+        Err(Unsupported::new(name))
+    } else {
+        Ok(())
+    }
+}
+
+/// Checks whether the engine supports all abilities and effects on the card face.
+pub fn engine_supports(face: &CardFace) -> Result<(), Unsupported> {
+    for cost in &face.additional_costs {
+        check_cost(cost)?;
+    }
+    for cost in &face.alternative_costs {
+        check_cost(cost)?;
+    }
+    if let Some(filter) = &face.enchant_filter {
+        check_filter(filter)?;
+    }
+    for kw in &face.keywords {
+        check_keyword(*kw)?;
+    }
+    for ability in &face.abilities {
+        check_ability(ability)?;
+    }
+    Ok(())
+}
+
+fn check_keyword(kw: KeywordId) -> Result<(), Unsupported> {
+    let name = match kw {
+        KeywordId::Deathtouch => "KeywordId::Deathtouch",
+        KeywordId::Defender => "KeywordId::Defender",
+        KeywordId::DoubleStrike => "KeywordId::DoubleStrike",
+        KeywordId::FirstStrike => "KeywordId::FirstStrike",
+        KeywordId::Flash => "KeywordId::Flash",
+        KeywordId::Flying => "KeywordId::Flying",
+        KeywordId::Haste => "KeywordId::Haste",
+        KeywordId::Hexproof => "KeywordId::Hexproof",
+        KeywordId::Indestructible => "KeywordId::Indestructible",
+        KeywordId::Lifelink => "KeywordId::Lifelink",
+        KeywordId::Menace => "KeywordId::Menace",
+        KeywordId::Reach => "KeywordId::Reach",
+        KeywordId::Shroud => "KeywordId::Shroud",
+        KeywordId::Trample => "KeywordId::Trample",
+        KeywordId::Vigilance => "KeywordId::Vigilance",
+        KeywordId::Fuse => "KeywordId::Fuse",
+    };
+    check_variant(name)
+}
+
+fn check_ability(ability: &Ability) -> Result<(), Unsupported> {
+    match ability {
+        Ability::Spell(effects) => {
+            check_variant("Ability::Spell")?;
+            for eff in effects {
+                check_effect(eff)?;
+            }
+        }
+        Ability::Activated {
+            costs,
+            effects,
+            is_mana_ability: _,
+            restrictions,
+        } => {
+            check_variant("Ability::Activated")?;
+            for cost in costs {
+                check_cost(cost)?;
+            }
+            for eff in effects {
+                check_effect(eff)?;
+            }
+            for r in restrictions {
+                check_activation_restriction(*r)?;
+            }
+        }
+        Ability::Triggered(ta) => {
+            check_variant("Ability::Triggered")?;
+            check_triggered_ability(ta)?;
+        }
+        Ability::Keyword(kw) => {
+            check_variant("Ability::Keyword")?;
+            check_keyword(*kw)?;
+        }
+        Ability::Ward(costs) => {
+            check_variant("Ability::Ward")?;
+            for cost in costs {
+                check_cost(cost)?;
+            }
+        }
+        Ability::Static(sa) => {
+            check_variant("Ability::Static")?;
+            check_static_ability(sa)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_activation_restriction(r: ActivationRestriction) -> Result<(), Unsupported> {
+    let name = match r {
+        ActivationRestriction::SorcerySpeed => "ActivationRestriction::SorcerySpeed",
+        ActivationRestriction::OncePerTurn => "ActivationRestriction::OncePerTurn",
+    };
+    check_variant(name)
+}
+
+fn check_static_ability(sa: &StaticAbility) -> Result<(), Unsupported> {
+    check_filter(&sa.filter)?;
+    for m in &sa.modifications {
+        check_continuous_mod(m)?;
+    }
+    if let Some(cond) = &sa.condition {
+        check_condition(cond)?;
+    }
+    if let Some(repl) = &sa.replacement {
+        check_replacement_effect(repl)?;
+    }
+    Ok(())
+}
+
+fn check_triggered_ability(ta: &TriggeredAbility) -> Result<(), Unsupported> {
+    check_trigger(&ta.trigger)?;
+    for eff in &ta.effects {
+        check_effect(eff)?;
+    }
+    if let Some(cond) = &ta.intervening_if {
+        check_condition(cond)?;
+    }
+    Ok(())
+}
+
+fn check_trigger(trigger: &Trigger) -> Result<(), Unsupported> {
+    match trigger {
+        Trigger::Event {
+            event,
+            one_or_more: _,
+        } => {
+            check_variant("Trigger::Event")?;
+            check_event_pattern(event)?;
+        }
+        Trigger::Phase { step, whose } => {
+            check_variant("Trigger::Phase")?;
+            check_step_pattern(*step)?;
+            check_player_filter(whose)?;
+        }
+        Trigger::State(cond) => {
+            check_variant("Trigger::State")?;
+            check_condition(cond)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_step_pattern(step: StepPattern) -> Result<(), Unsupported> {
+    let name = match step {
+        StepPattern::BeginningOfUpkeep => "StepPattern::BeginningOfUpkeep",
+        StepPattern::BeginningOfDraw => "StepPattern::BeginningOfDraw",
+        StepPattern::BeginningOfPreCombatMain => "StepPattern::BeginningOfPreCombatMain",
+        StepPattern::BeginningOfCombat => "StepPattern::BeginningOfCombat",
+        StepPattern::EndOfCombat => "StepPattern::EndOfCombat",
+        StepPattern::BeginningOfPostCombatMain => "StepPattern::BeginningOfPostCombatMain",
+        StepPattern::BeginningOfEndStep => "StepPattern::BeginningOfEndStep",
+    };
+    check_variant(name)
+}
+
+fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
+    match event {
+        EventPattern::ZoneChange {
+            filter,
+            from: _,
+            to: _,
+        } => {
+            check_variant("EventPattern::ZoneChange")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Dies { filter } => {
+            check_variant("EventPattern::Dies")?;
+            check_filter(filter)?;
+        }
+        EventPattern::SpellCast {
+            filter,
+            caster,
+            order: _,
+            from_zone: _,
+        } => {
+            check_variant("EventPattern::SpellCast")?;
+            check_filter(filter)?;
+            check_player_filter(caster)?;
+        }
+        EventPattern::SpellCopied { filter } => {
+            check_variant("EventPattern::SpellCopied")?;
+            check_filter(filter)?;
+        }
+        EventPattern::AbilityActivated {
+            filter,
+            not_mana: _,
+        } => {
+            check_variant("EventPattern::AbilityActivated")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Attacks { filter, alone: _ } => {
+            check_variant("EventPattern::Attacks")?;
+            check_filter(filter)?;
+        }
+        EventPattern::AttacksTarget { attacker, target } => {
+            check_variant("EventPattern::AttacksTarget")?;
+            check_filter(attacker)?;
+            check_attack_target_filter(target)?;
+        }
+        EventPattern::Blocks { blocker, attacker } => {
+            check_variant("EventPattern::Blocks")?;
+            check_filter(blocker)?;
+            if let Some(att) = attacker {
+                check_filter(att)?;
+            }
+        }
+        EventPattern::BecomesBlocked { attacker, blocker } => {
+            check_variant("EventPattern::BecomesBlocked")?;
+            check_filter(attacker)?;
+            if let Some(blk) = blocker {
+                check_filter(blk)?;
+            }
+        }
+        EventPattern::DealsDamage {
+            source,
+            target,
+            combat_only: _,
+        } => {
+            check_variant("EventPattern::DealsDamage")?;
+            check_filter(source)?;
+            check_damage_target_filter(target)?;
+        }
+        EventPattern::DealtDamage {
+            target,
+            combat_only: _,
+        } => {
+            check_variant("EventPattern::DealtDamage")?;
+            check_filter(target)?;
+        }
+        EventPattern::LifeGained { player } => {
+            check_variant("EventPattern::LifeGained")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::LifeLost { player } => {
+            check_variant("EventPattern::LifeLost")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::DrawCard { player, order: _ } => {
+            check_variant("EventPattern::DrawCard")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Discards { player } => {
+            check_variant("EventPattern::Discards")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::BecomesTapped { filter } => {
+            check_variant("EventPattern::BecomesTapped")?;
+            check_filter(filter)?;
+        }
+        EventPattern::BecomesUntapped { filter } => {
+            check_variant("EventPattern::BecomesUntapped")?;
+            check_filter(filter)?;
+        }
+        EventPattern::CounterAdded { filter, counter } => {
+            check_variant("EventPattern::CounterAdded")?;
+            check_filter(filter)?;
+            if let Some(c) = counter {
+                check_counter_kind(*c)?;
+            }
+        }
+        EventPattern::CounterRemoved { filter, counter } => {
+            check_variant("EventPattern::CounterRemoved")?;
+            check_filter(filter)?;
+            if let Some(c) = counter {
+                check_counter_kind(*c)?;
+            }
+        }
+        EventPattern::TokenCreated { filter, player } => {
+            check_variant("EventPattern::TokenCreated")?;
+            check_filter(filter)?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Sacrificed { filter } => {
+            check_variant("EventPattern::Sacrificed")?;
+            check_filter(filter)?;
+        }
+        EventPattern::LandPlayed { player } => {
+            check_variant("EventPattern::LandPlayed")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::BecomesTarget { target, targeter } => {
+            check_variant("EventPattern::BecomesTarget")?;
+            check_filter(target)?;
+            if let Some(t) = targeter {
+                check_filter(t)?;
+            }
+        }
+        EventPattern::Unblocked { attacker } => {
+            check_variant("EventPattern::Unblocked")?;
+            check_filter(attacker)?;
+        }
+        EventPattern::CounterSpell { target } => {
+            check_variant("EventPattern::CounterSpell")?;
+            check_filter(target)?;
+        }
+        EventPattern::SearchesLibrary { player } => {
+            check_variant("EventPattern::SearchesLibrary")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Shuffles { player } => {
+            check_variant("EventPattern::Shuffles")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::LosesGame { player } => {
+            check_variant("EventPattern::LosesGame")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Transforms { filter } => {
+            check_variant("EventPattern::Transforms")?;
+            check_filter(filter)?;
+        }
+        EventPattern::TurnedFaceUp { filter } => {
+            check_variant("EventPattern::TurnedFaceUp")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Attached { attachment, target } => {
+            check_variant("EventPattern::Attached")?;
+            check_filter(attachment)?;
+            if let Some(t) = target {
+                check_filter(t)?;
+            }
+        }
+        EventPattern::Unattached { attachment } => {
+            check_variant("EventPattern::Unattached")?;
+            check_filter(attachment)?;
+        }
+        EventPattern::SagaChapter { saga, chapter: _ } => {
+            check_variant("EventPattern::SagaChapter")?;
+            check_filter(saga)?;
+        }
+        EventPattern::BattleDefeated { filter } => {
+            check_variant("EventPattern::BattleDefeated")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Scry { player } => {
+            check_variant("EventPattern::Scry")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Surveil { player } => {
+            check_variant("EventPattern::Surveil")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Explore { filter } => {
+            check_variant("EventPattern::Explore")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Cycle { player, filter } => {
+            check_variant("EventPattern::Cycle")?;
+            check_player_filter(player)?;
+            check_filter(filter)?;
+        }
+        EventPattern::Crew { vehicle } => {
+            check_variant("EventPattern::Crew")?;
+            check_filter(vehicle)?;
+        }
+        EventPattern::Equip { equipment } => {
+            check_variant("EventPattern::Equip")?;
+            check_filter(equipment)?;
+        }
+        EventPattern::Fight { filter } => {
+            check_variant("EventPattern::Fight")?;
+            check_filter(filter)?;
+        }
+        EventPattern::Proliferate { player } => {
+            check_variant("EventPattern::Proliferate")?;
+            check_player_filter(player)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_attack_target_filter(target: &AttackTargetFilter) -> Result<(), Unsupported> {
+    match target {
+        AttackTargetFilter::Any => check_variant("AttackTargetFilter::Any"),
+        AttackTargetFilter::Player(pf) => {
+            check_variant("AttackTargetFilter::Player")?;
+            check_player_filter(pf)
+        }
+        AttackTargetFilter::Planeswalker => check_variant("AttackTargetFilter::Planeswalker"),
+        AttackTargetFilter::Battle => check_variant("AttackTargetFilter::Battle"),
+    }
+}
+
+fn check_damage_target_filter(target: &DamageTargetFilter) -> Result<(), Unsupported> {
+    match target {
+        DamageTargetFilter::Any => check_variant("DamageTargetFilter::Any"),
+        DamageTargetFilter::Player(pf) => {
+            check_variant("DamageTargetFilter::Player")?;
+            check_player_filter(pf)
+        }
+        DamageTargetFilter::PlayerOrPlaneswalker => {
+            check_variant("DamageTargetFilter::PlayerOrPlaneswalker")
+        }
+        DamageTargetFilter::Creature(maybe_f) => {
+            check_variant("DamageTargetFilter::Creature")?;
+            if let Some(f) = maybe_f {
+                check_filter(f)?;
+            }
+            Ok(())
+        }
+        DamageTargetFilter::Planeswalker => check_variant("DamageTargetFilter::Planeswalker"),
+        DamageTargetFilter::Battle => check_variant("DamageTargetFilter::Battle"),
+    }
+}
+
+fn check_player_filter(player: &PlayerFilter) -> Result<(), Unsupported> {
+    match player {
+        PlayerFilter::You => check_variant("PlayerFilter::You"),
+        PlayerFilter::Opponent => check_variant("PlayerFilter::Opponent"),
+        PlayerFilter::Any => check_variant("PlayerFilter::Any"),
+        PlayerFilter::Defending => check_variant("PlayerFilter::Defending"),
+        PlayerFilter::Triggering => check_variant("PlayerFilter::Triggering"),
+        PlayerFilter::ControllerOf(obj) => {
+            check_variant("PlayerFilter::ControllerOf")?;
+            check_obj_ref(obj)
+        }
+    }
+}
+
+fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
+    match cost {
+        Cost::Mana(_) => check_variant("Cost::Mana"),
+        Cost::Tap => check_variant("Cost::Tap"),
+        Cost::SacrificeSelf => check_variant("Cost::SacrificeSelf"),
+        Cost::Sacrifice { filter, count } => {
+            check_variant("Cost::Sacrifice")?;
+            check_filter(filter)?;
+            check_value(count)
+        }
+        Cost::PayLife(v) => {
+            check_variant("Cost::PayLife")?;
+            check_value(v)
+        }
+        Cost::Loyalty(_) => check_variant("Cost::Loyalty"),
+        Cost::Crew(_) => check_variant("Cost::Crew"),
+        Cost::DiscardCard(v) => {
+            check_variant("Cost::DiscardCard")?;
+            check_value(v)
+        }
+        Cost::Kicker(_) => check_variant("Cost::Kicker"),
+        Cost::Flashback(_) => check_variant("Cost::Flashback"),
+    }
+}
+
+fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
+    match eff {
+        Effect::DealDamage { target, amount } => {
+            check_variant("Effect::DealDamage")?;
+            check_affected(target)?;
+            check_value(amount)?;
+        }
+        Effect::Draw { count, player } => {
+            check_variant("Effect::Draw")?;
+            check_value(count)?;
+            check_player_ref(player)?;
+        }
+        Effect::GainLife { amount, player } => {
+            check_variant("Effect::GainLife")?;
+            check_value(amount)?;
+            check_player_ref(player)?;
+        }
+        Effect::Mill { count, player } => {
+            check_variant("Effect::Mill")?;
+            check_value(count)?;
+            check_player_ref(player)?;
+        }
+        Effect::Discard { count, player } => {
+            check_variant("Effect::Discard")?;
+            check_value(count)?;
+            check_player_ref(player)?;
+        }
+        Effect::ReturnCard { target, to: _ } => {
+            check_variant("Effect::ReturnCard")?;
+            check_target_spec(target)?;
+        }
+        Effect::LoseLife { amount, player } => {
+            check_variant("Effect::LoseLife")?;
+            check_value(amount)?;
+            check_player_ref(player)?;
+        }
+        Effect::Destroy { target } => {
+            check_variant("Effect::Destroy")?;
+            check_affected(target)?;
+        }
+        Effect::Exile { target } => {
+            check_variant("Effect::Exile")?;
+            check_affected(target)?;
+        }
+        Effect::CreateToken {
+            count,
+            power: _,
+            toughness: _,
+            colors: _,
+            subtypes: _,
+            card_types: _,
+            keywords,
+            abilities,
+            player,
+        } => {
+            check_variant("Effect::CreateToken")?;
+            check_value(count)?;
+            check_player_ref(player)?;
+            for kw in keywords {
+                check_keyword(*kw)?;
+            }
+            for ab in abilities {
+                check_ability(ab)?;
+            }
+        }
+        Effect::PutCounters {
+            target,
+            counter,
+            count,
+        } => {
+            check_variant("Effect::PutCounters")?;
+            check_affected(target)?;
+            check_counter_kind(*counter)?;
+            check_value(count)?;
+        }
+        Effect::CounterSpell { target } => {
+            check_variant("Effect::CounterSpell")?;
+            check_target_spec(target)?;
+        }
+        Effect::CounterAllSpells { except_source: _ } => {
+            check_variant("Effect::CounterAllSpells")?;
+        }
+        Effect::CounterUnlessPays { cost } => {
+            check_variant("Effect::CounterUnlessPays")?;
+            for c in cost {
+                check_cost(c)?;
+            }
+        }
+        Effect::UnlessPays { cost, effect } => {
+            check_variant("Effect::UnlessPays")?;
+            for c in cost {
+                check_cost(c)?;
+            }
+            check_effect(effect)?;
+        }
+        Effect::Sacrifice { target } => {
+            check_variant("Effect::Sacrifice")?;
+            check_affected(target)?;
+        }
+        Effect::Tap { target } => {
+            check_variant("Effect::Tap")?;
+            check_affected(target)?;
+        }
+        Effect::Untap { target } => {
+            check_variant("Effect::Untap")?;
+            check_affected(target)?;
+        }
+        Effect::ContinuousMod {
+            affected,
+            power_mod: _,
+            toughness_mod: _,
+            keywords,
+        } => {
+            check_variant("Effect::ContinuousMod")?;
+            check_affected(affected)?;
+            for kw in keywords {
+                check_keyword(*kw)?;
+            }
+        }
+        Effect::Continuous {
+            affected,
+            modifications,
+            duration: _,
+        } => {
+            check_variant("Effect::Continuous")?;
+            check_affected(affected)?;
+            for m in modifications {
+                check_continuous_mod(m)?;
+            }
+        }
+        Effect::AddMana { player, mana: _ } => {
+            check_variant("Effect::AddMana")?;
+            check_player_ref(player)?;
+        }
+        Effect::CreateDelayedTrigger {
+            ability,
+            one_shot: _,
+            until_end_of_turn: _,
+        } => {
+            check_variant("Effect::CreateDelayedTrigger")?;
+            check_triggered_ability(ability)?;
+        }
+        Effect::GrantTrigger {
+            target,
+            ability,
+            until_end_of_turn: _,
+        } => {
+            check_variant("Effect::GrantTrigger")?;
+            check_affected(target)?;
+            check_triggered_ability(ability)?;
+        }
+        Effect::ReflexiveTrigger { ability } => {
+            check_variant("Effect::ReflexiveTrigger")?;
+            check_triggered_ability(ability)?;
+        }
+        Effect::CreateReplacement {
+            replacement,
+            duration: _,
+        } => {
+            check_variant("Effect::CreateReplacement")?;
+            check_replacement_effect(replacement)?;
+        }
+        Effect::CreateTokenCopy {
+            target,
+            count,
+            exceptions,
+            player,
+        } => {
+            check_variant("Effect::CreateTokenCopy")?;
+            check_target_spec(target)?;
+            check_value(count)?;
+            check_player_ref(player)?;
+            for m in exceptions {
+                check_continuous_mod(m)?;
+            }
+        }
+        Effect::CopySpell {
+            target,
+            choose_new_targets: _,
+        } => {
+            check_variant("Effect::CopySpell")?;
+            check_affected(target)?;
+        }
+        Effect::CopyAbility {
+            target,
+            choose_new_targets: _,
+        } => {
+            check_variant("Effect::CopyAbility")?;
+            check_affected(target)?;
+        }
+        Effect::Attach { target } => {
+            check_variant("Effect::Attach")?;
+            check_target_spec(target)?;
+        }
+        Effect::Unattach => {
+            check_variant("Effect::Unattach")?;
+        }
+        Effect::Transform { target } => {
+            check_variant("Effect::Transform")?;
+            check_affected(target)?;
+        }
+        Effect::Flip { target } => {
+            check_variant("Effect::Flip")?;
+            check_affected(target)?;
+        }
+        Effect::Modal(modes) => {
+            check_variant("Effect::Modal")?;
+            for m in &modes.modes {
+                for target in &m.targets {
+                    check_target_spec(target)?;
+                }
+                for e in &m.effects {
+                    check_effect(e)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn check_affected(affected: &Affected) -> Result<(), Unsupported> {
+    match affected {
+        Affected::Target(spec) => {
+            check_variant("Affected::Target")?;
+            check_target_spec(spec)
+        }
+        Affected::Filtered(filter) => {
+            check_variant("Affected::Filtered")?;
+            check_filter(filter)
+        }
+        Affected::Ref(obj) => {
+            check_variant("Affected::Ref")?;
+            check_obj_ref(obj)
+        }
+        Affected::Players(pref) => {
+            check_variant("Affected::Players")?;
+            check_player_ref(pref)
+        }
+    }
+}
+
+fn check_target_spec(spec: &TargetSpec) -> Result<(), Unsupported> {
+    check_target_filter(&spec.filter)
+}
+
+fn check_target_filter(tf: &TargetFilter) -> Result<(), Unsupported> {
+    match tf {
+        TargetFilter::AnyTarget => check_variant("TargetFilter::AnyTarget"),
+        TargetFilter::Player => check_variant("TargetFilter::Player"),
+        TargetFilter::Opponent => check_variant("TargetFilter::Opponent"),
+        TargetFilter::Permanent(f) => {
+            check_variant("TargetFilter::Permanent")?;
+            check_filter(f)
+        }
+        TargetFilter::CardInYourGraveyard(f) => {
+            check_variant("TargetFilter::CardInYourGraveyard")?;
+            check_filter(f)
+        }
+        TargetFilter::Spell(f) => {
+            check_variant("TargetFilter::Spell")?;
+            check_filter(f)
+        }
+        TargetFilter::Ability(f) => {
+            check_variant("TargetFilter::Ability")?;
+            check_filter(f)
+        }
+        TargetFilter::PerOpponent(inner) => {
+            check_variant("TargetFilter::PerOpponent")?;
+            check_target_filter(inner)
+        }
+    }
+}
+
+fn check_player_ref(pref: &PlayerRef) -> Result<(), Unsupported> {
+    match pref {
+        PlayerRef::You => check_variant("PlayerRef::You"),
+        PlayerRef::Controller(obj) => {
+            check_variant("PlayerRef::Controller")?;
+            check_obj_ref(obj)
+        }
+        PlayerRef::Owner(obj) => {
+            check_variant("PlayerRef::Owner")?;
+            check_obj_ref(obj)
+        }
+        PlayerRef::Target(spec) => {
+            check_variant("PlayerRef::Target")?;
+            check_target_spec(spec)
+        }
+        PlayerRef::Each(f) => {
+            check_variant("PlayerRef::Each")?;
+            check_filter(f)
+        }
+        PlayerRef::TriggeringPlayer => check_variant("PlayerRef::TriggeringPlayer"),
+    }
+}
+
+fn check_obj_ref(obj: &ObjRef) -> Result<(), Unsupported> {
+    match obj {
+        ObjRef::Target(_) => check_variant("ObjRef::Target"),
+        ObjRef::Source => check_variant("ObjRef::Source"),
+        ObjRef::Result(_) => check_variant("ObjRef::Result"),
+        ObjRef::Triggering => check_variant("ObjRef::Triggering"),
+    }
+}
+
+fn check_counter_kind(counter: CounterKind) -> Result<(), Unsupported> {
+    let name = match counter {
+        CounterKind::P1P1 => "CounterKind::P1P1",
+        CounterKind::M1M1 => "CounterKind::M1M1",
+        CounterKind::Loyalty => "CounterKind::Loyalty",
+        CounterKind::Defense => "CounterKind::Defense",
+        CounterKind::Lore => "CounterKind::Lore",
+        CounterKind::Shield => "CounterKind::Shield",
+        CounterKind::Stun => "CounterKind::Stun",
+    };
+    check_variant(name)
+}
+
+fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
+    match cond {
+        Condition::Compare { lhs, cmp: _, rhs } => {
+            check_variant("Condition::Compare")?;
+            check_value(lhs)?;
+            check_value(rhs)?;
+        }
+        Condition::ControlCount {
+            filter,
+            cmp: _,
+            count,
+        } => {
+            check_variant("Condition::ControlCount")?;
+            check_filter(filter)?;
+            check_value(count)?;
+        }
+        Condition::YourTurn => {
+            check_variant("Condition::YourTurn")?;
+        }
+        Condition::YouControl(filter) => {
+            check_variant("Condition::YouControl")?;
+            check_filter(filter)?;
+        }
+        Condition::TargetsMatch(filter) => {
+            check_variant("Condition::TargetsMatch")?;
+            check_filter(filter)?;
+        }
+        Condition::Not(inner) => {
+            check_variant("Condition::Not")?;
+            check_condition(inner)?;
+        }
+        Condition::LifeTotal {
+            player,
+            cmp: _,
+            value,
+        } => {
+            check_variant("Condition::LifeTotal")?;
+            check_player_ref(player)?;
+            check_value(value)?;
+        }
+        Condition::HasCounter { target, counter } => {
+            check_variant("Condition::HasCounter")?;
+            check_obj_ref(target)?;
+            check_counter_kind(*counter)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_value(val: &Value) -> Result<(), Unsupported> {
+    match val {
+        Value::Fixed(_) => check_variant("Value::Fixed"),
+        Value::X => check_variant("Value::X"),
+        Value::EventAmount => check_variant("Value::EventAmount"),
+        Value::Property { of, prop } => {
+            check_variant("Value::Property")?;
+            check_obj_ref(of)?;
+            check_obj_property(prop)?;
+            Ok(())
+        }
+        Value::Count(obj) => {
+            check_variant("Value::Count")?;
+            check_obj_ref(obj)
+        }
+        Value::OtherSpellsCastThisTurn => check_variant("Value::OtherSpellsCastThisTurn"),
+        Value::CountMatching(filter) => {
+            check_variant("Value::CountMatching")?;
+            check_filter(filter)
+        }
+        Value::Sum(a, b) => {
+            check_variant("Value::Sum")?;
+            check_value(a)?;
+            check_value(b)
+        }
+        Value::Product(a, b) => {
+            check_variant("Value::Product")?;
+            check_value(a)?;
+            check_value(b)
+        }
+        Value::Difference(a, b) => {
+            check_variant("Value::Difference")?;
+            check_value(a)?;
+            check_value(b)
+        }
+        Value::GreatestPower(filter) => {
+            check_variant("Value::GreatestPower")?;
+            check_filter(filter)
+        }
+        Value::CardsDrawnThisTurn(pref) => {
+            check_variant("Value::CardsDrawnThisTurn")?;
+            check_player_ref(pref)
+        }
+    }
+}
+
+fn check_obj_property(prop: &ObjProperty) -> Result<(), Unsupported> {
+    match prop {
+        ObjProperty::Power => check_variant("ObjProperty::Power"),
+        ObjProperty::Toughness => check_variant("ObjProperty::Toughness"),
+        ObjProperty::ManaValue => check_variant("ObjProperty::ManaValue"),
+        ObjProperty::Controller => check_variant("ObjProperty::Controller"),
+        ObjProperty::Owner => check_variant("ObjProperty::Owner"),
+        ObjProperty::Colors => check_variant("ObjProperty::Colors"),
+        ObjProperty::CardTypes => check_variant("ObjProperty::CardTypes"),
+        ObjProperty::Subtypes => check_variant("ObjProperty::Subtypes"),
+        ObjProperty::CounterCount(c) => {
+            check_variant("ObjProperty::CounterCount")?;
+            check_counter_kind(*c)
+        }
+    }
+}
+
+fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
+    match m {
+        ContinuousModification::Copy {
+            values: _,
+            exceptions,
+        } => {
+            check_variant("ContinuousModification::Copy")?;
+            for exc in exceptions {
+                check_continuous_mod(exc)?;
+            }
+        }
+        ContinuousModification::ChangeController(_) => {
+            check_variant("ContinuousModification::ChangeController")?;
+        }
+        ContinuousModification::TextChange { from: _, to: _ } => {
+            check_variant("ContinuousModification::TextChange")?;
+        }
+        ContinuousModification::AddType(_) => {
+            check_variant("ContinuousModification::AddType")?;
+        }
+        ContinuousModification::SetType(_) => {
+            check_variant("ContinuousModification::SetType")?;
+        }
+        ContinuousModification::AddSubtype(_) => {
+            check_variant("ContinuousModification::AddSubtype")?;
+        }
+        ContinuousModification::SetSubtype(_) => {
+            check_variant("ContinuousModification::SetSubtype")?;
+        }
+        ContinuousModification::AddAllCreatureTypes => {
+            check_variant("ContinuousModification::AddAllCreatureTypes")?;
+        }
+        ContinuousModification::AddColor(_) => {
+            check_variant("ContinuousModification::AddColor")?;
+        }
+        ContinuousModification::SetColors(_) => {
+            check_variant("ContinuousModification::SetColors")?;
+        }
+        ContinuousModification::AddKeyword(kw) => {
+            check_variant("ContinuousModification::AddKeyword")?;
+            check_keyword(*kw)?;
+        }
+        ContinuousModification::RemoveKeyword(kw) => {
+            check_variant("ContinuousModification::RemoveKeyword")?;
+            check_keyword(*kw)?;
+        }
+        ContinuousModification::AddAbility(ab) => {
+            check_variant("ContinuousModification::AddAbility")?;
+            check_ability(ab)?;
+        }
+        ContinuousModification::LoseAllAbilities => {
+            check_variant("ContinuousModification::LoseAllAbilities")?;
+        }
+        ContinuousModification::SetPtCda { power, toughness } => {
+            check_variant("ContinuousModification::SetPtCda")?;
+            check_value(power)?;
+            check_value(toughness)?;
+        }
+        ContinuousModification::SetPt { power, toughness } => {
+            check_variant("ContinuousModification::SetPt")?;
+            check_value(power)?;
+            check_value(toughness)?;
+        }
+        ContinuousModification::ModifyPt { .. } => {
+            check_variant("ContinuousModification::ModifyPt")?;
+        }
+        ContinuousModification::ModifyPtValue { power, toughness } => {
+            check_variant("ContinuousModification::ModifyPtValue")?;
+            check_value(power)?;
+            check_value(toughness)?;
+        }
+        ContinuousModification::SwitchPt => {
+            check_variant("ContinuousModification::SwitchPt")?;
+        }
+        ContinuousModification::CantAttack => {
+            check_variant("ContinuousModification::CantAttack")?;
+        }
+        ContinuousModification::CantBlock => {
+            check_variant("ContinuousModification::CantBlock")?;
+        }
+        ContinuousModification::CantBeBlocked => {
+            check_variant("ContinuousModification::CantBeBlocked")?;
+        }
+        ContinuousModification::AttacksEachCombatIfAble => {
+            check_variant("ContinuousModification::AttacksEachCombatIfAble")?;
+        }
+        ContinuousModification::CostReduction(_) => {
+            check_variant("ContinuousModification::CostReduction")?;
+        }
+        ContinuousModification::CostIncrease(_) => {
+            check_variant("ContinuousModification::CostIncrease")?;
+        }
+        ContinuousModification::CostReductionGeneric(_) => {
+            check_variant("ContinuousModification::CostReductionGeneric")?;
+        }
+        ContinuousModification::CantBeBlockedByMoreThanOne => {
+            check_variant("ContinuousModification::CantBeBlockedByMoreThanOne")?;
+        }
+    }
+    Ok(())
+}
+
+fn check_replacement_effect(repl: &ReplacementEffect) -> Result<(), Unsupported> {
+    check_replacement_kind(&repl.kind)?;
+    if let Some(cond) = &repl.condition {
+        check_condition(cond)?;
+    }
+    Ok(())
+}
+
+fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
+    match kind {
+        ReplacementKind::EntersTapped { filter } => {
+            check_variant("ReplacementKind::EntersTapped")?;
+            if let Some(f) = filter {
+                check_filter(f)?;
+            }
+        }
+        ReplacementKind::EntersWithCounters {
+            filter,
+            counter,
+            count,
+        } => {
+            check_variant("ReplacementKind::EntersWithCounters")?;
+            if let Some(f) = filter {
+                check_filter(f)?;
+            }
+            check_counter_kind(*counter)?;
+            check_value(count)?;
+        }
+        ReplacementKind::AsEntersChoose { choice } => {
+            check_variant("ReplacementKind::AsEntersChoose")?;
+            check_as_enters_choice(*choice)?;
+        }
+        ReplacementKind::EntersAsCopy { filter, exceptions } => {
+            check_variant("ReplacementKind::EntersAsCopy")?;
+            if let Some(f) = filter {
+                check_filter(f)?;
+            }
+            for exc in exceptions {
+                check_continuous_mod(exc)?;
+            }
+        }
+        ReplacementKind::ZoneChange {
+            filter,
+            from: _,
+            to: _,
+            replacement_to: _,
+        } => {
+            check_variant("ReplacementKind::ZoneChange")?;
+            if let Some(f) = filter {
+                check_filter(f)?;
+            }
+        }
+        ReplacementKind::Draw {
+            player,
+            step,
+            action,
+        } => {
+            check_variant("ReplacementKind::Draw")?;
+            check_player_filter(player)?;
+            if let Some(st) = step {
+                check_step_pattern(*st)?;
+            }
+            check_draw_replacement_action(*action)?;
+        }
+        ReplacementKind::Damage {
+            source_filter,
+            target_filter,
+            is_combat: _,
+            modification,
+        } => {
+            check_variant("ReplacementKind::Damage")?;
+            if let Some(f) = source_filter {
+                check_filter(f)?;
+            }
+            if let Some(tf) = target_filter {
+                check_damage_target_filter(tf)?;
+            }
+            check_damage_modification(modification)?;
+        }
+        ReplacementKind::DamageCantBePrevented => {
+            check_variant("ReplacementKind::DamageCantBePrevented")?;
+        }
+        ReplacementKind::TokenCreation {
+            player,
+            multiplier: _,
+        } => {
+            check_variant("ReplacementKind::TokenCreation")?;
+            check_player_filter(player)?;
+        }
+        ReplacementKind::LifeGain {
+            player,
+            modification,
+        } => {
+            check_variant("ReplacementKind::LifeGain")?;
+            check_player_filter(player)?;
+            check_lifegain_modification(modification)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_as_enters_choice(choice: AsEntersChoice) -> Result<(), Unsupported> {
+    let name = match choice {
+        AsEntersChoice::Color => "AsEntersChoice::Color",
+        AsEntersChoice::Opponent => "AsEntersChoice::Opponent",
+        AsEntersChoice::CardType => "AsEntersChoice::CardType",
+    };
+    check_variant(name)
+}
+
+fn check_draw_replacement_action(action: DrawReplacementAction) -> Result<(), Unsupported> {
+    let name = match action {
+        DrawReplacementAction::Skip => "DrawReplacementAction::Skip",
+        DrawReplacementAction::ExileTopCard => "DrawReplacementAction::ExileTopCard",
+    };
+    check_variant(name)
+}
+
+fn check_damage_modification(m: &DamageModification) -> Result<(), Unsupported> {
+    match m {
+        DamageModification::Double => check_variant("DamageModification::Double"),
+        DamageModification::PreventAll => check_variant("DamageModification::PreventAll"),
+        DamageModification::PreventNext(v) => {
+            check_variant("DamageModification::PreventNext")?;
+            check_value(v)
+        }
+        DamageModification::Add(v) => {
+            check_variant("DamageModification::Add")?;
+            check_value(v)
+        }
+    }
+}
+
+fn check_lifegain_modification(m: &LifeGainModification) -> Result<(), Unsupported> {
+    match m {
+        LifeGainModification::Add(v) => {
+            check_variant("LifeGainModification::Add")?;
+            check_value(v)
+        }
+        LifeGainModification::Double => check_variant("LifeGainModification::Double"),
+    }
+}
+
+fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
+    match filter {
+        Filter::SelfRef => check_variant("Filter::SelfRef"),
+        Filter::TriggeredAbility => check_variant("Filter::TriggeredAbility"),
+        Filter::ActivatedAbility => check_variant("Filter::ActivatedAbility"),
+        Filter::AttachedToSelf => check_variant("Filter::AttachedToSelf"),
+        Filter::HasType(_) => check_variant("Filter::HasType"),
+        Filter::HasSupertype(_) => check_variant("Filter::HasSupertype"),
+        Filter::HasSubtype(_) => check_variant("Filter::HasSubtype"),
+        Filter::SubtypeBatch(batch) => {
+            check_variant("Filter::SubtypeBatch")?;
+            check_subtype_batch(*batch)
+        }
+        Filter::Controller(ctrl) => {
+            check_variant("Filter::Controller")?;
+            check_target_controller(*ctrl)
+        }
+        Filter::ControlledByPlayer(_) => check_variant("Filter::ControlledByPlayer"),
+        Filter::Color(_) => check_variant("Filter::Color"),
+        Filter::Tapped => check_variant("Filter::Tapped"),
+        Filter::Attacking => check_variant("Filter::Attacking"),
+        Filter::DealtDamageThisTurn => check_variant("Filter::DealtDamageThisTurn"),
+        Filter::PropertyCompare {
+            prop,
+            cmp: _,
+            value,
+        } => {
+            check_variant("Filter::PropertyCompare")?;
+            check_obj_property(prop)?;
+            check_value(value)
+        }
+        Filter::And(filters) => {
+            check_variant("Filter::And")?;
+            for f in filters {
+                check_filter(f)?;
+            }
+            Ok(())
+        }
+        Filter::Or(filters) => {
+            check_variant("Filter::Or")?;
+            for f in filters {
+                check_filter(f)?;
+            }
+            Ok(())
+        }
+        Filter::Not(inner) => {
+            check_variant("Filter::Not")?;
+            check_filter(inner)
+        }
+    }
+}
+
+fn check_subtype_batch(batch: SubtypeBatchKind) -> Result<(), Unsupported> {
+    let name = match batch {
+        SubtypeBatchKind::Outlaw => "SubtypeBatchKind::Outlaw",
+    };
+    check_variant(name)
+}
+
+fn check_target_controller(ctrl: TargetController) -> Result<(), Unsupported> {
+    let name = match ctrl {
+        TargetController::You => "TargetController::You",
+        TargetController::Opponent => "TargetController::Opponent",
+    };
+    check_variant(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table_casts_adventure_cards_from_exile() {
+        use mtg_ir::CardLayout;
+        assert_eq!(table_lack(CardLayout::Adventure), None);
+        assert_eq!(table_lack(CardLayout::Normal), None);
+        assert_eq!(table_lack(CardLayout::Transform), None);
+        assert_eq!(
+            TableLack::CastFromExile.message(),
+            "Casting from exile is not available in the table yet"
+        );
+    }
+
+    thread_local! {
+        static SEEN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    fn assert_classified(name: &'static str, engine_implemented: bool) {
+        SEEN.with(|seen| seen.borrow_mut().push(name));
+        let in_unsupported = UNSUPPORTED_IR_VARIANTS.contains(&name);
+        if engine_implemented {
+            assert!(
+                !in_unsupported,
+                "Variant {name} is implemented by the engine but also listed in UNSUPPORTED_IR_VARIANTS"
+            );
+        } else {
+            assert!(
+                in_unsupported,
+                "Variant {name} is NOT implemented by the engine and must be listed in UNSUPPORTED_IR_VARIANTS"
+            );
+        }
+    }
+
+    #[test]
+    fn test_all_ir_enum_variants_are_classified() {
+        // 1. Cost
+        let dummy_mana = mtg_ir::mana::ManaCost::default();
+        let dummy_val = Value::Fixed(mtg_ir::Qty::ZERO);
+        let dummy_filter = Filter::SelfRef;
+        let costs = [
+            (Cost::Mana(dummy_mana.clone()), true),
+            (Cost::Tap, true),
+            (Cost::SacrificeSelf, true),
+            (
+                Cost::Sacrifice {
+                    filter: dummy_filter.clone(),
+                    count: dummy_val.clone(),
+                },
+                true,
+            ),
+            (Cost::PayLife(dummy_val.clone()), true),
+            (Cost::Loyalty(1), true),
+            (Cost::Crew(1), true),
+            (Cost::DiscardCard(dummy_val.clone()), false),
+            (Cost::Kicker(dummy_mana.clone()), true),
+            (Cost::Flashback(dummy_mana), true),
+        ];
+        for (c, implemented) in &costs {
+            let name = match c {
+                Cost::Mana(_) => "Cost::Mana",
+                Cost::Tap => "Cost::Tap",
+                Cost::SacrificeSelf => "Cost::SacrificeSelf",
+                Cost::Sacrifice { .. } => "Cost::Sacrifice",
+                Cost::PayLife(_) => "Cost::PayLife",
+                Cost::Loyalty(_) => "Cost::Loyalty",
+                Cost::Crew(_) => "Cost::Crew",
+                Cost::DiscardCard(_) => "Cost::DiscardCard",
+                Cost::Kicker(_) => "Cost::Kicker",
+                Cost::Flashback(_) => "Cost::Flashback",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 2. Trigger
+        let triggers = [
+            (
+                Trigger::Event {
+                    event: EventPattern::Dies {
+                        filter: dummy_filter.clone(),
+                    },
+                    one_or_more: false,
+                },
+                true,
+            ),
+            (
+                Trigger::Phase {
+                    step: StepPattern::BeginningOfUpkeep,
+                    whose: PlayerFilter::You,
+                },
+                true,
+            ),
+            (Trigger::State(Condition::YourTurn), false),
+        ];
+        for (t, implemented) in &triggers {
+            let name = match t {
+                Trigger::Event { .. } => "Trigger::Event",
+                Trigger::Phase { .. } => "Trigger::Phase",
+                Trigger::State(_) => "Trigger::State",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 3. EventPattern
+        let patterns = [
+            (
+                EventPattern::ZoneChange {
+                    filter: dummy_filter.clone(),
+                    from: None,
+                    to: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::Dies {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::SpellCast {
+                    filter: dummy_filter.clone(),
+                    caster: PlayerFilter::You,
+                    order: None,
+                    from_zone: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::SpellCopied {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::AbilityActivated {
+                    filter: dummy_filter.clone(),
+                    not_mana: false,
+                },
+                true,
+            ),
+            (
+                EventPattern::Attacks {
+                    filter: dummy_filter.clone(),
+                    alone: false,
+                },
+                true,
+            ),
+            (
+                EventPattern::AttacksTarget {
+                    attacker: dummy_filter.clone(),
+                    target: AttackTargetFilter::Any,
+                },
+                true,
+            ),
+            (
+                EventPattern::Blocks {
+                    blocker: dummy_filter.clone(),
+                    attacker: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::BecomesBlocked {
+                    attacker: dummy_filter.clone(),
+                    blocker: None,
+                },
+                false,
+            ),
+            (
+                EventPattern::DealsDamage {
+                    source: dummy_filter.clone(),
+                    target: DamageTargetFilter::Any,
+                    combat_only: false,
+                },
+                true,
+            ),
+            (
+                EventPattern::DealtDamage {
+                    target: dummy_filter.clone(),
+                    combat_only: false,
+                },
+                true,
+            ),
+            (
+                EventPattern::LifeGained {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::LifeLost {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::DrawCard {
+                    player: PlayerFilter::You,
+                    order: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::Discards {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::BecomesTapped {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::BecomesUntapped {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::CounterAdded {
+                    filter: dummy_filter.clone(),
+                    counter: Some(CounterKind::P1P1),
+                },
+                true,
+            ),
+            (
+                EventPattern::CounterRemoved {
+                    filter: dummy_filter.clone(),
+                    counter: Some(CounterKind::P1P1),
+                },
+                true,
+            ),
+            (
+                EventPattern::TokenCreated {
+                    filter: dummy_filter.clone(),
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::Sacrificed {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::LandPlayed {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::BecomesTarget {
+                    target: dummy_filter.clone(),
+                    targeter: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::Unblocked {
+                    attacker: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::CounterSpell {
+                    target: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::SearchesLibrary {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::Shuffles {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::LosesGame {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::Transforms {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::TurnedFaceUp {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Attached {
+                    attachment: dummy_filter.clone(),
+                    target: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::Unattached {
+                    attachment: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::SagaChapter {
+                    saga: dummy_filter.clone(),
+                    chapter: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::BattleDefeated {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Scry {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::Surveil {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
+                EventPattern::Explore {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Cycle {
+                    player: PlayerFilter::You,
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Crew {
+                    vehicle: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Equip {
+                    equipment: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Fight {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (
+                EventPattern::Proliferate {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+        ];
+        for (p, implemented) in &patterns {
+            let name = match p {
+                EventPattern::ZoneChange { .. } => "EventPattern::ZoneChange",
+                EventPattern::Dies { .. } => "EventPattern::Dies",
+                EventPattern::SpellCast { .. } => "EventPattern::SpellCast",
+                EventPattern::SpellCopied { .. } => "EventPattern::SpellCopied",
+                EventPattern::AbilityActivated { .. } => "EventPattern::AbilityActivated",
+                EventPattern::Attacks { .. } => "EventPattern::Attacks",
+                EventPattern::AttacksTarget { .. } => "EventPattern::AttacksTarget",
+                EventPattern::Blocks { .. } => "EventPattern::Blocks",
+                EventPattern::BecomesBlocked { .. } => "EventPattern::BecomesBlocked",
+                EventPattern::DealsDamage { .. } => "EventPattern::DealsDamage",
+                EventPattern::DealtDamage { .. } => "EventPattern::DealtDamage",
+                EventPattern::LifeGained { .. } => "EventPattern::LifeGained",
+                EventPattern::LifeLost { .. } => "EventPattern::LifeLost",
+                EventPattern::DrawCard { .. } => "EventPattern::DrawCard",
+                EventPattern::Discards { .. } => "EventPattern::Discards",
+                EventPattern::BecomesTapped { .. } => "EventPattern::BecomesTapped",
+                EventPattern::BecomesUntapped { .. } => "EventPattern::BecomesUntapped",
+                EventPattern::CounterAdded { .. } => "EventPattern::CounterAdded",
+                EventPattern::CounterRemoved { .. } => "EventPattern::CounterRemoved",
+                EventPattern::TokenCreated { .. } => "EventPattern::TokenCreated",
+                EventPattern::Sacrificed { .. } => "EventPattern::Sacrificed",
+                EventPattern::LandPlayed { .. } => "EventPattern::LandPlayed",
+                EventPattern::BecomesTarget { .. } => "EventPattern::BecomesTarget",
+                EventPattern::Unblocked { .. } => "EventPattern::Unblocked",
+                EventPattern::CounterSpell { .. } => "EventPattern::CounterSpell",
+                EventPattern::SearchesLibrary { .. } => "EventPattern::SearchesLibrary",
+                EventPattern::Shuffles { .. } => "EventPattern::Shuffles",
+                EventPattern::LosesGame { .. } => "EventPattern::LosesGame",
+                EventPattern::Transforms { .. } => "EventPattern::Transforms",
+                EventPattern::TurnedFaceUp { .. } => "EventPattern::TurnedFaceUp",
+                EventPattern::Attached { .. } => "EventPattern::Attached",
+                EventPattern::Unattached { .. } => "EventPattern::Unattached",
+                EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
+                EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
+                EventPattern::Scry { .. } => "EventPattern::Scry",
+                EventPattern::Surveil { .. } => "EventPattern::Surveil",
+                EventPattern::Explore { .. } => "EventPattern::Explore",
+                EventPattern::Cycle { .. } => "EventPattern::Cycle",
+                EventPattern::Crew { .. } => "EventPattern::Crew",
+                EventPattern::Equip { .. } => "EventPattern::Equip",
+                EventPattern::Fight { .. } => "EventPattern::Fight",
+                EventPattern::Proliferate { .. } => "EventPattern::Proliferate",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 4. AttackTargetFilter
+        let at_targets = [
+            (AttackTargetFilter::Any, true),
+            (AttackTargetFilter::Player(PlayerFilter::You), true),
+            (AttackTargetFilter::Planeswalker, false),
+            (AttackTargetFilter::Battle, false),
+        ];
+        for (at, implemented) in &at_targets {
+            let name = match at {
+                AttackTargetFilter::Any => "AttackTargetFilter::Any",
+                AttackTargetFilter::Player(_) => "AttackTargetFilter::Player",
+                AttackTargetFilter::Planeswalker => "AttackTargetFilter::Planeswalker",
+                AttackTargetFilter::Battle => "AttackTargetFilter::Battle",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 5. DamageTargetFilter
+        let dt_targets = [
+            (DamageTargetFilter::Any, true),
+            (DamageTargetFilter::Player(PlayerFilter::You), true),
+            (DamageTargetFilter::PlayerOrPlaneswalker, true),
+            (
+                DamageTargetFilter::Creature(Some(dummy_filter.clone())),
+                true,
+            ),
+            (DamageTargetFilter::Planeswalker, false),
+            (DamageTargetFilter::Battle, false),
+        ];
+        for (dt, implemented) in &dt_targets {
+            let name = match dt {
+                DamageTargetFilter::Any => "DamageTargetFilter::Any",
+                DamageTargetFilter::Player(_) => "DamageTargetFilter::Player",
+                DamageTargetFilter::PlayerOrPlaneswalker => {
+                    "DamageTargetFilter::PlayerOrPlaneswalker"
+                }
+                DamageTargetFilter::Creature(_) => "DamageTargetFilter::Creature",
+                DamageTargetFilter::Planeswalker => "DamageTargetFilter::Planeswalker",
+                DamageTargetFilter::Battle => "DamageTargetFilter::Battle",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 6. PlayerFilter
+        let p_filters = [
+            (PlayerFilter::You, true),
+            (PlayerFilter::Opponent, true),
+            (PlayerFilter::Any, true),
+            (PlayerFilter::Defending, true),
+            (PlayerFilter::Triggering, true),
+            (PlayerFilter::ControllerOf(ObjRef::Source), false),
+        ];
+        for (pf, implemented) in &p_filters {
+            let name = match pf {
+                PlayerFilter::You => "PlayerFilter::You",
+                PlayerFilter::Opponent => "PlayerFilter::Opponent",
+                PlayerFilter::Any => "PlayerFilter::Any",
+                PlayerFilter::Defending => "PlayerFilter::Defending",
+                PlayerFilter::Triggering => "PlayerFilter::Triggering",
+                PlayerFilter::ControllerOf(_) => "PlayerFilter::ControllerOf",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // 7. ObjProperty
+        let props = [
+            (ObjProperty::Power, true),
+            (ObjProperty::Toughness, true),
+            (ObjProperty::ManaValue, true),
+            (ObjProperty::Controller, false),
+            (ObjProperty::Owner, false),
+            (ObjProperty::Colors, false),
+            (ObjProperty::CardTypes, false),
+            (ObjProperty::Subtypes, false),
+            (ObjProperty::CounterCount(CounterKind::P1P1), true),
+        ];
+        for (pr, implemented) in &props {
+            let name = match pr {
+                ObjProperty::Power => "ObjProperty::Power",
+                ObjProperty::Toughness => "ObjProperty::Toughness",
+                ObjProperty::ManaValue => "ObjProperty::ManaValue",
+                ObjProperty::Controller => "ObjProperty::Controller",
+                ObjProperty::Owner => "ObjProperty::Owner",
+                ObjProperty::Colors => "ObjProperty::Colors",
+                ObjProperty::CardTypes => "ObjProperty::CardTypes",
+                ObjProperty::Subtypes => "ObjProperty::Subtypes",
+                ObjProperty::CounterCount(_) => "ObjProperty::CounterCount",
+            };
+            assert_classified(name, *implemented);
+        }
+
+        // Every listed name must be a real variant the enumeration above visited, so a stale or
+        // misspelled entry cannot hide.
+        SEEN.with(|seen| {
+            let seen = seen.borrow();
+            for listed in UNSUPPORTED_IR_VARIANTS {
+                assert!(
+                    seen.contains(listed),
+                    "UNSUPPORTED_IR_VARIANTS lists {listed}, which no IR enum produces"
+                );
+            }
+        });
+    }
+}

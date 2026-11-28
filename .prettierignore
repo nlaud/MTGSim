@@ -22,3 +22,5 @@ data
 data/**
 apps/web/src/generated
 apps/web/src/generated/**
+snapshots
+snapshots/**

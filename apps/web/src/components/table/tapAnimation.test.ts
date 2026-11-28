@@ -2,30 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FullView } from '../../generated/FullView';
 import type { Group } from '../../generated/Group';
 import { findTapChanges } from './tapAnimation';
+import { permanent } from './testGroups';
 
 function land(id: number, qty: string, tapped: boolean, card = 'forest'): Group {
-  return {
-    id,
-    qty,
-    pinned: false,
-    state: {
-      kind: { kind: 'card', value: card },
-      owner: 0,
-      controller: 0,
-      tapped,
-      faceDown: false,
-      summoningSick: false,
-      counters: {},
-      markedDamage: 0,
-      deathtouchDamage: false,
-      powerModifier: 0,
-      toughnessModifier: 0,
-      grantedKeywords: [],
-      targets: [],
-      attacking: null,
-      blocking: null,
-    },
-  };
+  return permanent(id, card, { tapped }, qty);
 }
 
 const view = (battlefield: Group[]) => ({ battlefield }) as unknown as FullView;

@@ -103,6 +103,7 @@ fn test_beast_within_shape_ir() {
             subtypes: vec!["Beast".to_string()],
             card_types: vec![],
             keywords: vec![],
+            abilities: vec![],
             player: PlayerRef::Controller(ObjRef::Target(0)),
         },
     ];
@@ -120,7 +121,9 @@ fn test_bane_of_progress_shape_ir() {
             ])),
         },
         Effect::PutCounters {
-            target: TargetSpec::single(TargetFilter::Permanent(Filter::And(vec![]))),
+            target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::Permanent(
+                Filter::And(vec![]),
+            ))),
             counter: CounterKind::P1P1,
             count: Value::Count(ObjRef::Result(0)),
         },
@@ -142,7 +145,7 @@ fn test_non_power_property_ir() {
 
     // Non-power property shape: deal damage equal to its toughness
     let damage_eff = Effect::DealDamage {
-        target: TargetSpec::single(TargetFilter::AnyTarget),
+        target: mtg_ir::effect::Affected::Target(TargetSpec::single(TargetFilter::AnyTarget)),
         amount: Value::Property {
             of: ObjRef::Target(0),
             prop: ObjProperty::Toughness,
@@ -170,6 +173,7 @@ fn test_mana_production_and_cost_ir() {
             mana: ManaProduction::any_combination(Value::Fixed(Qty::ONE), ManaColor::FIVE.to_vec()),
         }],
         is_mana_ability: true,
+        restrictions: vec![],
     };
 
     let face = CardFace {

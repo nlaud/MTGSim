@@ -273,6 +273,7 @@ export function DamageAssignDialog({
               type="submit"
               className="btn2 pri"
               data-space-primary=""
+              data-sound="confirm"
               disabled={problem !== null}
             >
               Assign damage

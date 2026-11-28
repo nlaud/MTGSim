@@ -568,7 +568,15 @@ impl CardDatabase {
                     if current_hash == cached_hash {
                         if status_str == "implemented" {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
-                                return Ok((face, SupportStatus::Implemented));
+                                match mtg_core::support::engine_supports(&face) {
+                                    Ok(()) => return Ok((face, SupportStatus::Implemented)),
+                                    Err(e) => {
+                                        return Ok((
+                                            face,
+                                            SupportStatus::Unimplemented(e.to_string()),
+                                        ));
+                                    }
+                                }
                             }
                         } else if status_str == "partial" {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
@@ -578,6 +586,22 @@ impl CardDatabase {
                                 ));
                             }
                         } else {
+                            if let Some(mut override_face) =
+                                crate::overrides::get_override(oracle_id)
+                            {
+                                let name: String = conn
+                                    .query_row(
+                                        "SELECT name FROM cards WHERE oracle_id = ?1",
+                                        params![oracle_id],
+                                        |row| row.get(0),
+                                    )
+                                    .unwrap_or_else(|_| oracle_id.to_string());
+                                override_face.name = name;
+                                return Ok((
+                                    override_face,
+                                    SupportStatus::Partial("Card uses an override".to_string()),
+                                ));
+                            }
                             let name: String = conn
                                 .query_row(
                                     "SELECT name FROM cards WHERE oracle_id = ?1",
@@ -631,19 +655,43 @@ impl CardDatabase {
             },
             detail.power.as_deref(),
             detail.toughness.as_deref(),
+            detail.loyalty.as_deref(),
+            detail.defense.as_deref(),
         );
 
         let (face, status, status_str, reason) = match parse_result {
-            Ok(face) => (face, SupportStatus::Implemented, "implemented", None),
+            Ok(face) => match mtg_core::support::engine_supports(&face) {
+                Ok(()) => (face, SupportStatus::Implemented, "implemented", None),
+                Err(e) => {
+                    let reason = e.to_string();
+                    (
+                        face,
+                        SupportStatus::Unimplemented(reason.clone()),
+                        "unimplemented",
+                        Some(reason),
+                    )
+                }
+            },
             Err(e) => {
-                let reason = e.to_string();
-                let inert = mtg_ir::CardFace::inert(&detail.name);
-                (
-                    inert,
-                    SupportStatus::Unimplemented(reason.clone()),
-                    "unimplemented",
-                    Some(reason),
-                )
+                if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
+                    override_face.name = detail.name.clone();
+                    let reason = "Card uses an override".to_string();
+                    (
+                        override_face,
+                        SupportStatus::Partial(reason.clone()),
+                        "partial",
+                        Some(reason),
+                    )
+                } else {
+                    let reason = e.to_string();
+                    let inert = mtg_ir::CardFace::inert(&detail.name);
+                    (
+                        inert,
+                        SupportStatus::Unimplemented(reason.clone()),
+                        "unimplemented",
+                        Some(reason),
+                    )
+                }
             }
         };
 
@@ -659,6 +707,146 @@ impl CardDatabase {
         }
 
         Ok((face, status))
+    }
+
+    /// Looks up a card and returns its full engine `CardDef` with all parsed faces and layout.
+    pub fn get_or_parse_card_def(
+        &self,
+        oracle_id: &str,
+    ) -> Result<(mtg_core::CardDef, SupportStatus), rusqlite::Error> {
+        let detail = match self.get_card(oracle_id)? {
+            Some(d) => d,
+            None => {
+                let inert = mtg_core::CardDef::new(oracle_id, oracle_id, Vec::new());
+                return Ok((
+                    inert,
+                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                ));
+            }
+        };
+
+        let layout = mtg_ir::CardLayout::from_scryfall_layout(&detail.layout);
+
+        if layout == mtg_ir::CardLayout::Prototype && detail.faces.len() <= 1 {
+            let parsed = mtg_text::parse_card_faces(
+                &detail.name,
+                if detail.mana_cost.is_empty() {
+                    None
+                } else {
+                    Some(&detail.mana_cost)
+                },
+                &detail.type_line,
+                if detail.oracle_text.is_empty() {
+                    None
+                } else {
+                    Some(&detail.oracle_text)
+                },
+                detail.power.as_deref(),
+                detail.toughness.as_deref(),
+                None,
+                None,
+            );
+            match parsed {
+                Ok(faces) => {
+                    let mut all_engine_ok = true;
+                    let mut first_err = None;
+                    for f in &faces {
+                        if let Err(e) = mtg_core::support::engine_supports(f) {
+                            all_engine_ok = false;
+                            if first_err.is_none() {
+                                first_err = Some(e.to_string());
+                            }
+                        }
+                    }
+                    let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, faces);
+                    if all_engine_ok {
+                        return Ok((card_def, SupportStatus::Implemented));
+                    } else {
+                        return Ok((
+                            card_def,
+                            SupportStatus::Unimplemented(first_err.unwrap_or_default()),
+                        ));
+                    }
+                }
+                Err(e) => {
+                    let inert = mtg_ir::CardFace::inert(&detail.name);
+                    let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![inert]);
+                    return Ok((card_def, SupportStatus::Unimplemented(e.to_string())));
+                }
+            }
+        }
+
+        if detail.faces.len() > 1 {
+            let mut parsed_faces = Vec::new();
+            let mut all_ok = true;
+            let mut used_override = false;
+            let mut first_err = None;
+
+            for f in &detail.faces {
+                match mtg_text::parse_single_face(
+                    &f.name,
+                    if f.mana_cost.is_empty() {
+                        None
+                    } else {
+                        Some(&f.mana_cost)
+                    },
+                    &f.type_line,
+                    if f.oracle_text.is_empty() {
+                        None
+                    } else {
+                        Some(&f.oracle_text)
+                    },
+                    f.power.as_deref(),
+                    f.toughness.as_deref(),
+                    None,
+                    None,
+                ) {
+                    Ok(parsed) => parsed_faces.push(parsed),
+                    Err(e) => {
+                        if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
+                            override_face.name = f.name.clone();
+                            used_override = true;
+                            parsed_faces.push(override_face);
+                        } else {
+                            all_ok = false;
+                            if first_err.is_none() {
+                                first_err = Some(e.to_string());
+                            }
+                            parsed_faces.push(mtg_ir::CardFace::inert(&f.name));
+                        }
+                    }
+                }
+            }
+
+            let mut engine_err = None;
+            if all_ok && !used_override {
+                for f in &parsed_faces {
+                    if let Err(e) = mtg_core::support::engine_supports(f) {
+                        engine_err = Some(e.to_string());
+                        break;
+                    }
+                }
+            }
+
+            let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
+            let table_lack = mtg_core::support::table_lack(layout);
+            let status = if !all_ok {
+                SupportStatus::Unimplemented(first_err.unwrap_or_default())
+            } else if let Some(e) = engine_err {
+                SupportStatus::Unimplemented(e)
+            } else if let Some(lack) = table_lack {
+                SupportStatus::Unimplemented(lack.message().to_string())
+            } else if used_override {
+                SupportStatus::Partial("Card uses an override".to_string())
+            } else {
+                SupportStatus::Implemented
+            };
+            return Ok((card_def, status));
+        }
+
+        let (face, status) = self.get_or_parse_card(oracle_id)?;
+        let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![face]);
+        Ok((card_def, status))
     }
 
     /// Fetches the remote image URL for a printing, face index, and size.

@@ -1,0 +1,15 @@
+# 603.7, 707.10 - A delayed trigger from a resolved spell copies the next instant or sorcery cast this turn
+card "Test Mountain" Land - Mountain
+card "Test Echo Charm" {R} Instant: When you cast your next instant or sorcery spell this turn, copy that spell.
+card "Test Bolt" {R} Instant: ~ deals 2 damage to any target.
+seat 1 battlefield: Test Mountain x2
+seat 1 hand: Test Echo Charm x1, Test Bolt x1
+seat 2 life: 20
+turn 1 main1 seat 1
+cast "Test Echo Charm"
+auto pay
+pass all
+cast "Test Bolt" target seat 2
+auto pay
+pass all
+expect seat 2 life: 16

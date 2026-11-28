@@ -1,0 +1,19 @@
+# 608.2b, 702.11b - A target that gains hexproof after the spell was cast is illegal, so the spell does not resolve
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Veil" {U} Instant: Target creature you control gets +0/+2 and gains hexproof until end of turn.
+seat 1 battlefield: Test Swamp x1
+seat 1 hand: Test Doom x1
+seat 2 battlefield: Test Island x1, Test Bear x1
+seat 2 hand: Test Veil x1
+turn 1 main1 seat 1
+cast "Test Doom" target seat 2 "Test Bear"
+auto pay
+turn 1 main1 seat 2
+cast "Test Veil" target seat 2 "Test Bear"
+auto pay
+pass all
+expect seat 2 battlefield: Test Bear x1
+expect seat 1 graveyard: Test Doom x1

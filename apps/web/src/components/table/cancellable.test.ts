@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { ManaCost } from '../../generated/ManaCost';
+import type { ManaPool } from '../../generated/ManaPool';
+import { canCancel } from './cancellable';
+
+const noCost: ManaCost = {
+  white: 0,
+  blue: 0,
+  black: 0,
+  red: 0,
+  green: 0,
+  colorless: 0,
+  generic: 0,
+  x: 0,
+  hybrid: [],
+};
+const noPool: ManaPool = {
+  white: '0',
+  blue: '0',
+  black: '0',
+  red: '0',
+  green: '0',
+  colorless: '0',
+};
+
+/** A question whose spell or ability text is unknown. */
+const NO_TEXT = { sourceName: '', text: '' };
+
+/** One request of every kind the table answers, with whether Cancel may show for it. */
+const requests: [string, DecisionRequest, boolean][] = [
+  [
+    'targets for a spell being cast',
+    {
+      kind: 'chooseTargets',
+      seat: 0,
+      spellGroupId: 1,
+      targets: [],
+      legalChoices: [],
+      current: [],
+      cancellable: true,
+      ...NO_TEXT,
+    },
+    true,
+  ],
+  [
+    'targets for a triggered ability that must target',
+    {
+      kind: 'chooseTargets',
+      seat: 0,
+      spellGroupId: 1,
+      targets: [],
+      legalChoices: [],
+      current: [],
+      cancellable: false,
+      ...NO_TEXT,
+    },
+    false,
+  ],
+  [
+    'new targets for a copy',
+    {
+      kind: 'chooseTargets',
+      seat: 0,
+      spellGroupId: 1,
+      targets: [],
+      legalChoices: [],
+      current: [{ kind: 'player', value: 1 }],
+      cancellable: false,
+      ...NO_TEXT,
+    },
+    false,
+  ],
+  [
+    'payment of a spell being cast',
+    {
+      kind: 'payMana',
+      seat: 0,
+      cost: noCost,
+      manaPool: noPool,
+      remaining: noCost,
+      canAutoPay: true,
+      manaAbilities: [],
+      cancellable: true,
+    },
+    true,
+  ],
+  [
+    'modes of a spell being cast',
+    {
+      kind: 'chooseModes',
+      seat: 0,
+      spellGroupId: 1,
+      minModes: 1,
+      maxModes: 1,
+      modes: [],
+      legalModes: [],
+      cancellable: true,
+    },
+    true,
+  ],
+  [
+    'modes of a triggered or copied ability',
+    {
+      kind: 'chooseModes',
+      seat: 0,
+      spellGroupId: 1,
+      minModes: 1,
+      maxModes: 1,
+      modes: [],
+      legalModes: [],
+      cancellable: false,
+    },
+    false,
+  ],
+  [
+    'X of a spell being cast',
+    {
+      kind: 'chooseX',
+      seat: 0,
+      spellGroupId: 1,
+      min: '0',
+      max: null,
+      cancellable: true,
+      ...NO_TEXT,
+    },
+    true,
+  ],
+  [
+    'sacrifice for a cost',
+    {
+      kind: 'chooseSacrifice',
+      seat: 0,
+      filter: 'selfRef',
+      count: '1',
+      options: [],
+      cancellable: true,
+      ...NO_TEXT,
+    },
+    true,
+  ],
+  [
+    'crew',
+    { kind: 'chooseCrew', seat: 0, vehicle: 1, power: 1, options: [], cancellable: true },
+    true,
+  ],
+  [
+    'face of a card being cast',
+    { kind: 'chooseFace', seat: 0, spellGroupId: 1, options: [], cancellable: true },
+    true,
+  ],
+  ['mulligan', { kind: 'mulligan', seat: 0, mulliganCount: 0 }, false],
+  [
+    'bottoming after a mulligan',
+    { kind: 'londonMulliganBottom', seat: 0, count: 1, cards: [] },
+    false,
+  ],
+  ['priority', { kind: 'priority', seat: 0, actions: [], blocked: [] }, false],
+  ['discard to hand size', { kind: 'discardToHandSize', seat: 0, count: 1, cards: [] }, false],
+  [
+    'colors of mana',
+    { kind: 'chooseColorChoice', seat: 0, options: [], amount: '1', mode: 'same' },
+    false,
+  ],
+  ['attackers', { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [] }, false],
+  ['blockers', { kind: 'declareBlockers', seat: 0, legalBlockers: [], attackers: [] }, false],
+  [
+    'combat damage assignment',
+    { kind: 'assignCombatDamage', seat: 0, firstStrike: false, choices: [] },
+    false,
+  ],
+  ['trigger order', { kind: 'orderTriggers', seat: 0, groups: [] }, false],
+  [
+    'replacement choice',
+    {
+      kind: 'chooseReplacement',
+      seat: 0,
+      event: { kind: { kind: 'lifeChange', player: 0, delta: 1n }, qty: '1' },
+      options: [],
+    },
+    false,
+  ],
+  ['a "you may" ability', { kind: 'chooseOptional', seat: 0, ability: 1, ...NO_TEXT }, false],
+  [
+    'ward payment',
+    { kind: 'payWard', seat: 0, spell: 1, wardSource: 2, cost: [], ...NO_TEXT },
+    false,
+  ],
+  [
+    'an "unless you pay" effect',
+    { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
+    false,
+  ],
+  ['the legend rule', { kind: 'chooseLegend', seat: 0, name: 'X', options: [1, 2] }, false],
+  ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
+  ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],
+];
+
+describe('canCancel', () => {
+  it.each(requests)('for %s', (_name, request, expected) => {
+    expect(canCancel(request)).toBe(expected);
+  });
+
+  it('is false when there is no request', () => {
+    expect(canCancel(null)).toBe(false);
+    expect(canCancel(undefined)).toBe(false);
+  });
+});

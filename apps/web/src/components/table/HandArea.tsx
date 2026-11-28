@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
@@ -7,11 +7,15 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import { formatQty } from '../cardStackUtils';
+import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
 import { groupIdOfKey } from './handOrder';
 import { playableLandIds } from './priority';
 import { useHandDrag } from './useHandDrag';
-import { getGroupCardInfo } from './types';
+import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
+
+/** How long the reason a card cannot be cast stays over the hand. */
+const NOTE_MS = 3500;
 
 /** How long the hand stays folded after a card leaves it, while the card lands. */
 const HAND_REST_MS = 700;
@@ -53,9 +57,9 @@ interface HandAreaProps {
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
-  onHoverCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
 }
 
 export function HandArea({
@@ -83,6 +87,23 @@ export function HandArea({
   // A card played or cast from the hand folds it, so the card is seen landing on the board.
   // The hand opens again when the pointer moves over it once the card is down, or comes back.
   const [resting, setResting] = useState(false);
+  // Why the last clicked card cannot be played or cast, shown over the hand for a moment.
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<number | null>(null);
+  const showNote = (text: string) => {
+    setNote(text);
+    if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
+    noteTimer.current = window.setTimeout(() => {
+      noteTimer.current = null;
+      setNote(null);
+    }, NOTE_MS);
+  };
+  useEffect(
+    () => () => {
+      if (noteTimer.current !== null) window.clearTimeout(noteTimer.current);
+    },
+    [],
+  );
   const restSince = useRef(0);
   const rest = (at: number) => {
     restSince.current = at;
@@ -93,6 +114,13 @@ export function HandArea({
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  // A click on a card the engine does not let the seat play or cast says why instead.
+  const explainsBlocks = !isMulligan && !isLondon && !isDiscard;
+  const blockedReasons = new Map(
+    decisionRequest?.kind === 'priority' && canAct
+      ? decisionRequest.blocked.map((b) => [b.groupId, b.reason] as const)
+      : [],
+  );
   const castableSpellIds = isPriority
     ? decisionRequest.actions.filter((a) => a.kind === 'castSpell').map((a) => a.groupId)
     : [];
@@ -171,37 +199,63 @@ export function HandArea({
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
     const isPicked = key !== null && pickedKeys.includes(key);
 
-    const displayUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'display') : null;
+    const zoomSrcs = zoomUrls(info);
+    const displayUrl = zoomSrcs[0] ?? null;
     const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
 
     const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
-      if (displayUrl && onHoverCard && !draggingKey) {
-        onHoverCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      if (zoomSrcs.length > 0 && onHoverCard && !draggingKey) {
+        onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
 
     const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
       e.preventDefault();
-      if (displayUrl && onContextMenuCard) {
-        onContextMenuCard(displayUrl, e.currentTarget.getBoundingClientRect());
+      if (zoomSrcs.length > 0 && onContextMenuCard) {
+        onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
 
-    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
-      if (isPlayableLand) {
+    const triggerCardAction = (timeStamp: number) => {
+      if (isPlayableLand && isCastableSpell && onCastSpell) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        onCastSpell(group.id);
+        rest(timeStamp);
+      } else if (isPlayableLand) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onPlayLand(group.id, key);
-        rest(e.timeStamp);
+        rest(timeStamp);
       } else if (isCastableSpell && onCastSpell) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
         onCastSpell(group.id);
-        rest(e.timeStamp);
+        rest(timeStamp);
       } else if (isPickable) {
         togglePick(key);
+      } else if (explainsBlocks) {
+        showNote(
+          isPriority ? castBlockText(blockedReasons.get(group.id) ?? null) : NO_PRIORITY_TEXT,
+        );
+      }
+    };
+
+    const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
+      triggerCardAction(e.timeStamp);
+    };
+
+    const dragProps = key !== null ? cardProps(key) : null;
+
+    const handleCardKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+      dragProps?.onKeyDown(e);
+      if (e.defaultPrevented) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerCardAction(e.timeStamp);
       }
     };
 
@@ -221,10 +275,19 @@ export function HandArea({
         ? `${formatQty(group.qty)} ${info.name}`
         : `${info.name}, card ${(index + 1).toString()} of ${total.toString()}`;
 
+    const actionLabel =
+      isPlayableLand && isCastableSpell
+        ? ' (click to play or cast)'
+        : isPlayableLand
+          ? ' (click to play land)'
+          : isCastableSpell
+            ? ' (click to cast spell)'
+            : '';
+
     return (
       <div
         key={key ?? `group-${group.id.toString()}`}
-        {...(key !== null ? cardProps(key) : {})}
+        {...(dragProps ?? {})}
         className={cardClasses}
         data-group-id={group.id.toString()}
         data-card-key={key ?? undefined}
@@ -234,9 +297,12 @@ export function HandArea({
         onMouseLeave={onLeaveCard}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
-        role={isPlayableLand || isCastableSpell || isPickable ? 'button' : 'listitem'}
+        onKeyDown={handleCardKeyDown}
+        role={
+          isPlayableLand || isCastableSpell || isPickable || explainsBlocks ? 'button' : 'listitem'
+        }
         tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
-        aria-label={`${label}${isPlayableLand ? ' (click to play land)' : ''}${isCastableSpell ? ' (click to cast spell)' : ''}${isPicked ? ' (selected)' : ''}`}
+        aria-label={`${label}${actionLabel}${isPicked ? ' (selected)' : ''}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
         <div className="hand-card-face">
@@ -300,6 +366,12 @@ export function HandArea({
           )}
         </div>
       )}
+
+      {/* Why a clicked card cannot be played or cast. The region is always there, so a screen
+          reader announces the text when it appears. */}
+      <div className="hand-note" role="status">
+        {note}
+      </div>
 
       {/* Hand Cards */}
       <div className="hand" role="list" aria-label="Your hand">

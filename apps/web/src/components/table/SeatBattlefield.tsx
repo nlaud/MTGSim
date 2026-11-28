@@ -10,7 +10,8 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
-import { getGroupCardInfo } from './types';
+import { attachmentsByHost, tuckedIds } from './attachments';
+import { laneOf } from './lanes';
 import type { CardZoomHandler, PendingPart } from './types';
 
 interface SeatBattlefieldProps {
@@ -36,14 +37,21 @@ interface SeatBattlefieldProps {
   legalBlockerIds?: GroupId[] | undefined;
   /** The creature in hand, a blocker or an attacker about to be placed. */
   selectedBlockerId?: GroupId | null | undefined;
+  /** The permanents picked for a cost on the board, each pile with how many of it. */
+  pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
+  /** Permanents with a non-mana ability the player can activate now: they glow green. */
+  activatableIds?: GroupId[] | undefined;
+  /** The planeswalkers and battles that the attacker being placed can attack. */
+  attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onPlayerTargetClick?: ((seat: number) => void) | undefined;
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrl: string | null, targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
+  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }
 
 export function SeatBattlefield({
@@ -65,7 +73,10 @@ export function SeatBattlefield({
   pendingParts,
   legalBlockerIds,
   selectedBlockerId,
+  pickedQty,
   clickableManaSourceIds,
+  activatableIds,
+  attackTargetIds,
   onTileClick,
   onPlayerTargetClick,
   onSetLife,
@@ -73,6 +84,7 @@ export function SeatBattlefield({
   onLeaveCard,
   onContextMenuCard,
   onMoveClick,
+  onInspectWhy,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
   const [lifeInput, setLifeInput] = useState(life);
@@ -80,7 +92,12 @@ export function SeatBattlefield({
   // Filter permanents controlled by this seat
   const seatRef = useRef<HTMLDivElement>(null);
   usePartReturn(seatRef);
-  const seatPermanents = battlefield.filter((g) => g.state.controller === seatIndex);
+  // An attachment is drawn tucked under its host, whoever controls it.
+  const attachments = attachmentsByHost(battlefield);
+  const tucked = tuckedIds(attachments);
+  const seatPermanents = battlefield.filter(
+    (g) => g.state.controller === seatIndex && !tucked.has(g.id),
+  );
 
   // Group permanents into Creatures, Lands, Others
   const creatures: (GroupView | Group)[] = [];
@@ -88,10 +105,10 @@ export function SeatBattlefield({
   const others: (GroupView | Group)[] = [];
 
   for (const group of seatPermanents) {
-    const info = getGroupCardInfo(group, cardCache, tokenArt);
-    if (info.isCreature) {
+    const lane = laneOf(group, cardCache, tokenArt);
+    if (lane === 'creatures') {
       creatures.push(group);
-    } else if (info.isLand) {
+    } else if (lane === 'lands') {
       lands.push(group);
     } else {
       others.push(group);
@@ -211,12 +228,18 @@ export function SeatBattlefield({
       isLegalAttacker={legalAttackerIds?.includes(g.id)}
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
+      pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      canActivate={activatableIds?.includes(g.id)}
+      isAttackTarget={attackTargetIds?.includes(g.id)}
+      attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
+      legalTargetIds={legalTargetIds}
       onTileClick={onTileClick}
       onHoverCard={onHoverCard}
       onLeaveCard={onLeaveCard}
       onContextMenuCard={onContextMenuCard}
       onMoveClick={onMoveClick}
+      onInspectWhy={onInspectWhy}
     />
   );
 
@@ -238,21 +261,27 @@ export function SeatBattlefield({
     ];
   };
 
+  const creatureTiles = creatures.flatMap(renderTile);
+  const landTiles = lands.flatMap(renderTile);
+  const otherTiles = others.flatMap(renderTile);
+  // A lane gives its tiles the width it has, so --lane-n is how many tiles share it.
+  const laneStyle = (count: number) => ({ '--lane-n': Math.max(1, count) }) as CSSProperties;
+
   const creaturesLane = (
-    <div className="lane creature-lane">
+    <div className="lane creature-lane" style={laneStyle(creatureTiles.length)}>
       <div className="row" data-row="creatures">
-        {creatures.flatMap(renderTile)}
+        {creatureTiles}
       </div>
     </div>
   );
 
   const edgeLane = (
-    <div className="lane edge-lane">
+    <div className="lane edge-lane" style={laneStyle(landTiles.length + otherTiles.length)}>
       <div className="row lands-row" data-row="lands">
-        {lands.flatMap(renderTile)}
+        {landTiles}
       </div>
       <div className="row end others-row" data-row="others">
-        {others.flatMap(renderTile)}
+        {otherTiles}
       </div>
     </div>
   );

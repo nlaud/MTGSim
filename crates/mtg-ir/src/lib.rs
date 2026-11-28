@@ -3,25 +3,45 @@
 pub mod ability;
 pub mod card_face;
 pub mod card_type;
+pub mod continuous;
+pub mod copiable;
 pub mod cost;
 pub mod effect;
 pub mod filter;
 pub mod keyword;
+pub mod layout;
 pub mod mana;
 pub mod mana_production;
+pub mod mode;
 pub mod obj_ref;
 pub mod qty;
+pub mod replacement;
 pub mod target;
+pub mod trigger;
+pub mod zone;
 
-pub use ability::Ability;
+pub use ability::{Ability, ActivationRestriction, StaticAbility};
 pub use card_face::CardFace;
 pub use card_type::{CardType, OUTLAW_SUBTYPES, SuperType, is_outlaw};
+pub use continuous::{ContinuousModification, EffectDuration, Layer};
+pub use copiable::CopiableValues;
 pub use cost::Cost;
 pub use effect::{Affected, Effect};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
 pub use keyword::KeywordId;
+pub use layout::CardLayout;
 pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;
+pub use mode::{Mode, ModeSelection, Modes};
 pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 pub use qty::Qty;
+pub use replacement::{
+    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    ReplacementEffect, ReplacementKind,
+};
 pub use target::{TargetFilter, TargetSpec};
+pub use trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger, TriggerLimit, TriggeredAbility,
+};
+pub use zone::ZoneKind;

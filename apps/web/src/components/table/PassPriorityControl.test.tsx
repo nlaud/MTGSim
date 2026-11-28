@@ -215,4 +215,73 @@ describe('PassPriorityControl', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(confirm).toHaveBeenCalledOnce();
   });
+
+  it('says what the target to choose can be', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        targetCount={1}
+        totalTargets={2}
+        targetText="Choose target (2/2): a creature controlled by Seat 3"
+      />,
+    );
+    expect(
+      screen.getByText('Choose target (2/2): a creature controlled by Seat 3'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the rules text of the spell or ability that asks for targets', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        targetText="Choose target: any target"
+        targetAbility={{
+          name: 'Synthetic Flare',
+          text: 'Synthetic Flare deals 2 damage to any target.',
+        }}
+      />,
+    );
+    const ability = screen.getByLabelText('Rules text');
+    expect(ability).toHaveTextContent('Synthetic Flare');
+    expect(ability).toHaveTextContent('Synthetic Flare deals 2 damage to any target.');
+  });
+
+  it('asks for a pick on the board with its rules text and a button that waits for it', () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        boardPick={{
+          status: 'Sacrifice 1: creature (0/1 chosen)',
+          ability: { name: 'Test Altar', text: 'Draw two cards.' },
+          confirm: { label: 'Sacrifice', ready: false, onConfirm },
+        }}
+      />,
+    );
+    expect(screen.getByText('Sacrifice 1: creature (0/1 chosen)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rules text')).toHaveTextContent('Draw two cards.');
+    expect(screen.getByRole('button', { name: 'Sacrifice' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    rerender(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        boardPick={{
+          status: 'Sacrifice 1: creature (1/1 chosen)',
+          confirm: { label: 'Sacrifice', ready: true, onConfirm },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sacrifice' }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
 });

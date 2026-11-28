@@ -1,0 +1,24 @@
+# 603.3a - A trigger that an Aura grants to a creature is controlled by whoever controls the creature, even after another player gains control of it
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Banner" {0} Enchantment - Aura: Enchant creature\nEnchanted creature has "Whenever this creature attacks, create two Treasure tokens and you gain 1 life."
+card "Test Threaten" {0} Sorcery: Gain control of target creature. It gains haste until end of turn. You gain 1 life.
+seat 1 battlefield: Test Bear x1
+seat 1 hand: Test Banner x1
+seat 2 battlefield: Test Mountain x1
+seat 2 hand: Test Threaten x1
+turn 1 main1 seat 1
+cast "Test Banner" target seat 1 "Test Bear"
+pass all
+expect seat 1 battlefield: Test Bear x1, Test Banner x1
+turn 2 main1 seat 2
+cast "Test Threaten" target seat 1 "Test Bear"
+pass all
+expect seat 2 battlefield: Test Mountain x1, Test Bear x1
+turn 2 declareattackers seat 2
+attack "Test Bear" defender seat 1
+pass all
+expect seat 1 life: 18
+expect seat 2 life: 22
+expect seat 2 battlefield: Test Mountain x1, Test Bear x1, Treasure x2
+expect seat 1 battlefield: Test Banner x1

@@ -1,10 +1,45 @@
+use crate::continuous::ContinuousModification;
 use crate::cost::Cost;
 use crate::effect::Effect;
+use crate::filter::Filter;
 use crate::keyword::KeywordId;
+use crate::replacement::ReplacementEffect;
+pub use crate::trigger::{
+    AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
+    Trigger, TriggerLimit, TriggeredAbility,
+};
 use serde::{Deserialize, Serialize};
 
+/// Restrictions on when an activated ability can be activated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ActivationRestriction {
+    /// "Activate only as a sorcery."
+    SorcerySpeed,
+    /// "Activate only once each turn."
+    OncePerTurn,
+}
+
+/// A static ability that continuously modifies the game state (rule 113.3d, 604).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct StaticAbility {
+    /// The objects or players this static ability affects.
+    pub filter: Filter,
+    /// The modifications applied while the ability is active.
+    pub modifications: Vec<ContinuousModification>,
+    /// Optional condition required for the ability to function (e.g. "as long as it's your turn").
+    #[serde(default)]
+    pub condition: Option<Condition>,
+    /// Optional replacement or prevention effect carried by this static ability (rules 614-616).
+    #[serde(default)]
+    pub replacement: Option<ReplacementEffect>,
+}
+
 /// An ability on an object (rule 113).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Ability {
@@ -15,7 +50,80 @@ pub enum Ability {
         costs: Vec<Cost>,
         effects: Vec<Effect>,
         is_mana_ability: bool,
+        #[serde(default)]
+        restrictions: Vec<ActivationRestriction>,
     },
+    /// Triggered ability that triggers on an event or phase (rule 113.3c, 603).
+    Triggered(TriggeredAbility),
     /// Keyword ability (rule 113.3c).
     Keyword(KeywordId),
+    /// Ward (rule 702.21): whenever this becomes the target of a spell or ability an opponent
+    /// controls, counter it unless that player pays the cost.
+    Ward(Vec<Cost>),
+    /// Static ability that generates continuous effects (rule 113.3d, 604).
+    Static(StaticAbility),
+}
+
+impl Ability {
+    pub fn effects(&self) -> &[Effect] {
+        match self {
+            Self::Spell(effs) => effs.as_slice(),
+            Self::Activated { effects, .. } => effects.as_slice(),
+            Self::Triggered(ta) => ta.effects.as_slice(),
+            _ => &[],
+        }
+    }
+
+    pub fn modal_modes(&self) -> Option<&crate::mode::Modes> {
+        for eff in self.effects() {
+            if let Effect::Modal(modes) = eff {
+                return Some(modes);
+            }
+        }
+        None
+    }
+
+    pub fn targets_for_modes(&self, chosen_modes: &[usize]) -> Vec<crate::target::TargetSpec> {
+        let mut targets = Vec::new();
+        for eff in self.effects() {
+            match eff {
+                Effect::Modal(modes) => {
+                    for &idx in chosen_modes {
+                        if let Some(mode) = modes.modes.get(idx) {
+                            targets.extend(mode.targets.iter().cloned());
+                            for mode_eff in &mode.effects {
+                                // A parsed mode lists the targets of its effects in `targets`
+                                // too, and a target is asked for once.
+                                if let Some(spec) = mode_eff.target_spec()
+                                    && !mode.targets.contains(spec)
+                                {
+                                    targets.push(spec.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                other => {
+                    if let Some(spec) = other.target_spec() {
+                        targets.push(spec.clone());
+                    }
+                }
+            }
+        }
+        targets
+    }
+
+    pub fn has_x(&self) -> bool {
+        match self {
+            Self::Activated { costs, effects, .. } => {
+                costs.iter().any(|c| match c {
+                    Cost::Mana(mc) => mc.x > 0,
+                    _ => false,
+                }) || effects.iter().any(|e| e.references_x())
+            }
+            Self::Spell(effs) => effs.iter().any(|e| e.references_x()),
+            Self::Triggered(ta) => ta.effects.iter().any(|e| e.references_x()),
+            _ => false,
+        }
+    }
 }

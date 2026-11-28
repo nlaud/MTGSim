@@ -1,0 +1,19 @@
+# 603.3d - A triggered ability with several legal targets asks its controller, who may not cancel
+card "Test Mountain" Land - Mountain
+card "Test Gear A" {1} Artifact - Gear
+card "Test Gear B" {1} Artifact - Gear
+card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact with mana value 1 or less.
+seat 1 battlefield: Test Mountain x1
+seat 1 hand: Test Smasher x1
+seat 2 battlefield: Test Gear A x1, Test Gear B x1
+turn 1 main1 seat 1
+cast "Test Smasher"
+auto pay
+pass all
+expect legal targets 1: target seat 2 "Test Gear A", target seat 2 "Test Gear B"
+expect cancel refused
+expect refused target seat 1 "Test Smasher"
+target seat 2 "Test Gear B"
+pass all
+expect seat 2 battlefield: Test Gear A x1
+expect seat 2 graveyard: Test Gear B x1

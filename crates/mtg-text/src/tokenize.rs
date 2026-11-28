@@ -259,13 +259,14 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
             i += 1;
             continue;
         }
-        if b == b'-' {
+        if b == b'-' || input[i..].starts_with('\u{2212}') {
+            let ch_len = if b == b'-' { 1 } else { '\u{2212}'.len_utf8() };
             tokens.push(SpannedToken {
                 token: Token::Minus,
                 start,
-                end: start + 1,
+                end: start + ch_len,
             });
-            i += 1;
+            i += ch_len;
             continue;
         }
 

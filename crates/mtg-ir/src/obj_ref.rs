@@ -3,7 +3,7 @@ use crate::qty::Qty;
 use serde::{Deserialize, Serialize};
 
 /// Identifies an object or set of objects referenced across steps of an ability (rules 608.2h, 611.2c).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ObjRef {
@@ -13,10 +13,12 @@ pub enum ObjRef {
     Source,
     /// The set of objects that step `step` of the same ability acted on (e.g. "destroyed this way", "it").
     Result(usize),
+    /// The object that triggered the ability ("it", "that creature").
+    Triggering,
 }
 
 /// Identifies a player or set of players referenced in an ability.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum PlayerRef {
@@ -26,10 +28,13 @@ pub enum PlayerRef {
     Controller(ObjRef),
     /// The owner of the referenced object(s).
     Owner(ObjRef),
-    /// The i-th target, which must be a player.
-    TargetPlayer(usize),
+    /// A chosen target player ("target player", "target opponent"). The effect owns the target
+    /// slot, so a spell that names two players has two effects.
+    Target(crate::target::TargetSpec),
     /// Every player matching a filter.
     Each(Filter),
+    /// The player that triggered the ability.
+    TriggeringPlayer,
 }
 
 /// Kinds of counters on objects (rule 122).
@@ -41,12 +46,17 @@ pub enum PlayerRef {
 pub enum CounterKind {
     P1P1,
     M1M1,
+    Loyalty,
+    Defense,
+    Lore,
+    /// If it would be dealt damage or destroyed, remove a shield counter instead (rule 122.1c).
+    Shield,
+    /// If it would become untapped, remove a stun counter instead (rule 122.1d).
+    Stun,
 }
 
 /// Measurable characteristics or properties of an object.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
-)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ObjProperty {
@@ -88,16 +98,22 @@ impl Cmp {
 }
 
 /// A value evaluated dynamically during resolution.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Value {
     /// A fixed counted quantity.
     Fixed(Qty),
+    /// The variable X value paid or specified.
+    X,
+    /// An amount carried by the triggering event (e.g. "that much damage", "that many").
+    EventAmount,
     /// A property of an object (summed if multiple objects).
     Property { of: ObjRef, prop: ObjProperty },
     /// The number of objects in the referenced set.
     Count(ObjRef),
+    /// The number of spells cast this turn by all players, not counting the object that asks.
+    OtherSpellsCastThisTurn,
     /// The number of objects matching a filter.
     CountMatching(Filter),
     /// Arithmetic sum of two values.
@@ -106,4 +122,20 @@ pub enum Value {
     Product(Box<Value>, Box<Value>),
     /// Arithmetic difference of two values (lhs - rhs).
     Difference(Box<Value>, Box<Value>),
+    /// The greatest power among the permanents matching a filter.
+    GreatestPower(Filter),
+    /// The greatest number of cards one of these players has drawn this turn.
+    CardsDrawnThisTurn(PlayerRef),
+}
+
+impl Value {
+    pub fn references_x(&self) -> bool {
+        match self {
+            Self::X => true,
+            Self::Sum(a, b) | Self::Product(a, b) | Self::Difference(a, b) => {
+                a.references_x() || b.references_x()
+            }
+            _ => false,
+        }
+    }
 }

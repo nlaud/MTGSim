@@ -1,0 +1,188 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { CardDetail } from '../../generated/CardDetail';
+import { BattlefieldTile } from './BattlefieldTile';
+import { PileQuantityDialog } from './PileQuantityDialog';
+import { castNotes } from './castNotes';
+import { makeCardDetail, permanent } from './testGroups';
+
+const cache: Record<string, CardDetail> = {
+  host: makeCardDetail('Test Squire', { typeLine: 'Creature - Human' }),
+  aura: makeCardDetail('Test Rampart', { typeLine: 'Enchantment - Aura' }),
+  blade: makeCardDetail('Test Blade', { typeLine: 'Artifact - Equipment' }),
+  saga: makeCardDetail('Test Chronicle', { typeLine: 'Enchantment - Saga' }),
+  battle: makeCardDetail('Test Bastion', { typeLine: 'Battle - Siege' }),
+};
+
+describe('BattlefieldTile attachments', () => {
+  const host = permanent(1, 'host');
+  const aura = permanent(2, 'aura', { attachedTo: 1 });
+  const blades = permanent(3, 'blade', { attachedTo: 1 }, '3');
+
+  it('tucks each attachment under its host with a count for a pile', () => {
+    render(
+      <BattlefieldTile
+        group={host}
+        cardCache={cache}
+        isSandbox={false}
+        attachments={[aura, blades]}
+      />,
+    );
+    const tile = screen.getAllByText('Test Squire')[0]?.closest('.bf-tile');
+    expect(tile).toHaveClass('has-attachments');
+    expect(tile).toHaveAttribute('data-attachments', '2');
+    expect(
+      screen.getByRole('button', { name: '1 Test Rampart, attached to Test Squire' }),
+    ).toBeInTheDocument();
+    const pile = screen.getByRole('button', { name: '3 Test Blade, attached to Test Squire' });
+    expect(pile).toHaveTextContent('x3');
+  });
+
+  it('opens an attachment on its own, not the host', () => {
+    const onTileClick = vi.fn();
+    render(
+      <BattlefieldTile
+        group={host}
+        cardCache={cache}
+        isSandbox={false}
+        attachments={[aura]}
+        onTileClick={onTileClick}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Test Rampart, attached/ }));
+    expect(onTileClick).toHaveBeenCalledTimes(1);
+    expect(onTileClick).toHaveBeenCalledWith(aura);
+  });
+
+  it('marks an attachment that the spell being cast can target', () => {
+    render(
+      <BattlefieldTile
+        group={host}
+        cardCache={cache}
+        isSandbox={false}
+        attachments={[aura]}
+        legalTargetIds={[2]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Test Rampart, attached/ })).toHaveClass(
+      'target-legal',
+    );
+  });
+
+  it('draws a tile with no attachments plain', () => {
+    render(<BattlefieldTile group={host} cardCache={cache} isSandbox={false} />);
+    const tile = screen.getAllByText('Test Squire')[0]?.closest('.bf-tile');
+    expect(tile).not.toHaveClass('has-attachments');
+    expect(tile).not.toHaveAttribute('data-attachments');
+  });
+});
+
+describe('BattlefieldTile badges', () => {
+  it('shows defense and the protector on a battle', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(5, 'battle', { counters: { defense: '4' }, protector: 1 })}
+        cardCache={cache}
+        isSandbox={false}
+      />,
+    );
+    expect(screen.getByTitle('Defense: 4')).toHaveTextContent('Defense 4');
+    expect(screen.getByTitle('Protected by Seat 2')).toHaveTextContent('Prot Seat 2');
+  });
+
+  it('shows the lore of a Saga', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(6, 'saga', { counters: { lore: '2' } })}
+        cardCache={cache}
+        isSandbox={false}
+      />,
+    );
+    expect(screen.getByTitle('Lore counters: 2')).toBeInTheDocument();
+  });
+
+  it('shows that a permanent is owned by another player', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(7, 'host', { owner: 0, controller: 1 })}
+        cardCache={cache}
+        isSandbox={false}
+      />,
+    );
+    expect(screen.getByTitle('Seat 2 controls this. Seat 1 owns it.')).toHaveTextContent('Of S1');
+  });
+
+  it('marks a planeswalker or battle that can be attacked', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(5, 'battle', { counters: { defense: '4' } })}
+        cardCache={cache}
+        isSandbox={false}
+        isAttackTarget
+      />,
+    );
+    expect(screen.getByRole('button', { name: /^1 Test Bastion/ })).toHaveClass('attack-target');
+  });
+});
+
+describe('attack target names', () => {
+  it('names the planeswalker or battle an attacking pile can attack', () => {
+    render(
+      <PileQuantityDialog
+        verb="Attack"
+        groupName="Test Squire"
+        maxQty="4"
+        defenders={[
+          { kind: 'player', value: 1 },
+          { kind: 'planeswalker', value: 7 },
+          { kind: 'battle', value: 8 },
+        ]}
+        playerNames={['Seat 1', 'Seat 2']}
+        defenderName={(id) => (id === 7 ? 'Test Sage' : 'Test Bastion')}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    const options = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['Seat 2', 'Test Sage (planeswalker)', 'Test Bastion (battle)']);
+  });
+});
+
+describe('castNotes', () => {
+  it('lists what was chosen as the spell was cast', () => {
+    const spell = permanent(1, 'host', {
+      xValue: '12000000000000',
+      chosenModes: [0, 2],
+      kickerPaid: true,
+      castWithFlashback: true,
+    });
+    expect(castNotes(spell)).toEqual([
+      'X = 12,000,000,000,000',
+      'Modes 1, 3',
+      'Kicked',
+      'Flashback',
+    ]);
+    expect(castNotes(permanent(1, 'host'))).toEqual([]);
+  });
+});
+
+describe('BattlefieldTile activatable glow', () => {
+  it('glows when an ability can be activated now', () => {
+    render(
+      <BattlefieldTile
+        group={permanent(1, 'host')}
+        cardCache={cache}
+        isSandbox={false}
+        canActivate
+      />,
+    );
+    expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).toHaveClass('can-activate');
+  });
+
+  it('does not glow without an activatable ability', () => {
+    render(<BattlefieldTile group={permanent(1, 'host')} cardCache={cache} isSandbox={false} />);
+    expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).not.toHaveClass(
+      'can-activate',
+    );
+  });
+});

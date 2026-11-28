@@ -1,8 +1,23 @@
 use crate::object::{GroupId, TargetChoice};
 use crate::qty::Qty;
-use crate::zone::ZoneId;
+use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
+
+/// Context data carried with a triggered ability when it fires.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TriggerContext {
+    #[serde(default)]
+    pub triggering_object: Option<Box<ObjectSnapshot>>,
+    #[serde(default)]
+    pub triggering_player: Option<usize>,
+    #[serde(default)]
+    pub amount: Option<Qty>,
+    #[serde(default)]
+    pub damaged_object: Option<Box<ObjectSnapshot>>,
+}
 
 /// Target of combat damage: either an object (creature) or a player seat.
 #[derive(
@@ -51,11 +66,119 @@ pub enum GameEventKind {
     },
     TokenCreated {
         object: GroupId,
+        #[serde(default)]
+        player: usize,
     },
     Death {
         object: GroupId,
     },
     CombatDamage(CombatDamageEvent),
+    SpellCast {
+        spell: GroupId,
+        card_id: Option<String>,
+        caster: usize,
+        #[serde(default)]
+        from_zone: Option<ZoneId>,
+    },
+    SpellCopied {
+        spell: GroupId,
+    },
+    AbilityActivated {
+        source: GroupId,
+        is_mana: bool,
+    },
+    Attacks {
+        attacker: GroupId,
+        defender_seat: usize,
+    },
+    Blocks {
+        blocker: GroupId,
+        attacker: GroupId,
+    },
+    BecomesTapped {
+        object: GroupId,
+    },
+    BecomesUntapped {
+        object: GroupId,
+    },
+    DrawCard {
+        player: usize,
+    },
+    Discard {
+        player: usize,
+        card: Option<GroupId>,
+    },
+    Sacrificed {
+        object: GroupId,
+    },
+    LandPlayed {
+        player: usize,
+        land: GroupId,
+    },
+    BecomesTarget {
+        target: GroupId,
+        targeter: Option<GroupId>,
+    },
+    Unblocked {
+        attacker: GroupId,
+    },
+    CounterSpell {
+        spell: GroupId,
+    },
+    SearchesLibrary {
+        player: usize,
+    },
+    Shuffles {
+        player: usize,
+    },
+    LosesGame {
+        player: usize,
+    },
+    Transforms {
+        object: GroupId,
+    },
+    TurnedFaceUp {
+        object: GroupId,
+    },
+    Attached {
+        attachment: GroupId,
+        target: Option<GroupId>,
+    },
+    Unattached {
+        attachment: GroupId,
+    },
+    SagaChapter {
+        saga: GroupId,
+        chapter: Option<u32>,
+    },
+    BattleDefeated {
+        battle: GroupId,
+    },
+    Scry {
+        player: usize,
+    },
+    Surveil {
+        player: usize,
+    },
+    Explore {
+        object: GroupId,
+    },
+    Cycle {
+        player: usize,
+        card: GroupId,
+    },
+    Crew {
+        vehicle: GroupId,
+    },
+    Equip {
+        equipment: GroupId,
+    },
+    Fight {
+        object: GroupId,
+    },
+    Proliferate {
+        player: usize,
+    },
 }
 
 /// A counted event emitted by the engine.

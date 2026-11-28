@@ -1,0 +1,16 @@
+{
+  "00000000-0000-0000-0000-000000000001": {
+    "name": "",
+    "manaCost": null,
+    "additionalCosts": [],
+    "cardTypes": ["creature"],
+    "supertypes": [],
+    "subtypes": ["Bear"],
+    "power": 2,
+    "toughness": 2,
+    "loyalty": null,
+    "defense": null,
+    "keywords": [],
+    "abilities": []
+  }
+}

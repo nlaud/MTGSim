@@ -1,0 +1,17 @@
+# 712 - A transforming double-faced card enters front face up and transforms into its back face
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+card "Test Forest" Land - Forest
+seat 1 battlefield: Test Forest x3
+seat 1 hand: Test Daywolf // Test Nightwolf x1
+turn 1 main1 seat 1
+cast "Test Daywolf"
+auto pay
+pass all
+expect seat 1 battlefield: Test Daywolf x1
+turn 3 main1 seat 1
+activate seat 1 "Test Daywolf"
+pass all
+expect seat 1 battlefield: Test Nightwolf x1
+expect seat 1 battlefield: Test Daywolf x0

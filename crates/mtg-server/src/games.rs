@@ -9,7 +9,7 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use mtg_cards::{CardDatabase, DeckSection, parse_decklist, validate_deck};
-use mtg_core::{CardCatalog, CardDef, Decision, DecisionRequest, Game, SimpleCatalog, replay};
+use mtg_core::{CardCatalog, Decision, DecisionRequest, Game, SimpleCatalog, replay};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -83,10 +83,10 @@ fn now_nanos() -> u128 {
 fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<SimpleCatalog, String> {
     let mut catalog = SimpleCatalog::new();
     for id in card_ids {
-        let (face, _status) = db
-            .get_or_parse_card(id)
+        let (def, _status) = db
+            .get_or_parse_card_def(id)
             .map_err(|e| format!("Card lookup failed: {e}"))?;
-        catalog.add(CardDef::from_face(id.clone(), face));
+        catalog.add(def);
     }
     Ok(catalog)
 }

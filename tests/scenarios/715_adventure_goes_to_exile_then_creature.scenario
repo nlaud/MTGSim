@@ -1,0 +1,20 @@
+# 715 - An Adventure resolves to exile, and the creature is cast from exile later
+card "Test Knight" {1}{W} Creature - Human Knight 2/2
+card "Test Charge" {W} Instant - Adventure: You gain 2 life.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+card "Test Plains" Land - Plains
+seat 1 battlefield: Test Plains x3
+seat 1 hand: Test Knight // Test Charge x1
+seat 1 life: 10
+turn 1 main1 seat 1
+cast "Test Charge"
+auto pay
+pass all
+expect seat 1 life: 12
+expect seat 1 exile: Test Knight // Test Charge x1
+expect seat 1 graveyard: Test Knight // Test Charge x0
+cast "Test Knight"
+auto pay
+pass all
+expect seat 1 battlefield: Test Knight x1
+expect seat 1 exile: Test Knight // Test Charge x0

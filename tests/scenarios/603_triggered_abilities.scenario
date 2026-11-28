@@ -1,0 +1,57 @@
+# 603 - Triggered abilities
+card "Test Forest" Land - Forest
+card "Test Visionary" {1}{G} Creature - Elf 1/1: When ~ enters the battlefield, you draw a card.
+card "Test Phoenix" {1}{R} Creature - Phoenix 2/1: When ~ dies, each opponent loses 2 life.
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Card" {0} Artifact - Token
+
+seat 1 battlefield: Test Forest x2, Test Phoenix x1
+seat 1 hand: Test Visionary x1
+seat 1 library: Test Card x5
+seat 2 battlefield: Test Mountain x1
+seat 2 hand: Test Zap x1
+seat 2 life: 20
+
+turn 1 main1 seat 1
+# Cast Test Visionary -> enters battlefield -> ETB trigger triggers and resolves -> draws a card
+cast "Test Visionary"
+auto pay
+pass all
+expect seat 1 battlefield: Test Visionary x1
+expect seat 1 hand: Test Card x1
+
+# Turn 2: seat 2 casts Zap on seat 1's Test Phoenix -> Phoenix dies -> dies trigger triggers -> seat 2 loses 2 life
+turn 2 main1 seat 2
+cast "Test Zap" target seat 1 "Test Phoenix"
+auto pay
+pass all
+
+expect seat 1 graveyard: Test Phoenix x1
+expect seat 2 life: 18
+
+# 3. Player ordering: seat 1 controls two distinct upkeep triggers and orders them
+card "Test Spring Font" {G} Enchantment: At the beginning of your upkeep, you gain 3 life.
+card "Test Summer Font" {R} Enchantment: At the beginning of your upkeep, you gain 4 life.
+
+seat 1 battlefield: Test Spring Font x1, Test Summer Font x1
+seat 1 life: 10
+turn 3 upkeep seat 1
+order triggers 0, 1
+pass all
+expect seat 1 life: 17
+
+# 4. APNAP ordering across both seats (Rule 603.3b)
+# Active player (seat 1) and non-active player (seat 2) both trigger at end step
+card "Test Evening Ward" {W} Enchantment: At the beginning of each end step, you gain 1 life.
+card "Test Night Watch" {B} Enchantment: At the beginning of each end step, you gain 2 life.
+
+seat 1 battlefield: Test Evening Ward x1
+seat 2 battlefield: Test Night Watch x1
+seat 1 life: 17
+seat 2 life: 18
+turn 3 end seat 1
+# Active player seat 1 puts trigger on stack first, then non-active seat 2 puts on top
+pass all
+expect seat 1 life: 18
+expect seat 2 life: 20

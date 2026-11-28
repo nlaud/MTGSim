@@ -35,7 +35,39 @@ pub enum PriorityAction {
         group_id: GroupId,
         ability_index: usize,
         qty: Qty,
+        /// True for a mana ability (rule 605), which never needs a decision from the player.
+        is_mana_ability: bool,
     },
+}
+
+/// Why a card in the hand cannot be played or cast now. The variants run from the thing that
+/// stands furthest from legal to the one nearest to it, so for a card with two faces the
+/// greatest reason is the one of the face that came closest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CastBlock {
+    /// A sorcery-speed card outside the main phase of its owner with an empty stack.
+    WrongTiming,
+    /// The land drop of this turn is used (rule 305.2).
+    LandAlreadyPlayed,
+    /// The mana cost, with every cost increase and reduction, is more than the seat can pay.
+    NotEnoughMana,
+    /// A modal spell with too few modes that have a legal target (rule 700.2a).
+    NoLegalModes,
+    /// A target of the spell has no legal choice (rule 601.2c).
+    NoLegalTargets,
+    /// An additional cost, such as a sacrifice, cannot be paid.
+    CannotPayCost,
+}
+
+/// A card in the hand that cannot be played or cast now, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockedCard {
+    pub group_id: GroupId,
+    pub reason: CastBlock,
 }
 
 /// A request from the engine for a player to make a choice.
@@ -61,6 +93,11 @@ pub enum DecisionRequest {
     Priority {
         seat: usize,
         actions: Vec<PriorityAction>,
+        /// The cards in the hand, and the cards outside it the seat has a way to cast, that are
+        /// not in `actions`, each with the reason, so the table can say why a click on one does
+        /// nothing. A card with no known reason is not listed.
+        #[serde(default)]
+        blocked: Vec<BlockedCard>,
     },
     DiscardToHandSize {
         seat: usize,
@@ -72,6 +109,20 @@ pub enum DecisionRequest {
         spell_group_id: GroupId,
         targets: Vec<TargetSpec>,
         legal_choices: Vec<Vec<TargetChoice>>,
+        /// The targets a copy has now, when the question is about choosing new targets for it:
+        /// choosing the same target again leaves it unchanged (rule 707.10c). Empty otherwise.
+        #[serde(default)]
+        current: Vec<TargetChoice>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks for the targets.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks for the targets, one ability or
+        /// chosen mode a line, so the player sees what the targets are for. Empty when unknown.
+        #[serde(default)]
+        text: String,
     },
     PayMana {
         seat: usize,
@@ -82,6 +133,9 @@ pub enum DecisionRequest {
         can_auto_pay: bool,
         /// The mana abilities the player can activate to pay by hand.
         mana_abilities: Vec<PriorityAction>,
+        /// Whether the player may cancel (undo the cast or activation) instead of paying.
+        #[serde(default)]
+        cancellable: bool,
     },
     ChooseColorChoice {
         seat: usize,
@@ -93,7 +147,7 @@ pub enum DecisionRequest {
     DeclareAttackers {
         seat: usize,
         legal_attackers: Vec<GroupId>,
-        defenders: Vec<usize>,
+        defenders: Vec<crate::combat::AttackTarget>,
     },
     DeclareBlockers {
         seat: usize,
@@ -108,7 +162,170 @@ pub enum DecisionRequest {
         first_strike: bool,
         choices: Vec<DamageChoice>,
     },
+    /// The player chooses the order to put their simultaneous triggers on the stack (rule 603.3b).
+    OrderTriggers {
+        seat: usize,
+        groups: Vec<TriggerGroupView>,
+    },
+    /// A choice of which replacement or prevention effect to apply to an event (rule 616.1).
+    ChooseReplacement {
+        seat: usize,
+        event: crate::events::GameEvent,
+        options: Vec<ReplacementOption>,
+    },
+    /// Choice of modes for a modal spell or ability (rule 700.2).
+    ChooseModes {
+        seat: usize,
+        spell_group_id: GroupId,
+        min_modes: usize,
+        max_modes: usize,
+        modes: Vec<String>,
+        /// The modes that can be chosen: a mode whose targets have no legal choice cannot
+        /// be chosen (rules 700.2a, 601.2c).
+        #[serde(default)]
+        legal_modes: Vec<usize>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+    },
+    /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
+    ChooseX {
+        seat: usize,
+        spell_group_id: GroupId,
+        min: Qty,
+        max: Option<Qty>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// Choice of permanents to sacrifice for a sacrifice cost (rules 118, 601.2h).
+    ChooseSacrifice {
+        seat: usize,
+        filter: mtg_ir::Filter,
+        count: Qty,
+        options: Vec<(GroupId, Qty)>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// The creatures to tap to crew a Vehicle (rule 702.122a). Each option is a pile of
+    /// creatures with the power of each one; the chosen creatures need a total power of at
+    /// least `power`.
+    ChooseCrew {
+        seat: usize,
+        vehicle: GroupId,
+        power: u32,
+        options: Vec<(GroupId, Qty, i32)>,
+        /// Whether the player may cancel (undo the cast or activation) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+    },
+    /// A "you may" triggered ability is resolving: the controller says whether to do it
+    /// (rule 603.5). `ability` is the ability on the stack.
+    ChooseOptional {
+        seat: usize,
+        ability: GroupId,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
+    ChooseFace {
+        seat: usize,
+        spell_group_id: GroupId,
+        options: Vec<FaceOption>,
+        /// Whether the player may cancel (undo the cast) instead of choosing.
+        #[serde(default)]
+        cancellable: bool,
+    },
+    /// The controller of a spell or ability that targeted a permanent with ward may pay the
+    /// ward cost, or it is countered (rule 702.21a).
+    PayWard {
+        seat: usize,
+        /// The spell or ability on the stack that is countered unless the cost is paid.
+        spell: GroupId,
+        ward_source: GroupId,
+        cost: Vec<mtg_ir::cost::Cost>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// The controller of an ability may pay a cost, or its effect happens (rule 118.12).
+    PayUnless {
+        seat: usize,
+        /// The permanent the ability is on.
+        source: GroupId,
+        cost: Vec<mtg_ir::cost::Cost>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// A player controls two or more legendary permanents with the same name: the player
+    /// chooses one to keep, and the others go to their owners' graveyards (rule 704.5j).
+    /// `options` are the piles of those permanents; one object of the pile chosen stays.
+    ChooseLegend {
+        seat: usize,
+        name: String,
+        options: Vec<GroupId>,
+    },
+    /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
+    ChooseCopy {
+        seat: usize,
+        /// The permanent that is entering.
+        object: GroupId,
+        candidates: Vec<GroupId>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
     GameOver(GameOver),
+}
+
+/// An available option when choosing which face or characteristics to cast or play.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct FaceOption {
+    pub face_index: usize,
+    pub name: String,
+    pub mana_cost: Option<mtg_ir::mana::ManaCost>,
+    pub is_land: bool,
+    pub is_fused: bool,
+    pub is_prototyped: bool,
+    #[serde(default)]
+    pub is_kicked: bool,
+    #[serde(default)]
+    pub is_alternative: bool,
 }
 
 impl DecisionRequest {
@@ -124,7 +341,62 @@ impl DecisionRequest {
             DecisionRequest::DeclareAttackers { seat, .. } => Some(*seat),
             DecisionRequest::DeclareBlockers { seat, .. } => Some(*seat),
             DecisionRequest::AssignCombatDamage { seat, .. } => Some(*seat),
+            DecisionRequest::OrderTriggers { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseReplacement { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseX { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseCrew { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseOptional { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseLegend { seat, .. } => Some(*seat),
+            DecisionRequest::PayWard { seat, .. } => Some(*seat),
+            DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
+        }
+    }
+
+    /// The name and the rules text of the spell or ability that asks, for a question that
+    /// shows them.
+    pub fn asker_text(&self) -> Option<(&str, &str)> {
+        match self {
+            DecisionRequest::ChooseTargets {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseX {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseSacrifice {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseOptional {
+                source_name, text, ..
+            }
+            | DecisionRequest::PayWard {
+                source_name, text, ..
+            }
+            | DecisionRequest::PayUnless {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseCopy {
+                source_name, text, ..
+            } => Some((source_name, text)),
+            _ => None,
+        }
+    }
+
+    /// Whether this request can be cancelled (e.g. undoing a cast or activation).
+    pub fn cancellable(&self) -> bool {
+        match self {
+            DecisionRequest::ChooseTargets { cancellable, .. }
+            | DecisionRequest::PayMana { cancellable, .. }
+            | DecisionRequest::ChooseModes { cancellable, .. }
+            | DecisionRequest::ChooseX { cancellable, .. }
+            | DecisionRequest::ChooseSacrifice { cancellable, .. }
+            | DecisionRequest::ChooseCrew { cancellable, .. }
+            | DecisionRequest::ChooseFace { cancellable, .. } => *cancellable,
+            _ => false,
         }
     }
 }
@@ -148,6 +420,31 @@ pub struct BlockAssignment {
     /// The index of an earlier block in the same declaration whose attackers this one blocks.
     #[serde(default)]
     pub with_block: Option<u32>,
+}
+
+/// View of a trigger group offered for APNAP ordering (rule 603.3b).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct TriggerGroupView {
+    pub source_id: GroupId,
+    pub source_name: String,
+    pub ability_index: usize,
+    pub qty: Qty,
+    /// The text of the triggered ability itself, so that two triggers of one source can be told
+    /// apart. It is the rules text line the ability came from, or a short description for an
+    /// ability that has no printed text, such as a granted or delayed one.
+    pub text: String,
+}
+
+/// An option presented to a player when choosing between replacement/prevention effects (rule 616.1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct ReplacementOption {
+    pub effect_id: u64,
+    pub description: String,
+    pub source_name: String,
 }
 
 /// A decision submitted by a player or sandbox tool.
@@ -189,8 +486,11 @@ pub enum Decision {
     ChooseColorChoice {
         choices: Vec<(ManaColor, Qty)>,
     },
+    ChooseFace {
+        choice_index: usize,
+    },
     DeclareAttackers {
-        attacks: Vec<(GroupId, Qty, usize)>,
+        attacks: Vec<(GroupId, Qty, crate::combat::AttackTarget)>,
     },
     DeclareBlockers {
         blocks: Vec<BlockAssignment>,
@@ -217,6 +517,59 @@ pub enum Decision {
         seat: usize,
         life: Qty,
     },
+    /// Specifies the chosen order (indices into the request's groups list) to put triggers on the stack.
+    OrderTriggers {
+        order: Vec<usize>,
+    },
+    /// Chooses which replacement effect from the request's options to apply (rule 616.1).
+    ChooseReplacement {
+        option_index: usize,
+    },
+    /// Chooses modes for a modal spell or ability (rule 700.2).
+    ChooseModes {
+        modes: Vec<usize>,
+    },
+    /// Announces X value for a spell or ability (rule 107.3).
+    ChooseX {
+        x_value: Qty,
+    },
+    /// Chooses permanents to sacrifice for a sacrifice cost.
+    ChooseSacrifice {
+        choices: Vec<(GroupId, Qty)>,
+    },
+    /// Chooses the creatures to tap to crew a Vehicle.
+    ChooseCrew {
+        choices: Vec<(GroupId, Qty)>,
+    },
+    /// Says whether to do what a "you may" triggered ability offers.
+    ChooseOptional {
+        accept: bool,
+    },
+    /// Pays the ward cost or lets the spell or ability be countered (rule 702.21a).
+    PayWard {
+        pay: bool,
+    },
+    /// Pays the cost of an "unless you pay" effect, or lets the effect happen (rule 118.12).
+    PayUnless {
+        pay: bool,
+    },
+    /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).
+    ChooseCopy {
+        choice: Option<GroupId>,
+    },
+    /// The legendary permanent to keep: one object of this pile stays (rule 704.5j).
+    ChooseLegend {
+        keep: GroupId,
+    },
+    /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
+    StartRecording,
+    /// Stop recording decisions.
+    StopRecording,
+    /// Replay the recorded sequence of decisions N times (rule 733).
+    /// `times` may be very large (e.g. 10^30).
+    RepeatRecorded {
+        times: Qty,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
@@ -224,6 +577,8 @@ pub enum Decision {
 pub enum DecisionError {
     #[error("Invalid decision: {0}")]
     InvalidDecision(String),
+    #[error("Invalid replacement choice")]
+    InvalidReplacementChoice,
     #[error("Wrong player acted: expected {expected}, got {got}")]
     WrongPlayer { expected: usize, got: usize },
     #[error("Object not found: {0}")]
@@ -236,4 +591,182 @@ pub enum DecisionError {
     ZoneError(String),
     #[error("Game is already over")]
     GameAlreadyOver,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gid(n: u64) -> GroupId {
+        GroupId(n)
+    }
+
+    /// Only the questions of casting a spell or activating an ability, which the cast
+    /// checkpoint can undo, let the player cancel. Every other request is a mandatory choice.
+    #[test]
+    fn only_cast_steps_can_be_cancelled_when_the_engine_says_so() {
+        let cast_steps = [
+            DecisionRequest::ChooseTargets {
+                seat: 0,
+                spell_group_id: gid(1),
+                targets: Vec::new(),
+                legal_choices: Vec::new(),
+                current: Vec::new(),
+                cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseModes {
+                seat: 0,
+                spell_group_id: gid(1),
+                min_modes: 1,
+                max_modes: 1,
+                modes: Vec::new(),
+                legal_modes: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseX {
+                seat: 0,
+                spell_group_id: gid(1),
+                min: Qty::ZERO,
+                max: None,
+                cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseSacrifice {
+                seat: 0,
+                filter: mtg_ir::Filter::SelfRef,
+                count: Qty::ONE,
+                options: Vec::new(),
+                cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseCrew {
+                seat: 0,
+                vehicle: gid(1),
+                power: 1,
+                options: Vec::new(),
+                cancellable: true,
+            },
+            DecisionRequest::ChooseFace {
+                seat: 0,
+                spell_group_id: gid(1),
+                options: Vec::new(),
+                cancellable: true,
+            },
+        ];
+        for request in &cast_steps {
+            assert!(request.cancellable(), "{request:?}");
+        }
+        // The same question is mandatory when the engine marks it so, as for a trigger or a copy.
+        let mandatory_targets = DecisionRequest::ChooseTargets {
+            seat: 0,
+            spell_group_id: gid(1),
+            targets: Vec::new(),
+            legal_choices: Vec::new(),
+            current: Vec::new(),
+            cancellable: false,
+            source_name: String::new(),
+            text: String::new(),
+        };
+        assert!(!mandatory_targets.cancellable());
+    }
+
+    #[test]
+    fn mandatory_requests_are_never_cancellable() {
+        let mandatory = [
+            DecisionRequest::Mulligan {
+                seat: 0,
+                mulligan_count: 0,
+            },
+            DecisionRequest::LondonMulliganBottom {
+                seat: 0,
+                count: 1,
+                cards: Vec::new(),
+            },
+            DecisionRequest::Priority {
+                seat: 0,
+                actions: Vec::new(),
+                blocked: Vec::new(),
+            },
+            DecisionRequest::DiscardToHandSize {
+                seat: 0,
+                count: 1,
+                cards: Vec::new(),
+            },
+            DecisionRequest::ChooseColorChoice {
+                seat: 0,
+                options: Vec::new(),
+                amount: Qty::ONE,
+                mode: ChoiceMode::Same,
+            },
+            DecisionRequest::DeclareAttackers {
+                seat: 0,
+                legal_attackers: Vec::new(),
+                defenders: Vec::new(),
+            },
+            DecisionRequest::DeclareBlockers {
+                seat: 0,
+                legal_blockers: Vec::new(),
+                attackers: Vec::new(),
+            },
+            DecisionRequest::AssignCombatDamage {
+                seat: 0,
+                first_strike: false,
+                choices: Vec::new(),
+            },
+            DecisionRequest::OrderTriggers {
+                seat: 0,
+                groups: Vec::new(),
+            },
+            DecisionRequest::ChooseOptional {
+                seat: 0,
+                ability: gid(1),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseReplacement {
+                seat: 0,
+                event: crate::events::GameEvent {
+                    kind: crate::events::GameEventKind::LifeChange {
+                        player: 0,
+                        delta: 1,
+                    },
+                    qty: Qty::ONE,
+                },
+                options: Vec::new(),
+            },
+            DecisionRequest::PayWard {
+                seat: 0,
+                spell: gid(1),
+                ward_source: gid(2),
+                cost: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::PayUnless {
+                seat: 0,
+                source: gid(1),
+                cost: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseCopy {
+                seat: 0,
+                object: gid(1),
+                candidates: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::GameOver(GameOver {
+                winner: None,
+                reason: String::new(),
+            }),
+        ];
+        for request in &mandatory {
+            assert!(!request.cancellable(), "{request:?}");
+        }
+    }
 }

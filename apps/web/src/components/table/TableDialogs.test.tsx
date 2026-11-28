@@ -87,7 +87,7 @@ describe('PileQuantityDialog', () => {
     expect(field).toHaveValue('5,000');
     fireEvent.change(field, { target: { value: '2000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Attack with 2,000' }));
-    expect(onConfirm).toHaveBeenCalledWith('2000', 0);
+    expect(onConfirm).toHaveBeenCalledWith('2000', { kind: 'player', value: 0 });
   });
 
   it('refuses a number above the pile size and cancels on Escape', () => {

@@ -1,0 +1,14 @@
+# 603.5 - Answering no to a "you may" triggered ability skips its effect
+card "Test Swamp" Land - Swamp
+card "Test Scribe" {1}{B} Creature - Human 1/1: When ~ enters the battlefield, you may draw a card.
+card "Test Card" {0} Artifact - Token
+seat 1 battlefield: Test Swamp x2
+seat 1 hand: Test Scribe x1
+seat 1 library: Test Card x5
+turn 1 main1 seat 1
+cast "Test Scribe"
+auto pay
+pass all
+choose optional no
+expect seat 1 hand: Test Card x0
+expect seat 1 battlefield: Test Scribe x1

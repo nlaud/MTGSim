@@ -3,7 +3,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s*:\s*(.+))?$"#)
+    Regex::new(r#"^card\s+"([^"]+)"\s*(?:((?:\{[^}]+\})+)\s*)?([^:]+?)(?:\s+(\d+)/(\d+))?(?:\s+loyalty\s+(\d+))?(?:\s+defense\s+(\d+))?(?:\s*:\s*(.+))?$"#)
         .unwrap()
 });
 
@@ -18,6 +18,9 @@ static RE_MANA_SET: LazyLock<Regex> =
 
 static RE_TURN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^turn\s+(\d+)\s+([a-zA-Z0-9_]+)\s+seat\s+(\d+)$"#).unwrap());
+
+static RE_MULTIFACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^multiface\s+([a-z_]+)\s+"([^"]+)"\s*=\s*(".+")$"#).unwrap());
 
 static RE_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^cast\s+(unpaid\s+)?"([^"]+)"(?:\s+(.+))?$"#).unwrap());
@@ -83,6 +86,8 @@ pub struct CardDefLine {
     pub type_line: String,
     pub power: Option<String>,
     pub toughness: Option<String>,
+    pub loyalty: Option<String>,
+    pub defense: Option<String>,
     pub oracle_text: Option<String>,
 }
 
@@ -130,6 +135,12 @@ pub struct ScenarioBlock {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ScenarioCmd {
     Card(CardDefLine),
+    /// `multiface <layout> "Name" = "Face one" + "Face two"`: a card made of faces defined above.
+    MultiFace {
+        layout: String,
+        name: String,
+        faces: Vec<String>,
+    },
     SetLife {
         seat: usize,
         life: i64,
@@ -158,13 +169,22 @@ pub enum ScenarioCmd {
         sacrifice: Option<String>,
         /// Auto pay the mana cost. `cast unpaid` leaves the payment to later commands.
         auto_pay: bool,
+        /// The modes a modal spell asks for, as `modes 0,2`.
+        modes: Vec<usize>,
+        /// The X a spell asks for, as `x 3`.
+        x: Option<i64>,
     },
     Activate {
         seat: usize,
         name: String,
         qty: Option<i64>,
+        ability_index: Option<usize>,
+        loyalty: Option<i64>,
+        targets: Vec<TargetArg>,
         color: Option<String>,
         colors: Vec<(String, i64)>,
+        /// The permanent the activation sacrifices, when it asks.
+        sacrifice: Option<String>,
     },
     /// One declaration of attackers: each attack names the attacker, how many of its pile
     /// attack, and the seat they attack.
@@ -191,7 +211,34 @@ pub enum ScenarioCmd {
     CancelCast,
     Pass,
     PassAll,
+    ChooseTargets(Vec<TargetArg>),
+    /// The engine must refuse this choice of targets, and the game keeps waiting for one.
+    ExpectRefusedTargets(Vec<TargetArg>),
+    /// The targets the pending question offers for one slot (counting from 1), exactly.
+    ExpectLegalTargets {
+        slot: usize,
+        targets: Vec<TargetArg>,
+    },
+    /// The name and the rules text that the pending question shows, such as one about targets.
+    /// The lines of the text are joined with " | ".
+    ExpectQuestionText {
+        source: String,
+        text: String,
+    },
+    /// The engine must refuse to cancel the pending question: it is a mandatory choice.
+    ExpectCancelRefused,
+    /// What an entering permanent copies: a permanent of the seat, or nothing.
+    ChooseCopy(Option<(usize, String)>),
+    /// The legendary permanent to keep under the legend rule, as `keep legend 2`: the second
+    /// pile the question offers, counting from 1.
+    KeepLegend(usize),
     ChooseColor(String),
+    /// Answers a "you may" ability: do it or not.
+    ChooseOptional(bool),
+    /// Answers an "unless you pay" effect: pay the cost or not.
+    ChoosePay(bool),
+    /// The player who must discard picks these cards from their hand.
+    Discard(Vec<String>),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
@@ -202,6 +249,22 @@ pub enum ScenarioCmd {
         seat: usize,
         name: String,
         piles: usize,
+    },
+    /// A creature the seat controls has this power and toughness now, as `expect seat 1 "Name" is 3/3`.
+    ExpectPowerToughness {
+        seat: usize,
+        name: String,
+        power: i32,
+        toughness: i32,
+    },
+    /// The seat's permanents untap and have been under its control since the turn began.
+    StartOfTurn {
+        seat: usize,
+    },
+    /// A permanent the seat controls is summoning sick, as `expect seat 1 "Name" is summoning sick`.
+    ExpectSummoningSick {
+        seat: usize,
+        name: String,
     },
     /// The seat holds the card in hand but has no legal action to cast it now.
     ExpectCannotCast {
@@ -225,6 +288,28 @@ pub enum ScenarioCmd {
     ExpectGameOver {
         winner: Option<usize>,
     },
+    /// Fails the scenario when an effect did not do what its own text asked, such as a wrong
+    /// token count, as the smoke test does.
+    ExpectNoEffectMismatch,
+    OrderTriggers(Vec<usize>),
+    /// Starts or stops recording the decisions of one loop iteration (rule 733).
+    Record {
+        start: bool,
+    },
+    /// Repeats the recorded decisions this many times (rule 733).
+    Repeat(mtg_core::Qty),
+    /// The game ended in a draw.
+    ExpectDraw,
+}
+
+/// A repeat count: a whole number, or a power of ten written `10^N`.
+fn parse_repeat_count(text: &str) -> Result<mtg_core::Qty> {
+    if let Some(exp) = text.strip_prefix("10^") {
+        let exp: usize = exp.parse()?;
+        let digits = format!("1{}", "0".repeat(exp));
+        return digits.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"));
+    }
+    text.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"))
 }
 
 pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
@@ -243,7 +328,9 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let type_line = caps.get(3).unwrap().as_str().trim().to_string();
             let power = caps.get(4).map(|m| m.as_str().to_string());
             let toughness = caps.get(5).map(|m| m.as_str().to_string());
-            let oracle_text = caps.get(6).map(|m| m.as_str().to_string());
+            let loyalty = caps.get(6).map(|m| m.as_str().to_string());
+            let defense = caps.get(7).map(|m| m.as_str().to_string());
+            let oracle_text = caps.get(8).map(|m| m.as_str().to_string());
 
             cmds.push(ScenarioCmd::Card(CardDefLine {
                 name,
@@ -251,8 +338,23 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 type_line,
                 power,
                 toughness,
+                loyalty,
+                defense,
                 oracle_text,
             }));
+            continue;
+        }
+
+        if let Some(caps) = RE_MULTIFACE.captures(line) {
+            let faces = caps[3]
+                .split('+')
+                .map(|f| f.trim().trim_matches('"').to_string())
+                .collect();
+            cmds.push(ScenarioCmd::MultiFace {
+                layout: caps[1].to_string(),
+                name: caps[2].to_string(),
+                faces,
+            });
             continue;
         }
 
@@ -304,11 +406,14 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let name = caps.get(2).unwrap().as_str().to_string();
             let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
             let (targets, sacrifice) = parse_cast_args(rest)?;
+            let (modes, x) = parse_cast_choices(rest)?;
             cmds.push(ScenarioCmd::Cast {
                 name,
                 targets,
                 sacrifice,
                 auto_pay,
+                modes,
+                x,
             });
             continue;
         }
@@ -317,13 +422,17 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
             let name = caps.get(2).unwrap().as_str().to_string();
             let rest = caps.get(3).map(|m| m.as_str()).unwrap_or("");
-            let (qty, color, colors) = parse_activate_args(rest)?;
+            let act_args = parse_activate_args(rest)?;
             cmds.push(ScenarioCmd::Activate {
                 seat,
                 name,
-                qty,
-                color,
-                colors,
+                qty: act_args.qty,
+                ability_index: act_args.ability_index,
+                loyalty: act_args.loyalty,
+                targets: act_args.targets,
+                color: act_args.color,
+                colors: act_args.colors,
+                sacrifice: act_args.sacrifice,
             });
             continue;
         }
@@ -444,8 +553,148 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
+        if line == "record start" || line == "record stop" {
+            cmds.push(ScenarioCmd::Record {
+                start: line == "record start",
+            });
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("repeat ") {
+            cmds.push(ScenarioCmd::Repeat(
+                parse_repeat_count(rest.trim())
+                    .map_err(|e| anyhow!("Invalid repeat count on line {line_num}: {e}"))?,
+            ));
+            continue;
+        }
+
+        if line == "expect draw" {
+            cmds.push(ScenarioCmd::ExpectDraw);
+            continue;
+        }
+
         if line == "pass all" {
             cmds.push(ScenarioCmd::PassAll);
+            continue;
+        }
+
+        if line == "expect cancel refused" {
+            cmds.push(ScenarioCmd::ExpectCancelRefused);
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect refused ")
+            && (rest.starts_with("target ") || rest.starts_with("choose target "))
+        {
+            let (targets, _) = parse_cast_args(rest)?;
+            cmds.push(ScenarioCmd::ExpectRefusedTargets(targets));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect question text \"")
+            && let Some((source, text)) = rest.split_once("\":")
+        {
+            cmds.push(ScenarioCmd::ExpectQuestionText {
+                source: source.to_string(),
+                text: text.trim().to_string(),
+            });
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("expect legal targets ")
+            && let Some((slot, list)) = rest.split_once(':')
+        {
+            let (targets, _) = parse_cast_args(list)?;
+            cmds.push(ScenarioCmd::ExpectLegalTargets {
+                slot: slot.trim().parse::<usize>()?,
+                targets,
+            });
+            continue;
+        }
+
+        if line.starts_with("target ")
+            || line.starts_with("targets ")
+            || line.starts_with("choose target ")
+            || line.starts_with("choose targets ")
+        {
+            let (targets, _) = parse_cast_args(line)?;
+            cmds.push(ScenarioCmd::ChooseTargets(targets));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("keep legend ") {
+            cmds.push(ScenarioCmd::KeepLegend(rest.trim().parse::<usize>()?));
+            continue;
+        }
+
+        if line == "decline copy" {
+            cmds.push(ScenarioCmd::ChooseCopy(None));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose copy ") {
+            let (targets, _) = parse_cast_args(&format!("target {}", rest.trim()))?;
+            match targets.into_iter().next() {
+                Some(TargetArg::Object { seat, name }) => {
+                    cmds.push(ScenarioCmd::ChooseCopy(Some((seat, name))));
+                }
+                _ => {
+                    return Err(anyhow!(
+                        "Expected `choose copy seat N \"Name\"` on line {line_num}"
+                    ));
+                }
+            }
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("order triggers ") {
+            let indices: std::result::Result<Vec<usize>, _> = rest
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|s| !s.is_empty())
+                .map(|s| s.parse::<usize>())
+                .collect();
+            let order = indices.map_err(|e| {
+                anyhow!("Invalid indices for order triggers on line {line_num}: {e}")
+            })?;
+            cmds.push(ScenarioCmd::OrderTriggers(order));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose optional ") {
+            let accept = match rest.trim() {
+                "yes" => true,
+                "no" => false,
+                other => {
+                    return Err(anyhow!(
+                        "Line {line_num}: expected yes or no, got '{other}'"
+                    ));
+                }
+            };
+            cmds.push(ScenarioCmd::ChooseOptional(accept));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("discard ") {
+            let names = rest
+                .split(',')
+                .map(|n| n.trim().trim_matches('"').to_string())
+                .filter(|n| !n.is_empty())
+                .collect();
+            cmds.push(ScenarioCmd::Discard(names));
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("choose pay ") {
+            let pay = match rest.trim() {
+                "yes" => true,
+                "no" => false,
+                other => {
+                    return Err(anyhow!(
+                        "Line {line_num}: expected yes or no, got '{other}'"
+                    ));
+                }
+            };
+            cmds.push(ScenarioCmd::ChoosePay(pay));
             continue;
         }
 
@@ -470,6 +719,34 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 seat: seat.trim().parse::<usize>()?,
                 name: name.trim().trim_matches('"').to_string(),
                 piles: piles.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(' '))
+            && let Some(name) = rest.strip_suffix(" is summoning sick")
+        {
+            cmds.push(ScenarioCmd::ExpectSummoningSick {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+            });
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(' '))
+            && let Some((name, pt)) = rest.rsplit_once(" is ")
+            && let Some((p, t)) = pt.trim().split_once('/')
+            && let (Ok(power), Ok(toughness)) = (p.parse::<i32>(), t.parse::<i32>())
+        {
+            cmds.push(ScenarioCmd::ExpectPowerToughness {
+                seat: seat.trim().parse::<usize>()?,
+                name: name.trim().trim_matches('"').to_string(),
+                power,
+                toughness,
             });
             continue;
         }
@@ -515,6 +792,18 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 let items = parse_zone_items(rest)?;
                 cmds.push(ScenarioCmd::ExpectZone { seat, zone, items });
             }
+            continue;
+        }
+
+        if let Some(seat) = line.strip_prefix("start of turn seat ") {
+            cmds.push(ScenarioCmd::StartOfTurn {
+                seat: seat.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+
+        if line == "expect no effect mismatch" {
+            cmds.push(ScenarioCmd::ExpectNoEffectMismatch);
             continue;
         }
 
@@ -602,6 +891,23 @@ fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     Ok(items)
 }
 
+/// The choices a cast makes besides its targets: `modes 0,2` and `x 3`.
+fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
+    let re_modes = Regex::new(r#"\bmodes\s+(\d+(?:\s*,\s*\d+)*)"#).unwrap();
+    let re_x = Regex::new(r#"\bx\s+(\d+)\b"#).unwrap();
+    let mut modes = Vec::new();
+    if let Some(caps) = re_modes.captures(rest) {
+        for part in caps[1].split(',') {
+            modes.push(part.trim().parse::<usize>()?);
+        }
+    }
+    let x = match re_x.captures(rest) {
+        Some(caps) => Some(caps[1].parse::<i64>()?),
+        None => None,
+    };
+    Ok((modes, x))
+}
+
 fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
     let mut targets = Vec::new();
     let mut sacrifice = None;
@@ -611,13 +917,99 @@ fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
         return Ok((targets, sacrifice));
     }
 
-    let re_target_obj = Regex::new(r#"target\s+seat\s+(\d+)\s+"([^"]+)""#).unwrap();
-    let re_target_player = Regex::new(r#"target\s+seat\s+(\d+)(?:\s|$)"#).unwrap();
+    // A target is a player seat, or an object of a seat, in the order they are chosen.
+    let re_target = Regex::new(r#"target\s+seat\s+(\d+)(?:\s+"([^"]+)")?"#).unwrap();
     let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
 
     if let Some(caps) = re_sacrifice.captures(s) {
         sacrifice = Some(caps.get(1).unwrap().as_str().to_string());
     }
+
+    for caps in re_target.captures_iter(s) {
+        let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+        match caps.get(2) {
+            Some(name) => targets.push(TargetArg::Object {
+                seat,
+                name: name.as_str().to_string(),
+            }),
+            None => targets.push(TargetArg::Player(seat)),
+        }
+    }
+
+    Ok((targets, sacrifice))
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ActivateArgs {
+    pub qty: Option<i64>,
+    pub ability_index: Option<usize>,
+    pub loyalty: Option<i64>,
+    pub targets: Vec<TargetArg>,
+    pub color: Option<String>,
+    pub colors: Vec<(String, i64)>,
+    pub sacrifice: Option<String>,
+}
+
+fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
+    let mut qty = None;
+    let mut ability_index = None;
+    let mut loyalty = None;
+    let mut color = None;
+    let mut colors = Vec::new();
+    let mut targets = Vec::new();
+    let mut sacrifice = None;
+
+    let s = rest.trim();
+    if s.is_empty() {
+        return Ok(ActivateArgs {
+            qty,
+            ability_index,
+            loyalty,
+            targets,
+            color,
+            colors,
+            sacrifice,
+        });
+    }
+
+    let re_sacrifice = Regex::new(r#"sacrifice\s+"([^"]+)""#).unwrap();
+    if let Some(caps) = re_sacrifice.captures(s) {
+        sacrifice = Some(caps.get(1).unwrap().as_str().to_string());
+    }
+
+    let re_qty = Regex::new(r#"x(\d+)"#).unwrap();
+    if let Some(caps) = re_qty.captures(s) {
+        qty = Some(caps.get(1).unwrap().as_str().parse::<i64>()?);
+    }
+
+    let re_ab = Regex::new(r#"ability\s+(\d+)"#).unwrap();
+    if let Some(caps) = re_ab.captures(s) {
+        ability_index = Some(caps.get(1).unwrap().as_str().parse::<usize>()?);
+    }
+
+    let re_loyalty = Regex::new(r#"loyalty\s+([+\-−]?\d+)"#).unwrap();
+    if let Some(caps) = re_loyalty.captures(s) {
+        let l_str = caps
+            .get(1)
+            .unwrap()
+            .as_str()
+            .replace('−', "-")
+            .replace('+', "");
+        loyalty = Some(l_str.parse::<i64>()?);
+    }
+
+    let re_color = Regex::new(r#"color\s+([a-zA-Z]+)"#).unwrap();
+    if let Some(caps) = re_color.captures(s) {
+        color = Some(caps.get(1).unwrap().as_str().to_lowercase());
+    }
+
+    let re_colors = Regex::new(r#"colors\s+(.+)$"#).unwrap();
+    if let Some(caps) = re_colors.captures(s) {
+        colors = parse_color_pairs(caps.get(1).unwrap().as_str())?;
+    }
+
+    let re_target_obj = Regex::new(r#"target\s+seat\s+(\d+)\s+"([^"]+)""#).unwrap();
+    let re_target_player = Regex::new(r#"target\s+seat\s+(\d+)(?:\s|$)"#).unwrap();
 
     for caps in re_target_obj.captures_iter(s) {
         let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
@@ -632,37 +1024,15 @@ fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
         }
     }
 
-    Ok((targets, sacrifice))
-}
-
-type ActivateArgs = (Option<i64>, Option<String>, Vec<(String, i64)>);
-
-fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
-    let mut qty = None;
-    let mut color = None;
-    let mut colors = Vec::new();
-
-    let s = rest.trim();
-    if s.is_empty() {
-        return Ok((qty, color, colors));
-    }
-
-    let re_qty = Regex::new(r#"x(\d+)"#).unwrap();
-    if let Some(caps) = re_qty.captures(s) {
-        qty = Some(caps.get(1).unwrap().as_str().parse::<i64>()?);
-    }
-
-    let re_color = Regex::new(r#"color\s+([a-zA-Z]+)"#).unwrap();
-    if let Some(caps) = re_color.captures(s) {
-        color = Some(caps.get(1).unwrap().as_str().to_lowercase());
-    }
-
-    let re_colors = Regex::new(r#"colors\s+(.+)$"#).unwrap();
-    if let Some(caps) = re_colors.captures(s) {
-        colors = parse_color_pairs(caps.get(1).unwrap().as_str())?;
-    }
-
-    Ok((qty, color, colors))
+    Ok(ActivateArgs {
+        qty,
+        ability_index,
+        loyalty,
+        targets,
+        color,
+        colors,
+        sacrifice,
+    })
 }
 
 fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
@@ -674,4 +1044,21 @@ fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
         }
     }
     Ok(pairs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeat_counts_take_whole_numbers_and_powers_of_ten() {
+        let cmds = parse_scenario("repeat 25\nrepeat 10^30\nrecord start\nrecord stop\n").unwrap();
+        assert_eq!(cmds[0], ScenarioCmd::Repeat(mtg_core::Qty::from(25)));
+        assert_eq!(
+            cmds[1],
+            ScenarioCmd::Repeat("1000000000000000000000000000000".parse().unwrap())
+        );
+        assert_eq!(cmds[2], ScenarioCmd::Record { start: true });
+        assert_eq!(cmds[3], ScenarioCmd::Record { start: false });
+    }
 }

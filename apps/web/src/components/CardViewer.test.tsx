@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { CardDetail } from '../generated/CardDetail';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
 import { CardViewer } from './CardViewer';
+import { makeCardDetail } from './table/testGroups';
 
 describe('CardViewer', () => {
   it('renders empty message when no entry is selected', () => {
@@ -29,24 +29,18 @@ describe('CardViewer', () => {
       note: null,
     };
 
-    const detail: CardDetail = {
+    const detail = makeCardDetail('Synthetic Bear', {
       oracleId: 'bear-oracle-id',
-      name: 'Synthetic Bear',
-      layout: 'normal',
       manaCost: '{1}{G}',
       cmc: 2,
       typeLine: 'Creature - Synthetic Bear',
       oracleText: 'When Synthetic Bear enters the battlefield, target player smiles.',
       colors: ['G'],
       colorIdentity: ['G'],
-      keywords: [],
       legalities: { modern: 'legal', standard: 'not_legal' },
       power: '2',
       toughness: '2',
-      loyalty: null,
-      defense: null,
       defaultPrintingId: 'bear-print-id',
-      faces: [],
       rulings: [
         {
           publishedAt: '2026-01-01',
@@ -54,7 +48,7 @@ describe('CardViewer', () => {
           comment: 'Synthetic ruling for testing purposes only.',
         },
       ],
-    };
+    });
 
     render(
       <CardViewer entry={entry} cardDetail={detail} currentFormat="modern" isLoading={false} />,
@@ -93,22 +87,17 @@ describe('CardViewer', () => {
       note: null,
     };
 
-    const detail: CardDetail = {
+    const detail = makeCardDetail('Synthetic Day // Synthetic Night', {
       oracleId: 'day-oracle-id',
-      name: 'Synthetic Day // Synthetic Night',
       layout: 'transform',
       manaCost: '{1}{W}',
       cmc: 2,
-      typeLine: 'Creature',
-      oracleText: '',
       colors: ['W'],
       colorIdentity: ['W'],
       keywords: ['Transform'],
       legalities: { modern: 'legal' },
       power: '2',
       toughness: '2',
-      loyalty: null,
-      defense: null,
       defaultPrintingId: 'day-print-id',
       faces: [
         {
@@ -130,8 +119,7 @@ describe('CardViewer', () => {
           toughness: '4',
         },
       ],
-      rulings: [],
-    };
+    });
 
     render(
       <CardViewer entry={entry} cardDetail={detail} currentFormat="modern" isLoading={false} />,

@@ -1,3 +1,4 @@
+import type { AttackTarget } from '../../generated/AttackTarget';
 import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
@@ -21,7 +22,7 @@ export interface CombatLink {
  */
 export function combatLinks(
   battlefield: readonly (GroupView | Group)[],
-  pendingAttacks: ReadonlyMap<GroupId, { defender: number }>,
+  pendingAttacks: ReadonlyMap<GroupId, { defender: AttackTarget }>,
   pendingBlocks: readonly PendingBlock[],
 ): CombatLink[] {
   const links: CombatLink[] = [];
@@ -38,9 +39,13 @@ export function combatLinks(
   }
   for (const g of battlefield) {
     if (g.state.attacking !== null && (blocked.get(g.id) ?? 0n) < BigInt(g.qty)) {
+      const target = g.state.attacking;
       links.push({
         from: g.id,
-        to: { kind: 'player', seat: g.state.attacking },
+        to:
+          target.kind === 'player'
+            ? { kind: 'player', seat: target.value }
+            : { kind: 'group', id: target.value },
         role: 'attack',
         pending: false,
       });
@@ -59,7 +64,10 @@ export function combatLinks(
     links.push({
       from: id,
       fromPart: 'attack',
-      to: { kind: 'player', seat: attack.defender },
+      to:
+        attack.defender.kind === 'player'
+          ? { kind: 'player', seat: attack.defender.value }
+          : { kind: 'group', id: attack.defender.value },
       role: 'attack',
       pending: true,
     });

@@ -19,6 +19,7 @@ fake-scryfall = { path = "crates/fake-scryfall" }
 mtg-cards = { path = "crates/mtg-cards" }
 mtg-core = { path = "crates/mtg-core" }
 mtg-ir = { path = "crates/mtg-ir" }
+mtg-scenario = { path = "crates/mtg-scenario" }
 mtg-text = { path = "crates/mtg-text" }
 
 aho-corasick = "1.1.5"

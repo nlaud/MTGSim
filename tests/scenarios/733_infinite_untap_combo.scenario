@@ -1,0 +1,22 @@
+# 733 - Shortcut: record one iteration of a loop and repeat it a million times.
+# Each iteration copies the Restorer into a hasty token, and the token's enter trigger
+# untaps the Mage, so the loop can start again. The tokens merge into one pile.
+card "Test Mirror Mage" {1}{U} Creature - Wizard 1/1: {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste.
+card "Test Restorer" {2}{G} Creature - Elf 2/2: When this creature enters, untap target permanent.
+
+seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+turn 1 main1 seat 1
+
+record start
+activate seat 1 "Test Mirror Mage" target seat 1 "Test Restorer"
+pass all
+target seat 1 "Test Mirror Mage"
+pass all
+record stop
+expect seat 1 battlefield: Test Restorer x2
+expect seat 1 battlefield: Test Mirror Mage x1 untapped
+
+repeat 1000000
+expect seat 1 battlefield: Test Restorer x1000002
+expect seat 1 battlefield: Test Mirror Mage x1 untapped
+expect seat 1 piles "Test Restorer": 2

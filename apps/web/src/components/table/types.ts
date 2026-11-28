@@ -5,7 +5,12 @@ import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
 import type { KeywordId } from '../../generated/KeywordId';
 import type { TokenDef } from '../../generated/TokenDef';
+import type { LayerTraceStep } from '../../generated/LayerTraceStep';
+import type { ArtSource } from '../../generated/ArtSource';
+import type { CardType } from '../../generated/CardType';
+import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
+import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
 
@@ -19,6 +24,28 @@ export interface CardInfo {
   vigilance: boolean;
   /** Damage marked on the object this turn (rule 120.3). */
   damage: number;
+  faceIndex?: number;
+  /** A card printed on two faces, each with its own image: a transforming or modal double-faced card. */
+  twoSided?: boolean;
+}
+
+/** Layouts with one image per face. Split, adventure and flip cards print on one image. */
+export const TWO_SIDED_LAYOUTS: ReadonlySet<string> = new Set([
+  'transform',
+  'modal_dfc',
+  'reversible_card',
+]);
+
+/**
+ * The images a zoom shows for a card: the face that is up first, then the other face of a
+ * two-sided card. Empty when the card has no art.
+ */
+export function zoomUrls(info: CardInfo): string[] {
+  if (!info.printingId) return [];
+  const face = info.faceIndex ?? 0;
+  const urls = [cardImageUrl(info.printingId, face, 'display')];
+  if (info.twoSided) urls.push(cardImageUrl(info.printingId, face === 0 ? 1 : 0, 'display'));
+  return urls;
 }
 
 /**
@@ -30,6 +57,14 @@ function currentPowerToughness(
   toughness: string,
   state: GroupView['state'] | Group['state'],
 ): string {
+  if (
+    'effectivePower' in state &&
+    state.effectivePower !== null &&
+    'effectiveToughness' in state &&
+    state.effectiveToughness !== null
+  ) {
+    return `${state.effectivePower.toString()}/${state.effectiveToughness.toString()}`;
+  }
   const p = Number(power);
   const t = Number(toughness);
   if (!Number.isInteger(p) || !Number.isInteger(t)) {
@@ -38,9 +73,7 @@ function currentPowerToughness(
   const plus = Number(state.counters.p1P1 ?? '0');
   const minus = Number(state.counters.m1M1 ?? '0');
   const bonus = plus - minus;
-  const nextPower = p + state.powerModifier + bonus;
-  const nextToughness = t + state.toughnessModifier + bonus;
-  return `${nextPower.toString()}/${nextToughness.toString()}`;
+  return `${(p + bonus).toString()}/${(t + bonus).toString()}`;
 }
 
 /**
@@ -73,6 +106,47 @@ export function tokenArtKey(token: TokenDef): string {
 }
 
 /**
+ * The printing and face whose art shows for a copy of another object, or null when that art is
+ * not known yet. A copy never falls back to its own art: that would show the wrong card.
+ */
+export function artForSource(
+  source: ArtSource,
+  cardCache: Record<string, CardDetail>,
+  tokenArt: Record<string, string | null>,
+): { printingId: string | null; faceIndex: number } {
+  if (source.kind === 'card') {
+    return {
+      printingId: cardCache[source.value.oracleId]?.defaultPrintingId ?? null,
+      faceIndex: source.value.face,
+    };
+  }
+  return { printingId: tokenArt[tokenArtKey(source.value)] ?? null, faceIndex: 0 };
+}
+
+/** The art source of a group that copies another object, if it does. */
+export function copiedArtSource(group: GroupView | Group): ArtSource | null {
+  const state = group.state;
+  // A view names the art of a copy effect, but says nothing (null) for a token that was made as
+  // a copy: that token carries the art it was made to show.
+  if (state.artSource) {
+    return state.artSource;
+  }
+  if (state.kind?.kind === 'token' && state.kind.value.copyArt) {
+    return state.kind.value.copyArt;
+  }
+  return null;
+}
+
+/** The name of the object a copy copies, or null when that card is not loaded yet. */
+function copiedName(source: ArtSource, cardCache: Record<string, CardDetail>): string | null {
+  if (source.kind === 'token') return source.value.name;
+  const detail = cardCache[source.value.oracleId];
+  if (!detail) return null;
+  const face = detail.faces.length > 1 ? detail.faces[source.value.face] : undefined;
+  return face ? face.name : detail.name;
+}
+
+/**
  * Extracts display information and classification from a group's state and the card catalog cache.
  * `tokenArt` maps a token definition (by `tokenArtKey`) to the printing whose art shows it.
  */
@@ -82,7 +156,10 @@ export function getGroupCardInfo(
   tokenArt: Record<string, string | null> = {},
 ): CardInfo {
   const kind = group.state.kind;
-  const granted = group.state.grantedKeywords.includes('vigilance');
+  const copied = kind ? copiedArtSource(group) : null;
+  const copiedArt = copied ? artForSource(copied, cardCache, tokenArt) : null;
+  const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
+  const granted = effectiveKeywords.includes('vigilance');
   if (!kind) {
     return {
       name: 'Face-down card',
@@ -97,8 +174,9 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'token') {
     const token = kind.value;
-    const isCreature = token.cardTypes.includes('creature');
-    const isLand = token.cardTypes.includes('land');
+    // A token is what it is now: a Vehicle token is a creature while it is crewed.
+    const isCreature = hasTypeNow(group, 'creature', token.cardTypes);
+    const isLand = hasTypeNow(group, 'land', token.cardTypes);
     const pt =
       token.power !== null && token.toughness !== null
         ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
@@ -108,9 +186,26 @@ export function getGroupCardInfo(
       isCreature,
       isLand,
       powerToughness: pt,
-      printingId: tokenArt[tokenArtKey(token)] ?? null,
+      printingId: copiedArt ? copiedArt.printingId : (tokenArt[tokenArtKey(token)] ?? null),
       vigilance: token.keywords.includes('vigilance') || granted,
       damage: group.state.markedDamage,
+      faceIndex: copiedArt ? copiedArt.faceIndex : 0,
+    };
+  }
+
+  if (kind.kind === 'ability') {
+    const ab = kind.value;
+    const sourceName = ab.sourceCardId
+      ? (cardCache[ab.sourceCardId]?.name ?? 'Ability')
+      : 'Ability';
+    return {
+      name: `${sourceName} Ability`,
+      isCreature: false,
+      isLand: false,
+      powerToughness: null,
+      printingId: ab.sourceCardId ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null) : null,
+      vigilance: false,
+      damage: 0,
     };
   }
 
@@ -125,31 +220,44 @@ export function getGroupCardInfo(
       printingId: null,
       vigilance: false,
       damage: group.state.markedDamage,
+      faceIndex: 0,
     };
   }
 
-  const typeLine = detail.typeLine;
-  const isCreature = typeLine.includes('Creature');
-  const isLand = typeLine.includes('Land');
-  const pt =
-    detail.power && detail.toughness
-      ? currentPowerToughness(detail.power, detail.toughness, group.state)
-      : null;
+  const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
+  const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
+
+  // A copy has the name of what it copies (rule 707.2).
+  const name = (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
+  const typeLine = face ? face.typeLine : detail.typeLine;
+  // The types in play now count when the game sent them: a crewed Vehicle is a creature.
+  // Without them, the card's own types do.
+  const printed: CardType[] = [
+    ...(typeLine.includes('Creature') ? (['creature'] as const) : []),
+    ...(typeLine.includes('Land') ? (['land'] as const) : []),
+  ];
+  const isCreature = hasTypeNow(group, 'creature', printed);
+  const isLand = hasTypeNow(group, 'land', printed);
+  const power = face ? face.power : detail.power;
+  const toughness = face ? face.toughness : detail.toughness;
+  const pt = power && toughness ? currentPowerToughness(power, toughness, group.state) : null;
 
   return {
-    name: detail.name,
+    name,
     isCreature,
     isLand,
     powerToughness: pt,
-    printingId: detail.defaultPrintingId,
+    printingId: copiedArt ? copiedArt.printingId : detail.defaultPrintingId,
     vigilance: detail.keywords.some((k) => k.toLowerCase() === 'vigilance') || granted,
     damage: group.state.markedDamage,
+    faceIndex: copiedArt ? copiedArt.faceIndex : faceIndex,
+    twoSided: !copiedArt && detail.faces.length > 1 && TWO_SIDED_LAYOUTS.has(detail.layout),
   };
 }
 
 export interface ZoomState {
-  /** The card image, or null for a permanent with no art. */
-  src: string | null;
+  /** The card images, one per face shown side by side. Empty for a permanent with no art. */
+  srcs: string[];
   /** What is in effect on the permanent: boosts, counters, granted keywords, damage. */
   notes: string[];
   /** The box of the card the pointer is on. */
@@ -163,7 +271,7 @@ export interface ZoomState {
 
 /** Called when the pointer is on a card that can be zoomed. */
 export type CardZoomHandler = (
-  displayUrl: string | null,
+  displayUrls: string[],
   targetRect: DOMRect | null,
   notes?: string[],
 ) => void;
@@ -174,6 +282,7 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   doubleStrike: 'Double strike',
   firstStrike: 'First strike',
   flash: 'Flash',
+  fuse: 'Fuse',
   flying: 'Flying',
   haste: 'Haste',
   hexproof: 'Hexproof',
@@ -181,24 +290,62 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   lifelink: 'Lifelink',
   menace: 'Menace',
   reach: 'Reach',
+  shroud: 'Shroud',
   trample: 'Trample',
   vigilance: 'Vigilance',
 };
 
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());
 
+/** How long a layer step lasts, as a phrase that can follow what it does. */
+export function durationPhrase(step: LayerTraceStep): string {
+  switch (step.duration) {
+    case 'untilEndOfTurn':
+      return 'until end of turn';
+    case 'untilYourNextTurn':
+      return 'until your next turn';
+    case 'whileSourceOnBattlefield':
+    case 'untilSourceLeaves':
+      return step.sourceName ? `from ${step.sourceName}` : 'from a permanent';
+    case 'indefinite':
+      return 'for the rest of the game';
+    default:
+      return '';
+  }
+}
+
+const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
+
 /**
- * What is in effect on a permanent right now, one line each: boosts and keywords until end
- * of turn, counters, damage marked this turn, and summoning sickness.
+ * What is in effect on a permanent right now, one line each: what it is a copy of, changes to
+ * power and toughness and granted keywords with how long each lasts and where it comes from,
+ * counters, damage marked this turn, and summoning sickness. Printed values and counters are not effects of the trace.
  */
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
-  if (s.powerModifier !== 0 || s.toughnessModifier !== 0) {
-    notes.push(`${signed(s.powerModifier)}/${signed(s.toughnessModifier)} until end of turn`);
-  }
-  for (const keyword of s.grantedKeywords) {
-    notes.push(`${KEYWORD_NAMES[keyword]} until end of turn`);
+  const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
+  let before: [number, number] | null = null;
+  for (const step of trace) {
+    const isEffect = step.duration !== null && step.characteristic !== 'base';
+    // A copy effect (rule 707.2) replaces the copiable values, so its new power and toughness
+    // are the copied object's printed numbers, not a change to them.
+    const isCopy = isEffect && step.layer === 'copy';
+    if (isCopy && !notes.includes(`Copy of ${info.name}`)) notes.push(`Copy of ${info.name}`);
+    const match = POWER_TOUGHNESS.exec(step.valueAfter);
+    if (match?.[1] !== undefined && match[2] !== undefined) {
+      const after: [number, number] = [Number(match[1]), Number(match[2])];
+      if (isEffect && !isCopy && before && (after[0] !== before[0] || after[1] !== before[1])) {
+        const change = `${signed(after[0] - before[0])}/${signed(after[1] - before[1])}`;
+        notes.push(`${change} ${durationPhrase(step)}`.trim());
+      }
+      before = after;
+    }
+    if (isCopy) continue;
+    for (const keyword of step.grantedKeywords) {
+      const name = KEYWORD_NAMES[keyword];
+      if (name) notes.push(`${name} ${durationPhrase(step)}`.trim());
+    }
   }
   const plus = s.counters.p1P1;
   if (plus !== undefined && plus !== '0') {

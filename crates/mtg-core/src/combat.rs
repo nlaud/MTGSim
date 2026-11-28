@@ -1,19 +1,46 @@
+use crate::decision::DecisionRequest;
 pub use crate::events::{CombatDamageEvent, CombatDamageTarget};
+use crate::events::{GameEvent, GameEventKind};
+use crate::game::Game;
 use crate::keywords::{
-    has_deathtouch, has_first_strike_damage, has_regular_combat_damage, has_trample,
+    can_block, has_deathtouch, has_first_strike_damage, has_regular_combat_damage, has_trample,
 };
-use crate::object::GroupId;
+use crate::object::{Group, GroupId, PlayerId};
 use crate::qty::Qty;
+use mtg_ir::card_type::CardType;
 use mtg_ir::keyword::KeywordId;
+use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 
-/// Attack declaration: an attacker group, quantity, and defending player seat index.
+/// Where members of a combat group go when an effect splits or removes them.
+#[derive(Clone, Copy, Debug)]
+pub enum CombatMove {
+    /// Into another group on the battlefield.
+    To(GroupId),
+    /// Off the battlefield, under the id of the group that left.
+    Left(GroupId),
+}
+
+/// Target of an attack: a player seat, a planeswalker permanent, or a battle permanent (rules 506.2, 508.1).
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
+)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum AttackTarget {
+    Player(usize),
+    Planeswalker(GroupId),
+    Battle(GroupId),
+}
+
+/// Attack declaration: an attacker group, quantity, target, and defending player seat index.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct AttackDeclaration {
     pub attacker_group: GroupId,
     pub qty: Qty,
+    pub target: AttackTarget,
     pub defender_seat: usize,
 }
 
@@ -40,6 +67,7 @@ pub struct CombatantInfo {
 /// One attacking group in a combat damage step.
 pub struct AttackerInCombat {
     pub info: CombatantInfo,
+    pub target: AttackTarget,
     pub defender_seat: usize,
     /// Whether the attacker was blocked this combat. It stays blocked after its blockers leave
     /// (rule 509.1h).
@@ -398,14 +426,19 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
         let units = a.qty.clone();
         let units_i = units.to_i64().unwrap_or(1).max(1);
         if deals_damage_now(&a.keywords, is_first_strike) && a.power > 0 {
-            let player = CombatDamageTarget::Player(attacker.defender_seat);
+            let combat_target = match attacker.target {
+                AttackTarget::Player(seat) => CombatDamageTarget::Player(seat),
+                AttackTarget::Planeswalker(gid) | AttackTarget::Battle(gid) => {
+                    CombatDamageTarget::Group(gid)
+                }
+            };
             let trample = has_trample(&a.keywords);
             let deathtouch = has_deathtouch(&a.keywords);
             if !attacker.blocked || (attacker.blockers.is_empty() && trample) {
                 add_damage(
                     &mut damage.events,
                     a.group_id,
-                    player,
+                    combat_target,
                     &Qty::from(a.power) * &units,
                 );
             } else if !attacker.blockers.is_empty() {
@@ -441,7 +474,7 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
                     add_damage(
                         &mut damage.events,
                         a.group_id,
-                        player,
+                        combat_target,
                         &Qty::from(assignment.player) * &units,
                     );
                 }
@@ -481,4 +514,410 @@ pub fn assign_combat_damage(attackers: &[AttackerInCombat], is_first_strike: boo
     }
 
     damage
+}
+
+impl Game {
+    /// Moves combat participation of `qty` members of group `from` to `to`.
+    pub fn move_combat_members(&mut self, from: GroupId, to: CombatMove, qty: &Qty) {
+        // The attacker pile held this many before the move.
+        let before = &self
+            .battlefield
+            .find(from)
+            .map(|g| g.qty.clone())
+            .unwrap_or(Qty::ZERO)
+            + qty;
+
+        if let Some(pos) = self.attacks.iter().position(|a| a.attacker_group == from) {
+            let take = self.attacks[pos].qty.clone().min(qty.clone());
+            let target = self.attacks[pos].target;
+            let defender_seat = self.attacks[pos].defender_seat;
+            self.attacks[pos].qty = &self.attacks[pos].qty - &take;
+            if self.attacks[pos].qty.is_zero() {
+                self.attacks.remove(pos);
+            }
+            if let CombatMove::To(to) = to {
+                if self.blocked_attackers.contains(&from) {
+                    self.blocked_attackers.insert(to);
+                }
+                if let Some(other) = self.attacks.iter_mut().find(|a| a.attacker_group == to) {
+                    other.qty += &take;
+                } else {
+                    self.attacks.push(AttackDeclaration {
+                        attacker_group: to,
+                        qty: take,
+                        target,
+                        defender_seat,
+                    });
+                }
+            }
+            let now = match to {
+                CombatMove::To(id) | CombatMove::Left(id) => id,
+            };
+            self.move_blockers_of(from, now, qty, &before);
+        }
+
+        if let Some(pos) = self.blocks.iter().position(|b| b.blocker_group == from) {
+            let take = self.blocks[pos].qty.clone().min(qty.clone());
+            let attacker_group = self.blocks[pos].attacker_group;
+            self.blocks[pos].qty = &self.blocks[pos].qty - &take;
+            if self.blocks[pos].qty.is_zero() {
+                self.blocks.remove(pos);
+            }
+            if let CombatMove::To(to) = to {
+                self.add_block(to, take, attacker_group);
+            }
+        }
+    }
+
+    /// Moves the share of blockers that blocks `moved` of the `before` attackers in `from` so
+    /// that they block `to` instead, splitting each blocking pile as needed.
+    pub fn move_blockers_of(&mut self, from: GroupId, to: GroupId, moved: &Qty, before: &Qty) {
+        let blocking: Vec<(GroupId, Qty)> = self
+            .blocks
+            .iter()
+            .filter(|b| b.attacker_group == from)
+            .map(|b| (b.blocker_group, b.qty.clone()))
+            .collect();
+        for (blocker, block_qty) in blocking {
+            let share = match (block_qty.to_i64(), moved.to_i64(), before.to_i64()) {
+                (Some(b), Some(m), Some(t)) if t > 0 => Qty::from(b * m / t),
+                _ => block_qty.clone(),
+            };
+            if share.is_zero() {
+                continue;
+            }
+            let spare = self.gen_group_id();
+            let Some(new_blocker) = self.battlefield.modify_state(
+                blocker,
+                &share,
+                |state| state.blocking = Some(to),
+                spare,
+            ) else {
+                continue;
+            };
+            if let Some(pos) = self
+                .blocks
+                .iter()
+                .position(|b| b.blocker_group == blocker && b.attacker_group == from)
+            {
+                self.blocks[pos].qty = &self.blocks[pos].qty - &share;
+                if self.blocks[pos].qty.is_zero() {
+                    self.blocks.remove(pos);
+                }
+            }
+            self.add_block(new_blocker, share, to);
+        }
+    }
+
+    pub fn add_block(&mut self, blocker_group: GroupId, qty: Qty, attacker_group: GroupId) {
+        self.blocked_attackers.insert(attacker_group);
+        if let Some(other) = self
+            .blocks
+            .iter_mut()
+            .find(|b| b.blocker_group == blocker_group && b.attacker_group == attacker_group)
+        {
+            other.qty += &qty;
+        } else {
+            self.blocks.push(BlockDeclaration {
+                blocker_group,
+                qty,
+                attacker_group,
+            });
+        }
+    }
+
+    pub fn has_first_strike_combatants(&self) -> bool {
+        let attackers = self.attacks.iter().map(|a| a.attacker_group);
+        let blockers = self.blocks.iter().map(|b| b.blocker_group);
+        attackers.chain(blockers).any(|id| {
+            self.battlefield
+                .find(id)
+                .is_some_and(|g| has_first_strike_damage(&self.keywords_of(&g.state)))
+        })
+    }
+
+    /// The request for the next defending player who has not declared blockers, in turn order
+    /// from the active player (rule 802.4). Each blocks only creatures attacking them, with
+    /// creatures they control (rule 802.4a). A player with nothing that can block those
+    /// attackers has nothing to decide and is passed over.
+    pub fn next_block_request(&mut self) -> Option<DecisionRequest> {
+        let count = self.players.len();
+        for offset in 1..count {
+            let seat = (self.active_player + offset) % count;
+            if self.players[seat].lost || self.blockers_declared_by.contains(&seat) {
+                continue;
+            }
+            let attackers: Vec<GroupId> = self
+                .attacks
+                .iter()
+                .filter(|a| a.defender_seat == seat)
+                .map(|a| a.attacker_group)
+                .collect();
+            if attackers.is_empty() {
+                continue;
+            }
+            let attacker_info: Vec<(Vec<KeywordId>, bool)> = attackers
+                .iter()
+                .filter_map(|id| self.battlefield.find(*id))
+                .map(|g| {
+                    let chars = self.compute_characteristics(g);
+                    (chars.keywords, chars.cant_be_blocked)
+                })
+                .collect();
+            let mut legal_blockers = Vec::new();
+            for g in &self.battlefield.groups {
+                let chars = self.compute_characteristics(g);
+                if chars.controller == seat && !g.state.tapped {
+                    if chars
+                        .card_types
+                        .contains(&mtg_ir::card_type::CardType::Creature)
+                        && !chars.cant_block
+                    {
+                        if attacker_info.iter().any(|(a_kw, cant_be_blocked)| {
+                            !cant_be_blocked && can_block(a_kw, &chars.keywords)
+                        }) {
+                            legal_blockers.push(g.id);
+                        }
+                    }
+                }
+            }
+            if legal_blockers.is_empty() {
+                self.blockers_declared_by.push(seat);
+                continue;
+            }
+            return Some(DecisionRequest::DeclareBlockers {
+                seat,
+                legal_blockers,
+                attackers,
+            });
+        }
+        None
+    }
+
+    /// The request for the attacking player to divide combat damage in this step, unless no
+    /// attacker has a choice or the player has divided it already.
+    pub fn damage_assignment_request(&self, is_first_strike: bool) -> Option<DecisionRequest> {
+        if self.damage_assignments.is_some() {
+            return None;
+        }
+        let choices: Vec<_> = self
+            .combat_attackers()
+            .iter()
+            .filter_map(|a| damage_choice(a, is_first_strike))
+            .collect();
+        if choices.is_empty() {
+            return None;
+        }
+        Some(DecisionRequest::AssignCombatDamage {
+            seat: self.active_player,
+            first_strike: is_first_strike,
+            choices,
+        })
+    }
+
+    /// Each attacking group still on the battlefield, with its blockers still there.
+    pub fn combat_attackers(&self) -> Vec<AttackerInCombat> {
+        let combatant = |g: &Group| -> Option<CombatantInfo> {
+            let chars = self.compute_characteristics(g);
+            Some(CombatantInfo {
+                group_id: g.id,
+                qty: g.qty.clone(),
+                power: chars.power.unwrap_or(0),
+                toughness: chars.toughness.unwrap_or(0),
+                keywords: chars.keywords,
+                marked_damage: g.state.marked_damage,
+            })
+        };
+
+        let mut attackers = Vec::new();
+        for att in &self.attacks {
+            // An attacker that left the battlefield deals and takes no damage.
+            let Some(info) = self
+                .battlefield
+                .find(att.attacker_group)
+                .and_then(combatant)
+            else {
+                continue;
+            };
+            let blocks: Vec<&BlockDeclaration> = self
+                .blocks
+                .iter()
+                .filter(|b| b.attacker_group == att.attacker_group)
+                .collect();
+            let blockers = blocks
+                .iter()
+                .filter_map(|b| self.battlefield.find(b.blocker_group).and_then(combatant))
+                .collect();
+            attackers.push(AttackerInCombat {
+                info,
+                target: att.target,
+                defender_seat: att.defender_seat,
+                blocked: self.blocked_attackers.contains(&att.attacker_group) || !blocks.is_empty(),
+                blockers,
+                assignment: None,
+            });
+        }
+        attackers
+    }
+
+    pub fn perform_combat_damage(&mut self, is_first_strike: bool) {
+        // Each attacker divides its damage as its controller chose, if it had a choice.
+        let chosen = self.damage_assignments.take().unwrap_or_default();
+        let mut attackers = self.combat_attackers();
+        for attacker in &mut attackers {
+            attacker.assignment = chosen
+                .iter()
+                .find(|a| a.attacker == attacker.info.group_id)
+                .cloned();
+        }
+        let damage = assign_combat_damage(&attackers, is_first_strike);
+
+        // Replacement and prevention effects apply to each combat damage event (Rules 614, 615).
+        let mut final_events = Vec::new();
+        let mut original_total_for_target: std::collections::HashMap<CombatDamageTarget, Qty> =
+            std::collections::HashMap::new();
+        let mut new_total_for_target: std::collections::HashMap<CombatDamageTarget, Qty> =
+            std::collections::HashMap::new();
+
+        for evt in damage.events {
+            *original_total_for_target
+                .entry(evt.target)
+                .or_insert(Qty::ZERO) += &evt.amount;
+            let pending_target = match evt.target {
+                CombatDamageTarget::Player(seat) => {
+                    crate::object::TargetChoice::Player(PlayerId(seat))
+                }
+                CombatDamageTarget::Group(gid) => crate::object::TargetChoice::Object(gid),
+            };
+            let pending = crate::replacement::PendingEvent::Damage {
+                source: evt.source,
+                target: pending_target,
+                amount: evt.amount.clone(),
+                is_combat: true,
+                qty: Qty::ONE,
+            };
+            if let Ok(crate::replacement::PendingEvent::Damage {
+                amount: mod_amount, ..
+            }) = crate::replacement::apply_replacement_chain(self, pending, Vec::new())
+            {
+                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &mod_amount;
+                if mod_amount > Qty::ZERO {
+                    final_events.push(CombatDamageEvent {
+                        source: evt.source,
+                        target: evt.target,
+                        amount: mod_amount,
+                    });
+                }
+            } else {
+                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &evt.amount;
+                final_events.push(evt);
+            }
+        }
+
+        // Mark damage object by object: a pile whose objects take different damage splits.
+        for mark in &damage.marks {
+            let Some(group) = self.battlefield.find(mark.target) else {
+                continue;
+            };
+            let orig = original_total_for_target
+                .get(&CombatDamageTarget::Group(mark.target))
+                .cloned()
+                .unwrap_or(Qty::ZERO);
+            let new_tot = new_total_for_target
+                .get(&CombatDamageTarget::Group(mark.target))
+                .cloned()
+                .unwrap_or(Qty::ZERO);
+            if new_tot.is_zero() && !orig.is_zero() {
+                continue;
+            }
+            let (each, deathtouch) = (mark.each, mark.deathtouch);
+            let dmg_to_mark = if orig == new_tot {
+                each
+            } else if let (Some(o), Some(n)) = (orig.to_i64(), new_tot.to_i64()) {
+                if o > 0 {
+                    ((each as i64 * n) / o) as i32
+                } else {
+                    each
+                }
+            } else {
+                each
+            };
+            let count = group.qty.clone().min(mark.count.clone());
+            self.modify_battlefield_state(mark.target, &count, |state| {
+                state.marked_damage += dmg_to_mark;
+                if deathtouch {
+                    state.deathtouch_damage = true;
+                }
+            });
+        }
+
+        for evt in &final_events {
+            let source_name = self.group_name(evt.source);
+            let target_name = match evt.target {
+                CombatDamageTarget::Player(seat) => format!("Seat {}", seat + 1),
+                CombatDamageTarget::Group(gid) => self.group_name(gid),
+            };
+            self.log_events.push(crate::game::LogEvent::Note(format!(
+                "{source_name} deals {} combat damage to {target_name}",
+                evt.amount
+            )));
+            match evt.target {
+                CombatDamageTarget::Player(seat) => {
+                    self.players[seat].life -= &evt.amount;
+                }
+                CombatDamageTarget::Group(gid) => {
+                    let dmg = evt.amount.to_i64().unwrap_or(0);
+                    if let Some(group) = self.battlefield.find(gid) {
+                        let chars = self.compute_characteristics(group);
+                        let is_pw = chars.card_types.contains(&CardType::Planeswalker);
+                        let is_battle = chars.card_types.contains(&CardType::Battle);
+                        if is_pw {
+                            let current = group
+                                .state
+                                .counters
+                                .get(&CounterKind::Loyalty)
+                                .cloned()
+                                .unwrap_or(Qty::ZERO);
+                            let remove = current.clone().min(Qty::Small(dmg));
+                            self.modify_battlefield_state(gid, &group.qty.clone(), |state| {
+                                state
+                                    .counters
+                                    .insert(CounterKind::Loyalty, &current - &remove);
+                            });
+                            self.bump_characteristics_generation();
+                        } else if is_battle {
+                            let current = group
+                                .state
+                                .counters
+                                .get(&CounterKind::Defense)
+                                .cloned()
+                                .unwrap_or(Qty::ZERO);
+                            let remove = current.clone().min(Qty::Small(dmg));
+                            self.modify_battlefield_state(gid, &group.qty.clone(), |state| {
+                                state
+                                    .counters
+                                    .insert(CounterKind::Defense, &current - &remove);
+                            });
+                            self.bump_characteristics_generation();
+                        }
+                    }
+                }
+            }
+            // Lifelink (rule 702.15b): the source's controller gains the damage it dealt.
+            if let Some(src_group) = self.battlefield.find(evt.source)
+                && self.has_keyword(&src_group.state, KeywordId::Lifelink)
+            {
+                let ctrl = self.effective_controller(src_group);
+                self.players[ctrl].life += &evt.amount;
+            }
+        }
+
+        for evt in &final_events {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::CombatDamage(evt.clone()),
+                qty: Qty::ONE,
+            });
+        }
+        self.combat_damage_events.extend(final_events);
+    }
 }

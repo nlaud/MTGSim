@@ -1,0 +1,14 @@
+# 608.2 - Two clauses joined by "and" about one player both happen, in order
+card "Test Island" Land - Island
+card "Test Card" {0} Artifact - Token
+card "Test Quill" {1}{U} Sorcery: You draw a card and lose 2 life.
+seat 1 battlefield: Test Island x2
+seat 1 hand: Test Quill x1
+seat 1 library: Test Card x3
+seat 1 life: 10
+turn 1 main1 seat 1
+cast "Test Quill"
+auto pay
+pass all
+expect seat 1 hand: Test Card x1
+expect seat 1 life: 8

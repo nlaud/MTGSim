@@ -1,0 +1,14 @@
+# 603.2 and 111.10a - A trigger can create as many tokens as the damage that set it off
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Haft" {2} Artifact - Equipment: Equipped creature has trample and "Whenever this creature deals damage to a player or planeswalker, create that many Treasure tokens."\nEquip {1}
+seat 1 battlefield: Test Plains x1, Test Bear x1, Test Haft x1
+seat 2 life: 20
+turn 1 main1 seat 1
+activate seat 1 "Test Haft" ability 1 target seat 1 "Test Bear"
+pass all
+turn 1 declareattackers seat 1
+attack "Test Bear" defender seat 2
+pass all
+expect seat 2 life: 18
+expect seat 1 battlefield: Test Plains x1 tapped, Test Bear x1, Test Haft x1, Treasure x2

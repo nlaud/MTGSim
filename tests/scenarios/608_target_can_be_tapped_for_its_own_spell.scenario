@@ -10,4 +10,4 @@ cast "Test Gift" target seat 1 "Test Forest"
 auto pay
 pass all
 expect seat 1 graveyard: Test Gift x1, Test Forest x1
-expect seat 1 battlefield: Test Plains x1, Test Swamp x1, Elephant token x1
+expect seat 1 battlefield: Test Plains x1, Test Swamp x1, Elephant x1

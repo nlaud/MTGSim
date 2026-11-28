@@ -1,0 +1,15 @@
+# 603.6c - Exiling a permanent is a zone change, so leaves-the-battlefield triggers see it
+card "Test Plains" Land - Plains
+card "Test Banishing Light" {W} Instant: Exile target creature.
+card "Test Lantern Keeper" {1}{W} Creature - Spirit 2/2: When ~ leaves the battlefield, you gain 3 life.
+card "Test Watchful Owl" {2}{W} Creature - Bird 1/1: Whenever another creature leaves the battlefield, you gain 1 life.
+seat 1 battlefield: Test Plains x1
+seat 1 hand: Test Banishing Light x1
+seat 2 battlefield: Test Lantern Keeper x1, Test Watchful Owl x1
+seat 2 life: 10
+turn 1 main1 seat 1
+cast "Test Banishing Light" target seat 2 "Test Lantern Keeper"
+auto pay
+pass all
+expect seat 2 exile: Test Lantern Keeper x1
+expect seat 2 life: 14

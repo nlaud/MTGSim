@@ -1,0 +1,11 @@
+# 603.3d - A triggered ability with two required targets is removed when either has no legal choice
+card "Test Mountain" Land - Mountain
+card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact with mana value 1 or less. Target player gains 3 life.
+seat 1 battlefield: Test Mountain x1
+seat 1 hand: Test Smasher x1
+seat 1 life: 10
+turn 1 main1 seat 1
+cast "Test Smasher"
+auto pay
+pass all
+expect seat 1 life: 10

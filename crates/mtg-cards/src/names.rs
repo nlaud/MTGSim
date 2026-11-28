@@ -93,5 +93,9 @@ mod tests {
         assert!(!is_ignored_layout("split"));
         assert!(!is_ignored_layout("transform"));
         assert!(!is_ignored_layout("modal_dfc"));
+        assert!(!is_ignored_layout("adventure"));
+        assert!(!is_ignored_layout("flip"));
+        assert!(!is_ignored_layout("prototype"));
+        assert!(!is_ignored_layout("reversible_card"));
     }
 }

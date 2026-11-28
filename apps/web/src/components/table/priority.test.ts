@@ -2,14 +2,33 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { Step } from '../../generated/Step';
-import { playableLandIds, priorityHasActions, shouldAutoPass, useFullControl } from './priority';
+import {
+  activatableAbilityIds,
+  manaAbilityActions,
+  playableLandIds,
+  priorityHasActions,
+  shouldAutoPass,
+  useFullControl,
+} from './priority';
 import type { PriorityContext } from './priority';
 
 const priority = (landIds: number[]): DecisionRequest => ({
   kind: 'priority',
   seat: 0,
   actions: landIds.map((groupId) => ({ kind: 'playLand' as const, groupId })),
+  blocked: [],
 });
+
+const activate = (groupId: number, isManaAbility: boolean) => ({
+  kind: 'activateAbility' as const,
+  groupId,
+  abilityIndex: 0,
+  qty: '1',
+  isManaAbility,
+});
+
+const priorityWith = (actions: Extract<DecisionRequest, { kind: 'priority' }>['actions']) =>
+  ({ kind: 'priority', seat: 0, actions, blocked: [] }) satisfies DecisionRequest;
 
 const mulligan: DecisionRequest = { kind: 'mulligan', seat: 1, mulliganCount: 0 };
 
@@ -18,6 +37,43 @@ describe('priorityHasActions', () => {
     expect(priorityHasActions(priority([7]))).toBe(true);
     expect(priorityHasActions(priority([]))).toBe(false);
     expect(priorityHasActions(mulligan)).toBe(false);
+  });
+
+  it('holds priority for a loyalty or other non-mana activated ability', () => {
+    expect(priorityHasActions(priorityWith([activate(3, false)]))).toBe(true);
+    expect(priorityHasActions(priorityWith([activate(3, true), activate(4, false)]))).toBe(true);
+  });
+
+  it('lets a player with only mana abilities pass', () => {
+    expect(priorityHasActions(priorityWith([activate(3, true), activate(4, true)]))).toBe(false);
+  });
+});
+
+describe('manaAbilityActions', () => {
+  it('lists only mana abilities, one per source', () => {
+    const request = priorityWith([activate(3, true), activate(4, false), activate(3, true)]);
+    expect(manaAbilityActions(request).map((a) => a.groupId)).toEqual([3]);
+  });
+});
+
+describe('activatableAbilityIds', () => {
+  it('lists permanents with a non-mana ability, once each', () => {
+    const request = priorityWith([
+      activate(3, true),
+      activate(4, false),
+      activate(4, false),
+      activate(5, false),
+    ]);
+    expect(activatableAbilityIds(request)).toEqual([4, 5]);
+  });
+
+  it('leaves out a permanent that has only mana abilities', () => {
+    expect(activatableAbilityIds(priorityWith([activate(3, true)]))).toEqual([]);
+  });
+
+  it('is empty when the request is not a priority request', () => {
+    expect(activatableAbilityIds(mulligan)).toEqual([]);
+    expect(activatableAbilityIds(null)).toEqual([]);
   });
 });
 
@@ -43,6 +99,26 @@ describe('shouldAutoPass', () => {
     expect(shouldAutoPass(priority([]), { 0: true }, at('upkeep'))).toBe(false);
     // Another seat's full control does not stop seat 0.
     expect(shouldAutoPass(priority([]), { 1: true }, at('upkeep'))).toBe(true);
+  });
+
+  it('holds in the main phase for a loyalty ability and passes for mana abilities only', () => {
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('preCombatMain'))).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, true)]), {}, at('preCombatMain'))).toBe(true);
+  });
+
+  it('holds after a spell of its own resolves while an ability can be activated', () => {
+    // A planeswalker that just resolved, or a Vehicle that can be crewed, keeps the priority.
+    expect(
+      shouldAutoPass(priorityWith([activate(3, false)]), {}, at('preCombatMain', 0, [], true)),
+    ).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('postCombatMain'))).toBe(
+      false,
+    );
+    // On an opponent's turn, an ability that can be used at instant speed holds at its stops.
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('endStep', 1))).toBe(false);
+    expect(shouldAutoPass(priorityWith([activate(3, false)]), {}, at('declareAttackers', 1))).toBe(
+      false,
+    );
   });
 
   it('never passes another kind of choice, or no request', () => {

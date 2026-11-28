@@ -178,18 +178,19 @@
   container-type: size;
   padding-bottom: var(--hand-peek);
   --seats: 2;
+  --tile-min: 56px;
   /*
-   * What one seat needs besides the cards of its two lanes: the name bar, the seat padding,
-   * and in each lane the row padding, which leaves room for the copies behind a pile and
-   * the count badge.
+   * What one seat needs besides the cards of its two lanes: the name bar and the seat
+   * padding, the row padding above and below each lane, and the move of an attacker.
    */
-  --seat-fixed: 80px;
+  --seat-fixed: calc(44px + 4 * var(--row-pad) + var(--attack-push));
   /*
    * The height each lane gives its cards. A tapped card is as tall as the tile is wide, and
    * an untapped one is as tall as the tile, so the tile fits the lane either way.
    */
   --lane-room: calc((100cqh / var(--seats) - var(--seat-fixed)) / 2);
-  --tile-w: clamp(32px, min(var(--lane-room), (var(--lane-room) - 20px) / 0.75), 124px);
+  --tile-cap: clamp(32px, min(var(--lane-room), (var(--lane-room) - 20px) / 0.75), 124px);
+  --tile-w: var(--tile-cap);
   --tile-h: calc(var(--tile-w) * 0.75 + 20px);
   --pile-w: clamp(30px, calc(var(--tile-w) * 0.55), 56px);
 }
@@ -205,7 +206,7 @@
 .table-screen[data-seats='3'] .table-field,
 .table-screen[data-seats='4'] .table-field {
   /* Compact: the header moves to a rail at the left of the seat. */
-  --seat-fixed: 40px;
+  --seat-fixed: calc(22px + 4 * var(--row-pad) + var(--attack-push));
 }
 
 .other-seats {
@@ -244,7 +245,10 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  max-width: var(--side-w);
   overflow: hidden;
+  position: relative;
+  z-index: 10;
 }
 
 .side-scroll {
@@ -382,6 +386,8 @@
 .lanes {
   grid-area: lanes;
   position: relative;
+  /* Each lane sizes its tiles to the width of the lanes, so a full lane shrinks its tiles. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -395,13 +401,34 @@
   gap: 16px;
   flex: 1 1 0;
   min-height: 0;
+  /*
+   * A lane stays one row. Its tiles shrink from the size the height allows (--tile-cap) to
+   * a floor that keeps the name, the power and toughness and the badges readable, and past
+   * the floor the row scrolls. --lane-n is how many tiles the lane holds and --lane-rows
+   * how many rows share its width. A tile needs about 1.22 times its width with the gap
+   * to the next one, and 12px more when it is tapped.
+   */
+  --lane-n: 1;
+  --lane-rows: 1;
+  --tile-w: clamp(
+    var(--tile-min),
+    (100cqw - 40px * var(--lane-rows) - 16px * (var(--lane-rows) - 1) - 12px * var(--lane-n)) /
+      (1.22 * var(--lane-n)),
+    var(--tile-cap)
+  );
+  --tile-h: calc(var(--tile-w) * 0.75 + 20px);
   /* Cards may reach past their lane, in front of the rest of the board, rather than be cut. */
   overflow: visible;
 }
 
-/* Creatures move and stack the most, so their lane draws in front of the lands and seats. */
+/*
+ * Creatures move and stack the most, so their lane draws in front of the lands and seats.
+ * It is taller than the other lane by the room its row leaves for the move of an attacker,
+ * so the cards of both lanes get the same height (--lane-room).
+ */
 .creature-lane {
   z-index: 2;
+  flex-basis: var(--attack-push);
 }
 
 .lane + .lane {
@@ -410,18 +437,40 @@
 
 .row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 10px calc(var(--tile-w) * 0.22);
   align-items: center;
-  /* Room above and at the sides for the pile layers and the count badge. */
-  padding: 12px 18px 6px;
+  /* The row scrolls inside itself when its tiles are at the floor size. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  /*
+   * A row that scrolls sideways clips its cards at its edges. Room on each side for the
+   * copies behind a pile (above a card, and below it when the card is tapped) and the count
+   * badge.
+   */
+  padding: var(--row-pad) 18px;
   min-width: 0;
+  /*
+   * The row is as tall as its lane, not as its tiles: a tapped card is taller than its tile,
+   * and the row must not clip it.
+   */
+  align-self: stretch;
 }
 
 .table-screen[data-seats='3'] .row,
 .table-screen[data-seats='4'] .row {
-  padding: 7px 12px 2px;
+  padding-inline: 12px;
   gap: 4px 12px;
+}
+
+/* The creature row also leaves room on the side an attacker moves to. */
+.viewer-seat-area .creature-lane .row:not(:empty) {
+  padding-top: calc(var(--row-pad) + var(--attack-push));
+}
+
+.other-seats .creature-lane .row:not(:empty) {
+  padding-bottom: calc(var(--row-pad) + var(--attack-push));
 }
 
 .table-screen[data-seats='3'] .bf-tile .count,
@@ -446,16 +495,17 @@
 }
 
 .row {
-  justify-content: center;
+  /* safe: a row that overflows starts at its left edge, so no card is out of reach. */
+  justify-content: safe center;
 }
 
-.edge-lane .lands-row {
-  flex: 0 1 auto;
+.edge-lane {
+  --lane-rows: 2;
 }
 
+.edge-lane .lands-row,
 .edge-lane .others-row {
   flex: 0 1 auto;
-  max-width: 50%;
 }
 
 /* Zone Piles */
@@ -540,7 +590,8 @@
 
 .gy-list {
   position: fixed;
-  z-index: 25;
+  /* Above the card zoom, which follows the pointer onto the pile and must not hide the list. */
+  z-index: 40;
   width: 210px;
   max-height: 250px;
   overflow-y: auto;
@@ -631,7 +682,10 @@
   background: #0d1014;
   border: 1px solid var(--t-line);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
-  transform: translate(calc(var(--depth) * 4px), calc(var(--depth) * -4px));
+  transform: translate(
+    calc(var(--depth) * var(--pile-step)),
+    calc(var(--depth) * -1 * var(--pile-step))
+  );
 }
 
 .bf-tile .ly img,
@@ -872,6 +926,8 @@
   z-index: 30;
   display: flex;
   justify-content: center;
+  align-items: flex-end;
+  gap: 12px;
   /* The folded part of the hand is cut off at the foot of the battlefield. Room above the
      hand keeps its shadow and the lift of a hovered card whole. */
   padding-top: 40px;
@@ -964,7 +1020,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .hand {
   position: relative;
   display: flex;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: safe center;
   align-items: flex-end;
   gap: 10px;
   padding: 12px 16px 12px;
@@ -1068,6 +1125,43 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   object-fit: cover;
 }
 
+/*
+ * The second hand, right of the hand: the cards the player can cast from other zones. It folds
+ * and opens like the hand, and each card says which zone it is in.
+ */
+.outside-hand {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.outside-hand .hand {
+  min-width: 0;
+}
+
+.outside-hand .hand-card .count {
+  top: auto;
+  bottom: 5px;
+}
+
+/* The tag sits at the top of the card, so it shows while the second hand is folded. */
+.zone-tag {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: rgb(12 15 19 / 0.88);
+  color: var(--t-text);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .hand-card-fallback {
   background: var(--t-surface);
   border: 1px solid var(--t-line);
@@ -1106,6 +1200,9 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   background: var(--t-surface);
   border-left: 1px solid var(--t-line);
   color: var(--t-muted);
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .pass-btn {
@@ -1129,7 +1226,10 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 
 /* The key that presses the button, as a quiet hint beside the label. */
 .pass-btn kbd,
-.auto-pay-btn kbd {
+.auto-pay-btn kbd,
+.btn-confirm kbd,
+.modal-foot button kbd,
+.dialog-btn kbd {
   margin-left: 8px;
   padding: 0 4px;
   border: 1px solid rgb(6 20 28 / 0.35);
@@ -1146,6 +1246,33 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   align-items: baseline;
   gap: 4px 8px;
   font-size: 12px;
+}
+
+/* The spell or ability that asks a question, with its rules text, as the stack shows it. */
+.ability-text-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--t-accent);
+  border-radius: 4px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ability-text-block b {
+  font-size: 12px;
+}
+
+.ability-text-block-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.table-dialog .ability-text-block {
+  margin: 0 0 12px;
 }
 
 .pass-mode {
@@ -1646,6 +1773,10 @@ html.vt-pov .modal-backdrop {
   view-transition-name: table-dialog;
 }
 
+::view-transition-group(table-dialog) {
+  z-index: 100;
+}
+
 /* The dock clips the folded hand, so its snapshot never reaches past the battlefield. */
 html.vt-pov .hand-dock {
   view-transition-name: hand;
@@ -1738,14 +1869,23 @@ html.vt-pov .hand-dock {
   background: repeating-linear-gradient(45deg, #232b35 0 5px, #1b2129 5px 10px);
 }
 
-/* An attacker moves toward the defender, in front of the rest of the board. */
+/*
+ * An attacker moves toward the defender, in front of the rest of the board. --pile-step is
+ * how far each copy behind a pile sits from the next (a pile shows up to 4 cards), and
+ * --row-pad is the room a row leaves above and below its cards for those copies and for the
+ * count badge.
+ */
 .table-screen {
   --attack-push: 14px;
+  --pile-step: 3px;
+  --row-pad: 9px;
 }
 
 .table-screen[data-seats='3'],
 .table-screen[data-seats='4'] {
   --attack-push: 8px;
+  --pile-step: 2px;
+  --row-pad: 7px;
 }
 
 /* An attacker moves up as it turns, and the room a turned card takes opens with the turn. */
@@ -1783,7 +1923,13 @@ html.vt-pov .hand-dock {
 }
 
 .bf-tile.mana-clickable {
-  --hl: #10b981;
+  --hl: var(--t-playable);
+}
+
+/* A permanent with an ability the player can activate now, glowing like a playable card. */
+.bf-tile.can-activate {
+  --hl: var(--t-playable);
+  --glow: var(--t-playable-glow);
 }
 
 .bf-tile.legal-attacker {
@@ -1817,6 +1963,13 @@ html.vt-pov .hand-dock {
   }
 }
 
+/* A permanent picked for a cost on the board: it stops pulsing and glows like a held blocker. */
+.bf-tile.picked {
+  animation: none;
+  --hl: #60a5fa;
+  --glow: rgb(96 165 250 / 0.85);
+}
+
 .bf-tile .face,
 .bf-tile .ly {
   outline: 2px solid var(--hl);
@@ -1824,7 +1977,9 @@ html.vt-pov .hand-dock {
 }
 
 .bf-tile.attacking .face,
+.bf-tile.can-activate .face,
 .bf-tile.selected-blocker .face,
+.bf-tile.picked .face,
 .bf-tile.stack-target-outline .face {
   box-shadow:
     0 2px 6px rgb(0 0 0 / 0.45),
@@ -1857,13 +2012,13 @@ html.vt-pov .hand-dock {
 }
 
 .hand-card.castable {
-  outline: 2px solid #10b981;
+  outline: 2px solid var(--t-playable);
   cursor: pointer;
 }
 
 .hand-card.castable:hover {
   transform: translateY(-8px);
-  box-shadow: 0 4px 16px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 4px 16px var(--t-playable-glow);
 }
 
 /* Stack hover arrow outline on a player */
@@ -2382,10 +2537,14 @@ html.vt-pov .hand-dock {
   position: absolute;
   z-index: 40;
   pointer-events: none;
+  display: flex;
+  gap: 8px;
 }
 
 .zoom-wrap .zoom {
   position: static;
+  flex: 1 1 0;
+  min-width: 0;
   width: 100%;
   height: 100%;
 }
@@ -2444,4 +2603,1012 @@ html.vt-pov .hand-dock {
   z-index: 60;
   margin: 0;
   pointer-events: none;
+}
+
+/* Badges on battlefield tiles */
+.bf-badges {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 5;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.badge-loyalty {
+  background: #3b2a59;
+  color: #dfccf8;
+  border: 1px solid #7c58af;
+}
+
+.badge-counter {
+  background: var(--t-surface);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+}
+
+.badge-plus {
+  background: #143826;
+  color: #79e2a8;
+  border-color: #2e7a50;
+}
+
+.badge-picked {
+  background: #14304a;
+  color: #b9dcfb;
+  border-color: #3b82c4;
+}
+
+.badge-minus {
+  background: #3d1c19;
+  color: #fca8a1;
+  border-color: #7c2d26;
+}
+
+/* Why button on battlefield tile */
+.why-btn {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: rgb(27 33 41 / 0.9);
+  color: var(--t-muted);
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  cursor: pointer;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.bf-tile:hover .why-btn,
+.bf-tile:focus-within .why-btn,
+.why-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.why-btn:hover,
+.why-btn:focus-visible {
+  color: var(--t-accent);
+  border-color: var(--t-accent);
+}
+
+/* Stack entry ability labels & styling */
+.stk-head-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stk-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stk-badge-activated {
+  background: #1a3854;
+  color: #8acaf8;
+  border: 1px solid #2b5680;
+}
+
+.stk-badge-triggered {
+  background: #473216;
+  color: #fed492;
+  border: 1px solid #7d5926;
+}
+
+.stk-effect {
+  font-size: 11px;
+  color: var(--t-text);
+  margin-top: 2px;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* Stack source outline and arrow */
+.stack-source-outline {
+  outline: 2px solid var(--t-accent) !important;
+  outline-offset: 2px;
+}
+
+.table-arrow-line.arrow-source {
+  stroke-dasharray: 4 2;
+  animation: arrow-dash 0.8s linear infinite;
+}
+
+@keyframes arrow-dash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* Ability Menu Dialog */
+.ability-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 320px;
+  max-width: 440px;
+}
+
+.ability-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--t-text);
+  background: var(--t-surface);
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--t-line);
+}
+
+.ability-qty-input {
+  width: 50px;
+  padding: 4px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font: inherit;
+  text-align: center;
+}
+
+.ability-qty-max {
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.ability-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.ability-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--t-line);
+  background: var(--t-surface);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.ability-item.legal {
+  cursor: pointer;
+}
+
+.ability-item.legal:hover,
+.ability-item.selected {
+  border-color: var(--t-accent);
+  background: #1e2936;
+}
+
+.ability-item.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: #151a20;
+}
+
+.ability-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ability-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  text-transform: uppercase;
+}
+
+.badge-loyalty {
+  background: #3b2a59;
+  color: #dfccf8;
+}
+
+.badge-mana {
+  background: #194435;
+  color: #7cedbe;
+}
+
+.badge-activated {
+  background: #1a3854;
+  color: #8acaf8;
+}
+
+.ability-badge.badge-equip {
+  background: #3d2a16;
+  color: #f0c690;
+}
+
+.ability-badge.badge-crew {
+  background: #2b2d3f;
+  color: #b9bff0;
+}
+
+.ability-cost {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--t-text);
+}
+
+.ability-effect {
+  font-size: 13px;
+  color: var(--t-text);
+  line-height: 1.4;
+}
+
+.ability-disabled-reason {
+  font-size: 11px;
+  color: var(--t-danger);
+  font-style: italic;
+  margin-top: 2px;
+}
+
+/* Trigger Ordering Dialog */
+.trigger-order-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.trigger-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trigger-order-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  cursor: grab;
+}
+
+.trigger-drag-handle {
+  color: var(--t-muted);
+  cursor: grab;
+  font-size: 14px;
+  user-select: none;
+}
+
+.trigger-order-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.trigger-order-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--t-muted);
+  overflow-wrap: anywhere;
+}
+
+.trigger-order-name {
+  font-size: 13px;
+  color: var(--t-text);
+  overflow-wrap: anywhere;
+}
+
+.timing-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.tag-last {
+  background: #1e354a;
+  color: #84c0f2;
+}
+
+.tag-first {
+  background: #3a2a16;
+  color: #e5b376;
+}
+
+.tag-mid {
+  background: var(--t-bg);
+  color: var(--t-muted);
+}
+
+.trigger-order-buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.trigger-order-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Replacement Choice Dialog */
+.replacement-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.replacement-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.replacement-option-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.replacement-option-card:hover,
+.replacement-option-card.selected {
+  border-color: var(--t-accent);
+  background: #1e2936;
+}
+
+.replacement-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--t-text);
+}
+
+.replacement-radio {
+  color: var(--t-accent);
+}
+
+.replacement-card-desc {
+  font-size: 12px;
+  color: var(--t-muted);
+  line-height: 1.4;
+  margin-left: 20px;
+}
+
+.replacement-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Why Inspector Dialog */
+.why-inspector-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.why-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 12px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.why-art {
+  width: 72px;
+  flex: none;
+}
+
+.why-summary-item {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.summary-lbl {
+  color: var(--t-muted);
+}
+
+.why-filter-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--t-line);
+  padding-bottom: 6px;
+}
+
+.tab-btn {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--t-muted);
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-btn:hover {
+  color: var(--t-text);
+  background: var(--t-surface);
+}
+
+.tab-btn.active {
+  color: var(--t-accent);
+  background: #172635;
+  border-color: var(--t-accent);
+}
+
+.why-trace-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.why-trace-table th {
+  text-align: left;
+  color: var(--t-muted);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--t-line);
+  font-weight: 600;
+}
+
+.why-trace-table td {
+  padding: 8px;
+  border-bottom: 1px solid rgb(44 53 64 / 0.5);
+  color: var(--t-text);
+}
+
+.layer-pill {
+  font-size: 11px;
+  padding: 2px 6px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.why-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Auras, Equipment and other attachments tucked under their host */
+.bf-tile.has-attachments {
+  /* Room under the host for one strip per attachment, so the next row stays clear. */
+  margin-bottom: calc(var(--att-n, 0) * 1.55em + 2px);
+  isolation: isolate;
+}
+
+.bf-tile.has-attachments .rot {
+  isolation: isolate;
+}
+
+.bf-attachments {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bf-attach {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  /* The strip starts behind the foot of the host and peeks out below it. */
+  top: calc(100% - 0.6em + var(--i, 0) * 1.55em);
+  z-index: calc(-1 - var(--i, 0));
+  height: 2.15em;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4em;
+  padding: 0 0.5em 0.18em;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid var(--t-line);
+  border-radius: 0 0 6px 6px;
+  background: #151a21;
+  color: var(--t-text);
+  font-size: 0.92em;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    translate 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.bf-attach img,
+.bf-attach .art-ph {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-fit: cover;
+  opacity: 0.42;
+  font-size: 0;
+}
+
+.bf-attach-name,
+.bf-attach-count {
+  position: relative;
+  text-shadow: 0 1px 2px #000;
+}
+
+.bf-attach-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bf-attach-count {
+  flex: none;
+  font:
+    700 0.95em ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--t-accent);
+}
+
+.bf-attach:hover,
+.bf-attach:focus-visible {
+  translate: 0 2px;
+  border-color: var(--t-accent);
+  outline: none;
+}
+
+.bf-attach.target-legal {
+  border-color: #f59e0b;
+  animation: pulse-target 1s infinite alternate;
+}
+
+/* Hovering an attachment outlines the permanent it is attached to */
+.bf-tile:has(.bf-attach:hover),
+.bf-tile:has(.bf-attach:focus-visible) {
+  --hl: var(--t-accent);
+  --glow: rgb(90 168 227 / 0.6);
+}
+
+.bf-tile:has(.bf-attach:hover) .face,
+.bf-tile:has(.bf-attach:focus-visible) .face {
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 0.45),
+    0 0 14px var(--glow);
+}
+
+/* A planeswalker or battle that the attacker being placed can attack */
+.bf-tile.attack-target {
+  --hl: var(--t-danger);
+  --glow: rgb(229 107 93 / 0.7);
+  animation: pulse-tile-target 1s infinite alternate;
+}
+
+/* More badges: defense, lore, protector and control */
+.badge-defense {
+  background: #3d2a16;
+  color: #f0c690;
+  border: 1px solid #8a5d2c;
+}
+
+.badge-lore {
+  background: #16384a;
+  color: #9bd6f0;
+  border: 1px solid #2d7396;
+}
+
+.badge-stun {
+  background: #1d3a3d;
+  color: #9fe3e8;
+  border: 1px solid #2f7b82;
+}
+
+.badge-shield {
+  background: #3a3516;
+  color: #efe08f;
+  border: 1px solid #8c7d2a;
+}
+
+.badge-protector {
+  background: #3d1c19;
+  color: #fca8a1;
+  border: 1px solid #7c2d26;
+}
+
+.badge-control {
+  background: #25203f;
+  color: #c4b8f5;
+  border: 1px solid #5b4fa8;
+}
+
+/* Prompts for modes, X, triggers and replacement choices */
+.modal.table-dialog.mode-choice-dialog,
+.modal.table-dialog.optional-ability-dialog,
+.modal.table-dialog.trigger-order-dialog,
+.modal.table-dialog.replacement-choice-dialog {
+  width: min(480px, 100%);
+}
+
+.modal.table-dialog.why-inspector-dialog {
+  width: min(640px, 100%);
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: var(--t-text);
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.choice-card:hover:not(:disabled),
+.choice-card.selected {
+  border-color: var(--t-accent);
+  background: #1e2936;
+}
+
+.choice-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.choice-mark {
+  color: var(--t-accent);
+  line-height: 1.3;
+}
+
+.choice-text {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.choice-detail {
+  color: var(--t-muted);
+  font-size: 0.9em;
+}
+
+.table-dialog-input.x-input {
+  font-size: 18px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* What was chosen as a spell was cast, on its stack entry */
+.stk-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.stk-note {
+  padding: 0 5px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: var(--t-bg);
+  color: var(--t-accent);
+  font:
+    700 10px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.x-preview {
+  min-height: 1.4em;
+  color: var(--t-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.x-value-dialog .modal-foot {
+  justify-content: flex-end;
+}
+
+/* Face Choice Dialog */
+.face-choice-dialog .choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 320px;
+}
+
+.face-option-name {
+  display: block;
+  font-weight: 600;
+}
+
+.face-option-cost {
+  display: block;
+  font-size: 11px;
+  color: var(--t-muted);
+  margin-top: 2px;
+}
+
+/* Loop Controls (Floating shortcut panel in the bottom right corner of the battlefield) */
+.loop-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 25;
+  box-sizing: border-box;
+}
+
+.loop-trigger-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  color: var(--t-text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+
+.loop-trigger-btn:hover,
+.loop-trigger-btn:focus-visible,
+.loop-controls.is-open .loop-trigger-btn {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+}
+
+.loop-trigger-rec-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--t-danger);
+  box-shadow: 0 0 6px var(--t-danger);
+  animation: rec-pulse 1s infinite alternate ease-in-out;
+}
+
+.loop-panel {
+  display: none;
+  position: absolute;
+  right: 73px;
+  bottom: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.55);
+  box-sizing: border-box;
+  width: 124px;
+}
+
+/* Hover bridge between trigger button and panel so moving pointer never closes it */
+.loop-panel::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: -42px;
+  width: 46px;
+  height: 36px;
+}
+
+.loop-controls:hover .loop-panel,
+.loop-controls:focus-within .loop-panel,
+.loop-controls.is-open .loop-panel {
+  display: flex;
+}
+
+.loop-record-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.loop-record-btn,
+.loop-stop-btn {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  padding: 3px 4px;
+  text-align: center;
+}
+
+.loop-recording-indicator {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--t-accent);
+  padding: 1px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--t-danger);
+  animation: rec-pulse 1s infinite alternate ease-in-out;
+  flex-shrink: 0;
+}
+
+@keyframes rec-pulse {
+  0% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.loop-repeat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.loop-times-row {
+  display: flex;
+  width: 100%;
+}
+
+.loop-times-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 11px;
+  color: var(--t-text);
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.loop-times-input:focus {
+  outline: none;
+  border-color: var(--t-accent);
+}
+
+.loop-repeat-btn {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 10.5px;
+  padding: 3px 4px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.loop-error {
+  font-size: 10px;
+  color: var(--t-danger);
+  line-height: 1.25;
+  padding: 2px 4px;
+  background: rgb(229 107 93 / 0.1);
+  border-radius: 4px;
+  border: 1px solid rgb(229 107 93 / 0.3);
+}
+
+/* Mandatory Loop Draw Banner */
+.game-over-loop-draw {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t-accent);
+  background: #1e2936;
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  padding: 6px 12px;
+  margin-top: 4px;
+  text-align: center;
+}
+
+/* Why a clicked card in the hand cannot be played or cast, above the hand. */
+.hand-note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 5px 12px;
+  border: 1px solid var(--t-danger);
+  border-radius: 8px;
+  background: var(--t-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  color: var(--t-danger);
+  font-size: 12px;
+  font-style: italic;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hand-note:empty {
+  display: none;
 }

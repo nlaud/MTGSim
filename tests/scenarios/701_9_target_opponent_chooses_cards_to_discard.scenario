@@ -1,0 +1,15 @@
+# 701.9 - The player who discards chooses which cards go
+card "Test Swamp" Land - Swamp
+card "Test Dull" {1} Artifact
+card "Test Fine" {1}{G} Creature - Bear 2/2
+card "Test Rot" {B} Sorcery: Target opponent discards two cards.
+seat 1 battlefield: Test Swamp x1
+seat 1 hand: Test Rot x1
+seat 2 hand: Test Dull x2, Test Fine x1
+turn 1 main1 seat 1
+cast "Test Rot" target seat 2
+auto pay
+pass all
+discard "Test Dull", "Test Dull"
+expect seat 2 graveyard: Test Dull x2
+expect seat 2 hand: Test Fine x1

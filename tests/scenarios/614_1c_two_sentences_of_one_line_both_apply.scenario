@@ -1,0 +1,10 @@
+# 614.1c and 107.3 - Counters counted from X, and entering tapped when X is small, both apply on entering
+card "Test Forest" Land - Forest
+card "Test Plant" {X}{G} Creature - Plant 5/5: This creature enters with a number of stun counters on it equal to four minus X. If X is 2 or less, it enters tapped.
+seat 1 battlefield: Test Forest x3
+seat 1 hand: Test Plant x1
+turn 1 main1 seat 1
+cast "Test Plant" x 2
+auto pay
+pass all
+expect seat 1 battlefield: Test Forest x3 tapped, Test Plant x1 tapped

@@ -1,0 +1,19 @@
+# 712 and 602 - A transformed permanent activates the abilities of the face that is up
+card "Test Dayseer" Creature - Human 1/1: {1}: Transform ~.\n{1}: You gain 1 life.
+card "Test Nightseer" Creature - Horror 2/2: {T}: Each opponent loses 3 life.\n{T}: You gain 5 life.
+multiface transform "Test Dayseer // Test Nightseer" = "Test Dayseer" + "Test Nightseer"
+card "Test Forest" Land - Forest
+seat 1 battlefield: Test Forest x3, Test Dayseer // Test Nightseer x1
+seat 1 life: 10
+seat 2 life: 20
+turn 3 main1 seat 1
+activate seat 1 "Test Dayseer" ability 1
+pass all
+expect seat 1 life: 11
+activate seat 1 "Test Dayseer" ability 0
+pass all
+expect seat 1 battlefield: Test Nightseer x1
+activate seat 1 "Test Nightseer" ability 0
+pass all
+expect seat 2 life: 17
+expect seat 1 life: 11

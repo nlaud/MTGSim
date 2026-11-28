@@ -26,17 +26,28 @@ pub enum SubtypeBatchKind {
 }
 
 /// Object filter expression.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum Filter {
+    SelfRef,
+    /// An ability on the stack that is a triggered ability (rule 603).
+    TriggeredAbility,
+    /// An ability on the stack that is an activated ability (rule 602).
+    ActivatedAbility,
+    AttachedToSelf,
     HasType(CardType),
     HasSupertype(SuperType),
     HasSubtype(String),
     SubtypeBatch(SubtypeBatchKind),
     Controller(TargetController),
+    ControlledByPlayer(usize),
     Color(Color),
     Tapped,
+    /// The object is attacking.
+    Attacking,
+    /// The object was dealt damage this turn.
+    DealtDamageThisTurn,
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -59,12 +70,21 @@ impl Filter {
         is_owned_by_viewer: bool,
     ) -> bool {
         match self {
+            Self::SelfRef => true,
+            Self::AttachedToSelf => true, // Resolved in engine
+            Self::TriggeredAbility
+            | Self::ActivatedAbility
+            | Self::Attacking
+            | Self::DealtDamageThisTurn => true, // Resolved in engine
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
-            Self::HasSubtype(st) => subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)),
+            Self::HasSubtype(st) => subtypes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(st) || s == crate::continuous::ALL_CREATURE_TYPES),
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
             Self::Controller(TargetController::You) => is_owned_by_viewer,
             Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,
+            Self::ControlledByPlayer(_) => true,
             Self::Color(c) => colors.contains(c),
             Self::Tapped => is_tapped,
             Self::PropertyCompare { .. } => true, // Resolved in engine

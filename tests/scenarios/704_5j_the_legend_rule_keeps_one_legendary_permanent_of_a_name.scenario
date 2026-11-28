@@ -1,0 +1,18 @@
+# 704.5j - A player who controls two legendary permanents with the same name keeps one, and the others go to the graveyard; a pile of identical copies keeps one without asking
+card "Test Hero" {0} Legendary Creature - Human Knight 2/2
+card "Test Bless" {0} Sorcery: Put a +1/+1 counter on target creature.
+seat 1 battlefield: Test Hero x1
+seat 1 hand: Test Hero x1, Test Bless x1
+seat 2 battlefield: Test Hero x2
+turn 1 main1 seat 1
+cast "Test Bless" target seat 1 "Test Hero"
+pass all
+expect seat 1 "Test Hero" is 3/3
+cast "Test Hero"
+pass all
+keep legend 1
+expect seat 1 battlefield: Test Hero x1
+expect seat 1 graveyard: Test Hero x1, Test Bless x1
+expect seat 1 "Test Hero" is 3/3
+expect seat 2 battlefield: Test Hero x1
+expect seat 2 graveyard: Test Hero x1

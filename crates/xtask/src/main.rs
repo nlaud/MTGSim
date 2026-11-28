@@ -3,10 +3,14 @@
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
+mod card_smoke;
 mod cards_update;
 mod content_check;
+mod ir_snapshot;
 mod oracle_text_check;
+mod parse_audit;
 mod parse_coverage;
+mod real_scenario;
 mod rules;
 
 /// Returns the repository root, so that every task works from any directory.
@@ -35,6 +39,25 @@ enum Commands {
         /// Print up to five example cards whose unparsed span equals this text
         #[arg(long)]
         sample: Option<String>,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+
+    /// Renders the IR of every supported card back to text and reports Oracle clauses it misses
+    ParseAudit {
+        /// Print example clauses for every mismatch pattern that contains this text
+        #[arg(long)]
+        sample: Option<String>,
+
+        /// Print the Oracle text, rendered IR, mismatches and IR of the card with this name
+        #[arg(long)]
+        card: Option<String>,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
     },
 
     /// Downloads and imports Scryfall card data into local SQLite database
@@ -59,6 +82,51 @@ enum Commands {
         /// Path to the newer rules text file
         new: PathBuf,
     },
+
+    /// Runs smoke test over cards in local SQLite database
+    CardSmoke {
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// Limit the number of cards to test
+        #[arg(long)]
+        limit: Option<usize>,
+
+        /// Specific card name to test
+        #[arg(long)]
+        card: Option<String>,
+
+        /// Random seed for game setup and decisions
+        #[arg(long, default_value_t = 42)]
+        seed: u64,
+
+        /// Number of decision steps to play per card
+        #[arg(long, default_value_t = 30)]
+        steps: usize,
+    },
+
+    /// Runs a scenario file in which `realcard "Name"` lines load real cards from the local card
+    /// database. Such a file names real cards, so it stays outside the repository.
+    RealScenario {
+        /// The scenario file
+        path: PathBuf,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
+
+    /// Verifies or updates the committed IR snapshot of all supported cards
+    IrSnapshot {
+        /// Update the snapshot file on disk instead of verifying against it
+        #[arg(long)]
+        update: bool,
+
+        /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
+        #[arg(long)]
+        db: Option<PathBuf>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -68,8 +136,16 @@ fn main() -> anyhow::Result<()> {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
         }
-        Commands::ParseCoverage { sample } => {
-            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref())?;
+        Commands::ParseCoverage { sample, db } => {
+            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref(), db.as_deref())?;
+        }
+        Commands::ParseAudit { sample, card, db } => {
+            parse_audit::run_parse_audit(
+                &repo_root(),
+                db.as_deref(),
+                sample.as_deref(),
+                card.as_deref(),
+            )?;
         }
         Commands::CardsUpdate { api_base } => {
             cards_update::run_cards_update(&repo_root(), api_base.as_deref())?;
@@ -79,6 +155,28 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RulesDiff { old, new } => {
             rules::run_rules_diff(&old, &new)?;
+        }
+        Commands::CardSmoke {
+            db,
+            limit,
+            card,
+            seed,
+            steps,
+        } => {
+            card_smoke::run_card_smoke(
+                &repo_root(),
+                db.as_deref(),
+                limit,
+                card.as_deref(),
+                seed,
+                steps,
+            )?;
+        }
+        Commands::RealScenario { path, db } => {
+            real_scenario::run_real_scenario(&repo_root(), &path, db.as_deref())?;
+        }
+        Commands::IrSnapshot { update, db } => {
+            ir_snapshot::run_ir_snapshot(&repo_root(), db.as_deref(), update)?;
         }
     }
 

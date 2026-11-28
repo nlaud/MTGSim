@@ -1,6 +1,7 @@
 use crate::catalog::TokenDef;
+use crate::continuous::EffectId;
 use crate::qty::Qty;
-use mtg_ir::keyword::KeywordId;
+use crate::zone::ObjectSnapshot;
 use mtg_ir::obj_ref::CounterKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -46,6 +47,43 @@ impl fmt::Display for GroupId {
     }
 }
 
+/// The kind of an ability on the stack (rule 113.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum AbilityKind {
+    Activated,
+    Triggered,
+}
+
+/// An ability on the stack (rules 113.7, 602, 603).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct AbilityOnStack {
+    pub source_group_id: GroupId,
+    #[serde(default)]
+    pub source_card_id: Option<String>,
+    #[serde(default)]
+    pub source_snapshot: Option<Box<ObjectSnapshot>>,
+    #[serde(default)]
+    pub ability_index: Option<usize>,
+    #[serde(default)]
+    pub ability: Option<mtg_ir::Ability>,
+    pub kind: AbilityKind,
+    pub controller: PlayerId,
+    #[serde(default)]
+    pub targets: Vec<TargetChoice>,
+    #[serde(default)]
+    pub chosen_modes: Vec<usize>,
+    #[serde(default)]
+    pub x_value: Option<Qty>,
+    #[serde(default)]
+    pub effects: Vec<mtg_ir::Effect>,
+    #[serde(default)]
+    pub trigger_context: Option<crate::events::TriggerContext>,
+}
+
 /// The nature of an object: a card from the catalog or a token definition.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
@@ -53,6 +91,7 @@ impl fmt::Display for GroupId {
 pub enum ObjectKind {
     Card(String),
     Token(TokenDef),
+    Ability(AbilityOnStack),
 }
 
 /// A target chosen when casting a spell or activating an ability.
@@ -77,18 +116,89 @@ pub struct ObjectState {
     pub tapped: bool,
     pub face_down: bool,
     pub summoning_sick: bool,
+    /// Another player's effect controls this permanent, so it became summoning sick the moment
+    /// control changed (rule 302.6).
+    #[serde(default)]
+    #[ts(skip)]
+    pub control_shifted: bool,
+    /// For the full view only: the object whose art this permanent shows when it copies
+    /// another. The game never sets it on a real object.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub art_source: Option<crate::copy::ArtSource>,
     pub counters: BTreeMap<CounterKind, Qty>,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
-    pub power_modifier: i32,
-    pub toughness_modifier: i32,
-    pub granted_keywords: Vec<KeywordId>,
+    #[serde(default)]
+    pub applied_effects: Vec<EffectId>,
+    #[serde(default)]
+    pub timestamp: u64,
     pub targets: Vec<TargetChoice>,
-    pub attacking: Option<usize>,
+    pub attacking: Option<crate::combat::AttackTarget>,
     pub blocking: Option<GroupId>,
+    #[serde(default)]
+    pub attached_to: Option<GroupId>,
+    #[serde(default)]
+    pub protector: Option<usize>,
+    #[serde(default)]
+    pub activations_this_turn: BTreeMap<usize, u32>,
+    #[serde(default)]
+    pub loyalty_activated_this_turn: bool,
+    #[serde(default)]
+    pub triggers_this_turn: BTreeMap<usize, u32>,
+    #[serde(default)]
+    pub is_copy: bool,
+    #[serde(default)]
+    pub chosen_modes: Vec<usize>,
+    #[serde(default)]
+    pub x_value: Option<Qty>,
+    #[serde(default)]
+    pub cast_with_flashback: bool,
+    #[serde(default)]
+    pub kicker_paid: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub current_face: usize,
+    #[serde(default)]
+    #[ts(skip)]
+    pub cast_prototyped: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub cast_as_adventure: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub on_an_adventure: bool,
+    #[serde(default)]
+    #[ts(skip)]
+    pub is_fused: bool,
+    /// A split card on the stack was cast as one half (rule 709.3); off the stack it has both halves.
+    #[serde(default)]
+    #[ts(skip)]
+    pub half_chosen: bool,
 }
 
 impl ObjectState {
+    /// Forgets which face or half was chosen when casting, as the object leaves the stack or
+    /// battlefield for another zone (rules 709.4, 712.8a, 718.3).
+    pub fn reset_face(&mut self) {
+        self.current_face = 0;
+        self.cast_prototyped = false;
+        self.cast_as_adventure = false;
+        self.is_fused = false;
+        self.half_chosen = false;
+        self.on_an_adventure = false;
+    }
+
+    /// Makes this the new object a card becomes as it moves to another zone (rule 400.7). It
+    /// has no memory of its old one: no status, damage, counters, combat role, attachment,
+    /// controller other than its owner, or choices made while casting it. Its card, owner and
+    /// whether it is a copy stay.
+    pub fn become_new_object(&mut self) {
+        let old = std::mem::replace(self, Self::new_card(String::new(), self.owner));
+        self.kind = old.kind;
+        self.is_copy = old.is_copy;
+    }
+
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
         Self {
             kind: ObjectKind::Card(card_id.into()),
@@ -97,15 +207,32 @@ impl ObjectState {
             tapped: false,
             face_down: false,
             summoning_sick: false,
+            control_shifted: false,
+            art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
-            power_modifier: 0,
-            toughness_modifier: 0,
-            granted_keywords: Vec::new(),
+            applied_effects: Vec::new(),
+            timestamp: 0,
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            attached_to: None,
+            protector: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
         }
     }
 
@@ -117,15 +244,69 @@ impl ObjectState {
             tapped: false,
             face_down: false,
             summoning_sick: true,
+            control_shifted: false,
+            art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
-            power_modifier: 0,
-            toughness_modifier: 0,
-            granted_keywords: Vec::new(),
+            applied_effects: Vec::new(),
+            timestamp: 0,
             targets: Vec::new(),
             attacking: None,
             blocking: None,
+            attached_to: None,
+            protector: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
+        }
+    }
+
+    pub fn new_ability(ability: AbilityOnStack, controller: PlayerId) -> Self {
+        Self {
+            kind: ObjectKind::Ability(ability),
+            owner: controller,
+            controller,
+            tapped: false,
+            face_down: false,
+            summoning_sick: false,
+            control_shifted: false,
+            art_source: None,
+            counters: BTreeMap::new(),
+            marked_damage: 0,
+            deathtouch_damage: false,
+            applied_effects: Vec::new(),
+            timestamp: 0,
+            targets: Vec::new(),
+            attacking: None,
+            blocking: None,
+            attached_to: None,
+            protector: None,
+            activations_this_turn: BTreeMap::new(),
+            loyalty_activated_this_turn: false,
+            triggers_this_turn: BTreeMap::new(),
+            is_copy: false,
+            chosen_modes: Vec::new(),
+            x_value: None,
+            cast_with_flashback: false,
+            kicker_paid: false,
+            current_face: 0,
+            cast_prototyped: false,
+            cast_as_adventure: false,
+            on_an_adventure: false,
+            is_fused: false,
+            half_chosen: false,
         }
     }
 
@@ -140,7 +321,7 @@ impl ObjectState {
             .get(&CounterKind::M1M1)
             .and_then(|q| q.to_i64())
             .unwrap_or(0) as i32;
-        base_power + self.power_modifier + p1 - m1
+        base_power + p1 - m1
     }
 
     pub fn effective_toughness(&self, base_toughness: i32) -> i32 {
@@ -154,7 +335,7 @@ impl ObjectState {
             .get(&CounterKind::M1M1)
             .and_then(|q| q.to_i64())
             .unwrap_or(0) as i32;
-        base_toughness + self.toughness_modifier + p1 - m1
+        base_toughness + p1 - m1
     }
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { TopBarSlotContext } from './topBarSlot';
 import { useSearchParams } from 'react-router-dom';
 import {
+  cardImageUrl,
   encodeClientMessage,
   fetchCardDetail,
   fetchGameReplay,
@@ -10,6 +11,7 @@ import {
   parseServerMessage,
   startReplayGame,
 } from '../api';
+import type { AttackTarget } from '../generated/AttackTarget';
 import type { CardDetail } from '../generated/CardDetail';
 import type { Decision } from '../generated/Decision';
 import type { DecisionRequest } from '../generated/DecisionRequest';
@@ -45,22 +47,43 @@ import { findZoneMoves, planZoneFlights, playZoneFlights } from './table/zoneAni
 import { findRegroups, planRegroups, playRegroups } from './table/regroupAnimation';
 import { GameLogPanel } from './table/GameLogPanel';
 import { HandArea } from './table/HandArea';
+import { OutsideHandArea } from './table/OutsideHandArea';
+import { outsideHandCards } from './table/outsideHand';
 import type { HandPick } from './table/HandArea';
 import { MovePopover } from './table/MovePopover';
 import { NewGameForm } from './table/NewGameForm';
+import { LoopControls } from './table/LoopControls';
 import { PassPriorityControl } from './table/PassPriorityControl';
 import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
-import { manaAbilityActions, shouldAutoPass, useFullControl } from './table/priority';
+import { AbilityMenuDialog } from './table/AbilityMenuDialog';
+import { CardTargetDialog } from './table/CardTargetDialog';
+import { PayUnlessDialog } from './table/PayUnlessDialog';
+import { WardPayDialog } from './table/WardPayDialog';
+import { FaceChoiceDialog } from './table/FaceChoiceDialog';
+import { ModeChoiceDialog } from './table/ModeChoiceDialog';
+import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
+import { XValueDialog } from './table/XValueDialog';
+import { keepSingleChoices, slotChoices, targetPromptText } from './table/targetPrompt';
+import { canCancel } from './table/cancellable';
+import { TriggerOrderDialog } from './table/TriggerOrderDialog';
+import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
+import { WhyInspectorDialog } from './table/WhyInspectorDialog';
+import {
+  activatableAbilityIds,
+  manaAbilityActions,
+  shouldAutoPass,
+  useFullControl,
+} from './table/priority';
 import { canShowEachCard, orderMatchesHand, reconcileHandOrder } from './table/handOrder';
 import { runTableTransition } from './table/viewTransition';
 import { findDraws, flyDraws, measureHand, slideHand } from './table/drawAnimation';
 import { capturePlayOrigin, flyPlayedCard } from './table/playAnimation';
 import { createPortal, flushSync } from 'react-dom';
 import { sumQty } from './cardStackUtils';
-import { getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
+import { copiedArtSource, getGroupCardInfo, tokenArtKey, turnOrderLabel } from './table/types';
 import {
   attackersLeft,
   blockOfPart,
@@ -71,6 +94,9 @@ import {
 } from './table/blockPlan';
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
+import { askerText } from './table/askerText';
+import { boardPickOf, defaultPileQty, pickReady, pickStatus } from './table/boardPick';
+import type { Picked } from './table/boardPick';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -105,7 +131,11 @@ interface PendingMove {
 }
 
 /** Says which choice the table waits for when nobody holds priority. */
-function choiceText(request: DecisionRequest | null, names: string[]): string | null {
+function choiceText(
+  request: DecisionRequest | null,
+  names: string[],
+  inCleanup: boolean,
+): string | null {
   const name = request && 'seat' in request ? (names[request.seat] ?? '') : '';
   switch (request?.kind) {
     case 'mulligan':
@@ -113,9 +143,34 @@ function choiceText(request: DecisionRequest | null, names: string[]): string | 
     case 'londonMulliganBottom':
       return `${name} puts cards on the bottom`;
     case 'discardToHandSize':
-      return `${name} discards to hand size`;
+      // A discard in the cleanup step is down to hand size; any other comes from a spell.
+      return inCleanup ? `${name} discards to hand size` : `${name} discards cards`;
     case 'assignCombatDamage':
       return `${name} assigns combat damage`;
+    case 'orderTriggers':
+      return `${name} orders triggers`;
+    case 'chooseReplacement':
+      return `${name} chooses replacement effect`;
+    case 'chooseModes':
+      return `${name} chooses modes`;
+    case 'chooseX':
+      return `${name} chooses X`;
+    case 'chooseSacrifice':
+      return `${name} chooses what to sacrifice`;
+    case 'chooseCrew':
+      return `${name} chooses creatures to crew`;
+    case 'chooseOptional':
+      return `${name} decides whether to use an ability`;
+    case 'chooseFace':
+      return `${name} chooses a face`;
+    case 'chooseCopy':
+      return `${name} chooses what to copy`;
+    case 'chooseLegend':
+      return `${name} chooses which ${request.name} to keep`;
+    case 'payWard':
+      return `${name} decides whether to pay ward`;
+    case 'payUnless':
+      return `${name} decides whether to pay`;
     default:
       return null;
   }
@@ -226,19 +281,44 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
+  // Ability menu and Why inspector state
+  const [abilityMenuPermanent, setAbilityMenuPermanent] = useState<GroupView | Group | null>(null);
+  const [whyInspectorPermanent, setWhyInspectorPermanent] = useState<GroupView | Group | null>(
+    null,
+  );
+
   // Hovered stack item for arrows
   const [hoveredStackGroup, setHoveredStackGroup] = useState<GroupView | Group | null>(null);
 
   // Targeting state
   const [chosenTargets, setChosenTargets] = useState<TargetChoice[]>([]);
+  // The permanents picked on the board for a sacrifice or crew cost, for one question: a new
+  // question starts with nothing picked.
+  const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
+    index: -1,
+    picked: new Map(),
+  });
+  // The pile that is choosing how many of its objects a sacrifice or crew cost takes.
+  const [pickPile, setPickPile] = useState<{
+    groupId: GroupId;
+    name: string;
+    max: Qty;
+    initial: Qty;
+  } | null>(null);
 
   // Combat declarations state
   const [pendingAttacks, setPendingAttacks] = useState<
-    Map<GroupId, { qty: Qty; defender: number }>
+    Map<GroupId, { qty: Qty; defender: AttackTarget }>
   >(new Map());
   // The pile that is choosing how many of its objects attack or block.
   const [pileDialog, setPileDialog] = useState<
-    | { kind: 'attack'; groupId: GroupId; groupName: string; maxQty: Qty; defenders: number[] }
+    | {
+        kind: 'attack';
+        groupId: GroupId;
+        groupName: string;
+        maxQty: Qty;
+        defenders: AttackTarget[];
+      }
     | {
         kind: 'block';
         blockerId: GroupId;
@@ -267,6 +347,29 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   // the game answers and the damage plays.
   const [damageSentAt, setDamageSentAt] = useState<number | null>(null);
   const nextBlockId = useRef(0);
+
+  // Loop shortcut recording and error state (rule 733)
+  const [isRecording, setIsRecording] = useState(false);
+  const [loopError, setLoopError] = useState<string | null>(null);
+  const pendingRepeatRef = useRef(false);
+
+  const handleStartRecording = () => {
+    sendDecision({ action: 'startRecording' });
+    setIsRecording(true);
+    setLoopError(null);
+  };
+
+  const handleStopRecording = () => {
+    sendDecision({ action: 'stopRecording' });
+    setIsRecording(false);
+    setLoopError(null);
+  };
+
+  const handleRepeatRecorded = (times: string) => {
+    pendingRepeatRef.current = true;
+    sendDecision({ action: 'repeatRecorded', times });
+    setLoopError(null);
+  };
   // Adds blocks of the selected blocker to the plan.
   const addBlocks = (
     blocker: GroupId,
@@ -303,35 +406,58 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     seats: new Map(),
   });
 
-  // Extract oracle IDs from a group and trigger fetch
-  const extractOracleId = useCallback((g: GroupView | Group) => {
-    const kind = g.state.kind;
-    if (kind?.kind === 'card') {
-      const oracleId = kind.value;
-      if (!fetchedCardsRef.current.has(oracleId)) {
-        fetchedCardsRef.current.add(oracleId);
-        fetchCardDetail(oracleId)
-          .then((detail) => {
-            setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
-          })
-          .catch(() => {
-            // Non-critical if fetch fails
-          });
-      }
-    } else if (kind?.kind === 'token') {
-      const key = tokenArtKey(kind.value);
-      if (!fetchedTokensRef.current.has(key)) {
-        fetchedTokensRef.current.add(key);
-        fetchTokenArt(kind.value)
-          .then((printingId) => {
-            setTokenArt((prev) => ({ ...prev, [key]: printingId }));
-          })
-          .catch(() => {
-            // A token without art shows its initial, as before.
-          });
-      }
+  // Loads a card's details once, for its name and printing.
+  const ensureCard = useCallback((oracleId: string) => {
+    if (fetchedCardsRef.current.has(oracleId)) {
+      return;
     }
+    fetchedCardsRef.current.add(oracleId);
+    fetchCardDetail(oracleId)
+      .then((detail) => {
+        setCardCache((prev) => ({ ...prev, [oracleId]: detail }));
+      })
+      .catch(() => {
+        // Non-critical if fetch fails
+      });
   }, []);
+
+  // Looks up the art of a token once.
+  const ensureToken = useCallback((token: TokenDef) => {
+    const key = tokenArtKey(token);
+    if (fetchedTokensRef.current.has(key)) {
+      return;
+    }
+    fetchedTokensRef.current.add(key);
+    fetchTokenArt(token)
+      .then((printingId) => {
+        setTokenArt((prev) => ({ ...prev, [key]: printingId }));
+      })
+      .catch(() => {
+        // A token without art shows its initial, as before.
+      });
+  }, []);
+
+  // Extract oracle IDs from a group and trigger fetch
+  const extractOracleId = useCallback(
+    (g: GroupView | Group) => {
+      const kind = g.state.kind;
+      if (kind?.kind === 'card') {
+        ensureCard(kind.value);
+      } else if (kind?.kind === 'token') {
+        ensureToken(kind.value);
+      } else if (kind?.kind === 'ability' && kind.value.sourceCardId) {
+        ensureCard(kind.value.sourceCardId);
+      }
+      // A copy shows the art of what it copies.
+      const copied = kind ? copiedArtSource(g) : null;
+      if (copied?.kind === 'card') {
+        ensureCard(copied.value.oracleId);
+      } else if (copied?.kind === 'token') {
+        ensureToken(copied.value);
+      }
+    },
+    [ensureCard, ensureToken],
+  );
 
   // Inspect views for any new oracle IDs
   const inspectCardIds = useCallback(
@@ -410,6 +536,22 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       setSeatRequests((prev) => ({ ...prev, [seat]: msg.decisionRequest }));
       inspectCardIds(msg.view);
       syncHandOrders(msg.view);
+    };
+
+    /**
+     * Follows the decision: a seat view switches to the seat that must decide next, unless
+     * auto pass is about to pass for that seat. Sandbox keeps its view.
+     */
+    const followDecision = async (full: FullMessage) => {
+      const request = full.decisionRequest;
+      if (
+        request &&
+        'seat' in request &&
+        povRef.current !== 'sandbox' &&
+        !shouldAutoPass(request, fullControlRef.current, full.view)
+      ) {
+        await switchPov(request.seat);
+      }
     };
 
     /** Shows one decision: the card glide first if the player played a land, then the view follows. */
@@ -522,17 +664,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
       }
 
-      // Follow the decision: a seat view switches to the seat that must decide next,
-      // unless auto pass is about to pass for that seat. Sandbox keeps its view.
-      const request = batch.full?.decisionRequest;
-      if (
-        batch.full &&
-        request &&
-        'seat' in request &&
-        povRef.current !== 'sandbox' &&
-        !shouldAutoPass(request, fullControlRef.current, batch.full.view)
-      ) {
-        await switchPov(request.seat);
+      if (batch.full) {
+        await followDecision(batch.full);
       }
     };
 
@@ -560,10 +693,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         return; // Stale
       }
       if (index === appliedIndex) {
-        // A late message for a decision already shown, such as a socket that just opened.
-        enqueueStep(() => {
+        // A late message for a decision already shown, such as a socket that just opened. A
+        // full view that comes after the table stopped waiting for it still says who decides.
+        enqueueStep(async () => {
+          if (disposed) return;
           if (msg.type === 'fullView') {
             applyFull(msg);
+            await followDecision(msg);
           } else if (seat !== 'full') {
             applySeat(seat, msg);
           }
@@ -601,6 +737,11 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       try {
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
+          if (pendingRepeatRef.current) {
+            pendingRepeatRef.current = false;
+            setLoopError(msg.message);
+            return;
+          }
           onErrorRef.current(msg.message);
           // A refused division of damage asks again.
           setDamageSentAt(null);
@@ -621,7 +762,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           seatWs.onmessage = (event) => {
             try {
               const sMsg = parseServerMessage(event.data as string);
+              if (sMsg.type === 'error') {
+                if (pendingRepeatRef.current) {
+                  pendingRepeatRef.current = false;
+                  setLoopError(sMsg.message);
+                }
+                return;
+              }
               if (sMsg.type === 'seatView') {
+                pendingRepeatRef.current = false;
                 receive(s, sMsg);
               }
             } catch {
@@ -694,6 +843,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     [activeRequest, currentView],
   );
 
+  useEffect(() => {
+    (window as unknown as { __sendDecision?: typeof sendDecision }).__sendDecision = sendDecision;
+    return () => {
+      delete (window as unknown as { __sendDecision?: typeof sendDecision }).__sendDecision;
+    };
+  }, [sendDecision]);
+
+  useEffect(() => {
+    (window as unknown as { __currentView?: typeof currentView }).__currentView = currentView;
+    (window as unknown as { __activeRequest?: typeof activeRequest }).__activeRequest =
+      activeRequest;
+    return () => {
+      delete (window as unknown as { __currentView?: typeof currentView }).__currentView;
+      delete (window as unknown as { __activeRequest?: typeof activeRequest }).__activeRequest;
+    };
+  }, [currentView, activeRequest]);
+
   // Auto pass: pass for the seat with priority when MTG Arena would (see shouldAutoPass).
   // The full socket carries every request, so its decision index keys each pass once.
   const autoPassedIndexRef = useRef<number | null>(null);
@@ -747,8 +913,23 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     setPrevRequest(activeRequest);
     if (activeRequest?.kind !== 'chooseTargets') {
       setChosenTargets([]);
+    } else if (
+      prevRequest?.kind !== 'chooseTargets' ||
+      prevRequest.spellGroupId !== activeRequest.spellGroupId
+    ) {
+      // A copy keeps its target in a slot that has no other choice.
+      setChosenTargets(
+        keepSingleChoices(
+          activeRequest.targets,
+          activeRequest.legalChoices,
+          activeRequest.current,
+          [],
+        ),
+      );
     }
-    if (activeRequest?.kind !== 'declareAttackers') {
+    // The picks are the player's own plan for this request. A moment without any request,
+    // while the sockets of the table catch up with each other, must not throw them away.
+    if (activeRequest !== null && activeRequest.kind !== 'declareAttackers') {
       setPendingAttacks(new Map());
       setAimingAttackerId(null);
     }
@@ -776,10 +957,29 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     }
   }
 
+  // How many equal objects a pile holds: each is a target of its own (rule 601.2c).
+  const pileSize = (id: GroupId): number => {
+    const view = currentView;
+    if (!view) return 1;
+    const groups: readonly { id: GroupId; qty: string }[] = [
+      ...view.battlefield,
+      ...view.stack,
+      ...view.players.flatMap((p): readonly { id: GroupId; qty: string }[] => p.graveyard),
+    ];
+    const group = groups.find((g) => g.id === id);
+    return group ? Number(group.qty) : 1;
+  };
+
   // Compute current legal targets
   const currentTargetChoices =
     activeRequest?.kind === 'chooseTargets'
-      ? (activeRequest.legalChoices[chosenTargets.length] ?? [])
+      ? slotChoices(
+          activeRequest.targets,
+          activeRequest.legalChoices,
+          chosenTargets,
+          chosenTargets.length,
+          pileSize,
+        )
       : [];
   const legalTargetGroupIds = currentTargetChoices
     .filter((c) => c.kind === 'object')
@@ -812,12 +1012,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     !shouldAutoPass(activeRequest, fullControl, currentView);
   const manaActions = viewerDecides ? manaAbilityActions(activeRequest) : [];
   const clickableManaSourceIds = manaActions.map((a) => a.groupId);
+  const activatableIds = viewerDecides ? activatableAbilityIds(activeRequest) : [];
 
   const handleSelectTargetChoice = (choice: TargetChoice) => {
     if (activeRequest?.kind !== 'chooseTargets') {
       return;
     }
-    const nextTargets = [...chosenTargets, choice];
+    const nextTargets = keepSingleChoices(
+      activeRequest.targets,
+      activeRequest.legalChoices,
+      activeRequest.current,
+      [...chosenTargets, choice],
+      pileSize,
+    );
     if (nextTargets.length >= activeRequest.targets.length) {
       sendDecision({ action: 'chooseTargets', targets: nextTargets });
       setChosenTargets([]);
@@ -829,9 +1036,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const handleTargetPlayer = (seat: number) => {
     // A creature in hand attacks the player clicked.
     if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
-      if (activeRequest.defenders.includes(seat)) {
+      const match = activeRequest.defenders.find((d) => d.kind === 'player' && d.value === seat);
+      if (match) {
         const next = new Map(pendingAttacks);
-        next.set(aimingAttackerId, { qty: '1', defender: seat });
+        next.set(aimingAttackerId, { qty: '1', defender: match });
         setPendingAttacks(next);
       }
       setAimingAttackerId(null);
@@ -847,6 +1055,10 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
 
   const handleTileClick = (group: GroupView | Group, part?: PendingPart) => {
+    if (boardPick) {
+      if (boardPick.candidates.includes(group.id)) handleBoardPick(group);
+      return;
+    }
     if (activeRequest?.kind === 'chooseTargets') {
       if (legalTargetGroupIds.includes(group.id)) {
         handleSelectTargetChoice({ kind: 'object', value: group.id });
@@ -854,19 +1066,19 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       return;
     }
 
-    const manaAction = manaActions.find((a) => a.groupId === group.id);
-    if (manaAction) {
-      sendDecision({
-        action: 'activateAbility',
-        groupId: group.id,
-        abilityIndex: manaAction.abilityIndex,
-        qty: '1',
-        colorChoices: null,
-      });
-      return;
-    }
-
     if (activeRequest?.kind === 'declareAttackers') {
+      if (aimingAttackerId !== null) {
+        const match = activeRequest.defenders.find(
+          (d) => (d.kind === 'planeswalker' || d.kind === 'battle') && d.value === group.id,
+        );
+        if (match) {
+          const next = new Map(pendingAttacks);
+          next.set(aimingAttackerId, { qty: '1', defender: match });
+          setPendingAttacks(next);
+          setAimingAttackerId(null);
+          return;
+        }
+      }
       if (activeRequest.legalAttackers.includes(group.id)) {
         if (pendingAttacks.has(group.id)) {
           const next = new Map(pendingAttacks);
@@ -888,7 +1100,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             setAimingAttackerId((prev) => (prev === group.id ? null : group.id));
           } else {
             const next = new Map(pendingAttacks);
-            next.set(group.id, { qty: '1', defender: activeRequest.defenders[0] ?? 0 });
+            const defaultTarget = activeRequest.defenders[0] ?? { kind: 'player', value: 0 };
+            next.set(group.id, { qty: '1', defender: defaultTarget });
             setPendingAttacks(next);
           }
         }
@@ -953,6 +1166,36 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
       });
       return;
     }
+
+    // Ability menu: click a permanent (or pile) to see its activatable abilities
+    const manaAction = manaActions.find((a) => a.groupId === group.id);
+    const abilities =
+      'abilities' in group.state && Array.isArray(group.state.abilities)
+        ? group.state.abilities
+        : [];
+    const hasActivated = abilities.some((a) => 'activated' in a);
+
+    if (activeRequest?.kind === 'payMana') {
+      if (manaAction && (!hasActivated || abilities.length === 1) && group.qty === '1') {
+        sendDecision({
+          action: 'activateAbility',
+          groupId: group.id,
+          abilityIndex: manaAction.abilityIndex,
+          qty: '1',
+          colorChoices: null,
+        });
+        return;
+      }
+      if (hasActivated || manaAction) {
+        setAbilityMenuPermanent(group);
+        return;
+      }
+    }
+
+    if (hasActivated || manaAction || activeRequest?.kind === 'priority' || pov === 'sandbox') {
+      setAbilityMenuPermanent(group);
+      return;
+    }
   };
 
   // A blocker or attacker in hand is dropped by a click anywhere but on what can take it, or
@@ -981,13 +1224,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     };
   }, [aimingBlock, aimingAttack]);
 
+  const handleCancelCast = () => {
+    setChosenTargets([]);
+    sendDecision({ action: 'cancelCast' });
+  };
+
   const handleAutoPay = () => {
     sendDecision({ action: 'payMana', auto: true });
   };
 
   const handleConfirmAttackers = () => {
     const attacks = Array.from(pendingAttacks.entries()).map(
-      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, number],
+      ([gId, decl]) => [gId, decl.qty, decl.defender] as [GroupId, Qty, AttackTarget],
     );
     // The picks stay on screen until the declared view replaces them, so the attackers do not
     // turn back upright and tap again while the game answers. A new request clears them.
@@ -1031,17 +1279,17 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
 
   // Card zoom handlers. The zoom sits beside the piles of the seat that holds the card.
   const makeZoomHandlers = (seat: number, fromHand = false) => ({
-    onHoverCard: (displayUrl: string | null, targetRect: DOMRect | null, notes: string[] = []) => {
-      if (displayUrl || notes.length > 0) {
-        setZoomState({ src: displayUrl, notes, targetRect, seat, pinned: false, fromHand });
+    onHoverCard: (srcs: string[], targetRect: DOMRect | null, notes: string[] = []) => {
+      if (srcs.length > 0 || notes.length > 0) {
+        setZoomState({ srcs, notes, targetRect, seat, pinned: false, fromHand });
       }
     },
     onLeaveCard: () => {
       setZoomState((prev) => (prev?.pinned ? prev : null));
     },
-    onContextMenuCard: (displayUrl: string | null, targetRect: DOMRect | null) => {
-      if (displayUrl) {
-        setZoomState({ src: displayUrl, notes: [], targetRect, seat, pinned: true, fromHand });
+    onContextMenuCard: (srcs: string[], targetRect: DOMRect | null) => {
+      if (srcs.length > 0) {
+        setZoomState({ srcs, notes: [], targetRect, seat, pinned: true, fromHand });
       }
     },
   });
@@ -1071,6 +1319,15 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
   const handGroups = (viewerHand ?? []).map((g) => ({ id: g.id, qty: g.qty }));
+  // The cards outside the hand that the seat has a way to cast, shown in a second hand.
+  const outsideCards = handPlayer
+    ? outsideHandCards(
+        handPlayer.castableOutsideHand,
+        handPlayer.graveyard,
+        currentView.exile,
+        currentView.command,
+      )
+    : [];
   const storedOrder = handOrders[handSeat];
   const viewerHandOrder =
     storedOrder && orderMatchesHand(storedOrder, handGroups)
@@ -1093,6 +1350,82 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
     priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
   const canViewerAct =
     pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat;
+
+  // The spell or ability that asks the pending question, with its rules text, as the stack
+  // shows it. Its name is also the name the dialogs use, when the engine knows it.
+  const asker = askerText(activeRequest);
+  const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
+
+  // A question answered by clicking permanents on the board, such as a sacrifice cost.
+  const boardPick = canViewerAct ? boardPickOf(activeRequest) : null;
+  const picked: Picked =
+    pickedFor.index === currentView.decisionIndex ? pickedFor.picked : new Map<GroupId, Qty>();
+  const setPicked = (next: Map<GroupId, Qty>) => {
+    setPickedFor({ index: currentView.decisionIndex, picked: next });
+  };
+  const handleBoardPick = (group: GroupView | Group) => {
+    if (!boardPick) return;
+    if (boardPick.kind === 'copy') {
+      sendDecision({ action: 'chooseCopy', choice: group.id });
+      return;
+    }
+    if (boardPick.kind === 'legend') {
+      sendDecision({ action: 'chooseLegend', keep: group.id });
+      return;
+    }
+    const next = new Map(picked);
+    if (next.has(group.id)) {
+      next.delete(group.id);
+      setPicked(next);
+      return;
+    }
+    const max = boardPick.max.get(group.id) ?? '1';
+    if (max === '1') {
+      next.set(group.id, '1');
+      setPicked(next);
+      return;
+    }
+    setPickPile({
+      groupId: group.id,
+      name: getGroupCardInfo(group, cardCache, tokenArt).name,
+      max,
+      initial: defaultPileQty(boardPick, picked, group.id).toString(),
+    });
+  };
+  const confirmBoardPick = () => {
+    if (!boardPick || !pickReady(boardPick, picked)) return;
+    const choices: [GroupId, Qty][] = [...picked];
+    sendDecision(
+      boardPick.kind === 'crew'
+        ? { action: 'chooseCrew', choices }
+        : { action: 'chooseSacrifice', choices },
+    );
+  };
+  const boardPickPanel = boardPick
+    ? {
+        status: pickStatus(boardPick, picked, asker?.name ?? ''),
+        ability: asker,
+        ...(boardPick.kind === 'sacrifice' || boardPick.kind === 'crew'
+          ? {
+              confirm: {
+                label: boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice',
+                ready: pickReady(boardPick, picked),
+                onConfirm: confirmBoardPick,
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'copy'
+          ? {
+              decline: {
+                label: "Don't copy",
+                onDecline: () => {
+                  sendDecision({ action: 'chooseCopy', choice: null });
+                },
+              },
+            }
+          : {}),
+      }
+    : undefined;
   // Auto pass passes a priority right after it arrives. Showing each of those would make the
   // pass button and the priority line blink, so both keep their last value until play stops
   // for someone.
@@ -1110,6 +1443,31 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
   const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
+
+  // While an attacker waits for its target, the planeswalkers and battles it can attack light up.
+  const attackTargetIds =
+    aimingAttack && activeRequest?.kind === 'declareAttackers'
+      ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
+      : [];
+
+  // Targets that are cards in a graveyard have no tile on the board, so they are chosen from a list.
+  const offBoardTargetIds = legalTargetGroupIds.filter(
+    (id) =>
+      !currentView.battlefield.some((g) => g.id === id) &&
+      !currentView.stack.some((g) => g.id === id),
+  );
+
+  /** The name of a card or permanent that the table can see, for the prompts about it. */
+  const nameOfGroup = (id: GroupId): string | undefined => {
+    const found =
+      currentView.battlefield.find((g) => g.id === id) ??
+      currentView.stack.find((g) => g.id === id) ??
+      viewerHand?.find((g) => g.id === id) ??
+      currentView.players
+        .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
+        .find((g) => g.id === id);
+    return found ? getGroupCardInfo(found, cardCache, tokenArt).name : undefined;
+  };
 
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
@@ -1133,12 +1491,13 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         graveyard={player.graveyard}
         cardCache={cardCache}
         tokenArt={tokenArt}
-        legalTargetIds={legalTargetGroupIds}
+        legalTargetIds={boardPick ? boardPick.candidates : legalTargetGroupIds}
+        pickedQty={picked}
         isSeatTargetCandidate={
           legalTargetSeats.includes(seatIdx) ||
           (aimingAttack &&
             activeRequest?.kind === 'declareAttackers' &&
-            activeRequest.defenders.includes(seatIdx))
+            activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx))
         }
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
@@ -1149,9 +1508,14 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         }
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
+        activatableIds={activatableIds}
+        attackTargetIds={attackTargetIds}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
+        onInspectWhy={(g) => {
+          setWhyInspectorPermanent(g);
+        }}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
           setMovePopover({
@@ -1209,6 +1573,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                     : (playerNames[activeRequest.winner] ??
                       `Seat ${(activeRequest.winner + 1).toString()}`)
                 }
+                reason={activeRequest.reason}
                 details={currentView.log.filter((line) => line.includes(' lost: '))}
                 onNewGame={onLeaveGame}
               />
@@ -1242,7 +1607,29 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                 onConfirmDiscard={handleConfirmDiscard}
                 {...makeZoomHandlers(handSeat, true)}
               />
+              <OutsideHandArea
+                seat={handSeat}
+                cards={outsideCards}
+                cardCache={cardCache}
+                decisionRequest={activeRequest}
+                canAct={canViewerAct}
+                onPlayLand={handlePlayLand}
+                onCastSpell={handleCastSpell}
+                {...makeZoomHandlers(handSeat, true)}
+              />
             </div>
+
+            <LoopControls
+              isRecording={isRecording}
+              onStartRecording={handleStartRecording}
+              onStopRecording={handleStopRecording}
+              onRepeatRecorded={handleRepeatRecorded}
+              errorMessage={loopError}
+              onClearError={() => {
+                setLoopError(null);
+              }}
+              disabled={activeRequest?.kind === 'gameOver'}
+            />
           </div>
 
           {/* Side Column */}
@@ -1250,6 +1637,8 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
             <div className="side-scroll">
               <StackPanel
                 stack={currentView.stack}
+                battlefield={currentView.battlefield}
+                tokenArt={tokenArt}
                 cardCache={cardCache}
                 playerNames={playerNames}
                 onHoverEntry={setHoveredStackGroup}
@@ -1276,7 +1665,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               canPass={canPassPriority}
               onPass={handlePassPriority}
               gameOver={activeRequest?.kind === 'gameOver'}
-              choiceText={choiceText(activeRequest, playerNames)}
+              choiceText={choiceText(activeRequest, playerNames, currentView.step === 'cleanup')}
               fullControl={controlSeat !== null && fullControl[controlSeat] === true}
               controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
               onToggleFullControl={
@@ -1305,14 +1694,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
                   ? { onKeep: handleKeep, onMulligan: handleMulligan }
                   : undefined
               }
-              onCancelCast={
-                canViewerAct
-                  ? () => {
-                      setChosenTargets([]);
-                      sendDecision({ action: 'cancelCast' });
-                    }
-                  : undefined
-              }
+              onCancelCast={canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined}
               isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
               attackCount={Array.from(pendingAttacks.values())
                 .reduce((sum, a) => sum + BigInt(a.qty), 0n)
@@ -1326,6 +1708,18 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
               totalTargets={
                 activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
               }
+              targetText={
+                activeRequest?.kind === 'chooseTargets'
+                  ? targetPromptText(
+                      activeRequest.targets,
+                      chosenTargets.length,
+                      playerNames,
+                      activeRequest.current.length > 0,
+                    )
+                  : undefined
+              }
+              targetAbility={targetAbility}
+              boardPick={boardPickPanel}
             />
           </aside>
         </div>
@@ -1353,6 +1747,27 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
         />
       )}
 
+      {pickPile && boardPick && (
+        <PileQuantityDialog
+          verb={boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice'}
+          groupName={pickPile.name}
+          {...(boardPick.kind === 'sacrifice'
+            ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
+            : {})}
+          maxQty={pickPile.max}
+          initialQty={pickPile.initial}
+          onConfirm={(qty) => {
+            const next = new Map(picked);
+            next.set(pickPile.groupId, qty);
+            setPicked(next);
+            setPickPile(null);
+          }}
+          onCancel={() => {
+            setPickPile(null);
+          }}
+        />
+      )}
+
       {pileDialog?.kind === 'attack' && (
         <PileQuantityDialog
           verb="Attack"
@@ -1360,6 +1775,7 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           maxQty={pileDialog.maxQty}
           defenders={pileDialog.defenders}
           playerNames={playerNames}
+          defenderName={(id) => nameOfGroup(id)}
           onConfirm={(qty, defender) => {
             const next = new Map(pendingAttacks);
             next.set(pileDialog.groupId, { qty, defender });
@@ -1413,6 +1829,178 @@ function ActiveGameScreen({ gameId, onError, onSwitchGame, onLeaveGame }: Active
           amount={colorChoiceModal.amount}
           mode={colorChoiceModal.mode}
           onConfirm={handleConfirmColorChoice}
+        />
+      )}
+
+      {activeRequest?.kind === 'orderTriggers' && (
+        <TriggerOrderDialog
+          groups={activeRequest.groups}
+          onConfirm={(order) => {
+            sendDecision({ action: 'orderTriggers', order });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseFace' && canViewerAct && (
+        <FaceChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          onConfirm={(choiceIndex) => {
+            sendDecision({ action: 'chooseFace', choiceIndex });
+          }}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'payWard' && canViewerAct && (
+        <WardPayDialog
+          key={currentView.decisionIndex}
+          cost={activeRequest.cost}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.wardSource)}
+          ability={asker}
+          onAnswer={(pay) => {
+            sendDecision({ action: 'payWard', pay });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseTargets' && canViewerAct && offBoardTargetIds.length > 0 && (
+        <CardTargetDialog
+          key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
+          options={offBoardTargetIds.map((id) => {
+            const holder = currentView.players.findIndex((p) =>
+              p.graveyard.some((g) => g.id === id),
+            );
+            return {
+              id,
+              name: nameOfGroup(id) ?? 'Card',
+              ...(holder >= 0
+                ? {
+                    detail: `in ${playerNames[holder] ?? `Seat ${(holder + 1).toString()}`}'s graveyard`,
+                  }
+                : {}),
+            };
+          })}
+          prompt={targetPromptText(
+            activeRequest.targets,
+            chosenTargets.length,
+            playerNames,
+            activeRequest.current.length > 0,
+          )}
+          ability={targetAbility}
+          current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
+          onConfirm={(id) => {
+            handleSelectTargetChoice({ kind: 'object', value: id });
+          }}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'payUnless' && canViewerAct && (
+        <PayUnlessDialog
+          key={currentView.decisionIndex}
+          cost={activeRequest.cost}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.source)}
+          ability={asker}
+          onAnswer={(pay) => {
+            sendDecision({ action: 'payUnless', pay });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseModes' && canViewerAct && (
+        <ModeChoiceDialog
+          key={currentView.decisionIndex}
+          modes={activeRequest.modes}
+          minModes={activeRequest.minModes}
+          maxModes={activeRequest.maxModes}
+          legalModes={activeRequest.legalModes}
+          sourceName={nameOfGroup(activeRequest.spellGroupId)}
+          onConfirm={(modes) => {
+            sendDecision({ action: 'chooseModes', modes });
+          }}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseX' && canViewerAct && (
+        <XValueDialog
+          key={currentView.decisionIndex}
+          min={activeRequest.min}
+          max={activeRequest.max}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
+          ability={asker}
+          onConfirm={(xValue) => {
+            sendDecision({ action: 'chooseX', xValue });
+          }}
+          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseOptional' && canViewerAct && (
+        <OptionalAbilityDialog
+          key={currentView.decisionIndex}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.ability)}
+          ability={asker}
+          onAnswer={(accept) => {
+            sendDecision({ action: 'chooseOptional', accept });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseReplacement' && (
+        <ReplacementChoiceDialog
+          options={activeRequest.options}
+          onChoose={(optionIndex) => {
+            sendDecision({ action: 'chooseReplacement', optionIndex });
+          }}
+        />
+      )}
+
+      {abilityMenuPermanent && (
+        <AbilityMenuDialog
+          group={abilityMenuPermanent}
+          cardName={getGroupCardInfo(abilityMenuPermanent, cardCache).name}
+          legalActions={
+            activeRequest?.kind === 'priority'
+              ? activeRequest.actions
+              : activeRequest?.kind === 'payMana'
+                ? activeRequest.manaAbilities
+                : []
+          }
+          isPriority={activeRequest?.kind === 'priority' || activeRequest?.kind === 'payMana'}
+          isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
+          isStackEmpty={currentView.stack.length === 0}
+          onActivate={(groupId, abilityIndex, sendQty) => {
+            sendDecision({
+              action: 'activateAbility',
+              groupId,
+              abilityIndex,
+              qty: sendQty,
+              colorChoices: null,
+            });
+            setAbilityMenuPermanent(null);
+          }}
+          onClose={() => {
+            setAbilityMenuPermanent(null);
+          }}
+        />
+      )}
+
+      {whyInspectorPermanent && (
+        <WhyInspectorDialog
+          group={whyInspectorPermanent}
+          cardName={getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt).name}
+          artUrl={(() => {
+            const info = getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt);
+            return info.printingId
+              ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid')
+              : null;
+          })()}
+          onClose={() => {
+            setWhyInspectorPermanent(null);
+          }}
         />
       )}
     </div>

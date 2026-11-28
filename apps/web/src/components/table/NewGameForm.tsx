@@ -169,7 +169,12 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
               />
             </div>
 
-            <button type="submit" className="btn-start-game" disabled={submitting}>
+            <button
+              type="submit"
+              className="btn-start-game"
+              data-sound="confirm"
+              disabled={submitting}
+            >
               {submitting ? (
                 <>
                   <Spinner />
