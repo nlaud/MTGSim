@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  createReplaySession,
+  fetchReplayFile,
   fetchReplayFrame,
   fetchReplayTimeline,
+  isPackInfo,
+  openGame,
   startReplayGame,
+  uploadReplayFile,
+  type GameSource,
 } from '../api';
-import type { ReplayFile } from '../generated/ReplayFile';
+import type { CreateReplayResponse } from '../generated/CreateReplayResponse';
 import type { ReplayFrameResponse } from '../generated/ReplayFrameResponse';
 import type { TimelineEntry } from '../generated/TimelineEntry';
+import { GameBrowser } from './GameBrowser';
+import { ReplayPicker } from './ReplayPicker';
 import { TableScreen } from './TableScreen';
 import { ReplayControlsBar } from './table/ReplayControlsBar';
 import {
@@ -18,10 +24,23 @@ import {
   findPrevTurnStep,
 } from './table/replayHelpers';
 
+/** The viewer key of a replay that is not behind the address of the page. */
+const LOCAL_KEY = 'local';
+
+function gameKey(run: string, game: string): string {
+  return `run:${run}:${game}`;
+}
+
 export function ReplayScreen() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const runParam = params.get('run');
+  const gameParam = params.get('game');
 
-  const [replayFile, setReplayFile] = useState<ReplayFile | null>(null);
+  // Which replay the page shows: the address for a game of a run, else the opened file.
+  const urlKey = runParam ? (gameParam ? gameKey(runParam, gameParam) : null) : LOCAL_KEY;
+
+  const [viewerKey, setViewerKey] = useState<string | null>(null);
   const [replayId, setReplayId] = useState<string | null>(null);
   const [playerCount, setPlayerCount] = useState<number>(2);
   const [totalSteps, setTotalSteps] = useState<number>(0);
@@ -31,73 +50,89 @@ export function ReplayScreen() {
   const [frame, setFrame] = useState<ReplayFrameResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [dragActive, setDragActive] = useState<boolean>(false);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [linkError, setLinkError] = useState<{ key: string; message: string } | null>(null);
+  const [uploadedPack, setUploadedPack] = useState<string | null>(null);
 
   const playerNames = useMemo(() => {
     return Array.from({ length: playerCount }, (_, i) => `Seat ${(i + 1).toString()}`);
   }, [playerCount]);
 
-  const loadReplayFile = useCallback(async (file: ReplayFile) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const created = await createReplaySession(file);
-      const timelineEntries = await fetchReplayTimeline(created.replayId);
-      const initialFrame = await fetchReplayFrame(created.replayId, 0, 'full');
+  const showViewer = viewerKey !== null && viewerKey === urlKey && frame !== null && replayId;
 
-      setReplayFile(file);
-      setReplayId(created.replayId);
-      setPlayerCount(created.playerCount);
-      setTotalSteps(created.totalSteps);
-      setTimeline(timelineEntries);
-      setStep(0);
-      setPerspective('full');
-      setFrame(initialFrame);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load replay');
-    } finally {
-      setIsLoading(false);
-    }
+  /** Loads the timeline and the first frame of a new session, and shows it under `key`. */
+  const showSession = useCallback(async (created: CreateReplayResponse, key: string) => {
+    const timelineEntries = await fetchReplayTimeline(created.replayId);
+    const initialFrame = await fetchReplayFrame(created.replayId, 0, 'full');
+    setReplayId(created.replayId);
+    setPlayerCount(created.playerCount);
+    setTotalSteps(created.totalSteps);
+    setTimeline(timelineEntries);
+    setStep(0);
+    setPerspective('full');
+    setFrame(initialFrame);
+    setViewerKey(key);
   }, []);
 
-  const handleFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const selected = e.target.files?.[0];
-      if (!selected) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result as string) as ReplayFile;
-          void loadReplayFile(parsed);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Invalid JSON file');
+  // A game of a run opened by its address: from the list, a link or a typed address.
+  useEffect(() => {
+    if (!runParam || !gameParam) return;
+    const key = gameKey(runParam, gameParam);
+    let cancelled = false;
+    const source: GameSource = { kind: 'run', name: runParam };
+    const game = Number(gameParam);
+    const opened =
+      Number.isInteger(game) && game >= 0
+        ? openGame(source, game)
+        : Promise.reject(new Error(`Invalid game number "${gameParam}"`));
+    opened
+      .then((created) => showSession(created, key))
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLinkError({
+          key,
+          message: err instanceof Error ? err.message : 'Failed to open the game',
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [runParam, gameParam, showSession]);
+
+  const openFile = useCallback(
+    async (file: File) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const result = await uploadReplayFile(file);
+        if (isPackInfo(result)) {
+          setUploadedPack(result.packId);
+        } else {
+          await showSession(result, LOCAL_KEY);
         }
-      };
-      reader.readAsText(selected);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load replay');
+      } finally {
+        setIsLoading(false);
+      }
     },
-    [loadReplayFile],
+    [showSession],
   );
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      setDragActive(false);
-      const dropped = e.dataTransfer.files[0];
-      if (!dropped) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(reader.result as string) as ReplayFile;
-          void loadReplayFile(parsed);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Invalid JSON file');
-        }
-      };
-      reader.readAsText(dropped);
+  const openPackGame = useCallback(
+    async (game: number) => {
+      if (!uploadedPack) return;
+      setIsLoading(true);
+      setError(null);
+      try {
+        const created = await openGame({ kind: 'pack', id: uploadedPack }, game);
+        await showSession(created, LOCAL_KEY);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to open the game');
+      } finally {
+        setIsLoading(false);
+      }
     },
-    [loadReplayFile],
+    [uploadedPack, showSession],
   );
 
   const goToStep = useCallback(
@@ -130,23 +165,31 @@ export function ReplayScreen() {
   );
 
   const handleTakeOver = useCallback(async () => {
-    if (!replayFile) return;
+    if (!replayId) return;
     setIsLoading(true);
     try {
-      const gameId = await startReplayGame({
-        replay: replayFile,
-        upto: step,
-      });
+      const replay = await fetchReplayFile(replayId);
+      const gameId = await startReplayGame({ replay, upto: step });
       void navigate(`/?game=${encodeURIComponent(gameId)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to take over replay');
       setIsLoading(false);
     }
-  }, [replayFile, step, navigate]);
+  }, [replayId, step, navigate]);
+
+  // Leaves the viewer: back to the games of the run or of the uploaded pack, or to the picker.
+  const handleBack = useCallback(() => {
+    if (runParam) {
+      setParams({ run: runParam });
+    } else {
+      setViewerKey(null);
+      setFrame(null);
+    }
+  }, [runParam, setParams]);
 
   // Keyboard navigation
   useEffect(() => {
-    if (!replayFile || !replayId) return;
+    if (!showViewer) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -189,92 +232,103 @@ export function ReplayScreen() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [replayFile, replayId, step, totalSteps, timeline, goToStep]);
+  }, [showViewer, step, totalSteps, timeline, goToStep]);
 
-  if (!replayFile || !frame) {
+  if (showViewer) {
+    const fromPack = runParam !== null || uploadedPack !== null;
     return (
-      <div className="replay-picker-container" role="region" aria-label="Open replay screen">
-        <div
-          className={`replay-drop-zone ${dragActive ? 'drag-active' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
+      <div className="replay-screen" role="region" aria-label="Replay viewer screen">
+        <ReplayControlsBar
+          totalSteps={totalSteps}
+          step={step}
+          timeline={timeline}
+          playerCount={playerCount}
+          playerNames={playerNames}
+          perspective={perspective}
+          onStepChange={(s) => {
+            void goToStep(s);
           }}
-          onDragLeave={() => {
-            setDragActive(false);
+          onPerspectiveChange={(pov) => {
+            void changePerspective(pov);
           }}
-          onDrop={handleDrop}
-          onClick={() => {
-            fileInputRef.current?.click();
+          onTakeOver={() => {
+            void handleTakeOver();
           }}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              fileInputRef.current?.click();
-            }
-          }}
-          aria-label="Upload replay file"
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
-            aria-label="Replay file input"
-          />
-          <div className="replay-drop-title">Open a Replay</div>
-          <div className="replay-drop-subtitle">
-            Drop a .json replay file here, or click to choose from your computer
-          </div>
-          <button
-            type="button"
-            className="replay-choose-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              fileInputRef.current?.click();
+          onBack={handleBack}
+          backLabel={fromPack ? 'the games' : 'the file picker'}
+          disabled={isLoading}
+        />
+        <div className="replay-table-wrap">
+          <TableScreen
+            readOnly
+            frame={frame}
+            pov={perspective === 'full' ? 'sandbox' : perspective}
+            onPovChange={(newPov) => {
+              void changePerspective(newPov === 'sandbox' ? 'full' : newPov);
             }}
-          >
-            Choose replay file
-          </button>
+          />
         </div>
-        {error && <div className="replay-error">{error}</div>}
-        {isLoading && <div className="replay-loading">Loading replay...</div>}
       </div>
     );
   }
 
-  return (
-    <div className="replay-screen" role="region" aria-label="Replay viewer screen">
-      <ReplayControlsBar
-        totalSteps={totalSteps}
-        step={step}
-        timeline={timeline}
-        playerCount={playerCount}
-        playerNames={playerNames}
-        perspective={perspective}
-        onStepChange={(s) => {
-          void goToStep(s);
-        }}
-        onPerspectiveChange={(pov) => {
-          void changePerspective(pov);
-        }}
-        onTakeOver={() => {
-          void handleTakeOver();
-        }}
-        disabled={isLoading}
-      />
-      <div className="replay-table-wrap">
-        <TableScreen
-          readOnly
-          frame={frame}
-          pov={perspective === 'full' ? 'sandbox' : perspective}
-          onPovChange={(newPov) => {
-            void changePerspective(newPov === 'sandbox' ? 'full' : newPov);
-          }}
-        />
+  if (runParam && gameParam) {
+    return (
+      <div className="replay-open-page" role="region" aria-label="Opening game">
+        <div className="replay-open-inner">
+          {linkError?.key === urlKey ? (
+            <>
+              <div className="replay-error">{linkError.message}</div>
+              <Link className="run-link" to={`/replays?run=${encodeURIComponent(runParam)}`}>
+                Back to the games of {runParam}
+              </Link>
+            </>
+          ) : (
+            <div className="replay-loading">Opening game {gameParam}...</div>
+          )}
+        </div>
       </div>
-    </div>
+    );
+  }
+
+  if (runParam) {
+    return (
+      <GameBrowser
+        source={{ kind: 'run', name: runParam }}
+        closeLabel="All runs"
+        onClose={() => {
+          setParams({});
+        }}
+        onOpen={(game) => {
+          setParams({ run: runParam, game: game.toString() });
+        }}
+      />
+    );
+  }
+
+  if (uploadedPack) {
+    return (
+      <GameBrowser
+        source={{ kind: 'pack', id: uploadedPack }}
+        closeLabel="Open another"
+        onClose={() => {
+          setUploadedPack(null);
+        }}
+        onOpen={(game) => {
+          void openPackGame(game);
+        }}
+        busy={isLoading}
+      />
+    );
+  }
+
+  return (
+    <ReplayPicker
+      onFile={(file) => {
+        void openFile(file);
+      }}
+      error={error}
+      isLoading={isLoading}
+    />
   );
 }

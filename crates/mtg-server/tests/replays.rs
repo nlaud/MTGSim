@@ -277,6 +277,7 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         cache_dir: cache.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         scryfall_api_base: Some(fake.base_url()),
+        ..Default::default()
     });
 
     // Populate card data

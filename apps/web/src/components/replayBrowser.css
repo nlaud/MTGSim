@@ -1,0 +1,294 @@
+/* The Replays screen before a game opens: runs, game lists and the file picker.
+   Colors, borders and radii follow tokens.css and the replay controls in table.css. */
+
+.replay-open-page,
+.replay-browser {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-size: 13px;
+}
+
+.replay-open-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 32px 32px;
+  box-sizing: border-box;
+}
+
+.replay-open-page .replay-drop-zone {
+  max-width: none;
+  padding: 24px 32px;
+  gap: 10px;
+}
+
+.replay-open-page .replay-error,
+.replay-open-page .replay-loading {
+  margin-top: -8px;
+}
+
+.replay-loading {
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
+.runs-section h2,
+.browser-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--t-text);
+}
+
+.runs-section h2 {
+  margin-bottom: 10px;
+}
+
+.runs-empty {
+  margin: 0;
+  max-width: 560px;
+  color: var(--t-muted);
+  line-height: 1.5;
+}
+
+/* Tables */
+.browser-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-table th,
+.browser-table td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--t-line);
+}
+
+.browser-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--t-surface);
+  color: var(--t-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.browser-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.browser-table .num {
+  text-align: right;
+}
+
+.run-link {
+  color: var(--t-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.run-link:hover {
+  text-decoration: underline;
+}
+
+.run-link:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Game list */
+.replay-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 32px 24px;
+  box-sizing: border-box;
+}
+
+.browser-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.browser-title p {
+  margin: 2px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
+}
+
+.browser-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.browser-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+.browser-filters select,
+.browser-filters input {
+  height: 28px;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  background: var(--t-bg);
+  color: var(--t-text);
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.browser-filters input[type='number'] {
+  width: 72px;
+}
+
+.browser-filters select:focus,
+.browser-filters input:focus {
+  outline: none;
+  border-color: var(--t-accent);
+}
+
+.browser-table-wrap {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 8px;
+  transition: opacity 0.15s;
+}
+
+.browser-table-wrap .browser-table {
+  /* The wrapper scrolls and clips: the table keeps its own frame. */
+  overflow: visible;
+}
+
+.browser-table-wrap.loading {
+  opacity: 0.55;
+}
+
+.browser-table tbody tr[data-game] {
+  cursor: pointer;
+}
+
+.browser-table tbody tr[data-game]:hover td {
+  background: rgb(90 168 227 / 0.08);
+}
+
+.browser-table tbody tr.busy {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.seat-cell {
+  line-height: 1.35;
+}
+
+.seat-cell.empty {
+  color: var(--t-muted);
+}
+
+.seat-cell .seat-deck {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.seat-cell .seat-bot {
+  color: var(--t-muted);
+  margin-right: 8px;
+}
+
+.place-badge,
+.note-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--t-muted);
+}
+
+.place-badge.winner {
+  border-color: var(--t-playable);
+  color: var(--t-playable);
+}
+
+.note-badge + .note-badge {
+  margin-left: 6px;
+}
+
+.note-badge.error {
+  border-color: var(--t-danger);
+  color: var(--t-danger);
+}
+
+.open-cell {
+  text-align: right;
+}
+
+.browser-empty {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--t-muted);
+}
+
+.browser-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pager-count {
+  margin-right: 8px;
+  color: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.replay-notice {
+  padding: 8px 12px;
+  background: rgb(90 168 227 / 0.1);
+  border: 1px solid var(--t-accent);
+  border-radius: 6px;
+  color: var(--t-text);
+}
+
+.browser-back {
+  padding: 0 12px;
+}

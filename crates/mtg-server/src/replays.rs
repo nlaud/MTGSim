@@ -1,6 +1,7 @@
 //! Replay viewer session registry and API handlers.
 
 use crate::{AppState, error_response};
+use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
@@ -9,6 +10,7 @@ use mtg_core::{
     CardCatalog, Decision, DecisionRequest, FullView, Game, Phase, ReplayFile, SeatView,
     SimpleCatalog, Step,
 };
+use mtg_replay::PackReader;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -334,58 +336,53 @@ pub fn build_catalog(
     Ok(catalog)
 }
 
-/// Handles `POST /api/replays` with a JSON `ReplayFile` body.
-pub async fn handle_replay_create(
-    State(state): State<AppState>,
-    Json(file): Json<ReplayFile>,
-) -> Response {
-    if file.format_version != 1 {
-        return error_response(StatusCode::BAD_REQUEST, "Unsupported replay format version");
+/// Handles `POST /api/replays`. The body is a JSON `ReplayFile`, an `.mtgr` file or an `.mtgpack`
+/// file, told apart by the header bytes. A file starts a session; a pack answers with its header
+/// and an id, and its games are listed and opened through `/api/packs/{id}`.
+pub async fn handle_replay_create(State(state): State<AppState>, body: Bytes) -> Response {
+    if body.starts_with(b"MTGPACK") {
+        let parsed = tokio::task::spawn_blocking(move || PackReader::from_bytes(&body)).await;
+        return match parsed {
+            Ok(Ok(pack)) => {
+                let mut info = crate::runs::pack_info(&pack, None, None);
+                let id = state.packs.insert_uploaded(pack);
+                info.pack_id = Some(id);
+                (StatusCode::CREATED, Json(info)).into_response()
+            }
+            Ok(Err(e)) => error_response(StatusCode::BAD_REQUEST, &format!("Invalid pack: {e}")),
+            Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Pack handling failed"),
+        };
     }
-    if file.config.player_count < 2 || file.config.player_count > 4 {
-        return error_response(
-            StatusCode::BAD_REQUEST,
-            "Player count must be between 2 and 4",
-        );
-    }
-    if file.decks.len() != file.config.player_count {
-        return error_response(
-            StatusCode::BAD_REQUEST,
-            "Deck count does not match player count",
-        );
-    }
-
-    let worker_state = state.clone();
-    let id = state.replays.next_id();
-    let id_clone = id.clone();
-    let built = tokio::task::spawn_blocking(move || -> Result<ReplaySession, String> {
-        let ids: BTreeSet<String> = file.decks.iter().flatten().cloned().collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
-        ReplaySession::new(id_clone, file, catalog)
-    })
-    .await;
-
-    match built {
-        Ok(Ok(session)) => {
-            let player_count = session.player_count;
-            let total_steps = session.total_steps;
-            let replay_id = state.replays.insert(session);
-            (
-                StatusCode::CREATED,
-                Json(CreateReplayResponse {
-                    replay_id,
-                    player_count,
-                    total_steps,
-                }),
-            )
-                .into_response()
+    let file = if body.starts_with(b"MTGR") {
+        match mtg_replay::decode_replay(&body) {
+            Ok(file) => file,
+            Err(e) => {
+                return error_response(StatusCode::BAD_REQUEST, &format!("Invalid replay: {e}"));
+            }
         }
-        Ok(Err(err)) => error_response(StatusCode::BAD_REQUEST, &err),
-        Err(_) => error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Replay session creation failed",
-        ),
-    }
+    } else {
+        match serde_json::from_slice::<ReplayFile>(&body) {
+            Ok(file) => file,
+            Err(e) => {
+                return error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Invalid replay JSON: {e}"),
+                );
+            }
+        }
+    };
+    crate::runs::create_session(state, file).await
+}
+
+/// Handles `GET /api/replays/{id}/file`: the session's replay as a JSON `ReplayFile`.
+pub async fn handle_replay_file(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let Some(session) = state.replays.get(&id) else {
+        return error_response(StatusCode::NOT_FOUND, "Replay session not found");
+    };
+    Json(&session.replay).into_response()
 }
 
 /// Handles `GET /api/replays/{id}/timeline`.

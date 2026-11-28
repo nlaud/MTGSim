@@ -2,10 +2,11 @@
 
 pub mod games;
 pub mod replays;
+pub mod runs;
 pub mod types;
 
 use axum::Router;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
@@ -21,12 +22,17 @@ use std::sync::{Arc, Mutex};
 use tower_http::services::{ServeDir, ServeFile};
 pub use types::*;
 
+/// The largest replay or pack upload: a pack of a large run is a few hundred megabytes.
+const MAX_UPLOAD_BYTES: usize = 1024 * 1024 * 1024;
+
 #[derive(Debug, Clone)]
 pub struct ServerOptions {
     pub web_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub data_dir: PathBuf,
     pub scryfall_api_base: Option<String>,
+    /// The only folder the server opens runs from.
+    pub runs_dir: PathBuf,
 }
 
 impl Default for ServerOptions {
@@ -36,6 +42,7 @@ impl Default for ServerOptions {
             cache_dir: PathBuf::from(".cache"),
             data_dir: PathBuf::from("data"),
             scryfall_api_base: None,
+            runs_dir: PathBuf::from("runs"),
         }
     }
 }
@@ -60,6 +67,7 @@ pub struct AppState {
     pub status: Arc<Mutex<StatusState>>,
     pub games: games::GameRegistry,
     pub replays: replays::ReplayRegistry,
+    pub packs: runs::PackRegistry,
 }
 
 /// A JSON error body with the given status.
@@ -100,6 +108,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         status,
         games: games::GameRegistry::default(),
         replays: replays::ReplayRegistry::default(),
+        packs: runs::PackRegistry::default(),
     };
 
     // Card data from an older import version is rebuilt from the cached bulk files, with no network.
@@ -131,12 +140,29 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         .route("/games/replay", post(games::handle_game_replay_start))
         .route("/games/{id}/replay", get(games::handle_game_replay_file))
         .route("/games/{id}/ws", get(games::handle_game_ws))
-        .route("/replays", post(replays::handle_replay_create))
+        .route(
+            "/replays",
+            post(replays::handle_replay_create).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
+        )
+        .route("/replays/{id}/file", get(replays::handle_replay_file))
         .route(
             "/replays/{id}/timeline",
             get(replays::handle_replay_timeline),
         )
         .route("/replays/{id}/frame", get(replays::handle_replay_frame))
+        .route("/runs", get(runs::handle_runs_list))
+        .route("/runs/{run}", get(runs::handle_run_info))
+        .route("/runs/{run}/games", get(runs::handle_run_games))
+        .route(
+            "/runs/{run}/games/{n}/open",
+            post(runs::handle_run_game_open),
+        )
+        .route("/packs/{id}", get(runs::handle_pack_info))
+        .route("/packs/{id}/games", get(runs::handle_pack_games))
+        .route(
+            "/packs/{id}/games/{n}/open",
+            post(runs::handle_pack_game_open),
+        )
         .route(
             "/images/{printing_id}/{face}/{size}",
             get(handle_card_image),
@@ -751,6 +777,7 @@ mod tests {
             cache_dir: temp_cache.path().to_path_buf(),
             data_dir: temp_data.path().to_path_buf(),
             scryfall_api_base: None,
+            ..Default::default()
         };
         let app = app_with_options(opts);
         let request = Request::builder()
@@ -788,6 +815,7 @@ mod tests {
             cache_dir: temp_cache.path().to_path_buf(),
             data_dir: temp_data.path().to_path_buf(),
             scryfall_api_base: None,
+            ..Default::default()
         };
         let app = app_with_options(opts);
         let request = Request::builder()
@@ -820,6 +848,7 @@ mod tests {
             cache_dir: temp_cache.path().to_path_buf(),
             data_dir: temp_data.path().to_path_buf(),
             scryfall_api_base: Some(fake_base.clone()),
+            ..Default::default()
         };
 
         let server_app = app_with_options(opts.clone());
@@ -964,6 +993,7 @@ mod tests {
             cache_dir: temp_cache.path().to_path_buf(),
             data_dir: temp_data.path().to_path_buf(),
             scryfall_api_base: Some("http://127.0.0.1:9".to_string()), // closed port
+            ..Default::default()
         };
         let offline_app = app_with_options(offline_opts);
 

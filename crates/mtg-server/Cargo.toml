@@ -13,6 +13,7 @@ axum = { workspace = true, features = ["ws"] }
 clap.workspace = true
 mtg-cards.workspace = true
 mtg-core.workspace = true
+mtg-replay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

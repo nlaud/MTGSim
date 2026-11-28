@@ -782,6 +782,7 @@ dependencies = [
  "http-body-util",
  "mtg-cards",
  "mtg-core",
+ "mtg-replay",
  "serde",
  "serde_json",
  "tempfile",
