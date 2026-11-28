@@ -375,23 +375,7 @@ impl Game {
                     .unwrap_or(target_gid);
                 state.attached_to = Some(actual_target);
             }
-            if let Some(loyalty) = face.loyalty {
-                state
-                    .counters
-                    .insert(CounterKind::Loyalty, Qty::Small(loyalty as i64));
-            }
-            if let Some(defense) = face.defense {
-                state
-                    .counters
-                    .insert(CounterKind::Defense, Qty::Small(defense as i64));
-            }
-            if face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga")) {
-                state.counters.insert(CounterKind::Lore, Qty::ONE);
-            }
-            if face.card_types.contains(&CardType::Battle) {
-                let protector = (controller + 1) % self.players.len();
-                state.protector = Some(protector);
-            }
+            let is_saga = self.prepare_entering_state(&mut state, controller);
             let new_gid = self.gen_group_id();
             let actual_gid =
                 self.battlefield
@@ -406,19 +390,8 @@ impl Game {
                 },
                 qty: spell_group.qty,
             });
-            if def
-                .face
-                .subtypes
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case("Saga"))
-            {
-                self.game_events.push(GameEvent {
-                    kind: GameEventKind::SagaChapter {
-                        saga: actual_gid,
-                        chapter: Some(1),
-                    },
-                    qty: Qty::ONE,
-                });
+            if is_saga {
+                self.push_first_saga_chapter(actual_gid);
             }
             if let Some(target_gid) = aura_target {
                 self.game_events.push(GameEvent {
@@ -1611,6 +1584,50 @@ impl Game {
             cancellable: false,
             source_name: asker.source_name,
             text: asker.text,
+        });
+    }
+
+    /// What a permanent gets as it enters, however it enters: a planeswalker its loyalty
+    /// counters (rule 306.5b), a battle its defense counters and a protector (rules 310.4b,
+    /// 310.11a), and a Saga its first lore counter (rule 714.3a). Returns whether it is a Saga,
+    /// whose first chapter then triggers.
+    pub(crate) fn prepare_entering_state(
+        &self,
+        state: &mut ObjectState,
+        controller: usize,
+    ) -> bool {
+        let Some(def) = self.get_card_def(&state.kind) else {
+            return false;
+        };
+        let face = def.active_face(state);
+        if let Some(loyalty) = face.loyalty {
+            state
+                .counters
+                .insert(CounterKind::Loyalty, Qty::Small(loyalty as i64));
+        }
+        if let Some(defense) = face.defense {
+            state
+                .counters
+                .insert(CounterKind::Defense, Qty::Small(defense as i64));
+        }
+        if face.card_types.contains(&CardType::Battle) {
+            state.protector = Some((controller + 1) % self.players.len());
+        }
+        let is_saga = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga"));
+        if is_saga {
+            state.counters.insert(CounterKind::Lore, Qty::ONE);
+        }
+        is_saga
+    }
+
+    /// The first chapter of a Saga that just entered with its first lore counter (rule 714.3b).
+    pub(crate) fn push_first_saga_chapter(&mut self, saga: GroupId) {
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::SagaChapter {
+                saga,
+                chapter: Some(1),
+            },
+            qty: Qty::ONE,
         });
     }
 

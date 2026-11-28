@@ -850,6 +850,7 @@ impl Game {
                         group.state.become_new_object();
                     }
                     let mut landed: Option<GroupId> = None;
+                    let mut saga_entered: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
@@ -879,6 +880,7 @@ impl Game {
                             // its controller's control since the turn began (rule 302.6).
                             group.state.summoning_sick = true;
                             group.state.tapped = false;
+                            let is_saga = self.prepare_entering_state(&mut group.state, ctrl);
                             let new_gid = self.gen_group_id();
                             let actual_gid =
                                 self.battlefield
@@ -886,6 +888,9 @@ impl Game {
                             self.bump_characteristics_generation();
                             landed = Some(actual_gid);
                             self.apply_enters_battlefield_replacements(actual_gid, ctrl);
+                            if is_saga {
+                                saga_entered = Some(actual_gid);
+                            }
                         }
                         _ => {}
                     }
@@ -896,6 +901,9 @@ impl Game {
                         kind: GameEventKind::ZoneChange { object, from, to },
                         qty,
                     });
+                    if let Some(saga) = saga_entered {
+                        self.push_first_saga_chapter(saga);
+                    }
                 }
             }
             PendingEvent::Draw {

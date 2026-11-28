@@ -2867,8 +2867,16 @@ impl Game {
                 let new_gid = self.gen_group_id();
                 match to_zone {
                     ZoneId::Battlefield => {
-                        self.battlefield
-                            .insert(group.state, qty.clone(), false, new_gid);
+                        // It enters like any permanent: with its loyalty, defense or lore.
+                        let controller = group.state.controller.0;
+                        let is_saga = from_zone != ZoneId::Battlefield
+                            && self.prepare_entering_state(&mut group.state, controller);
+                        let landed =
+                            self.battlefield
+                                .insert(group.state, qty.clone(), false, new_gid);
+                        if is_saga {
+                            self.push_first_saga_chapter(landed);
+                        }
                     }
                     ZoneId::Exile => {
                         self.exile.insert(group.state, qty.clone(), false, new_gid);
