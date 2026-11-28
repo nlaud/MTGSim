@@ -34,6 +34,12 @@ export function TopBar({ slotRef }: TopBarProps) {
         >
           Decks
         </NavLink>
+        <NavLink
+          to="/replays"
+          className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+        >
+          Replays
+        </NavLink>
       </nav>
       <div className="top-bar-slot" ref={slotRef} />
       <button

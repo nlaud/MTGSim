@@ -3,8 +3,11 @@ import type { TokenDef } from './generated/TokenDef';
 import type { ClientMessage } from './generated/ClientMessage';
 import type { CreateGameRequest } from './generated/CreateGameRequest';
 import type { CreateGameResponse } from './generated/CreateGameResponse';
+import type { CreateReplayResponse } from './generated/CreateReplayResponse';
 import type { ReplayFile } from './generated/ReplayFile';
+import type { ReplayFrameResponse } from './generated/ReplayFrameResponse';
 import type { ReplayGameRequest } from './generated/ReplayGameRequest';
+import type { TimelineEntry } from './generated/TimelineEntry';
 import type { ServerMessage } from './generated/ServerMessage';
 import type { CardDetail } from './generated/CardDetail';
 import type { CardStatusResponse } from './generated/CardStatusResponse';
@@ -228,4 +231,42 @@ export function parseServerMessage(data: string): ServerMessage {
 
 export function encodeClientMessage(message: ClientMessage): string {
   return JSON.stringify(message);
+}
+
+export async function createReplaySession(file: ReplayFile): Promise<CreateReplayResponse> {
+  const response = await fetch('/api/replays', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(file),
+  });
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(
+      `Failed to create replay session: HTTP ${response.status.toString()} - ${errText}`,
+    );
+  }
+  return (await response.json()) as CreateReplayResponse;
+}
+
+export async function fetchReplayTimeline(replayId: string): Promise<TimelineEntry[]> {
+  const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/timeline`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch replay timeline: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as TimelineEntry[];
+}
+
+export async function fetchReplayFrame(
+  replayId: string,
+  at: number,
+  view: 'full' | number,
+): Promise<ReplayFrameResponse> {
+  const viewParam = view === 'full' ? 'full' : view.toString();
+  const response = await fetch(
+    `/api/replays/${encodeURIComponent(replayId)}/frame?at=${at.toString()}&view=${viewParam}`,
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch replay frame: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as ReplayFrameResponse;
 }

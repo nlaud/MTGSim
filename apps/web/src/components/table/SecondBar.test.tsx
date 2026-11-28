@@ -82,4 +82,39 @@ describe('SecondBar', () => {
     fireEvent.change(select, { target: { value: 'sandbox' } });
     expect(handlePovChange).toHaveBeenCalledWith('sandbox');
   });
+
+  it('renders Mulligans when turnNumber is 0 or less', () => {
+    render(
+      <SecondBar
+        turnNumber={0}
+        activePlayer={0}
+        playerCount={2}
+        playerNames={['Ava', 'Ben']}
+        phase="beginning"
+        step="untap"
+        pov={0}
+        onPovChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Mulligans')).toBeInTheDocument();
+  });
+
+  it('hides POV control when hidePov is true', () => {
+    render(
+      <SecondBar
+        turnNumber={1}
+        activePlayer={0}
+        playerCount={2}
+        playerNames={['Ava', 'Ben']}
+        phase="preCombatMain"
+        step="preCombatMain"
+        pov={0}
+        onPovChange={vi.fn()}
+        hidePov
+      />,
+    );
+
+    expect(screen.queryByRole('combobox', { name: /point of view/i })).not.toBeInTheDocument();
+  });
 });
