@@ -276,20 +276,27 @@ impl ReplayRegistry {
                 .last_accessed
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            now.duration_since(*last) < SESSION_TTL
+            now.saturating_duration_since(*last) < SESSION_TTL
         });
         map.insert(id.clone(), Arc::new(session));
         id
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<ReplaySession>> {
+        self.get_at(id, Instant::now())
+    }
+
+    /// The session, used at `now`: a session unused for longer than an hour is gone. A test
+    /// passes a later time to see a session expire, because an earlier `Instant` can come before
+    /// the start of the clock (on Windows, the clock starts when the machine does).
+    pub fn get_at(&self, id: &str, now: Instant) -> Option<Arc<ReplaySession>> {
         let mut map = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let is_expired = if let Some(session) = map.get(id) {
             let last = session
                 .last_accessed
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            last.elapsed() > SESSION_TTL
+            now.saturating_duration_since(*last) > SESSION_TTL
         } else {
             return None;
         };
@@ -302,7 +309,7 @@ impl ReplayRegistry {
             *session
                 .last_accessed
                 .lock()
-                .unwrap_or_else(PoisonError::into_inner) = Instant::now();
+                .unwrap_or_else(PoisonError::into_inner) = now;
             Some(Arc::clone(session))
         }
     }

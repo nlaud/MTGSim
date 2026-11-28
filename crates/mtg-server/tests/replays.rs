@@ -224,20 +224,16 @@ fn session_expires_after_one_hour_without_use() {
     let registry = ReplayRegistry::default();
     let id = registry.insert(session);
 
-    // Initial access works
-    let found = registry.get(&id);
-    assert!(found.is_some());
+    // A use within the hour finds the session and keeps it alive.
+    let start = Instant::now();
+    assert!(registry.get_at(&id, start).is_some());
+    let later = start + Duration::from_secs(3599);
+    assert!(registry.get_at(&id, later).is_some());
 
-    // Wind back last_accessed by 3601 seconds
-    {
-        let session = found.unwrap();
-        let mut last = session.last_accessed.lock().unwrap();
-        *last = Instant::now() - Duration::from_secs(3601);
-    }
-
-    // Now accessing it recognizes expiration and removes it
-    let expired = registry.get(&id);
-    assert!(expired.is_none());
+    // An hour and a second after the last use, the session is gone, also for a later use.
+    let expired = later + Duration::from_secs(3601);
+    assert!(registry.get_at(&id, expired).is_none());
+    assert!(registry.get_at(&id, later).is_none());
 }
 
 async fn call_api(
