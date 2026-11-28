@@ -3,6 +3,7 @@
 pub mod bot;
 pub mod bots;
 pub mod decks;
+pub mod keep;
 pub mod runner;
 
 pub use bot::{

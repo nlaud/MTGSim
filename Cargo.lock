@@ -801,6 +801,7 @@ dependencies = [
  "mtg-cards",
  "mtg-core",
  "mtg-ir",
+ "mtg-replay",
  "serde",
  "serde_json",
  "tempfile",
