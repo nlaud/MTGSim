@@ -135,6 +135,14 @@ export function ReplayPicker({ onFile, error, isLoading }: ReplayPickerProps) {
                       >
                         {run.name}
                       </Link>
+                      {run.unfinished && (
+                        <span
+                          className="note-badge run-unfinished"
+                          title="This run has no summary yet: it is still running, or it stopped early."
+                        >
+                          Unfinished
+                        </span>
+                      )}
                     </td>
                     <td>{formatDate(run.date)}</td>
                     <td className="num">{run.games.toLocaleString('en-US')}</td>

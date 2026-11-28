@@ -11,4 +11,8 @@ date: number,
 /**
  * Games played in the run, from `summary.json` when it has the count, else the kept games.
  */
-games: number, keptGames: number, decks: number, playerCount: number, bots: Array<string>, };
+games: number, keptGames: number, decks: number, playerCount: number, bots: Array<string>, 
+/**
+ * True while the run has no `summary.json`: it is still running, or it stopped early.
+ */
+unfinished: boolean, };

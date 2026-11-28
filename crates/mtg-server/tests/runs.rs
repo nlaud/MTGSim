@@ -190,6 +190,14 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     assert_eq!(list[0]["decks"], 3);
     assert_eq!(list[0]["playerCount"], 3);
     assert!(list[0]["date"].as_u64().unwrap() > 0);
+    assert_eq!(list[0]["unfinished"], false);
+
+    // A run without summary.json is still running or stopped early.
+    std::fs::remove_file(t.runs.path().join("alpha").join("summary.json")).unwrap();
+    let (_, list) = call(&t.app, "GET", "/api/runs", None).await;
+    assert_eq!(list[0]["unfinished"], true);
+    assert_eq!(list[0]["games"], 6);
+    write_run(t.runs.path(), "alpha");
 
     let (_, info) = call(&t.app, "GET", "/api/runs/alpha", None).await;
     assert_eq!(info["gameCount"], 6);

@@ -42,6 +42,8 @@ pub struct RunSummary {
     pub decks: usize,
     pub player_count: usize,
     pub bots: Vec<String>,
+    /// True while the run has no `summary.json`: it is still running, or it stopped early.
+    pub unfinished: bool,
 }
 
 /// The run header and index size of one pack, from a run folder or an upload.
@@ -352,6 +354,7 @@ fn list_runs(state: &AppState) -> Vec<RunSummary> {
         runs.push(RunSummary {
             date: millis(file_meta.modified().unwrap_or(UNIX_EPOCH)),
             games: summary_game_count(&dir).unwrap_or(kept),
+            unfinished: !dir.join("summary.json").is_file(),
             kept_games: kept,
             decks: pack.header().deck_table.len(),
             player_count: pack.header().format_config.player_count,

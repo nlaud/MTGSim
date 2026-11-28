@@ -3629,6 +3629,9 @@ html.vt-pov .hand-dock {
 .revealed-hand-row {
   display: flex;
   align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
   gap: 6px;
   padding: 4px 8px;
   overflow-x: auto;
