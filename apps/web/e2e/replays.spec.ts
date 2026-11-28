@@ -168,7 +168,12 @@ test.describe('Replay Viewer', () => {
     await expect(page.locator('.replay-controls-bar')).toBeVisible({ timeout: 10000 });
 
     // Blur any focused element and click outside controls so keyboard shortcuts are handled
-    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+    await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (active) {
+        active.blur();
+      }
+    });
     await page.locator('.table-field').click({ position: { x: 50, y: 50 } });
 
     // ArrowRight steps forward
