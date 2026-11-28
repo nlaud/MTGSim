@@ -174,6 +174,19 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             .is_err()
     );
 
+    // Every connection starts with a hello that names its seat.
+    for (socket, seat) in [
+        (&mut seat0, json!(0)),
+        (&mut seat1, json!(1)),
+        (&mut full, Value::Null),
+    ] {
+        let (_, hello) = next_message(socket).await;
+        assert_eq!(hello["type"], "hello");
+        assert_eq!(hello["protocolVersion"], 1);
+        assert_eq!(hello["seat"], seat);
+        assert_eq!(hello["playerCount"], 2);
+    }
+
     let (_, first_full) = next_message(&mut full).await;
     let (_, first0) = next_message(&mut seat0).await;
     let (_, _first1) = next_message(&mut seat1).await;
@@ -273,6 +286,8 @@ async fn two_seats_and_a_full_view_play_through_two_turns() {
             .await
             .unwrap()
             .0;
+    let (_, replay_hello) = next_message(&mut replay_full).await;
+    assert_eq!(replay_hello["type"], "hello");
     let (_, replay_first) = next_message(&mut replay_full).await;
     assert_eq!(
         serde_json::to_string(&replay_first["view"]).unwrap(),

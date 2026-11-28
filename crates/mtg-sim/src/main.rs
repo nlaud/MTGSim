@@ -11,6 +11,9 @@ use clap::{CommandFactory, Parser};
 struct Cli {}
 
 fn main() {
+    if mtg_sim::stdio_bot::dispatch() {
+        return;
+    }
     if std::env::args_os().len() <= 1 {
         let mut cmd = Cli::command();
         let _ = cmd.print_help();

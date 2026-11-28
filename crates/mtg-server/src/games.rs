@@ -9,7 +9,11 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
 use mtg_cards::{CardDatabase, DeckSection, parse_decklist, validate_deck};
+use mtg_core::protocol::PROTOCOL_VERSION;
+use mtg_core::rng::Rng;
 use mtg_core::{CardCatalog, Decision, DecisionRequest, Game, SimpleCatalog, replay};
+use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
+use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,16 +24,77 @@ use tokio::sync::broadcast;
 /// One running game and the channel that tells connections the state changed.
 pub struct GameSession {
     game: Mutex<Game>,
+    bots: Mutex<BotSeats>,
     updates: broadcast::Sender<()>,
 }
 
+/// The seats that the server plays itself.
+struct BotSeats {
+    bots: Vec<Option<Box<dyn Bot>>>,
+    rng: Rng,
+}
+
+impl BotSeats {
+    fn none() -> Self {
+        Self {
+            bots: Vec::new(),
+            rng: Rng::seed_from_u64(0),
+        }
+    }
+
+    fn is_bot(&self, seat: usize) -> bool {
+        matches!(self.bots.get(seat), Some(Some(_)))
+    }
+
+    /// Plays every pending request that belongs to a bot seat, until a person has to decide or the
+    /// game is over.
+    fn play(&mut self, game: &mut Game) {
+        if self.bots.iter().all(Option::is_none) {
+            return;
+        }
+        // A guard against a game that never reaches a person or its end.
+        for _ in 0..200_000 {
+            let Some(request) = game.pending_request.clone() else {
+                return;
+            };
+            let Some(seat) = request.seat() else { return };
+            let Some(Some(bot)) = self.bots.get_mut(seat) else {
+                return;
+            };
+            let candidates = candidate_decisions(game);
+            let view = game.seat_view(seat);
+            let choice = {
+                let mut ctx =
+                    BotContext::new(seat, &view, &request, &mut self.rng, &candidates, game);
+                bot.decide(&mut ctx)
+            };
+            let accepted = !is_sandbox(&choice) && game.submit(choice).is_ok();
+            if !accepted {
+                // A refused bot decision is replaced by a legal one, as in the batch runner.
+                let Some(first) = candidates.into_iter().next() else {
+                    return;
+                };
+                if game.submit(first).is_err() {
+                    return;
+                }
+            }
+            game.advance();
+        }
+    }
+}
+
 impl GameSession {
-    fn new(game: Game) -> Self {
+    fn new(game: Game, bots: BotSeats) -> Self {
         let (updates, _) = broadcast::channel(64);
         Self {
             game: Mutex::new(game),
+            bots: Mutex::new(bots),
             updates,
         }
+    }
+
+    fn lock_bots(&self) -> std::sync::MutexGuard<'_, BotSeats> {
+        self.bots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Game> {
@@ -45,14 +110,14 @@ pub struct GameRegistry {
 }
 
 impl GameRegistry {
-    fn insert(&self, game: Game) -> String {
+    fn insert(&self, game: Game, bots: BotSeats) -> String {
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let nanos = now_nanos();
         let id = format!("{:x}{:03x}", nanos & 0xffff_ffff_ffff, n & 0xfff);
         self.games
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.clone(), Arc::new(GameSession::new(game)));
+            .insert(id.clone(), Arc::new(GameSession::new(game, bots)));
         id
     }
 
@@ -139,10 +204,39 @@ pub async fn handle_game_create(
         );
     }
     let seed = req.seed.unwrap_or_else(|| state.games.next_seed());
+    let bot_names = match req.bots {
+        Some(names) if names.len() != seats => {
+            return error_response(StatusCode::BAD_REQUEST, "Bots must have one entry per seat");
+        }
+        Some(names) => names,
+        None => vec![None; seats],
+    };
+    let mut bots = Vec::new();
+    for name in &bot_names {
+        match name {
+            None => bots.push(None),
+            Some(name) => match builtin_bot(name) {
+                Some(bot) => bots.push(Some(bot)),
+                None => {
+                    return error_response(
+                        StatusCode::BAD_REQUEST,
+                        &format!(
+                            "Unknown bot '{name}', expected one of: {}",
+                            BUILTIN_BOTS.join(", ")
+                        ),
+                    );
+                }
+            },
+        }
+    }
+    let mut bot_seats = BotSeats {
+        bots,
+        rng: Rng::seed_from_u64(seed ^ 0x6a09_e667_f3bc_c908),
+    };
 
     let worker_state = state.clone();
     let slugs = req.deck_slugs;
-    let built = tokio::task::spawn_blocking(move || -> Result<Game, String> {
+    let built = tokio::task::spawn_blocking(move || -> Result<(Game, BotSeats), String> {
         let mut decks = Vec::new();
         for slug in &slugs {
             decks.push(resolve_deck(&worker_state, slug)?);
@@ -151,13 +245,14 @@ pub async fn handle_game_create(
         let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
         let mut game = Game::new(config, decks, seed, catalog).map_err(|e| e.to_string())?;
         game.advance();
-        Ok(game)
+        bot_seats.play(&mut game);
+        Ok((game, bot_seats))
     })
     .await;
 
     match built {
-        Ok(Ok(game)) => {
-            let game_id = state.games.insert(game);
+        Ok(Ok((game, bot_seats))) => {
+            let game_id = state.games.insert(game, bot_seats);
             (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
@@ -179,7 +274,7 @@ pub async fn handle_game_replay_start(
 
     match built {
         Ok(Ok(game)) => {
-            let game_id = state.games.insert(game);
+            let game_id = state.games.insert(game, BotSeats::none());
             (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
@@ -254,6 +349,35 @@ fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
     }
 }
 
+/// The view, followed by `gameOver` when the game has ended.
+fn messages_for(game: &Game, viewer: Viewer) -> Vec<ServerMessage> {
+    let mut messages = vec![message_for(game, viewer)];
+    if let Some(DecisionRequest::GameOver(over)) = &game.pending_request {
+        // Seats that are still in the game share first place; the others share second.
+        let placements = game
+            .players
+            .iter()
+            .map(|p| if p.lost { 2 } else { 1 })
+            .collect();
+        messages.push(ServerMessage::GameOver {
+            placements,
+            reason: over.reason.clone(),
+        });
+    }
+    messages
+}
+
+fn hello_for(game: &Game, viewer: Viewer) -> ServerMessage {
+    ServerMessage::Hello {
+        protocol_version: PROTOCOL_VERSION,
+        seat: match viewer {
+            Viewer::Seat(seat) => Some(seat),
+            Viewer::Full => None,
+        },
+        player_count: game.players.len(),
+    }
+}
+
 fn is_sandbox(decision: &Decision) -> bool {
     matches!(
         decision,
@@ -270,6 +394,9 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
         if is_sandbox(&decision) {
             return Err("Sandbox commands need the full view".to_string());
         }
+        if session.lock_bots().is_bot(seat) {
+            return Err("This seat is played by a bot".to_string());
+        }
         let pending = game.pending_request.as_ref().and_then(|r| r.seat());
         if pending != Some(seat) {
             return Err("It is not your turn to decide".to_string());
@@ -277,6 +404,7 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
     }
     game.submit(decision).map_err(|e| e.to_string())?;
     game.advance();
+    session.lock_bots().play(&mut game);
     drop(game);
     // No receivers just means nobody is connected.
     let _ = session.updates.send(());
@@ -292,9 +420,16 @@ async fn send_message(socket: &mut WebSocket, message: &ServerMessage) -> bool {
 
 async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Viewer) {
     let mut updates = session.updates.subscribe();
-    let first = message_for(&session.lock(), viewer);
-    if !send_message(&mut socket, &first).await {
-        return;
+    let first = {
+        let game = session.lock();
+        let mut messages = vec![hello_for(&game, viewer)];
+        messages.extend(messages_for(&game, viewer));
+        messages
+    };
+    for message in &first {
+        if !send_message(&mut socket, message).await {
+            return;
+        }
     }
     loop {
         tokio::select! {
@@ -311,9 +446,11 @@ async fn run_socket(mut socket: WebSocket, session: Arc<GameSession>, viewer: Vi
             },
             changed = updates.recv() => match changed {
                 Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => {
-                    let message = message_for(&session.lock(), viewer);
-                    if !send_message(&mut socket, &message).await {
-                        return;
+                    let messages = messages_for(&session.lock(), viewer);
+                    for message in &messages {
+                        if !send_message(&mut socket, message).await {
+                            return;
+                        }
                     }
                 }
                 Err(broadcast::error::RecvError::Closed) => return,

@@ -3,4 +3,7 @@ import type { DecisionRequest } from "./DecisionRequest";
 import type { FullView } from "./FullView";
 import type { SeatView } from "./SeatView";
 
-export type ServerMessage = { "type": "fullView", view: FullView, decisionRequest: DecisionRequest | null, } | { "type": "seatView", view: SeatView, decisionRequest: DecisionRequest | null, } | { "type": "error", message: string, };
+/**
+ * A message from the host to a client.
+ */
+export type ServerMessage = { "type": "hello", protocolVersion: number, seat: number | null, playerCount: number, } | { "type": "fullView", view: FullView, decisionRequest: DecisionRequest | null, } | { "type": "seatView", view: SeatView, decisionRequest: DecisionRequest | null, } | { "type": "gameOver", placements: Array<number>, reason: string, } | { "type": "error", message: string, };
