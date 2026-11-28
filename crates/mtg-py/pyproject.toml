@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "mtgsim"
+version = "0.1.0"
+description = "Python bindings for the MTGSim engine: a turn based multi-agent environment"
+requires-python = ">=3.9"
+classifiers = ["Programming Language :: Rust"]
+dynamic = []
+
+[dependency-groups]
+dev = ["maturin>=1.7,<2", "pytest>=8"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "mtgsim._native"
+features = ["extension-module"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

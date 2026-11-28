@@ -4,8 +4,27 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+description = "Python bindings for MTGSim"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+# Test binaries would need libpython at run time; the pytest suite tests this crate instead.
+test = false
+doctest = false
 
 [lints]
 workspace = true
 
+[features]
+# Only maturin turns this on, so plain cargo builds link libpython like any other crate.
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
+mtg-cards.workspace = true
+mtg-core.workspace = true
+mtg-sim.workspace = true
+pyo3.workspace = true
+pythonize.workspace = true
+self_cell.workspace = true
+serde.workspace = true
