@@ -1,7 +1,8 @@
 mod common;
 
-use common::{TestContext, balanced_deck, catalog_for, setup_test_environment};
-use mtg_cards::FormatKey;
+use common::{
+    TestContext, balanced_deck, catalog_for, setup_test_environment, write_green_and_red_decks,
+};
 use mtg_core::FormatConfig;
 use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::DecisionRequest;
@@ -12,49 +13,6 @@ use mtg_sim::bots::heuristic::HeuristicBot;
 use mtg_sim::bots::search::SearchBot;
 use mtg_sim::decks::{build_catalog_for_decks, load_deck};
 use std::sync::Arc;
-
-fn create_sample_decks(ctx: &TestContext) {
-    let green_txt = "Deck\n20 Synthetic Forest\n20 Synthetic Trampler\n";
-    std::fs::write(
-        ctx.data_dir.join("decks").join("synthetic-green.txt"),
-        green_txt,
-    )
-    .expect("write green deck");
-
-    let red_deck = mtg_cards::deck_store::DeckMetadata {
-        name: "Synthetic Red".to_string(),
-        format: FormatKey::Freeform,
-        cards: vec![
-            mtg_cards::deck_store::ResolvedCardRef {
-                name: "Synthetic Mountain".to_string(),
-                oracle_id: None,
-                printing_id: None,
-                quantity: 20,
-                section: mtg_cards::decklist::DeckSection::Deck,
-            },
-            mtg_cards::deck_store::ResolvedCardRef {
-                name: "Synthetic Goblin".to_string(),
-                oracle_id: None,
-                printing_id: None,
-                quantity: 10,
-                section: mtg_cards::decklist::DeckSection::Deck,
-            },
-            mtg_cards::deck_store::ResolvedCardRef {
-                name: "Synthetic Bolt".to_string(),
-                oracle_id: None,
-                printing_id: None,
-                quantity: 10,
-                section: mtg_cards::decklist::DeckSection::Deck,
-            },
-        ],
-    };
-    let json_bytes = serde_json::to_vec_pretty(&red_deck).expect("serialize");
-    std::fs::write(
-        ctx.data_dir.join("decks").join("synthetic-red.json"),
-        json_bytes,
-    )
-    .expect("write red deck");
-}
 
 async fn run_hidden_info_determinization_check(
     player_count: usize,
@@ -210,7 +168,7 @@ async fn run_hidden_info_determinization_check(
 #[tokio::test(flavor = "multi_thread")]
 async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
     let ctx = setup_test_environment().await;
-    create_sample_decks(&ctx);
+    write_green_and_red_decks(&ctx);
 
     let green = load_deck("synthetic-green", &ctx.data_dir, &ctx.db).expect("green");
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("red");
@@ -240,7 +198,7 @@ async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn test_measure_search_bot_decision_time() {
     let ctx = setup_test_environment().await;
-    create_sample_decks(&ctx);
+    write_green_and_red_decks(&ctx);
 
     let green = load_deck("synthetic-green", &ctx.data_dir, &ctx.db).expect("green");
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("red");

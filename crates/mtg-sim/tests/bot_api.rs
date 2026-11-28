@@ -1,10 +1,9 @@
-//! Milestone 1 tests: Bot API, random bot, single game runner, deck loading, and fake-scryfall fixtures.
+//! Bot API, random bot, single game runner, deck loading, and fake-scryfall fixtures.
 
-use fake_scryfall::FakeScryfallServer;
-use mtg_cards::BulkImporter;
-use mtg_cards::db::CardDatabase;
+mod common;
+
+use common::{TestContext, setup_test_environment};
 use mtg_cards::format::FormatKey;
-use mtg_cards::scryfall::ScryfallClient;
 use mtg_core::decision::DecisionRequest;
 use mtg_core::game::Game;
 use mtg_core::replay::FormatConfig;
@@ -12,36 +11,6 @@ use mtg_core::rng::Rng;
 use mtg_sim::bot::{Bot, RandomBot, all_legal_decisions, candidate_decisions, is_legal};
 use mtg_sim::decks::{build_catalog_for_decks, load_deck};
 use mtg_sim::runner::{GameCaps, play_game};
-use std::path::PathBuf;
-use tempfile::TempDir;
-
-struct TestContext {
-    _tmp: TempDir,
-    db: CardDatabase,
-    data_dir: PathBuf,
-}
-
-async fn setup_test_environment() -> TestContext {
-    let fake_server = FakeScryfallServer::start(0)
-        .await
-        .expect("start fake scryfall");
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let db_path = tmp.path().join("cards.sqlite");
-    let db = CardDatabase::open(&db_path).expect("open db");
-    let client = ScryfallClient::new(Some(&fake_server.base_url()));
-    let cache_dir = tmp.path().join("cache");
-    let importer = BulkImporter::new(&client, &db, &cache_dir);
-    importer.update(|_| {}).expect("import bulk cards");
-
-    let data_dir = tmp.path().join("data");
-    std::fs::create_dir_all(data_dir.join("decks")).expect("create decks dir");
-
-    TestContext {
-        _tmp: tmp,
-        db,
-        data_dir,
-    }
-}
 
 fn create_sample_decks(ctx: &TestContext) {
     // 1. Text deck

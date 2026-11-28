@@ -1,4 +1,4 @@
-//! Milestone 2 tests: Heuristic bot performance against random bot in mirror matches.
+//! Heuristic bot strength against random bot in mirror matches.
 
 mod common;
 

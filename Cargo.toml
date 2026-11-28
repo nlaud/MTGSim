@@ -15,7 +15,7 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-fake-scryfall = { path = "crates/fake-scryfall" }
+fake-scryfall = { path = "crates/fake-scryfall", default-features = false }
 mtg-cards = { path = "crates/mtg-cards" }
 mtg-core = { path = "crates/mtg-core" }
 mtg-ir = { path = "crates/mtg-ir" }

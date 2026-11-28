@@ -21,6 +21,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+fake-scryfall = { workspace = true, features = ["server"] }
 criterion.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 

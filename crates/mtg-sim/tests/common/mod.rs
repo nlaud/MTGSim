@@ -194,3 +194,48 @@ pub fn slow_tests_enabled(name: &str) -> bool {
     }
     enabled
 }
+
+/// Writes `synthetic-green` (lands and tramplers, as text) and `synthetic-red` (lands, goblins and
+/// bolts, as JSON) into the deck folder of `ctx`.
+pub fn write_green_and_red_decks(ctx: &TestContext) {
+    let green_txt = "Deck\n20 Synthetic Forest\n20 Synthetic Trampler\n";
+    std::fs::write(
+        ctx.data_dir.join("decks").join("synthetic-green.txt"),
+        green_txt,
+    )
+    .expect("write green deck");
+
+    let red_deck = mtg_cards::deck_store::DeckMetadata {
+        name: "Synthetic Red".to_string(),
+        format: FormatKey::Freeform,
+        cards: vec![
+            mtg_cards::deck_store::ResolvedCardRef {
+                name: "Synthetic Mountain".to_string(),
+                oracle_id: None,
+                printing_id: None,
+                quantity: 20,
+                section: mtg_cards::decklist::DeckSection::Deck,
+            },
+            mtg_cards::deck_store::ResolvedCardRef {
+                name: "Synthetic Goblin".to_string(),
+                oracle_id: None,
+                printing_id: None,
+                quantity: 10,
+                section: mtg_cards::decklist::DeckSection::Deck,
+            },
+            mtg_cards::deck_store::ResolvedCardRef {
+                name: "Synthetic Bolt".to_string(),
+                oracle_id: None,
+                printing_id: None,
+                quantity: 10,
+                section: mtg_cards::decklist::DeckSection::Deck,
+            },
+        ],
+    };
+    let json_bytes = serde_json::to_vec_pretty(&red_deck).expect("serialize");
+    std::fs::write(
+        ctx.data_dir.join("decks").join("synthetic-red.json"),
+        json_bytes,
+    )
+    .expect("write red deck");
+}
