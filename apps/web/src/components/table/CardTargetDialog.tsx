@@ -90,7 +90,7 @@ export function CardTargetDialog({
           })}
         </div>
         <div className="modal-foot">
-          <span className="modal-hint" role="status">
+          <span className="modal-hint modal-note" role="status">
             {selected === null ? 'Select a card.' : ''}
           </span>
           <span className="table-dialog-buttons">

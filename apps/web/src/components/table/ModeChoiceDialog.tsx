@@ -89,7 +89,7 @@ export function ModeChoiceDialog({
           })}
         </div>
         <div className="modal-foot">
-          <span className="modal-hint" role="status">
+          <span className="modal-hint modal-note" role="status">
             {ready ? '' : `${rule}.`}
           </span>
           <span className="table-dialog-buttons">

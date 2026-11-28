@@ -77,7 +77,7 @@ export function FaceChoiceDialog({
           })}
         </div>
         <div className="modal-foot">
-          <span className="modal-hint" role="status">
+          <span className="modal-hint modal-note" role="status">
             {selected === null ? 'Select an option to confirm.' : ''}
           </span>
           <span className="table-dialog-buttons">

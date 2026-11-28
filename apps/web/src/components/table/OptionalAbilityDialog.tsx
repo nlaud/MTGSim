@@ -24,7 +24,7 @@ export function OptionalAbilityDialog({
       className="optional-ability-dialog"
     >
       <div className="modal-foot">
-        <span className="modal-hint" role="status">
+        <span className="modal-hint modal-note" role="status">
           {sourceName ? `Do what ${sourceName} says?` : 'Do it?'}
         </span>
         <span className="table-dialog-buttons">
