@@ -316,3 +316,170 @@ pub fn calculate_placements(
 
     placements
 }
+
+/// Splits a 64-bit seed and game number using SplitMix64.
+pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
+    let mut sm = mtg_core::rng::SplitMix64::new(
+        seed.wrapping_add(game_number.wrapping_mul(0x9e3779b97f4a7c15)),
+    );
+    sm.next_u64()
+}
+
+/// Deck assignment strategy for seats across batch games.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeckAssignment {
+    /// Fixed deck index from `deck_table` for each seat (length == player_count).
+    Fixed(Vec<usize>),
+    /// Pool of deck indices to rotate round-robin across seats:
+    /// for game `g` and seat `s`, deck index is `pool[(g as usize + s) % pool.len()]`.
+    Rotate(Vec<usize>),
+}
+
+impl DeckAssignment {
+    /// Computes the deck indices for each seat for a given game number.
+    pub fn assign_for_game(&self, game_number: u64, player_count: usize) -> Vec<usize> {
+        match self {
+            Self::Fixed(indices) => {
+                if indices.len() >= player_count {
+                    indices[..player_count].to_vec()
+                } else {
+                    (0..player_count)
+                        .map(|s| indices.get(s).copied().unwrap_or(0))
+                        .collect()
+                }
+            }
+            Self::Rotate(pool) => {
+                if pool.is_empty() {
+                    vec![0; player_count]
+                } else {
+                    (0..player_count)
+                        .map(|s| pool[(game_number as usize + s) % pool.len()])
+                        .collect()
+                }
+            }
+        }
+    }
+}
+
+/// Bot factory producing a boxed Bot.
+pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
+
+/// Bot assignment strategy for seats across batch games.
+#[derive(Clone)]
+pub enum BotAssignment {
+    /// Fixed bot factory for each seat (length == player_count).
+    Fixed(Vec<BotFactory>),
+    /// Single bot factory used for all seats.
+    Uniform(BotFactory),
+    /// Pool of bot factories to rotate round-robin across seats.
+    Rotate(Vec<BotFactory>),
+}
+
+impl BotAssignment {
+    /// Creates the bot instances for each seat for a given game number.
+    pub fn create_bots_for_game(&self, game_number: u64, player_count: usize) -> Vec<Box<dyn Bot>> {
+        match self {
+            Self::Fixed(factories) => (0..player_count)
+                .map(|s| {
+                    factories
+                        .get(s)
+                        .map(|f| f())
+                        .unwrap_or_else(|| Box::new(crate::bot::RandomBot::new()))
+                })
+                .collect(),
+            Self::Uniform(factory) => (0..player_count).map(|_| factory()).collect(),
+            Self::Rotate(pool) => {
+                if pool.is_empty() {
+                    (0..player_count)
+                        .map(|_| Box::new(crate::bot::RandomBot::new()) as Box<dyn Bot>)
+                        .collect()
+                } else {
+                    (0..player_count)
+                        .map(|s| pool[(game_number as usize + s) % pool.len()]())
+                        .collect()
+                }
+            }
+        }
+    }
+}
+
+/// Specification for a batch simulation run.
+#[derive(Clone)]
+pub struct BatchSpec {
+    pub games: u64,
+    pub run_seed: u64,
+    pub threads: Option<usize>,
+    pub config: FormatConfig,
+    pub caps: GameCaps,
+    pub catalog: Arc<dyn CardCatalog>,
+    pub deck_table: Vec<Vec<String>>,
+    pub decks: DeckAssignment,
+    pub bots: BotAssignment,
+}
+
+/// Executes a batch of games across multiple worker threads, streaming results as they finish.
+pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
+    if spec.games == 0 {
+        return;
+    }
+
+    let num_threads = spec.threads.unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+    });
+
+    let (tx, rx) = std::sync::mpsc::channel::<GameRecord>();
+    let next_game = Arc::new(std::sync::atomic::AtomicU64::new(0));
+
+    std::thread::scope(|s| {
+        for _ in 0..num_threads {
+            let tx = tx.clone();
+            let next_game = Arc::clone(&next_game);
+            let spec = &spec;
+
+            s.spawn(move || {
+                let player_count = spec.config.player_count;
+                loop {
+                    let game_num = next_game.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if game_num >= spec.games {
+                        break;
+                    }
+
+                    let seed = splitmix64(spec.run_seed, game_num);
+                    let deck_indices = spec.decks.assign_for_game(game_num, player_count);
+                    let decks: Vec<Vec<String>> = deck_indices
+                        .iter()
+                        .map(|&idx| spec.deck_table.get(idx).cloned().unwrap_or_default())
+                        .collect();
+                    let bots = spec.bots.create_bots_for_game(game_num, player_count);
+
+                    let options = GameOptions {
+                        game_number: game_num,
+                        deck_indices,
+                        caps: spec.caps,
+                    };
+
+                    let record = play_game_with_options(
+                        spec.config.clone(),
+                        decks,
+                        seed,
+                        bots,
+                        Arc::clone(&spec.catalog),
+                        options,
+                    );
+
+                    if tx.send(record).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        // Drop the channel sender in the main thread so rx closes when all workers finish
+        drop(tx);
+
+        for record in rx {
+            on_game(record);
+        }
+    });
+}
