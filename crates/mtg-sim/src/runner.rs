@@ -57,6 +57,7 @@ pub struct GameOptions {
     pub game_number: u64,
     pub deck_indices: Vec<usize>,
     pub caps: GameCaps,
+    pub bot_names: Option<Vec<String>>,
 }
 
 /// Plays one game to completion, cap, or error with the provided bots and configuration.
@@ -73,6 +74,7 @@ pub fn play_game(
         game_number: 0,
         deck_indices,
         caps,
+        bot_names: None,
     };
     play_game_with_options(config, decks, seed, bots, catalog, options)
 }
@@ -87,7 +89,11 @@ pub fn play_game_with_options(
     options: GameOptions,
 ) -> GameRecord {
     let player_count = config.player_count;
-    let bot_names: Vec<String> = bots.iter().map(|b| b.name()).collect();
+    let bot_names: Vec<String> = if let Some(names) = options.bot_names {
+        names
+    } else {
+        bots.iter().map(|b| b.name()).collect()
+    };
     let caps = options.caps;
     let deck_indices = if options.deck_indices.is_empty() {
         (0..player_count).collect()
@@ -325,80 +331,112 @@ pub fn splitmix64(seed: u64, game_number: u64) -> u64 {
     sm.next_u64()
 }
 
-/// Deck assignment strategy for seats across batch games.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DeckAssignment {
-    /// Fixed deck index from `deck_table` for each seat (length == player_count).
-    Fixed(Vec<usize>),
-    /// Pool of deck indices to rotate round-robin across seats:
-    /// for game `g` and seat `s`, deck index is `pool[(g as usize + s) % pool.len()]`.
-    Rotate(Vec<usize>),
+/// Bot factory producing a boxed Bot.
+pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
+
+/// An entrant in a tournament or batch run: a deck index, a bot factory, and a human-readable label.
+#[derive(Clone)]
+pub struct Entrant {
+    pub deck: usize,
+    pub bot: BotFactory,
+    pub label: String,
 }
 
-impl DeckAssignment {
-    /// Computes the deck indices for each seat for a given game number.
-    pub fn assign_for_game(&self, game_number: u64, player_count: usize) -> Vec<usize> {
-        match self {
-            Self::Fixed(indices) => {
-                if indices.len() >= player_count {
-                    indices[..player_count].to_vec()
-                } else {
-                    (0..player_count)
-                        .map(|s| indices.get(s).copied().unwrap_or(0))
-                        .collect()
-                }
-            }
-            Self::Rotate(pool) => {
-                if pool.is_empty() {
-                    vec![0; player_count]
-                } else {
-                    (0..player_count)
-                        .map(|s| pool[(game_number as usize + s) % pool.len()])
-                        .collect()
-                }
-            }
+impl Entrant {
+    pub fn new(deck: usize, bot: BotFactory, label: impl Into<String>) -> Self {
+        Self {
+            deck,
+            bot,
+            label: label.into(),
         }
     }
 }
 
-/// Bot factory producing a boxed Bot.
-pub type BotFactory = Arc<dyn Fn() -> Box<dyn Bot> + Send + Sync>;
-
-/// Bot assignment strategy for seats across batch games.
-#[derive(Clone)]
-pub enum BotAssignment {
-    /// Fixed bot factory for each seat (length == player_count).
-    Fixed(Vec<BotFactory>),
-    /// Single bot factory used for all seats.
-    Uniform(BotFactory),
-    /// Pool of bot factories to rotate round-robin across seats.
-    Rotate(Vec<BotFactory>),
+impl std::fmt::Debug for Entrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Entrant")
+            .field("deck", &self.deck)
+            .field("label", &self.label)
+            .finish()
+    }
 }
 
-impl BotAssignment {
-    /// Creates the bot instances for each seat for a given game number.
-    pub fn create_bots_for_game(&self, game_number: u64, player_count: usize) -> Vec<Box<dyn Bot>> {
-        match self {
-            Self::Fixed(factories) => (0..player_count)
-                .map(|s| {
-                    factories
-                        .get(s)
-                        .map(|f| f())
-                        .unwrap_or_else(|| Box::new(crate::bot::RandomBot::new()))
-                })
-                .collect(),
-            Self::Uniform(factory) => (0..player_count).map(|_| factory()).collect(),
-            Self::Rotate(pool) => {
-                if pool.is_empty() {
-                    (0..player_count)
-                        .map(|_| Box::new(crate::bot::RandomBot::new()) as Box<dyn Bot>)
-                        .collect()
-                } else {
-                    (0..player_count)
-                        .map(|s| pool[(game_number as usize + s) % pool.len()]())
-                        .collect()
+/// Entrant assignment strategy for batch runs.
+#[derive(Clone, Debug)]
+pub enum EntrantSchedule {
+    /// Fixed entrants per seat (length >= player_count).
+    Fixed(Vec<Entrant>),
+    /// Pool of entrants (pool.len() >= player_count).
+    /// Cycles through every combination of `player_count` distinct entrants (all pods),
+    /// and within each pod through every cyclic seat rotation.
+    Pool(Vec<Entrant>),
+}
+
+/// Generates all combination index tuples of size k from n items in lexicographical order.
+fn combinations_indices(n: usize, k: usize) -> Vec<Vec<usize>> {
+    let mut result = Vec::new();
+    if k == 0 || k > n {
+        return result;
+    }
+    let mut current = (0..k).collect::<Vec<_>>();
+    loop {
+        result.push(current.clone());
+        let mut i = k;
+        while i > 0 && current[i - 1] == n - k + (i - 1) {
+            i -= 1;
+        }
+        if i == 0 {
+            break;
+        }
+        current[i - 1] += 1;
+        for j in i..k {
+            current[j] = current[j - 1] + 1;
+        }
+    }
+    result
+}
+
+/// Builds the cyclic schedule of pods for the given entrant specification.
+/// For `Fixed(entrants)`, returns a single pod.
+/// For `Pool(entrants)`, returns all combinations of `player_count` distinct entrants,
+/// each expanded into all `player_count` cyclic seat rotations.
+pub fn build_entrant_schedule(
+    entrants: &EntrantSchedule,
+    player_count: usize,
+) -> Vec<Vec<Entrant>> {
+    match entrants {
+        EntrantSchedule::Fixed(fixed) => {
+            if fixed.is_empty() {
+                Vec::new()
+            } else {
+                vec![fixed.iter().take(player_count).cloned().collect()]
+            }
+        }
+        EntrantSchedule::Pool(pool) => {
+            assert!(
+                pool.len() >= player_count,
+                "Entrant pool size ({}) must be >= player_count ({})",
+                pool.len(),
+                player_count
+            );
+            if player_count == 0 {
+                return Vec::new();
+            }
+
+            let combo_indices = combinations_indices(pool.len(), player_count);
+            let mut schedule = Vec::with_capacity(combo_indices.len() * player_count);
+
+            for combo in combo_indices {
+                let pod: Vec<Entrant> = combo.iter().map(|&idx| pool[idx].clone()).collect();
+                for shift in 0..player_count {
+                    let rotated: Vec<Entrant> = (0..player_count)
+                        .map(|seat| pod[(seat + shift) % player_count].clone())
+                        .collect();
+                    schedule.push(rotated);
                 }
             }
+
+            schedule
         }
     }
 }
@@ -413,8 +451,7 @@ pub struct BatchSpec {
     pub caps: GameCaps,
     pub catalog: Arc<dyn CardCatalog>,
     pub deck_table: Vec<Vec<String>>,
-    pub decks: DeckAssignment,
-    pub bots: BotAssignment,
+    pub entrants: EntrantSchedule,
 }
 
 /// Executes a batch of games across multiple worker threads, streaming results as they finish.
@@ -422,6 +459,10 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
     if spec.games == 0 {
         return;
     }
+
+    let player_count = spec.config.player_count;
+    let schedule = build_entrant_schedule(&spec.entrants, player_count);
+    assert!(!schedule.is_empty(), "Entrant schedule cannot be empty");
 
     let num_threads = spec.threads.unwrap_or_else(|| {
         std::thread::available_parallelism()
@@ -437,9 +478,9 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
             let tx = tx.clone();
             let next_game = Arc::clone(&next_game);
             let spec = &spec;
+            let schedule = &schedule;
 
             s.spawn(move || {
-                let player_count = spec.config.player_count;
                 loop {
                     let game_num = next_game.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if game_num >= spec.games {
@@ -447,17 +488,20 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
                     }
 
                     let seed = splitmix64(spec.run_seed, game_num);
-                    let deck_indices = spec.decks.assign_for_game(game_num, player_count);
+                    let pod = &schedule[game_num as usize % schedule.len()];
+                    let deck_indices: Vec<usize> = pod.iter().map(|e| e.deck).collect();
+                    let bot_names: Vec<String> = pod.iter().map(|e| e.label.clone()).collect();
                     let decks: Vec<Vec<String>> = deck_indices
                         .iter()
                         .map(|&idx| spec.deck_table.get(idx).cloned().unwrap_or_default())
                         .collect();
-                    let bots = spec.bots.create_bots_for_game(game_num, player_count);
+                    let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();
 
                     let options = GameOptions {
                         game_number: game_num,
                         deck_indices,
                         caps: spec.caps,
+                        bot_names: Some(bot_names),
                     };
 
                     let record = play_game_with_options(

@@ -1,12 +1,14 @@
 //! Heuristic bot implementation.
 
 use crate::bot::{Bot, BotContext};
+use mtg_core::catalog::CardCatalog;
 use mtg_core::combat::AttackTarget;
 use mtg_core::decision::{BlockAssignment, Decision, DecisionRequest};
 use mtg_core::object::{GroupId, TargetChoice};
 use mtg_core::qty::Qty;
 use mtg_ir::card_type::CardType;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Rule-based heuristic bot that follows basic Magic strategy:
 /// - Keep hands with 2 to 5 lands (fewer after mulligans), bottom the most expensive cards
@@ -134,10 +136,19 @@ impl HeuristicBot {
         let mut best_spell = None;
         let mut max_cmc = 0;
 
+        let seat = ctx.seat();
+        let view = ctx.view();
+
         for cand in &candidates {
             if let Decision::CastSpell { group_id } = cand {
                 // Find CMC of this spell
-                let cmc = find_card_cmc_by_group(ctx, *group_id, &mut self.cmc_cache);
+                let cmc = find_card_cmc_by_group(
+                    view,
+                    seat,
+                    ctx.catalog(),
+                    *group_id,
+                    &mut self.cmc_cache,
+                );
                 if cmc >= max_cmc || best_spell.is_none() {
                     max_cmc = cmc;
                     best_spell = Some(cand.clone());
@@ -534,12 +545,11 @@ fn count_lands_in_hand(ctx: &mut BotContext<'_>, seat: usize) -> usize {
         Some(g) => g.clone(),
         None => return 0,
     };
-    let world = ctx.sample_world();
+    let catalog = ctx.catalog();
     let mut total = 0;
     for g in groups {
         let is_land = if let Some(mtg_core::object::ObjectKind::Card(cid)) = &g.state.kind {
-            world
-                .catalog
+            catalog
                 .get(cid)
                 .map(|def| def.card_types.contains(&CardType::Land))
                 .unwrap_or(false)
@@ -561,15 +571,19 @@ fn get_hand_card_info(ctx: &mut BotContext<'_>, seat: usize) -> Vec<CardInfo> {
         None => return infos,
     };
 
-    let world = ctx.sample_world();
+    let catalog = ctx.catalog();
     for g in groups {
         let (is_land, cmc) = if let Some(mtg_core::object::ObjectKind::Card(cid)) = &g.state.kind {
-            if let Some(def) = world.catalog.get(cid) {
+            if let Some(def) = catalog.get(cid) {
                 let is_land = def.card_types.contains(&CardType::Land);
                 let cmc = def
                     .faces
                     .first()
-                    .and_then(|f| f.mana_cost.as_ref().map(|m| m.cmc()))
+                    .and_then(|f| {
+                        f.mana_cost
+                            .as_ref()
+                            .map(|m: &mtg_ir::mana::ManaCost| m.cmc())
+                    })
                     .unwrap_or(0);
                 (is_land, cmc)
             } else {
@@ -592,12 +606,12 @@ fn get_hand_card_info(ctx: &mut BotContext<'_>, seat: usize) -> Vec<CardInfo> {
 }
 
 fn find_card_cmc_by_group(
-    ctx: &mut BotContext<'_>,
+    view: &mtg_core::view::SeatView,
+    seat: usize,
+    catalog: &Arc<dyn CardCatalog>,
     group_id: GroupId,
     cache: &mut HashMap<String, u32>,
 ) -> u32 {
-    let seat = ctx.seat();
-    let view = ctx.view();
     let kind = view
         .players
         .get(seat)
@@ -609,14 +623,14 @@ fn find_card_cmc_by_group(
         if let Some(&cmc) = cache.get(&cid) {
             return cmc;
         }
-        let world = ctx.sample_world();
-        let cmc = world
-            .catalog
+        let cmc = catalog
             .get(&cid)
             .and_then(|def| {
-                def.faces
-                    .first()
-                    .and_then(|f| f.mana_cost.as_ref().map(|m| m.cmc()))
+                def.faces.first().and_then(|f| {
+                    f.mana_cost
+                        .as_ref()
+                        .map(|m: &mtg_ir::mana::ManaCost| m.cmc())
+                })
             })
             .unwrap_or(0);
         cache.insert(cid, cmc);

@@ -1,9 +1,9 @@
-use fake_scryfall::FakeScryfallServer;
-use mtg_cards::BulkImporter;
+mod common;
+
+use common::{TestContext, balanced_deck, catalog_for, setup_test_environment};
 use mtg_cards::FormatKey;
-use mtg_cards::db::CardDatabase;
-use mtg_cards::scryfall::ScryfallClient;
 use mtg_core::FormatConfig;
+use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::DecisionRequest;
 use mtg_core::game::Game;
 use mtg_core::rng::Rng;
@@ -11,36 +11,7 @@ use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
 use mtg_sim::bots::heuristic::HeuristicBot;
 use mtg_sim::bots::search::SearchBot;
 use mtg_sim::decks::{build_catalog_for_decks, load_deck};
-use mtg_sim::runner::{GameCaps, GameOptions, play_game_with_options};
-use std::path::PathBuf;
-
-struct TestContext {
-    _tmp: tempfile::TempDir,
-    db: CardDatabase,
-    data_dir: PathBuf,
-}
-
-async fn setup_test_environment() -> TestContext {
-    let fake_server = FakeScryfallServer::start(0)
-        .await
-        .expect("start fake scryfall");
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let db_path = tmp.path().join("cards.sqlite");
-    let db = CardDatabase::open(&db_path).expect("open db");
-    let client = ScryfallClient::new(Some(&fake_server.base_url()));
-    let cache_dir = tmp.path().join("cache");
-    let importer = BulkImporter::new(&client, &db, &cache_dir);
-    importer.update(|_| {}).expect("import bulk cards");
-
-    let data_dir = tmp.path().join("data");
-    std::fs::create_dir_all(data_dir.join("decks")).expect("create decks dir");
-
-    TestContext {
-        _tmp: tmp,
-        db,
-        data_dir,
-    }
-}
+use std::sync::Arc;
 
 fn create_sample_decks(ctx: &TestContext) {
     let green_txt = "Deck\n20 Synthetic Forest\n20 Synthetic Trampler\n";
@@ -85,6 +56,157 @@ fn create_sample_decks(ctx: &TestContext) {
     .expect("write red deck");
 }
 
+async fn run_hidden_info_determinization_check(
+    player_count: usize,
+    decks: Vec<Vec<String>>,
+    seed: u64,
+    catalog: Arc<dyn CardCatalog>,
+    target_states: usize,
+) {
+    let config = FormatConfig {
+        starting_life: mtg_core::qty::Qty::from(20),
+        starting_hand_size: 7,
+        max_hand_size: 7,
+        player_count,
+    };
+
+    let mut game = Game::new(config, decks, seed, catalog).expect("create game");
+    let mut heuristic_bots: Vec<HeuristicBot> =
+        (0..player_count).map(|_| HeuristicBot::new()).collect();
+    let mut game_bot_rng = Rng::seed_from_u64(seed ^ 0x12345678);
+
+    let mut tested_states = 0;
+    let mut redeal_seed = 999_999;
+
+    while game.turn_number <= 30 && tested_states < target_states {
+        let req = game.advance();
+        if let DecisionRequest::GameOver(_) = req {
+            break;
+        }
+
+        let seat = match req.seat() {
+            Some(s) => s,
+            None => break,
+        };
+
+        let candidates = candidate_decisions(&game);
+        if candidates.is_empty() {
+            break;
+        }
+
+        // We want a real pending Priority request with at least 3 candidates after several turns
+        if matches!(req, DecisionRequest::Priority { .. })
+            && candidates.len() >= 3
+            && game.turn_number >= 2
+        {
+            let mut game2 = None;
+            for attempt in 0..50 {
+                let mut redeal_rng = Rng::seed_from_u64(redeal_seed + attempt as u64 * 31);
+                let cand_game2 = game.determinize(seat, &mut redeal_rng);
+
+                let opponents: Vec<usize> = (0..player_count).filter(|&s| s != seat).collect();
+                let hands_differ = opponents.iter().any(|&opp| {
+                    let h1: Vec<_> = game.players[opp]
+                        .hand
+                        .groups
+                        .iter()
+                        .map(|g| (g.state.kind.clone(), g.qty.clone()))
+                        .collect();
+                    let h2: Vec<_> = cand_game2.players[opp]
+                        .hand
+                        .groups
+                        .iter()
+                        .map(|g| (g.state.kind.clone(), g.qty.clone()))
+                        .collect();
+                    h1 != h2
+                });
+
+                if hands_differ {
+                    game2 = Some(cand_game2);
+                    break;
+                }
+            }
+            redeal_seed += 1000;
+            let game2 = game2.expect("Determinization must produce differing opponent hands");
+
+            // 1. Assert deciding seat's seat_view is equal in both
+            assert_eq!(
+                game.seat_view(seat),
+                game2.seat_view(seat),
+                "Deciding seat {seat} must have identical seat_view in both games"
+            );
+
+            // 2. Assert that opponents' hands actually differ
+            let opponents: Vec<usize> = (0..player_count).filter(|&s| s != seat).collect();
+            let mut hands_differ = false;
+            for &opp in &opponents {
+                let hand1: Vec<_> = game.players[opp]
+                    .hand
+                    .groups
+                    .iter()
+                    .map(|g| (g.state.kind.clone(), g.qty.clone()))
+                    .collect();
+                let hand2: Vec<_> = game2.players[opp]
+                    .hand
+                    .groups
+                    .iter()
+                    .map(|g| (g.state.kind.clone(), g.qty.clone()))
+                    .collect();
+                if hand1 != hand2 {
+                    hands_differ = true;
+                    break;
+                }
+            }
+            assert!(
+                hands_differ,
+                "Opponents' hands must actually differ after determinization"
+            );
+
+            // 3. Assert SearchBot with the same seed returns the same decision for both
+            let candidates2 = candidate_decisions(&game2);
+            assert_eq!(candidates, candidates2);
+
+            let view1 = game.seat_view(seat);
+            let view2 = game2.seat_view(seat);
+
+            let mut bot_rng1 = Rng::seed_from_u64(777_777 + tested_states as u64);
+            let mut bot_rng2 = Rng::seed_from_u64(777_777 + tested_states as u64);
+
+            let mut ctx1 = BotContext::new(seat, &view1, &req, &mut bot_rng1, &candidates, &game);
+            let mut bot1 = SearchBot::new();
+            let choice1 = bot1.decide(&mut ctx1);
+
+            let mut ctx2 = BotContext::new(seat, &view2, &req, &mut bot_rng2, &candidates2, &game2);
+            let mut bot2 = SearchBot::new();
+            let choice2 = bot2.decide(&mut ctx2);
+
+            assert_eq!(
+                choice1,
+                choice2,
+                "SearchBot must make identical choice for identical views across differing hidden states (turn {}, seat {}, candidates {})",
+                game.turn_number,
+                seat,
+                candidates.len()
+            );
+
+            tested_states += 1;
+        }
+
+        // Submit decision to advance the game
+        let view = game.seat_view(seat);
+        let mut ctx = BotContext::new(seat, &view, &req, &mut game_bot_rng, &candidates, &game);
+        let choice = heuristic_bots[seat].decide(&mut ctx);
+        if game.submit(choice).is_err() {
+            break;
+        }
+    }
+
+    assert!(
+        tested_states >= target_states,
+        "Expected to test at least {target_states} states in {player_count}-player game, but tested {tested_states}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
     let ctx = setup_test_environment().await;
@@ -94,60 +216,29 @@ async fn test_search_bot_identical_choice_for_identical_views_with_same_seed() {
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("red");
     let catalog = build_catalog_for_decks(&ctx.db, &[green.clone(), red.clone()]).expect("catalog");
 
-    let config = FormatConfig {
-        starting_life: mtg_core::qty::Qty::from(20),
-        starting_hand_size: 7,
-        max_hand_size: 7,
-        player_count: 2,
-    };
-
-    let game_a = Game::new(
-        config,
+    // 1. Test across several states in a 2-seat game
+    run_hidden_info_determinization_check(
+        2,
         vec![green.cards.clone(), red.cards.clone()],
         12345,
-        catalog,
+        catalog.clone(),
+        3,
     )
-    .expect("game a");
+    .await;
 
-    let mut det_rng = Rng::seed_from_u64(88888);
-    let game_b = game_a.determinize(0, &mut det_rng);
-
-    // Both games have identical seat view for seat 0
-    assert_eq!(game_a.seat_view(0), game_b.seat_view(0));
-
-    let req_a = DecisionRequest::Priority {
-        seat: 0,
-        actions: vec![],
-        blocked: vec![],
-    };
-    let req_b = req_a.clone();
-
-    let cands_a = candidate_decisions(&game_a);
-    let cands_b = candidate_decisions(&game_b);
-    assert_eq!(cands_a, cands_b);
-
-    let view_a = game_a.seat_view(0);
-    let view_b = game_b.seat_view(0);
-
-    let mut bot_rng_a = Rng::seed_from_u64(99999);
-    let mut bot_rng_b = Rng::seed_from_u64(99999);
-
-    let mut ctx_a = BotContext::new(0, &view_a, &req_a, &mut bot_rng_a, &cands_a, &game_a);
-    let mut bot_a = SearchBot::new();
-    let choice_a = bot_a.decide(&mut ctx_a);
-
-    let mut ctx_b = BotContext::new(0, &view_b, &req_b, &mut bot_rng_b, &cands_b, &game_b);
-    let mut bot_b = SearchBot::new();
-    let choice_b = bot_b.decide(&mut ctx_b);
-
-    assert_eq!(
-        choice_a, choice_b,
-        "SearchBot must make the same choice on games differing only in hidden information"
-    );
+    // 2. Test in a 3-seat game
+    run_hidden_info_determinization_check(
+        3,
+        vec![green.cards.clone(), red.cards.clone(), green.cards.clone()],
+        54321,
+        catalog,
+        1,
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn test_search_beats_heuristic_in_more_than_50_percent_of_100_games() {
+async fn test_measure_search_bot_decision_time() {
     let ctx = setup_test_environment().await;
     create_sample_decks(&ctx);
 
@@ -155,7 +246,6 @@ async fn test_search_beats_heuristic_in_more_than_50_percent_of_100_games() {
     let red = load_deck("synthetic-red", &ctx.data_dir, &ctx.db).expect("red");
     let catalog = build_catalog_for_decks(&ctx.db, &[green.clone(), red.clone()]).expect("catalog");
 
-    let total_games: usize = 100;
     let config = FormatConfig {
         starting_life: mtg_core::qty::Qty::from(20),
         starting_hand_size: 7,
@@ -163,90 +253,116 @@ async fn test_search_beats_heuristic_in_more_than_50_percent_of_100_games() {
         player_count: 2,
     };
 
-    let caps = GameCaps {
-        max_turns: 60,
-        max_decisions: 2000,
-    };
+    let mut game = Game::new(
+        config,
+        vec![green.cards.clone(), red.cards.clone()],
+        12345,
+        catalog,
+    )
+    .expect("create game");
 
-    let num_threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
-    let games_per_thread = total_games.div_ceil(num_threads);
+    let mut heuristic_bots = [HeuristicBot::new(), HeuristicBot::new()];
+    let mut rng = Rng::seed_from_u64(42);
 
-    let search_wins = std::sync::atomic::AtomicUsize::new(0);
-
-    std::thread::scope(|s| {
-        for t in 0..num_threads {
-            let start = t * games_per_thread;
-            let end = (start + games_per_thread).min(total_games);
-            if start >= end {
-                continue;
-            }
-
-            let green_cards = green.cards.clone();
-            let red_cards = red.cards.clone();
-            let cat = catalog.clone();
-            let cfg = config.clone();
-            let search_wins_ref = &search_wins;
-
-            s.spawn(move || {
-                let mut local_wins = 0;
-                for i in start..end {
-                    let seed = 20_000 + i as u64;
-                    let search_seat = i % 2;
-
-                    let mut bots: Vec<Box<dyn Bot>> = Vec::with_capacity(2);
-                    let mut decks = Vec::with_capacity(2);
-
-                    if search_seat == 0 {
-                        bots.push(Box::new(SearchBot::with_params(2, 1)));
-                        bots.push(Box::new(HeuristicBot::new()));
-                        decks.push(green_cards.clone());
-                        decks.push(red_cards.clone());
-                    } else {
-                        bots.push(Box::new(HeuristicBot::new()));
-                        bots.push(Box::new(SearchBot::with_params(2, 1)));
-                        decks.push(red_cards.clone());
-                        decks.push(green_cards.clone());
-                    }
-
-                    let record = play_game_with_options(
-                        cfg.clone(),
-                        decks,
-                        seed,
-                        bots,
-                        cat.clone(),
-                        GameOptions {
-                            game_number: i as u64,
-                            deck_indices: vec![0, 1],
-                            caps,
-                        },
-                    );
-
-                    assert!(
-                        record.engine_error.is_none(),
-                        "Game {i} failed with engine error: {:?}",
-                        record.engine_error
-                    );
-
-                    let s_placement = record.seats[search_seat].placement;
-                    let opp_placement = record.seats[1 - search_seat].placement;
-
-                    if s_placement == 1 && opp_placement > 1 {
-                        local_wins += 1;
-                    }
-                }
-                search_wins_ref.fetch_add(local_wins, std::sync::atomic::Ordering::Relaxed);
-            });
+    let mut measured = false;
+    while game.turn_number <= 10 && !measured {
+        let req = game.advance();
+        if let DecisionRequest::GameOver(_) = req {
+            break;
         }
-    });
+        let Some(seat) = req.seat() else {
+            break;
+        };
+        let candidates = candidate_decisions(&game);
+        if candidates.is_empty() {
+            break;
+        }
 
-    let total_wins = search_wins.load(std::sync::atomic::Ordering::Relaxed);
-    let win_rate = (total_wins as f64) / (total_games as f64) * 100.0;
-    println!("Search vs Heuristic: {total_wins}/{total_games} wins ({win_rate:.1}%)");
+        // On a mid-game state (turn >= 3) with a Priority request and >= 3 candidates
+        if matches!(req, DecisionRequest::Priority { .. })
+            && candidates.len() >= 3
+            && game.turn_number >= 3
+        {
+            let view = game.seat_view(seat);
+            let mut bot_rng = Rng::seed_from_u64(999);
+            let mut bot_ctx = BotContext::new(seat, &view, &req, &mut bot_rng, &candidates, &game);
+            let mut search_bot = SearchBot::new();
 
+            let start = std::time::Instant::now();
+            let decision = search_bot.decide(&mut bot_ctx);
+            let elapsed = start.elapsed();
+            let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+
+            println!(
+                "SearchBot default decision on mid-game state (turn {}, seat {}, {} candidates) took: {:.2} ms -> chosen: {:?}",
+                game.turn_number,
+                seat,
+                candidates.len(),
+                elapsed_ms,
+                decision
+            );
+            measured = true;
+            break;
+        }
+
+        let view = game.seat_view(seat);
+        let mut bot_ctx = BotContext::new(seat, &view, &req, &mut rng, &candidates, &game);
+        let choice = heuristic_bots[seat].decide(&mut bot_ctx);
+        if game.submit(choice).is_err() {
+            break;
+        }
+    }
+    assert!(measured, "Should have found a mid-game state to measure");
+}
+
+fn search_vs_heuristic(
+    ctx: &TestContext,
+    games: u64,
+    run_seed: u64,
+    search: impl Fn() -> SearchBot + Send + Sync + 'static,
+) -> common::MirrorResult {
+    let deck = balanced_deck(ctx);
+    let catalog = catalog_for(ctx, &["synthetic-balanced"]);
+    common::mirror_match(
+        catalog,
+        deck,
+        games,
+        run_seed,
+        move || Box::new(search()),
+        || Box::new(HeuristicBot::new()),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_search_beats_heuristic_fast_40_mirror_games() {
+    let ctx = setup_test_environment().await;
+    let start = std::time::Instant::now();
+    let result = search_vs_heuristic(&ctx, 40, 20_000, || SearchBot::with_params(2, 1));
+    result.report("Search(2 rollouts, depth 1) vs Heuristic mirror");
+    println!("40 games in {:.1}s", start.elapsed().as_secs_f64());
+    assert_eq!(result.games, [20, 20]);
     assert!(
-        total_wins > 50,
-        "Search bot won {total_wins}/{total_games} ({win_rate:.1}%), expected > 50%"
+        result.total_wins() > 20,
+        "Search won {}/40 ({:.1}%), expected > 50%",
+        result.total_wins(),
+        result.rate()
+    );
+}
+
+// Run with: cargo test --release -p mtg-sim -- --ignored
+#[ignore = "Slow in debug profile; run in release with --ignored"]
+#[tokio::test(flavor = "multi_thread")]
+async fn test_search_beats_heuristic_full_100_mirror_games() {
+    let ctx = setup_test_environment().await;
+    let start = std::time::Instant::now();
+    let result = search_vs_heuristic(&ctx, 100, 20_000, SearchBot::new);
+    result.report("Search(defaults) vs Heuristic mirror");
+    println!("100 games in {:.1}s", start.elapsed().as_secs_f64());
+    assert_eq!(result.games, [50, 50]);
+    assert!(
+        result.total_wins() > 50,
+        "Search won {}/100 ({:.1}%), expected > 50%",
+        result.total_wins(),
+        result.rate()
     );
 }

@@ -11,6 +11,7 @@ pub use bot::{
 };
 pub use decks::{LoadedDeck, build_catalog, build_catalog_for_decks, load_deck};
 pub use runner::{
-    BatchSpec, BotAssignment, BotFactory, DeckAssignment, GameCaps, GameOptions, GameRecord,
-    SeatRecord, calculate_placements, play_game, play_game_with_options, run_batch, splitmix64,
+    BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, GameOptions, GameRecord, SeatRecord,
+    build_entrant_schedule, calculate_placements, play_game, play_game_with_options, run_batch,
+    splitmix64,
 };

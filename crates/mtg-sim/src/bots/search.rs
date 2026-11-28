@@ -4,6 +4,9 @@ use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::{Game, GameStage};
 use mtg_core::rng::Rng;
 
+/// Mean score advantage a candidate needs over the heuristic recommendation to replace it.
+const SWITCH_MARGIN: f64 = 3.0;
+
 /// A bot that performs Monte Carlo rollouts using `Game::determinize` and `HeuristicBot`.
 pub struct SearchBot {
     name: String,
@@ -106,8 +109,27 @@ impl SearchBot {
             }
         }
 
-        (my_life * 2.0 - opp_life_sum * 1.5)
-            + (my_cards * 3.0 - opp_cards_sum * 1.5)
+        // Also evaluate creature spells on the stack
+        for run in &world.stack.runs {
+            if let mtg_core::object::ObjectKind::Card(cid) = &run.state.kind
+                && let Some(def) = world.catalog.get(cid)
+                && def
+                    .card_types
+                    .contains(&mtg_ir::card_type::CardType::Creature)
+            {
+                let p = def.faces.first().and_then(|f| f.power).unwrap_or(0) as f64;
+                let t = def.faces.first().and_then(|f| f.toughness).unwrap_or(0) as f64;
+                let val = (p * 3.0 + t * 2.0) * (run.qty.to_usize().unwrap_or(1) as f64);
+                if run.state.owner.0 == seat {
+                    my_board_pt += val;
+                } else {
+                    opp_board_pt += val;
+                }
+            }
+        }
+
+        (my_life * 1.5 - opp_life_sum * 1.5)
+            + (my_cards * 0.5 - opp_cards_sum * 0.5)
             + (my_board_pt - opp_board_pt)
             + (my_lands * 1.0 - opp_lands * 0.5)
     }
@@ -125,8 +147,8 @@ impl SearchBot {
         }
 
         let start_turn = world.turn_number;
-        let max_turn = start_turn + self.depth;
-        let max_decisions = 60; // Cap rollout length
+        let max_turn = start_turn + self.depth.max(2);
+        let max_decisions = 8; // Cap rollout decisions to keep search cheap and under 50ms
         let mut decisions_run = 0;
 
         let mut heuristic = HeuristicBot::new();
@@ -181,7 +203,7 @@ impl Bot for SearchBot {
             return candidates[0].clone();
         }
 
-        // Fast paths for obvious moves
+        // Fast paths for obvious or low-variance decisions
         if let DecisionRequest::PayMana {
             can_auto_pay: true, ..
         } = ctx.request()
@@ -198,29 +220,71 @@ impl Bot for SearchBot {
             return land.clone();
         }
 
-        let seat = ctx.seat();
-        let mut best_score = f64::NEG_INFINITY;
-        let mut best_candidate = candidates[0].clone();
+        let mut heuristic = HeuristicBot::new();
+        let heuristic_choice = heuristic.decide(ctx);
 
-        // Sample seeds for rollouts using ctx.rng()
-        let rollout_seeds: Vec<u64> = (0..self.rollouts).map(|_| ctx.rng().next_u64()).collect();
+        // Only the decisions that shape the game plan are searched; the rest follow the heuristic.
+        if !matches!(
+            ctx.request(),
+            DecisionRequest::Priority { .. }
+                | DecisionRequest::DeclareAttackers { .. }
+                | DecisionRequest::DeclareBlockers { .. }
+        ) {
+            return heuristic_choice;
+        }
 
-        for cand in &candidates {
-            let mut total_score = 0.0;
-            for &seed in &rollout_seeds {
-                let mut rollout_rng = Rng::seed_from_u64(seed);
-                let world = ctx.sample_world();
-                let score = self.rollout(world, seat, cand, &mut rollout_rng);
-                total_score += score;
+        // Baseline candidate 0 is always the heuristic recommendation
+        let mut candidates_to_evaluate = vec![heuristic_choice.clone()];
+
+        // Add up to 2 alternative candidate decisions to evaluate
+        for c in &candidates {
+            if candidates_to_evaluate.len() >= 3 {
+                break;
             }
-
-            let mean_score = total_score / (self.rollouts as f64);
-            if mean_score > best_score {
-                best_score = mean_score;
-                best_candidate = cand.clone();
+            if matches!(c, Decision::PassPriority | Decision::CastSpell { .. })
+                && !candidates_to_evaluate.contains(c)
+            {
+                candidates_to_evaluate.push(c.clone());
+            }
+        }
+        for c in &candidates {
+            if candidates_to_evaluate.len() >= 3 {
+                break;
+            }
+            if !candidates_to_evaluate.contains(c) {
+                candidates_to_evaluate.push(c.clone());
             }
         }
 
-        best_candidate
+        let seat = ctx.seat();
+        let num_cands = candidates_to_evaluate.len();
+        let mut total_scores = vec![0.0; num_cands];
+
+        // Reuse one sampled world per rollout across all candidates
+        for _ in 0..self.rollouts {
+            let base_world = ctx.sample_world();
+            let r_seed = ctx.rng().next_u64();
+
+            for (c_idx, cand) in candidates_to_evaluate.iter().enumerate() {
+                // Common random numbers: every candidate sees the same rollout randomness.
+                let mut rollout_rng = Rng::seed_from_u64(r_seed);
+                let world = base_world.clone();
+                let score = self.rollout(world, seat, cand, &mut rollout_rng);
+                total_scores[c_idx] += score;
+            }
+        }
+
+        let mut best_idx = 0;
+        let mut best_score = total_scores[0] / (self.rollouts as f64);
+        for (c_idx, &score_sum) in total_scores.iter().enumerate().skip(1) {
+            let mean = score_sum / (self.rollouts as f64);
+            // Require a clear margin above the heuristic baseline to switch
+            if mean > best_score + SWITCH_MARGIN {
+                best_score = mean;
+                best_idx = c_idx;
+            }
+        }
+
+        candidates_to_evaluate[best_idx].clone()
     }
 }

@@ -1,11 +1,13 @@
 //! Bot trait, context, and legal decision generation.
 
+use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
 use mtg_core::game::Game;
 use mtg_core::invariants::generate_legal_decision;
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
 use mtg_core::view::SeatView;
+use std::sync::Arc;
 
 pub use crate::bots::heuristic::HeuristicBot;
 pub use crate::bots::search::SearchBot;
@@ -75,6 +77,10 @@ impl<'a> BotContext<'a> {
 
     pub fn sample_world(&mut self) -> Game {
         self.game.determinize(self.seat, self.rng)
+    }
+
+    pub fn catalog(&self) -> &Arc<dyn CardCatalog> {
+        &self.game.catalog
     }
 }
 

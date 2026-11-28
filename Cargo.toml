@@ -50,3 +50,13 @@ ureq = "3.5.2"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# The engine and bots are too slow unoptimized for simulation heavy tests.
+[profile.dev.package.mtg-core]
+opt-level = 2
+
+[profile.dev.package.mtg-ir]
+opt-level = 2
+
+[profile.dev.package.mtg-sim]
+opt-level = 2
