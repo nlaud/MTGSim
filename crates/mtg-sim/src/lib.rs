@@ -2,8 +2,10 @@
 
 pub mod bot;
 pub mod bots;
+pub mod cli;
 pub mod decks;
 pub mod keep;
+pub mod output;
 pub mod runner;
 pub mod stats;
 
