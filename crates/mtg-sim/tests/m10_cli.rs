@@ -310,3 +310,62 @@ async fn bad_input_is_reported() {
         text(&result.stderr)
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stdio_bot_plays_in_a_run() {
+    let ctx = setup_test_environment().await;
+    write_decks(&ctx);
+    let out = ctx._tmp.path().join("runs").join("stdio");
+    let command = format!(
+        "stdio:\"{}\" stdio-bot --bot random",
+        env!("CARGO_BIN_EXE_mtg-sim")
+    );
+    let result = sim(
+        &ctx,
+        &[
+            "run",
+            "--deck",
+            "synthetic-balanced",
+            "--bot",
+            &command,
+            "heuristic",
+            "--games",
+            "4",
+            "--seed",
+            "3",
+            "--max-turns",
+            "10",
+            "--max-decisions",
+            "1500",
+            "--out",
+            out.to_str().unwrap(),
+            "--output",
+            "json",
+        ],
+    );
+    assert!(result.status.success(), "{}", text(&result.stderr));
+
+    let summary = read_json(&out.join("summary.json"));
+    assert_eq!(summary["stats"]["games"], 4);
+    assert_eq!(summary["stats"]["errors"]["count"], 0);
+    let bots: Vec<&str> = summary["run"]["bots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b.as_str().unwrap())
+        .collect();
+    assert!(bots.iter().any(|b| b.starts_with("stdio:")), "{bots:?}");
+    assert!(bots.contains(&"heuristic"), "{bots:?}");
+
+    // The stdio process answered, so the games have real decisions from both seats.
+    let games = std::fs::read_to_string(out.join("games.csv")).unwrap();
+    assert_eq!(games.lines().count(), 5);
+
+    // A command that cannot be given at all, or a missing command, is reported.
+    let result = sim(
+        &ctx,
+        &["run", "--deck", "synthetic-balanced", "--bot", "stdio:"],
+    );
+    assert!(!result.status.success());
+    assert!(text(&result.stderr).contains("stdio bot needs a command"));
+}

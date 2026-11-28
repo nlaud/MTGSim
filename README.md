@@ -184,7 +184,9 @@ cargo run --release -p mtg-sim -- run \
 Options of `run`:
 
 - `--deck <slug|path>...`: deck slugs from `data/decks`, or paths to deck files.
-- `--bot <random|heuristic|search[:rollouts=8,depth=2]>...`: one bot for every deck, or one bot for each deck in the same order.
+- `--bot <random|heuristic|search[:rollouts=8,depth=2]|stdio:<command>>...`: one bot for every deck, or one bot for each deck in the same order.
+  `stdio:<command>` starts the command for every seat it plays, see [Bots](#bots).
+  Quote it as one argument, for example `--bot "stdio:python my_bot.py" heuristic`.
 - `--players N`: seats per game, 2 to 4.
   One entrant per seat plays a fixed table.
   More decks than seats play every pod of decks, with every seat rotation, in turn.
@@ -192,6 +194,10 @@ Options of `run`:
 - `--format <standard|pioneer|modern|legacy|vintage|commander|pauper|freeform>`: decks must be legal in the format, except for `freeform`.
 - `--games N`, `--seed S`, `--threads N`, `--max-turns N` (default 60), `--max-decisions N` (default 20000).
   A game that reaches a cap stops, and the seats that are still alive share first place.
+- `--max-step-decisions N` (default 200): how many decisions one seat may make in one step.
+  A seat that makes more is counted as a bot loop and passes priority.
+  A game that keeps looping after that is stopped and counted as capped.
+  A seat that cancels a cast may not cast the same card again in the same step.
 - `--keep <policy>`: which games keep a replay.
   `all` (the default with `--out`), `none`, `sample:<n>` (the same n games for the same seed), or `filter:<terms>`.
   Terms are comma joined and all must match: `winner=<deck slug>`, `turns>=N`, `turns<=N`, `capped`, `mulligans>=N`, `errors`, `seats=N`.
@@ -213,7 +219,9 @@ Options of `run`:
   In larger games it counts which of the two placed higher.
   A matrix of the pairs is in `summary.json` and the table output for 3 or more decks.
 - `games.csv`: one row per game, with its replay link when the game was kept.
+  The `bot_loops` column counts how often the runner passed for a seat that looped.
 - `replays.mtgpack`: the kept games, each as a deflated list of decisions.
+  The header names the decks, so the replay viewer lists them by slug.
   Games are small, so keeping all of them for a large run is practical.
 
 The summary also has the turn order split (play and draw for 2 seats, position N for more), game length in turns and decisions (mean, median, p90) and the mulligan rate.
@@ -258,8 +266,10 @@ Implement the `Bot` trait of the `mtg-sim` crate.
 
 **stdio.**
 Any program that reads and writes one JSON message a line can be a bot.
-`mtg-sim` starts it as `stdio:<command>`, sends `hello` and then a `seatView` for each decision, and reads a `decision` line back.
+`mtg-sim run --bot "stdio:<command>"` starts the command through the system shell once for every seat it plays, sends `hello` and then a `seatView` for each decision, and reads a `decision` line back.
 `crates/mtg-py/examples/stdio_bot.py` is a complete example, and `docs/bot-protocol.md` has the messages and a full exchange.
+The `mtg-sim stdio-bot --bot <random|heuristic>` command is a built in stdio bot, so `--bot "stdio:mtg-sim stdio-bot --bot random"` plays a run against the process without any code.
+A command that crashes, times out or sends a bad line is refused for the rest of the game, and the engine plays a legal decision for its seat.
 
 **WebSocket.**
 Create a game on the server with a built-in bot on the other seats, and connect to `/api/games/<id>/ws?view=<seat>`.

@@ -1,6 +1,7 @@
 //! The `run` and `replay export` subcommands.
 
 use crate::bot::{Bot, HeuristicBot, RandomBot, SearchBot};
+use crate::bots::ExternalBot;
 use crate::decks::{LoadedDeck, build_catalog_for_decks, load_deck};
 use crate::keep::{KeepPolicy, Keeper, PackSink};
 use crate::output::{self, OutputFormat, RunInfo, Summary, Timing};
@@ -29,7 +30,8 @@ pub struct RunArgs {
     #[arg(long, required = true, num_args = 1.., action = clap::ArgAction::Append)]
     pub deck: Vec<String>,
 
-    /// Bot: random, heuristic or search[:rollouts=8,depth=2].
+    /// Bot: random, heuristic, search[:rollouts=8,depth=2] or stdio:<command>.
+    /// A stdio bot is a command line that plays through the line protocol of docs/bot-protocol.md.
     /// Give one for every deck, or one for all decks.
     #[arg(long, num_args = 1.., action = clap::ArgAction::Append, default_values_t = ["heuristic".to_string()])]
     pub bot: Vec<String>,
@@ -132,7 +134,14 @@ pub struct PerfBudget {
 pub enum BotSpec {
     Random,
     Heuristic,
-    Search { rollouts: usize, depth: u32 },
+    Search {
+        rollouts: usize,
+        depth: u32,
+    },
+    /// A command run by the system shell for every seat, see [`ExternalBot`].
+    Stdio {
+        command: String,
+    },
 }
 
 impl BotSpec {
@@ -142,6 +151,12 @@ impl BotSpec {
             None => (spec, None),
         };
         match (name, params) {
+            ("stdio", Some(command)) if !command.trim().is_empty() => Ok(Self::Stdio {
+                command: command.trim().to_string(),
+            }),
+            ("stdio", _) => Err(format!(
+                "stdio bot needs a command: stdio:<command> in '{spec}'"
+            )),
             ("random", None) => Ok(Self::Random),
             ("heuristic", None) => Ok(Self::Heuristic),
             ("search", params) => {
@@ -164,7 +179,7 @@ impl BotSpec {
                 Ok(Self::Search { rollouts, depth })
             }
             _ => Err(format!(
-                "unknown bot '{spec}' (use random, heuristic or search[:rollouts=8,depth=2])"
+                "unknown bot '{spec}' (use random, heuristic, search[:rollouts=8,depth=2] or stdio:<command>)"
             )),
         }
     }
@@ -176,12 +191,32 @@ impl BotSpec {
             Self::Search { rollouts, depth } => {
                 Arc::new(move || Box::new(SearchBot::with_params(rollouts, depth)) as Box<dyn Bot>)
             }
+            Self::Stdio { command } => Arc::new(move || {
+                // `check` has started the command once already, so starting it again works.
+                let bot = ExternalBot::spawn(&command)
+                    .unwrap_or_else(|e| panic!("cannot start bot '{command}': {e}"));
+                Box::new(bot) as Box<dyn Bot>
+            }),
         }
     }
 
     /// The name the bot reports, used to label entrants.
     pub fn label(&self) -> String {
-        (self.factory())().name()
+        match self {
+            // Naming the bot must not start the process.
+            Self::Stdio { command } => format!("stdio:{command}"),
+            _ => (self.factory())().name(),
+        }
+    }
+
+    /// Checks that the bot can start, so a bad command fails the run before the first game.
+    pub fn check(&self) -> Result<(), String> {
+        if let Self::Stdio { command } = self {
+            ExternalBot::spawn(command)
+                .map(drop)
+                .map_err(|e| format!("cannot start bot '{command}': {e}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -275,6 +310,9 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         .iter()
         .map(|b| BotSpec::parse(b))
         .collect::<Result<_, _>>()?;
+    for bot in &bots {
+        bot.check()?;
+    }
     if args.deck.len() != bots.len() && args.deck.len() != 1 && bots.len() != 1 {
         return Err(format!(
             "{} decks and {} bots: give one bot for every deck, or one bot for all",
@@ -597,6 +635,22 @@ mod tests {
         assert!(BotSpec::parse("search:rollouts=0").is_err());
         assert!(BotSpec::parse("magic").is_err());
         assert!(BotSpec::parse("random:1").is_err());
+        assert_eq!(
+            BotSpec::parse("stdio:C:/bots/my bot.exe --fast"),
+            Ok(BotSpec::Stdio {
+                command: "C:/bots/my bot.exe --fast".to_string()
+            })
+        );
+        assert!(BotSpec::parse("stdio").is_err());
+        assert!(BotSpec::parse("stdio:  ").is_err());
+    }
+
+    #[test]
+    fn a_stdio_label_names_the_command_without_starting_it() {
+        let spec = BotSpec::Stdio {
+            command: "no-such-bot-program".to_string(),
+        };
+        assert_eq!(spec.label(), "stdio:no-such-bot-program");
     }
 
     #[test]
