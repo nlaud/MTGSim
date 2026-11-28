@@ -281,6 +281,7 @@ mod tests {
             turns,
             decisions: turns * 10,
             capped: false,
+            bot_loops: 0,
             engine_error: None,
             decision_list: Vec::new(),
         }

@@ -220,6 +220,7 @@ async fn test_play_game_runs_to_completion_or_cap() {
         let caps = GameCaps {
             max_turns: 30,
             max_decisions: 500,
+            ..GameCaps::default()
         };
 
         let record = play_game(

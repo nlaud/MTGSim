@@ -4,6 +4,7 @@ use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
 use mtg_core::game::Game;
 use mtg_core::invariants::generate_legal_decision;
+use mtg_core::object::GroupId;
 use mtg_core::qty::Qty;
 use mtg_core::rng::Rng;
 use mtg_core::view::SeatView;
@@ -32,6 +33,7 @@ pub struct BotContext<'a> {
     candidates: Option<&'a [Decision]>,
     lazy_candidates: OnceCell<Vec<Decision>>,
     game: &'a Game,
+    excluded_casts: Vec<GroupId>,
 }
 
 impl<'a> BotContext<'a> {
@@ -53,6 +55,7 @@ impl<'a> BotContext<'a> {
             candidates: Some(candidates),
             lazy_candidates: OnceCell::new(),
             game,
+            excluded_casts: Vec::new(),
         }
     }
 
@@ -72,7 +75,14 @@ impl<'a> BotContext<'a> {
             candidates: None,
             lazy_candidates: OnceCell::new(),
             game,
+            excluded_casts: Vec::new(),
         }
+    }
+
+    /// Removes casting these groups from the candidates the context computes itself.
+    pub fn with_excluded_casts(mut self, groups: Vec<GroupId>) -> Self {
+        self.excluded_casts = groups;
+        self
     }
 
     pub fn seat(&self) -> usize {
@@ -99,9 +109,23 @@ impl<'a> BotContext<'a> {
     pub fn candidate_decisions(&self) -> &[Decision] {
         match self.candidates {
             Some(candidates) => candidates,
-            None => self
-                .lazy_candidates
-                .get_or_init(|| candidate_decisions(self.game)),
+            None => self.lazy_candidates.get_or_init(|| {
+                let mut list = candidate_decisions(self.game);
+                if !self.excluded_casts.is_empty() {
+                    let kept: Vec<Decision> = list
+                        .iter()
+                        .filter(|d| {
+                            !matches!(d, Decision::CastSpell { group_id }
+                                if self.excluded_casts.contains(group_id))
+                        })
+                        .cloned()
+                        .collect();
+                    if !kept.is_empty() {
+                        list = kept;
+                    }
+                }
+                list
+            }),
         }
     }
 
@@ -111,6 +135,12 @@ impl<'a> BotContext<'a> {
 
     pub fn is_legal(&self, decision: &Decision) -> bool {
         is_legal(self.game, decision)
+    }
+
+    /// The largest X the seat can pay for while a cast asks for X, see
+    /// [`Game::max_affordable_x`].
+    pub fn max_affordable_x(&self) -> Option<u32> {
+        self.game.max_affordable_x()
     }
 
     pub fn sample_world(&mut self) -> Game {
@@ -486,30 +516,22 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             cancellable,
             ..
         } => {
-            if *cancellable {
-                raw.push(Decision::CancelCast);
-            }
-            raw.push(Decision::ChooseX {
-                x_value: min.clone(),
-            });
             let min_i64 = min.to_i64().unwrap_or(0);
-            if let Some(max_qty) = max {
-                let max_i64 = max_qty.to_i64().unwrap_or(min_i64);
-                if max_i64 > min_i64 {
+            // The largest X the seat can pay for, within the bounds of the request.
+            let mut best = i64::from(game.max_affordable_x().unwrap_or(0)).max(min_i64);
+            if let Some(max_i64) = max.as_ref().and_then(|m| m.to_i64()) {
+                best = best.min(max_i64);
+            }
+            let upper = max.as_ref().and_then(|m| m.to_i64());
+            for x in [min_i64, min_i64 + 1, best] {
+                if upper.is_none_or(|u| x <= u) {
                     raw.push(Decision::ChooseX {
-                        x_value: Qty::from(min_i64 + 1),
-                    });
-                    raw.push(Decision::ChooseX {
-                        x_value: max_qty.clone(),
+                        x_value: Qty::from(x),
                     });
                 }
-            } else {
-                raw.push(Decision::ChooseX {
-                    x_value: Qty::from(min_i64 + 1),
-                });
-                raw.push(Decision::ChooseX {
-                    x_value: Qty::from(min_i64 + 3),
-                });
+            }
+            if *cancellable {
+                raw.push(Decision::CancelCast);
             }
         }
         DecisionRequest::ChooseSacrifice {
@@ -628,6 +650,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         }
     }
 
+    // Cancelling a cast comes last, so a bot that takes the first candidate never undoes its cast.
+    deduped.sort_by_key(|d| matches!(d, Decision::CancelCast));
+
     // Ensure candidate list is never empty while a request is pending
     if deduped.is_empty() {
         let mut fallback_rng = Rng::seed_from_u64(1337);
@@ -651,8 +676,12 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
 
 /// Generates a lazy iterator over legal decisions for the pending request.
 pub fn all_legal_decisions(game: &Game) -> impl Iterator<Item = Decision> + '_ {
-    let raw_iter = generate_raw_decisions(game);
-    raw_iter.filter(move |d| is_legal(game, d))
+    // Cancelling a cast comes last: it undoes work, so it is never the first thing to try.
+    let mut raw_iter = generate_raw_decisions(game).peekable();
+    let leading_cancel = raw_iter.next_if_eq(&Decision::CancelCast);
+    raw_iter
+        .chain(leading_cancel)
+        .filter(move |d| is_legal(game, d))
 }
 
 fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_> {

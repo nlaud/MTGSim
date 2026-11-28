@@ -152,6 +152,7 @@ pub fn mirror_match(
         caps: GameCaps {
             max_turns: 60,
             max_decisions: 3000,
+            ..GameCaps::default()
         },
         catalog,
         deck_table: vec![deck],

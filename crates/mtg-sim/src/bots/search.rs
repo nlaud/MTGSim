@@ -178,7 +178,11 @@ impl SearchBot {
 
             if world.submit(choice).is_err() {
                 // If heuristic choice failed for any reason, try candidates[0]
-                if world.submit(candidates[0].clone()).is_err() {
+                let fallback = candidates
+                    .iter()
+                    .find(|d| !matches!(d, Decision::CancelCast))
+                    .unwrap_or(&candidates[0]);
+                if world.submit(fallback.clone()).is_err() {
                     break;
                 }
             }
@@ -251,7 +255,7 @@ impl Bot for SearchBot {
             if candidates_to_evaluate.len() >= 3 {
                 break;
             }
-            if !candidates_to_evaluate.contains(c) {
+            if !matches!(c, Decision::CancelCast) && !candidates_to_evaluate.contains(c) {
                 candidates_to_evaluate.push(c.clone());
             }
         }

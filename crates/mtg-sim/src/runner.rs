@@ -5,8 +5,10 @@ use mtg_core::catalog::CardCatalog;
 use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::Game;
 use mtg_core::invariants::generate_legal_decision;
+use mtg_core::object::GroupId;
 use mtg_core::replay::FormatConfig;
 use mtg_core::rng::Rng;
+use mtg_core::turn::{Phase, Step};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -16,6 +18,9 @@ use std::sync::Arc;
 pub struct GameCaps {
     pub max_turns: u32,
     pub max_decisions: u32,
+    /// Decisions one seat may make in one step before the runner counts a bot loop and passes
+    /// priority for it.
+    pub max_step_decisions: u32,
 }
 
 impl Default for GameCaps {
@@ -23,6 +28,7 @@ impl Default for GameCaps {
         Self {
             max_turns: 60,
             max_decisions: 20_000,
+            max_step_decisions: 200,
         }
     }
 }
@@ -37,6 +43,9 @@ pub struct GameRecord {
     pub turns: u32,
     pub decisions: u32,
     pub capped: bool,
+    /// How many times a seat made too many decisions in one step and the runner passed for it.
+    #[serde(default)]
+    pub bot_loops: u32,
     pub engine_error: Option<String>,
     pub decision_list: Vec<Decision>,
 }
@@ -113,6 +122,7 @@ pub fn play_game_with_options(
     let mut capped = false;
     let mut engine_error = None;
     let mut mulligans = vec![0u32; player_count];
+    let mut guard = LoopGuard::new(player_count, caps.max_step_decisions);
 
     let run_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut game = match Game::new(config, decks, seed, catalog) {
@@ -172,15 +182,30 @@ pub fn play_game_with_options(
                 &req,
                 DecisionRequest::Priority { actions, .. } if actions.is_empty()
             );
+            guard.enter_window(game.turn_number, game.phase, game.step);
             let choice = if only_pass {
                 Decision::PassPriority
+            } else if guard.exceeds_step_limit(seat) {
+                guard.bot_loops += 1;
+                guard.fired_in_window += 1;
+                if guard.fired_in_window >= MAX_LOOPS_PER_STEP {
+                    // Passing did not end it: the game itself loops, so stop the game.
+                    turns = game.turn_number;
+                    for (s, p) in game.players.iter().enumerate() {
+                        mulligans[s] = p.mulligan_count;
+                    }
+                    return (Some(game), None, true);
+                }
+                guard.fallback_for_loop(&game, &req, &mut bot_rng)
             } else {
-                let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game);
-                bots[seat].decide(&mut ctx)
+                let mut ctx = BotContext::lazy(seat, &req, &mut bot_rng, &game)
+                    .with_excluded_casts(guard.excluded_casts(seat));
+                let decision = bots[seat].decide(&mut ctx);
+                guard.sanitize(seat, decision, &req)
             };
-
             match game.submit(choice.clone()) {
                 Ok(()) => {
+                    guard.record(seat, &choice, &req);
                     decisions += 1;
                     decision_list.push(choice);
                 }
@@ -274,8 +299,112 @@ pub fn play_game_with_options(
         turns,
         decisions,
         capped,
+        bot_loops: guard.bot_loops,
         engine_error,
         decision_list,
+    }
+}
+
+/// How often the step limit may fire in one step before the game is stopped as looping.
+const MAX_LOOPS_PER_STEP: u32 = 3;
+
+/// Keeps a bot from looping inside one step of a game.
+///
+/// A seat that cancels a cast may not cast the same group again until the step changes or the
+/// seat does something else, and a seat that makes too many decisions in one step without the
+/// game moving on is made to pass.
+struct LoopGuard {
+    window: Option<(u32, Phase, Step)>,
+    /// Per seat, the group of the last cast started in this window.
+    last_cast: Vec<Option<GroupId>>,
+    /// Per seat, the groups whose cast was cancelled in this window.
+    cancelled: Vec<Vec<GroupId>>,
+    /// Per seat, the decisions made in this window.
+    step_decisions: Vec<u32>,
+    max_step_decisions: u32,
+    bot_loops: u32,
+    /// How often the step limit fired in this window.
+    fired_in_window: u32,
+}
+
+impl LoopGuard {
+    fn new(seats: usize, max_step_decisions: u32) -> Self {
+        Self {
+            window: None,
+            last_cast: vec![None; seats],
+            cancelled: vec![Vec::new(); seats],
+            step_decisions: vec![0; seats],
+            max_step_decisions,
+            bot_loops: 0,
+            fired_in_window: 0,
+        }
+    }
+
+    /// Starts a new window when the turn or the step changed.
+    fn enter_window(&mut self, turn: u32, phase: Phase, step: Step) {
+        let key = (turn, phase, step);
+        if self.window != Some(key) {
+            self.window = Some(key);
+            self.fired_in_window = 0;
+            for seat in 0..self.last_cast.len() {
+                self.last_cast[seat] = None;
+                self.cancelled[seat].clear();
+                self.step_decisions[seat] = 0;
+            }
+        }
+    }
+
+    fn exceeds_step_limit(&self, seat: usize) -> bool {
+        self.max_step_decisions > 0 && self.step_decisions[seat] >= self.max_step_decisions
+    }
+
+    fn excluded_casts(&self, seat: usize) -> Vec<GroupId> {
+        self.cancelled[seat].clone()
+    }
+
+    /// Replaces a cast of a group that the seat already cancelled in this window with a pass.
+    fn sanitize(&self, seat: usize, decision: Decision, req: &DecisionRequest) -> Decision {
+        match &decision {
+            Decision::CastSpell { group_id }
+                if matches!(req, DecisionRequest::Priority { .. })
+                    && self.cancelled[seat].contains(group_id) =>
+            {
+                Decision::PassPriority
+            }
+            _ => decision,
+        }
+    }
+
+    /// What the runner does for a seat that loops: pass priority, or back out of what it started.
+    fn fallback_for_loop(&mut self, game: &Game, req: &DecisionRequest, rng: &mut Rng) -> Decision {
+        self.step_decisions[req.seat().unwrap_or(0)] = 0;
+        match req {
+            DecisionRequest::Priority { .. } => Decision::PassPriority,
+            _ if req.cancellable() => Decision::CancelCast,
+            _ => generate_legal_decision(game, rng).unwrap_or(Decision::PassPriority),
+        }
+    }
+
+    /// Notes a decision the game accepted.
+    fn record(&mut self, seat: usize, decision: &Decision, req: &DecisionRequest) {
+        self.step_decisions[seat] += 1;
+        match decision {
+            Decision::CastSpell { group_id } => self.last_cast[seat] = Some(*group_id),
+            Decision::CancelCast => {
+                if let Some(group) = self.last_cast[seat].take()
+                    && !self.cancelled[seat].contains(&group)
+                {
+                    self.cancelled[seat].push(group);
+                }
+            }
+            _ => {
+                // Any other action at priority changes the game, so a cancelled spell may be
+                // worth casting again.
+                if matches!(req, DecisionRequest::Priority { .. }) {
+                    self.cancelled[seat].clear();
+                }
+            }
+        }
     }
 }
 
@@ -521,4 +650,60 @@ pub fn run_batch(spec: BatchSpec, mut on_game: impl FnMut(GameRecord)) {
             on_game(record);
         }
     });
+}
+
+#[cfg(test)]
+mod loop_guard_tests {
+    use super::*;
+
+    fn priority() -> DecisionRequest {
+        DecisionRequest::Priority {
+            seat: 0,
+            actions: Vec::new(),
+            blocked: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_cancelled_cast_is_replaced_by_a_pass_until_the_step_changes() {
+        let mut guard = LoopGuard::new(2, 200);
+        guard.enter_window(1, Phase::PreCombatMain, Step::PreCombatMain);
+        let cast = Decision::CastSpell {
+            group_id: GroupId(7),
+        };
+        guard.record(0, &cast, &priority());
+        guard.record(
+            0,
+            &Decision::CancelCast,
+            &DecisionRequest::DiscardToHandSize {
+                seat: 0,
+                count: 0,
+                cards: Vec::new(),
+            },
+        );
+        assert_eq!(guard.excluded_casts(0), vec![GroupId(7)]);
+        assert_eq!(
+            guard.sanitize(0, cast.clone(), &priority()),
+            Decision::PassPriority
+        );
+        // Another seat is not held back.
+        assert_eq!(guard.sanitize(1, cast.clone(), &priority()), cast);
+        guard.enter_window(1, Phase::Combat, Step::BeginningOfCombat);
+        assert!(guard.excluded_casts(0).is_empty());
+        assert_eq!(guard.sanitize(0, cast.clone(), &priority()), cast);
+    }
+
+    #[test]
+    fn a_seat_that_makes_too_many_decisions_in_a_step_hits_the_limit() {
+        let mut guard = LoopGuard::new(2, 3);
+        guard.enter_window(1, Phase::PreCombatMain, Step::PreCombatMain);
+        for _ in 0..3 {
+            assert!(!guard.exceeds_step_limit(0));
+            guard.record(0, &Decision::PassPriority, &priority());
+        }
+        assert!(guard.exceeds_step_limit(0));
+        assert!(!guard.exceeds_step_limit(1));
+        guard.enter_window(1, Phase::Combat, Step::BeginningOfCombat);
+        assert!(!guard.exceeds_step_limit(0));
+    }
 }

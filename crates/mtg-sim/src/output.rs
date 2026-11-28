@@ -180,6 +180,7 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
         "decisions".into(),
         "mulligans".into(),
         "capped".into(),
+        "bot_loops".into(),
         "engine_error".into(),
         "kept".into(),
         "link".into(),
@@ -202,6 +203,7 @@ pub fn games_csv(rows: &[GameRow], deck_slugs: &[String], ctx: &StatsContext) ->
             r.decisions.to_string(),
             join(r.mulligans.iter().map(u32::to_string).collect()),
             r.capped.to_string(),
+            r.bot_loops.to_string(),
             r.error.to_string(),
             r.kept.to_string(),
             if r.kept {
@@ -228,8 +230,8 @@ pub fn table(info: &RunInfo, timing: &Timing, stats: &Stats) -> String {
     );
     let _ = writeln!(
         out,
-        "capped: {}  engine errors: {}  replays kept: {}",
-        stats.capped.count, stats.errors.count, info.kept_games
+        "capped: {}  bot loops: {}  engine errors: {}  replays kept: {}",
+        stats.capped.count, stats.bot_loops.count, stats.errors.count, info.kept_games
     );
     let _ = writeln!(out);
     let width = stats

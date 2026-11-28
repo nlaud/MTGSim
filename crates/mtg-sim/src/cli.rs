@@ -63,6 +63,10 @@ pub struct RunArgs {
     #[arg(long, default_value_t = 20_000)]
     pub max_decisions: u32,
 
+    /// Decisions one seat may make in one step before it counts as a bot loop and passes.
+    #[arg(long, default_value_t = 200)]
+    pub max_step_decisions: u32,
+
     /// Which games keep a replay: all, none, sample:<n> or filter:<terms>.
     /// Terms are comma joined: winner=<deck slug>, turns>=N, turns<=N, capped, mulligans>=N,
     /// errors, seats=N. The default is all with --out and none without.
@@ -344,6 +348,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         caps: GameCaps {
             max_turns: args.max_turns,
             max_decisions: args.max_decisions,
+            max_step_decisions: args.max_step_decisions,
         },
         catalog,
         deck_table: loaded.iter().map(|d| d.cards.clone()).collect(),

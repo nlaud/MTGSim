@@ -42,6 +42,7 @@ fn run(ctx: &TestContext, players: usize, games: u64) -> (BatchSpec, Vec<GameRec
         caps: GameCaps {
             max_turns: 12,
             max_decisions: 3000,
+            ..GameCaps::default()
         },
         catalog,
         deck_table: decks[..players].to_vec(),

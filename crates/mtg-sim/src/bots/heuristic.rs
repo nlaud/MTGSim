@@ -78,7 +78,7 @@ impl HeuristicBot {
         }
 
         // Fallback to highest CMC candidate
-        let mut best_cand = ctx.candidate_decisions()[0].clone();
+        let mut best_cand = first_choice(ctx.candidate_decisions());
         let mut max_cmc = 0;
         for c in ctx.candidate_decisions() {
             if let Decision::LondonMulliganBottom { card_ids } = c {
@@ -118,7 +118,7 @@ impl HeuristicBot {
         if ctx.is_legal(&dec) {
             return dec;
         }
-        ctx.candidate_decisions()[0].clone()
+        first_choice(ctx.candidate_decisions())
     }
 
     fn decide_priority(&mut self, ctx: &mut BotContext<'_>) -> Decision {
@@ -165,7 +165,7 @@ impl HeuristicBot {
             return Decision::PassPriority;
         }
 
-        candidates[0].clone()
+        first_choice(&candidates)
     }
 
     fn decide_attackers(
@@ -397,7 +397,6 @@ impl HeuristicBot {
         &mut self,
         ctx: &mut BotContext<'_>,
         legal_choices: &[Vec<TargetChoice>],
-        cancellable: bool,
         _source_name: &str,
         text: &str,
     ) -> Decision {
@@ -464,11 +463,25 @@ impl HeuristicBot {
             }
         }
 
-        if cancellable && ctx.candidate_decisions().contains(&Decision::CancelCast) {
-            return Decision::CancelCast;
-        }
+        first_choice(ctx.candidate_decisions())
+    }
 
-        ctx.candidate_decisions()[0].clone()
+    /// Announces the largest X that the seat can pay for with the mana it can make.
+    fn decide_x(&mut self, ctx: &mut BotContext<'_>) -> Decision {
+        let affordable = i64::from(ctx.max_affordable_x().unwrap_or(0));
+        let mut best: Option<(i64, Decision)> = None;
+        for cand in ctx.candidate_decisions() {
+            if let Decision::ChooseX { x_value } = cand {
+                let x = x_value.to_i64().unwrap_or(0);
+                if x <= affordable && best.as_ref().is_none_or(|(b, _)| x > *b) {
+                    best = Some((x, cand.clone()));
+                }
+            }
+        }
+        match best {
+            Some((_, decision)) => decision,
+            None => first_choice(ctx.candidate_decisions()),
+        }
     }
 }
 
@@ -509,7 +522,7 @@ impl Bot for HeuristicBot {
                 {
                     return auto.clone();
                 }
-                candidates[0].clone()
+                first_choice(&candidates)
             }
             DecisionRequest::DeclareAttackers {
                 defenders,
@@ -523,15 +536,26 @@ impl Bot for HeuristicBot {
             } => self.decide_blockers(ctx, &legal_blockers, &attackers),
             DecisionRequest::ChooseTargets {
                 legal_choices,
-                cancellable,
                 source_name,
                 text,
                 ..
-            } => self.decide_targets(ctx, &legal_choices, cancellable, &source_name, &text),
+            } => self.decide_targets(ctx, &legal_choices, &source_name, &text),
+            DecisionRequest::ChooseX { .. } => self.decide_x(ctx),
             DecisionRequest::DiscardToHandSize { count, .. } => self.decide_discard(ctx, count),
-            _ => candidates[0].clone(),
+            _ => first_choice(&candidates),
         }
     }
+}
+
+/// The first candidate that does not cancel the cast: cancelling undoes the cast and gets the
+/// bot the same choice again.
+fn first_choice(candidates: &[Decision]) -> Decision {
+    candidates
+        .iter()
+        .find(|d| !matches!(d, Decision::CancelCast))
+        .or(candidates.first())
+        .cloned()
+        .unwrap_or(Decision::PassPriority)
 }
 
 struct CardInfo {

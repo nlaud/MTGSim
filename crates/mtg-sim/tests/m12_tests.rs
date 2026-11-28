@@ -35,6 +35,7 @@ fn play(players: usize, bots: Vec<Box<dyn Bot>>, seed: u64) -> GameRecord {
         GameCaps {
             max_turns: 40,
             max_decisions: 6000,
+            ..GameCaps::default()
         },
         catalog,
     )

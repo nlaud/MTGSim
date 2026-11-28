@@ -343,6 +343,122 @@ impl Game {
         }
     }
 
+    /// The mana cost a pending spell cast starts from, before X, kicker and cost changes.
+    fn spell_base_cost(
+        def: &crate::catalog::CardDef,
+        active_face: &mtg_ir::card_face::CardFace,
+        pending: &PendingCast,
+    ) -> ManaCost {
+        if let Some(ref alt) = pending.alternative_cost {
+            alt.clone()
+        } else if pending.is_fused && def.faces.len() >= 2 {
+            match (&def.faces[0].mana_cost, &def.faces[1].mana_cost) {
+                (Some(l), Some(r)) => l.add(r),
+                (Some(l), None) => l.clone(),
+                (None, Some(r)) => r.clone(),
+                (None, None) => ManaCost::default(),
+            }
+        } else if pending.is_flashback {
+            active_face
+                .alternative_costs
+                .iter()
+                .find_map(|c| match c {
+                    Cost::Flashback(mc) => Some(mc.clone()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| active_face.mana_cost.clone().unwrap_or_default())
+        } else if pending.is_prototyped && def.faces.len() >= 2 {
+            def.faces[1].mana_cost.clone().unwrap_or_default()
+        } else {
+            active_face.mana_cost.clone().unwrap_or_default()
+        }
+    }
+
+    /// The kicker cost a pending spell cast pays, when it is kicked.
+    fn spell_kicker_cost(
+        active_face: &mtg_ir::card_face::CardFace,
+        pending: &PendingCast,
+    ) -> Option<ManaCost> {
+        if !pending.kicker_paid {
+            return None;
+        }
+        active_face.additional_costs.iter().find_map(|c| match c {
+            Cost::Kicker(mc) => Some(mc.clone()),
+            _ => None,
+        })
+    }
+
+    /// The largest X that the seat asked for X can pay for by tapping its mana sources and
+    /// spending its pool, or `None` when no cast is asking for X.
+    ///
+    /// A bot uses it to bound an announcement that the engine leaves unbounded (rule 107.3).
+    pub fn max_affordable_x(&self) -> Option<u32> {
+        let Some(DecisionRequest::ChooseX { seat, .. }) = &self.pending_request else {
+            return None;
+        };
+        let seat = *seat;
+        let pending = self.pending_cast.as_ref()?;
+        let cost_for = |x: u32| -> Option<ManaCost> {
+            if let Some(activation) = &pending.activation {
+                let Ability::Activated { costs, .. } = &activation.ability else {
+                    return None;
+                };
+                let mut total = ManaCost::default();
+                for cost in costs {
+                    if let Cost::Mana(mc) = cost {
+                        total = total.add(&mc.apply_x(x));
+                    }
+                }
+                return Some(total);
+            }
+            let group_id = pending.spell_group_id;
+            let group = if pending.is_flashback {
+                self.players[seat].graveyard.find(group_id)
+            } else if let Some(g) = self.exile.find(group_id) {
+                Some(g)
+            } else {
+                self.players[seat].hand.find(group_id)
+            }?;
+            let ObjectKind::Card(card_id) = &group.state.kind else {
+                return None;
+            };
+            let def = self.catalog.get(card_id)?;
+            let active_face = if pending.is_fused && def.faces.len() >= 2 {
+                &def.face
+            } else {
+                def.faces
+                    .get(pending.face_index.unwrap_or(0))
+                    .unwrap_or(&def.face)
+            };
+            let base = Self::spell_base_cost(&def, active_face, pending);
+            let kicker = Self::spell_kicker_cost(active_face, pending);
+            Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
+        };
+        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_auto_pay(seat, &c));
+        if !affordable(0) {
+            return Some(0);
+        }
+        // Paying is monotone in X, so double until X no longer fits, then bisect.
+        let mut low = 0u32;
+        let mut high = 1u32;
+        while high <= 4096 && affordable(high) {
+            low = high;
+            high = high.saturating_mul(2);
+        }
+        if high > 4096 {
+            return Some(low);
+        }
+        while high - low > 1 {
+            let mid = low + (high - low) / 2;
+            if affordable(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        Some(low)
+    }
+
     pub(crate) fn advance_cast(&mut self, seat: usize) -> Result<(), DecisionError> {
         let pending = self
             .pending_cast
@@ -479,7 +595,6 @@ impl Game {
         // Spell cast
         let group_id = pending.spell_group_id;
         let is_flashback = pending.is_flashback;
-        let kicker_paid = pending.kicker_paid;
         let group = if is_flashback {
             self.players[seat].graveyard.find(group_id)
         } else if let Some(g) = self.exile.find(group_id) {
@@ -626,7 +741,6 @@ impl Game {
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
         let chosen_face_idx = pending.face_index.unwrap_or(0);
         let is_fused = pending.is_fused;
-        let is_prototyped = pending.is_prototyped;
 
         let active_face = if is_fused && def.faces.len() >= 2 {
             &def.face
@@ -729,38 +843,8 @@ impl Game {
         }
 
         // 5. Total cost determination (Rule 601.2f)
-        let base_cost = if let Some(ref alt) = pending.alternative_cost {
-            alt.clone()
-        } else if is_fused && def.faces.len() >= 2 {
-            match (&def.faces[0].mana_cost, &def.faces[1].mana_cost) {
-                (Some(l), Some(r)) => l.add(r),
-                (Some(l), None) => l.clone(),
-                (None, Some(r)) => r.clone(),
-                (None, None) => ManaCost::default(),
-            }
-        } else if is_flashback {
-            active_face
-                .alternative_costs
-                .iter()
-                .find_map(|c| match c {
-                    Cost::Flashback(mc) => Some(mc.clone()),
-                    _ => None,
-                })
-                .unwrap_or_else(|| active_face.mana_cost.clone().unwrap_or_default())
-        } else if is_prototyped && def.faces.len() >= 2 {
-            def.faces[1].mana_cost.clone().unwrap_or_default()
-        } else {
-            active_face.mana_cost.clone().unwrap_or_default()
-        };
-
-        let kicker_cost = if kicker_paid {
-            active_face.additional_costs.iter().find_map(|c| match c {
-                Cost::Kicker(mc) => Some(mc),
-                _ => None,
-            })
-        } else {
-            None
-        };
+        let base_cost = Self::spell_base_cost(&def, active_face, pending);
+        let kicker_cost = Self::spell_kicker_cost(active_face, pending);
 
         let x_u32 = pending
             .x_value
@@ -774,7 +858,7 @@ impl Game {
             &base_cost,
             Some(&card_id),
             x_u32,
-            kicker_cost,
+            kicker_cost.as_ref(),
             Some(&pending.chosen_targets),
         );
         if let Some(ref mut p) = self.pending_cast {

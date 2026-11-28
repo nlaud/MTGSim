@@ -108,6 +108,7 @@ async fn test_identical_game_records_for_1_and_8_threads() {
         caps: GameCaps {
             max_turns: 40,
             max_decisions: 1000,
+            ..GameCaps::default()
         },
         catalog,
         deck_table: vec![green.cards, red.cards],
@@ -332,6 +333,7 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
             caps: GameCaps {
                 max_turns: 50,
                 max_decisions: 1500,
+                ..GameCaps::default()
             },
             catalog: catalog.clone(),
             deck_table: vec![green.cards.clone(), red.cards.clone()],
@@ -417,6 +419,7 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
             caps: GameCaps {
                 max_turns: 50,
                 max_decisions: 1500,
+                ..GameCaps::default()
             },
             catalog: catalog.clone(),
             deck_table: vec![green.cards.clone(), red.cards.clone()],

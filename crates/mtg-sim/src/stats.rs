@@ -75,6 +75,7 @@ pub struct GameRow {
     pub turns: u32,
     pub decisions: u32,
     pub capped: bool,
+    pub bot_loops: u32,
     pub error: bool,
     pub kept: bool,
 }
@@ -92,6 +93,7 @@ impl GameRow {
             turns: record.turns,
             decisions: record.decisions,
             capped: record.capped,
+            bot_loops: record.bot_loops,
             error: record.engine_error.is_some(),
             kept,
         }
@@ -237,6 +239,8 @@ pub struct Stats {
     pub games: u64,
     pub players: usize,
     pub capped: GameSet,
+    /// Games in which a bot looped and the runner passed for it.
+    pub bot_loops: GameSet,
     pub errors: GameSet,
     pub decks: Vec<SubjectStats>,
     pub matchups: Vec<MatchupRow>,
@@ -353,6 +357,7 @@ impl Collector {
         let mut mulligan_seats = 0u64;
         let mut mulligan_kept_on_7 = 0u64;
         let mut capped_games = Vec::new();
+        let mut bot_loop_games = Vec::new();
         let mut error_games = Vec::new();
         let mut counted_games = Vec::new();
 
@@ -363,6 +368,9 @@ impl Collector {
             }
             if r.capped {
                 capped_games.push(r.game);
+            }
+            if r.bot_loops > 0 {
+                bot_loop_games.push(r.game);
             }
             counted_games.push(r.game);
             turns.push(f64::from(r.turns));
@@ -527,6 +535,7 @@ impl Collector {
             games: rows.len() as u64,
             players,
             capped: set_of(&capped_games),
+            bot_loops: set_of(&bot_loop_games),
             errors: set_of(&error_games),
             decks,
             matchups,
@@ -628,6 +637,7 @@ mod tests {
             turns: 10,
             decisions: 100,
             capped: false,
+            bot_loops: 0,
             error: false,
             kept,
         }
