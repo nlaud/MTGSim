@@ -59,6 +59,9 @@ pub struct PackInfo {
     pub game_count: u64,
     /// Number of cards of each deck of the run's deck table.
     pub deck_sizes: Vec<usize>,
+    /// The name of each deck of the run's deck table. Empty for a pack written without names.
+    #[serde(default)]
+    pub deck_names: Vec<String>,
     pub bot_names: Vec<String>,
     /// The pack lost its index (a run cut short): the games found are listed.
     pub truncated: bool,
@@ -204,6 +207,7 @@ pub fn pack_info(pack: &PackReader, pack_id: Option<String>, run: Option<String>
         player_count: header.format_config.player_count,
         game_count: pack.record_count() as u64,
         deck_sizes: header.deck_table.iter().map(Vec::len).collect(),
+        deck_names: header.deck_names.clone(),
         bot_names: header.bot_names.clone(),
         truncated: pack.is_truncated(),
         truncation_reason: pack.truncation_reason().map(str::to_string),

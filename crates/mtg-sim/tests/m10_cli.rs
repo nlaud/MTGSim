@@ -112,6 +112,10 @@ async fn two_seat_run_writes_every_output_file() {
     let pack = PackReader::open(out.join("replays.mtgpack")).unwrap();
     assert_eq!(pack.index().len(), 24);
     assert_eq!(pack.header().deck_table.len(), 2);
+    assert_eq!(
+        pack.header().deck_names,
+        vec!["synthetic-balanced", "synthetic-green"]
+    );
 
     // Same seed gives the same statistics.
     let again = ctx._tmp.path().join("runs").join("again");

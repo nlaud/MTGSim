@@ -466,3 +466,28 @@ fn test_pack_handles_100k_games_metadata() {
         assert_eq!(game.decisions.len(), 2);
     }
 }
+
+#[test]
+fn test_deck_names_are_kept_and_old_headers_have_none() {
+    let dir = tempdir().expect("tempdir");
+    let header = PackHeader::new(
+        mtg_core::ENGINE_VERSION.to_string(),
+        FormatConfig::default(),
+        vec![make_test_deck(), make_test_deck()],
+        vec!["bot".to_string()],
+    )
+    .with_deck_names(vec!["red".to_string(), "green".to_string()]);
+    let named = dir.path().join("named.mtgpack");
+    PackWriter::create(&named, header)
+        .expect("create writer")
+        .finish()
+        .expect("finish writer");
+    let reader = PackReader::open(&named).expect("open named pack");
+    assert_eq!(reader.header().deck_names, vec!["red", "green"]);
+
+    // A header written before deck names existed has no such field.
+    let mut json = serde_json::to_value(reader.header()).expect("header json");
+    json.as_object_mut().expect("object").remove("deckNames");
+    let old: PackHeader = serde_json::from_value(json).expect("old header reads");
+    assert!(old.deck_names.is_empty());
+}

@@ -14,6 +14,7 @@ fn main() {
     let mut out: Option<PathBuf> = None;
     let mut repeat = 1u64;
     let mut files: Vec<ReplayFile> = Vec::new();
+    let mut stems: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--repeat" {
@@ -26,33 +27,43 @@ fn main() {
         } else {
             let text = std::fs::read_to_string(&arg).expect("read replay file");
             files.push(serde_json::from_str(&text).expect("parse replay file"));
+            let stem = PathBuf::from(&arg)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "replay".to_string());
+            stems.push(stem);
         }
     }
     let out = out.expect("usage: pack_replays OUT.mtgpack [--repeat N] FILE.json...");
     let first = files.first().expect("at least one replay file");
 
+    // A deck is named after the first file and seat that played it.
     let mut deck_table: Vec<Vec<String>> = Vec::new();
-    let mut deck_index = |deck: &Vec<String>| -> u32 {
-        let at = deck_table
-            .iter()
-            .position(|d| d == deck)
-            .unwrap_or_else(|| {
-                deck_table.push(deck.clone());
-                deck_table.len() - 1
-            });
-        at as u32
-    };
-    let indexed: Vec<Vec<u32>> = files
-        .iter()
-        .map(|f| f.decks.iter().map(&mut deck_index).collect())
-        .collect();
+    let mut deck_names: Vec<String> = Vec::new();
+    let mut indexed: Vec<Vec<u32>> = Vec::new();
+    for (file, stem) in files.iter().zip(&stems) {
+        let mut seats = Vec::new();
+        for (seat, deck) in file.decks.iter().enumerate() {
+            let at = deck_table
+                .iter()
+                .position(|d| d == deck)
+                .unwrap_or_else(|| {
+                    deck_table.push(deck.clone());
+                    deck_names.push(format!("{stem}-{}", seat + 1));
+                    deck_table.len() - 1
+                });
+            seats.push(at as u32);
+        }
+        indexed.push(seats);
+    }
 
     let header = PackHeader::new(
         first.engine_version.clone(),
         first.config.clone(),
         deck_table,
         vec!["heuristic".to_string()],
-    );
+    )
+    .with_deck_names(deck_names);
     let mut writer = PackWriter::create(&out, header).expect("create pack");
     let mut game = 0u64;
     for _ in 0..repeat {

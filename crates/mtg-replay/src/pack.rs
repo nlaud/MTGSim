@@ -40,6 +40,10 @@ pub struct PackHeader {
     pub format_config: FormatConfig,
     pub deck_table: Vec<Vec<String>>,
     pub bot_names: Vec<String>,
+    /// The name of every deck of `deck_table`, such as its slug. Packs written before the names
+    /// existed have none, and a viewer then numbers the decks.
+    #[serde(default)]
+    pub deck_names: Vec<String>,
 }
 
 impl PackHeader {
@@ -54,7 +58,14 @@ impl PackHeader {
             format_config,
             deck_table,
             bot_names,
+            deck_names: Vec::new(),
         }
+    }
+
+    /// Names the decks of the deck table, in the order of the table.
+    pub fn with_deck_names(mut self, deck_names: Vec<String>) -> Self {
+        self.deck_names = deck_names;
+        self
     }
 }
 

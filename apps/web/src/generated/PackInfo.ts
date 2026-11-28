@@ -15,7 +15,11 @@ run: string | null, engineVersion: string, playerCount: number, gameCount: numbe
 /**
  * Number of cards of each deck of the run's deck table.
  */
-deckSizes: Array<number>, botNames: Array<string>, 
+deckSizes: Array<number>, 
+/**
+ * The name of each deck of the run's deck table. Empty for a pack written without names.
+ */
+deckNames: Array<string>, botNames: Array<string>, 
 /**
  * The pack lost its index (a run cut short): the games found are listed.
  */

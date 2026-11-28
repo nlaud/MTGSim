@@ -400,7 +400,8 @@ pub fn run(args: RunArgs) -> Result<(), String> {
                 spec.config.clone(),
                 spec.deck_table.clone(),
                 bot_names,
-            );
+            )
+            .with_deck_names(plan.deck_slugs.clone());
             Some(
                 PackSink::spawn(&dir.join(PACK_FILE), header)
                     .map_err(|e| format!("cannot write replays: {e}"))?,

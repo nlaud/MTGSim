@@ -11,6 +11,7 @@ const info: PackInfo = {
   playerCount: 3,
   gameCount: 120,
   deckSizes: [40, 40, 40],
+  deckNames: ['red', 'green', ''],
   botNames: ['heuristic'],
   truncated: false,
   truncationReason: null,
@@ -73,6 +74,11 @@ describe('GameBrowser', () => {
     await screen.findByText('#5');
     expect(screen.getByText('1 - 2 of 120 games')).toBeInTheDocument();
     expect(screen.getAllByText('Seat 3').length).toBeGreaterThan(0);
+    // The decks carry the names of the run, and an unnamed deck keeps its number.
+    expect(screen.getAllByText('red').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('green').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Deck 3').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Deck 1')).not.toBeInTheDocument();
     // Seat 2 won: it has the first place.
     expect(screen.getAllByText('1st')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Open game 6' }));

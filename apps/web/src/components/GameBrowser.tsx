@@ -41,16 +41,24 @@ function soleWinner(placements: number[]): number | null {
   return winners.length === 1 ? (winners[0] ?? null) : null;
 }
 
+/** The name of a deck of the run's deck table, numbered when the pack has no names. */
+function deckLabel(deckNames: string[], deck: number): string {
+  const name = deckNames[deck];
+  return name !== undefined && name !== '' ? name : `Deck ${(deck + 1).toString()}`;
+}
+
 function SeatCell({
   game,
   seat,
   isWinner,
   deckSizes,
+  deckNames,
 }: {
   game: GameListEntry;
   seat: number;
   isWinner: boolean;
   deckSizes: number[];
+  deckNames: string[];
 }) {
   if (seat >= game.decks.length) {
     return (
@@ -65,7 +73,7 @@ function SeatCell({
   return (
     <td className={isWinner ? 'seat-cell winner' : 'seat-cell'} data-seat={seat}>
       <span className="seat-deck" title={cards === undefined ? '' : `${cards.toString()} cards`}>
-        Deck {deck === undefined ? '?' : deck + 1}
+        {deck === undefined ? 'Deck ?' : deckLabel(deckNames, deck)}
       </span>
       <span className="seat-bot">{game.bots[seat] ?? ''}</span>
       {place !== undefined && (
@@ -204,7 +212,7 @@ export function GameBrowser({
             <option value="">Any</option>
             {(info?.deckSizes ?? []).map((_, i) => (
               <option key={i} value={i.toString()}>
-                Deck {i + 1}
+                {deckLabel(info?.deckNames ?? [], i)}
               </option>
             ))}
           </select>
@@ -298,6 +306,7 @@ export function GameBrowser({
                       seat={seat}
                       isWinner={winner === seat}
                       deckSizes={info?.deckSizes ?? []}
+                      deckNames={info?.deckNames ?? []}
                     />
                   ))}
                   <td className="num">{game.turns}</td>

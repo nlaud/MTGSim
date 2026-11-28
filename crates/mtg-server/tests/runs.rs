@@ -64,6 +64,13 @@ fn header(seats: usize) -> PackHeader {
         vec![deck; seats],
         vec!["heuristic".to_string()],
     )
+    .with_deck_names(
+        ["red", "green", "blue"]
+            .iter()
+            .map(|n| n.to_string())
+            .take(seats)
+            .collect(),
+    )
 }
 
 /// Writes a pack of 3 seat games: games 0..6 with different winners, turns and caps.
@@ -188,6 +195,10 @@ async fn runs_list_filter_page_and_open_a_three_seat_game() {
     assert_eq!(info["gameCount"], 6);
     assert_eq!(info["run"], "alpha");
     assert_eq!(info["deckSizes"], serde_json::json!([40, 40, 40]));
+    assert_eq!(
+        info["deckNames"],
+        serde_json::json!(["red", "green", "blue"])
+    );
 
     let get = |q: &'static str| {
         let app = t.app.clone();
