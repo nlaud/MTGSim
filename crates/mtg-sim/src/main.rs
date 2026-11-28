@@ -33,6 +33,9 @@ enum ReplayCommand {
 }
 
 fn main() {
+    if mtg_sim::stdio_bot::dispatch() {
+        return;
+    }
     let result = match Cli::parse().command {
         Command::Run(args) => cli::run(*args),
         Command::Replay(ReplayCommand::Export(args)) => cli::replay_export(args),

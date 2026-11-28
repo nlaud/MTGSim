@@ -8,12 +8,14 @@ pub mod keep;
 pub mod output;
 pub mod runner;
 pub mod stats;
+pub mod stdio_bot;
 pub mod workload;
 
 pub use bot::{
     Bot, BotContext, HeuristicBot, RandomBot, SearchBot, all_legal_decisions, candidate_decisions,
     is_legal,
 };
+pub use bots::ExternalBot;
 pub use decks::{LoadedDeck, build_catalog, build_catalog_for_decks, load_deck};
 pub use runner::{
     BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, GameOptions, GameRecord, SeatRecord,

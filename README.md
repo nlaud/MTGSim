@@ -214,6 +214,56 @@ The `bench` job in CI runs it.
 The budget is set well under what CI measures, so only a real slowdown fails it.
 Raise it when the simulator gets faster for good.
 
+## Bots
+
+A bot plays one seat of a game.
+Every bot sees only a seat view and the pending decision request, never the hidden cards of the other seats.
+There are four ways to write one.
+
+**Rust.**
+Implement the `Bot` trait of the `mtg-sim` crate.
+`decide` gets a `BotContext` with the seat view, the request, a random generator, a bounded list of legal `candidate_decisions`, a lazy `all_legal_decisions` iterator and `sample_world()`, which samples a game that fits what the seat can see.
+`RandomBot`, `HeuristicBot` and `SearchBot` are examples.
+
+**stdio.**
+Any program that reads and writes one JSON message a line can be a bot.
+`mtg-sim` starts it as `stdio:<command>`, sends `hello` and then a `seatView` for each decision, and reads a `decision` line back.
+`crates/mtg-py/examples/stdio_bot.py` is a complete example, and `docs/bot-protocol.md` has the messages and a full exchange.
+
+**WebSocket.**
+Create a game on the server with a built-in bot on the other seats, and connect to `/api/games/<id>/ws?view=<seat>`.
+Both transports speak the same messages.
+
+```sh
+curl -X POST http://127.0.0.1:7878/api/games -H 'Content-Type: application/json' \
+  -d '{"deckSlugs":["my-deck","my-deck"],"bots":[null,"heuristic"]}'
+```
+
+**Python.**
+`mtgsim.MtgEnv` is a turn based multi-agent environment in the shape of PettingZoo's AEC API, without that dependency.
+Set it up once with [uv](https://docs.astral.sh/uv/) from the repository root:
+
+```sh
+cd crates/mtg-py
+uv sync          # creates .venv and builds the extension with maturin
+uv run pytest    # the tests use the invented cards of the fake Scryfall server
+uv run python examples/random_bot.py my-deck 2 5
+```
+
+```python
+from mtgsim import MtgEnv
+
+env = MtgEnv(["my-deck"], players=3, seed=1)
+env.reset()
+while env.agent_selection is not None:
+    agent = env.agent_selection
+    env.step(env.legal_actions(agent)[0])
+print(env.rewards)
+```
+
+Seats are the agents `seat_0`, `seat_1` and so on.
+`observe(agent)` is the seat view as a dict, `legal_actions(agent)` is a bounded list of legal actions, `all_legal_actions(agent)` is a lazy iterator over all of them, and `replay()` is the replay file that the replay viewer opens.
+
 ## Checks
 
 CI runs these commands, and all of them must pass with zero warnings:

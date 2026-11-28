@@ -5,4 +5,9 @@ export type CreateGameRequest = { deckSlugs: Array<string>,
 /**
  * Kept below 2^53 by the client, so JavaScript sends it exactly.
  */
-seed: number | null, config: FormatConfig | null, };
+seed: number | null, config: FormatConfig | null, 
+/**
+ * One entry per seat: `null` for a human or outside client, or a built-in bot name
+ * (`random`, `heuristic`, `search`) that the server plays itself.
+ */
+bots?: Array<string | null>, };
