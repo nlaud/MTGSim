@@ -50,7 +50,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `cargo run --target-dir target/e2e -p fake-scryfall -- --port ${FAKE_SCRYFALL_PORT}`,
+      command: `cargo run --profile e2e -p fake-scryfall -- --port ${FAKE_SCRYFALL_PORT}`,
       url: `http://127.0.0.1:${FAKE_SCRYFALL_PORT}/bulk-data`,
       cwd: '../..',
       // Always start fresh servers: a dev server on these ports has other data and flags.
@@ -58,7 +58,7 @@ export default defineConfig({
       timeout: 120 * 1000,
     },
     {
-      command: `cargo run --target-dir target/e2e -p mtg-server -- --port ${SERVER_PORT} --cache-dir target/e2e-cache --data-dir target/e2e-data --runs-dir target/e2e-runs --scryfall-api-base http://127.0.0.1:${FAKE_SCRYFALL_PORT}`,
+      command: `cargo run --profile e2e -p mtg-server -- --port ${SERVER_PORT} --cache-dir target/e2e-cache --data-dir target/e2e-data --runs-dir target/e2e-runs --scryfall-api-base http://127.0.0.1:${FAKE_SCRYFALL_PORT}`,
       url: `http://127.0.0.1:${SERVER_PORT}/api/version`,
       cwd: '../..',
       // Always start fresh servers: a dev server on these ports has other data and flags.

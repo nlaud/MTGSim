@@ -92,7 +92,7 @@ test.describe('Runs and packs in the replay viewer', () => {
     const runDir = path.join(RUNS_DIR, RUN_NAME);
     fs.rmSync(runDir, { recursive: true, force: true });
     fs.mkdirSync(runDir, { recursive: true });
-    const cargo = ['run', '--quiet', '--target-dir', 'target/e2e', '-p', 'mtg-server'];
+    const cargo = ['run', '--quiet', '--profile', 'e2e', '-p', 'mtg-server'];
     const tool = ['--example', 'pack_replays', '--'];
     execFileSync(
       'cargo',
