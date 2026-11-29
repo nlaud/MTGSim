@@ -23,7 +23,8 @@ pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 pub use snapshot::compute_ir_snapshot;
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
-    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, validate_deck,
+    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, get_basic_land_types,
+    is_eligible_commander, validate_deck,
 };
 
 #[cfg(test)]
