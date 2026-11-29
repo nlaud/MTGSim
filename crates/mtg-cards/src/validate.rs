@@ -1972,26 +1972,24 @@ mod tests {
         );
         assert_eq!(
             parse_companion_condition(
-                "Companion - Your starting deck contains only cards with mana value 3 or greater and land cards."
+                "Companion - Your starting deck contains only cards with mana value 4 or greater and land cards."
             ),
-            Some(CompanionCondition::MinManaValueAndLands(3))
+            Some(CompanionCondition::MinManaValueAndLands(4))
         );
         assert_eq!(
             parse_companion_condition(
-                "Companion - Each permanent card in your starting deck has mana value 2 or less."
+                "Companion - Each permanent card in your starting deck has mana value 1 or less."
             ),
-            Some(CompanionCondition::MaxPermanentManaValue(2))
+            Some(CompanionCondition::MaxPermanentManaValue(1))
         );
         assert_eq!(
             parse_companion_condition(
-                "Companion - Each creature card in your starting deck is a Cat, Elemental, Nightmare, Dinosaur, or Beast card."
+                "Companion - Each creature card in your starting deck is a Fox, Moth, or Heron card."
             ),
             Some(CompanionCondition::CreatureTypes(vec![
-                "cat".to_string(),
-                "elemental".to_string(),
-                "nightmare".to_string(),
-                "dinosaur".to_string(),
-                "beast".to_string()
+                "fox".to_string(),
+                "moth".to_string(),
+                "heron".to_string()
             ]))
         );
         assert_eq!(
@@ -2014,9 +2012,9 @@ mod tests {
         );
         assert_eq!(
             parse_companion_condition(
-                "Companion - Your starting deck contains at least twenty cards more than the minimum deck size."
+                "Companion - Your starting deck contains at least 15 cards more than the minimum deck size."
             ),
-            Some(CompanionCondition::ExtraDeckSize(20))
+            Some(CompanionCondition::ExtraDeckSize(15))
         );
         assert_eq!(
             parse_companion_condition(
@@ -2227,15 +2225,15 @@ mod tests {
         let lurrus = serde_json::json!({
             "id": "print-comp-01",
             "oracle_id": "comp-01",
-            "name": "Synthetic Lurrus",
+            "name": "Synthetic Lantern Warden",
             "layout": "normal",
-            "mana_cost": "{1}{W/B}{W/B}",
-            "cmc": 3.0,
-            "type_line": "Legendary Creature - Cat Nightmare",
-            "oracle_text": "Companion - Each permanent card in your starting deck has mana value 2 or less.",
-            "power": "3",
-            "toughness": "2",
-            "color_identity": ["W", "B"],
+            "mana_cost": "{R/G}{R/G}",
+            "cmc": 2.0,
+            "type_line": "Creature - Lizard Scout",
+            "oracle_text": "Companion - Each permanent card in your starting deck has mana value 1 or less.",
+            "power": "1",
+            "toughness": "4",
+            "color_identity": ["R", "G"],
             "legalities": { "commander": "legal", "modern": "legal" }
         });
 
@@ -2244,8 +2242,8 @@ mod tests {
             "oracle_id": "perm-02",
             "name": "Synthetic Bear",
             "layout": "normal",
-            "mana_cost": "{1}{G}",
-            "cmc": 2.0,
+            "mana_cost": "{G}",
+            "cmc": 1.0,
             "type_line": "Creature - Bear",
             "oracle_text": "",
             "power": "2",
@@ -2307,9 +2305,9 @@ mod tests {
             db.insert_card_json(c).expect("insert");
         }
 
-        // 1. Deck obeying Lurrus condition in Modern (all permanents cmc <= 2)
+        // 1. Deck obeying Lantern Warden condition in Modern (all permanents cmc <= 1)
         let legal_modern =
-            "Companion\n1 Synthetic Lurrus\nDeck\n4 Synthetic Bear\n56 Synthetic Plains";
+            "Companion\n1 Synthetic Lantern Warden\nDeck\n4 Synthetic Bear\n56 Synthetic Plains";
         let parsed = parse_decklist(legal_modern);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
         assert!(
@@ -2319,8 +2317,8 @@ mod tests {
                 .any(|p| p.message.contains("rule 702.139"))
         );
 
-        // 2. Deck violating Lurrus condition in Modern (permanent cmc 3 in deck)
-        let illegal_modern = "Companion\n1 Synthetic Lurrus\nDeck\n1 Synthetic Elephant\n3 Synthetic Bear\n56 Synthetic Plains";
+        // 2. Deck violating Lantern Warden condition in Modern (permanent cmc 3 in deck)
+        let illegal_modern = "Companion\n1 Synthetic Lantern Warden\nDeck\n1 Synthetic Elephant\n3 Synthetic Bear\n56 Synthetic Plains";
         let parsed = parse_decklist(illegal_modern);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
         assert!(
@@ -2343,8 +2341,7 @@ mod tests {
         assert_eq!(report.totals.illegal_count, 0);
 
         // 4. Multiple companions violation (rule 702.139a)
-        let multi_comp =
-            "Companion\n1 Synthetic Lurrus\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
+        let multi_comp = "Companion\n1 Synthetic Lantern Warden\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
         let parsed = parse_decklist(multi_comp);
         let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
         assert!(

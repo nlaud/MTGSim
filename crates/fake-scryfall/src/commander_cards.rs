@@ -155,10 +155,10 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Partner with"]
             }),
         ),
-        // 108. Synthetic Folk Hero (Choose a Background commander)
+        // 108. Synthetic Lantern Warden (Choose a Background commander)
         card(
             108,
-            "Synthetic Folk Hero",
+            "Synthetic Lantern Warden",
             "{1}{G}",
             "Legendary Creature - Human Peasant",
             "Choose a Background",
@@ -171,10 +171,10 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
                 "keywords": ["Choose a Background"]
             }),
         ),
-        // 109. Synthetic Noble Heritage (Background enchantment)
+        // 109. Synthetic Hearth Upbringing (Background enchantment)
         card(
             109,
-            "Synthetic Noble Heritage",
+            "Synthetic Hearth Upbringing",
             "{1}{W}",
             "Legendary Enchantment - Background",
             "Commander creatures you own get +1/+1.",
@@ -204,7 +204,7 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Synthetic Companion Lurker",
             "{1}{G}{G}",
             "Creature - Beast",
-            "Companion - Each permanent card in your starting deck has mana value 2 or less.",
+            "Companion - Each permanent card in your starting deck has mana value 1 or less.",
             serde_json::json!({
                 "cmc": 3.0,
                 "power": "3",
@@ -269,8 +269,8 @@ pub fn four_invented_commander_decks() -> [String; 4] {
         // Deck 4: Choose a Background Commander (G, W)
         concat!(
             "Commander\n",
-            "1 Synthetic Folk Hero\n",
-            "1 Synthetic Noble Heritage\n",
+            "1 Synthetic Lantern Warden\n",
+            "1 Synthetic Hearth Upbringing\n",
             "Deck\n",
             "49 Synthetic Forest\n",
             "49 Synthetic Plains\n"
