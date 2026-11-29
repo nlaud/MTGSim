@@ -156,7 +156,9 @@ impl Game {
                 for gid in exiled_leftover {
                     if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid) {
                         let g = self.battlefield.groups.remove(pos);
-                        self.exile.insert(g.state, g.qty, false, gid);
+                        let mut state = g.state;
+                        state.become_new_object();
+                        self.exile.insert(state, g.qty, false, gid);
                         changed = true;
                     }
                 }
@@ -651,7 +653,9 @@ impl Game {
         for gid in stack_to_exile {
             if let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) {
                 let r = self.stack.runs.remove(pos);
-                self.exile.insert(r.state, r.qty, false, gid);
+                let mut state = r.state;
+                state.become_new_object();
+                self.exile.insert(state, r.qty, false, gid);
             }
         }
 
@@ -668,7 +672,9 @@ impl Game {
         for gid in bf_to_exile {
             if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid) {
                 let g = self.battlefield.groups.remove(pos);
-                self.exile.insert(g.state, g.qty, false, gid);
+                let mut state = g.state;
+                state.become_new_object();
+                self.exile.insert(state, g.qty, false, gid);
             }
         }
         self.bump_characteristics_generation();
@@ -861,5 +867,6 @@ impl Game {
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.runs.retain(|g| g.state.owner != owner);
+        self.outside_game.groups.retain(|g| g.state.owner != owner);
     }
 }

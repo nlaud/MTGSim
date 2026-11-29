@@ -63,6 +63,88 @@ impl Game {
         }
     }
 
+    /// Puts each seat companion outside the game, revealed (rule 702.139a). Called once as the
+    /// game is set up.
+    pub(crate) fn place_companions(&mut self) {
+        for seat in 0..self.players.len() {
+            let Some(card_id) = self.companions.get(seat).cloned().flatten() else {
+                continue;
+            };
+            let gid = self.gen_group_id();
+            self.outside_game.insert(
+                ObjectState::new_card(card_id, PlayerId(seat)),
+                Qty::ONE,
+                false,
+                gid,
+            );
+        }
+    }
+
+    /// The cost of the special action that puts a companion into the hand (rule 702.139a).
+    pub(crate) fn companion_cost() -> ManaCost {
+        ManaCost {
+            generic: 3,
+            ..ManaCost::default()
+        }
+    }
+
+    /// The companion of a seat that it has not taken yet.
+    pub(crate) fn waiting_companion(&self, seat: usize) -> Option<GroupId> {
+        if self.companion_used.get(seat).copied().unwrap_or(true) {
+            return None;
+        }
+        self.outside_game
+            .groups
+            .iter()
+            .find(|g| g.state.owner.0 == seat)
+            .map(|g| g.id)
+    }
+
+    /// Whether a seat may take its companion now: any time it has priority with the stack empty
+    /// during a main phase of its turn, once per game, for {3} (rule 116.2g).
+    pub(crate) fn companion_action_legal(&self, seat: usize, group_id: GroupId) -> bool {
+        self.waiting_companion(seat) == Some(group_id)
+            && matches!(
+                self.step,
+                crate::turn::Step::PreCombatMain | crate::turn::Step::PostCombatMain
+            )
+            && seat == self.active_player
+            && self.stack.runs.is_empty()
+            && self.can_afford(seat, &Self::companion_cost())
+    }
+
+    /// Pays {3} and puts the companion into the hand (rules 702.139a and 116.2g).
+    pub(crate) fn take_companion(
+        &mut self,
+        seat: usize,
+        group_id: GroupId,
+    ) -> Result<(), DecisionError> {
+        self.auto_pay_mana(seat, &Self::companion_cost(), &[])?;
+        let Some(pos) = self
+            .outside_game
+            .groups
+            .iter()
+            .position(|g| g.id == group_id)
+        else {
+            return Err(DecisionError::ObjectNotFound(group_id.0));
+        };
+        let group = self.outside_game.groups.remove(pos);
+        self.companion_used[seat] = true;
+        let name = match &group.state.kind {
+            ObjectKind::Card(id) => self.card_name(id),
+            _ => String::new(),
+        };
+        let new_gid = self.gen_group_id();
+        self.players[seat]
+            .hand
+            .insert(group.state, group.qty, false, new_gid);
+        self.log_events.push(LogEvent::Note(format!(
+            "Seat {} pays {{3}} and puts their companion {name} into their hand",
+            seat + 1
+        )));
+        Ok(())
+    }
+
     /// The extra generic mana a commander costs to cast from the command zone now (rule 903.8).
     pub fn commander_tax(&self, commander: usize) -> u32 {
         let Some(rules) = &self.config.commander else {

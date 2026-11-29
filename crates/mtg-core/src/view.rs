@@ -79,7 +79,8 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub cast_with_flashback: bool,
     /// Which commander this card is, when it is one (rule 903.3).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub commander: Option<usize>,
 }
 
@@ -193,6 +194,9 @@ pub struct SeatView {
     /// damage each player took from it (rules 903.8 and 903.10a).
     #[serde(default)]
     pub commanders: Vec<crate::commander::CommanderView>,
+    /// The revealed companions that wait outside the game (rule 702.139a).
+    #[serde(default)]
+    pub outside_game: Vec<GroupView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -260,6 +264,9 @@ pub struct FullView {
     /// damage each player took from it (rules 903.8 and 903.10a).
     #[serde(default)]
     pub commanders: Vec<crate::commander::CommanderView>,
+    /// The revealed companions that wait outside the game (rule 702.139a).
+    #[serde(default)]
+    pub outside_game: Vec<Group>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -351,6 +358,12 @@ impl Game {
                 .map(GroupView::from_group)
                 .collect(),
             commanders: self.commander_views(),
+            outside_game: self
+                .outside_game
+                .groups
+                .iter()
+                .map(GroupView::from_group)
+                .collect(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
@@ -416,6 +429,7 @@ impl Game {
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
+            outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
@@ -440,6 +454,8 @@ impl Game {
     pub fn group_name(&self, gid: GroupId) -> String {
         self.battlefield
             .find(gid)
+            .or_else(|| self.command.find(gid))
+            .or_else(|| self.outside_game.find(gid))
             .map(|g| self.object_name(&g.state))
             .or_else(|| self.lki.get(gid).map(|s| self.object_name(&s.state)))
             .unwrap_or_else(|| "a permanent".to_string())

@@ -178,7 +178,8 @@ pub struct ObjectState {
     /// Which commander this card is (rule 903.3): an index into the commanders of the game.
     /// The designation stays with the card through every zone change, and a copy of the card
     /// never has it (rule 903.3d).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub commander: Option<usize>,
 }
 

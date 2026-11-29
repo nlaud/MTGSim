@@ -23,4 +23,4 @@ artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: n
  * The designation stays with the card through every zone change, and a copy of the card
  * never has it (rule 903.3d).
  */
-commander: number | null, };
+commander?: number, };

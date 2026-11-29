@@ -438,3 +438,260 @@ fn a_format_without_commander_rules_has_no_commander_damage_loss() {
     fresh(&mut game);
     assert!(!game.players[1].lost);
 }
+
+#[test]
+fn rule_702_124d_partner_commanders_have_their_own_tax_and_damage() {
+    let mut game = game_with(2, &["test-captain", "test-warden"]);
+    // Seat 0 has commanders 0 and 1, seat 1 has commander 2.
+    assert_eq!(game.command.groups.len(), 3);
+    let first = command_zone_gid(&game, 0);
+    let second = command_zone_gid(&game, 1);
+
+    give_mana(&mut game, 2);
+    cast_and_resolve(&mut game, first);
+    assert_eq!(game.commander_tax(0), 2);
+    assert_eq!(
+        game.commander_tax(1),
+        0,
+        "the other commander ignores how often this one was cast"
+    );
+
+    // The partner still costs its printed cost.
+    give_mana(&mut game, 2);
+    cast_and_resolve(&mut game, second);
+    assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
+    assert_eq!(game.commander_tax(1), 2);
+
+    // Damage from each commander is counted apart (rule 903.10a).
+    let a = battlefield_commander(&game, 0).unwrap();
+    let b = battlefield_commander(&game, 1).unwrap();
+    deal(&mut game, a, 12, true);
+    deal(&mut game, b, 12, true);
+    fresh(&mut game);
+    assert!(!game.players[1].lost);
+    let view = game.seat_view(1);
+    assert_eq!(view.commanders.len(), 3);
+    assert_eq!(view.commanders[0].damage_taken[1], Qty::from(12));
+    assert_eq!(view.commanders[1].damage_taken[1], Qty::from(12));
+    deal(&mut game, b, 9, true);
+    fresh(&mut game);
+    assert!(game.players[1].lost);
+    check_game_invariants(&game).unwrap();
+}
+
+fn game_with_companion() -> Game {
+    let mut decks = vec![seat(&[]), seat(&[])];
+    decks[0].companion = Some("test-warden".to_string());
+    let mut game = Game::new(
+        FormatConfig {
+            player_count: 2,
+            ..FormatConfig::default()
+        },
+        decks,
+        3,
+        catalog(),
+    )
+    .expect("game");
+    game.stage = GameStage::Play;
+    game.turn_number = 1;
+    game.phase = Phase::PreCombatMain;
+    game.step = Step::PreCombatMain;
+    game.active_player = 0;
+    game.priority_player = Some(0);
+    game
+}
+
+fn companion_actions(game: &mut Game) -> Vec<mtg_core::decision::PriorityAction> {
+    fresh(game);
+    game.legal_priority_actions(0)
+        .into_iter()
+        .filter(|a| matches!(a, mtg_core::decision::PriorityAction::TakeCompanion { .. }))
+        .collect()
+}
+
+#[test]
+fn rule_702_139a_companion_stays_outside_the_game_until_taken() {
+    let mut game = game_with_companion();
+    assert_eq!(game.outside_game.groups.len(), 1);
+    assert!(game.battlefield.groups.is_empty());
+    assert_eq!(game.players[0].hand.total_count(), Qty::from(7));
+    // It is public: every seat sees it, and it shows with the hand.
+    assert_eq!(game.seat_view(1).outside_game.len(), 1);
+    let companion = game.outside_game.groups[0].id;
+    assert!(
+        game.seat_view(0).players[0]
+            .castable_outside_hand
+            .contains(&companion)
+    );
+    check_game_invariants(&game).unwrap();
+
+    // Without {3} the action is not offered, and the card says why.
+    assert!(companion_actions(&mut game).is_empty());
+    let actions = game.legal_priority_actions(0);
+    assert!(
+        game.blocked_cards(0, &actions)
+            .iter()
+            .any(|b| b.group_id == companion)
+    );
+
+    give_mana(&mut game, 3);
+    let actions = companion_actions(&mut game);
+    assert_eq!(
+        actions,
+        vec![mtg_core::decision::PriorityAction::TakeCompanion {
+            group_id: companion
+        }]
+    );
+    game.submit(Decision::TakeCompanion {
+        group_id: companion,
+    })
+    .expect("take the companion");
+    assert!(game.outside_game.groups.is_empty());
+    assert_eq!(game.players[0].hand.total_count(), Qty::from(8));
+    assert_eq!(game.players[0].mana_pool.total(), Qty::ZERO);
+    assert!(
+        game.stack.runs.is_empty(),
+        "a special action does not use the stack"
+    );
+    assert!(
+        game.full_log()
+            .iter()
+            .any(|l| l.contains("companion Test Warden"))
+    );
+    check_game_invariants(&game).unwrap();
+
+    // Once per game: it is not offered again.
+    give_mana(&mut game, 3);
+    assert!(companion_actions(&mut game).is_empty());
+    assert!(
+        game.seat_view(0).players[0]
+            .castable_outside_hand
+            .is_empty()
+    );
+}
+
+#[test]
+fn rule_116_2g_companion_only_in_a_main_phase_with_an_empty_stack_on_your_turn() {
+    let mut game = game_with_companion();
+    give_mana(&mut game, 3);
+    assert_eq!(companion_actions(&mut game).len(), 1);
+
+    game.step = Step::Upkeep;
+    game.phase = Phase::Beginning;
+    assert!(companion_actions(&mut game).is_empty());
+
+    game.step = Step::PreCombatMain;
+    game.phase = Phase::PreCombatMain;
+    game.active_player = 1;
+    assert!(companion_actions(&mut game).is_empty());
+    game.active_player = 0;
+
+    game.step = Step::PostCombatMain;
+    game.phase = Phase::PostCombatMain;
+    assert_eq!(companion_actions(&mut game).len(), 1);
+
+    // With an object on the stack the player cannot take it.
+    let id = game.gen_group_id();
+    game.stack.push_top(mtg_core::Group::new(
+        id,
+        Qty::ONE,
+        ObjectState::new_card("test-warden", PlayerId(1)),
+    ));
+    assert!(companion_actions(&mut game).is_empty());
+}
+
+#[test]
+fn rule_116_2g_a_companion_decision_without_the_action_is_refused() {
+    let mut game = game_with_companion();
+    let companion = game.outside_game.groups[0].id;
+    fresh(&mut game);
+    assert!(
+        game.submit(Decision::TakeCompanion {
+            group_id: companion
+        })
+        .is_err(),
+        "no mana"
+    );
+}
+
+#[test]
+fn invariants_catch_a_broken_commander_designation() {
+    let mut game = game_with(2, &["test-captain"]);
+    check_game_invariants(&game).unwrap();
+    // A second object that claims to be commander 0.
+    let gid = game.gen_group_id();
+    let mut state = ObjectState::new_card("test-captain", PlayerId(0));
+    state.commander = Some(0);
+    game.battlefield.insert(state, Qty::ONE, false, gid);
+    assert!(check_game_invariants(&game).is_err());
+}
+
+#[test]
+fn invariants_catch_a_player_who_left_but_still_owns_objects() {
+    let mut game = game_with(3, &[]);
+    game.submit(Decision::Concede { seat: 2 }).expect("concede");
+    check_game_invariants(&game).unwrap();
+    let gid = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-forest", PlayerId(2)),
+        Qty::ONE,
+        false,
+        gid,
+    );
+    assert!(check_game_invariants(&game).is_err());
+}
+
+#[test]
+fn a_replay_file_without_the_new_fields_still_replays() {
+    // Play a short game, then write its replay as the engine wrote files before commanders.
+    let mut game = Game::new(
+        FormatConfig::default(),
+        SeatDeck::from_mains(vec![vec!["test-forest".to_string(); 40]; 2]),
+        9,
+        catalog(),
+    )
+    .expect("game");
+    for _ in 0..3 {
+        let req = game.advance();
+        if let DecisionRequest::Mulligan { .. } = req {
+            game.submit(Decision::Keep).unwrap();
+        }
+    }
+    let file = game.to_replay_file();
+    let mut value = serde_json::to_value(&file).unwrap();
+    let object = value.as_object_mut().unwrap();
+    object.remove("commanders");
+    object.remove("companions");
+    let config = object.get_mut("config").unwrap().as_object_mut().unwrap();
+    for key in ["freeMulligan", "attackMultiplePlayers", "commander"] {
+        config.remove(key);
+    }
+    let old: mtg_core::ReplayFile = serde_json::from_value(value).expect("old file loads");
+    assert!(old.commanders.is_empty() && old.companions.is_empty());
+    let replayed = mtg_core::replay(&old, catalog(), None).expect("replays");
+    assert_eq!(replayed.decision_log, game.decision_log);
+    assert_eq!(
+        replayed.players[0].hand.total_count(),
+        game.players[0].hand.total_count()
+    );
+}
+
+#[test]
+fn a_replay_file_with_commanders_and_a_companion_replays() {
+    let mut decks = vec![seat(&["test-captain"]), seat(&[])];
+    decks[1].companion = Some("test-warden".to_string());
+    let mut game = Game::new(commander_config(2), decks, 21, catalog()).expect("game");
+    for _ in 0..3 {
+        if let DecisionRequest::Mulligan { .. } = game.advance() {
+            game.submit(Decision::Keep).unwrap();
+        }
+    }
+    let file = game.to_replay_file();
+    assert_eq!(file.commanders[0], vec!["test-captain".to_string()]);
+    let json = serde_json::to_string(&file).unwrap();
+    let back: mtg_core::ReplayFile = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, file);
+    let replayed = mtg_core::replay(&back, catalog(), None).expect("replays");
+    assert_eq!(replayed.command.groups.len(), 1);
+    assert_eq!(replayed.outside_game.groups.len(), 1);
+}

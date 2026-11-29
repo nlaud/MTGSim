@@ -281,6 +281,11 @@ pub struct Game {
     pub commander_damage: Vec<Vec<Qty>>,
     /// Commanders in a graveyard or exile whose owner chose to leave them there (rule 903.9a).
     pub commander_declined: Vec<GroupId>,
+    /// The companions the seats revealed, which are outside the game until their owner pays
+    /// {3} to put one into their hand (rules 702.139a and 116.2g).
+    pub outside_game: UnorderedZone,
+    /// Whether each seat has already put its companion into its hand this game.
+    pub companion_used: Vec<bool>,
     /// A commander that waits for its owner to choose the command zone (rule 903.9).
     pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
@@ -375,6 +380,8 @@ impl Clone for Game {
             commander_casts: self.commander_casts.clone(),
             commander_damage: self.commander_damage.clone(),
             commander_declined: self.commander_declined.clone(),
+            outside_game: self.outside_game.clone(),
+            companion_used: self.companion_used.clone(),
             pending_command_zone: self.pending_command_zone.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             copy_art: self.copy_art.clone(),
@@ -508,6 +515,8 @@ impl Game {
             commander_casts: Vec::new(),
             commander_damage: Vec::new(),
             commander_declined: Vec::new(),
+            outside_game: UnorderedZone::new(),
+            companion_used: vec![false; player_count],
             pending_command_zone: None,
             pending_enter_copy: None,
             copy_art: Vec::new(),
@@ -529,6 +538,7 @@ impl Game {
         };
 
         game.place_commanders();
+        game.place_companions();
 
         for seat in 0..player_count {
             let total = game.players[seat]
@@ -1216,7 +1226,9 @@ impl Game {
                         if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid)
                         {
                             let g = self.battlefield.groups.remove(pos);
-                            self.exile.insert(g.state, g.qty, false, gid);
+                            let mut state = g.state;
+                            state.become_new_object();
+                            self.exile.insert(state, g.qty, false, gid);
                         }
                     }
 
@@ -3364,6 +3376,23 @@ impl Game {
                     self.continue_resolution();
                     self.release_pins();
                 }
+                Ok(())
+            }
+            Decision::TakeCompanion { group_id } => {
+                let Some(DecisionRequest::Priority { seat, actions, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "A companion can only be taken with priority".to_string(),
+                    ));
+                };
+                if !actions.contains(&PriorityAction::TakeCompanion { group_id }) {
+                    return Err(DecisionError::InvalidDecision(
+                        "Cannot take the companion right now".to_string(),
+                    ));
+                }
+                self.take_companion(seat, group_id)?;
+                self.decision_log.push(Decision::TakeCompanion { group_id });
                 Ok(())
             }
             Decision::ChooseCommandZone { move_it } => {

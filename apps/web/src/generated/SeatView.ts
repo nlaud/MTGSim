@@ -14,7 +14,11 @@ export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: n
  * Each commander: how often it was cast from the command zone, its tax now and the combat
  * damage each player took from it (rules 903.8 and 903.10a).
  */
-commanders: Array<CommanderView>, combatDamageEvents: Array<CombatDamageEvent>, 
+commanders: Array<CommanderView>, 
+/**
+ * The revealed companions that wait outside the game (rule 702.139a).
+ */
+outsideGame: Array<GroupView>, combatDamageEvents: Array<CombatDamageEvent>, 
 /**
  * Whether the last change to the stack was an object resolving, rather than an object
  * going on it. A client that passes priority for a player holds it after a resolution.

@@ -495,3 +495,43 @@ fn test_deck_names_are_kept_and_old_headers_have_none() {
     let old: PackHeader = serde_json::from_value(json).expect("old header reads");
     assert!(old.deck_names.is_empty());
 }
+
+#[test]
+fn test_pack_carries_commanders_and_companions_per_deck() {
+    let dir = tempdir().expect("tempdir");
+    let pack_path = dir.path().join("commanders.mtgpack");
+    let header = PackHeader::new(
+        mtg_core::ENGINE_VERSION.to_string(),
+        FormatConfig::default(),
+        vec![make_test_deck(), make_test_deck()],
+        vec!["bot_a".to_string(), "bot_b".to_string()],
+    )
+    .with_commanders(
+        vec![vec!["commander-a".to_string()], Vec::new()],
+        vec![None, Some("companion-b".to_string())],
+    );
+    let mut writer = PackWriter::create(&pack_path, header).expect("create writer");
+    let meta = ReplayMeta {
+        game: 0,
+        seed: 5,
+        decks: vec![0, 1],
+        bots: vec!["bot_a".into(), "bot_b".into()],
+        placements: vec![1, 2],
+        starting_player: 0,
+        turns: 1,
+        decisions: 0,
+        mulligans: vec![0, 0],
+        capped: false,
+        engine_error: false,
+    };
+    writer.write_game(&meta, &[]).expect("write game");
+    writer.finish().expect("finish");
+
+    let reader = PackReader::open(&pack_path).expect("open reader");
+    let file = reader.game(0).expect("game");
+    assert_eq!(
+        file.commanders,
+        vec![vec!["commander-a".to_string()], Vec::<String>::new()]
+    );
+    assert_eq!(file.companions, vec![None, Some("companion-b".to_string())]);
+}

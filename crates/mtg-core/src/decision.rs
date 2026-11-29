@@ -30,6 +30,9 @@ pub enum PriorityAction {
     PlayLand { group_id: GroupId },
     /// Cast this spell from the hand (rule 601.2).
     CastSpell { group_id: GroupId },
+    /// Pay {3} to put the companion from outside the game into the hand (rules 702.139a and
+    /// 116.2g). This is a special action: it does not use the stack.
+    TakeCompanion { group_id: GroupId },
     /// Activate an ability on a permanent (rules 602, 605).
     ActivateAbility {
         group_id: GroupId,
@@ -486,6 +489,10 @@ pub enum Decision {
         group_id: GroupId,
     },
     CastSpell {
+        group_id: GroupId,
+    },
+    /// Takes the companion into the hand for {3} (rules 702.139a and 116.2g).
+    TakeCompanion {
         group_id: GroupId,
     },
     ActivateAbility {

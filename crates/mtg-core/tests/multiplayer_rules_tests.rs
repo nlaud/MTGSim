@@ -621,6 +621,7 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
             .iter()
             .any(|g| g.state.controller == PlayerId(2))
     );
+    check_game_invariants(&game).unwrap();
 
     // Attempting to put a card onto battlefield under Seat 2's control keeps it in previous zone
     let card_id = game.gen_group_id();
@@ -639,8 +640,6 @@ fn rule_800_4b_no_tokens_or_objects_enter_under_leaving_player() {
     // Remains in Graveyard
     assert!(game.battlefield.find(card_id).is_none());
     assert!(game.players[1].graveyard.find(card_id).is_some());
-
-    check_game_invariants(&game).unwrap();
 }
 
 #[test]

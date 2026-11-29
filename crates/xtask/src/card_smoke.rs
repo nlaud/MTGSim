@@ -84,6 +84,10 @@ impl SmokeFailure {
                 InvariantError::OptionalTriggerNotAsked { .. } => {
                     "Invariant: OptionalTriggerNotAsked".into()
                 }
+                InvariantError::CommanderDesignation(_) => "Invariant: CommanderDesignation".into(),
+                InvariantError::LeftPlayerHoldsObjects(_) => {
+                    "Invariant: LeftPlayerHoldsObjects".into()
+                }
                 InvariantError::ViewDisagreement(msg) => {
                     if msg.contains("summoning sick") {
                         "Invariant: ViewDisagreement (Haste creature shown as summoning sick)"

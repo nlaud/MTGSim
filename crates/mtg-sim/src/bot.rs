@@ -263,6 +263,11 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                             group_id: *group_id,
                         });
                     }
+                    PriorityAction::TakeCompanion { group_id } => {
+                        raw.push(Decision::TakeCompanion {
+                            group_id: *group_id,
+                        });
+                    }
                     PriorityAction::ActivateAbility {
                         group_id,
                         ability_index,
@@ -749,6 +754,11 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                     }
                     PriorityAction::CastSpell { group_id } => {
                         direct.push(Decision::CastSpell {
+                            group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::TakeCompanion { group_id } => {
+                        direct.push(Decision::TakeCompanion {
                             group_id: *group_id,
                         });
                     }

@@ -96,6 +96,9 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::CastSpell { group_id } => {
             format!("Cast {}", game.group_name(*group_id))
         }
+        Decision::TakeCompanion { group_id } => {
+            format!("Take companion {}", game.group_name(*group_id))
+        }
         Decision::ActivateAbility { group_id, .. } => {
             format!("Activate {}", game.group_name(*group_id))
         }

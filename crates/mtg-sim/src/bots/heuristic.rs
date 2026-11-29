@@ -160,7 +160,15 @@ impl HeuristicBot {
             return spell;
         }
 
-        // 3. Otherwise pass priority
+        // 3. With nothing to cast, take the companion into the hand (rule 116.2g)
+        if let Some(companion) = candidates
+            .iter()
+            .find(|d| matches!(d, Decision::TakeCompanion { .. }))
+        {
+            return companion.clone();
+        }
+
+        // 4. Otherwise pass priority
         if candidates.contains(&Decision::PassPriority) {
             return Decision::PassPriority;
         }
@@ -636,11 +644,19 @@ fn find_card_cmc_by_group(
     group_id: GroupId,
     cache: &mut HashMap<String, u32>,
 ) -> u32 {
+    // A spell is cast from the hand, or from outside it: the command zone, a graveyard or exile.
     let kind = view
         .players
         .get(seat)
         .and_then(|p| p.hand.as_ref())
         .and_then(|groups| groups.iter().find(|g| g.id == group_id))
+        .or_else(|| view.command.iter().find(|g| g.id == group_id))
+        .or_else(|| {
+            view.players
+                .get(seat)
+                .and_then(|p| p.graveyard.iter().find(|g| g.id == group_id))
+        })
+        .or_else(|| view.exile.iter().find(|g| g.id == group_id))
         .and_then(|g| g.state.kind.clone());
 
     if let Some(mtg_core::object::ObjectKind::Card(cid)) = kind {
