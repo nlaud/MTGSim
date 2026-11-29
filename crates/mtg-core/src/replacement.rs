@@ -740,6 +740,15 @@ impl Game {
 
     /// Executes an event after all applicable replacement effects have been applied.
     pub fn execute_final_event(&mut self, event: PendingEvent) {
+        // A commander that would go to a hand or library may go to the command zone instead
+        // (rule 903.9b), which its owner chooses first.
+        if let Some(event) = self.intercept_commander_zone_change(event) {
+            self.execute_final_event_inner(event);
+        }
+    }
+
+    /// Executes an event without asking about the command zone again.
+    pub(crate) fn execute_final_event_inner(&mut self, event: PendingEvent) {
         match event {
             PendingEvent::EntersBattlefield {
                 object,
@@ -857,6 +866,15 @@ impl Game {
                             landed =
                                 Some(self.exile.insert(group.state, group.qty, false, exile_gid));
                         }
+                        ZoneId::Command => {
+                            let command_gid = self.gen_group_id();
+                            landed = Some(self.command.insert(
+                                group.state,
+                                group.qty,
+                                false,
+                                command_gid,
+                            ));
+                        }
                         ZoneId::Graveyard(owner) => {
                             self.players[owner].graveyard.push_top(group);
                             landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
@@ -972,7 +990,7 @@ impl Game {
                 target,
                 amount,
                 qty,
-                ..
+                is_combat,
             } => {
                 if amount > Qty::ZERO {
                     // A shield counter is removed instead of the permanent being dealt damage.
@@ -984,6 +1002,9 @@ impl Game {
                     match target {
                         TargetChoice::Player(p) => {
                             self.players[p.0].life -= &amount;
+                            if is_combat {
+                                self.record_commander_damage(source, p.0, &amount);
+                            }
                             self.game_events.push(GameEvent {
                                 kind: GameEventKind::Damage {
                                     source,

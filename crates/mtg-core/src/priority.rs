@@ -129,6 +129,27 @@ impl Game {
                 });
             }
         }
+        // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
+        for group in &self.command.groups {
+            if group.state.owner.0 == seat
+                && let Some(commander) = group.state.commander
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+            {
+                let tax = ManaCost {
+                    generic: self.commander_tax(commander),
+                    ..ManaCost::default()
+                };
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.add(&tax)],
+                });
+            }
+        }
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)

@@ -814,7 +814,8 @@ pub fn check_decision_request_has_legal_answer(
         | DecisionRequest::PayWard { .. }
         | DecisionRequest::PayUnless { .. }
         | DecisionRequest::ChooseCopy { .. }
-        | DecisionRequest::ChooseLegend { .. } => Ok(()),
+        | DecisionRequest::ChooseLegend { .. }
+        | DecisionRequest::ChooseCommandZone { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -1152,6 +1153,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 .get(pick)
                 .map(|&keep| Decision::ChooseLegend { keep })
         }
+        DecisionRequest::ChooseCommandZone { .. } => Some(Decision::ChooseCommandZone {
+            move_it: rng.next_bounded(2) == 0,
+        }),
         DecisionRequest::GameOver(_) => None,
     }
 }

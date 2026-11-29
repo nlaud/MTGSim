@@ -620,6 +620,10 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseLegend { keep });
             }
         }
+        DecisionRequest::ChooseCommandZone { .. } => {
+            raw.push(Decision::ChooseCommandZone { move_it: true });
+            raw.push(Decision::ChooseCommandZone { move_it: false });
+        }
         DecisionRequest::GameOver(_) => {
             return Vec::new();
         }
@@ -634,6 +638,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             | DecisionRequest::ChooseReplacement { .. }
             | DecisionRequest::OrderTriggers { .. }
             | DecisionRequest::ChooseLegend { .. }
+            | DecisionRequest::ChooseCommandZone { .. }
             | DecisionRequest::ChooseCopy { .. }
     );
     let mut verified: Vec<Decision> = if legal_by_construction {
@@ -1099,6 +1104,13 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .collect();
             Box::new(list.into_iter())
         }
+        DecisionRequest::ChooseCommandZone { .. } => Box::new(
+            [
+                Decision::ChooseCommandZone { move_it: true },
+                Decision::ChooseCommandZone { move_it: false },
+            ]
+            .into_iter(),
+        ),
         DecisionRequest::GameOver(_) => Box::new(std::iter::empty()),
     }
 }

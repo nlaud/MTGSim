@@ -273,6 +273,16 @@ pub struct Game {
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
+    /// How many times each commander has been cast from the command zone (rule 903.8), by
+    /// commander identity.
+    pub commander_casts: Vec<u32>,
+    /// The combat damage each commander has dealt to each player, by commander identity and
+    /// then seat (rule 903.10a).
+    pub commander_damage: Vec<Vec<Qty>>,
+    /// Commanders in a graveyard or exile whose owner chose to leave them there (rule 903.9a).
+    pub commander_declined: Vec<GroupId>,
+    /// A commander that waits for its owner to choose the command zone (rule 903.9).
+    pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
     /// What each copy effect copied, so the table can show the art of the copied object.
@@ -362,6 +372,10 @@ impl Clone for Game {
             characteristics_generation: self.characteristics_generation,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: self.pending_replacement.clone(),
+            commander_casts: self.commander_casts.clone(),
+            commander_damage: self.commander_damage.clone(),
+            commander_declined: self.commander_declined.clone(),
+            pending_command_zone: self.pending_command_zone.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
@@ -491,6 +505,10 @@ impl Game {
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
+            commander_casts: Vec::new(),
+            commander_damage: Vec::new(),
+            commander_declined: Vec::new(),
+            pending_command_zone: None,
             pending_enter_copy: None,
             copy_art: Vec::new(),
             pending_retarget: None,
@@ -509,6 +527,8 @@ impl Game {
             optional_accepted: None,
             log_events: Vec::new(),
         };
+
+        game.place_commanders();
 
         for seat in 0..player_count {
             let total = game.players[seat]
@@ -2020,6 +2040,12 @@ impl Game {
                                 g.state.on_an_adventure && g.state.owner == PlayerId(seat)
                             })
                         })
+                        // A commander is cast from the command zone (rule 903.8).
+                        .or_else(|| {
+                            self.command.find(group_id).filter(|g| {
+                                g.state.commander.is_some() && g.state.owner == PlayerId(seat)
+                            })
+                        })
                         .and_then(|g| match &g.state.kind {
                             ObjectKind::Card(id) => Some(id.clone()),
                             _ => None,
@@ -3340,6 +3366,12 @@ impl Game {
                 }
                 Ok(())
             }
+            Decision::ChooseCommandZone { move_it } => {
+                self.answer_command_zone(move_it)?;
+                self.decision_log
+                    .push(Decision::ChooseCommandZone { move_it });
+                Ok(())
+            }
             Decision::ChooseLegend { keep } => {
                 let Some(DecisionRequest::ChooseLegend { options, .. }) =
                     self.pending_request.clone()
@@ -3819,13 +3851,40 @@ impl Game {
 
             rng.shuffle(&mut remaining_cards);
 
+            // A commander that went to a hand or library is known to every player, so the
+            // redeal keeps it where it is (rule 903.3).
+            let kept_hand: Vec<Group> = if p_idx != seat {
+                det.players[p_idx]
+                    .hand
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.commander.is_some())
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let kept_library: Vec<Group> = det.players[p_idx]
+                .library
+                .runs
+                .iter()
+                .filter(|g| g.state.commander.is_some())
+                .cloned()
+                .collect();
+
             if p_idx != seat {
                 let target_hand_count = det.players[p_idx]
                     .hand
                     .total_count()
                     .to_usize()
-                    .unwrap_or(0);
+                    .unwrap_or(0)
+                    .saturating_sub(kept_hand.len());
                 det.players[p_idx].hand.groups.clear();
+                for g in kept_hand {
+                    let gid = GroupId(det.next_group_id);
+                    det.next_group_id += 1;
+                    det.players[p_idx].hand.insert(g.state, g.qty, false, gid);
+                }
                 for _ in 0..target_hand_count {
                     let cid = remaining_cards.pop().unwrap_or_else(|| {
                         det.decks
@@ -3844,7 +3903,8 @@ impl Game {
                 .library
                 .total_count()
                 .to_usize()
-                .unwrap_or(0);
+                .unwrap_or(0)
+                .saturating_sub(kept_library.len());
             det.players[p_idx].library.runs.clear();
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
@@ -3869,6 +3929,9 @@ impl Game {
                 det.players[p_idx]
                     .library
                     .push_bottom(Group::new(gid, qty, state));
+            }
+            for g in kept_library {
+                det.players[p_idx].library.push_top(g);
             }
         }
 

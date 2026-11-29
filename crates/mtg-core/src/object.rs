@@ -175,6 +175,11 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub half_chosen: bool,
+    /// Which commander this card is (rule 903.3): an index into the commanders of the game.
+    /// The designation stays with the card through every zone change, and a copy of the card
+    /// never has it (rule 903.3d).
+    #[serde(default)]
+    pub commander: Option<usize>,
 }
 
 impl ObjectState {
@@ -197,6 +202,7 @@ impl ObjectState {
         let old = std::mem::replace(self, Self::new_card(String::new(), self.owner));
         self.kind = old.kind;
         self.is_copy = old.is_copy;
+        self.commander = old.commander;
     }
 
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
@@ -233,6 +239,7 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            commander: None,
         }
     }
 
@@ -270,6 +277,7 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            commander: None,
         }
     }
 
@@ -307,6 +315,7 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            commander: None,
         }
     }
 

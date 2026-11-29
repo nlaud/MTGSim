@@ -294,6 +294,18 @@ pub enum DecisionRequest {
         name: String,
         options: Vec<GroupId>,
     },
+    /// The owner of a commander may put it into the command zone instead of where it goes
+    /// (rules 903.9a and 903.9b): a commander in a graveyard or in exile since the last
+    /// state-based action check, or one that would go to its owner's hand or library.
+    /// `object` is the commander as it is now.
+    ChooseCommandZone {
+        seat: usize,
+        object: GroupId,
+        /// Which commander it is.
+        commander: usize,
+        /// The zone it is in now, or is about to go to when it would go to a hand or library.
+        zone: crate::zone::ZoneId,
+    },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
@@ -351,6 +363,7 @@ impl DecisionRequest {
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
             DecisionRequest::ChooseLegend { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseCommandZone { seat, .. } => Some(*seat),
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
@@ -564,6 +577,10 @@ pub enum Decision {
     /// The legendary permanent to keep: one object of this pile stays (rule 704.5j).
     ChooseLegend {
         keep: GroupId,
+    },
+    /// Answers a commander's move to the command zone: true puts it there (rules 903.9a, 903.9b).
+    ChooseCommandZone {
+        move_it: bool,
     },
     /// Begin recording a sequence of decisions for a loop shortcut (rule 733).
     StartRecording,

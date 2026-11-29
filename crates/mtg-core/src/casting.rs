@@ -416,6 +416,8 @@ impl Game {
                 self.players[seat].graveyard.find(group_id)
             } else if let Some(g) = self.exile.find(group_id) {
                 Some(g)
+            } else if let Some(g) = self.command.find(group_id) {
+                Some(g)
             } else {
                 self.players[seat].hand.find(group_id)
             }?;
@@ -430,7 +432,8 @@ impl Game {
                     .get(pending.face_index.unwrap_or(0))
                     .unwrap_or(&def.face)
             };
-            let base = Self::spell_base_cost(&def, active_face, pending);
+            let base = Self::spell_base_cost(&def, active_face, pending)
+                .add(&self.commander_tax_cost(group_id));
             let kicker = Self::spell_kicker_cost(active_face, pending);
             Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
         };
@@ -598,6 +601,8 @@ impl Game {
         let group = if is_flashback {
             self.players[seat].graveyard.find(group_id)
         } else if let Some(g) = self.exile.find(group_id) {
+            Some(g)
+        } else if let Some(g) = self.command.find(group_id) {
             Some(g)
         } else {
             self.players[seat].hand.find(group_id)
@@ -843,7 +848,9 @@ impl Game {
         }
 
         // 5. Total cost determination (Rule 601.2f)
-        let base_cost = Self::spell_base_cost(&def, active_face, pending);
+        // A commander cast from the command zone costs more for each earlier cast (rule 903.8).
+        let base_cost = Self::spell_base_cost(&def, active_face, pending)
+            .add(&self.commander_tax_cost(group_id));
         let kicker_cost = Self::spell_kicker_cost(active_face, pending);
 
         let x_u32 = pending
@@ -1112,6 +1119,7 @@ impl Game {
             .map(|p| p.is_flashback)
             .unwrap_or(false);
         let is_exile = self.exile.find(spell_group_id).is_some();
+        let is_command = self.command.find(spell_group_id).is_some();
         let (split_group, from_zone) = if is_flashback {
             let sg = self.players[seat]
                 .graveyard
@@ -1124,6 +1132,12 @@ impl Game {
                 .split_off(spell_group_id, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
             (sg, ZoneId::Exile)
+        } else if is_command {
+            let sg = self
+                .command
+                .split_off(spell_group_id, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
+            (sg, ZoneId::Command)
         } else {
             let sg = self.players[seat]
                 .hand
@@ -1145,6 +1159,11 @@ impl Game {
             .record(spell_group_id, split_group.state.clone(), from_zone);
 
         let mut stack_state = split_group.state;
+        if from_zone == ZoneId::Command
+            && let Some(commander) = stack_state.commander
+        {
+            self.record_commander_cast(seat, commander, &card_id);
+        }
         stack_state.targets = targets;
         if let Some(ref pending) = self.pending_cast {
             stack_state.chosen_modes = pending.chosen_modes.clone();

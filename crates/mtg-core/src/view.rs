@@ -78,6 +78,9 @@ pub struct ObjectViewState {
     /// Whether the spell on the stack was cast with flashback (rule 702.34).
     #[serde(default)]
     pub cast_with_flashback: bool,
+    /// Which commander this card is, when it is one (rule 903.3).
+    #[serde(default)]
+    pub commander: Option<usize>,
 }
 
 /// Sanitized view of a counted group.
@@ -145,6 +148,7 @@ impl GroupView {
                 chosen_modes: g.state.chosen_modes.clone(),
                 kicker_paid: g.state.kicker_paid,
                 cast_with_flashback: g.state.cast_with_flashback,
+                commander: g.state.commander,
             },
         }
     }
@@ -185,6 +189,10 @@ pub struct SeatView {
     pub stack: Vec<GroupView>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
+    /// Each commander: how often it was cast from the command zone, its tax now and the combat
+    /// damage each player took from it (rules 903.8 and 903.10a).
+    #[serde(default)]
+    pub commanders: Vec<crate::commander::CommanderView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -248,6 +256,10 @@ pub struct FullView {
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
+    /// Each commander: how often it was cast from the command zone, its tax now and the combat
+    /// damage each player took from it (rules 903.8 and 903.10a).
+    #[serde(default)]
+    pub commanders: Vec<crate::commander::CommanderView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -338,6 +350,7 @@ impl Game {
                 .iter()
                 .map(GroupView::from_group)
                 .collect(),
+            commanders: self.commander_views(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
@@ -402,6 +415,7 @@ impl Game {
             stack: self.stack.runs.clone(),
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
+            commanders: self.commander_views(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),

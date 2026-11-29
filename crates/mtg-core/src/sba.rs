@@ -115,14 +115,21 @@ impl Game {
             }
 
             // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
+            // Rule 704.6c: a player dealt enough combat damage by one commander loses.
+            let commander_losers = self.commander_damage_losers();
             let mut newly_lost = Vec::new();
             for player in &mut self.players {
-                if !player.lost && (player.life <= Qty::ZERO || player.drew_from_empty) {
+                let commander_loss = commander_losers.contains(&player.seat);
+                if !player.lost
+                    && (player.life <= Qty::ZERO || player.drew_from_empty || commander_loss)
+                {
                     player.lost = true;
                     changed = true;
                     let seat = player.seat;
                     let reason = if player.drew_from_empty {
                         "Drew from empty library".to_string()
+                    } else if player.life > Qty::ZERO && commander_loss {
+                        "Dealt too much combat damage by one commander".to_string()
                     } else {
                         "Life total reached 0 or less".to_string()
                     };
@@ -420,6 +427,12 @@ impl Game {
                 if self.pending_request.is_some() {
                     return None;
                 }
+            }
+
+            // Rule 903.9a: a commander in a graveyard or exile may go to the command zone.
+            if !changed && let Some(request) = self.commander_zone_request() {
+                self.pending_request = Some(request);
+                return None;
             }
 
             // Rule 704.5j: the legend rule. A pile of identical copies keeps one without a
@@ -771,6 +784,13 @@ impl Game {
             if pt.controller == seat {
                 self.pending_trigger = None;
             }
+        }
+        if self
+            .pending_command_zone
+            .as_ref()
+            .is_some_and(|p| p.seat == seat)
+        {
+            self.pending_command_zone = None;
         }
         if let Some(ref pr) = self.pending_replacement {
             if pr.seat == seat {

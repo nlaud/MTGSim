@@ -158,6 +158,12 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             }
         }
         Decision::ChooseLegend { .. } => "Legend rule choice".to_string(),
+        Decision::ChooseCommandZone { move_it } => if *move_it {
+            "Commander to the command zone"
+        } else {
+            "Commander stays"
+        }
+        .to_string(),
         Decision::ChooseCopy { .. } => "Choose copy".to_string(),
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
