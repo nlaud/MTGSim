@@ -66,6 +66,8 @@ pub fn validate_deck(
     format: FormatKey,
     db: Option<&CardDatabase>,
 ) -> ValidationReport {
+    let format_preset = format.format(2);
+    let deck_rules = &format_preset.deck;
     let mut resolved_entries = Vec::new();
     let mut problems = Vec::new();
 
@@ -116,7 +118,7 @@ pub fn validate_deck(
         let mut face_count = 1u32;
 
         // Section allowance check
-        if !format.allows_section(entry.section) {
+        if !deck_rules.allows_section(entry.section) {
             problems.push(ValidationProblem {
                 target: format!("Line {}", entry.line_number),
                 line_number: Some(entry.line_number),
@@ -203,7 +205,7 @@ pub fn validate_deck(
 
                     // Legality check
                     let mut is_restricted = false;
-                    if let Some(scryfall_key) = format.scryfall_key() {
+                    if let Some(scryfall_key) = deck_rules.legality_key {
                         let status = card
                             .legalities
                             .get(scryfall_key)
@@ -333,44 +335,52 @@ pub fn validate_deck(
     }
 
     // 3. Deck and sideboard size limits
-    if format == FormatKey::Commander {
-        let total = deck_count + commander_count;
-        if total != 100 {
-            problems.push(ValidationProblem {
-                target: "Deck".to_string(),
-                line_number: None,
-                message: format!("{total} cards. Commander decks must have exactly 100 cards."),
-                is_unknown: false,
-                unknown_name: None,
-                candidates: None,
-            });
-        }
-        if sideboard_count > 0 {
-            problems.push(ValidationProblem {
-                target: "Sideboard".to_string(),
-                line_number: None,
-                message: "Commander decks do not have a sideboard.".to_string(),
-                is_unknown: false,
-                unknown_name: None,
-                candidates: None,
-            });
-        }
-    } else if format != FormatKey::Freeform {
-        if deck_count < format.min_deck_size() {
+    if let Some(cmd_rules) = &deck_rules.commander {
+        let total = if cmd_rules.count_includes_commander {
+            deck_count + commander_count
+        } else {
+            deck_count
+        };
+        if total != deck_rules.min_size {
             problems.push(ValidationProblem {
                 target: "Deck".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The minimum is {}.",
-                    deck_count,
-                    format.min_deck_size()
+                    "{} cards. {} decks must have exactly {} cards.",
+                    total,
+                    format.display_name(),
+                    deck_rules.min_size
                 ),
                 is_unknown: false,
                 unknown_name: None,
                 candidates: None,
             });
         }
-        if let Some(max_sb) = format.max_sideboard_size()
+        if sideboard_count > 0 && deck_rules.sideboard_max == Some(0) {
+            problems.push(ValidationProblem {
+                target: "Sideboard".to_string(),
+                line_number: None,
+                message: format!("{} decks do not have a sideboard.", format.display_name()),
+                is_unknown: false,
+                unknown_name: None,
+                candidates: None,
+            });
+        }
+    } else if deck_rules.min_size > 0 {
+        if deck_count < deck_rules.min_size {
+            problems.push(ValidationProblem {
+                target: "Deck".to_string(),
+                line_number: None,
+                message: format!(
+                    "{} cards. The minimum is {}.",
+                    deck_count, deck_rules.min_size
+                ),
+                is_unknown: false,
+                unknown_name: None,
+                candidates: None,
+            });
+        }
+        if let Some(max_sb) = deck_rules.sideboard_max
             && sideboard_count > max_sb
         {
             problems.push(ValidationProblem {
