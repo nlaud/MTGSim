@@ -105,6 +105,7 @@ async fn test_candidates_and_all_legal_decisions_for_2_3_4_seats() {
                 starting_hand_size: 7,
                 max_hand_size: 7,
                 player_count,
+                ..Default::default()
             };
 
             let mut game =
@@ -184,6 +185,7 @@ async fn test_play_game_runs_to_completion_or_cap() {
             starting_hand_size: 7,
             max_hand_size: 7,
             player_count,
+            ..Default::default()
         };
 
         let caps = GameCaps {

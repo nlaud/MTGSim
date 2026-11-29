@@ -2125,6 +2125,7 @@ mod tests {
             starting_life: Qty::from(20),
             starting_hand_size: 7,
             max_hand_size: 7,
+            ..Default::default()
         };
 
         let deck0 = vec!["test-land".to_string(), "test-creature".to_string()];

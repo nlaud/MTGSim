@@ -148,6 +148,7 @@ pub fn mirror_match(
             starting_hand_size: 7,
             max_hand_size: 7,
             player_count: 2,
+            ..Default::default()
         },
         caps: GameCaps {
             max_turns: 60,

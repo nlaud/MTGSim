@@ -20,6 +20,7 @@ fn config(player_count: usize) -> FormatConfig {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     }
 }
 

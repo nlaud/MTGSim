@@ -41,6 +41,7 @@ fn generate_played_replay(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
     let mut deck = Vec::new();
     for _ in 0..20 {
@@ -178,6 +179,7 @@ fn checkpoints_make_frame_10000_answer_fast() {
         starting_hand_size: 7,
         max_hand_size: 100_000,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["synthetic-plains".to_string(); 15_000],
@@ -296,6 +298,7 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["synthetic-plains".to_string(); 40],

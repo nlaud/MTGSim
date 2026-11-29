@@ -24,6 +24,7 @@ fn new_game(catalog: SimpleCatalog, max_hand: usize) -> Game {
         starting_life: Qty::from(20),
         starting_hand_size: 0,
         max_hand_size: max_hand,
+        ..Default::default()
     };
     let mut game = Game::new(config, vec![vec![], vec![]], 7, Arc::new(catalog)).expect("game new");
     game.stage = GameStage::Play;

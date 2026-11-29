@@ -26,6 +26,7 @@ async fn run_hidden_info_determinization_check(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
 
     let mut game = Game::new(config, decks, seed, catalog).expect("create game");
@@ -209,6 +210,7 @@ async fn test_measure_search_bot_decision_time() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
 
     let mut game = Game::new(

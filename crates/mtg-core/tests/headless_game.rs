@@ -37,6 +37,7 @@ fn play_headless_game(player_count: usize, target_turns: u32) {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
     let decks = vec![make_test_deck(); player_count];
     let seed = 42 + player_count as u64;
@@ -208,6 +209,7 @@ fn test_hidden_card_ids_never_appear_in_seat_view() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["viewer-card".to_string(); 40],
@@ -265,6 +267,7 @@ fn test_move_objects_log_masking_and_zone_wording() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["secret-card".to_string(); 40],
@@ -382,6 +385,7 @@ fn test_log_counts_every_card_of_a_counted_group_after_a_mulligan() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![make_test_deck(), make_test_deck()];
     let mut game = Game::new(config, decks, 7, make_synthetic_catalog()).expect("create game");

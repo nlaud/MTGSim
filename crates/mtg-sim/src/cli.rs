@@ -229,6 +229,7 @@ pub fn format_config(format: FormatKey, players: usize) -> FormatConfig {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: players,
+        ..Default::default()
     }
 }
 

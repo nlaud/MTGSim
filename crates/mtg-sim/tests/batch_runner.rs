@@ -24,6 +24,7 @@ async fn test_identical_game_records_for_1_and_8_threads() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
 
     let spec_base = BatchSpec {
@@ -239,6 +240,7 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
             starting_hand_size: 7,
             max_hand_size: 7,
             player_count: seats,
+            ..Default::default()
         };
 
         let pool: Vec<Entrant> = (0..=seats)
@@ -325,6 +327,7 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
             starting_hand_size: 7,
             max_hand_size: 7,
             player_count: seats,
+            ..Default::default()
         };
 
         let pool: Vec<Entrant> = (0..=seats)

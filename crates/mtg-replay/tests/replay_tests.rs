@@ -43,6 +43,7 @@ fn run_game(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
     let decks = vec![make_test_deck(); player_count];
     let mut game = Game::new(config, decks, seed, catalog).expect("create game");
@@ -116,6 +117,7 @@ fn run_greedy_game(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![make_test_deck(); 2];
     let mut game = Game::new(config, decks, seed, catalog).expect("create game");
