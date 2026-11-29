@@ -9,6 +9,7 @@ export const ALL_FORMATS: FormatKey[] = [
   'vintage',
   'pauper',
   'commander',
+  'brawl',
   'freeform',
 ];
 
@@ -20,5 +21,6 @@ export const FORMAT_LABELS: Record<FormatKey, string> = {
   vintage: 'Vintage',
   pauper: 'Pauper',
   commander: 'Commander',
+  brawl: 'Brawl',
   freeform: 'Freeform',
 };

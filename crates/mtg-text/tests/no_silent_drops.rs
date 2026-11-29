@@ -506,3 +506,36 @@ fn up_to_is_rejected_not_dropped() {
         .is_err()
     );
 }
+
+#[test]
+fn deckbuilding_abilities_parsed_and_audited_without_error() {
+    let abilities = [
+        "Partner",
+        "Partner (You can have two commanders if both have partner.)",
+        "Partner with Synthetic Ally",
+        "Partner with Synthetic Ally (When this creature enters, target player may search.)",
+        "Partner - Friends forever",
+        "Partner - Character select",
+        "Choose a Background",
+        "Doctor's companion",
+        "~ can be your commander.",
+        "A deck can have any number of cards named ~.",
+        "Companion - Each permanent card in your starting deck has mana value 2 or less.",
+    ];
+
+    for text in abilities {
+        let f = parse(
+            "Invented Legend",
+            Some("{2}{W}"),
+            "Legendary Creature - Human",
+            text,
+            Some(("2", "2")),
+        )
+        .expect("should parse deckbuilding ability without error");
+        let mismatches = mtg_text::audit::audit_face("Invented Legend", Some(text), &f);
+        assert!(
+            mismatches.is_empty(),
+            "mismatches for text '{text}': {mismatches:?}"
+        );
+    }
+}

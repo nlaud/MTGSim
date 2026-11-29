@@ -8,7 +8,7 @@ use crate::grammar::stream::TokenStream;
 use crate::grammar::verb::{
     parse_copy_exceptions, parse_grants, parse_verb_clause, parse_verb_clause_for, verb_subject,
 };
-use crate::registry::parse_keyword;
+use crate::registry::{is_deckbuilding_keyword, parse_keyword};
 use crate::tokenize::Token;
 use mtg_ir::replacement::{AsEntersChoice, DrawReplacementAction};
 use mtg_ir::zone::ZoneKind;
@@ -18,6 +18,7 @@ use mtg_ir::zone::ZoneKind;
 pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::keyword::KeywordId>> {
     let cp = stream.checkpoint();
     let mut keywords = Vec::new();
+    let mut matched_any = false;
 
     while stream.has_more() {
         if stream.peek_token() == Some(&Token::Period) {
@@ -47,12 +48,19 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
                         stream.next();
                         stream.next();
                         matched = true;
+                    } else if is_deckbuilding_keyword(&combined) {
+                        stream.next();
+                        stream.next();
+                        matched = true;
                     }
                 }
             }
             if !matched {
                 if let Some(kw) = parse_keyword(&w1_lower) {
                     keywords.push(kw);
+                    stream.next();
+                    matched = true;
+                } else if is_deckbuilding_keyword(&w1_lower) {
                     stream.next();
                     matched = true;
                 }
@@ -63,9 +71,10 @@ pub fn try_parse_keyword_line(stream: &mut TokenStream) -> Option<Vec<mtg_ir::ke
             stream.restore(cp);
             return None;
         }
+        matched_any = true;
     }
 
-    if keywords.is_empty() {
+    if keywords.is_empty() && !matched_any {
         stream.restore(cp);
         None
     } else {
