@@ -8,10 +8,12 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_cards::{CardDatabase, DeckSection, parse_decklist, validate_deck};
+use mtg_cards::{CardDatabase, DeckSection, FormatKey, parse_decklist, validate_deck};
 use mtg_core::protocol::PROTOCOL_VERSION;
 use mtg_core::rng::Rng;
-use mtg_core::{CardCatalog, Decision, DecisionRequest, Game, SimpleCatalog, replay};
+use mtg_core::{
+    CardCatalog, Decision, DecisionRequest, FormatConfig, Game, SeatDeck, SimpleCatalog, replay,
+};
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
 use mtg_sim::runner::EliminationOrder;
 use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
@@ -170,17 +172,25 @@ fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<Simpl
     Ok(catalog)
 }
 
-/// Resolves a deck slug to the oracle ids of its main deck, one entry per card.
-fn resolve_deck(state: &AppState, slug: &str) -> Result<Vec<String>, String> {
+/// A deck of a game: what one seat brings, and the format the deck was saved for.
+struct ResolvedDeck {
+    slug: String,
+    format: FormatKey,
+    seat: SeatDeck,
+}
+
+/// Resolves a deck slug to the oracle ids of its main deck, one entry per card, with its
+/// commanders and companion.
+fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     let detail = state
         .deck_store
         .get(slug)?
         .ok_or_else(|| format!("Deck '{slug}' not found"))?;
     let parsed = parse_decklist(&detail.text);
     let report = validate_deck(&parsed, detail.format, Some(&state.db));
-    let mut cards = Vec::new();
+    let mut seat = SeatDeck::default();
     for entry in &report.entries {
-        if entry.section != DeckSection::Deck {
+        if entry.section == DeckSection::Sideboard {
             continue;
         }
         let oracle_id = entry.oracle_id.clone().ok_or_else(|| {
@@ -189,14 +199,100 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<Vec<String>, String> {
                 entry.typed_name
             )
         })?;
-        for _ in 0..entry.quantity {
-            cards.push(oracle_id.clone());
+        match entry.section {
+            DeckSection::Deck => {
+                seat.main
+                    .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
+            }
+            DeckSection::Commander => {
+                seat.commanders
+                    .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
+            }
+            DeckSection::Companion => seat.companion = Some(oracle_id),
+            DeckSection::Sideboard => {}
         }
     }
-    if cards.is_empty() {
+    if seat.main.is_empty() {
         return Err(format!("Deck '{slug}' has no cards"));
     }
-    Ok(cards)
+    Ok(ResolvedDeck {
+        slug: slug.to_string(),
+        format: detail.format,
+        seat,
+    })
+}
+
+/// The rules of a new game: the format, and a note when the choice was not obvious.
+struct GameRules {
+    format: FormatKey,
+    config: FormatConfig,
+    note: Option<String>,
+}
+
+/// Works out the rules of a game from the request and its decks.
+fn game_rules(
+    requested: Option<FormatKey>,
+    given: Option<FormatConfig>,
+    decks: &[ResolvedDeck],
+) -> Result<GameRules, String> {
+    let seats = decks.len();
+    if let Some(format) = requested.filter(|f| *f != FormatKey::Freeform) {
+        let wrong: Vec<String> = decks
+            .iter()
+            .filter(|d| d.format != format)
+            .map(|d| format!("'{}' ({})", d.slug, d.format.display_name()))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(format!(
+                "The game is {}, but these decks are for another format: {}",
+                format.display_name(),
+                wrong.join(", ")
+            ));
+        }
+    }
+    let shared = decks
+        .first()
+        .map(|d| d.format)
+        .filter(|f| decks.iter().all(|d| d.format == *f));
+    let (format, note) = match (requested, shared) {
+        (Some(format), _) | (None, Some(format)) => (format, None),
+        (None, None) => (
+            FormatKey::Freeform,
+            Some(
+                "The decks are for different formats, so the game uses Freeform rules".to_string(),
+            ),
+        ),
+    };
+    let preset = format.format(seats);
+    if !preset.players.contains(&seats) {
+        return Err(format!(
+            "{} needs {} to {} seats, got {seats}",
+            format.display_name(),
+            preset.players.start(),
+            preset.players.end()
+        ));
+    }
+    if preset.game.commander.is_some()
+        && let Some(deck) = decks.iter().find(|d| d.seat.commanders.is_empty())
+    {
+        return Err(format!(
+            "Deck '{}' has no commander, which {} needs",
+            deck.slug,
+            format.display_name()
+        ));
+    }
+    let config = match given {
+        Some(config) if config.player_count != seats => {
+            return Err("Format player count must match the number of decks".to_string());
+        }
+        Some(config) => config,
+        None => preset.game,
+    };
+    Ok(GameRules {
+        format,
+        config,
+        note,
+    })
 }
 
 pub async fn handle_game_create(
@@ -206,16 +302,6 @@ pub async fn handle_game_create(
     let seats = req.deck_slugs.len();
     if seats < 2 {
         return error_response(StatusCode::BAD_REQUEST, "A game needs at least two seats");
-    }
-    let given = req.config.is_some();
-    let mut config = req.config.unwrap_or_default();
-    if !given {
-        config.player_count = seats;
-    } else if config.player_count != seats {
-        return error_response(
-            StatusCode::BAD_REQUEST,
-            "Format player count must match the number of decks",
-        );
     }
     let seed = req.seed.unwrap_or_else(|| state.games.next_seed());
     let bot_names = match req.bots {
@@ -250,29 +336,44 @@ pub async fn handle_game_create(
 
     let worker_state = state.clone();
     let slugs = req.deck_slugs;
+    let (requested, given) = (req.format, req.config);
     let built = tokio::task::spawn_blocking(
-        move || -> Result<(Game, BotSeats, EliminationOrder), String> {
+        move || -> Result<(Game, BotSeats, EliminationOrder, GameRules), String> {
             let mut decks = Vec::new();
             for slug in &slugs {
                 decks.push(resolve_deck(&worker_state, slug)?);
             }
-            let ids: BTreeSet<String> = decks.iter().flatten().cloned().collect();
+            let rules = game_rules(requested, given, &decks)?;
+            let seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
+            let ids: BTreeSet<String> = seat_decks
+                .iter()
+                .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+                .cloned()
+                .collect();
             let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
-            let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+            let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
             let mut eliminations = EliminationOrder::new(game.players.len());
             game.advance();
             eliminations.observe(&game);
             bot_seats.play(&mut game, &mut eliminations);
-            Ok((game, bot_seats, eliminations))
+            Ok((game, bot_seats, eliminations, rules))
         },
     )
     .await;
 
     match built {
-        Ok(Ok((game, bot_seats, eliminations))) => {
+        Ok(Ok((game, bot_seats, eliminations, rules))) => {
             let game_id = state.games.insert(game, bot_seats, eliminations);
-            (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
+            (
+                StatusCode::CREATED,
+                Json(CreateGameResponse {
+                    game_id,
+                    format: rules.format,
+                    note: rules.note,
+                }),
+            )
+                .into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
         Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Game creation failed"),
@@ -285,7 +386,13 @@ pub async fn handle_game_replay_start(
 ) -> Response {
     let worker_state = state.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<Game, String> {
-        let ids: BTreeSet<String> = req.replay.decks.iter().flatten().cloned().collect();
+        let ids: BTreeSet<String> = req
+            .replay
+            .seat_decks()
+            .iter()
+            .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+            .cloned()
+            .collect();
         let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
         replay(&req.replay, catalog, req.upto).map_err(|e| e.to_string())
     })
@@ -297,8 +404,21 @@ pub async fn handle_game_replay_start(
             // known: the seats that have lost by now leave together.
             let mut eliminations = EliminationOrder::new(game.players.len());
             eliminations.observe(&game);
+            let format = if game.config.commander.is_some() {
+                FormatKey::Commander
+            } else {
+                FormatKey::Freeform
+            };
             let game_id = state.games.insert(game, BotSeats::none(), eliminations);
-            (StatusCode::CREATED, Json(CreateGameResponse { game_id })).into_response()
+            (
+                StatusCode::CREATED,
+                Json(CreateGameResponse {
+                    game_id,
+                    format,
+                    note: None,
+                }),
+            )
+                .into_response()
         }
         Ok(Err(message)) => error_response(StatusCode::BAD_REQUEST, &message),
         Err(_) => error_response(StatusCode::INTERNAL_SERVER_ERROR, "Replay failed"),

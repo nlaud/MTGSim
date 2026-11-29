@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { listDecks, startRun } from '../api';
-import { ALL_FORMATS, FORMAT_LABELS } from '../formats';
+import { ALL_FORMATS, FORMAT_LABELS, defaultSeats, seatRange } from '../formats';
+import { useFormats } from '../hooks/useFormats';
 import type { DeckSummary } from '../generated/DeckSummary';
 import type { FormatKey } from '../generated/FormatKey';
 import './replayBrowser.css';
@@ -82,6 +83,18 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
   const [games, setGames] = useState('1000');
   const [seed, setSeed] = useState('1');
   const [format, setFormat] = useState<FormatKey>('freeform');
+  const formats = useFormats();
+  const seatOptions = seatRange(formats?.find((f) => f.key === format));
+  const chooseFormat = (next: FormatKey) => {
+    setFormat(next);
+    const options = seatRange(formats?.find((f) => f.key === next));
+    const wanted = defaultSeats(next);
+    setPlayers((current) => {
+      if (next === 'commander' || next === 'brawl')
+        return options.includes(wanted) ? wanted : current;
+      return options.includes(current) ? current : (options[0] ?? current);
+    });
+  };
   const [keep, setKeep] = useState<KeepChoice>('all');
   const [sample, setSample] = useState('100');
   const [starting, setStarting] = useState(false);
@@ -238,7 +251,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
             }}
             aria-label="Seats"
           >
-            {[2, 3, 4].map((n) => (
+            {seatOptions.map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -276,7 +289,7 @@ export function NewRunForm({ onStarted }: NewRunFormProps) {
           <select
             value={format}
             onChange={(e) => {
-              setFormat(e.target.value as FormatKey);
+              chooseFormat(e.target.value as FormatKey);
             }}
             aria-label="Format"
           >

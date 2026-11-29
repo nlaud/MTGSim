@@ -57,6 +57,27 @@ A decision is a tagged object, `action` names the kind.
 The kind has to fit the request: `mulligan` is answered with `keep` or `mulligan`, `priority` with `passPriority`, `playLand`, `castSpell` or `activateAbility`, and so on.
 See `decisionRequest` and `decision` in `apps/web/src/generated` for every shape.
 
+## Multiplayer and Commander
+
+A game has 2 to 6 seats.
+`hello` has `playerCount`, and `gameOver` has one placement for every seat.
+A seat that has left the game (it lost or conceded) never gets a decision request again, and its objects are gone from the views (rule 800.4a).
+
+Three decisions and one request belong to these games:
+
+- `concede` gives up the game of a seat (rule 104.3a).
+  It is legal at any time, also when another seat has priority: `{ "action": "concede", "seat": 2 }`.
+  The seat that is conceding does not have to be the seat that has a pending request.
+- `takeCompanion` is a priority action of the kind `takeCompanion` with a `groupId`.
+  Answer it with `{ "action": "takeCompanion", "groupId": 41 }` to pay {3} and put the companion into your hand (rule 116.2g).
+- `chooseCommandZone` is a request with `seat`, `object`, `commander` and `zone`.
+  It asks whether a commander goes to the command zone instead of the zone it is in or would go to (rules 903.9a and 903.9b).
+  Answer with `{ "action": "chooseCommandZone", "moveIt": true }` or `false`.
+  The engine always asks, because the choice is part of the replay.
+
+A commander in the command zone is cast with the normal `castSpell` priority action, and the cost of that action includes the tax of earlier casts (rule 903.8).
+`seatView` has `commanders` (for each commander: its owner, how often it was cast, its tax and the combat damage each player took from it) and `outsideGame` (the companion zone).
+
 ## Example exchange
 
 A game of two seats, from the bot's side (seat 0).
@@ -124,9 +145,17 @@ The server sends `hello`, then a `seatView` after every change, and `gameOver` a
 Send `{"type":"decision",...}` text frames to answer.
 A decision that is not allowed gets an `error` message.
 
-A game with 3 or 4 seats works the same way: give `deckSlugs` and `bots` one entry per seat.
+A game with 3 or more seats works the same way: give `deckSlugs` and `bots` one entry per seat.
+
+`format` is optional: `commander`, `brawl`, `standard`, `freeform` and so on.
+It sets the starting life, the commander rules and the seat range (`GET /api/formats` lists them).
+Without `format`, the game takes the format that all the decks were saved for.
+If the decks were saved for different formats, the game uses Freeform rules, and the answer has a `note` that says so.
+A `format` that differs from the format of a deck is refused with an error that names the decks.
+A Commander or Brawl deck brings its commanders and its companion from the `Commander` and `Companion` sections of the decklist.
 
 ## Python
 
 `mtgsim.MtgEnv` runs the same game in process, without a server, and its observations and actions are these JSON shapes as dicts.
+Give `format="commander"` and `players=4` for a Commander game with the commanders of the decks.
 See the "Bots" section of `README.md`.

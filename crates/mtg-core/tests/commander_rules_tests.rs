@@ -695,3 +695,55 @@ fn a_replay_file_with_commanders_and_a_companion_replays() {
     assert_eq!(replayed.command.groups.len(), 1);
     assert_eq!(replayed.outside_game.groups.len(), 1);
 }
+
+#[test]
+fn rule_903_9b_a_commander_drawn_from_the_library_may_go_to_the_command_zone() {
+    for move_it in [false, true] {
+        let mut game = game_with(2, &["test-captain"]);
+        // Put the commander on top of the library, with two plain cards below it.
+        let gid = command_zone_gid(&game, 0);
+        let group = game
+            .command
+            .split_off(gid, &Qty::ONE, gid)
+            .expect("commander");
+        game.players[0].library.push_top(group);
+        let hand_before = game.players[0].hand.total_count();
+        let library_before = game.players[0].library.total_count();
+
+        game.draw_cards(0, 2);
+        let Some(DecisionRequest::ChooseCommandZone { seat, zone, .. }) =
+            game.pending_request.clone()
+        else {
+            panic!(
+                "expected a command zone question, got {:?}",
+                game.pending_request
+            );
+        };
+        assert_eq!((seat, zone), (0, ZoneId::Hand(0)));
+        // The draw waits for the answer: nothing moved yet.
+        assert_eq!(game.players[0].library.total_count(), library_before);
+
+        game.submit(Decision::ChooseCommandZone { move_it })
+            .expect("answer");
+        let in_hand = game.players[0]
+            .hand
+            .groups
+            .iter()
+            .any(|g| g.state.commander == Some(0));
+        let in_command = game
+            .command
+            .groups
+            .iter()
+            .any(|g| g.state.commander == Some(0));
+        assert_eq!(in_hand, !move_it);
+        assert_eq!(in_command, move_it);
+        // The second card of the draw is drawn after the answer.
+        let drawn = if move_it { 1 } else { 2 };
+        assert_eq!(
+            game.players[0].hand.total_count(),
+            &hand_before + &Qty::from(drawn)
+        );
+        assert_eq!(game.players[0].cards_drawn_this_turn, 2);
+        check_game_invariants(&game).unwrap();
+    }
+}

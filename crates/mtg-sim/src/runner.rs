@@ -6,7 +6,7 @@ use mtg_core::decision::{Decision, DecisionRequest};
 use mtg_core::game::Game;
 use mtg_core::invariants::generate_legal_decision;
 use mtg_core::object::GroupId;
-use mtg_core::replay::FormatConfig;
+use mtg_core::replay::{FormatConfig, SeatDeck};
 use mtg_core::rng::Rng;
 use mtg_core::turn::{Phase, Step};
 use serde::{Deserialize, Serialize};
@@ -79,6 +79,7 @@ pub fn play_game(
     caps: GameCaps,
     catalog: Arc<dyn CardCatalog>,
 ) -> GameRecord {
+    let decks = SeatDeck::from_mains(decks);
     let deck_indices: Vec<usize> = (0..decks.len()).collect();
     let options = GameOptions {
         game_number: 0,
@@ -92,7 +93,7 @@ pub fn play_game(
 /// Plays one game with explicit options (game index, deck table indices, caps).
 pub fn play_game_with_options(
     config: FormatConfig,
-    decks: Vec<Vec<String>>,
+    decks: Vec<SeatDeck>,
     seed: u64,
     mut bots: Vec<Box<dyn Bot>>,
     catalog: Arc<dyn CardCatalog>,
@@ -125,8 +126,7 @@ pub fn play_game_with_options(
     let mut guard = LoopGuard::new(player_count, caps.max_step_decisions);
 
     let run_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut game = match Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
-        {
+        let mut game = match Game::new(config, decks, seed, catalog) {
             Ok(g) => g,
             Err(e) => {
                 return (None, Some(format!("Failed to initialize game: {e}")), false);
@@ -599,6 +599,10 @@ pub struct BatchSpec {
     pub caps: GameCaps,
     pub catalog: Arc<dyn CardCatalog>,
     pub deck_table: Vec<Vec<String>>,
+    /// The commanders of every deck of `deck_table` (rule 903.6). Empty when no deck has one.
+    pub commander_table: Vec<Vec<String>>,
+    /// The companion of every deck of `deck_table` (rule 702.139a). Empty when no deck has one.
+    pub companion_table: Vec<Option<String>>,
     pub entrants: EntrantSchedule,
 }
 
@@ -650,9 +654,13 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                     let pod = &schedule[game_num as usize % schedule.len()];
                     let deck_indices: Vec<usize> = pod.iter().map(|e| e.deck).collect();
                     let bot_names: Vec<String> = pod.iter().map(|e| e.label.clone()).collect();
-                    let decks: Vec<Vec<String>> = deck_indices
+                    let decks: Vec<SeatDeck> = deck_indices
                         .iter()
-                        .map(|&idx| spec.deck_table.get(idx).cloned().unwrap_or_default())
+                        .map(|&idx| SeatDeck {
+                            main: spec.deck_table.get(idx).cloned().unwrap_or_default(),
+                            commanders: spec.commander_table.get(idx).cloned().unwrap_or_default(),
+                            companion: spec.companion_table.get(idx).cloned().flatten(),
+                        })
                         .collect();
                     let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();
 

@@ -20,6 +20,7 @@ import type { CardStatusResponse } from './generated/CardStatusResponse';
 import type { CreateDeckRequest } from './generated/CreateDeckRequest';
 import type { DeckDetail } from './generated/DeckDetail';
 import type { DeckSummary } from './generated/DeckSummary';
+import type { FormatInfo } from './generated/FormatInfo';
 import type { LookupCardRequest } from './generated/LookupCardRequest';
 import type { SaveDeckRequest } from './generated/SaveDeckRequest';
 import type { ValidateDeckRequest } from './generated/ValidateDeckRequest';
@@ -110,6 +111,15 @@ export async function listDecks(): Promise<DeckSummary[]> {
     throw new Error(`Failed to list decks: HTTP ${response.status.toString()}`);
   }
   return (await response.json()) as DeckSummary[];
+}
+
+/** The formats a game can use, with their seat ranges, starting life and deck rules. */
+export async function listFormats(): Promise<FormatInfo[]> {
+  const response = await fetch('/api/formats');
+  if (!response.ok) {
+    throw new Error(`Failed to list formats: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as FormatInfo[];
 }
 
 export async function createDeck(req: CreateDeckRequest): Promise<DeckDetail> {

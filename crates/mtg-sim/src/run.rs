@@ -125,6 +125,7 @@ pub fn execute(
                 spec.deck_table.clone(),
                 bots.clone(),
             )
+            .with_commanders(spec.commander_table.clone(), spec.companion_table.clone())
             .with_deck_names(plan.deck_slugs.clone());
             Some(
                 PackSink::spawn(&dir.join(PACK_FILE), header)

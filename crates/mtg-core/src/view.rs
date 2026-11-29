@@ -79,8 +79,7 @@ pub struct ObjectViewState {
     #[serde(default)]
     pub cast_with_flashback: bool,
     /// Which commander this card is, when it is one (rule 903.3).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
+    #[serde(default)]
     pub commander: Option<usize>,
 }
 

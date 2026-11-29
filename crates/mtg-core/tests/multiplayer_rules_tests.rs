@@ -918,3 +918,200 @@ fn test_random_bot_four_player_soak_with_conceding_and_invariants() {
         check_game_invariants(&game).unwrap();
     }
 }
+
+#[test]
+fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
+    let mut game = make_game(4, FreeMulligan::Multiplayer, true);
+    game.stage = mtg_core::GameStage::Play;
+    game.active_player = 0;
+    game.step = Step::PostCombatMain;
+    let source = game.gen_group_id();
+    game.battlefield.insert(
+        ObjectState::new_card("test-bear", PlayerId(0)),
+        Qty::ONE,
+        false,
+        source,
+    );
+
+    // A delayed trigger that would be controlled by seat 2 when it fires.
+    game.delayed_triggers.push(mtg_core::DelayedTrigger {
+        id: 1,
+        source,
+        controller: 2,
+        ability: mtg_ir::trigger::TriggeredAbility {
+            trigger: mtg_ir::trigger::Trigger::Phase {
+                step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
+                whose: mtg_ir::trigger::PlayerFilter::Any,
+            },
+            effects: vec![Effect::GainLife {
+                player: PlayerRef::You,
+                amount: Value::Fixed(Qty::from(5)),
+            }],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        },
+        one_shot: true,
+        until_end_of_turn: true,
+    });
+
+    game.submit(Decision::Concede { seat: 2 }).expect("concede");
+    assert!(game.delayed_triggers.is_empty());
+
+    // Nothing owned by seat 2 is created in any zone.
+    game.apply_and_execute_event(PendingEvent::CreateTokens {
+        seat: 2,
+        definition: mtg_core::TokenDef::new("Token", vec![CardType::Creature], Some(1), Some(1)),
+        qty: Qty::from(2),
+    });
+    assert!(
+        !game
+            .battlefield
+            .groups
+            .iter()
+            .any(|g| g.state.owner == PlayerId(2) || g.state.controller == PlayerId(2))
+    );
+    assert!(game.stack.runs.is_empty());
+    assert!(game.pending_triggers.is_empty());
+    assert_eq!(game.players[2].life, Qty::from(20));
+    check_game_invariants(&game).unwrap();
+}
+
+#[test]
+fn rule_800_4g_a_choice_owed_by_a_player_who_left_is_not_asked_of_them() {
+    // Seat 0 casts a spell that makes each opponent discard one card.
+    let mut discard = CardDef::new("test-discard", "Test Discard", vec![CardType::Sorcery]);
+    discard
+        .face
+        .abilities
+        .push(Ability::Spell(vec![Effect::Discard {
+            count: Value::Fixed(Qty::ONE),
+            player: PlayerRef::Each(Filter::Controller(TargetController::Opponent)),
+        }]));
+    let mut catalog = SimpleCatalog::new();
+    catalog.add(CardDef::new(
+        "test-forest",
+        "Test Forest",
+        vec![CardType::Land],
+    ));
+    catalog.add(CardDef::from_face(
+        "test-bear",
+        CardFace {
+            name: "Test Bear".to_string(),
+            card_types: vec![CardType::Creature],
+            power: Some(2),
+            toughness: Some(2),
+            ..Default::default()
+        },
+    ));
+    catalog.add(discard);
+    let mut game = Game::new(
+        FormatConfig {
+            player_count: 3,
+            ..FormatConfig::default()
+        },
+        mtg_core::SeatDeck::from_mains(vec![deck(); 3]),
+        7,
+        Arc::new(catalog),
+    )
+    .expect("new game");
+    game.stage = mtg_core::GameStage::Play;
+    game.active_player = 0;
+    game.step = Step::PreCombatMain;
+    game.priority_player = Some(0);
+    game.pending_request = None;
+    let spell_id = game.gen_group_id();
+    game.stack.push_top(Group::new(
+        spell_id,
+        Qty::ONE,
+        ObjectState::new_card("test-discard", PlayerId(0)),
+    ));
+    game.resolve_top_of_stack();
+
+    // The first opponent in turn order has to choose a card to discard.
+    let Some(DecisionRequest::DiscardToHandSize { seat: asked, .. }) = game.pending_request.clone()
+    else {
+        panic!("expected a discard choice, got {:?}", game.pending_request);
+    };
+    assert_ne!(asked, 0);
+
+    // That player leaves instead of choosing: nobody else makes the choice for them, because
+    // their cards left the game with them.
+    game.submit(Decision::Concede { seat: asked })
+        .expect("concede");
+    let mut rng = mtg_core::rng::Rng::seed_from_u64(1);
+    for _ in 0..50 {
+        let req = game.advance();
+        assert_ne!(req.seat(), Some(asked), "a player who left is never asked");
+        if matches!(req, DecisionRequest::Priority { .. }) {
+            break;
+        }
+        let decision = generate_legal_decision(&game, &mut rng).expect("a legal decision");
+        game.submit(decision).expect("legal decision");
+    }
+    assert!(game.players[asked].hand.groups.is_empty());
+    check_game_invariants(&game).unwrap();
+}
+
+#[test]
+fn rule_800_4h_a_rule_choice_of_a_player_who_left_goes_to_the_next_player_in_turn_order() {
+    let mut game = make_game(4, FreeMulligan::Multiplayer, true);
+    let req = game.advance();
+    let DecisionRequest::Mulligan { seat: first, .. } = req else {
+        panic!("expected a mulligan decision, got {req:?}");
+    };
+
+    // The seat that has to decide about its opening hand leaves the game.
+    game.submit(Decision::Concede { seat: first })
+        .expect("concede");
+    let next = game.advance();
+    let DecisionRequest::Mulligan { seat: second, .. } = next else {
+        panic!("expected a mulligan decision, got {next:?}");
+    };
+    assert_eq!(second, (first + 1) % 4);
+}
+
+#[test]
+fn rule_800_4i_actions_of_a_player_who_left_can_still_be_found() {
+    // Seat 2 draws three cards this turn, then leaves.
+    // An effect that asks for the most cards any player drew this turn still counts them.
+    let mut catalog = SimpleCatalog::new();
+    let mut spell = CardDef::new("test-count", "Test Count", vec![CardType::Instant]);
+    spell
+        .face
+        .abilities
+        .push(Ability::Spell(vec![Effect::GainLife {
+            player: PlayerRef::You,
+            amount: Value::CardsDrawnThisTurn(PlayerRef::Each(Filter::Controller(
+                TargetController::You,
+            ))),
+        }]));
+    catalog.add(spell);
+    let mut game2 = Game::new(
+        FormatConfig {
+            player_count: 3,
+            ..FormatConfig::default()
+        },
+        mtg_core::SeatDeck::from_mains(vec![vec!["test-count".to_string(); 40]; 3]),
+        9,
+        Arc::new(catalog),
+    )
+    .expect("new game");
+    game2.stage = mtg_core::GameStage::Play;
+    game2.active_player = 0;
+    game2.step = Step::PreCombatMain;
+    game2.pending_request = None;
+    game2.draw_cards(2, 3);
+    game2
+        .submit(Decision::Concede { seat: 2 })
+        .expect("concede");
+    let spell_id = game2.gen_group_id();
+    game2.stack.push_top(Group::new(
+        spell_id,
+        Qty::ONE,
+        ObjectState::new_card("test-count", PlayerId(0)),
+    ));
+    let before = game2.players[0].life.clone();
+    game2.resolve_top_of_stack();
+    assert_eq!(game2.players[0].life, &before + &Qty::from(3));
+}

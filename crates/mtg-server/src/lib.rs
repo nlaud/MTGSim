@@ -182,6 +182,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
         )
         .with_state(state)
         .route("/version", get(handle_version))
+        .route("/formats", get(handle_formats))
         .fallback(api_not_found);
 
     Router::new()
@@ -214,6 +215,11 @@ fn start_local_rebuild(state: &AppState) {
 
 async fn api_not_found() -> StatusCode {
     StatusCode::NOT_FOUND
+}
+
+/// The formats a game can use, with their seat counts, life and deck rules.
+async fn handle_formats() -> Json<Vec<mtg_cards::FormatInfo>> {
+    Json(mtg_cards::FormatInfo::all())
 }
 
 async fn handle_version() -> Json<VersionResponse> {

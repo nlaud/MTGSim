@@ -157,6 +157,8 @@ pub fn mirror_match(
         },
         catalog,
         deck_table: vec![deck],
+        commander_table: Vec::new(),
+        companion_table: Vec::new(),
         entrants: EntrantSchedule::Pool(vec![
             Entrant::new(0, tested, "tested"),
             Entrant::new(0, opponent, "opponent"),

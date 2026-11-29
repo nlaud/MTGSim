@@ -1,11 +1,36 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeckSummary } from '../generated/DeckSummary';
+import type { FormatInfo } from '../generated/FormatInfo';
 import { NewRunForm } from './NewRunForm';
 
 function deck(slug: string, name: string): DeckSummary {
   return { slug, name, format: 'modern', cardCount: 60, problemCount: 0, isLegal: true };
 }
+
+function format(key: FormatInfo['key'], min: number, max: number, life: number): FormatInfo {
+  return {
+    key,
+    displayName: key,
+    minPlayers: min,
+    maxPlayers: max,
+    startingLife: life,
+    deck: {
+      minSize: 0,
+      maxSize: null,
+      copyLimit: null,
+      sideboardMax: null,
+      legalityKey: null,
+      commander: null,
+    },
+  };
+}
+
+const FORMATS = [
+  format('freeform', 1, 8, 20),
+  format('standard', 2, 6, 20),
+  format('commander', 2, 6, 40),
+];
 
 const DECKS = [deck('red', 'Red Aggro'), deck('green', 'Green Ramp'), deck('blue', 'Blue Tempo')];
 
@@ -23,6 +48,9 @@ describe('NewRunForm', () => {
             ok: true,
             json: () => Promise.resolve({ report: null, progress: null, error: null }),
           });
+        }
+        if (url === '/api/formats') {
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(FORMATS) });
         }
         return Promise.resolve({ ok: true, json: () => Promise.resolve(DECKS) });
       }),
@@ -118,5 +146,28 @@ describe('NewRunForm', () => {
     expect(start).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Games'), { target: { value: '0' } });
     expect(start).toBeDisabled();
+  });
+
+  it('follows the seat range of the format, and a Commander pod has four seats', async () => {
+    render(<NewRunForm onStarted={vi.fn()} />);
+    await screen.findByRole('option', { name: 'Red Aggro' });
+    const seatValues = () =>
+      within(screen.getByLabelText('Seats'))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+    await waitFor(() => {
+      expect(seatValues()).toEqual(['2', '3', '4', '5', '6', '7', '8']);
+    });
+
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'commander' } });
+    await waitFor(() => {
+      expect(seatValues()).toEqual(['2', '3', '4', '5', '6']);
+    });
+    expect(screen.getByLabelText('Seats')).toHaveValue('4');
+
+    // Another format keeps the seats it can, and a seat count outside its range is replaced.
+    fireEvent.change(screen.getByLabelText('Seats'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'freeform' } });
+    expect(screen.getByLabelText('Seats')).toHaveValue('6');
   });
 });

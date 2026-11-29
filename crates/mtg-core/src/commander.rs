@@ -18,6 +18,8 @@ pub struct PendingCommandZone {
     pub seat: usize,
     pub object: GroupId,
     pub event: Option<PendingEvent>,
+    /// Cards still to draw after the question, when the commander was drawn (rule 903.9b).
+    pub draw_remaining: Option<usize>,
 }
 
 /// One commander as a seat sees it: whether it is in the command zone or not, its tax and the
@@ -266,6 +268,7 @@ impl Game {
                     seat,
                     object,
                     event: None,
+                    draw_remaining: None,
                 });
                 return Some(DecisionRequest::ChooseCommandZone {
                     seat,
@@ -328,6 +331,7 @@ impl Game {
             seat,
             object,
             event: Some(event),
+            draw_remaining: None,
         });
         self.pending_request = Some(DecisionRequest::ChooseCommandZone {
             seat,
@@ -391,6 +395,11 @@ impl Game {
                 }
             }
         }
+        if let Some(remaining) = pending.draw_remaining {
+            // The commander was the card being drawn, wherever it went.
+            self.note_drawn(pending.seat, Vec::new(), 1);
+            self.raw_draw_cards(pending.seat, remaining);
+        }
         Ok(())
     }
 
@@ -399,6 +408,30 @@ impl Game {
             "Seat {} puts their commander {name} into the command zone",
             seat + 1
         )));
+    }
+
+    /// Where a commander lies among the next `count` cards of a library, as the number of cards
+    /// above it and its group (rule 903.9b: it may be drawn).
+    pub(crate) fn commander_in_top_of_library(
+        &self,
+        seat: usize,
+        count: usize,
+    ) -> Option<(usize, GroupId)> {
+        self.config.commander.as_ref()?;
+        let mut above = 0usize;
+        for run in &self.players[seat].library.runs {
+            if above >= count {
+                break;
+            }
+            if run.state.commander.is_some()
+                && run.state.owner.0 == seat
+                && !matches!(run.state.kind, ObjectKind::Token(_))
+            {
+                return Some((above, run.id));
+            }
+            above = above.saturating_add(run.qty.to_usize().unwrap_or(usize::MAX));
+        }
+        None
     }
 
     /// The zone a graveyard or exile object is in.

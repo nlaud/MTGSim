@@ -52,4 +52,4 @@ castWithFlashback: boolean,
 /**
  * Which commander this card is, when it is one (rule 903.3).
  */
-commander?: number, };
+commander: number | null, };

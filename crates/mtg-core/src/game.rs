@@ -731,7 +731,39 @@ impl Game {
         if count == 0 || self.players[seat].lost {
             return;
         }
+        let mut remaining = count;
+        while remaining > 0 {
+            // A commander that would be drawn into its owner's hand may go to the command zone
+            // instead, which its owner chooses (rule 903.9b). The rest of the draw waits.
+            let Some((above, commander)) = self.commander_in_top_of_library(seat, remaining) else {
+                break;
+            };
+            self.draw_plain(seat, above);
+            remaining -= above;
+            let event = PendingEvent::ZoneChange {
+                object: commander,
+                from: ZoneId::Library(seat),
+                to: ZoneId::Hand(seat),
+                qty: Qty::ONE,
+            };
+            if self.intercept_commander_zone_change(event).is_some() {
+                self.draw_plain(seat, 1);
+            } else {
+                if let Some(pending) = self.pending_command_zone.as_mut() {
+                    pending.draw_remaining = Some(remaining - 1);
+                }
+                return;
+            }
+            remaining -= 1;
+        }
+        self.draw_plain(seat, remaining);
+    }
 
+    /// Draws cards from the top of a library into a hand, with no commander question.
+    fn draw_plain(&mut self, seat: usize, count: usize) {
+        if count == 0 {
+            return;
+        }
         let mut next_gid = self.next_group_id;
         let drawn = self.players[seat].library.pop_top(count, || {
             let id = GroupId(next_gid);
@@ -757,6 +789,11 @@ impl Game {
 
         // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
+        self.note_drawn(seat, card_ids, total);
+    }
+
+    /// Records that cards were drawn: the count of the turn, the log and the draw event.
+    pub(crate) fn note_drawn(&mut self, seat: usize, card_ids: Vec<String>, total: usize) {
         if total > 0 {
             self.players[seat].cards_drawn_this_turn += total;
             self.log_events.push(LogEvent::Draw {

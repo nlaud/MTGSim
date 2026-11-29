@@ -81,6 +81,8 @@ impl Workload {
             caps: GameCaps::default(),
             catalog: Arc::clone(&self.catalog),
             deck_table: vec![self.deck.clone()],
+            commander_table: Vec::new(),
+            companion_table: Vec::new(),
             entrants: EntrantSchedule::Fixed(vec![entrant.clone(), entrant]),
         }
     }

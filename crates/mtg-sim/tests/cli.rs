@@ -279,7 +279,16 @@ async fn bad_input_is_reported() {
     write_decks(&ctx);
     for args in [
         vec!["run", "--deck", "missing-deck"],
-        vec!["run", "--deck", "synthetic-green", "--players", "5"],
+        vec!["run", "--deck", "synthetic-green", "--players", "9"],
+        vec![
+            "run",
+            "--deck",
+            "synthetic-green",
+            "--format",
+            "commander",
+            "--players",
+            "7",
+        ],
         vec!["run", "--deck", "synthetic-green", "--bot", "magic"],
         vec!["run", "--deck", "synthetic-green", "--format", "nope"],
         vec!["run", "--deck", "synthetic-green", "--keep", "all"],

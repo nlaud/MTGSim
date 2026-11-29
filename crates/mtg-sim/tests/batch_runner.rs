@@ -39,6 +39,8 @@ async fn test_identical_game_records_for_1_and_8_threads() {
         },
         catalog,
         deck_table: vec![green.cards, red.cards],
+        commander_table: Vec::new(),
+        companion_table: Vec::new(),
         entrants: EntrantSchedule::Pool(vec![
             Entrant::new(0, Arc::new(|| Box::new(RandomBot::new())), "random_green_0"),
             Entrant::new(1, Arc::new(|| Box::new(RandomBot::new())), "random_red_0"),
@@ -265,6 +267,8 @@ async fn test_random_games_across_2_3_4_seats_with_no_engine_errors() {
             },
             catalog: catalog.clone(),
             deck_table: vec![green.cards.clone(), red.cards.clone()],
+            commander_table: Vec::new(),
+            companion_table: Vec::new(),
             entrants: EntrantSchedule::Pool(pool),
         };
 
@@ -352,6 +356,8 @@ async fn test_2000_random_games_across_2_3_4_seats_with_no_engine_errors() {
             },
             catalog: catalog.clone(),
             deck_table: vec![green.cards.clone(), red.cards.clone()],
+            commander_table: Vec::new(),
+            companion_table: Vec::new(),
             entrants: EntrantSchedule::Pool(pool),
         };
 
