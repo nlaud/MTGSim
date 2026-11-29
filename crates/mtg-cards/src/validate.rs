@@ -2105,7 +2105,7 @@ mod tests {
         );
         let folk_hero = make_test_card(
             "p-09",
-            "Folk Hero",
+            "Lantern Warden",
             "Legendary Creature - Peasant",
             "Choose a Background",
             Some("2"),
@@ -2114,7 +2114,7 @@ mod tests {
         );
         let bg_heritage = make_test_card(
             "p-10",
-            "Noble Heritage",
+            "Hearth Upbringing",
             "Legendary Enchantment - Background",
             "Commander creatures you own get +1/+1.",
             None,
@@ -2222,7 +2222,7 @@ mod tests {
         let tmp = tempdir().expect("tempdir");
         let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
 
-        let lurrus = serde_json::json!({
+        let companion = serde_json::json!({
             "id": "print-comp-01",
             "oracle_id": "comp-01",
             "name": "Synthetic Lantern Warden",
@@ -2296,7 +2296,7 @@ mod tests {
         });
 
         for c in [
-            &lurrus,
+            &companion,
             &cmc2_creature,
             &cmc3_creature,
             &plains,
