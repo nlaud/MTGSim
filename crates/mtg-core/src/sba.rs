@@ -4,7 +4,7 @@ use crate::decision::GameOver;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
 use crate::keywords::is_indestructible;
-use crate::object::{ObjectKind, PlayerId};
+use crate::object::{GroupId, ObjectKind, PlayerId};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::zone::ZoneId;
@@ -134,7 +134,7 @@ impl Game {
             let still_playing = self.players.iter().filter(|p| !p.lost).count();
             if still_playing >= 2 {
                 for seat in newly_lost {
-                    self.remove_player_objects(seat);
+                    self.player_leaves_game(seat);
                 }
             }
 
@@ -567,6 +567,46 @@ impl Game {
             }
         }
         self.battlefield.merge_equal_unpinned();
+    }
+
+    /// Handles a player leaving the game (rule 800.4).
+    pub(crate) fn player_leaves_game(&mut self, seat: usize) {
+        self.remove_player_objects(seat);
+        // Rule 800.4e: combat damage to a player who left is not assigned; attackers attacking
+        // them are removed from combat.
+        let owner = PlayerId(seat);
+        let removed_attacks: Vec<GroupId> = self
+            .attacks
+            .iter()
+            .filter(|a| {
+                if a.defender_seat == seat {
+                    return true;
+                }
+                if let Some(g) = self.battlefield.find(a.attacker_group) {
+                    g.state.owner == owner || self.effective_controller(g) == seat
+                } else {
+                    true
+                }
+            })
+            .map(|a| a.attacker_group)
+            .collect();
+        self.attacks
+            .retain(|a| !removed_attacks.contains(&a.attacker_group));
+
+        let removed_blocks: Vec<GroupId> = self
+            .blocks
+            .iter()
+            .filter(|b| {
+                if let Some(g) = self.battlefield.find(b.blocker_group) {
+                    g.state.owner == owner || self.effective_controller(g) == seat
+                } else {
+                    true
+                }
+            })
+            .map(|b| b.blocker_group)
+            .collect();
+        self.blocks
+            .retain(|b| !removed_blocks.contains(&b.blocker_group));
     }
 
     /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).

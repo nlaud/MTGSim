@@ -300,6 +300,19 @@ pub enum ScenarioCmd {
     Repeat(mtg_core::Qty),
     /// The game ended in a draw.
     ExpectDraw,
+    /// Sets a configuration option for the scenario.
+    Option {
+        name: String,
+        value: String,
+    },
+    /// A player concedes the game (rule 104.3a).
+    Concede {
+        seat: usize,
+    },
+    /// Expects a player seat to have lost.
+    ExpectPlayerLost {
+        seat: usize,
+    },
 }
 
 /// A repeat count: a whole number, or a power of ten written `10^N`.
@@ -538,6 +551,26 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
+        if let Some(rest) = line.strip_prefix("option ") {
+            let (name, value) = rest
+                .split_once(' ')
+                .ok_or_else(|| anyhow!("Expected 'option <name> <value>' on line {line_num}"))?;
+            cmds.push(ScenarioCmd::Option {
+                name: name.trim().to_string(),
+                value: value.trim().to_string(),
+            });
+            continue;
+        }
+
+        if let Some(rest) = line.strip_prefix("concede seat ") {
+            let seat = rest
+                .trim()
+                .parse::<usize>()
+                .map_err(|e| anyhow!("Invalid seat in concede on line {line_num}: {e}"))?;
+            cmds.push(ScenarioCmd::Concede { seat });
+            continue;
+        }
+
         if line == "auto pay" {
             cmds.push(ScenarioCmd::AutoPay);
             continue;
@@ -707,6 +740,17 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
         if let Some(rest) = line.strip_prefix("choose colors ") {
             let choices = parse_color_pairs(rest)?;
             cmds.push(ScenarioCmd::ChooseColors(choices));
+            continue;
+        }
+
+        if let Some((seat, rest)) = line
+            .strip_prefix("expect seat ")
+            .and_then(|rest| rest.split_once(' '))
+            && rest.trim() == "lost"
+        {
+            cmds.push(ScenarioCmd::ExpectPlayerLost {
+                seat: seat.trim().parse::<usize>()?,
+            });
             continue;
         }
 

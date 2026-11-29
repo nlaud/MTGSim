@@ -13,7 +13,7 @@ use crate::mana_pool::ManaPool;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
-use crate::replay::FormatConfig;
+use crate::replay::{FormatConfig, FreeMulligan};
 use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::{Phase, Step};
@@ -1015,15 +1015,20 @@ impl Game {
                             .collect();
 
                         for g in &self.battlefield.groups {
-                            if g.state.controller.0 != self.active_player {
-                                let chars = self.compute_characteristics(g);
-                                if chars.card_types.contains(&CardType::Planeswalker) {
+                            let chars = self.compute_characteristics(g);
+                            if chars.card_types.contains(&CardType::Planeswalker) {
+                                let ctrl = self.effective_controller(g);
+                                if ctrl != self.active_player && !self.players[ctrl].lost {
                                     defenders.push(crate::combat::AttackTarget::Planeswalker(g.id));
                                 }
-                                if chars.card_types.contains(&CardType::Battle)
-                                    && g.state.protector != Some(self.active_player)
-                                {
-                                    defenders.push(crate::combat::AttackTarget::Battle(g.id));
+                            }
+                            if chars.card_types.contains(&CardType::Battle) {
+                                if let Some(protector) = g.state.protector {
+                                    if protector != self.active_player
+                                        && !self.players[protector].lost
+                                    {
+                                        defenders.push(crate::combat::AttackTarget::Battle(g.id));
+                                    }
                                 }
                             }
                         }
@@ -1496,7 +1501,12 @@ impl Game {
 
     fn mulligans_owed(&self, seat: usize) -> usize {
         let taken = self.players[seat].mulligan_count as usize;
-        let owed = if self.players.len() >= 3 {
+        let is_first_free = match self.config.free_mulligan {
+            FreeMulligan::Never => false,
+            FreeMulligan::Multiplayer => self.players.len() > 2,
+            FreeMulligan::Always => true,
+        };
+        let owed = if is_first_free {
             taken.saturating_sub(1)
         } else {
             taken
@@ -1561,9 +1571,11 @@ impl Game {
         let saved_ids = self.next_group_id;
         let saved_log_len = self.log_events.len();
         let old_req = self.pending_request.clone();
-        // Recording decisions do not answer the pending request.
-        let answers_request =
-            !matches!(decision, Decision::StartRecording | Decision::StopRecording);
+        // Recording decisions and concessions do not answer the pending request.
+        let answers_request = !matches!(
+            decision,
+            Decision::StartRecording | Decision::StopRecording | Decision::Concede { .. }
+        );
         let result = self.apply(decision);
         match result {
             Ok(()) => {
@@ -1590,6 +1602,123 @@ impl Game {
         }
 
         match decision {
+            Decision::Concede { seat } => {
+                if seat >= self.players.len() || self.players[seat].lost {
+                    return Err(DecisionError::InvalidDecision(
+                        "Player has already lost or seat is invalid".to_string(),
+                    ));
+                }
+                self.players[seat].lost = true;
+                self.log_events.push(LogEvent::PlayerLoss {
+                    seat,
+                    reason: "Conceded".to_string(),
+                });
+                self.decision_log.push(Decision::Concede { seat });
+
+                let still_playing = self.players.iter().filter(|p| !p.lost).count();
+                if still_playing >= 2 {
+                    self.player_leaves_game(seat);
+                }
+
+                // If active player or priority player conceded, priority goes to next player in turn order
+                if self.active_player == seat || self.priority_player == Some(seat) {
+                    self.priority_player = Some(self.next_alive(seat));
+                }
+
+                // Drop pending requests or casts waiting on the leaving player
+                if let Some(ref req) = self.pending_request {
+                    if req.seat() == Some(seat) {
+                        self.pending_request = None;
+                    }
+                }
+                if let Some(ref cast) = self.pending_cast {
+                    if cast.seat == seat {
+                        self.pending_cast = None;
+                        self.cast_checkpoint = None;
+                    }
+                }
+                if let Some(ref pr) = self.pending_resolution {
+                    if pr.controller == seat {
+                        self.pending_resolution = None;
+                    }
+                }
+                if let Some(ref pt) = self.pending_trigger {
+                    if pt.controller == seat {
+                        self.pending_trigger = None;
+                    }
+                }
+                self.pending_triggers.retain(|pt| pt.controller != seat);
+                if let Some(ref pr) = self.pending_replacement {
+                    if pr.seat == seat {
+                        self.pending_replacement = None;
+                    }
+                }
+                if let Some((_, ref req)) = self.pending_activation {
+                    if req.seat() == Some(seat) {
+                        self.pending_activation = None;
+                        self.activation_sacrifice = None;
+                        self.activation_crew = None;
+                    }
+                }
+                if let Some(ref pec) = self.pending_enter_copy {
+                    if pec.event.affected_player(self) == seat {
+                        self.pending_enter_copy = None;
+                    }
+                }
+
+                // If pending request was DeclareAttackers, remove targets belonging to the conceding player
+                if let Some(DecisionRequest::DeclareAttackers {
+                    seat: att_seat,
+                    legal_attackers,
+                    mut defenders,
+                }) = self.pending_request.take()
+                {
+                    defenders.retain(|d| match d {
+                        crate::combat::AttackTarget::Player(s) => *s != seat,
+                        crate::combat::AttackTarget::Planeswalker(gid) => self
+                            .battlefield
+                            .find(*gid)
+                            .is_some_and(|g| self.effective_controller(g) != seat),
+                        crate::combat::AttackTarget::Battle(gid) => self
+                            .battlefield
+                            .find(*gid)
+                            .and_then(|g| g.state.protector)
+                            .is_some_and(|p| p != seat),
+                    });
+                    self.pending_request = Some(DecisionRequest::DeclareAttackers {
+                        seat: att_seat,
+                        legal_attackers,
+                        defenders,
+                    });
+                }
+
+                // Check victory condition
+                let alive: Vec<usize> = self
+                    .players
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| !p.lost)
+                    .map(|(i, _)| i)
+                    .collect();
+
+                if alive.len() == 1 && self.players.len() > 1 {
+                    let winner = alive[0];
+                    let go = GameOver {
+                        winner: Some(winner),
+                        reason: format!("Seat {} won: all other players lost.", winner + 1),
+                    };
+                    self.stage = GameStage::Over(go.clone());
+                    self.pending_request = Some(DecisionRequest::GameOver(go));
+                } else if alive.is_empty() {
+                    let go = GameOver {
+                        winner: None,
+                        reason: "Game drawn: all players lost simultaneously.".to_string(),
+                    };
+                    self.stage = GameStage::Over(go.clone());
+                    self.pending_request = Some(DecisionRequest::GameOver(go));
+                }
+                Ok(())
+            }
             Decision::StartRecording => self.start_recording(),
             Decision::StopRecording => self.stop_recording(),
             Decision::RepeatRecorded { times } => self.repeat_recorded(times),
@@ -2463,6 +2592,35 @@ impl Game {
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
                     if group.qty < *qty {
                         return Err(DecisionError::InsufficientQuantity);
+                    }
+                }
+
+                if !self.config.attack_multiple_players && !attacks.is_empty() {
+                    let mut chosen_defender: Option<usize> = None;
+                    for (_gid, _qty, target) in &attacks {
+                        let def_seat = match *target {
+                            crate::combat::AttackTarget::Player(seat) => seat,
+                            crate::combat::AttackTarget::Planeswalker(pw_gid) => self
+                                .battlefield
+                                .find(pw_gid)
+                                .map(|g| self.effective_controller(g))
+                                .unwrap_or(0),
+                            crate::combat::AttackTarget::Battle(b_gid) => self
+                                .battlefield
+                                .find(b_gid)
+                                .and_then(|g| g.state.protector)
+                                .unwrap_or(0),
+                        };
+                        if let Some(chosen) = chosen_defender {
+                            if chosen != def_seat {
+                                return Err(DecisionError::InvalidDecision(
+                                    "Attacking multiple players is not allowed in this format"
+                                        .to_string(),
+                                ));
+                            }
+                        } else {
+                            chosen_defender = Some(def_seat);
+                        }
                     }
                 }
 

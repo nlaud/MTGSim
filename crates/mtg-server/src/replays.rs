@@ -82,6 +82,7 @@ pub enum ReplayViewer {
 /// Produces a concise label for a decision made in the game.
 pub fn decision_label(decision: &Decision, game: &Game) -> String {
     match decision {
+        Decision::Concede { seat } => format!("Seat {} concedes", seat + 1),
         Decision::Keep => "Keep hand".to_string(),
         Decision::Mulligan => "Mulligan".to_string(),
         Decision::LondonMulliganBottom { card_ids } => {

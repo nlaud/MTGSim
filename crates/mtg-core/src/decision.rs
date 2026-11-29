@@ -456,6 +456,10 @@ pub struct ReplacementOption {
 )]
 #[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Decision {
+    /// A player concedes the game (rule 104.3a). Valid at any time for any seat still in the game.
+    Concede {
+        seat: usize,
+    },
     Keep,
     Mulligan,
     LondonMulliganBottom {
