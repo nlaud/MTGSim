@@ -2,4 +2,4 @@
 import type { DeckRules } from "./DeckRules";
 import type { FormatKey } from "./FormatKey";
 
-export type FormatInfo = { key: FormatKey, displayName: string, playerRange: [number, number], minPlayers: number, maxPlayers: number, startingLife: number, deck: DeckRules, };
+export type FormatInfo = { key: FormatKey, displayName: string, minPlayers: number, maxPlayers: number, startingLife: number, deck: DeckRules, };
