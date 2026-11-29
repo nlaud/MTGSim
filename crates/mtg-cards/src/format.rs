@@ -65,7 +65,6 @@ pub struct CommanderDeckRules {
 pub struct FormatInfo {
     pub key: FormatKey,
     pub display_name: String,
-    pub player_range: (usize, usize),
     pub min_players: usize,
     pub max_players: usize,
     pub starting_life: u32,
@@ -77,7 +76,6 @@ impl Format {
         FormatInfo {
             key: self.key,
             display_name: self.key.display_name().to_string(),
-            player_range: (*self.players.start(), *self.players.end()),
             min_players: *self.players.start(),
             max_players: *self.players.end(),
             starting_life: self.game.starting_life.to_usize().unwrap_or(20) as u32,
@@ -218,10 +216,10 @@ impl FormatKey {
                     max_hand_size: 7,
                     player_count: players,
                     free_mulligan: mtg_core::FreeMulligan::Multiplayer,
-                    attack_multiple_players: false,
+                    attack_multiple_players: true,
                     commander: None,
                 },
-                players: 2..=2,
+                players: 2..=6,
                 deck: DeckRules {
                     min_size: 60,
                     max_size: None,
@@ -416,7 +414,7 @@ mod tests {
         assert_eq!(info.key, FormatKey::Commander);
         assert_eq!(info.display_name, "Commander");
         assert_eq!(info.starting_life, 40);
-        assert_eq!(info.player_range, (2, 6));
+        assert_eq!((info.min_players, info.max_players), (2, 6));
         assert_eq!(info.min_players, 2);
         assert_eq!(info.max_players, 6);
 
