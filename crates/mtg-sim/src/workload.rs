@@ -104,7 +104,7 @@ impl Workload {
     pub fn mid_game(&self, seed: u64) -> Game {
         let mut game = Game::new(
             FormatConfig::default(),
-            vec![self.deck.clone(), self.deck.clone()],
+            mtg_core::SeatDeck::from_mains(vec![self.deck.clone(), self.deck.clone()]),
             seed,
             Arc::clone(&self.catalog),
         )

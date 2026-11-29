@@ -184,7 +184,7 @@ impl ReplaySession {
     ) -> Result<Self, String> {
         let total_steps = file.decisions.len();
         let player_count = file.config.player_count;
-        let mut game = Game::new(file.config.clone(), file.decks.clone(), file.seed, catalog)
+        let mut game = Game::new(file.config.clone(), file.seat_decks(), file.seed, catalog)
             .map_err(|e| format!("Game initialization failed: {e}"))?;
         game.advance();
 

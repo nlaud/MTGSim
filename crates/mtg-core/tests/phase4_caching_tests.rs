@@ -38,7 +38,13 @@ fn make_game_with_permanents() -> (Game, GroupId, GroupId) {
         starting_hand_size: 0,
         ..FormatConfig::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 42, cat_arc).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        42,
+        cat_arc,
+    )
+    .expect("game new");
 
     let gid1 = game.gen_group_id();
     game.battlefield.insert(

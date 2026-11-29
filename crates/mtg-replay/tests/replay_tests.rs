@@ -46,7 +46,8 @@ fn run_game(
         ..Default::default()
     };
     let decks = vec![make_test_deck(); player_count];
-    let mut game = Game::new(config, decks, seed, catalog).expect("create game");
+    let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+        .expect("create game");
     let mut rng = Rng::seed_from_u64(seed);
 
     while game.turn_number <= max_turns {
@@ -120,7 +121,8 @@ fn run_greedy_game(
         ..Default::default()
     };
     let decks = vec![make_test_deck(); 2];
-    let mut game = Game::new(config, decks, seed, catalog).expect("create game");
+    let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+        .expect("create game");
     let mut rng = Rng::seed_from_u64(seed);
 
     while game.turn_number <= max_turns {

@@ -26,7 +26,8 @@ fn make_test_game_n(cards: Vec<CardDef>, player_count: usize) -> Game {
         ..FormatConfig::default()
     };
     let decks = vec![vec![]; player_count];
-    let mut game = Game::new(config, decks, 42, cat_arc).expect("game new");
+    let mut game =
+        Game::new(config, mtg_core::SeatDeck::from_mains(decks), 42, cat_arc).expect("game new");
     game.stage = mtg_core::GameStage::Play;
     game.turn_number = 1;
     game.phase = Phase::PreCombatMain;

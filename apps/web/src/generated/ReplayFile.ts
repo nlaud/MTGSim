@@ -7,6 +7,14 @@ import type { FormatConfig } from "./FormatConfig";
  */
 export type ReplayFile = { formatVersion: number, engineVersion: string, config: FormatConfig, decks: Array<Array<string>>, 
 /**
+ * The commanders of each seat, empty for older files (rule 903.6).
+ */
+commanders: Array<Array<string>>, 
+/**
+ * The companion of each seat, empty for older files (rule 702.139a).
+ */
+companions: Array<string | null>, 
+/**
  * Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
  */
 seed: number, decisions: Array<Decision>, };

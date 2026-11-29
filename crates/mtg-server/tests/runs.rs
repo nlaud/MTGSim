@@ -317,6 +317,8 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
         engine_version: ENGINE_VERSION.to_string(),
         config: config(2),
         decks: vec![vec!["synthetic-plains".to_string(); 40]; 2],
+        commanders: Vec::new(),
+        companions: Vec::new(),
         seed: 5,
         decisions: decisions(2),
     };

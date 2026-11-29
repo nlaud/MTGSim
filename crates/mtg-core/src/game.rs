@@ -13,7 +13,7 @@ use crate::mana_pool::ManaPool;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
-use crate::replay::{FormatConfig, FreeMulligan};
+use crate::replay::{FormatConfig, FreeMulligan, SeatDeck};
 use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::{Phase, Step};
@@ -211,6 +211,10 @@ impl std::ops::Deref for CharacteristicsCache {
 pub struct Game {
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
+    /// The commanders each seat started with (rule 903.6).
+    pub commanders: Vec<Vec<String>>,
+    /// The companion each seat has outside the game (rule 702.139a).
+    pub companions: Vec<Option<String>>,
     pub seed: u64,
     pub rng: Rng,
     pub catalog: Arc<dyn CardCatalog>,
@@ -310,6 +314,8 @@ impl Clone for Game {
         Self {
             config: self.config.clone(),
             decks: self.decks.clone(),
+            commanders: self.commanders.clone(),
+            companions: self.companions.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
             catalog: Arc::clone(&self.catalog),
@@ -380,12 +386,12 @@ impl Clone for Game {
 impl Game {
     pub fn new(
         config: FormatConfig,
-        decks: Vec<Vec<String>>,
+        seat_decks: Vec<SeatDeck>,
         seed: u64,
         catalog: Arc<dyn CardCatalog>,
     ) -> Result<Self, DecisionError> {
         let player_count = config.player_count;
-        if decks.len() != player_count || player_count == 0 {
+        if seat_decks.len() != player_count || player_count == 0 {
             return Err(DecisionError::InvalidDecision(
                 "Deck count does not match player count".to_string(),
             ));
@@ -396,7 +402,8 @@ impl Game {
         let mut players = Vec::with_capacity(player_count);
         let mut next_group_id = 1u64;
 
-        for (seat, deck) in decks.iter().enumerate() {
+        for (seat, seat_deck) in seat_decks.iter().enumerate() {
+            let deck = &seat_deck.main;
             let mut player = PlayerState::new(seat, config.starting_life.clone());
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
@@ -435,7 +442,9 @@ impl Game {
 
         let mut game = Self {
             config,
-            decks,
+            decks: seat_decks.iter().map(|d| d.main.clone()).collect(),
+            commanders: seat_decks.iter().map(|d| d.commanders.clone()).collect(),
+            companions: seat_decks.iter().map(|d| d.companion.clone()).collect(),
             seed,
             rng,
             catalog,

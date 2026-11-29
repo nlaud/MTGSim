@@ -2131,7 +2131,13 @@ mod tests {
         let deck0 = vec!["test-land".to_string(), "test-creature".to_string()];
         let deck1 = vec!["test-land".to_string(), "test-creature".to_string()];
 
-        Game::new(config, vec![deck0, deck1], 42, catalog).expect("create game")
+        Game::new(
+            config,
+            crate::SeatDeck::from_mains(vec![deck0, deck1]),
+            42,
+            catalog,
+        )
+        .expect("create game")
     }
 
     #[test]

@@ -307,7 +307,12 @@ pub fn run_smoke_test_for_card_def(
     };
 
     let game_create_res = catch_unwind(AssertUnwindSafe(|| {
-        Game::new(config, vec![deck0, deck1], seed, catalog)
+        Game::new(
+            config,
+            mtg_core::SeatDeck::from_mains(vec![deck0, deck1]),
+            seed,
+            catalog,
+        )
     }));
     let mut game = match game_create_res {
         Ok(Ok(g)) => g,

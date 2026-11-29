@@ -83,6 +83,37 @@ impl Default for FormatConfig {
     }
 }
 
+/// What one seat brings to a game: its main deck, its commanders and its companion.
+///
+/// Commanders start in the command zone (rule 903.6) and the companion starts outside the game
+/// (rule 702.139a). Neither is part of the main deck.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct SeatDeck {
+    pub main: Vec<String>,
+    #[serde(default)]
+    pub commanders: Vec<String>,
+    #[serde(default)]
+    pub companion: Option<String>,
+}
+
+impl SeatDeck {
+    /// A seat with only a main deck.
+    pub fn new(main: Vec<String>) -> Self {
+        Self {
+            main,
+            commanders: Vec::new(),
+            companion: None,
+        }
+    }
+
+    /// One seat per main deck, none with commanders or a companion.
+    pub fn from_mains(mains: Vec<Vec<String>>) -> Vec<SeatDeck> {
+        mains.into_iter().map(SeatDeck::new).collect()
+    }
+}
+
 /// A complete replay file capable of exactly reproducing a game.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -92,10 +123,31 @@ pub struct ReplayFile {
     pub engine_version: String,
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
+    /// The commanders of each seat, empty for older files (rule 903.6).
+    #[serde(default)]
+    pub commanders: Vec<Vec<String>>,
+    /// The companion of each seat, empty for older files (rule 702.139a).
+    #[serde(default)]
+    pub companions: Vec<Option<String>>,
     /// Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
     #[ts(type = "number")]
     pub seed: u64,
     pub decisions: Vec<Decision>,
+}
+
+impl ReplayFile {
+    /// The seats of this file, with no commanders or companion for files that predate them.
+    pub fn seat_decks(&self) -> Vec<SeatDeck> {
+        self.decks
+            .iter()
+            .enumerate()
+            .map(|(seat, main)| SeatDeck {
+                main: main.clone(),
+                commanders: self.commanders.get(seat).cloned().unwrap_or_default(),
+                companion: self.companions.get(seat).cloned().flatten(),
+            })
+            .collect()
+    }
 }
 
 /// Rebuilds a game from a replay file, stopping after `upto` decisions if provided.
@@ -110,7 +162,7 @@ pub fn replay(
             file.format_version
         )));
     }
-    let mut game = Game::new(file.config.clone(), file.decks.clone(), file.seed, catalog)?;
+    let mut game = Game::new(file.config.clone(), file.seat_decks(), file.seed, catalog)?;
 
     let limit = upto
         .unwrap_or(file.decisions.len())

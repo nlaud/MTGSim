@@ -575,6 +575,8 @@ impl Game {
             engine_version: crate::ENGINE_VERSION.to_string(),
             config: self.config.clone(),
             decks: self.decks.clone(),
+            commanders: self.commanders.clone(),
+            companions: self.companions.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),
         }

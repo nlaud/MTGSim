@@ -103,7 +103,13 @@ fn test_characteristic_caching_speedup_10000_groups_20_effects() {
         starting_hand_size: 0,
         ..FormatConfig::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 42, cat_arc).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        42,
+        cat_arc,
+    )
+    .expect("game new");
 
     // Add 20 static effect records
     for i in 0..20 {

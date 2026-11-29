@@ -125,7 +125,8 @@ pub fn play_game_with_options(
     let mut guard = LoopGuard::new(player_count, caps.max_step_decisions);
 
     let run_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut game = match Game::new(config, decks, seed, catalog) {
+        let mut game = match Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+        {
             Ok(g) => g,
             Err(e) => {
                 return (None, Some(format!("Failed to initialize game: {e}")), false);
@@ -699,7 +700,7 @@ mod elimination_tests {
         };
         Game::new(
             config,
-            vec![Vec::new(); 3],
+            mtg_core::SeatDeck::from_mains(vec![Vec::new(); 3]),
             1,
             Arc::new(SimpleCatalog::new()),
         )

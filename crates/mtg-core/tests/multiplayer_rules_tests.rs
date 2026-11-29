@@ -67,7 +67,13 @@ fn make_game(players: usize, free_mulligan: FreeMulligan, attack_multiple: bool)
         attack_multiple_players: attack_multiple,
         commander: None,
     };
-    Game::new(config, vec![deck(); players], 42, catalog()).expect("new game")
+    Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![deck(); players]),
+        42,
+        catalog(),
+    )
+    .expect("new game")
 }
 
 #[test]

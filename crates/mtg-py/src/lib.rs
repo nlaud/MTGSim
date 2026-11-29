@@ -257,7 +257,7 @@ impl MtgEnv {
         self.resets += 1;
         let mut game = Game::new(
             self.config.clone(),
-            self.decks.clone(),
+            mtg_core::SeatDeck::from_mains(self.decks.clone()),
             seed,
             self.catalog.clone(),
         )

@@ -129,8 +129,13 @@ pub fn run_scenario_commands_with_cards(
     };
 
     let empty_decks = vec![Vec::new(); max_seat];
-    let mut game = Game::new(config, empty_decks, 42, catalog.clone())
-        .map_err(|e| anyhow!("Failed to create game: {e}"))?;
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(empty_decks),
+        42,
+        catalog.clone(),
+    )
+    .map_err(|e| anyhow!("Failed to create game: {e}"))?;
 
     // Clear auto-drawn hands or libraries and start directly in Play stage
     for p in &mut game.players {

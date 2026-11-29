@@ -30,7 +30,13 @@ fn new_game(players: usize, seed: u64) -> Game {
         player_count: players,
         ..FormatConfig::default()
     };
-    Game::new(config, vec![deck(); players], seed, catalog()).expect("game")
+    Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![deck(); players]),
+        seed,
+        catalog(),
+    )
+    .expect("game")
 }
 
 fn token() -> TokenDef {
@@ -281,7 +287,7 @@ fn a_player_with_no_life_loses_and_the_rest_play_on() {
 fn drawing_from_an_empty_library_loses() {
     let config = FormatConfig::default();
     let decks = vec![vec!["test-forest".to_string(); 7], deck()];
-    let mut game = Game::new(config, decks, 3, catalog()).unwrap();
+    let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), 3, catalog()).unwrap();
     keep_all(&mut game);
     for _ in 0..200 {
         match game.advance() {

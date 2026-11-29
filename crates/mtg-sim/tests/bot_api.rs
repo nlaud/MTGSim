@@ -108,8 +108,13 @@ async fn test_candidates_and_all_legal_decisions_for_2_3_4_seats() {
                 ..Default::default()
             };
 
-            let mut game =
-                Game::new(config, decks, seed, catalog.clone()).expect("create test game");
+            let mut game = Game::new(
+                config,
+                mtg_core::SeatDeck::from_mains(decks),
+                seed,
+                catalog.clone(),
+            )
+            .expect("create test game");
 
             let mut steps = 0;
             let mut bot_rng = Rng::seed_from_u64(seed ^ 0x55aa);

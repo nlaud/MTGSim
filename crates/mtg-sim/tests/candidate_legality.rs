@@ -19,7 +19,7 @@ fn every_candidate_is_legal_in_2_and_3_seat_games() {
                     player_count: players,
                     ..FormatConfig::default()
                 },
-                vec![workload.deck.clone(); players],
+                mtg_core::SeatDeck::from_mains(vec![workload.deck.clone(); players]),
                 seed + 1,
                 workload.catalog.clone(),
             )

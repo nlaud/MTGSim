@@ -258,7 +258,8 @@ pub async fn handle_game_create(
             }
             let ids: BTreeSet<String> = decks.iter().flatten().cloned().collect();
             let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
-            let mut game = Game::new(config, decks, seed, catalog).map_err(|e| e.to_string())?;
+            let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+                .map_err(|e| e.to_string())?;
             let mut eliminations = EliminationOrder::new(game.players.len());
             game.advance();
             eliminations.observe(&game);

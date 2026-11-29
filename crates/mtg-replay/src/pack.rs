@@ -479,6 +479,8 @@ impl PackReader {
             engine_version: self.header.engine_version.clone(),
             config,
             decks,
+            commanders: Vec::new(),
+            companions: Vec::new(),
             seed: meta.seed,
             decisions,
         })
