@@ -883,16 +883,12 @@ impl Game {
 
         // 2. Play loop
         loop {
-            if self.players[self.active_player].lost && self.step != Step::Cleanup {
-                self.step = Step::Cleanup;
-                self.phase = Phase::Ending;
-                self.priority_player = None;
-                self.consecutive_passes = 0;
-            } else if let Some(p) = self.priority_player
-                && self.players[p].lost
-            {
-                self.priority_player = Some(self.active_player);
-                self.consecutive_passes = 0;
+            // Rule 800.4j: If priority player left, priority goes to next alive player
+            if let Some(p) = self.priority_player {
+                if self.players[p].lost {
+                    self.priority_player = Some(self.next_alive(p));
+                    self.consecutive_passes = 0;
+                }
             }
 
             match self.step {
@@ -950,7 +946,10 @@ impl Game {
                         && self.active_player == self.starting_player
                         && player_count == 2;
 
-                    if !skips_draw && !self.has_drawn_this_turn {
+                    if !skips_draw
+                        && !self.has_drawn_this_turn
+                        && !self.players[self.active_player].lost
+                    {
                         self.draw_cards(self.active_player, 1);
                         self.has_drawn_this_turn = true;
                     }
@@ -983,6 +982,13 @@ impl Game {
                     return self.priority_request_or_triggers(seat);
                 }
                 Step::DeclareAttackers => {
+                    if self.players[self.active_player].lost {
+                        // Rule 800.4j: No declare attackers step occurs during a combat phase with no active player.
+                        self.declared_attackers_this_step = true;
+                        self.step = Step::EndOfCombat;
+                        self.priority_player = None;
+                        continue;
+                    }
                     if !self.declared_attackers_this_step {
                         let active = self.active_player;
                         let mut legal_attackers = Vec::new();
@@ -1108,11 +1114,15 @@ impl Game {
                     return self.priority_request_or_triggers(seat);
                 }
                 Step::Cleanup => {
-                    let hand_count = self.players[self.active_player]
-                        .hand
-                        .total_count()
-                        .to_usize()
-                        .unwrap_or(0);
+                    let hand_count = if self.players[self.active_player].lost {
+                        0
+                    } else {
+                        self.players[self.active_player]
+                            .hand
+                            .total_count()
+                            .to_usize()
+                            .unwrap_or(0)
+                    };
                     // Rule 402.2: the maximum hand size comes from the game configuration.
                     let max_hand = self.config.max_hand_size;
                     if hand_count > max_hand && !self.has_discarded_in_cleanup {
@@ -1165,6 +1175,22 @@ impl Game {
                         self.bump_characteristics_generation();
                     }
 
+                    // Rule 800.4c: when a control effect ends and the default controller left, the object is exiled.
+                    let exiled_ids: Vec<GroupId> = self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| self.players[self.effective_controller(g)].lost)
+                        .map(|g| g.id)
+                        .collect();
+                    for gid in exiled_ids {
+                        if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid)
+                        {
+                            let g = self.battlefield.groups.remove(pos);
+                            self.exile.insert(g.state, g.qty, false, gid);
+                        }
+                    }
+
                     for g in &mut self.battlefield.groups {
                         g.state.marked_damage = 0;
                         g.state.deathtouch_damage = false;
@@ -1197,7 +1223,42 @@ impl Game {
                     }
 
                     // Turn transition
-                    self.active_player = self.next_alive(self.active_player);
+                    let old_active = self.active_player;
+                    let new_active = self.next_alive(old_active);
+                    self.active_player = new_active;
+
+                    // Rule 800.4m: Expire UntilYourNextTurn effects for skipped players who left, and for the new active player
+                    let mut expired_seats = Vec::new();
+                    let player_count = self.players.len();
+                    let mut curr = (old_active + 1) % player_count;
+                    while curr != new_active {
+                        if self.players[curr].lost {
+                            expired_seats.push(curr);
+                        }
+                        curr = (curr + 1) % player_count;
+                    }
+                    expired_seats.push(new_active);
+
+                    let expired_turn_ids: std::collections::HashSet<crate::continuous::EffectId> =
+                        self.continuous_effects
+                            .iter()
+                            .filter(|e| {
+                                e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                                    && expired_seats.contains(&e.controller)
+                            })
+                            .map(|e| e.id)
+                            .collect();
+                    self.continuous_effects.retain(|e| {
+                        !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                            && expired_seats.contains(&e.controller))
+                    });
+                    self.replacement_effects.retain(|e| {
+                        !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                            && expired_seats.contains(&e.controller))
+                    });
+                    if !expired_turn_ids.is_empty() {
+                        self.bump_characteristics_generation();
+                    }
                     // Every turn has its own number (rule 500.1), not every round.
                     self.turn_number += 1;
                     self.step = Step::Untap;
@@ -1499,6 +1560,15 @@ impl Game {
             .unwrap_or(seat)
     }
 
+    /// Returns the player who receives priority first in a step or after an object resolves (rules 117.3a, 800.4j).
+    pub fn first_priority_player(&self) -> usize {
+        if self.players[self.active_player].lost {
+            self.next_alive(self.active_player)
+        } else {
+            self.active_player
+        }
+    }
+
     fn mulligans_owed(&self, seat: usize) -> usize {
         let taken = self.players[seat].mulligan_count as usize;
         let is_first_free = match self.config.free_mulligan {
@@ -1615,82 +1685,7 @@ impl Game {
                 });
                 self.decision_log.push(Decision::Concede { seat });
 
-                let still_playing = self.players.iter().filter(|p| !p.lost).count();
-                if still_playing >= 2 {
-                    self.player_leaves_game(seat);
-                }
-
-                // If active player or priority player conceded, priority goes to next player in turn order
-                if self.active_player == seat || self.priority_player == Some(seat) {
-                    self.priority_player = Some(self.next_alive(seat));
-                }
-
-                // Drop pending requests or casts waiting on the leaving player
-                if let Some(ref req) = self.pending_request {
-                    if req.seat() == Some(seat) {
-                        self.pending_request = None;
-                    }
-                }
-                if let Some(ref cast) = self.pending_cast {
-                    if cast.seat == seat {
-                        self.pending_cast = None;
-                        self.cast_checkpoint = None;
-                    }
-                }
-                if let Some(ref pr) = self.pending_resolution {
-                    if pr.controller == seat {
-                        self.pending_resolution = None;
-                    }
-                }
-                if let Some(ref pt) = self.pending_trigger {
-                    if pt.controller == seat {
-                        self.pending_trigger = None;
-                    }
-                }
-                self.pending_triggers.retain(|pt| pt.controller != seat);
-                if let Some(ref pr) = self.pending_replacement {
-                    if pr.seat == seat {
-                        self.pending_replacement = None;
-                    }
-                }
-                if let Some((_, ref req)) = self.pending_activation {
-                    if req.seat() == Some(seat) {
-                        self.pending_activation = None;
-                        self.activation_sacrifice = None;
-                        self.activation_crew = None;
-                    }
-                }
-                if let Some(ref pec) = self.pending_enter_copy {
-                    if pec.event.affected_player(self) == seat {
-                        self.pending_enter_copy = None;
-                    }
-                }
-
-                // If pending request was DeclareAttackers, remove targets belonging to the conceding player
-                if let Some(DecisionRequest::DeclareAttackers {
-                    seat: att_seat,
-                    legal_attackers,
-                    mut defenders,
-                }) = self.pending_request.take()
-                {
-                    defenders.retain(|d| match d {
-                        crate::combat::AttackTarget::Player(s) => *s != seat,
-                        crate::combat::AttackTarget::Planeswalker(gid) => self
-                            .battlefield
-                            .find(*gid)
-                            .is_some_and(|g| self.effective_controller(g) != seat),
-                        crate::combat::AttackTarget::Battle(gid) => self
-                            .battlefield
-                            .find(*gid)
-                            .and_then(|g| g.state.protector)
-                            .is_some_and(|p| p != seat),
-                    });
-                    self.pending_request = Some(DecisionRequest::DeclareAttackers {
-                        seat: att_seat,
-                        legal_attackers,
-                        defenders,
-                    });
-                }
+                self.player_leaves_game(seat);
 
                 // Check victory condition
                 let alive: Vec<usize> = self

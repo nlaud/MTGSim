@@ -876,6 +876,43 @@ impl Game {
                         }
                         ZoneId::Battlefield => {
                             let ctrl = group.state.controller.0;
+                            if self.players[ctrl].lost {
+                                // Rule 800.4b: If it would be put onto the battlefield or stack from a zone, it remains in that zone.
+                                match from {
+                                    ZoneId::Battlefield => {
+                                        self.battlefield.insert(
+                                            group.state,
+                                            group.qty,
+                                            false,
+                                            object,
+                                        );
+                                    }
+                                    ZoneId::Stack => {
+                                        self.stack.push_top(group);
+                                    }
+                                    ZoneId::Hand(s) => {
+                                        self.players[s].hand.insert(
+                                            group.state,
+                                            group.qty,
+                                            false,
+                                            object,
+                                        );
+                                    }
+                                    ZoneId::Graveyard(s) => {
+                                        self.players[s].graveyard.push_top(group);
+                                    }
+                                    ZoneId::Library(s) => {
+                                        self.players[s].library.push_top(group);
+                                    }
+                                    ZoneId::Exile => {
+                                        self.exile.insert(group.state, group.qty, false, object);
+                                    }
+                                    ZoneId::Command => {
+                                        self.command.insert(group.state, group.qty, false, object);
+                                    }
+                                }
+                                return;
+                            }
                             // A permanent that arrives is a new object, which has not been under
                             // its controller's control since the turn began (rule 302.6).
                             group.state.summoning_sick = true;
@@ -1019,8 +1056,8 @@ impl Game {
                 definition,
                 qty,
             } => {
-                // Creating no tokens, as "create X tokens" does when X is 0, makes nothing.
-                if !qty.is_positive() {
+                // Rule 800.4b & Rule 111.1: Creating no tokens, or creating tokens for a player who left, makes nothing.
+                if !qty.is_positive() || self.players[seat].lost {
                     return;
                 }
                 // A token is summoning sick like any permanent that just arrived (rule 302.6).
