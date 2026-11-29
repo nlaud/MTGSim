@@ -28,7 +28,7 @@ pub use copiable::CopiableValues;
 pub use cost::Cost;
 pub use effect::{Affected, Effect};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
-pub use keyword::KeywordId;
+pub use keyword::{KeywordId, is_deckbuilding_keyword};
 pub use layout::CardLayout;
 pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;

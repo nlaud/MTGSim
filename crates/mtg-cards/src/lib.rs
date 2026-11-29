@@ -16,14 +16,15 @@ pub use bulk::{BulkImportSummary, BulkImporter};
 pub use db::{CardDatabase, CardDetail, CardFace, CardFaceRecord, CardRuling, SCHEMA_VERSION};
 pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedCardRef};
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
-pub use format::{FormatKey, card_copy_limit};
+pub use format::{CommanderDeckRules, DeckRules, Format, FormatInfo, FormatKey, card_copy_limit};
 pub use names::{fold_name, is_ignored_layout};
 pub use overrides::{get_override, has_override, load_overrides};
 pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 pub use snapshot::compute_ir_snapshot;
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
-    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, validate_deck,
+    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, get_basic_land_types,
+    is_eligible_commander, validate_deck,
 };
 
 #[cfg(test)]

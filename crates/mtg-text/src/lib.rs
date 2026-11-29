@@ -166,6 +166,59 @@ pub fn parse_prototype_line(line: &str) -> Option<(ManaCost, i32, i32)> {
     Some((cost, power, toughness))
 }
 
+/// Returns true if the line is a recognized deck-building ability (rules 702.124, 702.139, 903.3, 903.5b).
+/// Deck-building abilities have no in-game effect; they govern deck construction only.
+pub fn is_deckbuilding_ability_line(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let without_paren = if let Some(idx) = trimmed.find('(') {
+        trimmed[..idx].trim()
+    } else {
+        trimmed
+    };
+    let lower = without_paren.to_ascii_lowercase();
+    let cleaned = lower.strip_suffix('.').unwrap_or(&lower).trim();
+
+    if cleaned == "partner" {
+        return true;
+    }
+    if cleaned.starts_with("partner with ") {
+        return true;
+    }
+    if cleaned.starts_with("partner -")
+        || cleaned.starts_with("partner-")
+        || cleaned.starts_with("partner \u{2014}")
+        || cleaned == "friends forever"
+        || cleaned.starts_with("friends forever")
+        || cleaned == "character select"
+        || cleaned.starts_with("character select")
+    {
+        return true;
+    }
+    if cleaned == "choose a background" {
+        return true;
+    }
+    if cleaned == "doctor's companion" {
+        return true;
+    }
+    if cleaned.ends_with("can be your commander") {
+        return true;
+    }
+    if cleaned.starts_with("a deck can have any number of cards named ") {
+        return true;
+    }
+    if cleaned.starts_with("companion -")
+        || cleaned.starts_with("companion-")
+        || cleaned.starts_with("companion \u{2014}")
+    {
+        return true;
+    }
+
+    false
+}
+
 /// Parses card fields into a typed `CardFace`.
 #[allow(clippy::too_many_arguments)]
 pub fn parse_card(
@@ -498,7 +551,10 @@ pub fn parse_single_face(
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {
             let line = raw_line.trim();
-            if line.is_empty() || parse_prototype_line(line).is_some() {
+            if line.is_empty()
+                || parse_prototype_line(line).is_some()
+                || is_deckbuilding_ability_line(line)
+            {
                 continue;
             }
             line_starts.push((abilities.len(), line.to_string()));

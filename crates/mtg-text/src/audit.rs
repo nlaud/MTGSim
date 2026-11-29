@@ -1984,9 +1984,14 @@ pub fn audit_face(name: &str, oracle_text: Option<&str>, face: &CardFace) -> Vec
         .abilities
         .split_off(intrinsic.min(shown.abilities.len()));
     // A prototype line is accounted for by the prototype face.
+    // Deck-building abilities have no IR representation.
     let kept: Vec<&str> = normalized
         .lines()
-        .filter(|l| crate::parse_prototype_line(l.trim()).is_none())
+        .filter(|l| {
+            let trimmed = l.trim();
+            crate::parse_prototype_line(trimmed).is_none()
+                && !crate::is_deckbuilding_ability_line(trimmed)
+        })
         .collect();
     compare(&kept.join("\n"), &render_face(&shown))
 }

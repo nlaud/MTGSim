@@ -109,3 +109,17 @@ impl KeywordId {
         }
     }
 }
+
+/// Returns true if the string is a recognized deck-building keyword or ability prefix (rule 702.124, rule 702.139).
+pub fn is_deckbuilding_keyword(s: &str) -> bool {
+    let lower = s.trim().to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "partner"
+            | "companion"
+            | "choose a background"
+            | "doctor's companion"
+            | "friends forever"
+            | "character select"
+    )
+}
