@@ -63,7 +63,7 @@ async function expectLayoutFits(page: Page, seats: number) {
   const seatBoxes = await page.locator('.seat').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, height: r.height };
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
     }),
   );
   expect(seatBoxes).toHaveLength(seats);
@@ -71,12 +71,24 @@ async function expectLayoutFits(page: Page, seats: number) {
     expect(box.height).toBeGreaterThan(40);
     expect(box.top).toBeGreaterThanOrEqual((field?.y ?? 0) - 1);
     expect(box.bottom).toBeLessThanOrEqual((field?.y ?? 0) + (field?.height ?? 0) + 1);
+    expect(box.left).toBeGreaterThanOrEqual((field?.x ?? 0) - 1);
+    expect(box.right).toBeLessThanOrEqual((field?.x ?? 0) + (field?.width ?? 0) + 1);
   }
-  // Seats do not overlap.
-  for (let i = 1; i < seatBoxes.length; i++) {
-    const prev = seatBoxes[i - 1];
-    const next = seatBoxes[i];
-    expect(next?.top ?? 0).toBeGreaterThanOrEqual((prev?.bottom ?? 0) - 1);
+  // Seats do not overlap: with three or four seats the other seats sit side by side in a row
+  // above the viewer, so two seats overlap only when they share both a row band and a column.
+  for (let i = 0; i < seatBoxes.length; i++) {
+    for (let j = i + 1; j < seatBoxes.length; j++) {
+      const a = seatBoxes[i];
+      const b = seatBoxes[j];
+      if (!a || !b) {
+        continue;
+      }
+      const rowsOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const columnsOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1;
+      expect(rowsOverlap && columnsOverlap, `seats ${i.toString()} and ${j.toString()}`).toBe(
+        false,
+      );
+    }
   }
 
   // Count badges stay inside the battlefield, so none is cut off at the left edge.
