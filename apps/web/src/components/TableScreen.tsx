@@ -98,6 +98,7 @@ import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './ta
 import { askerText } from './table/askerText';
 import { boardPickOf, defaultPileQty, pickReady, pickStatus } from './table/boardPick';
 import type { Picked } from './table/boardPick';
+import { opponentSeatsInTurnOrder } from './table/multiplayerLayout';
 import './table/table.css';
 
 /** How long a decision waits for the messages of every socket before it shows anyway. */
@@ -1394,13 +1395,8 @@ function ActiveGameScreen({
         ? reconcileHandOrder([], handGroups, new Set(), serialFrom(0))
         : null;
 
-  // Other seats above the viewer
-  const otherSeats: number[] = [];
-  for (let s = 0; s < playerCount; s++) {
-    if (s !== viewerSeat) {
-      otherSeats.push(s);
-    }
-  }
+  // Other seats above the viewer, in turn order from left to right
+  const otherSeats = opponentSeatsInTurnOrder(viewerSeat, playerCount);
 
   // Priority and decision active flags
   const priorityPlayerIndex = currentView.priorityPlayer;
@@ -1555,12 +1551,15 @@ function ActiveGameScreen({
         tokenArt={tokenArt}
         legalTargetIds={boardPick ? boardPick.candidates : legalTargetGroupIds}
         pickedQty={picked}
-        isSeatTargetCandidate={
-          legalTargetSeats.includes(seatIdx) ||
-          (aimingAttack &&
-            activeRequest?.kind === 'declareAttackers' &&
-            activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx))
+        isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
+        isAttackCandidate={
+          aimingAttack &&
+          activeRequest?.kind === 'declareAttackers' &&
+          activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx)
         }
+        isActivePlayer={currentView.activePlayer === seatIdx}
+        isMustDecide={activeDeciderSeat === seatIdx}
+        playerCount={playerCount}
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
         }

@@ -119,7 +119,7 @@ export async function currentView(page: Page): Promise<FullView | SeatView | nul
  * Every seat keeps its hand. The table asks one seat at a time and follows the seat that must
  * decide, so the loop presses Keep where it shows and goes to the waiting seat otherwise.
  */
-async function keepEveryHand(page: Page) {
+export async function keepEveryHand(page: Page) {
   for (let i = 0; i < 80; i++) {
     if (((await currentView(page))?.turnNumber ?? 0) >= 1) return;
     const keep = page.getByRole('button', { name: 'Keep', exact: true });
@@ -394,4 +394,76 @@ export async function passUntil(page: Page, reached: (view: SeatView | FullView)
     `The table never reached the state: turn ${String(view?.turnNumber)}, ${String(view?.step)}, ` +
       `active seat ${String(view?.activePlayer)}, "${status}"`,
   );
+}
+
+const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target/screenshots');
+
+/** Takes a screenshot and saves it directly to target/screenshots. */
+export async function takeTargetScreenshot(page: Page, filename: string) {
+  fs.mkdirSync(TARGET_SCREENSHOT_DIR, { recursive: true });
+  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: path.join(TARGET_SCREENSHOT_DIR, filename) });
+  await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+}
+
+/** The seat header locator for a given seat index. */
+export function seatHeader(page: Page, seat: number) {
+  return page.locator(
+    `.seat[data-seat="${seat.toString()}"] .seat-header, .seat[data-seat="${seat.toString()}"] .who`,
+  );
+}
+
+/** The opponent seats in the top row. */
+export function opponentSeats(page: Page) {
+  return page.locator('.other-seats .seat');
+}
+
+/** The viewer seat at the bottom. */
+export function viewerSeat(page: Page) {
+  return page.locator('.viewer-seat-area .seat');
+}
+
+/** Creates tokens on the battlefield via the sandbox panel. */
+export async function createTokens(
+  page: Page,
+  opts: {
+    name: string;
+    seat: string;
+    qty: string;
+    creature: boolean;
+    power?: string;
+    toughness?: string;
+  },
+) {
+  await page.locator('#token-name').fill(opts.name);
+  const creature = page.getByRole('checkbox', { name: 'Creature' });
+  if ((await creature.isChecked()) !== opts.creature) {
+    await creature.setChecked(opts.creature);
+  }
+  if (opts.power !== undefined) await page.locator('#token-p').fill(opts.power);
+  if (opts.toughness !== undefined) await page.locator('#token-t').fill(opts.toughness);
+  await page.locator('#token-seat').selectOption(opts.seat);
+  await page.locator('#token-qty').fill(opts.qty);
+  await page.getByRole('button', { name: 'Create tokens' }).click();
+}
+
+/** Starts a game with the requested seat count. */
+export async function startSeatsGame(
+  page: Page,
+  seats: 2 | 3 | 4,
+  deckName = 'Multiplayer Test Deck',
+) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
+  if (seats > 2) {
+    await page.getByRole('button', { name: `${seats.toString()} seats` }).click();
+  }
+  for (let s = 0; s < seats; s++) {
+    await page
+      .locator(`#seat-deck-${s.toString()}`)
+      .selectOption({ label: `${deckName} (40 cards)` });
+  }
+  await page.getByRole('button', { name: 'Start Game' }).click();
+  await expect(page.locator('.table-screen')).toBeVisible({ timeout: 10000 });
 }

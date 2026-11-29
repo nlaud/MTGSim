@@ -195,18 +195,11 @@
   --pile-w: clamp(30px, calc(var(--tile-w) * 0.55), 56px);
 }
 
-.table-screen[data-seats='3'] .table-field {
-  --seats: 3;
-}
-
-.table-screen[data-seats='4'] .table-field {
-  --seats: 4;
-}
-
 .table-screen[data-seats='3'] .table-field,
 .table-screen[data-seats='4'] .table-field {
-  /* Compact: the header moves to a rail at the left of the seat. */
-  --seat-fixed: calc(22px + 4 * var(--row-pad) + var(--attack-push));
+  --seats: 2;
+  --tile-min: 44px;
+  --seat-fixed: calc(34px + 4 * var(--row-pad) + var(--attack-push));
 }
 
 .other-seats {
@@ -216,12 +209,24 @@
   min-height: 0;
 }
 
-.table-screen[data-seats='3'] .other-seats {
-  --other-count: 2;
+.table-screen[data-seats='3'] .other-seats,
+.table-screen[data-seats='4'] .other-seats {
+  flex-direction: row;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.table-screen[data-seats='4'] .other-seats {
-  --other-count: 3;
+.table-screen[data-seats='3'] .other-seats > .seat,
+.table-screen[data-seats='4'] .other-seats > .seat {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.table-screen[data-seats='3'] .other-seats > .seat + .seat,
+.table-screen[data-seats='4'] .other-seats > .seat + .seat {
+  border-top: none;
+  border-left: 1px dashed var(--t-line);
 }
 
 .viewer-seat-area {
@@ -307,20 +312,24 @@
 
 .table-screen[data-seats='3'] .seat,
 .table-screen[data-seats='4'] .seat {
-  grid-template-columns: var(--who-w) minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'who lanes zones';
-  padding: 4px 12px;
-  gap: 0 10px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
 }
 
-.table-screen[data-seats='3'] .who,
-.table-screen[data-seats='4'] .who {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+.table-screen[data-seats='3'] .viewer-seat,
+.table-screen[data-seats='4'] .viewer-seat {
+  padding: 4px 12px;
+}
+
+.table-screen[data-seats='3'] .seat .lanes,
+.table-screen[data-seats='4'] .seat .lanes {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .who {
@@ -381,6 +390,168 @@
   font-weight: 700;
   padding: 2px 6px;
   cursor: pointer;
+}
+
+/* Compact Seat Header for Multiplayer */
+.seat-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgb(21 28 37 / 0.85);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  min-width: 0;
+  flex-shrink: 0;
+  color: var(--t-muted);
+  user-select: none;
+}
+
+.seat-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.seat-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat-identity b {
+  color: var(--t-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.seat-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat-stats .life {
+  font:
+    700 15px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--t-text);
+}
+
+.seat-stats .hand-count {
+  font-size: 11px;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+/* Active player highlight */
+.seat-header.active-player {
+  border-left: 3px solid var(--t-accent);
+}
+
+.active-turn-badge {
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--t-accent);
+  color: #06141c;
+}
+
+/* Must-decide highlight */
+.seat-header.must-decide {
+  box-shadow: inset 0 0 0 1px #f59e0b;
+}
+
+.must-decide-badge {
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #06141c;
+  animation: pulse-decide 1s infinite alternate;
+}
+
+@keyframes pulse-decide {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+    box-shadow: 0 0 6px #f59e0b;
+  }
+}
+
+/* Danger-colored outline on attackable seat headers */
+.seat-header.target-legal.attack-target,
+.who.target-legal.attack-target {
+  outline: 3px solid var(--t-danger);
+  outline-offset: 1px;
+  animation: pulse-target-danger 1s infinite alternate;
+  cursor: pointer;
+}
+
+@keyframes pulse-target-danger {
+  from {
+    outline-color: var(--t-danger);
+    box-shadow: 0 0 4px rgb(229 107 93 / 0.4);
+  }
+  to {
+    outline-color: var(--t-danger);
+    box-shadow: 0 0 12px rgb(229 107 93 / 0.8);
+  }
+}
+
+/* Library and Graveyard inside seat header */
+.seat-header .zones {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: auto;
+  margin-left: auto;
+}
+
+.seat-header .zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.seat-header .zone .pile {
+  width: 22px;
+  height: 31px;
+  margin: 0 auto;
+}
+
+.seat-header .zone span {
+  font-size: 9px;
+  line-height: 1;
+}
+
+/* Commander damage and command zone slots (wave 2) */
+.seat-commander-damage:empty,
+.seat-command-zone:empty {
+  display: none;
 }
 
 .lanes {
