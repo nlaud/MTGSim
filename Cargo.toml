@@ -54,8 +54,14 @@ ts-rs = "12.0.1"
 unicode-normalization = "0.1.26"
 ureq = "3.5.2"
 
+# Full debug info makes a large symbol file for every test binary, and the build folder grows
+# by tens of gigabytes. Line tables keep the file and line of each backtrace frame.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # The engine and bots are too slow unoptimized for simulation heavy tests.
 [profile.dev.package.mtg-core]
@@ -66,3 +72,11 @@ opt-level = 2
 
 [profile.dev.package.mtg-sim]
 opt-level = 2
+
+# The servers of the browser tests. They build into target/e2e, apart from target/debug, so a
+# test run does not wait on the dev server or lock its program. They are rebuilt only when the
+# code changes, so the incremental cache and debug info would only take disk space.
+[profile.e2e]
+inherits = "dev"
+incremental = false
+debug = false

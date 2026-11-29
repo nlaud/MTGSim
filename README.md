@@ -345,6 +345,19 @@ cargo xtask content-check
 
 `pnpm e2e` builds the web app, starts the server and runs the browser test.
 Install the test browser once with `pnpm --filter web exec playwright install chromium`.
+It builds the servers with the `e2e` Cargo profile into `target/e2e`, apart from the dev builds in `target/debug`.
+
+### Disk space
+
+Cargo never removes old build files, so `target` grows with every change.
+Remove the build files that no build used in the last two weeks with [cargo-sweep](https://github.com/holmgr/cargo-sweep):
+
+```sh
+cargo install cargo-sweep
+cargo sweep --time 14
+```
+
+`cargo clean` removes all of `target`, and the next build starts from nothing.
 
 ## Rules text
 
