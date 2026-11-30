@@ -5,7 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
-const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../target/screenshots');
+const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target/screenshots');
 const VIEWPORTS = [
   { name: '1080p', width: 1920, height: 1080 },
   { name: '720p', width: 1280, height: 720 },
