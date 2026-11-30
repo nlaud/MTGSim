@@ -2,7 +2,6 @@ use crate::continuous::ContinuousEffectRecord;
 use crate::decision::DecisionRequest;
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent, PendingResolution};
-use crate::keywords::*;
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
@@ -545,6 +544,8 @@ impl Game {
 
         let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
 
+        let handled = self.execute_action(eff, controller, context, &mut step_res);
+
         match eff {
             Effect::DealDamage { target, amount } => {
                 let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
@@ -579,25 +580,6 @@ impl Game {
                         player: p,
                         amount: total_amt.clone(),
                     });
-                }
-            }
-            Effect::Mill { count, player } => {
-                let total = &self.eval_context_value(count, context) * &context.batch_qty;
-                let cards = total.to_usize().unwrap_or(usize::MAX);
-                for p in self.eval_context_player(player, controller, context) {
-                    self.mill_cards(p, cards);
-                }
-            }
-            Effect::Discard { count, player } => {
-                let total = &self.eval_context_value(count, context) * &context.batch_qty;
-                let wanted = total.to_usize().unwrap_or(usize::MAX);
-                // One player chooses at a time, and the spell waits for the answer.
-                if let Some(p) = self
-                    .eval_context_player(player, controller, context)
-                    .into_iter()
-                    .next()
-                {
-                    self.discard_from_hand(p, wanted);
                 }
             }
             Effect::ReturnCard { target: _, to } => {
@@ -650,255 +632,6 @@ impl Game {
                     });
                 }
             }
-            Effect::Destroy { target } => {
-                let affected = self.get_affected_groups(target, controller, context);
-                for (gid, qty, state) in affected {
-                    // An indestructible permanent can't be destroyed, so it isn't counted as
-                    // destroyed this way either (rule 702.12b).
-                    if is_indestructible(&self.keywords_of(&state)) {
-                        continue;
-                    }
-                    // A shield counter is removed instead of destroying the permanent.
-                    if self.consume_shield_counter(gid) {
-                        continue;
-                    }
-                    self.record_battlefield_lki(gid, state.clone());
-                    let snapshot = ObjectSnapshot {
-                        old_group_id: gid,
-                        state: state.clone(),
-                        zone: ZoneId::Battlefield,
-                        types: self.types_in_play(gid),
-                    };
-                    step_res.objects.push(StepResultItem {
-                        group_id: gid,
-                        qty: qty.clone(),
-                        snapshot,
-                    });
-
-                    let owner = state.owner.0;
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                        object: gid,
-                        from: ZoneId::Battlefield,
-                        to: ZoneId::Graveyard(owner),
-                        qty,
-                    });
-                }
-            }
-            Effect::Exile { target } => {
-                let followed = matches!(target, Affected::Ref(ObjRef::Triggering))
-                    && self.exile_triggering_object_from_its_new_zone(context, &mut step_res);
-                let affected = if followed {
-                    Vec::new()
-                } else {
-                    self.get_affected_groups(target, controller, context)
-                };
-                for (gid, qty, state) in affected {
-                    self.record_battlefield_lki(gid, state.clone());
-                    let snapshot = ObjectSnapshot {
-                        old_group_id: gid,
-                        state: state.clone(),
-                        zone: ZoneId::Battlefield,
-                        types: self.types_in_play(gid),
-                    };
-                    step_res.objects.push(StepResultItem {
-                        group_id: gid,
-                        qty: qty.clone(),
-                        snapshot,
-                    });
-
-                    // The same zone change as any other move (rule 400.7): replacement effects
-                    // apply, leaves-the-battlefield triggers see it, and the card is front face
-                    // up in exile.
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                        object: gid,
-                        from: ZoneId::Battlefield,
-                        to: ZoneId::Exile,
-                        qty,
-                    });
-                }
-            }
-            Effect::Tap { target } | Effect::Untap { target } => {
-                let tapped = matches!(eff, Effect::Tap { .. });
-                let affected = self.get_affected_groups(target, controller, context);
-                for (gid, qty, state) in affected {
-                    let snapshot = ObjectSnapshot {
-                        old_group_id: gid,
-                        state,
-                        zone: ZoneId::Battlefield,
-                        types: self.types_in_play(gid),
-                    };
-                    step_res.objects.push(StepResultItem {
-                        group_id: gid,
-                        qty,
-                        snapshot,
-                    });
-                    let tap_qty = step_res
-                        .objects
-                        .last()
-                        .map(|o| o.qty.clone())
-                        .unwrap_or(Qty::ONE);
-                    let _ = self.modify_battlefield_state(gid, &tap_qty, |state| {
-                        // A stun counter is removed instead of untapping (rule 122.1d).
-                        let stun = state.counters.get(&CounterKind::Stun).cloned();
-                        match stun {
-                            Some(n) if !tapped && n > Qty::ZERO => {
-                                let next = &n - &Qty::ONE;
-                                if next.is_zero() {
-                                    state.counters.remove(&CounterKind::Stun);
-                                } else {
-                                    state.counters.insert(CounterKind::Stun, next);
-                                }
-                            }
-                            _ => state.tapped = tapped,
-                        }
-                    });
-                }
-            }
-            Effect::CreateToken {
-                count,
-                power,
-                toughness,
-                colors,
-                subtypes,
-                card_types,
-                keywords,
-                abilities,
-                player,
-            } => {
-                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
-                let recipients = self.eval_context_player(player, controller, context);
-                // A Treasure, Food or Clue is a noncreature artifact with its own ability
-                // (rules 111.10a to 111.10c), whatever else the effect says about it.
-                let predefined = predefined_artifact_token(subtypes);
-                for p in recipients {
-                    let token_def = crate::catalog::TokenDef {
-                        // A token is named for its subtypes (rule 111.4).
-                        name: if subtypes.is_empty() {
-                            format!("{power}/{toughness}")
-                        } else {
-                            subtypes.join(" ")
-                        },
-                        card_types: if predefined.is_some() {
-                            vec![CardType::Artifact]
-                        } else if card_types.is_empty() {
-                            vec![CardType::Creature]
-                        } else {
-                            card_types.clone()
-                        },
-                        supertypes: Vec::new(),
-                        subtypes: subtypes.clone(),
-                        colors: if predefined.is_some() {
-                            Vec::new()
-                        } else {
-                            colors.clone()
-                        },
-                        power: predefined.is_none().then_some(*power),
-                        toughness: predefined.is_none().then_some(*toughness),
-                        keywords: keywords.clone(),
-                        abilities: match &predefined {
-                            Some(ability) => vec![ability.clone()],
-                            None => abilities.clone(),
-                        },
-                        mana_cost: None,
-                        source: context.source_snapshot.as_ref().and_then(|snap| {
-                            match &snap.state.kind {
-                                ObjectKind::Card(card_id) => Some(card_id.clone()),
-                                ObjectKind::Token(_) => None,
-                                ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-                            }
-                        }),
-                        copy_art: None,
-                    };
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
-                        seat: p,
-                        definition: token_def,
-                        qty: cnt.clone(),
-                    });
-                }
-            }
-            Effect::CreateTokenCopy {
-                target: _,
-                count,
-                exceptions,
-                player,
-            } => {
-                let cnt = self.eval_context_value(count, context);
-                let total_cnt = &cnt * &context.batch_qty;
-                let recipients = self.eval_context_player(player, controller, context);
-                let target_gid = context.current_targets.first().and_then(|t| match t {
-                    TargetChoice::Object(gid) => Some(*gid),
-                    _ => None,
-                });
-                if let Some(tgid) = target_gid {
-                    if let Some(copiable) = self.copiable_values_of(tgid) {
-                        let copied_art = self.art_source_of_object(tgid);
-                        let mut final_copiable = copiable;
-                        for ex in exceptions {
-                            match ex {
-                                mtg_ir::ContinuousModification::AddKeyword(kw) => {
-                                    if !final_copiable.keywords.contains(kw) {
-                                        final_copiable.keywords.push(*kw);
-                                    }
-                                }
-                                mtg_ir::ContinuousModification::AddType(t) => {
-                                    if !final_copiable.card_types.contains(t) {
-                                        final_copiable.card_types.push(*t);
-                                    }
-                                }
-                                mtg_ir::ContinuousModification::SetType(t) => {
-                                    final_copiable.card_types = vec![*t];
-                                }
-                                mtg_ir::ContinuousModification::AddSubtype(st) => {
-                                    if !final_copiable.subtypes.contains(st) {
-                                        final_copiable.subtypes.push(st.clone());
-                                    }
-                                }
-                                mtg_ir::ContinuousModification::AddAbility(ability) => {
-                                    final_copiable.abilities.push((**ability).clone());
-                                }
-                                mtg_ir::ContinuousModification::SetPt { power, toughness } => {
-                                    if let Value::Fixed(p) = power {
-                                        final_copiable.power = p.to_i64().map(|v| v as i32);
-                                    }
-                                    if let Value::Fixed(t) = toughness {
-                                        final_copiable.toughness = t.to_i64().map(|v| v as i32);
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                        for p in recipients {
-                            let token_def = crate::catalog::TokenDef {
-                                name: final_copiable.name.clone(),
-                                card_types: final_copiable.card_types.clone(),
-                                supertypes: final_copiable.supertypes.clone(),
-                                subtypes: final_copiable.subtypes.clone(),
-                                colors: final_copiable.colors.clone(),
-                                power: final_copiable.power,
-                                toughness: final_copiable.toughness,
-                                keywords: final_copiable.keywords.clone(),
-                                abilities: final_copiable.abilities.clone(),
-                                mana_cost: final_copiable.mana_cost.clone(),
-                                source: context.source_snapshot.as_ref().and_then(
-                                    |snap| match &snap.state.kind {
-                                        ObjectKind::Card(card_id) => Some(card_id.clone()),
-                                        ObjectKind::Token(_) => None,
-                                        ObjectKind::Ability(ab) => ab.source_card_id.clone(),
-                                    },
-                                ),
-                                copy_art: copied_art.clone().map(Box::new),
-                            };
-                            self.apply_and_execute_event(
-                                crate::replacement::PendingEvent::CreateTokens {
-                                    seat: p,
-                                    definition: token_def,
-                                    qty: total_cnt.clone(),
-                                },
-                            );
-                        }
-                    }
-                }
-            }
             Effect::CopySpell {
                 target: _,
                 choose_new_targets,
@@ -941,44 +674,6 @@ impl Game {
                     }
                 }
             }
-            Effect::Sacrifice { target } => {
-                let affected = match target {
-                    Affected::Filtered(Filter::SelfRef) => {
-                        let source = context
-                            .source_snapshot
-                            .as_ref()
-                            .map(|s| s.old_group_id)
-                            .unwrap_or(context.source);
-                        self.battlefield
-                            .find(source)
-                            .map(|g| vec![(g.id, g.qty.clone(), g.state.clone())])
-                            .unwrap_or_default()
-                    }
-                    Affected::Filtered(filter) => self
-                        .battlefield
-                        .groups
-                        .iter()
-                        .filter(|g| {
-                            self.effective_controller(g) == controller
-                                && self.matches_filter_static(g, filter, controller)
-                        })
-                        .map(|g| (g.id, g.qty.clone(), g.state.clone()))
-                        .collect(),
-                    Affected::Target(_) | Affected::Ref(_) | Affected::Players(_) => {
-                        self.get_affected_groups(target, controller, context)
-                    }
-                };
-                for (gid, qty, state) in affected {
-                    self.record_battlefield_lki(gid, state.clone());
-                    let owner = state.owner.0;
-                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
-                        object: gid,
-                        from: ZoneId::Battlefield,
-                        to: ZoneId::Graveyard(owner),
-                        qty,
-                    });
-                }
-            }
             Effect::PutCounters {
                 target,
                 counter,
@@ -1016,45 +711,6 @@ impl Game {
                     });
                 } else {
                     self.execute_effect(effect, controller, context);
-                }
-            }
-            Effect::CounterUnlessPays { cost } => {
-                if let Some(TargetChoice::Object(spell)) = context.targets.first().copied()
-                    && let Some(run) = self.stack.find(spell)
-                {
-                    let payer = run.state.controller.0;
-                    if self.can_pay_ward_cost(payer, cost) {
-                        let asker = self.stack_group_asker(context.source);
-                        self.pending_request = Some(DecisionRequest::PayWard {
-                            seat: payer,
-                            spell,
-                            ward_source: context.source,
-                            cost: cost.clone(),
-                            source_name: asker.source_name,
-                            text: asker.text,
-                        });
-                    } else {
-                        self.counter_stack_object(spell);
-                    }
-                }
-            }
-            Effect::CounterAllSpells { except_source } => {
-                let source = context.source_permanent();
-                let spells: Vec<GroupId> = self
-                    .stack
-                    .runs
-                    .iter()
-                    .filter(|r| matches!(r.state.kind, ObjectKind::Card(_)))
-                    .filter(|r| !(*except_source && r.id == source))
-                    .map(|r| r.id)
-                    .collect();
-                for gid in spells {
-                    self.counter_stack_object(gid);
-                }
-            }
-            Effect::CounterSpell { target: _ } => {
-                if let Some(TargetChoice::Object(gid)) = context.current_targets.first().copied() {
-                    self.counter_stack_object(gid);
                 }
             }
             Effect::ContinuousMod {
@@ -1282,73 +938,6 @@ impl Game {
                     remaining_shield: initial_shield,
                 });
             }
-            Effect::Attach { target: _ } => {
-                if let Some(TargetChoice::Object(target_gid)) =
-                    context.current_targets.first().cloned()
-                {
-                    if let Some(target_group) = self.battlefield.find(target_gid) {
-                        let chars = self.compute_characteristics(target_group);
-                        if chars.card_types.contains(&CardType::Creature)
-                            && chars.controller == controller
-                        {
-                            let source_gid = context
-                                .source_snapshot
-                                .as_ref()
-                                .map(|s| s.old_group_id)
-                                .unwrap_or(context.source);
-                            if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
-                                let new_pin_id = self.gen_group_id();
-                                let actual_target = self
-                                    .battlefield
-                                    .pin(target_gid, new_pin_id)
-                                    .unwrap_or(target_gid);
-                                self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
-                                    state.attached_to = Some(actual_target);
-                                });
-                                self.bump_characteristics_generation();
-                                self.game_events.push(GameEvent {
-                                    kind: GameEventKind::Attached {
-                                        attachment: source_gid,
-                                        target: Some(actual_target),
-                                    },
-                                    qty: Qty::ONE,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            Effect::Unattach => {
-                let source_gid = context
-                    .source_snapshot
-                    .as_ref()
-                    .map(|s| s.old_group_id)
-                    .unwrap_or(context.source);
-                if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
-                    self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
-                        state.attached_to = None;
-                    });
-                    self.bump_characteristics_generation();
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Unattached {
-                            attachment: source_gid,
-                        },
-                        qty: Qty::ONE,
-                    });
-                }
-            }
-            Effect::Transform { target } => {
-                let affected = self.get_affected_groups(target, controller, context);
-                for (gid, _qty, _state) in affected {
-                    let _ = crate::multiface::transform_permanent(self, gid);
-                }
-            }
-            Effect::Flip { target } => {
-                let affected = self.get_affected_groups(target, controller, context);
-                for (gid, _qty, _state) in affected {
-                    let _ = crate::multiface::flip_permanent(self, gid);
-                }
-            }
             Effect::Modal(modes) => {
                 let outer_base = context.target_base;
                 for mode_idx in &context.chosen_modes.clone() {
@@ -1362,6 +951,7 @@ impl Game {
                 }
                 context.target_base = outer_base;
             }
+            _ => debug_assert!(handled, "an effect has no resolver"),
         }
 
         context.steps.push(step_res);
@@ -2007,7 +1597,7 @@ impl Game {
     /// Exiles the object a trigger is about after it left the battlefield, such as "exile it" in
     /// a dies trigger. It is the same card in its new zone as long as it is still there
     /// (rule 400.7, 603.10a). Returns whether the object was found off the battlefield.
-    fn exile_triggering_object_from_its_new_zone(
+    pub(crate) fn exile_triggering_object_from_its_new_zone(
         &mut self,
         context: &ResolutionContext,
         step_res: &mut StepResult,
@@ -2247,7 +1837,7 @@ pub(crate) fn effect_target_slots(eff: &Effect, players: usize) -> usize {
 }
 
 /// The ability of a predefined artifact token named by its subtype (rules 111.10a to 111.10c).
-fn predefined_artifact_token(subtypes: &[String]) -> Option<mtg_ir::Ability> {
+pub(crate) fn predefined_artifact_token(subtypes: &[String]) -> Option<mtg_ir::Ability> {
     use mtg_ir::cost::Cost;
     use mtg_ir::mana::{ManaColor, ManaCost};
     use mtg_ir::mana_production::ManaProduction;

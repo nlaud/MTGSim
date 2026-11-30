@@ -83,6 +83,33 @@ A new family adds one file and one line to the table in `registry/keywords.rs`.
 The names are `trigger`, `condition`, `effect`, `static_ability`, `cost`, `replacement`, `object_phrase` and `layout`.
 `mtg_text::grammar::clause_module` decides which module owns a failing clause.
 
+## File Ownership: Engine and Table UI (Waves 1 and 2)
+
+The engine in `crates/mtg-core/src/` is split so that each stream edits mostly its own files.
+A stream adds new rules logic in a new file named after the rule or mechanic, and adds one line to the owning table or module list.
+Stream R1 owns `draw.rs` (rule 121), `mulligan.rs` (rule 103.5), `targeting.rs` (filters and legal targets, rule 115), `mana_pool.rs` and `mana_payment.rs` (rule 106) and `object.rs`.
+Stream R2 owns `turn.rs`, `priority.rs`, `land.rs` (rule 305), `combat.rs` (rules 506 to 511) and `zone.rs`.
+The turn loop `Game::advance` in `game.rs` belongs to R2.
+Stream R3 owns `casting.rs`, `triggers.rs`, `replacement.rs`, `layers.rs`, `continuous.rs` and `resolution.rs`.
+Stream R4 owns `sba.rs`, `copy.rs`, `multiface.rs`, `attachments.rs`, `commander.rs`, `loops.rs` and `batch.rs`.
+`determinize.rs` and `invariants.rs` are shared, and a stream edits them only to add a check for its own rules.
+`Game::apply` in `game.rs` handles every decision, and a stream adds a new decision as a new method in its own file with one match arm in `game.rs`.
+Stream K1 owns `actions/`, one file per keyword action of rule 701.
+`actions/mod.rs` holds the table `execute_action`, which maps an effect to the function that carries it out, so a new action adds one file, one `mod` line and one table line.
+Streams K2 and K3 own `keywords/`, one file per keyword ability of rule 702.
+K2 takes 702.1 to 702.98 and K3 takes 702.99 onward.
+`keywords/mod.rs` is the registration table: one `mod` line and one `pub use` line per keyword.
+The IR side of a new mechanic goes in `crates/mtg-ir`, the Oracle grammar goes in the grammar module of the previous section, and the tests go in `tests/rules/<section>/`.
+
+The table UI in `apps/web/src/components/table/` follows the same rule.
+A new mechanic adds new files and does not grow the large ones.
+A choice of battlefield permanents is a click on the table and goes through `boardPick.ts`, with its tests in `boardPick.test.ts`.
+A card that is cast from a zone other than the hand shows in the second hand, in `OutsideHandArea.tsx` and `outsideHand.ts`.
+A choice that has no tile on the table gets its own `<Name>Dialog.tsx` with a `<Name>Dialog.test.tsx`, built on `TableDialog.tsx`, and it is mounted next to the other table dialogs.
+Pure helper logic goes in a `<name>.ts` file next to a `<name>.test.ts`.
+An animation goes in `<name>Animation.ts`.
+A style for a new component goes in `table.css` under its own comment heading.
+
 ## Out of Scope
 
 Certain rules and variants are out of scope for Phase 7.

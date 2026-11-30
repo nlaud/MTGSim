@@ -3,6 +3,7 @@
 #![allow(clippy::collapsible_if, clippy::large_enum_variant)]
 
 pub mod ability_text;
+pub mod actions;
 pub mod attachments;
 pub mod casting;
 pub mod catalog;
@@ -11,13 +12,17 @@ pub mod commander;
 pub mod continuous;
 pub mod copy;
 pub mod decision;
+pub mod determinize;
+pub mod draw;
 pub mod events;
 pub mod game;
 pub mod invariants;
 pub mod keywords;
+pub mod land;
 pub mod layers;
 pub mod mana_payment;
 pub mod mana_pool;
+pub mod mulligan;
 pub mod multiface;
 pub mod object;
 pub mod priority;
@@ -33,6 +38,7 @@ pub mod resolution;
 pub mod rng;
 pub mod sba;
 pub mod support;
+pub mod targeting;
 pub mod triggers;
 pub mod turn;
 pub mod view;
