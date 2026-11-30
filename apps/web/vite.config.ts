@@ -4,6 +4,10 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // The app is one local bundle served from disk, so the size hint of the default limit does not apply.
+    chunkSizeWarningLimit: 1500,
+  },
   server: {
     proxy: {
       '/api': {
