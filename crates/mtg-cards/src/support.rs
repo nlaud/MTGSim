@@ -25,11 +25,13 @@ impl SupportStatus {
 /// Evaluates implementation support for a card.
 pub fn evaluate_support_status(oracle_id: &str, db: Option<&CardDatabase>) -> SupportStatus {
     let Some(db) = db else {
-        return SupportStatus::Unimplemented("No card database available".to_string());
+        return SupportStatus::Unimplemented(
+            "Not built yet: no card database available".to_string(),
+        );
     };
 
     match db.get_or_parse_card_def(oracle_id) {
         Ok((_, status)) => status,
-        Err(e) => SupportStatus::Unimplemented(format!("Database error: {e}")),
+        Err(e) => SupportStatus::Unimplemented(format!("Not built yet: database error: {e}")),
     }
 }

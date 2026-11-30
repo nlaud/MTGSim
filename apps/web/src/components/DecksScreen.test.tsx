@@ -181,6 +181,10 @@ describe('DecksScreen', () => {
     expect(screen.queryByRole('textbox', { name: 'Decklist input' })).toBeNull();
     expect(screen.getByText('2 of 3 not implemented')).toBeInTheDocument();
 
+    // Grid flags and their tooltip reasons
+    const notImplFlag = screen.getAllByText('Not impl.')[0];
+    expect(notImplFlag).toHaveAttribute('title', 'The rules engine does not exist yet.');
+
     // A line link opens the editor with that line selected
     fireEvent.click(within(problems).getByRole('button', { name: 'Edit Line 2 in the decklist' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit decklist' });

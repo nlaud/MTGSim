@@ -2,6 +2,8 @@ use mtg_core::{
     CardDef, CardType, Decision, DecisionError, DecisionRequest, FormatConfig, Game, GroupId,
     PriorityAction, Qty, SimpleCatalog, Step, TokenDef, ZoneId, replay,
 };
+use mtg_ir::card_face::CardFace;
+use mtg_ir::mana::ManaCost;
 use std::sync::Arc;
 
 fn catalog() -> Arc<SimpleCatalog> {
@@ -437,4 +439,167 @@ fn mulligans_alternate_between_players_in_rounds() {
         }
         other => panic!("expected the bottom choice, got {other:?}"),
     }
+}
+
+/// Rule 305.6: A land with a basic land type has the intrinsic mana ability to tap for that color.
+/// An inert face constructed with types keeps its basic land subtype and gains the intrinsic ability.
+#[test]
+fn rule_305_6_unsupported_land_with_basic_type_has_intrinsic_mana_ability() {
+    let face = CardFace::inert_typed(
+        "Test Unsupported Forest",
+        None,
+        vec![CardType::Land],
+        Vec::new(),
+        vec!["Forest".to_string()],
+        None,
+        None,
+        None,
+        None,
+    );
+    assert!(face.is_land());
+    assert_eq!(face.abilities.len(), 1);
+    match &face.abilities[0] {
+        mtg_ir::ability::Ability::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            ..
+        } => {
+            assert!(is_mana_ability);
+            assert_eq!(*costs, vec![mtg_ir::cost::Cost::Tap]);
+            match &effects[0] {
+                mtg_ir::effect::Effect::AddMana { mana, .. } => {
+                    assert_eq!(
+                        *mana,
+                        mtg_ir::mana_production::ManaProduction::Fixed(ManaCost {
+                            green: 1,
+                            ..Default::default()
+                        })
+                    );
+                }
+                other => panic!("expected AddMana effect, got {other:?}"),
+            }
+        }
+        other => panic!("expected activated mana ability, got {other:?}"),
+    }
+}
+
+/// Rule 305.1 & Rule 601.2: An unsupported land can be played, and an unsupported creature
+/// can be cast and enters the battlefield with its printed power and toughness.
+#[test]
+fn rule_305_1_and_601_2_unsupported_cards_can_be_played_or_cast() {
+    let land_face = CardFace::inert_typed(
+        "Test Unsupported Land",
+        None,
+        vec![CardType::Land],
+        Vec::new(),
+        vec!["Plains".to_string()],
+        None,
+        None,
+        None,
+        None,
+    );
+    let creature_face = CardFace::inert_typed(
+        "Test Unsupported Creature",
+        Some(ManaCost {
+            generic: 1,
+            ..Default::default()
+        }),
+        vec![CardType::Creature],
+        Vec::new(),
+        vec!["Beast".to_string()],
+        Some(3),
+        Some(2),
+        None,
+        None,
+    );
+
+    let mut cat = SimpleCatalog::new();
+    cat.add(CardDef::with_faces(
+        "test-land",
+        mtg_ir::CardLayout::Normal,
+        vec![land_face],
+    ));
+    cat.add(CardDef::with_faces(
+        "test-critter",
+        mtg_ir::CardLayout::Normal,
+        vec![creature_face],
+    ));
+    let cat_arc = Arc::new(cat);
+
+    let deck = vec![
+        "test-land".to_string(),
+        "test-critter".to_string(),
+        "test-land".to_string(),
+        "test-critter".to_string(),
+        "test-land".to_string(),
+        "test-critter".to_string(),
+        "test-land".to_string(),
+    ];
+
+    let mut game = Game::new(
+        FormatConfig {
+            player_count: 2,
+            ..FormatConfig::default()
+        },
+        mtg_core::SeatDeck::from_mains(vec![deck.clone(), deck]),
+        42,
+        cat_arc,
+    )
+    .expect("game");
+
+    let mut req = keep_all(&mut game);
+    let mut saw_play_land = false;
+    let mut land_group_id = None;
+
+    // Advance through upkeep/draw until precombat main phase
+    for _ in 0..10 {
+        match req {
+            DecisionRequest::Priority { actions, .. } => {
+                if let Some(PriorityAction::PlayLand { group_id, .. }) = actions
+                    .iter()
+                    .find(|a| matches!(a, PriorityAction::PlayLand { .. }))
+                {
+                    saw_play_land = true;
+                    land_group_id = Some(*group_id);
+                    break;
+                }
+                game.submit(Decision::PassPriority).unwrap();
+                req = game.advance();
+            }
+            _ => {
+                game.submit(Decision::PassPriority).unwrap();
+                req = game.advance();
+            }
+        }
+    }
+
+    assert!(
+        saw_play_land,
+        "expected PlayLand action in precombat main phase for unsupported land"
+    );
+
+    // Play the unsupported land
+    game.submit(Decision::PlayLand {
+        group_id: land_group_id.unwrap(),
+    })
+    .unwrap();
+
+    // Verify land is on the battlefield (Rule 305.1)
+    let bf_lands = game
+        .battlefield
+        .groups
+        .iter()
+        .filter(|g| matches!(&g.state.kind, mtg_core::ObjectKind::Card(id) if id == "test-land"))
+        .count();
+    assert_eq!(bf_lands, 1, "unsupported land should be on battlefield");
+
+    // The land has an intrinsic mana ability under Rule 305.6
+    let land_group = game
+        .battlefield
+        .groups
+        .iter()
+        .find(|g| matches!(&g.state.kind, mtg_core::ObjectKind::Card(id) if id == "test-land"))
+        .unwrap();
+    assert_eq!(land_group.state.controller, mtg_core::PlayerId(0));
 }

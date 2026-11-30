@@ -4,6 +4,8 @@ use crate::cost::Cost;
 use crate::effect::Effect;
 use crate::keyword::KeywordId;
 use crate::mana::ManaCost;
+use crate::mana_production::ManaProduction;
+use crate::obj_ref::PlayerRef;
 use crate::target::TargetSpec;
 use serde::{Deserialize, Serialize};
 
@@ -35,21 +37,98 @@ pub struct CardFace {
 
 impl CardFace {
     pub fn inert(name: &str) -> Self {
+        Self::inert_typed(
+            name,
+            None,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+
+    /// Creates an inert fallback face that preserves what the type line and card frame say:
+    /// card types, supertypes, subtypes, mana cost, power, toughness, loyalty, and defense.
+    /// Basic land types receive their intrinsic mana ability under rule 305.6.
+    #[allow(clippy::too_many_arguments)]
+    pub fn inert_typed(
+        name: &str,
+        mana_cost: Option<ManaCost>,
+        card_types: Vec<CardType>,
+        supertypes: Vec<SuperType>,
+        subtypes: Vec<String>,
+        power: Option<i32>,
+        toughness: Option<i32>,
+        loyalty: Option<i32>,
+        defense: Option<i32>,
+    ) -> Self {
+        let mut abilities = Vec::new();
+
+        // Basic land intrinsic mana ability (rule 305.6)
+        if card_types.contains(&CardType::Land) {
+            for sub in &subtypes {
+                let lower = sub.to_lowercase();
+                let produced = if lower.ends_with("plains") {
+                    Some(ManaCost {
+                        white: 1,
+                        ..Default::default()
+                    })
+                } else if lower.ends_with("island") {
+                    Some(ManaCost {
+                        blue: 1,
+                        ..Default::default()
+                    })
+                } else if lower.ends_with("swamp") {
+                    Some(ManaCost {
+                        black: 1,
+                        ..Default::default()
+                    })
+                } else if lower.ends_with("mountain") {
+                    Some(ManaCost {
+                        red: 1,
+                        ..Default::default()
+                    })
+                } else if lower.ends_with("forest") {
+                    Some(ManaCost {
+                        green: 1,
+                        ..Default::default()
+                    })
+                } else {
+                    None
+                };
+
+                if let Some(cost) = produced {
+                    abilities.push(Ability::Activated {
+                        costs: vec![Cost::Tap],
+                        effects: vec![Effect::AddMana {
+                            player: PlayerRef::You,
+                            mana: ManaProduction::Fixed(cost),
+                        }],
+                        is_mana_ability: true,
+                        restrictions: Vec::new(),
+                    });
+                }
+            }
+        }
+
         Self {
             name: name.to_string(),
-            mana_cost: None,
+            mana_cost,
             additional_costs: Vec::new(),
             alternative_costs: Vec::new(),
-            card_types: Vec::new(),
-            supertypes: Vec::new(),
-            subtypes: Vec::new(),
-            power: None,
-            toughness: None,
-            loyalty: None,
-            defense: None,
+            card_types,
+            supertypes,
+            subtypes,
+            power,
+            toughness,
+            loyalty,
+            defense,
             enchant_filter: None,
             keywords: Vec::new(),
-            abilities: Vec::new(),
+            abilities,
             ability_texts: Vec::new(),
         }
     }

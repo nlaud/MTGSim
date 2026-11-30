@@ -165,11 +165,22 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
 
       <div className="kv">
         <span className="muted">Support</span>
-        <span>{supportLabel}</span>
+        {entry.supportStatus.status === 'unimplemented' && (
+          <span className="flag">{supportLabel}</span>
+        )}
+        {entry.supportStatus.status === 'partial' && (
+          <span className="flag warn">{supportLabel}</span>
+        )}
+        {entry.supportStatus.status === 'implemented' && (
+          <span className="flag ok">{supportLabel}</span>
+        )}
       </div>
       {supportReason && (
-        <div className="muted" style={{ fontSize: '11px', lineHeight: 1.4 }}>
-          {supportReason}
+        <div className="why-line" style={{ marginTop: '4px', fontSize: '11px', lineHeight: 1.4 }}>
+          <span className="muted" style={{ fontWeight: 600 }}>
+            Why:{' '}
+          </span>
+          <span>{supportReason}</span>
         </div>
       )}
 

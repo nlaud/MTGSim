@@ -95,6 +95,86 @@ pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     let mut cards = build_core_synthetic_cards(base_url);
     cards.extend(table_ui_cards::build_table_ui_cards(base_url));
     cards.extend(commander_cards::build_commander_cards(base_url));
+
+    // Invented unsupported land (legal in formats, but has unparsed text)
+    cards.push(serde_json::json!({
+        "id": "99999999-9999-9999-9999-999999999991",
+        "oracle_id": "00000000-0000-0000-0000-000000000091",
+        "name": "Synthetic Unsupported Land",
+        "layout": "normal",
+        "mana_cost": "",
+        "cmc": 0.0,
+        "type_line": "Land",
+        "oracle_text": "Whenever an opponent dances, perform unsupported synthetic effect.",
+        "colors": [],
+        "color_identity": [],
+        "keywords": [],
+        "legalities": {
+            "standard": "legal",
+            "pioneer": "legal",
+            "modern": "legal",
+            "legacy": "legal",
+            "vintage": "legal",
+            "pauper": "legal",
+            "commander": "legal"
+        },
+        "games": ["paper"],
+        "set": "syn",
+        "collector_number": "91",
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "image_uris": {
+            "grid": format!("{base_url}/images/99999999-9999-9999-9999-999999999991/0/grid.png?t=1700000000"),
+            "display": format!("{base_url}/images/99999999-9999-9999-9999-999999999991/0/display.png?t=1700000000"),
+            "normal": format!("{base_url}/images/99999999-9999-9999-9999-999999999991/0/normal.png?t=1700000000"),
+            "large": format!("{base_url}/images/99999999-9999-9999-9999-999999999991/0/large.png?t=1700000000"),
+            "art_crop": format!("{base_url}/images/99999999-9999-9999-9999-999999999991/0/art_crop.png?t=1700000000")
+        },
+        "artist": "Synthetic Artist Land"
+    }));
+
+    // Invented card not legal in any supported format
+    cards.push(serde_json::json!({
+        "id": "99999999-9999-9999-9999-999999999992",
+        "oracle_id": "00000000-0000-0000-0000-000000000092",
+        "name": "Synthetic Not Legal Anywhere",
+        "layout": "normal",
+        "mana_cost": "{2}",
+        "cmc": 2.0,
+        "type_line": "Creature - Robot",
+        "oracle_text": "Whenever Synthetic Not Legal Anywhere attacks, roll a six-sided die.",
+        "colors": [],
+        "color_identity": [],
+        "keywords": [],
+        "legalities": {
+            "standard": "not_legal",
+            "pioneer": "not_legal",
+            "modern": "not_legal",
+            "legacy": "not_legal",
+            "vintage": "not_legal",
+            "pauper": "not_legal",
+            "commander": "not_legal",
+            "brawl": "not_legal"
+        },
+        "games": ["paper"],
+        "set": "syn",
+        "collector_number": "92",
+        "lang": "en",
+        "released_at": "2026-01-01",
+        "image_status": "highres_scan",
+        "image_uris": {
+            "grid": format!("{base_url}/images/99999999-9999-9999-9999-999999999992/0/grid.png?t=1700000000"),
+            "display": format!("{base_url}/images/99999999-9999-9999-9999-999999999992/0/display.png?t=1700000000"),
+            "normal": format!("{base_url}/images/99999999-9999-9999-9999-999999999992/0/normal.png?t=1700000000"),
+            "large": format!("{base_url}/images/99999999-9999-9999-9999-999999999992/0/large.png?t=1700000000"),
+            "art_crop": format!("{base_url}/images/99999999-9999-9999-9999-999999999992/0/art_crop.png?t=1700000000")
+        },
+        "power": "1",
+        "toughness": "1",
+        "artist": "Synthetic Artist Robot"
+    }));
+
     cards
 }
 

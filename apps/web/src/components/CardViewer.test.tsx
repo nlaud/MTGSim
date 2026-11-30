@@ -61,6 +61,7 @@ describe('CardViewer', () => {
       screen.getByText('When Synthetic Bear enters the battlefield, target player smiles.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Not implemented')).toBeInTheDocument();
+    expect(screen.getByText(/Why:/i)).toBeInTheDocument();
     expect(screen.getByText('The rules engine does not exist yet.')).toBeInTheDocument();
 
     // Rulings collapsible

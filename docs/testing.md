@@ -11,6 +11,7 @@ Each file tests one or more rules using synthetic cards with invented wording.
 ## Content Policy
 
 Strict content rules apply to all test files and documentation:
+
 - Never copy any sentence from the Comprehensive Rules into a tracked file.
 - Never copy Oracle text, ruling text, or real card names into a tracked file.
 - Always use invented cards with invented names and invented text.
@@ -19,6 +20,7 @@ Strict content rules apply to all test files and documentation:
 ## File Organization
 
 Files are organized by three-digit rule sections:
+
 ```
 tests/rules/
   100/
@@ -35,6 +37,7 @@ File naming convention:
 ## File Structure
 
 A `.rules` file has three main parts:
+
 1. Header directives (`rule`, `title`).
 2. Shared card definitions (`card`, `multiface`).
 3. One or more test blocks (`test "<name>"` with indented steps).
@@ -47,6 +50,7 @@ A `.rules` file has three main parts:
 ### Shared Card Definitions
 
 Cards defined at file level are shared by every test in the file:
+
 ```
 card "Test Bear" {1}{G} Creature - Bear 2/2:
 card "Test Bolt" {R} Instant: Deals 3 damage to any target.
@@ -58,6 +62,7 @@ card "Test Growth" {G} Instant: Target synthetic creature gains +3/+3 until the 
 Each test starts with `test "<name>"` at the start of a line.
 Indented lines below the test header specify steps.
 Steps use BDD-style keywords:
+
 - `given`: Setup initial board state, life totals, mana pools, or game phases.
 - `when`: Execute actions, cast spells, activate abilities, or declare attackers/blockers.
 - `then`: Assert conditions on zones, permanents, life totals, or decision state.
@@ -66,6 +71,7 @@ Steps use BDD-style keywords:
 ### Step Syntax Examples
 
 #### Given (Setup)
+
 - `given seat 1 life: 20`
 - `given seat 1 mana G: 2`
 - `given seat 1 battlefield: Test Bear`
@@ -74,6 +80,7 @@ Steps use BDD-style keywords:
 - `given turn 3 declare attackers, seat 1`
 
 #### When (Actions and Decisions)
+
 - `when seat 1 casts Test Bolt targeting seat 2`
 - `when seat 1 casts unpaid Test Bear`
 - `when seat 1 attacks with Test Bear`
@@ -82,6 +89,7 @@ Steps use BDD-style keywords:
 - `when all pass`
 
 #### Then (Assertions)
+
 - `then seat 2 life is 17`
 - `then seat 2 graveyard has Test Wall`
 - `then seat 1 battlefield is empty`
@@ -112,6 +120,7 @@ test "unimplemented mechanic test"
 ```
 
 Rules for pending tests:
+
 - A pending test executes during suite runs.
 - If the test fails, the suite passes (acknowledged pending gap).
 - If the test passes, the suite FAILS with an Unexpected Pass error. This forces removal of the `pending` marker once the engine supports the mechanic.
@@ -129,23 +138,30 @@ Rules for pending tests:
 ## Commands
 
 ### Run all rules tests
+
 ```sh
 cargo test -p mtg-scenario --test rules_suite
 ```
+
 Or via xtask:
+
 ```sh
 cargo xtask rules-test
 ```
 
 ### Run tests filtered by rule prefix
+
 To run tests for a specific rule or chapter:
+
 ```sh
 cargo xtask rules-test 702.19
 cargo xtask rules-test 5
 ```
 
 ### Output and Error Reporting
+
 When a test assertion fails, the runner displays:
+
 - The file path and test name.
 - The failed step and source line number.
 - The error message.

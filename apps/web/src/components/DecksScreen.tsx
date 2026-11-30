@@ -879,8 +879,16 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
 
       <div className="capn">
         <div className="flags">
-          {isUnknown && <span className="flag bad">Unknown</span>}
-          {isIllegal && <span className="flag bad">Illegal</span>}
+          {isUnknown && (
+            <span className="flag bad" title="Card not in database">
+              Unknown
+            </span>
+          )}
+          {isIllegal && (
+            <span className="flag bad" title={entry.note ?? 'Not legal in this format'}>
+              Illegal
+            </span>
+          )}
           {entry.supportStatus.status === 'unimplemented' && (
             <span className="flag" title={entry.supportStatus.reason}>
               Not impl.
@@ -892,7 +900,9 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
             </span>
           )}
           {entry.supportStatus.status === 'implemented' && (
-            <span className="flag ok">Implemented</span>
+            <span className="flag ok" title="Supported by engine">
+              Implemented
+            </span>
           )}
         </div>
       </div>
