@@ -1,0 +1,23 @@
+rule 608.2c
+title A spell's effects happen in the order written. A choice one effect asks for is made
+
+card "Test Mountain" Land - Mountain
+card "Test Morph" {1}{R} Instant: Add two mana in any combination of colors. Draw a card.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a spell's effects happen in the order written. a choice one effect asks for is made"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Morph x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morph
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 stack has Test Morph x1
+    and seat 1 hand is empty
+    when seat 1 chooses the colors red:1 green:1
+    then seat 1 hand has Test Bear x1
+    and seat 1 stack is empty
+    and seat 1 graveyard has Test Morph x1
+    and seat 1 has 1 red mana
+    and seat 1 has 1 green mana

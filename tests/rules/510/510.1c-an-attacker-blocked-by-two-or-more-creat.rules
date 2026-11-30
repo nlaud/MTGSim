@@ -1,0 +1,23 @@
+rule 510.1c
+title An attacker blocked by two or more creatures divides its damage among them as its
+
+card "Test Ogre" {2}{R} Creature - Ogre 4/4
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "an attacker blocked by two or more creatures divides its damage among them as its"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Squire x1, Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Squire and Test Ogre with Test Wall
+    then seat 1 is refused dividing damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2
+    and seat 1 is refused dividing damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2, player 1
+    when seat 1 divides damage "Test Ogre": "Test Squire" 1*0, "Test Wall" 1*4
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Wall x1
+    and seat 2 battlefield has Test Squire x1
+    and seat 1 battlefield has Test Ogre x1

@@ -12,6 +12,7 @@ mod parse_audit;
 mod parse_coverage;
 mod real_scenario;
 mod rules;
+mod rules_coverage;
 
 /// Returns the repository root, so that every task works from any directory.
 fn repo_root() -> PathBuf {
@@ -43,6 +44,27 @@ enum Commands {
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
         #[arg(long)]
         db: Option<PathBuf>,
+
+        /// Filter cards first printed in this set code
+        #[arg(long)]
+        set: Option<String>,
+
+        /// Path to write coverage report as JSON (defaults to .cache/coverage/ directory)
+        #[arg(long)]
+        json: Option<PathBuf>,
+
+        /// Compare coverage against a previous JSON baseline report
+        #[arg(long)]
+        compare: Option<PathBuf>,
+
+        /// Inspect all decks in data/decks and report flagged distinct cards and reasons
+        #[arg(long)]
+        decks: bool,
+
+        /// Filter unparsed gaps by grammar module: trigger, condition, effect, static_ability, cost,
+        /// replacement, object_phrase or layout
+        #[arg(long)]
+        module: Option<String>,
     },
 
     /// Renders the IR of every supported card back to text and reports Oracle clauses it misses
@@ -81,6 +103,27 @@ enum Commands {
 
         /// Path to the newer rules text file
         new: PathBuf,
+    },
+
+    /// Runs rules tests with an optional rule prefix filter (e.g. 702.19 or 5)
+    RulesTest {
+        /// Rule number prefix to run (e.g. "702.19" or "5")
+        prefix: Option<String>,
+    },
+
+    /// Evaluates rules coverage against local Comprehensive Rules text and tests/rules/manifest.toml
+    RulesCoverage {
+        /// Optional section to filter (e.g. "100" or "702")
+        #[arg(long)]
+        section: Option<String>,
+
+        /// Optional path to write coverage report as JSON
+        #[arg(long)]
+        json: Option<PathBuf>,
+
+        /// Automatically update manifest.toml tested/pending statuses based on .rules files
+        #[arg(long)]
+        fix: bool,
     },
 
     /// Runs smoke test over cards in local SQLite database
@@ -136,8 +179,25 @@ fn main() -> anyhow::Result<()> {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
         }
-        Commands::ParseCoverage { sample, db } => {
-            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref(), db.as_deref())?;
+        Commands::ParseCoverage {
+            sample,
+            db,
+            set,
+            json,
+            compare,
+            decks,
+            module,
+        } => {
+            let args = parse_coverage::CoverageCliArgs {
+                sample: sample.as_deref(),
+                db_override: db.as_deref(),
+                set: set.as_deref(),
+                json_path: json.as_deref(),
+                compare_path: compare.as_deref(),
+                decks,
+                module: module.as_deref(),
+            };
+            parse_coverage::run_parse_coverage(&repo_root(), args)?;
         }
         Commands::ParseAudit { sample, card, db } => {
             parse_audit::run_parse_audit(
@@ -155,6 +215,17 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RulesDiff { old, new } => {
             rules::run_rules_diff(&old, &new)?;
+        }
+        Commands::RulesTest { prefix } => {
+            rules::run_rules_test(&repo_root(), prefix.as_deref())?;
+        }
+        Commands::RulesCoverage { section, json, fix } => {
+            rules_coverage::run_rules_coverage(
+                &repo_root(),
+                section.as_deref(),
+                json.as_deref(),
+                fix,
+            )?;
         }
         Commands::CardSmoke {
             db,

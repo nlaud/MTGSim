@@ -38,6 +38,10 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         "this card".to_string(),
         "this token".to_string(),
         "this plane".to_string(),
+        "this aura".to_string(),
+        "this equipment".to_string(),
+        "this vehicle".to_string(),
+        "this battle".to_string(),
     ];
 
     let trimmed_name = card_name.trim();

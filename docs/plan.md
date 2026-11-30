@@ -4,6 +4,7 @@ A Magic: The Gathering simulator with one Rust rules engine and two front ends.
 The first front end is a web table where one person drives every seat and switches point of view.
 The second front end is a fast headless simulator that bots call to test decks against each other.
 The task list for the coming phases is in [TODO.md](../TODO.md).
+The detailed Phase 7 program is in [docs/phase-7.md](phase-7.md).
 
 A visual version of this plan, with a mock of the table, lives in `.lavish/project-plan.html`.
 That page is local only and is not committed.

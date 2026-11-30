@@ -1,0 +1,17 @@
+rule 601.2h
+rule 605.1a
+title Auto pay taps the land that makes the needed color, not the first land it finds
+
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Drain" {B} Instant: You gain 1 life.
+
+test "auto pay taps the land that makes the needed color, not the first land it finds"
+    given seat 1 battlefield: Test Mountain x1, Test Swamp x1
+    and seat 1 hand: Test Drain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mountain x1, Test Swamp x1 tapped
+    and seat 1 has 0 red mana

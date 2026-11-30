@@ -1,0 +1,26 @@
+rule 400.7
+title A creature that died of combat damage returns from the graveyard as a new object, with no damage, deathtouch or attack on it
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Artifact Creature - Bear 2/2
+card "Test Wall" {1} Creature - Wall 1/6: Deathtouch
+card "Test Raise" {1}{B} Sorcery: Return target artifact creature card from your graveyard to the battlefield.
+
+test "a creature that died of combat damage returns from the graveyard as a new object, with no damage, deathtouch or attack on it"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 1 hand: Test Raise x1
+    and seat 2 battlefield: Test Wall x1
+    and start of turn seat 1
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 3 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    given turn 3 main2, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Swamp x2 tapped, Test Bear x1
+    and seat 1 "Test Bear" is 2/2
+    and seat 1 graveyard has Test Raise x1

@@ -927,6 +927,11 @@ button.problem-target:focus-visible {
   color: var(--t-danger);
 }
 
+/* A card that stays out on purpose: quieter than a missing one. */
+.flag.planned-out {
+  border-style: dashed;
+}
+
 .flags {
   display: flex;
   flex-direction: column;
@@ -1119,6 +1124,17 @@ button.problem-target:focus-visible {
   border-top: 1px solid var(--t-line);
   padding-top: 7px;
   font-size: 12px;
+}
+
+.view .why-line {
+  margin: -4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.view .why-label {
+  color: var(--t-muted);
+  font-weight: 600;
 }
 
 .view .toggle-link {

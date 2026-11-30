@@ -61,12 +61,44 @@ describe('CardViewer', () => {
       screen.getByText('When Synthetic Bear enters the battlefield, target player smiles.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Not implemented')).toBeInTheDocument();
+    expect(screen.getByText(/Why:/i)).toBeInTheDocument();
     expect(screen.getByText('The rules engine does not exist yet.')).toBeInTheDocument();
 
     // Rulings collapsible
     const rulingsBtn = screen.getByRole('button', { name: 'Toggle rulings' });
     fireEvent.click(rulingsBtn);
     expect(screen.getByText(/Synthetic ruling for testing purposes only/)).toBeInTheDocument();
+  });
+
+  it('shows a not planned card with its reason and hides the legality of freeform', () => {
+    const entry: ResolvedDeckEntry = {
+      lineNumber: 1,
+      section: 'deck',
+      quantity: 1,
+      typedName: 'Synthetic Relic',
+      resolvedName: 'Synthetic Relic',
+      oracleId: 'relic-oracle-id',
+      printingId: 'relic-print-id',
+      faceCount: 1,
+      flags: ['Not planned'],
+      supportStatus: { status: 'notPlanned', reason: 'Not legal in any supported format.' },
+      note: null,
+    };
+    const detail = makeCardDetail('Synthetic Relic', {
+      oracleId: 'relic-oracle-id',
+      typeLine: 'Artifact',
+      legalities: {},
+      defaultPrintingId: 'relic-print-id',
+    });
+
+    render(
+      <CardViewer entry={entry} cardDetail={detail} currentFormat="freeform" isLoading={false} />,
+    );
+
+    expect(screen.getByText('Not planned')).toHaveClass('flag', 'planned-out');
+    expect(screen.getByText(/Not legal in any supported format\./)).toHaveClass('why-line');
+    expect(screen.queryByText('freeform')).toBeNull();
+    expect(screen.queryByText('Unknown')).toBeNull();
   });
 
   it('renders two-sided card with Turn over button', () => {

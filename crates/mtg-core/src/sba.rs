@@ -1,7 +1,9 @@
 //! State-Based Actions (Rule 704) and cleanup.
 
+use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, GameOver};
 use crate::events::{GameEvent, GameEventKind};
+use crate::game::*;
 use crate::game::{Game, LogEvent};
 use crate::keywords::is_indestructible;
 use crate::object::{GroupId, ObjectKind, PlayerId};
@@ -868,5 +870,71 @@ impl Game {
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.runs.retain(|g| g.state.owner != owner);
         self.outside_game.groups.retain(|g| g.state.owner != owner);
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_concede(&mut self, seat: usize) -> Result<(), DecisionError> {
+        if seat >= self.players.len() || self.players[seat].lost {
+            return Err(DecisionError::InvalidDecision(
+                "Player has already lost or seat is invalid".to_string(),
+            ));
+        }
+        self.players[seat].lost = true;
+        self.log_events.push(LogEvent::PlayerLoss {
+            seat,
+            reason: "Conceded".to_string(),
+        });
+        self.decision_log.push(Decision::Concede { seat });
+
+        self.player_leaves_game(seat);
+
+        // Check victory condition
+        let alive: Vec<usize> = self
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.lost)
+            .map(|(i, _)| i)
+            .collect();
+
+        if alive.len() == 1 && self.players.len() > 1 {
+            let winner = alive[0];
+            let go = GameOver {
+                winner: Some(winner),
+                reason: format!("Seat {} won: all other players lost.", winner + 1),
+            };
+            self.stage = GameStage::Over(go.clone());
+            self.pending_request = Some(DecisionRequest::GameOver(go));
+        } else if alive.is_empty() {
+            let go = GameOver {
+                winner: None,
+                reason: "Game drawn: all players lost simultaneously.".to_string(),
+            };
+            self.stage = GameStage::Over(go.clone());
+            self.pending_request = Some(DecisionRequest::GameOver(go));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_legend(
+        &mut self,
+        keep: crate::object::GroupId,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseLegend { options, .. }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not choosing a legendary permanent to keep".to_string(),
+            ));
+        };
+        if !options.contains(&keep) {
+            return Err(DecisionError::InvalidDecision(
+                "That permanent is not one of the choices".to_string(),
+            ));
+        }
+        self.pending_request = None;
+        self.apply_legend_rule(&options, keep);
+        self.decision_log.push(Decision::ChooseLegend { keep });
+        Ok(())
     }
 }

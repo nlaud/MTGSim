@@ -2,6 +2,7 @@
 
 use crate::catalog::TokenDef;
 use crate::continuous::ComputedCharacteristics;
+use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
 use crate::object::{GroupId, ObjectKind};
 use serde::{Deserialize, Serialize};
@@ -175,5 +176,24 @@ impl Game {
             abilities: chars.abilities,
             mana_cost,
         })
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_choose_copy(
+        &mut self,
+        choice: Option<crate::object::GroupId>,
+    ) -> Result<(), DecisionError> {
+        if !matches!(
+            self.pending_request,
+            Some(DecisionRequest::ChooseCopy { .. })
+        ) {
+            return Err(DecisionError::InvalidDecision(
+                "Not choosing what to copy".to_string(),
+            ));
+        }
+        self.finish_enter_copy(choice)?;
+        self.decision_log.push(Decision::ChooseCopy { choice });
+        Ok(())
     }
 }

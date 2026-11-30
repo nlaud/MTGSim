@@ -271,6 +271,56 @@ pub fn run_rules_update(root: &Path, opt_url: Option<&str>) -> anyhow::Result<()
         let _ = run_rules_diff(earlier_path, &target_path)?;
     }
 
+    // Check against manifest.toml
+    let manifest_path = root.join("tests/rules/manifest.toml");
+    if manifest_path.exists()
+        && let Ok(manifest) = crate::rules_coverage::parse_manifest(&manifest_path)
+    {
+        let new_subrules = crate::rules_coverage::extract_rules_from_text(&target_path)?;
+        let manifest_rules: std::collections::BTreeSet<_> = manifest.keys().cloned().collect();
+        let added_to_manifest: Vec<_> = new_subrules.difference(&manifest_rules).cloned().collect();
+        let removed_from_manifest: Vec<_> =
+            manifest_rules.difference(&new_subrules).cloned().collect();
+
+        println!("\nManifest comparison against new rules:");
+        if added_to_manifest.is_empty() && removed_from_manifest.is_empty() {
+            println!("  No rule numbers added or removed from manifest.");
+        } else {
+            if !added_to_manifest.is_empty() {
+                println!(
+                    "  Rule numbers added in new rules (not in manifest): {:?}",
+                    added_to_manifest
+                );
+            }
+            if !removed_from_manifest.is_empty() {
+                println!(
+                    "  Rule numbers in manifest but removed in new rules: {:?}",
+                    removed_from_manifest
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Runs .rules test files against the scenario engine.
+pub fn run_rules_test(repo_root: &Path, prefix: Option<&str>) -> anyhow::Result<()> {
+    let rules_dir = repo_root.join("tests/rules");
+    if !rules_dir.exists() {
+        anyhow::bail!("Rules directory {:?} does not exist", rules_dir);
+    }
+    let res = mtg_scenario::run_rules_suite(&rules_dir, prefix)?;
+    println!(
+        "Rules test summary: {} file(s) run, {} passed, {} pending, {} failed",
+        res.files_run, res.passed, res.pending, res.failed
+    );
+    if res.failed > 0 {
+        for fail in &res.failures {
+            eprintln!("\n{fail}");
+        }
+        anyhow::bail!("{} test(s) failed in rules test suite", res.failed);
+    }
     Ok(())
 }
 

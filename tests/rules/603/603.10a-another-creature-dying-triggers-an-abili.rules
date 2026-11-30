@@ -1,0 +1,18 @@
+rule 603.10a
+title Another creature dying triggers an ability that is not its own, including simultaneous deaths
+
+card "Test Swamp" Land - Swamp
+card "Test Reaper" {2}{B} Creature - Human 2/2: Whenever another creature dies, you gain 1 life.
+card "Test Rat" {B} Creature - Rat 1/1
+card "Test Sweep" {1}{B} Sorcery: Destroy all creatures.
+
+test "another creature dying triggers an ability that is not its own, including simultaneous deaths"
+    given seat 1 battlefield: Test Swamp x2, Test Reaper x1, Test Rat x1
+    and seat 1 hand: Test Sweep x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Reaper x1, Test Rat x1, Test Sweep x1
+    and seat 1 life is 11

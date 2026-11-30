@@ -82,6 +82,112 @@ pub struct CardDetail {
     pub rulings: Vec<CardRuling>,
 }
 
+pub const SUPPORTED_FORMATS: &[&str] = &[
+    "standard",
+    "pioneer",
+    "modern",
+    "legacy",
+    "vintage",
+    "commander",
+    "brawl",
+    "pauper",
+];
+
+pub fn is_card_format_legal(legalities: &HashMap<String, String>) -> bool {
+    SUPPORTED_FORMATS.iter().any(|&fmt| {
+        matches!(
+            legalities.get(fmt).map(|s| s.as_str()),
+            Some("legal" | "restricted")
+        )
+    })
+}
+
+pub fn readable_parse_error(err: &mtg_text::ParseError) -> String {
+    match err {
+        mtg_text::ParseError::Unparsed(clause) => {
+            format!("The clause '{clause}' is not understood yet.")
+        }
+        mtg_text::ParseError::UnsupportedMana(mana) => {
+            format!("The mana symbol '{mana}' is not supported yet.")
+        }
+        mtg_text::ParseError::InvalidPowerToughness(pt) => {
+            format!("The power and toughness '{pt}' are not supported yet.")
+        }
+        mtg_text::ParseError::InvalidTypeLine(tl) => {
+            format!("The type line '{tl}' is not supported yet.")
+        }
+    }
+}
+
+pub fn readable_engine_error(err: &mtg_core::support::Unsupported) -> String {
+    format!("The engine does not support '{}' yet.", err.node)
+}
+
+fn parse_pt_str(s: Option<&str>) -> Option<i32> {
+    match s {
+        Some(s) if !s.trim().is_empty() => {
+            if s.trim() == "*" {
+                Some(0)
+            } else {
+                s.trim().parse::<i32>().ok()
+            }
+        }
+        _ => None,
+    }
+}
+
+fn parse_cost_str(s: &str) -> Option<mtg_ir::mana::ManaCost> {
+    if s.trim().is_empty() {
+        None
+    } else {
+        mtg_text::parse_mana_cost(s).ok().flatten()
+    }
+}
+
+fn parse_types_str(
+    s: &str,
+) -> (
+    Vec<mtg_ir::card_type::CardType>,
+    Vec<mtg_ir::card_type::SuperType>,
+    Vec<String>,
+) {
+    if let Ok(parsed) = mtg_text::parse_type_line(s) {
+        (parsed.card_types, parsed.supertypes, parsed.subtypes)
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    }
+}
+
+pub fn inert_face_from_detail(detail: &CardDetail) -> mtg_ir::CardFace {
+    let (card_types, supertypes, subtypes) = parse_types_str(&detail.type_line);
+    let mana_cost = parse_cost_str(&detail.mana_cost);
+    let power = parse_pt_str(detail.power.as_deref());
+    let toughness = parse_pt_str(detail.toughness.as_deref());
+    let loyalty = parse_pt_str(detail.loyalty.as_deref());
+    let defense = parse_pt_str(detail.defense.as_deref());
+    mtg_ir::CardFace::inert_typed(
+        &detail.name,
+        mana_cost,
+        card_types,
+        supertypes,
+        subtypes,
+        power,
+        toughness,
+        loyalty,
+        defense,
+    )
+}
+
+pub fn inert_face_from_record(f: &CardFaceRecord) -> mtg_ir::CardFace {
+    let (card_types, supertypes, subtypes) = parse_types_str(&f.type_line);
+    let mana_cost = parse_cost_str(&f.mana_cost);
+    let power = parse_pt_str(f.power.as_deref());
+    let toughness = parse_pt_str(f.toughness.as_deref());
+    mtg_ir::CardFace::inert_typed(
+        &f.name, mana_cost, card_types, supertypes, subtypes, power, toughness, None, None,
+    )
+}
+
 #[derive(Clone)]
 pub struct CardDatabase {
     pub(crate) path: PathBuf,
@@ -566,6 +672,28 @@ impl CardDatabase {
                 if let Some(ot) = current_oracle_text {
                     let current_hash = hash_oracle_text(&ot);
                     if current_hash == cached_hash {
+                        let legalities_json: Option<String> = conn
+                            .query_row(
+                                "SELECT legalities FROM cards WHERE oracle_id = ?1",
+                                params![oracle_id],
+                                |row| row.get(0),
+                            )
+                            .optional()?;
+                        let is_legal = legalities_json
+                            .as_deref()
+                            .map(|j| {
+                                let map: HashMap<String, String> =
+                                    serde_json::from_str(j).unwrap_or_default();
+                                is_card_format_legal(&map)
+                            })
+                            .unwrap_or(true);
+
+                        if !is_legal {
+                            let face = serde_json::from_str::<mtg_ir::CardFace>(&face_json)
+                                .unwrap_or_else(|_| mtg_ir::CardFace::inert(oracle_id));
+                            return Ok((face, SupportStatus::not_legal_anywhere()));
+                        }
+
                         if status_str == "implemented" {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
                                 match mtg_core::support::engine_supports(&face) {
@@ -573,7 +701,7 @@ impl CardDatabase {
                                     Err(e) => {
                                         return Ok((
                                             face,
-                                            SupportStatus::Unimplemented(e.to_string()),
+                                            SupportStatus::Unimplemented(readable_engine_error(&e)),
                                         ));
                                     }
                                 }
@@ -582,7 +710,10 @@ impl CardDatabase {
                             if let Ok(face) = serde_json::from_str::<mtg_ir::CardFace>(&face_json) {
                                 return Ok((
                                     face,
-                                    SupportStatus::Partial(reason.unwrap_or_default()),
+                                    SupportStatus::Partial(
+                                        reason
+                                            .unwrap_or_else(|| "Card uses an override".to_string()),
+                                    ),
                                 ));
                             }
                         } else {
@@ -602,16 +733,13 @@ impl CardDatabase {
                                     SupportStatus::Partial("Card uses an override".to_string()),
                                 ));
                             }
-                            let name: String = conn
-                                .query_row(
-                                    "SELECT name FROM cards WHERE oracle_id = ?1",
-                                    params![oracle_id],
-                                    |row| row.get(0),
-                                )
-                                .unwrap_or_else(|_| oracle_id.to_string());
+                            let face = serde_json::from_str::<mtg_ir::CardFace>(&face_json)
+                                .unwrap_or_else(|_| mtg_ir::CardFace::inert(oracle_id));
                             return Ok((
-                                mtg_ir::CardFace::inert(&name),
-                                SupportStatus::Unimplemented(reason.unwrap_or_default()),
+                                face,
+                                SupportStatus::Unimplemented(
+                                    reason.unwrap_or_else(|| "The reason is unknown.".to_string()),
+                                ),
                             ));
                         }
                     }
@@ -625,15 +753,21 @@ impl CardDatabase {
             None => {
                 return Ok((
                     mtg_ir::CardFace::inert(oracle_id),
-                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                    SupportStatus::Unimplemented(
+                        "The card is not in the card database.".to_string(),
+                    ),
                 ));
             }
         };
 
         if is_ignored_layout(&detail.layout) {
+            let inert = inert_face_from_detail(&detail);
             return Ok((
-                mtg_ir::CardFace::inert(&detail.name),
-                SupportStatus::Unimplemented(format!("Ignored layout: {}", detail.layout)),
+                inert,
+                SupportStatus::NotPlanned(format!(
+                    "The {} card layout is not planned.",
+                    detail.layout
+                )),
             ));
         }
 
@@ -659,38 +793,55 @@ impl CardDatabase {
             detail.defense.as_deref(),
         );
 
-        let (face, status, status_str, reason) = match parse_result {
-            Ok(face) => match mtg_core::support::engine_supports(&face) {
-                Ok(()) => (face, SupportStatus::Implemented, "implemented", None),
+        let is_legal = is_card_format_legal(&detail.legalities);
+
+        let (face, status, status_str, reason) = if !is_legal {
+            let face = match parse_result {
+                Ok(face) => face,
+                Err(_) => inert_face_from_detail(&detail),
+            };
+            (
+                face,
+                SupportStatus::not_legal_anywhere(),
+                "notPlanned",
+                SupportStatus::not_legal_anywhere()
+                    .reason()
+                    .map(str::to_string),
+            )
+        } else {
+            match parse_result {
+                Ok(face) => match mtg_core::support::engine_supports(&face) {
+                    Ok(()) => (face, SupportStatus::Implemented, "implemented", None),
+                    Err(e) => {
+                        let reason = readable_engine_error(&e);
+                        (
+                            face,
+                            SupportStatus::Unimplemented(reason.clone()),
+                            "unimplemented",
+                            Some(reason),
+                        )
+                    }
+                },
                 Err(e) => {
-                    let reason = e.to_string();
-                    (
-                        face,
-                        SupportStatus::Unimplemented(reason.clone()),
-                        "unimplemented",
-                        Some(reason),
-                    )
-                }
-            },
-            Err(e) => {
-                if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
-                    override_face.name = detail.name.clone();
-                    let reason = "Card uses an override".to_string();
-                    (
-                        override_face,
-                        SupportStatus::Partial(reason.clone()),
-                        "partial",
-                        Some(reason),
-                    )
-                } else {
-                    let reason = e.to_string();
-                    let inert = mtg_ir::CardFace::inert(&detail.name);
-                    (
-                        inert,
-                        SupportStatus::Unimplemented(reason.clone()),
-                        "unimplemented",
-                        Some(reason),
-                    )
+                    if let Some(mut override_face) = crate::overrides::get_override(oracle_id) {
+                        override_face.name = detail.name.clone();
+                        let reason = "Card uses an override".to_string();
+                        (
+                            override_face,
+                            SupportStatus::Partial(reason.clone()),
+                            "partial",
+                            Some(reason),
+                        )
+                    } else {
+                        let reason = readable_parse_error(&e);
+                        let inert = inert_face_from_detail(&detail);
+                        (
+                            inert,
+                            SupportStatus::Unimplemented(reason.clone()),
+                            "unimplemented",
+                            Some(reason),
+                        )
+                    }
                 }
             }
         };
@@ -720,7 +871,9 @@ impl CardDatabase {
                 let inert = mtg_core::CardDef::new(oracle_id, oracle_id, Vec::new());
                 return Ok((
                     inert,
-                    SupportStatus::Unimplemented("Card not found in database".to_string()),
+                    SupportStatus::Unimplemented(
+                        "The card is not in the card database.".to_string(),
+                    ),
                 ));
             }
         };
@@ -754,11 +907,14 @@ impl CardDatabase {
                         if let Err(e) = mtg_core::support::engine_supports(f) {
                             all_engine_ok = false;
                             if first_err.is_none() {
-                                first_err = Some(e.to_string());
+                                first_err = Some(readable_engine_error(&e));
                             }
                         }
                     }
                     let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, faces);
+                    if !is_card_format_legal(&detail.legalities) {
+                        return Ok((card_def, SupportStatus::not_legal_anywhere()));
+                    }
                     if all_engine_ok {
                         return Ok((card_def, SupportStatus::Implemented));
                     } else {
@@ -769,9 +925,14 @@ impl CardDatabase {
                     }
                 }
                 Err(e) => {
-                    let inert = mtg_ir::CardFace::inert(&detail.name);
+                    let inert = inert_face_from_detail(&detail);
                     let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![inert]);
-                    return Ok((card_def, SupportStatus::Unimplemented(e.to_string())));
+                    let status = if !is_card_format_legal(&detail.legalities) {
+                        SupportStatus::not_legal_anywhere()
+                    } else {
+                        SupportStatus::Unimplemented(readable_parse_error(&e))
+                    };
+                    return Ok((card_def, status));
                 }
             }
         }
@@ -810,9 +971,9 @@ impl CardDatabase {
                         } else {
                             all_ok = false;
                             if first_err.is_none() {
-                                first_err = Some(e.to_string());
+                                first_err = Some(readable_parse_error(&e));
                             }
-                            parsed_faces.push(mtg_ir::CardFace::inert(&f.name));
+                            parsed_faces.push(inert_face_from_record(f));
                         }
                     }
                 }
@@ -822,7 +983,7 @@ impl CardDatabase {
             if all_ok && !used_override {
                 for f in &parsed_faces {
                     if let Err(e) = mtg_core::support::engine_supports(f) {
-                        engine_err = Some(e.to_string());
+                        engine_err = Some(readable_engine_error(&e));
                         break;
                     }
                 }
@@ -830,7 +991,9 @@ impl CardDatabase {
 
             let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
             let table_lack = mtg_core::support::table_lack(layout);
-            let status = if !all_ok {
+            let status = if !is_card_format_legal(&detail.legalities) {
+                SupportStatus::not_legal_anywhere()
+            } else if !all_ok {
                 SupportStatus::Unimplemented(first_err.unwrap_or_default())
             } else if let Some(e) = engine_err {
                 SupportStatus::Unimplemented(e)

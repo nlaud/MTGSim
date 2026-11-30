@@ -5,6 +5,7 @@ import { TWO_SIDED_LAYOUTS } from './table/types';
 import type { CardDetail } from '../generated/CardDetail';
 import type { FormatKey } from '../generated/FormatKey';
 import type { ResolvedDeckEntry } from '../generated/ResolvedDeckEntry';
+import { supportFlag } from './supportFlag';
 
 function TurnOverIcon() {
   return (
@@ -67,18 +68,7 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
 
   const formatLegality = cardDetail?.legalities[currentFormat] ?? 'unknown';
 
-  let supportLabel = 'Not implemented';
-  let supportReason = 'The rules engine does not exist yet.';
-  if (entry.supportStatus.status === 'implemented') {
-    supportLabel = 'Implemented';
-    supportReason = '';
-  } else if (entry.supportStatus.status === 'partial') {
-    supportLabel = 'Partially implemented';
-    supportReason = entry.supportStatus.reason;
-  } else {
-    supportLabel = 'Not implemented';
-    supportReason = entry.supportStatus.reason;
-  }
+  const support = supportFlag(entry.supportStatus);
 
   const handleTurnOver = () => {
     setFaceIndex((prev) => (prev === 0 ? 1 : 0));
@@ -156,21 +146,24 @@ export function CardViewer({ entry, cardDetail, currentFormat, isLoading }: Card
         </div>
       )}
 
-      <div className="kv">
-        <span className="muted" style={{ textTransform: 'capitalize' }}>
-          {currentFormat}
-        </span>
-        <span style={{ textTransform: 'capitalize' }}>{formatLegality.replace('_', ' ')}</span>
-      </div>
+      {/* Freeform allows every card, so it has no legality to show. */}
+      {currentFormat !== 'freeform' && (
+        <div className="kv">
+          <span className="muted" style={{ textTransform: 'capitalize' }}>
+            {currentFormat}
+          </span>
+          <span style={{ textTransform: 'capitalize' }}>{formatLegality.replace('_', ' ')}</span>
+        </div>
+      )}
 
       <div className="kv">
         <span className="muted">Support</span>
-        <span>{supportLabel}</span>
+        <span className={`flag ${support.tone}`}>{support.label}</span>
       </div>
-      {supportReason && (
-        <div className="muted" style={{ fontSize: '11px', lineHeight: 1.4 }}>
-          {supportReason}
-        </div>
+      {support.reason && (
+        <p className="why-line">
+          <span className="why-label">Why:</span> {support.reason}
+        </p>
       )}
 
       <div className="kv">

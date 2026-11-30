@@ -1,0 +1,35 @@
+rule 115.5
+title A spell that targets a spell may choose any other spell on the stack
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Negate" {U} Instant: Counter target spell.
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Pinger" {1} Artifact: {T}: ~ deals 1 damage to any target.
+
+test "a spell that targets a spell may choose any other spell on the stack"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Negate x1
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Negate
+    then the legal targets for target 1 are seat 2 "Test Zap"
+    when seat 1 targets seat 2 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 2 graveyard has Test Zap x1
+
+test "a spell that targets a spell cannot target an ability on the stack"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Negate x1
+    and seat 2 battlefield: Test Mountain x1, Test Pinger x1
+    given turn 1 main1, seat 2
+    when seat 2 activates Test Pinger targeting seat 1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Negate"

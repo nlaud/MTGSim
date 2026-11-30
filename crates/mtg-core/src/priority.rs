@@ -1,5 +1,6 @@
 use crate::decision::{BlockedCard, CastBlock, PriorityAction};
-use crate::game::Game;
+use crate::decision::{Decision, DecisionError, DecisionRequest};
+use crate::game::{Game, GameStage};
 use crate::object::{GroupId, ObjectKind};
 use crate::turn::Step;
 use mtg_ir::Ability;
@@ -574,5 +575,92 @@ impl Game {
         }
 
         actions
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_pass_priority(&mut self) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        match req {
+            DecisionRequest::Priority { seat, .. } => {
+                let current_seat = *seat;
+                self.pending_request = None;
+                let alive = self.players.iter().filter(|p| !p.lost).count();
+                self.consecutive_passes += 1;
+                self.decision_log.push(Decision::PassPriority);
+
+                if self.consecutive_passes >= alive {
+                    self.consecutive_passes = 0;
+
+                    // Rule 117.4: If the stack is not empty, the top object resolves!
+                    if !self.stack.runs.is_empty() {
+                        self.resolve_top_of_stack();
+                        self.release_pins();
+                        if let Some(go) = self.check_state_based_actions() {
+                            self.stage = GameStage::Over(go.clone());
+                            self.pending_request = Some(DecisionRequest::GameOver(go));
+                            return Ok(());
+                        }
+                        if self.pending_request.is_some() {
+                            return Ok(());
+                        }
+                        self.collect_triggers();
+                        if let Some(req) = self.process_pending_triggers_apnap() {
+                            self.pending_request = Some(req);
+                            self.priority_player = Some(self.active_player);
+                            return Ok(());
+                        }
+                        self.priority_player = Some(self.active_player);
+                        if self.check_mandatory_loop() {
+                            return Ok(());
+                        }
+                    } else {
+                        // Stack is empty: advance to next step
+                        for p in &mut self.players {
+                            p.mana_pool.empty();
+                        }
+
+                        if self.step == Step::DeclareBlockers {
+                            if self.has_first_strike_combatants() {
+                                self.step = Step::FirstStrikeCombatDamage;
+                            } else {
+                                self.step = Step::CombatDamage;
+                            }
+                            self.phase = self.step.phase();
+                            self.check_step_triggers(self.step);
+                            self.priority_player = Some(self.active_player);
+                        } else if let Some(next_step) = self.step.next() {
+                            if self.step == Step::EndOfCombat {
+                                self.end_combat();
+                            }
+                            self.step = next_step;
+                            self.phase = self.step.phase();
+                            if self.step == Step::PreCombatMain {
+                                self.advance_sagas();
+                            }
+                            self.check_step_triggers(self.step);
+                            if self.step.receives_priority() {
+                                self.priority_player = Some(self.active_player);
+                            } else {
+                                self.priority_player = None;
+                            }
+                        } else {
+                            self.step = Step::Cleanup;
+                            self.priority_player = None;
+                        }
+                    }
+                } else {
+                    self.priority_player = Some(self.next_alive(current_seat));
+                }
+
+                Ok(())
+            }
+            _ => Err(DecisionError::InvalidDecision(
+                "PassPriority is only valid when holding priority".to_string(),
+            )),
+        }
     }
 }

@@ -1,0 +1,19 @@
+rule 613.4d
+title Switching power and toughness until end of turn
+
+card "Test Island" Land - Island
+card "Test Turtle" {2} Creature - Turtle 1/4
+card "Test Flip" {U} Instant: Switch each creature's power and toughness until end of turn.
+
+test "switching power and toughness until end of turn"
+    given seat 1 battlefield: Test Island x1, Test Turtle x1
+    and seat 1 hand: Test Flip x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Flip
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Turtle against seat 2
+    and all pass
+    then seat 2 life is 16

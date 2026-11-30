@@ -1,0 +1,22 @@
+rule 704.5j
+title A player who controls two legendary permanents with the same name keeps one, and the others go to the graveyard; a pile of identical copies keeps one without asking
+
+card "Test Hero" {0} Legendary Creature - Human Knight 2/2
+card "Test Bless" {0} Sorcery: Put a +1/+1 counter on target creature.
+
+test "a player who controls two legendary permanents with the same name keeps one, and the others go to the graveyard; a pile of identical copies keeps one without asking"
+    given seat 1 battlefield: Test Hero x1
+    and seat 1 hand: Test Hero x1, Test Bless x1
+    and seat 2 battlefield: Test Hero x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bless targeting seat 1 "Test Hero"
+    and all pass
+    then seat 1 "Test Hero" is 3/3
+    when seat 1 casts Test Hero
+    and all pass
+    and seat 1 keeps legend 1
+    then seat 1 battlefield has Test Hero x1
+    and seat 1 graveyard has Test Hero x1, Test Bless x1
+    and seat 1 "Test Hero" is 3/3
+    and seat 2 battlefield has Test Hero x1
+    and seat 2 graveyard has Test Hero x1

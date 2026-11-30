@@ -1,0 +1,27 @@
+rule 709.3
+rule 709.4
+title A split card is cast as one half, and has both halves off the stack
+
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Mend" {1}{W} Instant: You gain 3 life.
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+multiface split "Test Spark // Test Mend" = "Test Spark" + "Test Mend"
+
+test "a split card is cast as one half, and has both halves off the stack"
+    given seat 1 battlefield: Test Mountain x3, Test Plains x3
+    and seat 1 hand: Test Spark // Test Mend x2
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 hand has Test Spark // Test Mend x1
+    and seat 1 graveyard has Test Spark // Test Mend x1
+    when seat 1 casts Test Mend
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13
+    and seat 1 graveyard has Test Spark // Test Mend x2

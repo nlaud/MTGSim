@@ -1,0 +1,15 @@
+rule 603.3d
+title A triggered ability that must target is removed from the game when it has no legal target
+
+card "Test Mountain" Land - Mountain
+card "Test Gear A" {1} Artifact - Gear
+card "Test Smasher" {R} Creature - Ogre 1/1: When this creature enters, destroy target artifact with mana value 1 or less.
+
+test "a triggered ability that must target is removed from the game when it has no legal target"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Smasher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smasher
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mountain x1 tapped, Test Smasher x1

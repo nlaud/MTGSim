@@ -152,7 +152,9 @@ pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<Loa
                 }
                 if let Some(err) = card_err {
                     unsupported.push((def.name.clone(), err));
-                } else if let mtg_cards::SupportStatus::Unimplemented(reason) = status {
+                } else if let mtg_cards::SupportStatus::Unimplemented(reason)
+                | mtg_cards::SupportStatus::NotPlanned(reason) = status
+                {
                     unsupported.push((def.name.clone(), reason));
                 }
             }

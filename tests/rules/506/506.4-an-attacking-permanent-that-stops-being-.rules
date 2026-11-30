@@ -1,0 +1,40 @@
+rule 506.4
+title An attacking permanent that stops being a creature is removed from combat and deals no combat damage
+
+card "Test Statue" {3} Artifact 4/4: Test Statue is a Golem creature in addition to its other types as long as you control two or more lands.
+card "Test Meadow" Land
+card "Test Mountain" Land - Mountain
+card "Test Quake" {R} Instant: Destroy target land. You lose 1 life.
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Bear" {1}{G} Creature - Bear 2/3
+card "Test Wall" {1}{W} Creature - Wall 2/4
+
+test "an attacking permanent that stops being a creature is removed from combat and deals no combat damage"
+    given seat 1 battlefield: Test Statue x1, Test Meadow x2
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Quake x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Statue against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Quake targeting seat 1 "Test Meadow"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Statue x1, Test Meadow x1
+    and seat 2 life is 19
+
+test "when one attacker of a blocked pile is destroyed, its blocker deals no damage to the attacker that stays"
+    given seat 1 battlefield: Test Bear x2
+    and seat 2 battlefield: Test Swamp x1, Test Wall x2
+    and seat 2 hand: Test Doom x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear x2 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall x2
+    given turn 1 declareblockers, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Bear x1

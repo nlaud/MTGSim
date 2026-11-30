@@ -1,0 +1,26 @@
+rule 712.6a
+title A transformed permanent that is exiled is front face up in exile
+
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Banishing Light" {W} Instant: Exile target creature.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "a transformed permanent that is exiled is front face up in exile"
+    given seat 1 battlefield: Test Forest x3, Test Plains x1
+    and seat 1 hand: Test Daywolf // Test Nightwolf x1, Test Banishing Light x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Daywolf
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Daywolf
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    when seat 1 casts Test Banishing Light targeting seat 1 "Test Nightwolf"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Daywolf x1
+    and seat 1 exile has Test Nightwolf x0

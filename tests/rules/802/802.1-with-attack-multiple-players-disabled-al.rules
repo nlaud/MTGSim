@@ -1,0 +1,16 @@
+rule 802.1
+title With attack_multiple_players disabled, all attacks must target one defender
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "with attack_multiple_players disabled, all attacks must target one defender"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Bear x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2 and Test Bear against seat 3
+    when seat 1 attacks with Test Bear x2 against seat 2
+    and all pass
+    then seat 2 life is 16
+    and seat 3 life is 20

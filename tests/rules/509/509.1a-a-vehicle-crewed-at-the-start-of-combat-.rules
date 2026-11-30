@@ -1,0 +1,106 @@
+rule 509.1a
+rule 509.1h
+rule 702.122a
+title A Vehicle crewed at the start of combat can block, and it deals and takes combat damage
+
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Brute" {2}{R} Creature - Ogre 3/3: Menace.
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Knight" {1}{W} Creature - Human 2/2
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "a vehicle crewed at the start of combat can block, and it deals and takes combat damage"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Rig x1, Test Crewmate x1
+    and seat 2 life: 20
+    given turn 1 beginningofcombat, seat 2
+    when seat 2 activates Test Rig
+    and seat 1 passes priority
+    and seat 2 passes priority
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Rig
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Bear x1
+    and seat 2 battlefield has Test Rig x1, Test Crewmate x1 tapped
+
+test "creatures from two blocking piles can block the same attacker of an"
+    given seat 1 battlefield: Test Brute x3
+    and seat 2 battlefield: Test Squire x2, Test Knight x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Brute x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Brute with Test Squire joining block 1
+    and seat 2 is refused blocking Test Brute with Test Squire x2 each 1 and Test Brute with Test Knight joining block 1
+    and seat 2 is refused blocking Test Brute with Test Squire
+    when seat 2 blocks Test Brute with Test Squire and Test Brute with Test Knight joining block 1
+    and all pass
+    then seat 2 life is 14
+    and seat 1 graveyard has Test Brute x1
+    and seat 1 battlefield has Test Brute x2
+    and seat 2 graveyard has Test Squire x1, Test Knight x1
+    and seat 2 battlefield has Test Squire x1, Test Knight x1
+
+test "a blocking pile can split over an attacking pile in any way"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Squire x4
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Ogre with Test Squire x3 each 3 and Test Ogre with Test Squire x2
+    and seat 2 is refused blocking Test Ogre with Test Squire x2 each 1 and Test Ogre with Test Squire x2 each 1
+    when seat 2 blocks Test Ogre with Test Squire x3 each 3 and Test Ogre with Test Squire x1
+    and all pass
+    then seat 2 life is 17
+    and seat 1 graveyard has Test Ogre x1
+    and seat 1 battlefield has Test Ogre x2
+    and seat 2 graveyard has Test Squire x4
+
+test "a single creature blocks one attacker of an attacking pile; the rest are unblocked"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then seat 2 life is 14
+    and seat 1 battlefield has Test Ogre x3
+    and seat 2 battlefield has Test Wall x1
+
+test "a blocking pile can put two blockers on each attacker of an attacking pile"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Squire x4
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Squire x4 each 2
+    and all pass
+    then seat 2 life is 17
+    and seat 1 graveyard has Test Ogre x2
+    and seat 1 battlefield has Test Ogre x1
+    and seat 2 graveyard has Test Squire x4
+
+test "a whole blocking pile can block a single attacker of an attacking pile"
+    given seat 1 battlefield: Test Ogre x3
+    and seat 2 battlefield: Test Squire x4
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre x3 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Squire x4 each 4
+    and all pass
+    then seat 2 life is 14
+    and seat 1 graveyard has Test Ogre x1
+    and seat 1 battlefield has Test Ogre x2
+    and seat 2 graveyard has Test Squire x3
+    and seat 2 battlefield has Test Squire x1

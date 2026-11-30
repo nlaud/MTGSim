@@ -1,0 +1,59 @@
+rule 700.2a
+rule 700.2f
+title A mode can name a player as its target
+
+card "Test Swamp" Land - Swamp
+card "Test Edict" {2}{B} Sorcery: Choose two -\n• Target player gains 2 life.\n• Target player loses 3 life.\n• Destroy target creature.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Inscription" {1}{B} Instant: Kicker {2}{B}\nChoose one. If ~ was kicked, choose any number instead.\n• You gain 3 life.\n• Each opponent loses 2 life.\n• Each opponent loses 4 life.
+
+test "a mode can name a player as its target"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Edict x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 life: 10
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict targeting seat 2 and seat 2 "Test Bear" modes 1,2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 7
+    and seat 2 graveyard has Test Bear x1
+
+test "a kicked spell with "choose any number instead" lets its caster choose several modes"
+    given seat 1 battlefield: Test Swamp x5
+    and seat 1 hand: Test Inscription x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Inscription (Kicked) modes 0,1,2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13
+    and seat 2 life is 14
+
+test "each chosen mode has its own targets, in the order the modes are listed"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Edict x1
+    and seat 1 life: 10
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Edict targeting seat 1 and seat 2 "Test Bear" modes 0,2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 10
+    and seat 2 graveyard has Test Bear x1
+
+test "a spell that is not kicked still chooses exactly one mode"
+    given seat 1 battlefield: Test Swamp x5
+    and seat 1 hand: Test Inscription x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Inscription modes 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+    and seat 2 life is 18

@@ -7,7 +7,7 @@ The second front end is a headless simulator that bots use to test decks against
 The project is at Phase 6: Commander and multiplayer support 2 to 4 player Free-for-All games with attacks on multiple players, commander tax, commander damage loss, and player elimination cleanup.
 Deep abilities and effects include the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
 Rule 733 loop recording and repetition allow shortcuts for arbitrarily large combos, with rule 104.4b mandatory loop draw detection.
-A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
+A dedicated rules test framework in `crates/mtg-scenario` runs deterministic rules verification scripts in `tests/rules/` against synthetic cards.
 The headless simulator plays random, heuristic and search bots over every core, keeps each game as a small replay, and writes statistics that link back to those replays.
 Outside bots play through the same JSON protocol as the table, over stdio or WebSocket, or through the Python bindings.
 The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, visual combat damage smashing, interactive stack triggers, multi-face selection, loop controls, and procedural sound effects, and a replay viewer that steps through any game from any seat and takes over at any point.
@@ -63,12 +63,23 @@ To see how much of the local card data the Oracle text parser understands, run:
 ```sh
 cargo xtask parse-coverage
 cargo xtask parse-coverage --db <path-to-cards.sqlite>
-cargo xtask parse-coverage --sample "<unparsed span>"
+cargo xtask parse-coverage --sample "<pattern or clause>"
+cargo xtask parse-coverage --set <code>
+cargo xtask parse-coverage --json <file>
+cargo xtask parse-coverage --compare <file>
+cargo xtask parse-coverage --decks
+cargo xtask parse-coverage --module <name>
 ```
 
-The first command prints the overall share of fully parsed cards, the count of cards using an override, a breakdown of legal cards and coverage per format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Pauper), and the 30 most common unparsed spans.
+The first command evaluates coverage against cards legal or restricted in at least one supported format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Brawl, Pauper) as the denominator, alongside the all-cards count and cards not legal in any supported format ("not planned").
+Unparsed clauses are grouped by pattern key (card name as `~`, numbers as `N`, mana symbols as `{M}`, and other names neutralized) with one example clause shown per row.
 The `--db` option reads an alternate SQLite card database file.
-The `--sample` command prints example cards for one span.
+The `--sample` command prints example cards for one clause or pattern.
+The `--set <code>` option restricts evaluation to cards first printed in that set.
+The `--json <file>` option writes a baseline JSON report to `.cache/coverage/`.
+The `--compare <file>` option reports cards that became parsed or unparsed since the baseline, with the overall delta.
+The `--decks` option inspects every deck in `data/decks/` and reports flagged distinct cards with the reason for each flag.
+The `--module <name>` option filters unparsed gaps by grammar module.
 The report reads local data only and is never committed.
 
 ## Game server
@@ -350,7 +361,10 @@ pnpm test
 pnpm build
 pnpm e2e
 cargo xtask content-check
+cargo xtask rules-coverage
 ```
+
+`cargo xtask rules-coverage` validates test coverage against `tests/rules/manifest.toml` and the local Comprehensive Rules text in `docs/rules/` (skipped with a clear message when the rules text file is not present locally).
 
 `pnpm e2e` builds the web app, starts the server and runs the browser test.
 Install the test browser once with `pnpm --filter web exec playwright install chromium`.

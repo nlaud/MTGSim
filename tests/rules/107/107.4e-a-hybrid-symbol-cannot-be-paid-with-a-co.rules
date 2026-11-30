@@ -1,0 +1,25 @@
+rule 107.4e
+title A hybrid symbol cannot be paid with a color it does not show
+
+card "Test Swamp" Land - Swamp
+card "Test Twin Shift" {1}{R/G} Instant: Draw a card.
+card "Test Forest" Land - Forest
+card "Test Filler" {0} Artifact - Token
+
+test "a hybrid symbol cannot be paid with a color it does not show"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Twin Shift x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Twin Shift"
+
+test "auto pay pays a hybrid symbol with a land of either of its colors"
+    given seat 1 battlefield: Test Swamp x1, Test Forest x1
+    and seat 1 hand: Test Twin Shift x1
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Shift
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Swamp x1 tapped, Test Forest x1 tapped
+    and seat 1 hand has Test Filler x1
+    and seat 1 graveyard has Test Twin Shift x1

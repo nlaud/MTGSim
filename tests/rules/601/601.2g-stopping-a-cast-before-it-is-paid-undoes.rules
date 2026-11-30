@@ -1,0 +1,37 @@
+rule 601.2g
+rule 601.2h
+rule 106.4
+title Stopping a cast before it is paid undoes the mana abilities activated for it
+
+card "Test Swamp" Land - Swamp
+card "Test Marsh" Land - Swamp
+card "Test Drain" {B}{B} Instant: You gain 1 life.
+card "Test Dark Surge" {B} Instant: Add {B}{B}{B}.
+card "Test Shade" {B}{B} Creature - Shade 2/2
+
+test "stopping a cast before it is paid undoes the mana abilities activated for it"
+    given seat 1 battlefield: Test Swamp x1, Test Marsh x1
+    and seat 1 hand: Test Drain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain without paying
+    and seat 1 activates Test Swamp
+    and seat 1 cancels the cast
+    then seat 1 hand has Test Drain x1
+    and seat 1 battlefield has Test Swamp x1, Test Marsh x1
+    and seat 1 has 0 black mana
+    and seat 1 has 1 pile of Test Swamp
+
+test "ritual chains spells"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Dark Surge x1, Test Shade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dark Surge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 3 black mana
+    when seat 1 casts Test Shade
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 1 black mana
+    and seat 1 battlefield has Test Swamp x1 tapped, Test Shade x1
+    and seat 1 graveyard has Test Dark Surge x1

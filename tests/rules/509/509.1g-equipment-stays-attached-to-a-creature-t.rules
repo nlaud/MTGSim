@@ -1,0 +1,22 @@
+rule 509.1g
+rule 301.5a
+title Equipment stays attached to a creature that blocks
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+
+test "equipment stays attached to a creature that blocks"
+    given seat 2 battlefield: Test Bear x1
+    and seat 1 battlefield: Test Plains x1, Test Wall x1, Test Blade x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Wall"
+    and all pass
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Bear against seat 1
+    given turn 2 declareblockers, seat 1
+    when seat 1 blocks Test Bear with Test Wall
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Wall x1, Test Blade x1

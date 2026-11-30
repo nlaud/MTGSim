@@ -56,6 +56,8 @@ export const CARD = {
   spiritcaller: 83,
   mountain: 17,
   forest: 18,
+  unsupportedLand: 91,
+  notLegal: 92,
 } as const;
 
 export async function takeScreenshot(page: Page, filename: string) {

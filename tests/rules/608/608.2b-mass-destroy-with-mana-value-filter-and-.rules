@@ -1,0 +1,119 @@
+rule 608.2b
+rule 608.2d
+rule 608.2f
+rule 701.8a
+title Mass destroy with mana value filter and per-color choice
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Cull Ritual" {1}{B}{G} Sorcery: Destroy each nonland permanent with mana value 3 or less. Add {G} or {B} for each permanent destroyed this way.
+card "Test Cheap Token" {0} Artifact - Token
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: Test Zap deals 3 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Plains" Land - Plains
+card "Test Gift" {2}{W} Instant: Destroy target permanent. Its controller creates a 4/4 green Elephant creature token.
+card "Test Obelisk" {3} Artifact
+card "Test Divine Exile" {W} Instant: Exile target creature. Its controller gains life equal to that creature's power.
+card "Test Titan" {4}{G}{G} Creature - Giant 6/6
+card "Test Sweep" {1}{B} Sorcery: Destroy each nonland permanent with mana value 3 or less. Draw a card for each creature you control.
+card "Test Cheap Bear" {1}{G} Creature - Bear 2/2
+card "Test Big Bear" {4}{G}{G} Creature - Bear 6/6
+card "Test Cantrip Filler" {0} Artifact - Token
+card "Test Island" Land - Island
+card "Test Freeze" {U} Instant: Tap target creature.
+
+test "mass destroy with mana value filter and per-color choice"
+    given seat 1 battlefield: Test Forest x2, Test Swamp x2, Test Cheap Token x1000
+    and seat 2 battlefield: Test Cheap Token x2000
+    and seat 1 hand: Test Cull Ritual x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cull Ritual
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the colors black:1500 green:1500
+    then seat 1 battlefield has Test Forest x2 tapped, Test Swamp x1 tapped, Test Swamp x1 untapped
+    and seat 2 battlefield is empty
+    and seat 1 graveyard has Test Cull Ritual x1, Test Cheap Token x1000
+    and seat 2 graveyard has Test Cheap Token x2000
+    and seat 1 has 1500 black mana
+    and seat 1 has 1500 green mana
+
+test "damage from a spell marks one creature of a pile, so only that creature dies"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Bear x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x3
+    and seat 2 graveyard has Test Bear x1
+
+test "a targeted effect hits one object of a counted pile, never the whole pile"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Gift x1
+    and seat 2 battlefield: Test Obelisk x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 2 "Test Obelisk"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Obelisk x4, Elephant x1
+    and seat 2 graveyard has Test Obelisk x1
+
+test "destroy permanent and its controller creates a token"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Gift x1
+    and seat 2 battlefield: Test Obelisk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 2 "Test Obelisk"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Obelisk x1
+    and seat 2 battlefield has Elephant x1
+    and seat 1 graveyard has Test Gift x1
+
+test "exile with lki power life gain"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Divine Exile x1
+    and seat 2 battlefield: Test Titan x1
+    and seat 2 life: 15
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Divine Exile targeting seat 2 "Test Titan"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 21
+    and seat 2 exile has Test Titan x1
+    and seat 1 graveyard has Test Divine Exile x1
+
+test "a mana value filter destroys only matching permanents, and counts only what was destroyed"
+    given seat 1 battlefield: Test Swamp x2, Test Cheap Bear x1, Test Big Bear x1
+    and seat 1 hand: Test Sweep x1
+    and seat 1 library: Test Cantrip Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Swamp x2 tapped, Test Big Bear x1
+    and seat 1 graveyard has Test Sweep x1, Test Cheap Bear x1
+    and seat 1 hand has Test Cantrip Filler x1
+
+test "a tap effect taps its target"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Freeze x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Freeze targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x1 tapped
+
+test "a land that is both a target and a mana source stays a legal target after it is tapped"
+    given seat 1 battlefield: Test Plains x1, Test Forest x1, Test Swamp x1
+    and seat 1 hand: Test Gift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 1 "Test Forest"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Gift x1, Test Forest x1
+    and seat 1 battlefield has Test Plains x1, Test Swamp x1, Elephant x1

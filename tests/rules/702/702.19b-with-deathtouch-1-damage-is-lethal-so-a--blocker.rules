@@ -1,0 +1,20 @@
+rule 702.19b
+title With deathtouch, 1 damage is lethal, so a trampler can give each
+
+card "Test Viper" {3}{B}{G} Creature - Snake 5/6: Trample. Deathtouch.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "with deathtouch, 1 damage is lethal, so a trampler can give each"
+    given seat 1 battlefield: Test Viper x1
+    and seat 2 battlefield: Test Bear x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Viper against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Viper with Test Bear x2
+    then seat 1 is refused dividing damage "Test Viper": "Test Bear" 1*1 1*0, player 4
+    when seat 1 divides damage "Test Viper": "Test Bear" 2*1, player 3
+    and all pass
+    then seat 2 life is 17
+    and seat 2 graveyard has Test Bear x2
+    and seat 1 battlefield has Test Viper x1

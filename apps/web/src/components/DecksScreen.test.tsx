@@ -71,6 +71,7 @@ describe('DecksScreen', () => {
         unknownCount: 1,
         illegalCount: 1,
         notImplementedDistinct: 2,
+        notPlannedDistinct: 0,
         totalDistinctCards: 3,
         problemsCount: 3,
       },
@@ -181,6 +182,10 @@ describe('DecksScreen', () => {
     expect(screen.queryByRole('textbox', { name: 'Decklist input' })).toBeNull();
     expect(screen.getByText('2 of 3 not implemented')).toBeInTheDocument();
 
+    // Grid flags and their tooltip reasons
+    const notImplFlag = screen.getAllByText('Not impl.')[0];
+    expect(notImplFlag).toHaveAttribute('title', 'The rules engine does not exist yet.');
+
     // A line link opens the editor with that line selected
     fireEvent.click(within(problems).getByRole('button', { name: 'Edit Line 2 in the decklist' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit decklist' });
@@ -206,6 +211,7 @@ describe('DecksScreen', () => {
         unknownCount: 0,
         illegalCount: 0,
         notImplementedDistinct: 0,
+        notPlannedDistinct: 0,
         totalDistinctCards: 0,
         problemsCount: 0,
       },

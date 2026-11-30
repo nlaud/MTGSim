@@ -1,0 +1,410 @@
+//! Parser for one-shot effects: sentences made of verb clauses.
+//!
+//! The verb families live in the sibling files.
+
+pub mod clause;
+pub mod counters;
+pub mod grant;
+pub mod mana;
+pub mod pump;
+pub mod subject;
+pub mod token;
+
+use crate::ast::*;
+use crate::error::ParseError;
+use crate::grammar::effect::clause::{parse_verb_clause, parse_verb_clause_for, verb_subject};
+use crate::grammar::object_phrase::{parse_noun_phrase, parse_value_expression};
+use crate::grammar::stream::TokenStream;
+use crate::grammar::trigger::parse_triggered_line;
+use crate::tokenize::Token;
+
+/// Parses one or more sentences in the stream.
+pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, ParseError> {
+    let mut sentences = Vec::new();
+
+    while stream.has_more() {
+        if stream.peek_token() == Some(&Token::Period) {
+            stream.next();
+            continue;
+        }
+
+        if stream.peek_token() == Some(&Token::Symbol('"'))
+            || stream.peek_token() == Some(&Token::Symbol('\''))
+        {
+            break;
+        }
+
+        // "It can't be regenerated." changes nothing here: the game has no regeneration.
+        if skip_regeneration_rider(stream) {
+            continue;
+        }
+
+        let prev_pos = stream.checkpoint();
+        let sentence = parse_sentence(stream)?;
+        if stream.pos() == prev_pos {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        sentences.push(sentence);
+    }
+
+    Ok(sentences)
+}
+
+pub(crate) fn parse_restrictions(
+    stream: &mut TokenStream,
+) -> Vec<mtg_ir::ability::ActivationRestriction> {
+    let cp = stream.checkpoint();
+    let mut restrictions = Vec::new();
+    if stream.match_word("activate") {
+        let _ = stream.match_word("this");
+        let _ = stream.match_word("ability");
+        if stream.match_word("only") {
+            let mut matched_any = false;
+            loop {
+                if stream.match_word("as") && stream.match_word("a") && stream.match_word("sorcery")
+                {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::SorcerySpeed);
+                    matched_any = true;
+                } else if stream.match_word("once")
+                    && (stream.match_word("each") || stream.match_word("a"))
+                    && stream.match_word("turn")
+                {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::OncePerTurn);
+                    matched_any = true;
+                } else {
+                    break;
+                }
+                if stream.match_word("and") {
+                    let _ = stream.match_word("only");
+                    continue;
+                }
+                break;
+            }
+            if matched_any {
+                let _ = stream.match_exact_token(&Token::Period);
+                return restrictions;
+            }
+        }
+    }
+    stream.restore(cp);
+    restrictions
+}
+
+pub(crate) fn skip_regeneration_rider(stream: &mut TokenStream) -> bool {
+    let cp = stream.checkpoint();
+    if (stream.match_word("it") || stream.match_word("they"))
+        && (stream.match_word("can't") || stream.match_word("cant"))
+        && stream.match_word("be")
+        && stream.match_word("regenerated")
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
+/// Parses a single sentence: leading modifiers, verb clauses, trailing for-each, where X is.
+pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseError> {
+    let mut for_each: Option<ForEachAst> = None;
+    let mut where_x: Option<ValueAst> = None;
+    let mut verbs = Vec::new();
+
+    // 1. Check for "At the beginning of the next end step,"
+    let cp_delayed = stream.checkpoint();
+    if stream.match_word("at")
+        && stream.match_word("the")
+        && stream.match_word("beginning")
+        && stream.match_word("of")
+        && stream.match_word("the")
+        && stream.match_word("next")
+        && stream.match_word("end")
+        && stream.match_word("step")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::At {
+                step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
+                whose: mtg_ir::trigger::PlayerFilter::Any,
+            },
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::CreateDelayedTrigger {
+            ability: Box::new(ability),
+            one_shot: true,
+            until_end_of_turn: true,
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_delayed);
+
+    // 2. Check for "When that creature leaves the battlefield,"
+    let cp_ltb = stream.checkpoint();
+    if stream.match_word("when")
+        && stream.match_word("that")
+        && (stream.match_word("creature") || stream.match_word("permanent"))
+        && stream.match_word("leaves")
+    {
+        let _ = stream.match_word("the");
+        let _ = stream.match_word("battlefield");
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let that_np = NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head: HeadNounAst::ThatCreature,
+            qualifiers: Vec::new(),
+        };
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::When(EventPatternAst::ZoneChange {
+                filter: that_np,
+                from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                to: None,
+            }),
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::CreateDelayedTrigger {
+            ability: Box::new(ability),
+            one_shot: true,
+            until_end_of_turn: false,
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_ltb);
+
+    // 3. Check for "Until end of turn, whenever <event>, <effects>" or "Until end of turn, <effect>"
+    let cp_dur = stream.checkpoint();
+    if stream.match_word("until")
+        && stream.match_word("end")
+        && stream.match_word("of")
+        && stream.match_word("turn")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if let Some(w) = stream.peek_word() {
+            let w_lower = w.to_lowercase();
+            if w_lower == "whenever" || w_lower == "when" {
+                if let Some(AbilityAst::Triggered(ta)) = parse_triggered_line(stream)? {
+                    verbs.push(VerbAst::CreateDelayedTrigger {
+                        ability: Box::new(ta),
+                        one_shot: false,
+                        until_end_of_turn: true,
+                    });
+                    return Ok(SentenceAst {
+                        verbs,
+                        for_each: None,
+                        where_x: None,
+                    });
+                }
+            }
+        }
+        // Duration "until end of turn," parsed fine. Continue attempting the clause after it.
+    } else {
+        stream.restore(cp_dur);
+    }
+
+    // 3b. Check for "When you cast your next <spells> this turn, <effects>"
+    let cp_next = stream.checkpoint();
+    if stream.match_word("when")
+        && stream.match_word("you")
+        && stream.match_word("cast")
+        && stream.match_word("your")
+        && stream.match_word("next")
+    {
+        if let Ok(filter) = parse_noun_phrase(stream)
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            let _ = stream.match_exact_token(&Token::Comma);
+            let inner_sentence = parse_sentence(stream)?;
+            let ability = TriggeredAbilityAst {
+                trigger: TriggerAst::When(EventPatternAst::SpellCast {
+                    filter,
+                    caster: mtg_ir::trigger::PlayerFilter::You,
+                    order: None,
+                    from_zone: None,
+                }),
+                effects: vec![inner_sentence],
+                optional: false,
+                intervening_if: None,
+                limit: None,
+            };
+            verbs.push(VerbAst::CreateDelayedTrigger {
+                ability: Box::new(ability),
+                one_shot: true,
+                until_end_of_turn: true,
+            });
+            return Ok(SentenceAst {
+                verbs,
+                for_each: None,
+                where_x: None,
+            });
+        }
+    }
+    stream.restore(cp_next);
+
+    // 4. Check for "When you do, <effects>"
+    let cp_ref = stream.checkpoint();
+    if stream.match_word("when") && stream.match_word("you") && stream.match_word("do") {
+        let _ = stream.match_exact_token(&Token::Comma);
+        let inner_sentence = parse_sentence(stream)?;
+        let ability = TriggeredAbilityAst {
+            trigger: TriggerAst::When(EventPatternAst::AbilityActivated {
+                filter: NounPhraseAst::self_ref(),
+                not_mana: false,
+            }),
+            effects: vec![inner_sentence],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        verbs.push(VerbAst::ReflexiveTrigger {
+            ability: Box::new(ability),
+        });
+        return Ok(SentenceAst {
+            verbs,
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_ref);
+
+    // Check for leading "For each opponent," or "For each player,"
+    let cp_lead = stream.checkpoint();
+    if stream.match_word("for") && stream.match_word("each") {
+        if stream.match_word("opponent") {
+            let _ = stream.match_exact_token(&Token::Comma);
+            for_each = Some(ForEachAst::Leading(SubjectAst::EachOpponent));
+        } else if stream.match_word("player") {
+            let _ = stream.match_exact_token(&Token::Comma);
+            for_each = Some(ForEachAst::Leading(SubjectAst::EachPlayer));
+        } else {
+            stream.restore(cp_lead);
+        }
+    }
+
+    // Parse main verb clause
+    let verb = parse_verb_clause(stream)?;
+    verbs.push(verb);
+
+    // "<effect> unless you pay <cost>"
+    if verbs.len() == 1 {
+        let cp_unless = stream.checkpoint();
+        if stream.match_word("unless") && stream.match_word("you") && stream.match_word("pay") {
+            let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+                stream.next();
+                vec![CostAst::Mana(mc)]
+            } else {
+                let amount = crate::grammar::object_phrase::parse_value(stream)?;
+                if !stream.match_word("life") {
+                    return Err(ParseError::Unparsed(stream.remaining_span()));
+                }
+                vec![CostAst::PayLife(amount)]
+            };
+            let verb = verbs.remove(0);
+            verbs.push(VerbAst::UnlessPays {
+                cost,
+                verb: Box::new(verb),
+            });
+        } else {
+            stream.restore(cp_unless);
+        }
+    }
+
+    // More clauses about the same subject: "you draw a card and lose 1 life"
+    loop {
+        let cp_and = stream.checkpoint();
+        if !stream.match_word("and") {
+            break;
+        }
+        let inherited = verbs.last().and_then(verb_subject);
+        // Two clauses about a targeted player would each choose a target of their own.
+        if matches!(
+            inherited,
+            Some(SubjectAst::TargetPlayer(_) | SubjectAst::TargetOpponent)
+        ) {
+            stream.restore(cp_and);
+            break;
+        }
+        match parse_verb_clause_for(stream, inherited) {
+            Ok(next) => verbs.push(next),
+            Err(_) => {
+                stream.restore(cp_and);
+                break;
+            }
+        }
+    }
+
+    // Trailing clauses: "for each <noun phrase>", "where X is <value>"
+    while stream.has_more() {
+        if stream.peek_token() == Some(&Token::Period) {
+            stream.next();
+            break;
+        }
+
+        let cp = stream.checkpoint();
+        let _ = stream.match_exact_token(&Token::Comma);
+
+        if stream.match_word("for") && stream.match_word("each") {
+            let cp_spells = stream.checkpoint();
+            if stream.match_word("other")
+                && stream.match_word("spell")
+                && stream.match_word("cast")
+                && stream.match_word("this")
+                && stream.match_word("turn")
+            {
+                for_each = Some(ForEachAst::SpellsCastThisTurn);
+                continue;
+            }
+            stream.restore(cp_spells);
+            let np = parse_noun_phrase(stream)?;
+            for_each = Some(ForEachAst::Trailing(np));
+            continue;
+        }
+
+        if stream.match_word("where") {
+            if stream.match_exact_token(&Token::Variable('X')) && stream.match_word("is") {
+                where_x = Some(parse_value_expression(stream)?);
+                continue;
+            }
+        }
+
+        stream.restore(cp);
+        break;
+    }
+
+    Ok(SentenceAst {
+        verbs,
+        for_each,
+        where_x,
+    })
+}
+
+/// Reads what follows "for each": a noun phrase, or "other spell cast this turn".
+pub fn parse_for_each_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    let cp = stream.checkpoint();
+    if stream.match_word("other")
+        && stream.match_word("spell")
+        && stream.match_word("cast")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        return Ok(ValueAst::SpellsCastThisTurn);
+    }
+    stream.restore(cp);
+    Ok(ValueAst::Count(Box::new(parse_noun_phrase(stream)?)))
+}

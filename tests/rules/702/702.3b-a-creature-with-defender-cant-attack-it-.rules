@@ -1,0 +1,19 @@
+rule 702.3b
+title A creature with defender can't attack. It can still block
+
+card "Test Wall" {1}{W} Creature - Wall 0/4: Defender.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a creature with defender can't attack. it can still block"
+    given seat 1 battlefield: Test Wall x1, Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Wall against seat 2
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then seat 2 life is 20
+    and seat 1 battlefield has Test Wall x1 untapped, Test Bear x1 tapped
+    and seat 2 battlefield has Test Wall x1

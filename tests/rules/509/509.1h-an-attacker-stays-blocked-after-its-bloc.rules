@@ -1,0 +1,39 @@
+rule 509.1h
+title An attacker stays blocked after its blocker dies, so it deals no damage without trample
+
+card "Test Duelist" {1}{R} Creature - Human 2/2: Double strike.
+card "Test Squire" {W} Creature - Human 1/1
+card "Test Mountain" Land - Mountain
+card "Test Strike" {R} Instant: Target creature gets +5/+0 until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "an attacker stays blocked after its blocker dies, so it deals no damage without trample"
+    given seat 1 battlefield: Test Duelist x1
+    and seat 2 battlefield: Test Squire x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Duelist against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Duelist with Test Squire
+    and all pass
+    then seat 2 graveyard has Test Squire x1
+    and seat 2 life is 20
+    and seat 1 battlefield has Test Duelist x1
+
+test "pumping one attacker of a blocked pile splits it, and the split creature stays blocked"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x2
+    and seat 1 hand: Test Strike x1
+    and seat 2 battlefield: Test Wall x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear x2 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall x2
+    given turn 1 declareblockers, seat 1
+    when seat 1 casts Test Strike targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Wall x1
+    and seat 2 battlefield has Test Wall x1

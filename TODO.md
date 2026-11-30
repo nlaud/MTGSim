@@ -15,13 +15,10 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 ## Phase 7 - Coverage growth and new releases
 
-- [ ] Work the coverage report from the most common unparsed phrase downward.
-- [ ] Add a release checklist: refresh bulk data, diff the rules text, report coverage for the new set, add missing registry entries.
-- [ ] Turn Scryfall rulings into scenario tests for cards with tricky interactions.
-- [ ] Fuzz the engine with random bots and assert invariants after every decision.
-- [ ] Differential checks against known results for well-documented interactions.
-- [ ] Keep an explicit list of card families that will stay unimplemented, with the reason shown on the flag.
-- [ ] An unsupported card keeps the card types of its type line, so an unsupported land can still be played.
+- [ ] Wave 1 (core rules): R1 (100-123, 200-213), R2 (300-310, 400-406, 408, 500-514), R3 (600-616), R4 (700, 703-729, 731-734, 800-802, 806, 903).
+- [ ] Wave 2 (keywords): K1 (701 actions), K2 (702.1-702.98 abilities), K3 (702.99+ abilities).
+- [ ] Wave 3 (card coverage): C1 (triggers/conditions), C2 (one-shot effects), C3 (statics/costs/replacements), C4 (object phrases/layouts).
+- [ ] Wave 4 (hardening): H1 (fuzz and invariants), H2 (differential tests and ruling scenarios), H3 (release check and docs).
 
 Verify in the UI: the number of flagged cards in real decks goes down release by release, and each remaining flag says why.
 
