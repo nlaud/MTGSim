@@ -8,7 +8,7 @@ test "returning one card of a graveyard pile to the hand leaves the other cards 
     given seat 1 graveyard: Test Bear x2
     and seat 1 hand: Test Rebirth x1
     given turn 1 main1, seat 1
-    when cast "Test Rebirth" target seat 1 "Test Bear"
+    when seat 1 casts Test Rebirth targeting seat 1 "Test Bear"
     and all pass
     then seat 1 hand has Test Bear x1
     and seat 1 graveyard has Test Bear x1, Test Rebirth x1

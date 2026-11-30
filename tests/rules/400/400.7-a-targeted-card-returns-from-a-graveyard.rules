@@ -1,4 +1,5 @@
 rule 400.7
+rule 400.7j
 title A targeted card returns from a graveyard to its owner's hand as a new object, and the effect check accepts the new object
 
 card "Test Swamp" Land - Swamp
@@ -10,9 +11,9 @@ test "a targeted card returns from a graveyard to its owner's hand as a new obje
     and seat 1 hand: Test Recall x1
     and seat 1 graveyard: Test Bear x1
     given turn 1 main1, seat 1
-    when cast "Test Recall" target seat 1 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Recall targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
     then seat 1 hand has Test Bear x1
     and seat 1 graveyard has Test Recall x1
-    and expect no effect mismatch
+    and every effect did what its text says

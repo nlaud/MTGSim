@@ -11,12 +11,12 @@ test "a permanent with indestructible can't be destroyed: neither a destroy effe
     and seat 2 battlefield: Test Swamp x1, Test Golem x1
     and seat 2 hand: Test Doom x1
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" defender seat 2
+    when seat 1 attacks with Test Ogre against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Golem" "Test Ogre"
+    when seat 2 blocks Test Ogre with Test Golem
     given turn 1 declareblockers, seat 2
-    when cast "Test Doom" target seat 2 "Test Golem"
-    and auto pay
+    when seat 2 casts Test Doom targeting seat 2 "Test Golem"
+    and seat 2 pays automatically
     and all pass
     then seat 2 battlefield has Test Golem x1
     and seat 2 graveyard has Test Doom x1

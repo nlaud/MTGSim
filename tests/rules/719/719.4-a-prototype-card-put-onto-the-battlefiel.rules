@@ -12,16 +12,16 @@ test "a prototype card put onto the battlefield without being cast has its norma
     given seat 1 battlefield: Test Swamp x5
     and seat 1 hand: Test Golem x1, Test Doom x1, Test Raise x1
     given turn 1 main1, seat 1
-    when cast "Test Golem (Prototype)"
-    and auto pay
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
     and all pass
     then seat 1 "Test Golem" is 1/1
-    when cast "Test Doom" target seat 1 "Test Golem"
-    and auto pay
+    when seat 1 casts Test Doom targeting seat 1 "Test Golem"
+    and seat 1 pays automatically
     and all pass
     then seat 1 graveyard has Test Golem x1
-    when cast "Test Raise" target seat 1 "Test Golem"
-    and auto pay
+    when seat 1 casts Test Raise targeting seat 1 "Test Golem"
+    and seat 1 pays automatically
     and all pass
     then seat 1 battlefield has Test Golem x1
     and seat 1 "Test Golem" is 5/4

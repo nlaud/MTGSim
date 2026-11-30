@@ -1,0 +1,19 @@
+rule 611.2c
+title Pumping one attacker of an attacking pile keeps both attackers in combat
+
+card "Test Mountain" Land - Mountain
+card "Test Strike" {1}{R} Instant: Target creature gets +5/+0 until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "pumping one attacker of an attacking pile keeps both attackers in combat"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x2
+    and seat 1 hand: Test Strike x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear x2 against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 1 casts Test Strike targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 11
+    and seat 1 battlefield has Test Mountain x2 tapped, Test Bear x2

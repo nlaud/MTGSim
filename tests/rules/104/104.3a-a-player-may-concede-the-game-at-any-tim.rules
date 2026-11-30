@@ -11,9 +11,9 @@ test "a player may concede the game at any time"
     and seat 2 life: 20
     and seat 3 life: 20
     given turn 1 precombatmain, seat 1
-    when concede seat 2
+    when seat 2 concedes
     then seat 2 has lost
     and seat 2 battlefield is empty
-    when concede seat 3
+    when seat 3 concedes
     then seat 3 has lost
-    and expect game over winner seat 1
+    and the game is over and seat 1 won

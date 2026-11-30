@@ -10,9 +10,9 @@ test "with deathtouch, 1 damage is lethal, so a trampler assigns 1 to each"
     and seat 2 battlefield: Test Bear x2, Test Guard x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Viper" defender seat 2
+    when seat 1 attacks with Test Viper against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Bear" "Test Viper" x2 and "Test Guard" "Test Viper"
+    when seat 2 blocks Test Viper with Test Bear x2 and Test Viper with Test Guard
     and all pass
     then seat 2 life is 18
     and seat 2 graveyard has Test Bear x2, Test Guard x1

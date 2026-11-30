@@ -12,12 +12,12 @@ test "a spell that makes creatures unable to be blocked this turn"
     and seat 2 battlefield: Test Wall x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Hush"
-    and auto pay
+    when seat 1 casts Test Hush
+    and seat 1 pays automatically
     and all pass
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" defender seat 2
+    when seat 1 attacks with Test Bear against seat 2
     given turn 1 declareblockers, seat 2
-    then expect refused block "Test Wall" "Test Bear"
+    then seat 2 is refused blocking Test Bear with Test Wall
     when all pass
     then seat 2 life is 18

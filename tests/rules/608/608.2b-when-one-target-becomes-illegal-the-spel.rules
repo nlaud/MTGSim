@@ -22,11 +22,11 @@ test "when one target becomes illegal the spell still affects the other one"
     and seat 2 hand: Test Vanish x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Burn" target seat 2 "Test Bear" target seat 2
-    and auto pay
+    when seat 1 casts Test Burn targeting seat 2 "Test Bear" and seat 2
+    and seat 1 pays automatically
     given turn 1 main1, seat 2
-    when cast "Test Vanish" target seat 2 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Vanish targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 2 life is 23
     and seat 2 exile has Test Bear x1
@@ -38,11 +38,11 @@ test "a target that gains hexproof after the spell was cast is illegal, so the s
     and seat 2 battlefield: Test Island x1, Test Bear x1
     and seat 2 hand: Test Veil x1
     given turn 1 main1, seat 1
-    when cast "Test Doom" target seat 2 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
     given turn 1 main1, seat 2
-    when cast "Test Veil" target seat 2 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Veil targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 2 battlefield has Test Bear x1
     and seat 1 graveyard has Test Doom x1
@@ -55,11 +55,11 @@ test "the part of a spell that names an illegal target does nothing, even what i
     and seat 2 hand: Test Vanish x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Rite" target seat 2 "Test Bear" target seat 1 "Test Cub"
-    and auto pay
+    when seat 1 casts Test Rite targeting seat 2 "Test Bear" and seat 1 "Test Cub"
+    and seat 1 pays automatically
     given turn 1 main1, seat 2
-    when cast "Test Vanish" target seat 2 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Vanish targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 2 life is 20
     and seat 1 life is 20
@@ -72,11 +72,11 @@ test "target illegal on resolution"
     and seat 2 hand: Test Divine Exile x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Zap" target seat 2 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
     given turn 1 main1, seat 2
-    when cast "Test Divine Exile" target seat 2 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Divine Exile targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 2 life is 22
     and seat 2 battlefield has Test Plains x1 tapped

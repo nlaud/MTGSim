@@ -13,9 +13,9 @@ test "an attacker stays blocked after its blocker dies, so it deals no damage wi
     and seat 2 battlefield: Test Squire x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Duelist" defender seat 2
+    when seat 1 attacks with Test Duelist against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Squire" "Test Duelist"
+    when seat 2 blocks Test Duelist with Test Squire
     and all pass
     then seat 2 graveyard has Test Squire x1
     and seat 2 life is 20
@@ -27,12 +27,12 @@ test "pumping one attacker of a blocked pile splits it, and the split creature s
     and seat 2 battlefield: Test Wall x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" x2 defender seat 2
+    when seat 1 attacks with Test Bear x2 against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Bear" x2
+    when seat 2 blocks Test Bear with Test Wall x2
     given turn 1 declareblockers, seat 1
-    when cast "Test Strike" target seat 1 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Strike targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
     then seat 2 life is 20
     and seat 2 graveyard has Test Wall x1

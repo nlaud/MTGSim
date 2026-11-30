@@ -11,11 +11,11 @@ test "a token copy can be an artifact in addition to its other types"
     and seat 1 hand: Test Mirror x1, Test Crush x1
     and seat 2 battlefield: Test Bear x1
     given turn 1 main1, seat 1
-    when cast "Test Mirror" target seat 2 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Mirror targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
     and all pass
-    and cast "Test Crush" target seat 1 "Test Bear"
-    and auto pay
+    and seat 1 casts Test Crush targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
     then seat 2 battlefield has Test Bear x1
     and seat 1 battlefield has Test Island x3 tapped

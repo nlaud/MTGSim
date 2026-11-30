@@ -1,0 +1,30 @@
+rule 701.9a
+rule 701.9b
+title A player with no more cards than asked discards them all
+
+card "Test Swamp" Land - Swamp
+card "Test Fine" {1}{G} Creature - Bear 2/2
+card "Test Rot" {B} Sorcery: Target opponent discards two cards.
+card "Test Dull" {1} Artifact
+
+test "a player with no more cards than asked discards them all"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Rot x1
+    and seat 2 hand: Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rot targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 graveyard has Test Fine x1
+
+test "the player who discards chooses which cards go"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Rot x1
+    and seat 2 hand: Test Dull x2, Test Fine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rot targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 discards Test Dull, Test Dull
+    then seat 2 graveyard has Test Dull x2
+    and seat 2 hand has Test Fine x1

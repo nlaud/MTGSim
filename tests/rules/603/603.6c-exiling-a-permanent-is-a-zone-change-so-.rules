@@ -12,8 +12,8 @@ test "exiling a permanent is a zone change, so leaves-the-battlefield triggers s
     and seat 2 battlefield: Test Lantern Keeper x1, Test Watchful Owl x1
     and seat 2 life: 10
     given turn 1 main1, seat 1
-    when cast "Test Banishing Light" target seat 2 "Test Lantern Keeper"
-    and auto pay
+    when seat 1 casts Test Banishing Light targeting seat 2 "Test Lantern Keeper"
+    and seat 1 pays automatically
     and all pass
     then seat 2 exile has Test Lantern Keeper x1
     and seat 2 life is 14

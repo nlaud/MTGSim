@@ -1,4 +1,5 @@
 rule 106.4
+rule 500.5
 title Mana empties at end of step
 
 card "Test Swamp" Land - Swamp
@@ -8,9 +9,9 @@ test "mana empties at end of step"
     given seat 1 battlefield: Test Swamp x1
     and seat 1 hand: Test Dark Surge x1
     given turn 1 main1, seat 1
-    when cast "Test Dark Surge"
-    and auto pay
+    when seat 1 casts Test Dark Surge
+    and seat 1 pays automatically
     and all pass
-    then expect seat 1 mana black: 3
+    then seat 1 has 3 black mana
     given turn 1 beginningofcombat, seat 1
-    then expect seat 1 mana black: 0
+    then seat 1 has 0 black mana

@@ -18,8 +18,8 @@ test "hexproof stops opponents from targeting the permanent but not its controll
     and seat 2 battlefield: Test Swamp x1
     and seat 2 hand: Test Doom x1
     given turn 1 main1, seat 1
-    when cast "Test Doom"
-    then expect legal targets 1: target seat 1 "Test Ghost"
-    when cancel cast
+    when seat 1 casts Test Doom
+    then the legal targets for target 1 are seat 1 "Test Ghost"
+    when seat 1 cancels the cast
     given turn 1 main1, seat 2
     then seat 2 cannot cast "Test Doom"

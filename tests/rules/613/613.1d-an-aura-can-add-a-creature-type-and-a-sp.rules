@@ -11,10 +11,10 @@ test "an aura can add a creature type, and a spell that needs that type can then
     given seat 1 battlefield: Test Plains x3, Test Bear x1
     and seat 1 hand: Test Halo x1, Test Smite x1
     given turn 1 main1, seat 1
-    when cast "Test Halo" target seat 1 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Halo targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
-    and cast "Test Smite" target seat 1 "Test Bear"
-    and auto pay
+    and seat 1 casts Test Smite targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
     then seat 1 graveyard has Test Bear x1, Test Halo x1, Test Smite x1

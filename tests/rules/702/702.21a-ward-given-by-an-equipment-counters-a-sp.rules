@@ -12,11 +12,11 @@ test "ward given by an equipment counters a spell whose controller cannot pay"
     and seat 2 battlefield: Test Swamp x1
     and seat 2 hand: Test Doom x1
     given turn 1 main1, seat 1
-    when activate seat 1 "Test Boots" ability 1 target seat 1 "Test Bear"
+    when seat 1 activates Test Boots ability 1 targeting seat 1 "Test Bear"
     and all pass
     given turn 2 main1, seat 2
-    when cast "Test Doom" target seat 1 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 1 battlefield has Test Bear x1, Test Boots x1
     and seat 2 graveyard has Test Doom x1

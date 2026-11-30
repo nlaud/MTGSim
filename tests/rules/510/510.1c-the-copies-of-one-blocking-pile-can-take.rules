@@ -9,11 +9,11 @@ test "the copies of one blocking pile can take different damage. the ogre kills 
     and seat 2 battlefield: Test Wall x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" defender seat 2
+    when seat 1 attacks with Test Ogre against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Ogre" x2
-    then expect refused damage "Test Ogre": "Test Wall" 1*3
-    when damage "Test Ogre": "Test Wall" 1*3 1*0
+    when seat 2 blocks Test Ogre with Test Wall x2
+    then seat 1 is refused dividing damage "Test Ogre": "Test Wall" 1*3
+    when seat 1 divides damage "Test Ogre": "Test Wall" 1*3 1*0
     and all pass
     then seat 2 graveyard has Test Wall x1
     and seat 2 battlefield has Test Wall x1

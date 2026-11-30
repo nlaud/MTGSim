@@ -23,14 +23,14 @@ test "the controller of a copy may change its target to any legal target, and th
     and seat 2 hand: Test Zap x1
     and seat 2 life: 20
     given turn 1 main1, seat 2
-    when cast "Test Zap" target seat 1
-    and auto pay
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
     given turn 1 main1, seat 1
-    when cast "Test Twin" target seat 2 "Test Zap"
-    and auto pay
+    when seat 1 casts Test Twin targeting seat 2 "Test Zap"
+    and seat 1 pays automatically
     and all pass
-    then expect legal targets 1: target seat 1, target seat 2
-    when choose target seat 2
+    then the legal targets for target 1 are seat 1, seat 2
+    when seat 1 targets seat 2
     and all pass
     then seat 1 life is 18
     and seat 2 life is 18
@@ -40,12 +40,12 @@ test "a copy of a modal spell keeps its modes; a target with no other legal choi
     and seat 1 graveyard: Test Bear A x1, Test Bear B x1, Test Ward Aura x1
     and seat 1 hand: Test Recall x1, Test Twin x1
     given turn 1 main1, seat 1
-    when cast "Test Recall" modes 0,1 target seat 1 "Test Bear A" target seat 1 "Test Ward Aura"
-    and auto pay
-    and cast "Test Twin" target seat 1 "Test Recall"
-    and auto pay
+    when seat 1 casts Test Recall targeting seat 1 "Test Bear A" and seat 1 "Test Ward Aura" modes 0,1
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Recall"
+    and seat 1 pays automatically
     and all pass
-    and choose target seat 1 "Test Bear B" target seat 1 "Test Ward Aura"
+    and seat 1 targets seat 1 "Test Bear B" and seat 1 "Test Ward Aura"
     and all pass
     then seat 1 hand has Test Bear A x1, Test Bear B x1, Test Ward Aura x1
 
@@ -57,16 +57,16 @@ test "the copy's controller changes the target that has a new legal choice; a ta
     and seat 2 graveyard: Test Ward Aura B x1
     and seat 2 hand: Test Twin x1
     given turn 1 main1, seat 1
-    when cast "Test Recall" modes 0,1 target seat 1 "Test Bear A" target seat 1 "Test Ward Aura A"
-    and auto pay
+    when seat 1 casts Test Recall targeting seat 1 "Test Bear A" and seat 1 "Test Ward Aura A" modes 0,1
+    and seat 1 pays automatically
     given turn 1 main1, seat 2
-    when cast "Test Twin" target seat 1 "Test Recall"
-    and auto pay
+    when seat 2 casts Test Twin targeting seat 1 "Test Recall"
+    and seat 2 pays automatically
     and all pass
-    then expect legal targets 1: target seat 1 "Test Bear A"
-    and expect legal targets 2: target seat 2 "Test Ward Aura B", target seat 1 "Test Ward Aura A"
-    and expect cancel refused
-    when choose target seat 1 "Test Bear A" target seat 2 "Test Ward Aura B"
+    then the legal targets for target 1 are seat 1 "Test Bear A"
+    and the legal targets for target 2 are seat 2 "Test Ward Aura B", seat 1 "Test Ward Aura A"
+    and the question cannot be cancelled
+    when seat 2 targets seat 1 "Test Bear A" and seat 2 "Test Ward Aura B"
     and all pass
     then seat 2 hand has Test Ward Aura B x1
     and seat 1 hand has Test Ward Aura A x1, Test Bear A x1
@@ -76,10 +76,10 @@ test "when the only legal target of a copy is the original one, nothing is asked
     and seat 1 hand: Test Doom x1, Test Twin x1
     and seat 2 battlefield: Test Bear x1
     given turn 1 main1, seat 1
-    when cast "Test Doom" target seat 2 "Test Bear"
-    and auto pay
-    and cast "Test Twin" target seat 1 "Test Doom"
-    and auto pay
+    when seat 1 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Doom"
+    and seat 1 pays automatically
     and all pass
     then seat 2 graveyard has Test Bear x1
     and seat 1 graveyard has Test Doom x1, Test Twin x1

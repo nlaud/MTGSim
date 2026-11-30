@@ -13,11 +13,11 @@ test "with more than one player attacked, each defending player declares blocker
     and seat 2 life: 20
     and seat 3 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" defender seat 2 and "Test Brute" defender seat 3
+    when seat 1 attacks with Test Ogre against seat 2 and Test Brute against seat 3
     given turn 1 declareblockers, seat 2
-    then expect refused block "Test Squire" "Test Brute"
-    when block "Test Squire" "Test Ogre"
-    and block "Test Wall" "Test Brute"
+    then seat 2 is refused blocking Test Brute with Test Squire
+    when seat 2 blocks Test Ogre with Test Squire
+    and seat 3 blocks Test Brute with Test Wall
     and all pass
     then seat 2 life is 20
     and seat 3 life is 20

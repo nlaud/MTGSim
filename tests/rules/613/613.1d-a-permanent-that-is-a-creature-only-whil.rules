@@ -8,6 +8,6 @@ test "a permanent that is a creature only while a condition holds can attack whi
     given seat 1 battlefield: Test Statue x1, Test Meadow x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Statue" defender seat 2
+    when seat 1 attacks with Test Statue against seat 2
     and all pass
     then seat 2 life is 16

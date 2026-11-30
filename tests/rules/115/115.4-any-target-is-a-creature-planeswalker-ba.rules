@@ -14,6 +14,6 @@ test "any target is a creature, planeswalker, battle or player on the table, and
     and seat 1 graveyard: Test Ruin x1
     and seat 2 battlefield: Test Walker x1
     given turn 1 main1, seat 1
-    when cast "Test Zap"
-    then expect legal targets 1: target seat 1, target seat 2, target seat 1 "Test Bear", target seat 2 "Test Walker"
-    when cancel cast
+    when seat 1 casts Test Zap
+    then the legal targets for target 1 are seat 1, seat 2, seat 1 "Test Bear", seat 2 "Test Walker"
+    when seat 1 cancels the cast

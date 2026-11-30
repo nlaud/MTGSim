@@ -1,0 +1,25 @@
+rule 117.1a
+rule 117.4
+title Stack resolution and response
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Dispel" {U} Instant: Counter target spell.
+
+test "stack resolution and response"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Dispel x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Dispel targeting seat 1 "Test Zap"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Zap x1
+    and seat 2 graveyard has Test Dispel x1

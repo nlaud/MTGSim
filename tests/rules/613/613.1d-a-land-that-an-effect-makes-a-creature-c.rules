@@ -10,11 +10,11 @@ test "a land that an effect makes a creature can attack, and its power and tough
     and seat 1 hand: Test Awakening x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Awakening" target seat 1 "Test Meadow"
-    and auto pay
+    when seat 1 casts Test Awakening targeting seat 1 "Test Meadow"
+    and seat 1 pays automatically
     and all pass
     then seat 1 "Test Meadow" is 3/3
     given turn 1 declareattackers, seat 1
-    when attack "Test Meadow" defender seat 2
+    when seat 1 attacks with Test Meadow against seat 2
     and all pass
     then seat 2 life is 17

@@ -11,10 +11,10 @@ test "a triggered ability an equipment grants fires for the equipped creature"
     and seat 1 library: Test Card x3
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when activate seat 1 "Test Lash" ability 1 target seat 1 "Test Bear"
+    when seat 1 activates Test Lash ability 1 targeting seat 1 "Test Bear"
     and all pass
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" defender seat 2
+    when seat 1 attacks with Test Bear against seat 2
     and all pass
     then seat 1 hand has Test Card x1
     and seat 1 life is 19

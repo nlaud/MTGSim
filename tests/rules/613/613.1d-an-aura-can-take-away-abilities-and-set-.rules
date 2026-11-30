@@ -11,10 +11,10 @@ test "an aura can take away abilities and set colors, types and base power and t
     and seat 2 battlefield: Test Drake x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when cast "Test Spell Shift" target seat 2 "Test Drake"
-    and auto pay
+    when seat 1 casts Test Spell Shift targeting seat 2 "Test Drake"
+    and seat 1 pays automatically
     and all pass
     given turn 2 declareattackers, seat 2
-    when attack "Test Drake" defender seat 1
+    when seat 2 attacks with Test Drake against seat 1
     and all pass
     then seat 1 life is 19

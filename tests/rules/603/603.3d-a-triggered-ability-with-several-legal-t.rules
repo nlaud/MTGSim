@@ -11,13 +11,13 @@ test "a triggered ability with several legal targets asks its controller, who ma
     and seat 1 hand: Test Smasher x1
     and seat 2 battlefield: Test Gear A x1, Test Gear B x1
     given turn 1 main1, seat 1
-    when cast "Test Smasher"
-    and auto pay
+    when seat 1 casts Test Smasher
+    and seat 1 pays automatically
     and all pass
-    then expect legal targets 1: target seat 2 "Test Gear A", target seat 2 "Test Gear B"
-    and expect cancel refused
-    and expect refused target seat 1 "Test Smasher"
-    when target seat 2 "Test Gear B"
+    then the legal targets for target 1 are seat 2 "Test Gear A", seat 2 "Test Gear B"
+    and the question cannot be cancelled
+    and seat 1 is refused targeting seat 1 "Test Smasher"
+    when seat 1 targets seat 2 "Test Gear B"
     and all pass
     then seat 2 battlefield has Test Gear A x1
     and seat 2 graveyard has Test Gear B x1

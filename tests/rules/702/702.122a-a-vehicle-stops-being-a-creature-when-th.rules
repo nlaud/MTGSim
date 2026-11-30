@@ -8,9 +8,9 @@ test "a vehicle stops being a creature when the turn ends, so it cannot attack t
     given seat 1 battlefield: Test Rig x1, Test Crewmate x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when activate seat 1 "Test Rig"
+    when seat 1 activates Test Rig
     and all pass
     then seat 1 "Test Rig" is 3/3
     given turn 1 cleanup, seat 1
     given turn 3 declareattackers, seat 1
-    then expect refused attack "Test Rig" defender seat 2
+    then seat 1 is refused attacking with Test Rig against seat 2

@@ -9,12 +9,12 @@ test "a player who controls two legendary permanents with the same name keeps on
     and seat 1 hand: Test Hero x1, Test Bless x1
     and seat 2 battlefield: Test Hero x2
     given turn 1 main1, seat 1
-    when cast "Test Bless" target seat 1 "Test Hero"
+    when seat 1 casts Test Bless targeting seat 1 "Test Hero"
     and all pass
     then seat 1 "Test Hero" is 3/3
-    when cast "Test Hero"
+    when seat 1 casts Test Hero
     and all pass
-    and keep legend 1
+    and seat 1 keeps legend 1
     then seat 1 battlefield has Test Hero x1
     and seat 1 graveyard has Test Hero x1, Test Bless x1
     and seat 1 "Test Hero" is 3/3

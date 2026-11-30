@@ -10,10 +10,10 @@ test "mana a player adds while paying goes toward the cost, and the spell is cas
     and seat 1 hand: Test Drain x1
     and seat 1 life: 20
     given turn 1 main1, seat 1
-    when cast unpaid "Test Drain"
-    and activate seat 1 "Test Swamp"
-    and activate seat 1 "Test Marsh"
+    when seat 1 casts Test Drain without paying
+    and seat 1 activates Test Swamp
+    and seat 1 activates Test Marsh
     and all pass
     then seat 1 life is 21
     and seat 1 graveyard has Test Drain x1
-    and expect seat 1 mana black: 0
+    and seat 1 has 0 black mana

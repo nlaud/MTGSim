@@ -11,10 +11,10 @@ test "a "you may" triggered ability shows its rules text when it asks its contro
     given seat 1 battlefield: Test Swamp x1, Test Dancer x1
     and seat 1 hand: Test Wings x1
     given turn 1 main1, seat 1
-    when cast "Test Wings" target seat 1 "Test Dancer"
+    when seat 1 casts Test Wings targeting seat 1 "Test Dancer"
     and all pass
-    then expect question text "Test Dancer": Whenever you cast an Aura spell, you may gain 2 life.
-    when choose optional yes
+    then the question from "Test Dancer" says: Whenever you cast an Aura spell, you may gain 2 life.
+    when seat 1 accepts the optional effect
     then seat 1 life is 22
 
 test "a "you may" triggered ability asks its controller when it resolves"
@@ -22,10 +22,10 @@ test "a "you may" triggered ability asks its controller when it resolves"
     and seat 1 hand: Test Scribe x1
     and seat 1 library: Test Card x5
     given turn 1 main1, seat 1
-    when cast "Test Scribe"
-    and auto pay
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
     and all pass
-    and choose optional yes
+    and seat 1 accepts the optional effect
     then seat 1 hand has Test Card x1
 
 test "answering no to a "you may" triggered ability skips its effect"
@@ -33,9 +33,9 @@ test "answering no to a "you may" triggered ability skips its effect"
     and seat 1 hand: Test Scribe x1
     and seat 1 library: Test Card x5
     given turn 1 main1, seat 1
-    when cast "Test Scribe"
-    and auto pay
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
     and all pass
-    and choose optional no
+    and seat 1 declines the optional effect
     then seat 1 hand has Test Card x0
     and seat 1 battlefield has Test Scribe x1

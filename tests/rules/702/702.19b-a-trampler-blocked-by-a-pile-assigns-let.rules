@@ -9,9 +9,9 @@ test "a trampler blocked by a pile assigns lethal damage to each blocker of the 
     and seat 2 battlefield: Test Sapling x3
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Rhino" defender seat 2
+    when seat 1 attacks with Test Rhino against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Sapling" "Test Rhino" x3
+    when seat 2 blocks Test Rhino with Test Sapling x3
     and all pass
     then seat 2 life is 19
     and seat 2 graveyard has Test Sapling x3

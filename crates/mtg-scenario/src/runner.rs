@@ -93,7 +93,8 @@ pub fn run_scenario_commands_with_cards(
             | ScenarioCmd::ExpectPlayerLost { seat }
             | ScenarioCmd::ExpectCanCast { seat, .. }
             | ScenarioCmd::ExpectCannotBlock { seat, .. }
-            | ScenarioCmd::ExpectDecisionKind { seat, .. } => {
+            | ScenarioCmd::ExpectDecisionKind { seat, .. }
+            | ScenarioCmd::As { seat, .. } => {
                 if *seat > max_seat {
                     max_seat = *seat;
                 }
@@ -178,6 +179,27 @@ pub fn run_scenario_commands_with_cards(
 pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
     match cmd.clone() {
         ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } | ScenarioCmd::Option { .. } => {}
+        ScenarioCmd::As { seat, cmd } => {
+            // Declarations and damage divisions come after priority passes, so a request for
+            // priority says nothing about who declares.
+            let waiting = match (&*cmd, &game.pending_request) {
+                (ScenarioCmd::Damage { .. }, _) => None,
+                (
+                    ScenarioCmd::Attack { .. } | ScenarioCmd::Block { .. },
+                    Some(DecisionRequest::Priority { .. }),
+                ) => None,
+                (_, request) => request.as_ref().and_then(|r| r.seat()),
+            };
+            if let Some(actual) = waiting
+                && actual != seat - 1
+            {
+                return Err(anyhow!(
+                    "The step is for seat {seat}, but seat {} decides now",
+                    actual + 1
+                ));
+            }
+            execute_step(game, &cmd)?;
+        }
         ScenarioCmd::Concede { seat } => {
             let s = seat - 1;
             game.submit(Decision::Concede { seat: s })

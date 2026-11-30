@@ -11,11 +11,11 @@ test "an aura that goes to the graveyard with its creature still sees the creatu
     and seat 1 hand: Test Wake x1, Test Doom x1
     and seat 1 life: 10
     given turn 1 main1, seat 1
-    when cast "Test Wake" target seat 1 "Test Bear"
-    and auto pay
+    when seat 1 casts Test Wake targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
-    and cast "Test Doom" target seat 1 "Test Bear"
-    and auto pay
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
     and all pass
     then seat 1 graveyard has Test Bear x1, Test Wake x1, Test Doom x1
     and seat 1 life is 13

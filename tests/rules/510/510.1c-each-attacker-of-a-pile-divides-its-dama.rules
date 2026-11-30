@@ -9,10 +9,10 @@ test "each attacker of a pile divides its damage the same way among its own shar
     and seat 2 battlefield: Test Wall x4
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" x2 defender seat 2
+    when seat 1 attacks with Test Ogre x2 against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Ogre" x4 each 2
-    and damage "Test Ogre": "Test Wall" 1*3 1*0
+    when seat 2 blocks Test Ogre with Test Wall x4 each 2
+    and seat 1 divides damage "Test Ogre": "Test Wall" 1*3 1*0
     and all pass
     then seat 2 graveyard has Test Wall x2
     and seat 2 battlefield has Test Wall x2

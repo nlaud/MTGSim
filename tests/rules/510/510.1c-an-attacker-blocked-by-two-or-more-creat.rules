@@ -10,12 +10,12 @@ test "an attacker blocked by two or more creatures divides its damage among them
     and seat 2 battlefield: Test Squire x1, Test Wall x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" defender seat 2
+    when seat 1 attacks with Test Ogre against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Squire" "Test Ogre" and "Test Wall" "Test Ogre"
-    then expect refused damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2
-    and expect refused damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2, player 1
-    when damage "Test Ogre": "Test Squire" 1*0, "Test Wall" 1*4
+    when seat 2 blocks Test Ogre with Test Squire and Test Ogre with Test Wall
+    then seat 1 is refused dividing damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2
+    and seat 1 is refused dividing damage "Test Ogre": "Test Squire" 1*1, "Test Wall" 1*2, player 1
+    when seat 1 divides damage "Test Ogre": "Test Squire" 1*0, "Test Wall" 1*4
     and all pass
     then seat 2 life is 20
     and seat 2 graveyard has Test Wall x1

@@ -32,7 +32,7 @@ tests/rules/
 ```
 
 File naming convention:
-`<rule-number>-<slug>.rules`
+`<rule-number>-<slug>.rules`, where the rule number is the first `rule` line of the file and the folder is its three-digit section.
 
 ## File Structure
 
@@ -44,7 +44,7 @@ A `.rules` file has three main parts:
 
 ### Headers
 
-- `rule <number>`: Identifies a rule number tested by this file. Multiple `rule` lines can be declared if tests cover multiple related subrules.
+- `rule <number>`: Identifies a rule number tested by this file. Name the most specific subrule that a test checks, such as `601.2h` and not `601`. Multiple `rule` lines can be declared if tests cover multiple subrules.
 - `title <description>`: A short summary of what the file covers, written in plain language.
 
 ### Shared Card Definitions
@@ -81,21 +81,60 @@ Steps use BDD-style keywords:
 
 #### When (Actions and Decisions)
 
+Every `when` step names who acts, so a seat that is not the one that decides now fails the step.
+
 - `when seat 1 casts Test Bolt targeting seat 2`
-- `when seat 1 casts unpaid Test Bear`
-- `when seat 1 attacks with Test Bear`
-- `when seat 2 blocks Test Bear with Test Wall`
-- `when seat 1 activates "Test Rod"`
+- `when seat 1 casts Test Bear without paying`
+- `when seat 1 casts Test Rite targeting seat 2 "Test Bear" and seat 1 "Test Cub"`
+- `when seat 1 casts Test Weak Drain sacrificing "Test Thrull"`
+- `when seat 1 casts Test Recall modes 0,1 targeting seat 1 "Test Bear"`
+- `when seat 1 casts Test Fireball x 3`
+- `when seat 1 pays automatically`
+- `when seat 1 cancels the cast`
+- `when seat 1 plays the land Test Forest`
+- `when seat 1 activates Test Rod`
+- `when seat 1 activates Test Sage loyalty -2 targeting seat 2`
+- `when seat 1 activates Test Rig ability 1`
+- `when seat 1 activates Test Mine x2 choosing colors black:1 green:1`
+- `when seat 1 passes priority`
 - `when all pass`
+- `when seat 1 attacks with Test Bear against seat 2`
+- `when seat 1 attacks with Test Bear x2 against seat 2 and Test Ogre against seat 3`
+- `when seat 2 blocks Test Bear with Test Wall`
+- `when seat 2 blocks Test Ogre with Test Squire x4 each 2 and Test Brute with Test Knight joining block 1`
+- `when seat 1 divides damage "Test Ogre": "Test Wall" 1*3 1*0`
+- `when seat 1 targets seat 2 "Test Bear" and seat 1`
+- `when seat 1 orders triggers 0, 1`
+- `when seat 1 accepts the optional effect`
+- `when seat 1 declines the optional effect`
+- `when seat 1 pays the cost`
+- `when seat 1 declines to pay the cost`
+- `when seat 1 chooses the color black`
+- `when seat 1 chooses the colors red:1 green:1`
+- `when seat 1 copies seat 1 "Test Bear"`
+- `when seat 1 declines to copy`
+- `when seat 1 keeps legend 2`
+- `when seat 1 discards Test Card, Test Zap`
+- `when seat 3 concedes`
+- `when the recording starts`
+- `when the recording stops`
+- `when the recording repeats 1000000 times`
+
+In `blocks`, the attacker comes first and the blocker second.
+`each K` says that the blockers block one attacker per K of them, and `joining block N` says that a block takes the attackers of block N of the same declaration.
 
 #### Then (Assertions)
 
 - `then seat 2 life is 17`
+- `then seat 1 has 3 black mana`
+- `then seat 1 has 1 pile of Test Swamp`
+- `then seat 1 has 2 piles of Test Restorer`
 - `then seat 2 graveyard has Test Wall`
 - `then seat 1 battlefield is empty`
 - `then Test Bear is tapped`
 - `then Test Bear is untapped`
 - `then Test Bear is 5/5`
+- `then seat 1 Test Bear is summoning sick`
 - `then Test Bear has 1 +1/+1 counters`
 - `then Test Wall has 3 damage`
 - `then the stack has Test Bolt`
@@ -106,6 +145,18 @@ Steps use BDD-style keywords:
 - `then seat 1 is asked to <kind>`
 - `then seat 2 has lost`
 - `then the game is a draw`
+- `then the game is over and seat 2 won`
+- `then every effect did what its text says`
+- `then the legal targets for target 1 are seat 1, seat 2 "Test Bear"`
+- `then the question from "Test Zap" says: <rules text of the spell>`
+- `then the question cannot be cancelled`
+- `then seat 1 is refused attacking with Test Rig against seat 2`
+- `then seat 2 is refused blocking Test Bear with Test Wall`
+- `then seat 1 is refused dividing damage "Test Ogre": "Test Wall" 1*3`
+- `then seat 1 is refused targeting seat 2 "Test Bear"`
+
+An `and` step keeps the kind of the step before it.
+The older terse forms (`expect seat 1 mana black: 0`, `cast "Test Bolt"`, `activate seat 1 "Test Rod"`, `cancel cast`, `auto pay` and the like) still parse for compatibility, but they are deprecated and no `.rules` file uses them.
 
 ### Pending Tests
 

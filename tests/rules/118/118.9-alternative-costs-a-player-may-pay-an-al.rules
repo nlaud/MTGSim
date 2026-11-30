@@ -1,4 +1,5 @@
 rule 118.9
+rule 601.2b
 title Alternative costs: a player may pay an alternative cost rather than the spell's mana cost
 
 card "Test Swift Spell" {3}{U} Instant: You may pay {1} rather than pay this spell's mana cost. ~ deals 2 damage to any target.
@@ -8,8 +9,8 @@ test "alternative costs: a player may pay an alternative cost rather than the sp
     given seat 1 battlefield: Test Island x1
     and seat 1 hand: Test Swift Spell x1
     given turn 1 main1, seat 1
-    when cast "Test Swift Spell (Alternative)" target seat 2
-    and auto pay
+    when seat 1 casts Test Swift Spell (Alternative) targeting seat 2
+    and seat 1 pays automatically
     and all pass
     then seat 2 life is 18
     and seat 1 graveyard has Test Swift Spell x1

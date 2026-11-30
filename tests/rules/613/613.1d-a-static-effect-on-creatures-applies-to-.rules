@@ -11,10 +11,10 @@ test "a static effect on creatures applies to a vehicle only while it is a creat
     given turn 1 main1, seat 1
     then seat 1 "Test Crewmate" is 2/3
     and seat 1 "Test Rig" is 3/3
-    when activate seat 1 "Test Rig"
+    when seat 1 activates Test Rig
     and all pass
     then seat 1 "Test Rig" is 4/5
     given turn 1 declareattackers, seat 1
-    when attack "Test Rig" defender seat 2
+    when seat 1 attacks with Test Rig against seat 2
     and all pass
     then seat 2 life is 16

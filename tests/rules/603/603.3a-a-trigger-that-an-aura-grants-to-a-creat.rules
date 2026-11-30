@@ -12,15 +12,15 @@ test "a trigger that an aura grants to a creature is controlled by whoever contr
     and seat 2 battlefield: Test Mountain x1
     and seat 2 hand: Test Threaten x1
     given turn 1 main1, seat 1
-    when cast "Test Banner" target seat 1 "Test Bear"
+    when seat 1 casts Test Banner targeting seat 1 "Test Bear"
     and all pass
     then seat 1 battlefield has Test Bear x1, Test Banner x1
     given turn 2 main1, seat 2
-    when cast "Test Threaten" target seat 1 "Test Bear"
+    when seat 2 casts Test Threaten targeting seat 1 "Test Bear"
     and all pass
     then seat 2 battlefield has Test Mountain x1, Test Bear x1
     given turn 2 declareattackers, seat 2
-    when attack "Test Bear" defender seat 1
+    when seat 2 attacks with Test Bear against seat 1
     and all pass
     then seat 1 life is 18
     and seat 2 life is 22

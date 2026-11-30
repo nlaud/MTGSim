@@ -16,10 +16,10 @@ test "after a player gains control of a creature, its own triggers and its lifel
     and seat 2 battlefield: Test Mountain x1
     and seat 2 hand: Test Threaten x1
     given turn 2 main1, seat 2
-    when cast "Test Threaten" target seat 1 "Test Monk"
+    when seat 2 casts Test Threaten targeting seat 1 "Test Monk"
     and all pass
     given turn 2 declareattackers, seat 2
-    when attack "Test Monk" defender seat 1
+    when seat 2 attacks with Test Monk against seat 1
     and all pass
     then seat 1 life is 18
     and seat 2 life is 24
@@ -31,21 +31,21 @@ test "a player who gains control of a permanent taps it for mana, equips it, and
     and seat 2 battlefield: Test Blade x1
     and seat 2 hand: Test Seize x2, Test Sprout x1
     given turn 2 main1, seat 2
-    when cast "Test Seize" target seat 1 "Test Elf"
+    when seat 2 casts Test Seize targeting seat 1 "Test Elf"
     and all pass
-    and cast "Test Seize" target seat 1 "Test Bear"
+    and seat 2 casts Test Seize targeting seat 1 "Test Bear"
     and all pass
     then seat 2 life is 22
-    when cast "Test Sprout"
-    and auto pay
+    when seat 2 casts Test Sprout
+    and seat 2 pays automatically
     and all pass
     then seat 2 life is 26
     and seat 2 battlefield has Test Blade x1, Test Elf x1 tapped, Test Bear x1
-    when activate seat 2 "Test Blade" ability 1 target seat 2 "Test Bear"
+    when seat 2 activates Test Blade ability 1 targeting seat 2 "Test Bear"
     and all pass
     then seat 2 "Test Bear" is 3/3
-    when pass
-    and cast "Test Banish" target seat 2 "Test Bear"
+    when seat 2 passes priority
+    and seat 1 casts Test Banish targeting seat 2 "Test Bear"
     and all pass
     then seat 2 life is 31
     and seat 1 life is 20

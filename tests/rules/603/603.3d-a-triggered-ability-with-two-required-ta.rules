@@ -9,7 +9,7 @@ test "a triggered ability with two required targets is removed when either has n
     and seat 1 hand: Test Smasher x1
     and seat 1 life: 10
     given turn 1 main1, seat 1
-    when cast "Test Smasher"
-    and auto pay
+    when seat 1 casts Test Smasher
+    and seat 1 pays automatically
     and all pass
     then seat 1 life is 10

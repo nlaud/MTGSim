@@ -10,16 +10,16 @@ test "while the condition of a permanent that is only sometimes a creature fails
     given seat 1 battlefield: Test Statue x1, Test Meadow x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    then expect refused attack "Test Statue" defender seat 2
+    then seat 1 is refused attacking with Test Statue against seat 2
 
 test "a crewed vehicle is a creature, so it can attack and it deals combat damage"
     given seat 1 battlefield: Test Rig x1, Test Crewmate x1
     and seat 2 life: 20
     given turn 1 main1, seat 1
-    when activate seat 1 "Test Rig"
+    when seat 1 activates Test Rig
     and all pass
     given turn 1 declareattackers, seat 1
-    when attack "Test Rig" defender seat 2
+    when seat 1 attacks with Test Rig against seat 2
     and all pass
     then seat 2 life is 17
 
@@ -27,4 +27,4 @@ test "a vehicle that nobody crewed is not a creature, so it cannot attack"
     given seat 1 battlefield: Test Rig x1, Test Crewmate x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    then expect refused attack "Test Rig" defender seat 2
+    then seat 1 is refused attacking with Test Rig against seat 2

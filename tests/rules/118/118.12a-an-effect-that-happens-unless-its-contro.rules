@@ -1,0 +1,35 @@
+rule 118.12a
+rule 603.2b
+title An effect that happens unless its controller pays: declining lets it happen
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Toll" {B} Enchantment - Aura: Enchant creature\nEnchanted creature has "At the beginning of your upkeep, exile this creature unless you pay 3 life."
+
+test "an effect that happens unless its controller pays: declining lets it happen"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Toll x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toll targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 declines to pay the cost
+    then seat 1 exile has Test Bear x1
+    and seat 1 life is 20
+
+test "paying the cost stops the effect"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Toll x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Toll targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    then seat 1 battlefield has Test Swamp x1 tapped, Test Bear x1, Test Toll x1
+    and seat 1 life is 17

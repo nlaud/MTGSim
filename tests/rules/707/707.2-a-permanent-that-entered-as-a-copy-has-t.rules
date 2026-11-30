@@ -8,15 +8,15 @@ test "a permanent that entered as a copy has the activated abilities of what it 
     given seat 1 battlefield: Test Pinger x1
     and seat 1 hand: Test Mimic x1
     given turn 1 main1, seat 1
-    when cast "Test Mimic"
+    when seat 1 casts Test Mimic
     and all pass
-    and choose copy seat 1 "Test Pinger"
+    and seat 1 copies seat 1 "Test Pinger"
     then seat 1 battlefield has Test Pinger x1, Test Mimic x1
     and seat 1 "Test Mimic" is 1/1
     given start of turn seat 1
     given turn 3 main1, seat 1
-    when activate seat 1 "Test Pinger" target seat 2
+    when seat 1 activates Test Pinger targeting seat 2
     and all pass
-    and activate seat 1 "Test Mimic" ability 0 target seat 2
+    and seat 1 activates Test Mimic ability 0 targeting seat 2
     and all pass
     then seat 2 life is 18

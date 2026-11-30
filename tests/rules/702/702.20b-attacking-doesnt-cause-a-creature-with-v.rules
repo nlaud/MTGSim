@@ -8,7 +8,7 @@ test "attacking doesn't cause a creature with vigilance to tap. one without it t
     given seat 1 battlefield: Test Knight x1, Test Bear x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Knight" defender seat 2 and "Test Bear" defender seat 2
+    when seat 1 attacks with Test Knight against seat 2 and Test Bear against seat 2
     and all pass
     then seat 2 life is 16
     and seat 1 battlefield has Test Knight x1 untapped, Test Bear x1 tapped

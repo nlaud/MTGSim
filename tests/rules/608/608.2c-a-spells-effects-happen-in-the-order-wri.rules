@@ -10,14 +10,14 @@ test "a spell's effects happen in the order written. a choice one effect asks fo
     and seat 1 hand: Test Morph x1
     and seat 1 library: Test Bear x3
     given turn 1 main1, seat 1
-    when cast "Test Morph"
-    and auto pay
+    when seat 1 casts Test Morph
+    and seat 1 pays automatically
     and all pass
     then seat 1 stack has Test Morph x1
     and seat 1 hand is empty
-    when choose colors red:1 green:1
+    when seat 1 chooses the colors red:1 green:1
     then seat 1 hand has Test Bear x1
     and seat 1 stack is empty
     and seat 1 graveyard has Test Morph x1
-    and expect seat 1 mana red: 1
-    and expect seat 1 mana green: 1
+    and seat 1 has 1 red mana
+    and seat 1 has 1 green mana

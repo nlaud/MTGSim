@@ -11,10 +11,10 @@ test "a double striker divides its damage in the first strike damage step. in"
     and seat 2 battlefield: Test Wall x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Duelist" defender seat 2
+    when seat 1 attacks with Test Duelist against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Duelist" x2
-    and damage "Test Duelist": "Test Wall" 1*2 1*0
+    when seat 2 blocks Test Duelist with Test Wall x2
+    and seat 1 divides damage "Test Duelist": "Test Wall" 1*2 1*0
     and all pass
     then seat 2 graveyard has Test Wall x2
     and seat 2 life is 20
@@ -24,9 +24,9 @@ test "a blocker with first strike deals its damage first and kills the attacker 
     and seat 2 battlefield: Test Guard x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" defender seat 2
+    when seat 1 attacks with Test Bear against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Guard" "Test Bear"
+    when seat 2 blocks Test Bear with Test Guard
     and all pass
     then seat 1 graveyard has Test Bear x1
     and seat 2 battlefield has Test Guard x1

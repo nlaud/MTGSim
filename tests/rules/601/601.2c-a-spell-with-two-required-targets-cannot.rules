@@ -24,7 +24,7 @@ test "a spell with two required targets cannot be cast when one of them has no l
 test "an ability that untaps two target lands can take both from one pile of tapped lands"
     given seat 1 battlefield: Test Forest x3 tapped, Test Forest x1, Test Grove Keeper x1
     given turn 3 main1, seat 1
-    when activate seat 1 "Test Grove Keeper" target seat 1 "Test Forest" target seat 1 "Test Forest"
+    when seat 1 activates Test Grove Keeper targeting seat 1 "Test Forest" and seat 1 "Test Forest"
     and all pass
     then seat 1 battlefield has Test Forest x3 untapped, Test Forest x1 tapped
 
@@ -33,16 +33,16 @@ test "the question about targets shows the rules text of the spell or ability th
     and seat 1 hand: Test Zap x1, Test Healer x1
     and seat 2 battlefield: Test Bear x1
     given turn 3 main1, seat 1
-    when cast "Test Zap"
-    then expect question text "Test Zap": ~ deals 2 damage to any target.
-    when cancel cast
-    and activate seat 1 "Test Pinger"
-    then expect question text "Test Pinger": {T}: ~ deals 1 damage to any target.
-    when cancel cast
-    and cast "Test Healer"
+    when seat 1 casts Test Zap
+    then the question from "Test Zap" says: ~ deals 2 damage to any target.
+    when seat 1 cancels the cast
+    and seat 1 activates Test Pinger
+    then the question from "Test Pinger" says: {T}: ~ deals 1 damage to any target.
+    when seat 1 cancels the cast
+    and seat 1 casts Test Healer
     and all pass
-    then expect question text "Test Healer": When ~ enters, target player gains 3 life.
-    when target seat 1
+    then the question from "Test Healer" says: When ~ enters, target player gains 3 life.
+    when seat 1 targets seat 1
     and all pass
     then seat 1 life is 23
 
@@ -51,9 +51,9 @@ test "two different uses of the word target may choose the same object"
     and seat 1 hand: Test Rite x1
     and seat 2 battlefield: Test Bear A x1
     given turn 1 main1, seat 1
-    when cast "Test Rite"
-    and target seat 2 "Test Bear A" target seat 2 "Test Bear A"
-    and auto pay
+    when seat 1 casts Test Rite
+    and seat 1 targets seat 2 "Test Bear A" and seat 2 "Test Bear A"
+    and seat 1 pays automatically
     and all pass
     then seat 2 graveyard has Test Bear A x1
 
@@ -69,9 +69,9 @@ test "two equal creatures in one pile are two objects, so "two target creatures"
     and seat 1 hand: Test Rift x1
     and seat 2 battlefield: Test Bear A x3
     given turn 1 main1, seat 1
-    when cast "Test Rift"
-    and target seat 2 "Test Bear A" target seat 2 "Test Bear A"
-    and auto pay
+    when seat 1 casts Test Rift
+    and seat 1 targets seat 2 "Test Bear A" and seat 2 "Test Bear A"
+    and seat 1 pays automatically
     and all pass
     then seat 2 graveyard has Test Bear A x2
     and seat 2 battlefield has Test Bear A x1
@@ -81,9 +81,9 @@ test ""two target creatures" is one use of the word target, so the same creature
     and seat 1 hand: Test Rift x1
     and seat 2 battlefield: Test Bear A x1, Test Bear B x1
     given turn 1 main1, seat 1
-    when cast "Test Rift"
-    then expect refused target seat 2 "Test Bear A" target seat 2 "Test Bear A"
-    when target seat 2 "Test Bear A" target seat 2 "Test Bear B"
-    and auto pay
+    when seat 1 casts Test Rift
+    then seat 1 is refused targeting seat 2 "Test Bear A" and seat 2 "Test Bear A"
+    when seat 1 targets seat 2 "Test Bear A" and seat 2 "Test Bear B"
+    and seat 1 pays automatically
     and all pass
     then seat 2 graveyard has Test Bear A x1, Test Bear B x1

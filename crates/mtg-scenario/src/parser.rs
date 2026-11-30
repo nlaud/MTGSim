@@ -206,6 +206,11 @@ pub enum ScenarioCmd {
         /// The engine must refuse this declaration, and the game waits for another one.
         refused: bool,
     },
+    /// A step that names who acts, as `seat 1 casts ...`: the decision must belong to that seat.
+    As {
+        seat: usize,
+        cmd: Box<ScenarioCmd>,
+    },
     AutoPay,
     /// Stops casting the spell that waits for targets or payment.
     CancelCast,

@@ -10,9 +10,9 @@ test "only players being attacked declare blockers. seat 1 attacks seat 3 alone,
     and seat 3 battlefield: Test Squire x1
     and seat 3 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Ogre" defender seat 3
+    when seat 1 attacks with Test Ogre against seat 3
     given turn 1 declareblockers, seat 3
-    when block "Test Squire" "Test Ogre"
+    when seat 3 blocks Test Ogre with Test Squire
     and all pass
     then seat 3 life is 20
     and seat 3 graveyard has Test Squire x1

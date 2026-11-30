@@ -9,11 +9,11 @@ test "a trampler gives the player damage only once each blocker has lethal damag
     and seat 2 battlefield: Test Sapling x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Rhino" defender seat 2
+    when seat 1 attacks with Test Rhino against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Sapling" "Test Rhino" x2
-    then expect refused damage "Test Rhino": "Test Sapling" 1*1 1*0, player 4
-    when damage "Test Rhino": "Test Sapling" 1*2 1*1, player 2
+    when seat 2 blocks Test Rhino with Test Sapling x2
+    then seat 1 is refused dividing damage "Test Rhino": "Test Sapling" 1*1 1*0, player 4
+    when seat 1 divides damage "Test Rhino": "Test Sapling" 1*2 1*1, player 2
     and all pass
     then seat 2 life is 18
     and seat 2 graveyard has Test Sapling x2

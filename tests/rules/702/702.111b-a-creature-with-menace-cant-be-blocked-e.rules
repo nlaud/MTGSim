@@ -9,10 +9,10 @@ test "a creature with menace can't be blocked except by two or more creatures"
     and seat 2 battlefield: Test Recruit x3
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Brute" defender seat 2
+    when seat 1 attacks with Test Brute against seat 2
     given turn 1 declareblockers, seat 2
-    then expect refused block "Test Recruit" "Test Brute" x1
-    when block "Test Recruit" "Test Brute" x2
+    then seat 2 is refused blocking Test Brute with Test Recruit x1
+    when seat 2 blocks Test Brute with Test Recruit x2
     and all pass
     then seat 2 life is 20
     and seat 1 graveyard has Test Brute x1

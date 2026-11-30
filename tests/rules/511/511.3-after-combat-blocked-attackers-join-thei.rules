@@ -9,12 +9,12 @@ test "after combat, blocked attackers join their pile again"
     and seat 2 battlefield: Test Wall x2
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" x3 defender seat 2
+    when seat 1 attacks with Test Bear x3 against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Bear" x1
+    when seat 2 blocks Test Bear with Test Wall x1
     and all pass
     then seat 2 life is 16
-    when pass
-    and pass
-    then expect seat 1 piles "Test Bear": 1
-    and expect seat 2 piles "Test Wall": 2
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 has 1 pile of Test Bear
+    and seat 2 has 2 piles of Test Wall

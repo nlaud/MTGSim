@@ -8,7 +8,7 @@ test "a planeswalker enters with its printed loyalty however it enters, also whe
     given seat 1 graveyard: Test Walker x1
     and seat 1 hand: Test Raise x1
     given turn 1 main1, seat 1
-    when cast "Test Raise" target seat 1 "Test Walker"
+    when seat 1 casts Test Raise targeting seat 1 "Test Walker"
     and all pass
     then seat 1 battlefield has Test Walker x1
     and seat 1 life is 21

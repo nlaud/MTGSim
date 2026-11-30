@@ -11,8 +11,8 @@ test "another creature dying triggers an ability that is not its own, including 
     and seat 1 hand: Test Sweep x1
     and seat 1 life: 10
     given turn 1 main1, seat 1
-    when cast "Test Sweep"
-    and auto pay
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
     and all pass
     then seat 1 graveyard has Test Reaper x1, Test Rat x1, Test Sweep x1
     and seat 1 life is 11

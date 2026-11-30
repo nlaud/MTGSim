@@ -10,8 +10,8 @@ test "a creature whose enters trigger destroys an opposing creature sees it die 
     and seat 1 hand: Test Patron x1
     and seat 2 battlefield: Test Sprite x1
     given turn 1 main1, seat 1
-    when cast "Test Patron"
-    and auto pay
+    when seat 1 casts Test Patron
+    and seat 1 pays automatically
     and all pass
     and all pass
     then seat 2 exile has Test Sprite x1

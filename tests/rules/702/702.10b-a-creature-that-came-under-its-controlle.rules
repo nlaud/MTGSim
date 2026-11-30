@@ -8,8 +8,8 @@ test "a creature that came under its controller's control this turn cannot"
     given seat 1 battlefield: Test Raider x1 sick, Test Bear x1 sick
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    then expect refused attack "Test Bear" defender seat 2
-    when attack "Test Raider" defender seat 2
+    then seat 1 is refused attacking with Test Bear against seat 2
+    when seat 1 attacks with Test Raider against seat 2
     and all pass
     then seat 2 life is 18
     and seat 1 battlefield has Test Raider x1 tapped, Test Bear x1 untapped

@@ -16,10 +16,10 @@ test "an attacking permanent that stops being a creature is removed from combat 
     and seat 2 hand: Test Quake x1
     and seat 2 life: 20
     given turn 1 declareattackers, seat 1
-    when attack "Test Statue" defender seat 2
-    and pass
-    and cast "Test Quake" target seat 1 "Test Meadow"
-    and auto pay
+    when seat 1 attacks with Test Statue against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Quake targeting seat 1 "Test Meadow"
+    and seat 2 pays automatically
     and all pass
     then seat 1 battlefield has Test Statue x1, Test Meadow x1
     and seat 2 life is 19
@@ -29,12 +29,12 @@ test "when one attacker of a blocked pile is destroyed, its blocker deals no dam
     and seat 2 battlefield: Test Swamp x1, Test Wall x2
     and seat 2 hand: Test Doom x1
     given turn 1 declareattackers, seat 1
-    when attack "Test Bear" x2 defender seat 2
+    when seat 1 attacks with Test Bear x2 against seat 2
     given turn 1 declareblockers, seat 2
-    when block "Test Wall" "Test Bear" x2
+    when seat 2 blocks Test Bear with Test Wall x2
     given turn 1 declareblockers, seat 2
-    when cast "Test Doom" target seat 1 "Test Bear"
-    and auto pay
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
     and all pass
     then seat 1 battlefield has Test Bear x1
     and seat 1 graveyard has Test Bear x1
