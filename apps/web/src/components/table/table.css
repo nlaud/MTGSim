@@ -459,48 +459,9 @@
   border-left: 3px solid var(--t-accent);
 }
 
-.active-turn-badge {
-  font:
-    700 9px/1.2 ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 5px;
-  border-radius: 3px;
-  background: var(--t-accent);
-  color: #06141c;
-}
-
 /* Must-decide highlight */
 .seat-header.must-decide {
   box-shadow: inset 0 0 0 1px #f59e0b;
-}
-
-.must-decide-badge {
-  font:
-    700 9px/1.2 ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 5px;
-  border-radius: 3px;
-  background: #f59e0b;
-  color: #06141c;
-  animation: pulse-decide 1s infinite alternate;
-}
-
-@keyframes pulse-decide {
-  from {
-    opacity: 0.75;
-  }
-  to {
-    opacity: 1;
-    box-shadow: 0 0 6px #f59e0b;
-  }
 }
 
 /* Danger-colored outline on attackable seat headers */

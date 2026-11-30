@@ -376,10 +376,13 @@ function ActiveGameScreen({
   // A single creature picked to attack while there is more than one player to attack. It
   // attacks the player clicked next.
   const [aimingAttackerId, setAimingAttackerId] = useState<GroupId | null>(null);
-  // The priority line and the seat that must decide, as last shown outside of auto pass.
-  const [heldStatus, setHeldStatus] = useState<{ priority: string | null; waiting: number | null }>(
-    { priority: null, waiting: null },
-  );
+  // The priority line, the seat the viewer waits for, and the seat whose header shows it must
+  // decide, as last shown outside of auto pass.
+  const [heldStatus, setHeldStatus] = useState<{
+    priority: string | null;
+    waiting: number | null;
+    decider: number | null;
+  }>({ priority: null, waiting: null, decider: null });
   // A choice of cards in hand, confirmed from the pass control.
   const [handPick, setHandPick] = useState<HandPick | null>(null);
   const [pendingBlocks, setPendingBlocks] = useState<PendingBlock[]>([]);
@@ -1544,19 +1547,26 @@ function ActiveGameScreen({
       }
     : undefined;
   // Auto pass passes a priority right after it arrives. Showing each of those would make the
-  // pass button and the priority line blink, so both keep their last value until play stops
-  // for someone.
+  // pass button, the priority line and the deciding seat outline blink from seat to seat, so
+  // they keep their last value until play stops for someone, then go straight to that seat.
   const autoPassing =
     activeRequest !== null && shouldAutoPass(activeRequest, fullControl, currentView);
   const decidingSeat = activeDeciderSeat !== null && !canViewerAct ? activeDeciderSeat : null;
   if (
     !autoPassing &&
-    (heldStatus.priority !== priorityPlayerName || heldStatus.waiting !== decidingSeat)
+    (heldStatus.priority !== priorityPlayerName ||
+      heldStatus.waiting !== decidingSeat ||
+      heldStatus.decider !== activeDeciderSeat)
   ) {
-    setHeldStatus({ priority: priorityPlayerName, waiting: decidingSeat });
+    setHeldStatus({
+      priority: priorityPlayerName,
+      waiting: decidingSeat,
+      decider: activeDeciderSeat,
+    });
   }
   const shownPriorityName = autoPassing ? heldStatus.priority : priorityPlayerName;
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
+  const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
   const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
@@ -1620,7 +1630,7 @@ function ActiveGameScreen({
           activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx)
         }
         isActivePlayer={currentView.activePlayer === seatIdx}
-        isMustDecide={activeDeciderSeat === seatIdx}
+        isMustDecide={shownDecider === seatIdx}
         commanders={currentView.commanders}
         command={currentView.command}
         commanderDamageLimit={currentView.commanderDamageLimit}

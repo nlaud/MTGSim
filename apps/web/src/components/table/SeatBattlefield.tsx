@@ -334,16 +334,10 @@ export function SeatBattlefield({
       <div className="seat-header-main">
         <div className="seat-identity">
           <b>{seatName}</b>
-          {isActivePlayer && (
-            <span className="active-turn-badge" title="Active player's turn">
-              Turn
-            </span>
-          )}
-          {isMustDecide && (
-            <span className="must-decide-badge" title="Waiting for decision">
-              Choosing
-            </span>
-          )}
+          {/* The header's left bar marks the active player and its outline the seat that must
+              decide. Screen readers get the same as text. */}
+          {isActivePlayer && <span className="sr-only">Active player</span>}
+          {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
         </div>
         <div className="seat-stats">

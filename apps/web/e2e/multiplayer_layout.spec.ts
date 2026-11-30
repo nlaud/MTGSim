@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import {
   createTokens,
+  currentView,
   keepEveryHand,
+  passButton,
   opponentSeats,
   povSelect,
   seatHeader,
@@ -28,6 +30,51 @@ test.describe('3-seat and 4-seat multiplayer table layout', () => {
       if (s.state === 'ready') break;
     }
     await seedDeck(request, DECK, '40 Synthetic Plains');
+  });
+
+  test('the deciding seat outline goes straight to the next seat that stops, through auto pass', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await startSeatsGame(page, 4, DECK);
+    await keepEveryHand(page);
+
+    // The starting player stops in their first main phase, with a land to play.
+    await expect
+      .poll(async () => (await currentView(page))?.step, { timeout: 15000 })
+      .toBe('preCombatMain');
+    const active = (await currentView(page))?.activePlayer ?? 0;
+    await expect(page.locator('.seat-header.must-decide')).toHaveCount(1);
+    await expect(seatHeader(page, active)).toHaveClass(/must-decide/);
+
+    // Record every seat that shows the deciding outline from now on, in every frame.
+    await page.evaluate(() => {
+      const seen = new Set<string>();
+      (window as unknown as { decidingSeats: Set<string> }).decidingSeats = seen;
+      const record = () => {
+        for (const el of document.querySelectorAll('.seat-header.must-decide')) {
+          seen.add(el.closest<HTMLElement>('.seat')?.dataset.seat ?? '?');
+        }
+      };
+      new MutationObserver(record).observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class'],
+        childList: true,
+      });
+    });
+
+    // The other seats have nothing to do, so auto pass passes for them until the active player
+    // stops again in their second main phase. The outline never visits a seat that auto passes.
+    await passButton(page).click();
+    await expect
+      .poll(async () => (await currentView(page))?.step, { timeout: 15000 })
+      .toBe('postCombatMain');
+    await expect(seatHeader(page, active)).toHaveClass(/must-decide/);
+    const seats = await page.evaluate(() => [
+      ...(window as unknown as { decidingSeats: Set<string> }).decidingSeats,
+    ]);
+    expect(seats).toEqual([active.toString()]);
   });
 
   for (const vp of VIEWPORTS) {

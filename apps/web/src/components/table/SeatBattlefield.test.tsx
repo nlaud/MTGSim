@@ -58,7 +58,8 @@ describe('SeatBattlefield', () => {
     );
     const header = container.querySelector('.seat-header');
     expect(header).toHaveClass('active-player');
-    expect(screen.getByText('Turn')).toBeInTheDocument();
+    expect(screen.queryByText('Turn')).toBeNull();
+    expect(screen.getByText('Active player')).toHaveClass('sr-only');
   });
 
   it('displays deciding indicator when isMustDecide is true in multiplayer', () => {
@@ -67,7 +68,8 @@ describe('SeatBattlefield', () => {
     );
     const header = container.querySelector('.seat-header');
     expect(header).toHaveClass('must-decide');
-    expect(screen.getByText('Choosing')).toBeInTheDocument();
+    expect(screen.queryByText('Choosing')).toBeNull();
+    expect(screen.getByText('Must decide')).toHaveClass('sr-only');
   });
 
   it('applies danger outline when isAttackCandidate is true and handles click', () => {
