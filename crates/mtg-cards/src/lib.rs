@@ -1,6 +1,7 @@
 //! Card database and decklists for Magic: The Gathering.
 
 pub mod bulk;
+pub mod commander_deck;
 pub mod db;
 pub mod deck_store;
 pub mod decklist;
@@ -13,6 +14,7 @@ pub mod support;
 pub mod validate;
 
 pub use bulk::{BulkImportSummary, BulkImporter};
+pub use commander_deck::{get_basic_land_types, is_eligible_commander};
 pub use db::{CardDatabase, CardDetail, CardFace, CardFaceRecord, CardRuling, SCHEMA_VERSION};
 pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedCardRef};
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
@@ -23,8 +25,7 @@ pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 pub use snapshot::compute_ir_snapshot;
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
-    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, get_basic_land_types,
-    is_eligible_commander, validate_deck,
+    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, validate_deck,
 };
 
 #[cfg(test)]
