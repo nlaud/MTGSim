@@ -1,0 +1,17 @@
+rule 602.2
+title A sacrifice cost lets the player pick the permanent, and "dies" triggers see it
+
+card "Test Cultist" {1}{B} Creature - Human Cleric 1/1: Sacrifice a creature: You gain 2 life.
+card "Test Rat" {B} Creature - Rat 1/1
+card "Test Crow" {B} Creature - Bird 1/1
+card "Test Mourner" {1}{B} Creature - Human 1/1: Whenever another creature dies, you gain 1 life.
+
+test "a sacrifice cost lets the player pick the permanent, and "dies" triggers see it"
+    given seat 1 battlefield: Test Cultist x1, Test Rat x1, Test Crow x1, Test Mourner x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Cultist" sacrifice "Test Crow"
+    and all pass
+    then seat 1 battlefield has Test Cultist x1, Test Rat x1, Test Mourner x1
+    and seat 1 graveyard has Test Crow x1
+    and seat 1 life is 13

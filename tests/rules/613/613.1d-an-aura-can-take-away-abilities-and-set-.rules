@@ -1,0 +1,20 @@
+rule 613.1d
+title An Aura can take away abilities and set colors, types and base power and toughness
+
+card "Test Island" Land - Island
+card "Test Drake" {3}{U} Creature - Drake 4/4: Flying
+card "Test Spell Shift" {1}{U} Enchantment - Aura: Enchant creature\nEnchanted creature loses all abilities and is a green Newt creature with base power and toughness 1/1.
+
+test "an aura can take away abilities and set colors, types and base power and toughness"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Spell Shift x1
+    and seat 2 battlefield: Test Drake x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Spell Shift" target seat 2 "Test Drake"
+    and auto pay
+    and all pass
+    given turn 2 declareattackers, seat 2
+    when attack "Test Drake" defender seat 1
+    and all pass
+    then seat 1 life is 19

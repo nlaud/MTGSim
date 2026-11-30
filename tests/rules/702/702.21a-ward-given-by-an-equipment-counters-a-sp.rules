@@ -1,0 +1,22 @@
+rule 702.21a
+title Ward given by an Equipment counters a spell whose controller cannot pay
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Boots" {1} Artifact - Equipment: Equipped creature has flying and ward {2}.\nEquip {1}
+card "Test Doom" {B} Instant: Destroy target creature.
+
+test "ward given by an equipment counters a spell whose controller cannot pay"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Boots x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Boots" ability 1 target seat 1 "Test Bear"
+    and all pass
+    given turn 2 main1, seat 2
+    when cast "Test Doom" target seat 1 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Bear x1, Test Boots x1
+    and seat 2 graveyard has Test Doom x1

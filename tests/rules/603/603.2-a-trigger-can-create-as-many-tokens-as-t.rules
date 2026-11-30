@@ -1,0 +1,36 @@
+rule 603.2
+title A trigger can create as many tokens as the damage that set it off
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Haft" {2} Artifact - Equipment: Equipped creature has trample and "Whenever this creature deals damage to a player or planeswalker, create that many Treasure tokens."\nEquip {1}
+card "Test Charger" {1}{R} Creature - Human 2/2: Whenever this creature attacks, it gets +0/+7 until end of turn.
+card "Test Bystander" {1}{R} Creature - Human 1/1
+card "Test Ember Rite" {1}{R} Enchantment: At the beginning of combat on your turn, you gain 3 life.
+
+test "a trigger can create as many tokens as the damage that set it off"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Haft x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Haft" ability 1 target seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Bear" defender seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 battlefield has Test Plains x1 tapped, Test Bear x1, Test Haft x1, Treasure x2
+
+test "an attack trigger resolves once and affects only the creature it names"
+    given seat 1 battlefield: Test Charger x1, Test Bystander x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Charger" defender seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "a beginning of combat trigger fires once per step, however often the game asks for a decision"
+    given seat 1 battlefield: Test Ember Rite x1
+    and seat 1 life: 10
+    given turn 1 beginningofcombat, seat 1
+    when all pass
+    then seat 1 life is 13

@@ -1,0 +1,44 @@
+rule 602
+title Activated abilities and loyalty abilities
+
+card "Test Chrono" {1}{U} Creature - Human Wizard 1/2: {T}: Draw a card. Activate only as a sorcery.
+card "Test Sage" {1}{U}{R} Legendary Planeswalker - Sage loyalty 3: +1: Draw a card.\n-2: ~ deals 2 damage to any target.
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Card" {0} Artifact - Token
+card "Test Herald" {1} Creature - Human 1/1: {T}: Create a 1/1 white Human Soldier creature token for each Human you control.
+card "Test Villager" {1} Creature - Human 1/1
+card "Test Hound" {1} Creature - Dog 1/1
+
+test "activated abilities and loyalty abilities"
+    given seat 1 battlefield: Test Chrono x1, Test Sage x1
+    and seat 1 library: Test Card x5
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Sage" loyalty +1
+    and all pass
+    then seat 1 hand has Test Card x1
+    when activate seat 1 "Test Chrono"
+    and all pass
+    then seat 1 hand has Test Card x2
+    given turn 2 main1, seat 2
+    when cast "Test Zap" target seat 1 "Test Sage"
+    and auto pay
+    and all pass
+    given turn 3 main1, seat 1
+    when activate seat 1 "Test Sage" loyalty -2 target seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Sage x1
+
+test "an activated ability counts the permanents of the seat that controls it, and counts them before its own tokens exist"
+    given seat 1 battlefield: Test Villager x1, Test Hound x3
+    and seat 2 battlefield: Test Herald x1, Test Villager x2
+    given turn 1 main1, seat 2
+    when activate seat 2 "Test Herald"
+    and all pass
+    then seat 2 battlefield has Test Herald x1 tapped, Test Villager x2, Human Soldier x3
+    and seat 1 battlefield has Test Villager x1, Test Hound x3
+    and expect no effect mismatch

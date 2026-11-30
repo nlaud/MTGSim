@@ -1,0 +1,19 @@
+rule 104.3a
+title A player may concede the game at any time
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+
+test "a player may concede the game at any time"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 3 battlefield: Test Ogre x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 precombatmain, seat 1
+    when concede seat 2
+    then seat 2 has lost
+    and seat 2 battlefield is empty
+    when concede seat 3
+    then seat 3 has lost
+    and expect game over winner seat 1

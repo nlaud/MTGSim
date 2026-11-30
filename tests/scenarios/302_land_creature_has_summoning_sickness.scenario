@@ -1,7 +1,0 @@
-# 302.6 - A land that is a creature has summoning sickness, so it cannot tap for mana the turn it is played
-card "Test Grove" Land Creature - Forest Dryad 1/1
-card "Test Growth" {G} Instant: You gain 1 life.
-seat 1 hand: Test Grove x1, Test Growth x1
-turn 1 main1 seat 1
-play land "Test Grove"
-expect seat 1 cannot cast "Test Growth"

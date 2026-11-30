@@ -1,0 +1,17 @@
+rule 702.8a
+title A spell with flash can be cast any time its controller could cast an instant. On
+
+card "Test Forest" Land - Forest
+card "Test Ambusher" {1}{G} Creature - Cat 2/2: Flash.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a spell with flash can be cast any time its controller could cast an instant. on"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Ambusher x1, Test Bear x1
+    given turn 2 upkeep, seat 1
+    then seat 1 cannot cast "Test Bear"
+    when cast "Test Ambusher"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Ambusher x1
+    and seat 1 hand has Test Bear x1

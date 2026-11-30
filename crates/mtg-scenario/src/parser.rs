@@ -313,16 +313,57 @@ pub enum ScenarioCmd {
     ExpectPlayerLost {
         seat: usize,
     },
+    ExpectCardTapped {
+        seat: Option<usize>,
+        name: String,
+        tapped: bool,
+    },
+    ExpectCounters {
+        seat: Option<usize>,
+        name: String,
+        counter_kind: String,
+        count: i64,
+    },
+    ExpectDamage {
+        seat: Option<usize>,
+        name: String,
+        damage: i64,
+    },
+    ExpectStackHas {
+        name: String,
+    },
+    ExpectCanCast {
+        seat: usize,
+        name: String,
+    },
+    ExpectCannotBlock {
+        seat: usize,
+        name: String,
+    },
+    ExpectDecisionKind {
+        seat: usize,
+        kind: String,
+    },
+    ExpectPowerToughnessAnySeat {
+        name: String,
+        power: i32,
+        toughness: i32,
+    },
 }
 
 /// A repeat count: a whole number, or a power of ten written `10^N`.
-fn parse_repeat_count(text: &str) -> Result<mtg_core::Qty> {
+pub fn parse_repeat_count(text: &str) -> Result<mtg_core::Qty> {
     if let Some(exp) = text.strip_prefix("10^") {
         let exp: usize = exp.parse()?;
         let digits = format!("1{}", "0".repeat(exp));
         return digits.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"));
     }
     text.parse::<mtg_core::Qty>().map_err(|e| anyhow!("{e}"))
+}
+
+pub fn parse_scenario_line(line: &str) -> Result<Option<ScenarioCmd>> {
+    let mut cmds = parse_scenario(line)?;
+    Ok(cmds.pop())
 }
 
 pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
@@ -866,7 +907,7 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
     Ok(cmds)
 }
 
-fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
+pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     let mut items = Vec::new();
     let parts = s.split(',').map(|p| p.trim()).filter(|p| !p.is_empty());
 
@@ -936,7 +977,7 @@ fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
 }
 
 /// The choices a cast makes besides its targets: `modes 0,2` and `x 3`.
-fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
+pub fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
     let re_modes = Regex::new(r#"\bmodes\s+(\d+(?:\s*,\s*\d+)*)"#).unwrap();
     let re_x = Regex::new(r#"\bx\s+(\d+)\b"#).unwrap();
     let mut modes = Vec::new();
@@ -952,7 +993,7 @@ fn parse_cast_choices(rest: &str) -> Result<(Vec<usize>, Option<i64>)> {
     Ok((modes, x))
 }
 
-fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
+pub fn parse_cast_args(rest: &str) -> Result<(Vec<TargetArg>, Option<String>)> {
     let mut targets = Vec::new();
     let mut sacrifice = None;
 
@@ -994,7 +1035,7 @@ pub struct ActivateArgs {
     pub sacrifice: Option<String>,
 }
 
-fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
+pub fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
     let mut qty = None;
     let mut ability_index = None;
     let mut loyalty = None;
@@ -1079,7 +1120,7 @@ fn parse_activate_args(rest: &str) -> Result<ActivateArgs> {
     })
 }
 
-fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
+pub fn parse_color_pairs(s: &str) -> Result<Vec<(String, i64)>> {
     let mut pairs = Vec::new();
     for token in s.split_whitespace() {
         if let Some((c, count_str)) = token.split_once(':') {

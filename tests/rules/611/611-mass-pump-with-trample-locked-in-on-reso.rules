@@ -1,0 +1,27 @@
+rule 611
+title Mass pump with trample locked in on resolution
+
+card "Test Forest" Land - Forest
+card "Test Stampede" {2}{G}{G}{G} Sorcery: Creatures you control get +3/+2 and gain trample until end of turn.
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Giant" {4}{G} Creature - Giant 4/4
+
+test "mass pump with trample locked in on resolution"
+    given seat 1 battlefield: Test Forest x5, Test Elf x10
+    and seat 1 hand: Test Stampede x1
+    and seat 2 battlefield: Test Giant x2
+    and seat 2 life: 40
+    given turn 1 main1, seat 1
+    when cast "Test Stampede"
+    and auto pay
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Elf" x10 defender seat 2
+    given turn 1 declareblockers, seat 2
+    when block "Test Giant" "Test Elf" x2
+    and all pass
+    then seat 2 life is 8
+    and seat 2 graveyard has Test Giant x2
+    and seat 1 battlefield has Test Forest x5 tapped, Test Elf x8
+    and seat 1 graveyard has Test Stampede x1, Test Elf x2
+    given turn 1 cleanup, seat 1

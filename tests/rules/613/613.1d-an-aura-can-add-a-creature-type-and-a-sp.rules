@@ -1,0 +1,20 @@
+rule 613.1d
+title An Aura can add a creature type, and a spell that needs that type can then target the creature
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Choir" {W} Creature - Seraph 1/1
+card "Test Halo" {W} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1 and is a Seraph in addition to its other types.
+card "Test Smite" {W} Instant: Destroy target Seraph.
+
+test "an aura can add a creature type, and a spell that needs that type can then target the creature"
+    given seat 1 battlefield: Test Plains x3, Test Bear x1
+    and seat 1 hand: Test Halo x1, Test Smite x1
+    given turn 1 main1, seat 1
+    when cast "Test Halo" target seat 1 "Test Bear"
+    and auto pay
+    and all pass
+    and cast "Test Smite" target seat 1 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Halo x1, Test Smite x1

@@ -1,0 +1,57 @@
+rule 712
+title A transformed permanent activates the abilities of the face that is up
+
+card "Test Dayseer" Creature - Human 1/1: {1}: Transform ~.\n{1}: You gain 1 life.
+card "Test Nightseer" Creature - Horror 2/2: {T}: Each opponent loses 3 life.\n{T}: You gain 5 life.
+card "Test Forest" Land - Forest
+card "Test Burn" {R} Sorcery: ~ deals 3 damage to any target.
+card "Test Shrine" Land - Mountain
+card "Test Mountain" Land - Mountain
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+multiface transform "Test Dayseer // Test Nightseer" = "Test Dayseer" + "Test Nightseer"
+multiface modal_dfc "Test Burn // Test Shrine" = "Test Burn" + "Test Shrine"
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "a transformed permanent activates the abilities of the face that is up"
+    given seat 1 battlefield: Test Forest x3, Test Dayseer // Test Nightseer x1
+    and seat 1 life: 10
+    and seat 2 life: 20
+    given turn 3 main1, seat 1
+    when activate seat 1 "Test Dayseer" ability 1
+    and all pass
+    then seat 1 life is 11
+    when activate seat 1 "Test Dayseer" ability 0
+    and all pass
+    then seat 1 battlefield has Test Nightseer x1
+    when activate seat 1 "Test Nightseer" ability 0
+    and all pass
+    then seat 2 life is 17
+    and seat 1 life is 11
+
+test "a modal double-faced card is played or cast as either face"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Burn // Test Shrine x2
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Burn" target seat 2
+    and auto pay
+    and all pass
+    then seat 2 life is 17
+    when play land "Test Shrine"
+    then seat 1 battlefield has Test Shrine x1
+    and seat 1 hand has Test Burn // Test Shrine x0
+
+test "a transforming double-faced card enters front face up and transforms into its back face"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Daywolf // Test Nightwolf x1
+    given turn 1 main1, seat 1
+    when cast "Test Daywolf"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Daywolf x1
+    given turn 3 main1, seat 1
+    when activate seat 1 "Test Daywolf"
+    and all pass
+    then seat 1 battlefield has Test Nightwolf x1
+    and seat 1 battlefield has Test Daywolf x0

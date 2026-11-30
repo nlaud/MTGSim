@@ -1,0 +1,19 @@
+rule 508
+title Combat with piles
+
+card "Test Attacker" {2}{R} Creature - Goblin 3/1
+card "Test Blocker" {1}{W} Creature - Soldier 1/4
+
+test "combat with piles"
+    given seat 1 battlefield: Test Attacker x5
+    and seat 2 battlefield: Test Blocker x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Attacker" x2 defender seat 2
+    given turn 1 declareblockers, seat 2
+    when block "Test Blocker" "Test Attacker" x1
+    and all pass
+    then seat 2 life is 17
+    and seat 1 battlefield has Test Attacker x4
+    and seat 1 graveyard has Test Attacker x1
+    and seat 2 battlefield has Test Blocker x2

@@ -1,0 +1,15 @@
+rule 106
+title Lands that auto pay taps join one pile of tapped copies once the spell resolves
+
+card "Test Swamp" Land - Swamp
+card "Test Drain" {B}{B} Instant: You gain 1 life.
+
+test "lands that auto pay taps join one pile of tapped copies once the spell resolves"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Drain x1
+    given turn 1 main1, seat 1
+    when cast "Test Drain"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Swamp x3
+    and expect seat 1 piles "Test Swamp": 2

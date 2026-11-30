@@ -1,0 +1,65 @@
+rule 601.2f
+title Without a green creature to target, the reduced spell stays at its full cost
+
+card "Test Plains" Land - Plains
+card "Test Golem" {3} Artifact Creature - Golem 2/2
+card "Test Snuff" {2}{W} Instant: This spell costs {2} less to cast if it targets a green creature.\nDestroy target creature.
+card "Test Swamp" Land - Swamp
+card "Test Gate" Land
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cull" {2}{B} Instant: This spell costs {2} less to cast if an opponent controls no basic lands.\nDestroy target creature.
+card "Test Mountain" Land - Mountain
+card "Test Ogre" {3}{R} Creature - Ogre 3/3
+card "Test Ping" {R} Instant: ~ deals 1 damage to target creature.
+card "Test Rend" {2}{B} Instant: This spell costs {2} less to cast if it targets a creature that was dealt damage this turn.\nDestroy target creature. Its controller loses 2 life.
+card "Test Wetland" Basic Land - Swamp
+
+test "without a green creature to target, the reduced spell stays at its full cost"
+    given seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Golem x1
+    and seat 1 hand: Test Snuff x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Snuff"
+
+test "a cost reduction can ask about what an opponent controls"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Cull x1
+    and seat 2 battlefield: Test Gate x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when cast "Test Cull" target seat 2 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+
+test "a cost reduction that depends on a target applies once that target is chosen"
+    given seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Snuff x1
+    given turn 1 main1, seat 1
+    when cast "Test Snuff" target seat 2 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 2 graveyard has Test Bear x1
+    and seat 1 graveyard has Test Snuff x1
+
+test "a cost reduction can ask whether the chosen target was dealt damage this turn"
+    given seat 1 battlefield: Test Mountain x1, Test Swamp x1
+    and seat 1 hand: Test Ping x1, Test Rend x1
+    and seat 2 battlefield: Test Ogre x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Ping" target seat 2 "Test Ogre"
+    and auto pay
+    and all pass
+    and cast "Test Rend" target seat 2 "Test Ogre"
+    and auto pay
+    and all pass
+    then seat 2 graveyard has Test Ogre x1
+    and seat 2 life is 18
+
+test "the reduction is lost while an opponent controls a basic land"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Cull x1
+    and seat 2 battlefield: Test Wetland x1, Test Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Cull"

@@ -1,0 +1,16 @@
+rule 718
+title A prototyped spell uses the prototype cost and power and toughness
+
+card "Test Golem" {5} Artifact Creature - Golem 5/5
+card "Test Golem Prototype" {2}{R} Artifact Creature - Golem 3/2
+card "Test Mountain" Land - Mountain
+multiface prototype "Test Golem" = "Test Golem" + "Test Golem Prototype"
+
+test "a prototyped spell uses the prototype cost and power and toughness"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when cast "Test Golem (Prototype)"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Golem x1

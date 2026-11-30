@@ -1,7 +1,0 @@
-# 603.2 - A beginning of combat trigger fires once per step, however often the game asks for a decision
-card "Test Ember Rite" {1}{R} Enchantment: At the beginning of combat on your turn, you gain 3 life.
-seat 1 battlefield: Test Ember Rite x1
-seat 1 life: 10
-turn 1 beginningofcombat seat 1
-pass all
-expect seat 1 life: 13

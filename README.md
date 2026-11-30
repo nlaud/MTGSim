@@ -7,7 +7,7 @@ The second front end is a headless simulator that bots use to test decks against
 The project is at Phase 6: Commander and multiplayer support 2 to 4 player Free-for-All games with attacks on multiple players, commander tax, commander damage loss, and player elimination cleanup.
 Deep abilities and effects include the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
 Rule 733 loop recording and repetition allow shortcuts for arbitrarily large combos, with rule 104.4b mandatory loop draw detection.
-A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
+A dedicated rules test framework in `crates/mtg-scenario` runs deterministic rules verification scripts in `tests/rules/` against synthetic cards.
 The headless simulator plays random, heuristic and search bots over every core, keeps each game as a small replay, and writes statistics that link back to those replays.
 Outside bots play through the same JSON protocol as the table, over stdio or WebSocket, or through the Python bindings.
 The web table UI supports hotseat play, manual and automatic mana payment, targeting arrows, pile-aware combat declaration modals, visual combat damage smashing, interactive stack triggers, multi-face selection, loop controls, and procedural sound effects, and a replay viewer that steps through any game from any seat and takes over at any point.

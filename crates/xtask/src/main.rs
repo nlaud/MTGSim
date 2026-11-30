@@ -83,6 +83,12 @@ enum Commands {
         new: PathBuf,
     },
 
+    /// Runs rules tests with an optional rule prefix filter (e.g. 702.19 or 5)
+    RulesTest {
+        /// Rule number prefix to run (e.g. "702.19" or "5")
+        prefix: Option<String>,
+    },
+
     /// Runs smoke test over cards in local SQLite database
     CardSmoke {
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
@@ -155,6 +161,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RulesDiff { old, new } => {
             rules::run_rules_diff(&old, &new)?;
+        }
+        Commands::RulesTest { prefix } => {
+            rules::run_rules_test(&repo_root(), prefix.as_deref())?;
         }
         Commands::CardSmoke {
             db,

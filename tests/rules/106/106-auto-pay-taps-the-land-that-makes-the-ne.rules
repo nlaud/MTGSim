@@ -1,0 +1,16 @@
+rule 106
+title Auto pay taps the land that makes the needed color, not the first land it finds
+
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Drain" {B} Instant: You gain 1 life.
+
+test "auto pay taps the land that makes the needed color, not the first land it finds"
+    given seat 1 battlefield: Test Mountain x1, Test Swamp x1
+    and seat 1 hand: Test Drain x1
+    given turn 1 main1, seat 1
+    when cast "Test Drain"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Mountain x1, Test Swamp x1 tapped
+    and expect seat 1 mana red: 0

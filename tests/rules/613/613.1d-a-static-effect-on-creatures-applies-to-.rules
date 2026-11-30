@@ -1,0 +1,20 @@
+rule 613.1d
+title A static effect on creatures applies to a Vehicle only while it is a creature
+
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+card "Test Banner" {2} Enchantment: Creatures you control get +1/+2.
+
+test "a static effect on creatures applies to a vehicle only while it is a creature"
+    given seat 1 battlefield: Test Rig x1, Test Crewmate x1, Test Banner x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 "Test Crewmate" is 2/3
+    and seat 1 "Test Rig" is 3/3
+    when activate seat 1 "Test Rig"
+    and all pass
+    then seat 1 "Test Rig" is 4/5
+    given turn 1 declareattackers, seat 1
+    when attack "Test Rig" defender seat 2
+    and all pass
+    then seat 2 life is 16

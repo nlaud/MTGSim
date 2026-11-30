@@ -1,0 +1,25 @@
+rule 702.11b
+title A printed hexproof keyword stops an opponent from targeting the permanent
+
+card "Test Swamp" Land - Swamp
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Ghost" {1}{U} Creature - Spirit 2/2: Hexproof.
+
+test "a printed hexproof keyword stops an opponent from targeting the permanent"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Ghost x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast "Test Doom"
+
+test "hexproof stops opponents from targeting the permanent but not its controller"
+    given seat 1 battlefield: Test Swamp x1, Test Ghost x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when cast "Test Doom"
+    then expect legal targets 1: target seat 1 "Test Ghost"
+    when cancel cast
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast "Test Doom"

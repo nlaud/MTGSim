@@ -1,0 +1,11 @@
+rule 704
+title State-based actions
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "state-based actions"
+    given seat 1 battlefield: Test Bear x1 counters +1/+1: 2 counters -1/-1: 2
+    and seat 1 life: 0
+    given turn 1 main1, seat 2
+    when all pass
+    then expect game over winner seat 2

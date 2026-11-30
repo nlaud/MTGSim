@@ -1,0 +1,41 @@
+rule 603.5
+title A "you may" triggered ability shows its rules text when it asks its controller whether to do it
+
+card "Test Swamp" Land - Swamp
+card "Test Dancer" {1}{W} Creature - Human Monk 1/1: Whenever you cast an Aura spell, you may gain 2 life.
+card "Test Wings" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Scribe" {1}{B} Creature - Human 1/1: When ~ enters the battlefield, you may draw a card.
+card "Test Card" {0} Artifact - Token
+
+test "a "you may" triggered ability shows its rules text when it asks its controller whether to do it"
+    given seat 1 battlefield: Test Swamp x1, Test Dancer x1
+    and seat 1 hand: Test Wings x1
+    given turn 1 main1, seat 1
+    when cast "Test Wings" target seat 1 "Test Dancer"
+    and all pass
+    then expect question text "Test Dancer": Whenever you cast an Aura spell, you may gain 2 life.
+    when choose optional yes
+    then seat 1 life is 22
+
+test "a "you may" triggered ability asks its controller when it resolves"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Scribe x1
+    and seat 1 library: Test Card x5
+    given turn 1 main1, seat 1
+    when cast "Test Scribe"
+    and auto pay
+    and all pass
+    and choose optional yes
+    then seat 1 hand has Test Card x1
+
+test "answering no to a "you may" triggered ability skips its effect"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Scribe x1
+    and seat 1 library: Test Card x5
+    given turn 1 main1, seat 1
+    when cast "Test Scribe"
+    and auto pay
+    and all pass
+    and choose optional no
+    then seat 1 hand has Test Card x0
+    and seat 1 battlefield has Test Scribe x1

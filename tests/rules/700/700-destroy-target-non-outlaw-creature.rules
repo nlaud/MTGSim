@@ -1,0 +1,19 @@
+rule 700
+title Destroy target non-outlaw creature
+
+card "Test Swamp" Land - Swamp
+card "Test Sheriff Shot" {1}{B} Instant: Destroy target non-outlaw creature.
+card "Test Mercenary" {1}{B} Creature - Human Mercenary 2/2
+card "Test Civilian" {1}{W} Creature - Human Citizen 1/1
+
+test "destroy target non-outlaw creature"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Sheriff Shot x1
+    and seat 2 battlefield: Test Mercenary x1, Test Civilian x1
+    given turn 1 main1, seat 1
+    when cast "Test Sheriff Shot" target seat 2 "Test Civilian"
+    and auto pay
+    and all pass
+    then seat 2 battlefield has Test Mercenary x1
+    and seat 2 graveyard has Test Civilian x1
+    and seat 1 graveyard has Test Sheriff Shot x1

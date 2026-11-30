@@ -1,9 +1,0 @@
-# 601.2c - A spell with two required targets cannot be cast when one of them has no legal choice
-card "Test Mountain" Land - Mountain
-card "Test Bear A" {1}{G} Creature - Bear 2/2
-card "Test Burn" {R} Instant: Destroy target artifact. Target player gains 3 life.
-seat 1 battlefield: Test Mountain x1
-seat 1 hand: Test Burn x1
-seat 2 battlefield: Test Bear A x1
-turn 1 main1 seat 1
-expect seat 1 cannot cast "Test Burn"

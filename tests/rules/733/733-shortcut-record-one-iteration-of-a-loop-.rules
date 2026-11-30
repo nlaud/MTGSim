@@ -1,0 +1,21 @@
+rule 733
+title Shortcut: record one iteration of a loop and repeat it a million times
+
+card "Test Mirror Mage" {1}{U} Creature - Wizard 1/1: {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste.
+card "Test Restorer" {2}{G} Creature - Elf 2/2: When this creature enters, untap target permanent.
+
+test "shortcut: record one iteration of a loop and repeat it a million times"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given turn 1 main1, seat 1
+    when record start
+    and activate seat 1 "Test Mirror Mage" target seat 1 "Test Restorer"
+    and all pass
+    and target seat 1 "Test Mirror Mage"
+    and all pass
+    and record stop
+    then seat 1 battlefield has Test Restorer x2
+    and seat 1 battlefield has Test Mirror Mage x1 untapped
+    when repeat 1000000
+    then seat 1 battlefield has Test Restorer x1000002
+    and seat 1 battlefield has Test Mirror Mage x1 untapped
+    and expect seat 1 piles "Test Restorer": 2

@@ -1,0 +1,82 @@
+rule 302.6
+title A land played this turn has not been under your control since the turn began, so it cannot attack when an effect makes it a creature
+
+card "Test Forest" Land - Forest
+card "Test Hollow" Land 3/3
+card "Test Awakening" {G} Enchantment - Aura: Enchant land\nEnchanted land is a green Elemental creature in addition to its other types.
+card "Test Meadow" Land 3/3
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+card "Test Grove" Land Creature - Forest Dryad 1/1
+card "Test Growth" {G} Instant: You gain 1 life.
+
+test "a land played this turn has not been under your control since the turn began, so it cannot attack when an effect makes it a creature"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Hollow x1, Test Awakening x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when play land "Test Hollow"
+    and cast "Test Awakening" target seat 1 "Test Hollow"
+    and auto pay
+    and all pass
+    then seat 1 "Test Hollow" is 3/3
+    given turn 1 declareattackers, seat 1
+    then expect refused attack "Test Hollow" defender seat 2
+
+test "a land played this turn joins the pile of identical lands, and splits off summoning sick when an effect makes it a creature"
+    given seat 1 battlefield: Test Forest x1, Test Meadow x2
+    and seat 1 hand: Test Meadow x1, Test Awakening x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when play land "Test Meadow"
+    then expect seat 1 piles "Test Meadow": 1
+    when cast "Test Awakening" target seat 1 "Test Meadow"
+    and auto pay
+    and all pass
+    then seat 1 "Test Meadow" is 3/3
+    given turn 1 declareattackers, seat 1
+    then expect refused attack "Test Meadow" defender seat 2
+
+test "a creature that just came under your control is summoning sick, and can attack on your next turn"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Thief x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when cast "Test Thief" target seat 2 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 1 "Test Bear" is summoning sick
+    given start of turn seat 1
+    given turn 3 declareattackers, seat 1
+    when attack "Test Bear" defender seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "a vehicle that came under your control this turn cannot attack when it becomes a creature, but it can block"
+    given seat 1 battlefield: Test Rig x1 sick, Test Crewmate x1, Test Bear x1
+    and seat 2 battlefield: Test Rig x1 sick, Test Crewmate x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Rig"
+    and all pass
+    given turn 1 beginningofcombat, seat 2
+    when activate seat 2 "Test Rig"
+    and pass
+    and pass
+    given turn 1 declareattackers, seat 1
+    then expect refused attack "Test Rig" defender seat 2
+    when attack "Test Bear" defender seat 2
+    given turn 1 declareblockers, seat 2
+    when block "Test Rig" "Test Bear"
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Bear x1
+
+test "a land that is a creature has summoning sickness, so it cannot tap for mana the turn it is played"
+    given seat 1 hand: Test Grove x1, Test Growth x1
+    given turn 1 main1, seat 1
+    when play land "Test Grove"
+    then seat 1 cannot cast "Test Growth"

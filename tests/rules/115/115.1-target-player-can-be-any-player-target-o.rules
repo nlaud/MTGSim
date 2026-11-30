@@ -1,0 +1,19 @@
+rule 115.1
+title "Target player" can be any player, "target opponent" only an opponent, and never a permanent
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Pulse" {B} Sorcery: Target player gains 2 life.
+card "Test Sap" {B} Sorcery: Target opponent loses 2 life.
+
+test ""target player" can be any player, "target opponent" only an opponent, and never a permanent"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 1 hand: Test Pulse x1, Test Sap x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when cast "Test Pulse"
+    then expect legal targets 1: target seat 1, target seat 2
+    when cancel cast
+    and cast "Test Sap"
+    then expect legal targets 1: target seat 2
+    when cancel cast

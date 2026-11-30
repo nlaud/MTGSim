@@ -1,0 +1,14 @@
+rule 306.5b
+title A planeswalker enters with its printed loyalty however it enters, also when an effect returns it from the graveyard
+
+card "Test Walker" {2}{U} Planeswalker loyalty 3
+card "Test Raise" {0} Sorcery: Return target planeswalker card from your graveyard to the battlefield. You gain 1 life.
+
+test "a planeswalker enters with its printed loyalty however it enters, also when an effect returns it from the graveyard"
+    given seat 1 graveyard: Test Walker x1
+    and seat 1 hand: Test Raise x1
+    given turn 1 main1, seat 1
+    when cast "Test Raise" target seat 1 "Test Walker"
+    and all pass
+    then seat 1 battlefield has Test Walker x1
+    and seat 1 life is 21

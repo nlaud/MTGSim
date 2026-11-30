@@ -1,0 +1,14 @@
+rule 605
+title Petal pile activation
+
+card "Test Petal" {0} Artifact: {T}, Sacrifice Test Petal: Add one mana of any color.
+
+test "petal pile activation"
+    given seat 1 battlefield: Test Petal x3
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Petal" x3 colors black:2 green:1
+    and pass
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Petal x3
+    and expect seat 1 mana black: 2
+    and expect seat 1 mana green: 1

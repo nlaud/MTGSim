@@ -1,0 +1,18 @@
+rule 701.17
+title Each player mills the X the caster announced
+
+card "Test Island" Land - Island
+card "Test Card" {0} Artifact - Token
+card "Test Churn" {X}{U} Sorcery: Each player mills X cards.
+
+test "each player mills the x the caster announced"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Churn x1
+    and seat 1 library: Test Card x4
+    and seat 2 library: Test Card x5
+    given turn 1 main1, seat 1
+    when cast "Test Churn" x 2
+    and auto pay
+    and all pass
+    then seat 1 graveyard has Test Card x2, Test Churn x1
+    and seat 2 graveyard has Test Card x2

@@ -1,0 +1,20 @@
+rule 702.9b
+title A creature with flying can be blocked only by creatures with flying or reach
+
+card "Test Kite" {1}{U} Creature - Bird 2/2: Flying.
+card "Test Wall" {1}{W} Creature - Wall 0/5
+card "Test Archer" {1}{G} Creature - Elf 1/2: Reach.
+
+test "a creature with flying can be blocked only by creatures with flying or reach"
+    given seat 1 battlefield: Test Kite x1
+    and seat 2 battlefield: Test Wall x1, Test Archer x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Kite" defender seat 2
+    given turn 1 declareblockers, seat 2
+    then expect refused block "Test Wall" "Test Kite"
+    when block "Test Archer" "Test Kite"
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Archer x1
+    and seat 1 battlefield has Test Kite x1

@@ -1,0 +1,16 @@
+rule 106.4
+title Mana empties at end of step
+
+card "Test Swamp" Land - Swamp
+card "Test Dark Surge" {B} Instant: Add {B}{B}{B}.
+
+test "mana empties at end of step"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Dark Surge x1
+    given turn 1 main1, seat 1
+    when cast "Test Dark Surge"
+    and auto pay
+    and all pass
+    then expect seat 1 mana black: 3
+    given turn 1 beginningofcombat, seat 1
+    then expect seat 1 mana black: 0

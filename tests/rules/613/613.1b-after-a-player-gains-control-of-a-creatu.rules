@@ -1,0 +1,51 @@
+rule 613.1b
+title After a player gains control of a creature, its own triggers and its lifelink work for that player, not for its owner
+
+card "Test Mountain" Land - Mountain
+card "Test Monk" {1}{W} Creature - Human Monk 2/2: Lifelink\nWhenever ~ attacks, create two Treasure tokens and you gain 1 life.
+card "Test Threaten" {0} Sorcery: Gain control of target creature. It gains haste until end of turn. You gain 1 life.
+card "Test Elf" {G} Creature - Elf Druid 1/1: {T}: Add {G}.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Blade" {0} Artifact - Equipment: Equipped creature gets +1/+1.\nEquip {0}
+card "Test Seize" {0} Sorcery: Gain control of target creature. It gains haste until end of turn. You gain 1 life.
+card "Test Sprout" {G} Sorcery: You gain 4 life.
+card "Test Banish" {0} Instant: Exile target creature. Its controller gains 5 life.
+
+test "after a player gains control of a creature, its own triggers and its lifelink work for that player, not for its owner"
+    given seat 1 battlefield: Test Monk x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Threaten x1
+    given turn 2 main1, seat 2
+    when cast "Test Threaten" target seat 1 "Test Monk"
+    and all pass
+    given turn 2 declareattackers, seat 2
+    when attack "Test Monk" defender seat 1
+    and all pass
+    then seat 1 life is 18
+    and seat 2 life is 24
+    and seat 2 battlefield has Test Mountain x1, Test Monk x1, Treasure x2
+
+test "a player who gains control of a permanent taps it for mana, equips it, and is "its controller" for effects"
+    given seat 1 battlefield: Test Elf x1, Test Bear x1
+    and seat 1 hand: Test Banish x1
+    and seat 2 battlefield: Test Blade x1
+    and seat 2 hand: Test Seize x2, Test Sprout x1
+    given turn 2 main1, seat 2
+    when cast "Test Seize" target seat 1 "Test Elf"
+    and all pass
+    and cast "Test Seize" target seat 1 "Test Bear"
+    and all pass
+    then seat 2 life is 22
+    when cast "Test Sprout"
+    and auto pay
+    and all pass
+    then seat 2 life is 26
+    and seat 2 battlefield has Test Blade x1, Test Elf x1 tapped, Test Bear x1
+    when activate seat 2 "Test Blade" ability 1 target seat 2 "Test Bear"
+    and all pass
+    then seat 2 "Test Bear" is 3/3
+    when pass
+    and cast "Test Banish" target seat 2 "Test Bear"
+    and all pass
+    then seat 2 life is 31
+    and seat 1 life is 20

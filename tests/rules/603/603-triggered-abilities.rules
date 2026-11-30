@@ -1,0 +1,47 @@
+rule 603
+title Triggered abilities
+
+card "Test Forest" Land - Forest
+card "Test Visionary" {1}{G} Creature - Elf 1/1: When ~ enters the battlefield, you draw a card.
+card "Test Phoenix" {1}{R} Creature - Phoenix 2/1: When ~ dies, each opponent loses 2 life.
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Card" {0} Artifact - Token
+card "Test Spring Font" {G} Enchantment: At the beginning of your upkeep, you gain 3 life.
+card "Test Summer Font" {R} Enchantment: At the beginning of your upkeep, you gain 4 life.
+card "Test Evening Ward" {W} Enchantment: At the beginning of each end step, you gain 1 life.
+card "Test Night Watch" {B} Enchantment: At the beginning of each end step, you gain 2 life.
+
+test "triggered abilities"
+    given seat 1 battlefield: Test Forest x2, Test Phoenix x1
+    and seat 1 hand: Test Visionary x1
+    and seat 1 library: Test Card x5
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Visionary"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Visionary x1
+    and seat 1 hand has Test Card x1
+    given turn 2 main1, seat 2
+    when cast "Test Zap" target seat 1 "Test Phoenix"
+    and auto pay
+    and all pass
+    then seat 1 graveyard has Test Phoenix x1
+    and seat 2 life is 18
+    given seat 1 battlefield: Test Spring Font x1, Test Summer Font x1
+    and seat 1 life: 10
+    given turn 3 upkeep, seat 1
+    when order triggers 0, 1
+    and all pass
+    then seat 1 life is 17
+    given seat 1 battlefield: Test Evening Ward x1
+    and seat 2 battlefield: Test Night Watch x1
+    and seat 1 life: 17
+    and seat 2 life: 18
+    given turn 3 end, seat 1
+    when all pass
+    then seat 1 life is 18
+    and seat 2 life is 20

@@ -1,0 +1,22 @@
+rule 611
+title A creature can count the Auras attached to it
+
+card "Test Plains" Land - Plains
+card "Test Monk" {1}{W} Creature - Monk 1/1: This creature gets +1/+2 for each Aura attached to it.
+card "Test Veil" {W} Enchantment - Aura: Enchant creature
+
+test "a creature can count the auras attached to it"
+    given seat 1 battlefield: Test Plains x2, Test Monk x1
+    and seat 1 hand: Test Veil x2
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Veil" target seat 1 "Test Monk"
+    and auto pay
+    and all pass
+    and cast "Test Veil" target seat 1 "Test Monk"
+    and auto pay
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Monk" defender seat 2
+    and all pass
+    then seat 2 life is 17

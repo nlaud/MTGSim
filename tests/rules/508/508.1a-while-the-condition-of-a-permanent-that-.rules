@@ -1,0 +1,30 @@
+rule 508.1a
+title While the condition of a permanent that is only sometimes a creature fails, it is not a creature and cannot attack
+
+card "Test Statue" {3} Artifact 4/4: Test Statue is a Golem creature in addition to its other types as long as you control two or more lands.
+card "Test Meadow" Land
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+
+test "while the condition of a permanent that is only sometimes a creature fails, it is not a creature and cannot attack"
+    given seat 1 battlefield: Test Statue x1, Test Meadow x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then expect refused attack "Test Statue" defender seat 2
+
+test "a crewed vehicle is a creature, so it can attack and it deals combat damage"
+    given seat 1 battlefield: Test Rig x1, Test Crewmate x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when activate seat 1 "Test Rig"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Rig" defender seat 2
+    and all pass
+    then seat 2 life is 17
+
+test "a vehicle that nobody crewed is not a creature, so it cannot attack"
+    given seat 1 battlefield: Test Rig x1, Test Crewmate x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then expect refused attack "Test Rig" defender seat 2

@@ -1,0 +1,23 @@
+rule 303.4
+title Auras and Equipment stay attached when the creature attacks
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mantle" {1}{W} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1.
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+
+test "auras and equipment stay attached when the creature attacks"
+    given seat 1 battlefield: Test Plains x4, Test Bear x1, Test Blade x1
+    and seat 1 hand: Test Mantle x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Mantle" target seat 1 "Test Bear"
+    and auto pay
+    and all pass
+    and activate seat 1 "Test Blade" ability 1 target seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Bear" defender seat 2
+    and all pass
+    then seat 1 battlefield has Test Mantle x1, Test Blade x1
+    and seat 2 life is 15

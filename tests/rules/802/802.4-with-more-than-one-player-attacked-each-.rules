@@ -1,0 +1,26 @@
+rule 802.4
+title With more than one player attacked, each defending player declares blockers in turn
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Brute" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "with more than one player attacked, each defending player declares blockers in turn"
+    given seat 1 battlefield: Test Ogre x1, Test Brute x1
+    and seat 2 battlefield: Test Squire x1
+    and seat 3 battlefield: Test Wall x1
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Ogre" defender seat 2 and "Test Brute" defender seat 3
+    given turn 1 declareblockers, seat 2
+    then expect refused block "Test Squire" "Test Brute"
+    when block "Test Squire" "Test Ogre"
+    and block "Test Wall" "Test Brute"
+    and all pass
+    then seat 2 life is 20
+    and seat 3 life is 20
+    and seat 2 graveyard has Test Squire x1
+    and seat 3 battlefield has Test Wall x1
+    and seat 1 battlefield has Test Ogre x1, Test Brute x1

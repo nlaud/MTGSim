@@ -1,0 +1,16 @@
+rule 104.4b
+title A loop of mandatory actions that repeats a game state is a draw
+
+card "Test Forest" Land - Forest
+card "Test Sip" {G} Instant: You gain 1 life.
+card "Test Wane" {2}{B} Enchantment: Whenever you gain life, you lose 1 life.
+card "Test Wax" {2}{W} Enchantment: Whenever you lose life, you gain 1 life.
+
+test "a loop of mandatory actions that repeats a game state is a draw"
+    given seat 1 battlefield: Test Forest x1, Test Wane x1, Test Wax x1
+    and seat 1 hand: Test Sip x1
+    given turn 1 main1, seat 1
+    when cast "Test Sip"
+    and auto pay
+    and all pass
+    then the game is a draw

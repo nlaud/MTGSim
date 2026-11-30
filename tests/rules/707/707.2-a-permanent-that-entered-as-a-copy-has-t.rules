@@ -1,0 +1,22 @@
+rule 707.2
+title A permanent that entered as a copy has the activated abilities of what it copies, and can activate them
+
+card "Test Pinger" {1}{R} Creature - Goblin 1/1: {T}: ~ deals 1 damage to any target.
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+
+test "a permanent that entered as a copy has the activated abilities of what it copies, and can activate them"
+    given seat 1 battlefield: Test Pinger x1
+    and seat 1 hand: Test Mimic x1
+    given turn 1 main1, seat 1
+    when cast "Test Mimic"
+    and all pass
+    and choose copy seat 1 "Test Pinger"
+    then seat 1 battlefield has Test Pinger x1, Test Mimic x1
+    and seat 1 "Test Mimic" is 1/1
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when activate seat 1 "Test Pinger" target seat 2
+    and all pass
+    and activate seat 1 "Test Mimic" ability 0 target seat 2
+    and all pass
+    then seat 2 life is 18

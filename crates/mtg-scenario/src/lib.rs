@@ -1,8 +1,16 @@
 pub mod parser;
+pub mod rules;
 pub mod runner;
 
 pub use parser::{ScenarioCmd, parse_scenario};
-pub use runner::{run_scenario_commands, run_scenario_commands_with_cards};
+pub use rules::{
+    RulesFile, RulesFileResult, RulesStep, RulesSuiteResult, RulesTest, StepKind, TestResult,
+    TestStatus, parse_rules, parse_rules_file, run_rules_file, run_rules_suite,
+};
+pub use runner::{
+    dump_board_state, execute_step, format_side_by_side, run_scenario_commands,
+    run_scenario_commands_with_cards,
+};
 
 use anyhow::Result;
 use std::path::Path;

@@ -1,0 +1,19 @@
+rule 702
+title Evergreen keywords
+
+card "Test Bird" {1}{W} Creature - Bird 2/2: Flying. Lifelink.
+card "Test Spider" {1}{G} Creature - Spider 1/3: Reach. Deathtouch.
+
+test "evergreen keywords"
+    given seat 1 battlefield: Test Bird x1
+    and seat 2 battlefield: Test Spider x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Bird" defender seat 2
+    given turn 1 declareblockers, seat 2
+    when block "Test Spider" "Test Bird"
+    and all pass
+    then seat 1 life is 22
+    and seat 1 graveyard has Test Bird x1
+    and seat 2 battlefield has Test Spider x1

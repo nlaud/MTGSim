@@ -1,0 +1,24 @@
+rule 611.3a
+title The Aura stays attached to a creature its controller now controls, and control reverts when it leaves
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Smite" {U} Instant: Destroy target enchantment.
+
+test "the aura stays attached to a creature its controller now controls, and control reverts when it leaves"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Thief x1, Test Smite x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when cast "Test Thief" target seat 2 "Test Bear"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Thief x1
+    when cast "Test Smite" target seat 1 "Test Thief"
+    and auto pay
+    and all pass
+    then seat 1 battlefield has Test Bear x0
+    and seat 2 battlefield has Test Bear x1
+    and seat 1 graveyard has Test Thief x1

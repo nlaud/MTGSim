@@ -1,0 +1,18 @@
+rule 702.111b
+title A creature with menace can't be blocked except by two or more creatures
+
+card "Test Brute" {2}{R} Creature - Ogre 3/3: Menace.
+card "Test Recruit" {W} Creature - Soldier 2/2
+
+test "a creature with menace can't be blocked except by two or more creatures"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Recruit x3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Brute" defender seat 2
+    given turn 1 declareblockers, seat 2
+    then expect refused block "Test Recruit" "Test Brute" x1
+    when block "Test Recruit" "Test Brute" x2
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Brute x1

@@ -1,0 +1,13 @@
+rule 122.1
+title Counters put on one object of a pile go on that object alone, which splits off the pile
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bless" {0} Sorcery: Put two +1/+1 counters on target creature. You gain 1 life.
+
+test "counters put on one object of a pile go on that object alone, which splits off the pile"
+    given seat 1 battlefield: Test Bear x2
+    and seat 1 hand: Test Bless x1
+    given turn 1 main1, seat 1
+    when cast "Test Bless" target seat 1 "Test Bear"
+    and all pass
+    then expect seat 1 piles "Test Bear": 2

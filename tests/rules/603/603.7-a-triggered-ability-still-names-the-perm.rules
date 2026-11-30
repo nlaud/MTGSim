@@ -1,0 +1,14 @@
+rule 603.7
+title A triggered ability still names the permanent it came from when it resolves
+
+card "Test Plains" Land - Plains
+card "Test Wisp" {1} Creature - Spirit 1/1: When this creature enters, sacrifice this creature.
+
+test "a triggered ability still names the permanent it came from when it resolves"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Wisp x1
+    given turn 1 main1, seat 1
+    when cast "Test Wisp"
+    and auto pay
+    and all pass
+    then seat 1 graveyard has Test Wisp x1

@@ -1,0 +1,14 @@
+rule 400.7
+title Returning one card of a graveyard pile to the hand leaves the other cards of the pile in the graveyard
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Rebirth" {0} Instant: Return target Bear card from your graveyard to your hand. You gain 1 life.
+
+test "returning one card of a graveyard pile to the hand leaves the other cards of the pile in the graveyard"
+    given seat 1 graveyard: Test Bear x2
+    and seat 1 hand: Test Rebirth x1
+    given turn 1 main1, seat 1
+    when cast "Test Rebirth" target seat 1 "Test Bear"
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 graveyard has Test Bear x1, Test Rebirth x1

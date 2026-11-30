@@ -1,0 +1,20 @@
+rule 511.3
+title After combat, blocked attackers join their pile again
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "after combat, blocked attackers join their pile again"
+    given seat 1 battlefield: Test Bear x3
+    and seat 2 battlefield: Test Wall x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when attack "Test Bear" x3 defender seat 2
+    given turn 1 declareblockers, seat 2
+    when block "Test Wall" "Test Bear" x1
+    and all pass
+    then seat 2 life is 16
+    when pass
+    and pass
+    then expect seat 1 piles "Test Bear": 1
+    and expect seat 2 piles "Test Wall": 2

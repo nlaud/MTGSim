@@ -1,0 +1,19 @@
+rule 710
+title A flip card flips and uses its flipped characteristics
+
+card "Test Acolyte" {1}{R} Creature - Human Monk 1/1: {1}: Flip ~.
+card "Test Zealot" Legendary Creature - Human Monk 3/3
+card "Test Mountain" Land - Mountain
+multiface flip "Test Acolyte" = "Test Acolyte" + "Test Zealot"
+
+test "a flip card flips and uses its flipped characteristics"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Acolyte x1
+    given turn 1 main1, seat 1
+    when cast "Test Acolyte"
+    and auto pay
+    and all pass
+    given turn 3 main1, seat 1
+    when activate seat 1 "Test Acolyte"
+    and all pass
+    then seat 1 battlefield has Test Zealot x1

@@ -1,0 +1,23 @@
+rule 509.1b
+title A spell that makes creatures unable to be blocked this turn
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Hush" {U} Sorcery: Creatures can't be blocked this turn.
+
+test "a spell that makes creatures unable to be blocked this turn"
+    given seat 1 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Hush x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when cast "Test Hush"
+    and auto pay
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when attack "Test Bear" defender seat 2
+    given turn 1 declareblockers, seat 2
+    then expect refused block "Test Wall" "Test Bear"
+    when all pass
+    then seat 2 life is 18
