@@ -1,4 +1,4 @@
-rule 611
+rule 611.1
 title Pumping one attacker of an attacking pile keeps both attackers in combat
 
 card "Test Mountain" Land - Mountain

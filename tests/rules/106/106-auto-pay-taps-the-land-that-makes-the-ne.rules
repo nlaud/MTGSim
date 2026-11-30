@@ -1,4 +1,4 @@
-rule 106
+rule 106.1
 title Auto pay taps the land that makes the needed color, not the first land it finds
 
 card "Test Mountain" Land - Mountain

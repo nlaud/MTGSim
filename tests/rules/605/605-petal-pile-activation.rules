@@ -1,4 +1,4 @@
-rule 605
+rule 605.1a
 title Petal pile activation
 
 card "Test Petal" {0} Artifact: {T}, Sacrifice Test Petal: Add one mana of any color.

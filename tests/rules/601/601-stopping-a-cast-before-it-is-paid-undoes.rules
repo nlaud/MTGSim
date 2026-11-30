@@ -1,4 +1,4 @@
-rule 601
+rule 601.2
 title Stopping a cast before it is paid undoes the mana abilities activated for it
 
 card "Test Swamp" Land - Swamp

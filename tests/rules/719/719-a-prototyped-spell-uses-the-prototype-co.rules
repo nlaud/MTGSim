@@ -1,4 +1,4 @@
-rule 718
+rule 719.1
 title A prototyped spell uses the prototype cost and power and toughness
 
 card "Test Golem" {5} Artifact Creature - Golem 5/5

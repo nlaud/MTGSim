@@ -12,6 +12,7 @@ mod parse_audit;
 mod parse_coverage;
 mod real_scenario;
 mod rules;
+mod rules_coverage;
 
 /// Returns the repository root, so that every task works from any directory.
 fn repo_root() -> PathBuf {
@@ -89,6 +90,21 @@ enum Commands {
         prefix: Option<String>,
     },
 
+    /// Evaluates rules coverage against local Comprehensive Rules text and tests/rules/manifest.toml
+    RulesCoverage {
+        /// Optional section to filter (e.g. "100" or "702")
+        #[arg(long)]
+        section: Option<String>,
+
+        /// Optional path to write coverage report as JSON
+        #[arg(long)]
+        json: Option<PathBuf>,
+
+        /// Automatically update manifest.toml tested/pending statuses based on .rules files
+        #[arg(long)]
+        fix: bool,
+    },
+
     /// Runs smoke test over cards in local SQLite database
     CardSmoke {
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
@@ -164,6 +180,14 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::RulesTest { prefix } => {
             rules::run_rules_test(&repo_root(), prefix.as_deref())?;
+        }
+        Commands::RulesCoverage { section, json, fix } => {
+            rules_coverage::run_rules_coverage(
+                &repo_root(),
+                section.as_deref(),
+                json.as_deref(),
+                fix,
+            )?;
         }
         Commands::CardSmoke {
             db,

@@ -1,4 +1,4 @@
-rule 608
+rule 608.2b
 title Mass destroy with mana value filter and per-color choice
 
 card "Test Forest" Land - Forest

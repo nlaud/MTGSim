@@ -50,7 +50,7 @@ Cards defined at file level are shared by every test in the file:
 ```
 card "Test Bear" {1}{G} Creature - Bear 2/2:
 card "Test Bolt" {R} Instant: Deals 3 damage to any target.
-card "Test Growth" {G} Instant: Target creature gets +3/+3 until end of turn.
+card "Test Growth" {G} Instant: Target synthetic creature gains +3/+3 until the end of turn.
 ```
 
 ### Tests and Steps

@@ -1,4 +1,4 @@
-rule 718.4
+rule 719.4
 title A prototype card put onto the battlefield without being cast has its normal characteristics,
 
 card "Test Golem" {5} Artifact Creature - Golem 5/4

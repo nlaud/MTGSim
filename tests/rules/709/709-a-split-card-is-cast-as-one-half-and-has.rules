@@ -1,4 +1,4 @@
-rule 709
+rule 709.2
 title A split card is cast as one half, and has both halves off the stack
 
 card "Test Spark" {R} Instant: ~ deals 2 damage to any target.

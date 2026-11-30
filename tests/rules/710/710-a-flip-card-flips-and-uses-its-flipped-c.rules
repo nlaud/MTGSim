@@ -1,4 +1,4 @@
-rule 710
+rule 710.1
 title A flip card flips and uses its flipped characteristics
 
 card "Test Acolyte" {1}{R} Creature - Human Monk 1/1: {1}: Flip ~.

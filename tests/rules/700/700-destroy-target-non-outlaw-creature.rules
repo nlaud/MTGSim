@@ -1,4 +1,4 @@
-rule 700
+rule 700.4
 title Destroy target non-outlaw creature
 
 card "Test Swamp" Land - Swamp

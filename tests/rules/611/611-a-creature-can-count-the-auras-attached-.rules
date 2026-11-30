@@ -1,4 +1,4 @@
-rule 611
+rule 611.1
 title A creature can count the Auras attached to it
 
 card "Test Plains" Land - Plains

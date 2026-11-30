@@ -1,4 +1,4 @@
-rule 715
+rule 716.1
 title An Adventure resolves to exile, and the creature is cast from exile later
 
 card "Test Knight" {1}{W} Creature - Human Knight 2/2

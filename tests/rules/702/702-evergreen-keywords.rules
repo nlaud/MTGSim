@@ -1,4 +1,4 @@
-rule 702
+rule 702.1
 title Evergreen keywords
 
 card "Test Bird" {1}{W} Creature - Bird 2/2: Flying. Lifelink.

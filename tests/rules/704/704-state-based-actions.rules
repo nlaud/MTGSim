@@ -1,4 +1,4 @@
-rule 704
+rule 704.1
 title State-based actions
 
 card "Test Bear" {1}{G} Creature - Bear 2/2

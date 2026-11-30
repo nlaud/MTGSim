@@ -1,4 +1,4 @@
-rule 106
+rule 106.1
 title Lands that auto pay taps join one pile of tapped copies once the spell resolves
 
 card "Test Swamp" Land - Swamp

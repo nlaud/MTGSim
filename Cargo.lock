@@ -1977,6 +1977,7 @@ dependencies = [
  "mtg-text",
  "regex",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",

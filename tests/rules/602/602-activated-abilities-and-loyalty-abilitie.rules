@@ -1,4 +1,4 @@
-rule 602
+rule 602.1
 title Activated abilities and loyalty abilities
 
 card "Test Chrono" {1}{U} Creature - Human Wizard 1/2: {T}: Draw a card. Activate only as a sorcery.

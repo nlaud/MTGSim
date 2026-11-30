@@ -1,4 +1,4 @@
-rule 712
+rule 712.1
 title A transformed permanent activates the abilities of the face that is up
 
 card "Test Dayseer" Creature - Human 1/1: {1}: Transform ~.\n{1}: You gain 1 life.

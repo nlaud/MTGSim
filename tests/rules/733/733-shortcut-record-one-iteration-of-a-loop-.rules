@@ -1,4 +1,4 @@
-rule 733
+rule 733.1
 title Shortcut: record one iteration of a loop and repeat it a million times
 
 card "Test Mirror Mage" {1}{U} Creature - Wizard 1/1: {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste.

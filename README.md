@@ -350,7 +350,10 @@ pnpm test
 pnpm build
 pnpm e2e
 cargo xtask content-check
+cargo xtask rules-coverage
 ```
+
+`cargo xtask rules-coverage` validates test coverage against `tests/rules/manifest.toml` and the local Comprehensive Rules text in `docs/rules/` (skipped with a clear message when the rules text file is not present locally).
 
 `pnpm e2e` builds the web app, starts the server and runs the browser test.
 Install the test browser once with `pnpm --filter web exec playwright install chromium`.
