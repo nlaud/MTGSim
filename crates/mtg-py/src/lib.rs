@@ -90,7 +90,7 @@ enum Ending {
     Truncated,
 }
 
-/// A game of Magic for 2 to 6 agents, played one decision at a time.
+/// A game of Magic for as many agents as its format allows, played one decision at a time.
 #[pyclass(unsendable)]
 struct MtgEnv {
     config: FormatConfig,

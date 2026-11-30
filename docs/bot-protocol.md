@@ -59,7 +59,7 @@ See `decisionRequest` and `decision` in `apps/web/src/generated` for every shape
 
 ## Multiplayer and Commander
 
-A game has 2 to 6 seats.
+A game has 2 seats or more, as many as its format allows: up to 6 for the constructed formats, Commander and Brawl, and up to 8 for Freeform.
 `hello` has `playerCount`, and `gameOver` has one placement for every seat.
 A seat that has left the game (it lost or conceded) never gets a decision request again, and its objects are gone from the views (rule 800.4a).
 
