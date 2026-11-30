@@ -1115,3 +1115,51 @@ fn rule_800_4i_actions_of_a_player_who_left_can_still_be_found() {
     game2.resolve_top_of_stack();
     assert_eq!(game2.players[0].life, &before + &Qty::from(3));
 }
+
+#[test]
+fn rule_800_4j_after_the_active_player_concedes_the_next_turn_has_a_main_phase_with_land_plays() {
+    let mut game = make_game(4, FreeMulligan::Multiplayer, true);
+    // Everyone keeps, and the starting player reaches their first main phase.
+    while matches!(game.advance(), DecisionRequest::Mulligan { .. }) {
+        game.submit(Decision::Keep).expect("keep");
+    }
+    let first = game.active_player;
+    loop {
+        game.advance();
+        if game.step == Step::PreCombatMain && game.priority_player == Some(first) {
+            break;
+        }
+        game.submit(Decision::PassPriority)
+            .expect("pass to the first main phase");
+    }
+
+    game.submit(Decision::Concede { seat: first })
+        .expect("the active player concedes");
+
+    // Everyone still in the game passes until the next player's first main phase.
+    let next = (first + 1) % 4;
+    for _ in 0..200 {
+        let request = game.advance();
+        if game.active_player == next
+            && game.step == Step::PreCombatMain
+            && request.seat() == Some(next)
+        {
+            let DecisionRequest::Priority { actions, .. } = &request else {
+                panic!("expected priority in the main phase, got {request:?}");
+            };
+            assert!(
+                actions
+                    .iter()
+                    .any(|a| matches!(a, mtg_core::PriorityAction::PlayLand { .. })),
+                "the next player can play a land in their main phase: {actions:?}"
+            );
+            check_game_invariants(&game).unwrap();
+            return;
+        }
+        game.submit(Decision::PassPriority).expect("pass");
+    }
+    panic!(
+        "never reached the next player's main phase: turn {}, active {}, step {:?}",
+        game.turn_number, game.active_player, game.step
+    );
+}
