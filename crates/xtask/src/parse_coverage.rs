@@ -183,30 +183,6 @@ fn replace_case_insensitive(text: &str, target: &str, replacement: &str) -> Stri
     result
 }
 
-/// Identifies the grammar module associated with a failing clause.
-pub fn clause_module(clause: &str) -> &'static str {
-    let lower = clause.trim().to_lowercase();
-    if lower.starts_with("when") || lower.starts_with("whenever") || lower.starts_with("at ") {
-        "trigger"
-    } else if lower.starts_with("if ") || lower.starts_with("as long as ") {
-        "condition"
-    } else if lower.starts_with("instead") || lower.contains(" would ") {
-        "replacement"
-    } else if lower.contains(':') || lower.starts_with('{') || lower.starts_with("pay ") {
-        "cost"
-    } else if lower.starts_with("as ~")
-        || lower.starts_with("~ enters")
-        || lower.contains("get +")
-        || lower.contains("gets +")
-        || lower.contains("have ")
-        || lower.contains("has ")
-    {
-        "static_ability"
-    } else {
-        "effect"
-    }
-}
-
 #[allow(dead_code)]
 pub fn evaluate_coverage(
     conn: &Connection,
@@ -460,8 +436,15 @@ pub fn evaluate_coverage_with_options(
 
     // Filter by module if requested
     if let Some(target_module) = options.module {
+        if !mtg_text::grammar::GRAMMAR_MODULES.contains(&target_module) {
+            anyhow::bail!(
+                "unknown grammar module '{target_module}', expected one of: {}",
+                mtg_text::grammar::GRAMMAR_MODULES.join(", ")
+            );
+        }
         pattern_groups.retain(|g| {
-            clause_module(&g.example) == target_module || clause_module(&g.key) == target_module
+            mtg_text::grammar::clause_module(&g.example) == target_module
+                || mtg_text::grammar::clause_module(&g.key) == target_module
         });
     }
 

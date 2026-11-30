@@ -2,7 +2,7 @@
 
 use crate::ast::*;
 use crate::error::ParseError;
-use crate::grammar::noun_phrase::{parse_noun_phrase, parse_value};
+use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::tokenize::Token;
 

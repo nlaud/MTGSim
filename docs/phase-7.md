@@ -65,6 +65,24 @@ Stream H1 implements `mtg-sim fuzz` with invariant checks after every decision a
 Stream H2 builds differential tests using invented cards and `cargo xtask rulings-scenarios` for Scryfall ruling skeletons.
 Stream H3 establishes `cargo xtask release-check` and `docs/release-checklist.md`.
 
+## File Ownership: Grammar (Wave 3)
+
+The grammar in `crates/mtg-text/src/grammar/` is split by clause kind.
+Each Wave 3 stream edits its own files and leaves the others alone.
+Stream C1 owns `trigger.rs` (trigger conditions) and `condition.rs` (intervening if, "as long as" and other conditions).
+Stream C2 owns the `effect/` folder (one-shot effects), with one file per verb family.
+The verb families are `clause.rs` (the dispatch over verbs), `token.rs`, `counters.rs`, `mana.rs`, `pump.rs`, `grant.rs` and `subject.rs`.
+A new verb family adds one file to `effect/` and one call in `effect/clause.rs`.
+Stream C3 owns `static_ability.rs`, `cost.rs` and `replacement.rs`.
+Stream C4 owns `object_phrase.rs` (noun phrases, filters and values) and `layout.rs` (sagas, classes, levelers, loyalty lines and the like).
+`sentence.rs` holds only the dispatch from a line to its ability kind, and every stream may add one line there.
+The keyword registry in `crates/mtg-text/src/registry/keywords/` has one file per keyword family.
+A new keyword adds one line to one small family file.
+A new family adds one file and one line to the table in `registry/keywords.rs`.
+`cargo xtask parse-coverage --module <name>` shows the gaps one module owns.
+The names are `trigger`, `condition`, `effect`, `static_ability`, `cost`, `replacement`, `object_phrase` and `layout`.
+`mtg_text::grammar::clause_module` decides which module owns a failing clause.
+
 ## Out of Scope
 
 Certain rules and variants are out of scope for Phase 7.

@@ -61,7 +61,8 @@ enum Commands {
         #[arg(long)]
         decks: bool,
 
-        /// Filter unparsed gaps by grammar module name
+        /// Filter unparsed gaps by grammar module: trigger, condition, effect, static_ability, cost,
+        /// replacement, object_phrase or layout
         #[arg(long)]
         module: Option<String>,
     },
