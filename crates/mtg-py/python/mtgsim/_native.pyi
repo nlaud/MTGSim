@@ -17,6 +17,7 @@ class MtgEnv:
         card_db: str = ".cache/cards.sqlite",
         data_dir: str = "data",
         max_turns: int = 60,
+        format: str = "freeform",
     ) -> None: ...
     def reset(self, seed: Optional[int] = None) -> None: ...
     @property

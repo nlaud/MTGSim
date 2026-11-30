@@ -112,6 +112,10 @@ pub struct CompactReplayFile {
     pub engine_version: String,
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
+    #[serde(default)]
+    pub commanders: Vec<Vec<String>>,
+    #[serde(default)]
+    pub companions: Vec<Option<String>>,
     pub seed: u64,
     pub decisions: Vec<CompactDecision>,
 }
@@ -123,6 +127,8 @@ impl CompactReplayFile {
             engine_version: file.engine_version.clone(),
             config: file.config.clone(),
             decks: file.decks.clone(),
+            commanders: file.commanders.clone(),
+            companions: file.companions.clone(),
             seed: file.seed,
             decisions: compress_decisions(&file.decisions),
         }
@@ -134,6 +140,8 @@ impl CompactReplayFile {
             engine_version: self.engine_version.clone(),
             config: self.config.clone(),
             decks: self.decks.clone(),
+            commanders: self.commanders.clone(),
+            companions: self.companions.clone(),
             seed: self.seed,
             decisions: expand_decisions(&self.decisions),
         }

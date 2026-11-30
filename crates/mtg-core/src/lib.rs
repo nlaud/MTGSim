@@ -7,6 +7,7 @@ pub mod attachments;
 pub mod casting;
 pub mod catalog;
 pub mod combat;
+pub mod commander;
 pub mod continuous;
 pub mod copy;
 pub mod decision;
@@ -41,6 +42,7 @@ pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{
     AttackDeclaration, AttackTarget, BlockDeclaration, CombatDamageEvent, CombatDamageTarget,
 };
+pub use commander::CommanderView;
 pub use continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId, LayerTraceStep};
 pub use decision::{
     BlockAssignment, BlockedCard, CastBlock, Decision, DecisionError, DecisionRequest, GameOver,
@@ -56,7 +58,7 @@ pub use mana_pool::ManaPool;
 pub use mtg_ir::Qty;
 pub use object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 pub use replacement::{PendingEvent, ReplacementEffectRecord};
-pub use replay::{FormatConfig, ReplayFile, replay};
+pub use replay::{CommanderRules, FormatConfig, FreeMulligan, ReplayFile, SeatDeck, replay};
 pub use resolution::{ResolutionContext, StepResult, StepResultItem};
 pub use rng::Rng;
 pub use support::{Unsupported, engine_supports};

@@ -46,6 +46,8 @@ fn run(ctx: &TestContext, players: usize, games: u64) -> (BatchSpec, Vec<GameRec
         },
         catalog,
         deck_table: decks[..players].to_vec(),
+        commander_table: Vec::new(),
+        companion_table: Vec::new(),
         entrants: EntrantSchedule::Fixed(entrants),
     };
     let mut records = Vec::new();

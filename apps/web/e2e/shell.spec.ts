@@ -25,7 +25,7 @@ test('app shell loads and displays engine version', async ({ page, request }) =>
   await expect(page.getByRole('link', { name: 'Decks' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Start a New Game' })).toBeVisible();
 
-  const footer = page.getByRole('status');
+  const footer = page.locator('footer.footer');
   await expect(footer).toBeVisible();
   await expect(footer).toContainText(`Engine ${expectedVersion}`);
 

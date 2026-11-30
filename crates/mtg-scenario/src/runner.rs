@@ -3,8 +3,9 @@ use anyhow::{Result, anyhow};
 use mtg_core::combat::{BlockerDamage, CopyDamage, DamageAssignment};
 use mtg_core::decision::BlockAssignment;
 use mtg_core::{
-    CardDef, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId, ObjectKind,
-    ObjectState, Phase, PlayerId, PriorityAction, Qty, SimpleCatalog, Step, TargetChoice,
+    CardDef, Decision, DecisionRequest, FormatConfig, FreeMulligan, Game, GameStage, GroupId,
+    ObjectKind, ObjectState, Phase, PlayerId, PriorityAction, Qty, SimpleCatalog, Step,
+    TargetChoice,
 };
 use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
@@ -87,12 +88,31 @@ pub fn run_scenario_commands_with_cards(
             | ScenarioCmd::StartOfTurn { seat }
             | ScenarioCmd::ExpectMana { seat, .. }
             | ScenarioCmd::ExpectZone { seat, .. }
-            | ScenarioCmd::ExpectZoneEmpty { seat, .. } => {
+            | ScenarioCmd::ExpectZoneEmpty { seat, .. }
+            | ScenarioCmd::Concede { seat }
+            | ScenarioCmd::ExpectPlayerLost { seat } => {
                 if *seat > max_seat {
                     max_seat = *seat;
                 }
             }
             _ => {}
+        }
+    }
+
+    let mut attack_multiple_players = true;
+    let mut free_mulligan = FreeMulligan::Multiplayer;
+    for cmd in &cmds {
+        if let ScenarioCmd::Option { name, value } = cmd {
+            if name == "attack_multiple_players" {
+                attack_multiple_players = value.parse::<bool>()?;
+            } else if name == "free_mulligan" {
+                free_mulligan = match value.to_lowercase().as_str() {
+                    "never" => FreeMulligan::Never,
+                    "multiplayer" => FreeMulligan::Multiplayer,
+                    "always" => FreeMulligan::Always,
+                    _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
+                };
+            }
         }
     }
 
@@ -103,12 +123,19 @@ pub fn run_scenario_commands_with_cards(
         player_count: max_seat,
         starting_life: Qty::from(20),
         starting_hand_size: 0,
+        attack_multiple_players,
+        free_mulligan,
         ..FormatConfig::default()
     };
 
     let empty_decks = vec![Vec::new(); max_seat];
-    let mut game = Game::new(config, empty_decks, 42, catalog.clone())
-        .map_err(|e| anyhow!("Failed to create game: {e}"))?;
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(empty_decks),
+        42,
+        catalog.clone(),
+    )
+    .map_err(|e| anyhow!("Failed to create game: {e}"))?;
 
     // Clear auto-drawn hands or libraries and start directly in Play stage
     for p in &mut game.players {
@@ -124,7 +151,18 @@ pub fn run_scenario_commands_with_cards(
             return Err(anyhow!("Effect mismatch: {mismatch}"));
         }
         match cmd {
-            ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } => {}
+            ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } | ScenarioCmd::Option { .. } => {}
+            ScenarioCmd::Concede { seat } => {
+                let s = seat - 1;
+                game.submit(Decision::Concede { seat: s })
+                    .map_err(|e| anyhow!("Failed to concede seat {seat}: {e}"))?;
+            }
+            ScenarioCmd::ExpectPlayerLost { seat } => {
+                let s = seat - 1;
+                if !game.players.get(s).is_some_and(|p| p.lost) {
+                    return Err(anyhow!("Expected seat {seat} to have lost"));
+                }
+            }
             ScenarioCmd::SetLife { seat, life } => {
                 let s = seat - 1;
                 game.players[s].life = Qty::from(life);

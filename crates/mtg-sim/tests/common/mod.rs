@@ -148,6 +148,7 @@ pub fn mirror_match(
             starting_hand_size: 7,
             max_hand_size: 7,
             player_count: 2,
+            ..Default::default()
         },
         caps: GameCaps {
             max_turns: 60,
@@ -156,6 +157,8 @@ pub fn mirror_match(
         },
         catalog,
         deck_table: vec![deck],
+        commander_table: Vec::new(),
+        companion_table: Vec::new(),
         entrants: EntrantSchedule::Pool(vec![
             Entrant::new(0, tested, "tested"),
             Entrant::new(0, opponent, "opponent"),

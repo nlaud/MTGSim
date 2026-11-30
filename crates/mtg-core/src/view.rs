@@ -78,6 +78,9 @@ pub struct ObjectViewState {
     /// Whether the spell on the stack was cast with flashback (rule 702.34).
     #[serde(default)]
     pub cast_with_flashback: bool,
+    /// Which commander this card is, when it is one (rule 903.3).
+    #[serde(default)]
+    pub commander: Option<usize>,
 }
 
 /// Sanitized view of a counted group.
@@ -145,6 +148,7 @@ impl GroupView {
                 chosen_modes: g.state.chosen_modes.clone(),
                 kicker_paid: g.state.kicker_paid,
                 cast_with_flashback: g.state.cast_with_flashback,
+                commander: g.state.commander,
             },
         }
     }
@@ -167,6 +171,9 @@ pub struct PlayerSeatView {
     /// can cast them now or not. Each names a group of the graveyard or exile.
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
+    /// Whether this player has left the game: they lost or conceded (rule 800.4a).
+    #[serde(default)]
+    pub has_left: bool,
 }
 
 /// Complete game view visible to a single seat (with hidden info masked).
@@ -185,6 +192,17 @@ pub struct SeatView {
     pub stack: Vec<GroupView>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
+    /// Each commander: how often it was cast from the command zone, its tax now and the combat
+    /// damage each player took from it (rules 903.8 and 903.10a).
+    #[serde(default)]
+    pub commanders: Vec<crate::commander::CommanderView>,
+    /// The combat damage from one commander that makes a player lose (rule 903.10a), when the
+    /// format has that rule.
+    #[serde(default)]
+    pub commander_damage_limit: Option<Qty>,
+    /// The revealed companions that wait outside the game (rule 702.139a).
+    #[serde(default)]
+    pub outside_game: Vec<GroupView>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -209,6 +227,9 @@ pub struct PlayerFullView {
     /// can cast them now or not. Each names a group of the graveyard or exile.
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
+    /// Whether this player has left the game: they lost or conceded (rule 800.4a).
+    #[serde(default)]
+    pub has_left: bool,
 }
 
 /// The characteristics one permanent has now, after every continuous effect (rule 613): the
@@ -248,6 +269,17 @@ pub struct FullView {
     pub stack: Vec<Group>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
+    /// Each commander: how often it was cast from the command zone, its tax now and the combat
+    /// damage each player took from it (rules 903.8 and 903.10a).
+    #[serde(default)]
+    pub commanders: Vec<crate::commander::CommanderView>,
+    /// The combat damage from one commander that makes a player lose (rule 903.10a), when the
+    /// format has that rule.
+    #[serde(default)]
+    pub commander_damage_limit: Option<Qty>,
+    /// The revealed companions that wait outside the game (rule 702.139a).
+    #[serde(default)]
+    pub outside_game: Vec<Group>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving, rather than an object
     /// going on it. A client that passes priority for a player holds it after a resolution.
@@ -301,6 +333,7 @@ impl Game {
                 library_count: p.library.total_count(),
                 graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                has_left: p.lost,
             })
             .collect();
 
@@ -338,6 +371,14 @@ impl Game {
                 .iter()
                 .map(GroupView::from_group)
                 .collect(),
+            commanders: self.commander_views(),
+            commander_damage_limit: self.commander_damage_limit(),
+            outside_game: self
+                .outside_game
+                .groups
+                .iter()
+                .map(GroupView::from_group)
+                .collect(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
@@ -357,6 +398,7 @@ impl Game {
                 library: p.library.runs.clone(),
                 graveyard: p.graveyard.runs.clone(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                has_left: p.lost,
             })
             .collect();
 
@@ -402,6 +444,9 @@ impl Game {
             stack: self.stack.runs.clone(),
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
+            commanders: self.commander_views(),
+            commander_damage_limit: self.commander_damage_limit(),
+            outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
@@ -426,6 +471,8 @@ impl Game {
     pub fn group_name(&self, gid: GroupId) -> String {
         self.battlefield
             .find(gid)
+            .or_else(|| self.command.find(gid))
+            .or_else(|| self.outside_game.find(gid))
             .map(|g| self.object_name(&g.state))
             .or_else(|| self.lki.get(gid).map(|s| self.object_name(&s.state)))
             .unwrap_or_else(|| "a permanent".to_string())
@@ -575,6 +622,8 @@ impl Game {
             engine_version: crate::ENGINE_VERSION.to_string(),
             config: self.config.clone(),
             decks: self.decks.clone(),
+            commanders: self.commanders.clone(),
+            companions: self.companions.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),
         }

@@ -27,7 +27,13 @@ function tileFace(id: GroupId, part?: string): Element | null {
 
 function element(to: CombatLink['to']): Element | null {
   if (to.kind === 'group') return tileFace(to.id, to.part);
-  return document.querySelector(`.seat[data-seat="${to.seat.toString()}"] .who .life`);
+  const seat = document.querySelector(`.seat[data-seat="${to.seat.toString()}"]`);
+  return (
+    seat?.querySelector('.seat-header') ??
+    seat?.querySelector('.who .life') ??
+    seat?.querySelector('.who') ??
+    null
+  );
 }
 
 /**
@@ -36,10 +42,11 @@ function element(to: CombatLink['to']): Element | null {
  */
 function aimEnd(from: DOMRect, pointer: Point, role: CombatLink['role']): Point | null {
   const under = document.elementFromPoint(pointer.x, pointer.y);
+  const header = under?.closest('.seat-header.target-legal, .who.target-legal');
   const onto =
     role === 'block'
       ? under?.closest('.bf-tile.attacking')?.querySelector('.face')
-      : under?.closest('.who.target-legal')?.querySelector('.life');
+      : (header?.querySelector('.life') ?? header);
   if (onto) {
     const b = onto.getBoundingClientRect();
     return edgePoint(b, center(from));

@@ -109,7 +109,13 @@ fn setup_game(catalog: Arc<SimpleCatalog>) -> Game {
         starting_hand_size: 0,
         ..FormatConfig::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 42, catalog).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        42,
+        catalog,
+    )
+    .expect("game new");
     game.stage = mtg_core::GameStage::Play;
     game.turn_number = 1;
     game.phase = mtg_core::Phase::PreCombatMain;

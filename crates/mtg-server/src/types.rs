@@ -14,6 +14,11 @@ pub struct CreateGameRequest {
     #[ts(type = "number | null")]
     pub seed: Option<u64>,
     pub config: Option<FormatConfig>,
+    /// The format to play. Without a config, the server builds the game rules from the format
+    /// (or from the decks, when they all share a format) and the number of seats.
+    #[serde(default)]
+    #[ts(optional)]
+    pub format: Option<FormatKey>,
     /// One entry per seat: `null` for a human or outside client, or a built-in bot name
     /// (`random`, `heuristic`, `search`) that the server plays itself.
     #[serde(default)]
@@ -26,6 +31,12 @@ pub struct CreateGameRequest {
 #[ts(export, rename_all = "camelCase")]
 pub struct CreateGameResponse {
     pub game_id: String,
+    /// The format whose rules the game uses.
+    pub format: FormatKey,
+    /// Why the game uses these rules, when the choice was not obvious.
+    #[serde(default)]
+    #[ts(optional)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]

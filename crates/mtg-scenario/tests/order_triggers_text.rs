@@ -39,7 +39,13 @@ fn order_triggers_request_names_each_ability_by_its_text() {
         starting_hand_size: 0,
         ..FormatConfig::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 42, Arc::new(catalog)).expect("game");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        42,
+        Arc::new(catalog),
+    )
+    .expect("game");
     game.stage = mtg_core::GameStage::Play;
     game.turn_number = 1;
     game.phase = mtg_core::Phase::PreCombatMain;
@@ -131,7 +137,13 @@ fn order_triggers_request_names_a_granted_trigger_by_its_text() {
         starting_hand_size: 0,
         ..FormatConfig::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 42, Arc::new(catalog)).expect("game");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        42,
+        Arc::new(catalog),
+    )
+    .expect("game");
     game.stage = mtg_core::GameStage::Play;
     game.turn_number = 1;
     game.phase = mtg_core::Phase::PreCombatMain;

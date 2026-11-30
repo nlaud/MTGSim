@@ -31,6 +31,7 @@ export function makeObjectState(overrides: Partial<ObjectState> = {}): ObjectSta
     xValue: null,
     castWithFlashback: false,
     kickerPaid: false,
+    commander: null,
     ...overrides,
   };
 }
@@ -66,6 +67,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     chosenModes: [],
     kickerPaid: false,
     castWithFlashback: false,
+    commander: null,
     ...overrides,
   };
 }

@@ -26,9 +26,11 @@ async fn run_hidden_info_determinization_check(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
 
-    let mut game = Game::new(config, decks, seed, catalog).expect("create game");
+    let mut game = Game::new(config, mtg_core::SeatDeck::from_mains(decks), seed, catalog)
+        .expect("create game");
     let mut heuristic_bots: Vec<HeuristicBot> =
         (0..player_count).map(|_| HeuristicBot::new()).collect();
     let mut game_bot_rng = Rng::seed_from_u64(seed ^ 0x12345678);
@@ -209,11 +211,12 @@ async fn test_measure_search_bot_decision_time() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
 
     let mut game = Game::new(
         config,
-        vec![green.cards.clone(), red.cards.clone()],
+        mtg_core::SeatDeck::from_mains(vec![green.cards.clone(), red.cards.clone()]),
         12345,
         catalog,
     )

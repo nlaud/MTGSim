@@ -18,6 +18,7 @@ import type { ReplacementOption } from "./ReplacementOption";
 import type { TargetChoice } from "./TargetChoice";
 import type { TargetSpec } from "./TargetSpec";
 import type { TriggerGroupView } from "./TriggerGroupView";
+import type { ZoneId } from "./ZoneId";
 
 /**
  * A request from the engine for a player to make a choice.
@@ -144,7 +145,15 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseCopy", seat: number, 
+text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
+/**
+ * Which commander it is.
+ */
+commander: number, 
+/**
+ * The zone it is in now, or is about to go to when it would go to a hand or library.
+ */
+zone: ZoneId, } | { "kind": "chooseCopy", seat: number, 
 /**
  * The permanent that is entering.
  */

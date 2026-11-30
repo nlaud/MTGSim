@@ -129,6 +129,27 @@ impl Game {
                 });
             }
         }
+        // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
+        for group in &self.command.groups {
+            if group.state.owner.0 == seat
+                && let Some(commander) = group.state.commander
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+            {
+                let tax = ManaCost {
+                    generic: self.commander_tax(commander),
+                    ..ManaCost::default()
+                };
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.add(&tax)],
+                });
+            }
+        }
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
@@ -152,10 +173,14 @@ impl Game {
     /// The groups of the cards outside the hand that a seat has a way to cast, whether it can
     /// cast them now or not, so a client can show them with the hand.
     pub fn castable_outside_hand_ids(&self, seat: usize) -> Vec<GroupId> {
-        self.castable_outside_hand(seat)
+        let mut ids: Vec<GroupId> = self
+            .castable_outside_hand(seat)
             .into_iter()
             .map(|c| c.group_id)
-            .collect()
+            .collect();
+        // The companion waits outside the game to be taken (rule 116.2g).
+        ids.extend(self.waiting_companion(seat));
+        ids
     }
 
     /// The cards in the hand, and the cards outside it the seat has a way to cast, that
@@ -165,9 +190,9 @@ impl Game {
     pub fn blocked_cards(&self, seat: usize, actions: &[PriorityAction]) -> Vec<BlockedCard> {
         let usable = |id: GroupId| {
             actions.iter().any(|a| match a {
-                PriorityAction::PlayLand { group_id } | PriorityAction::CastSpell { group_id } => {
-                    *group_id == id
-                }
+                PriorityAction::PlayLand { group_id }
+                | PriorityAction::CastSpell { group_id }
+                | PriorityAction::TakeCompanion { group_id } => *group_id == id,
                 PriorityAction::ActivateAbility { .. } => false,
             })
         };
@@ -216,6 +241,20 @@ impl Game {
                     reason,
                 });
             }
+        }
+        if let Some(companion) = self.waiting_companion(seat)
+            && !usable(companion)
+        {
+            let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
+            let reason = if main_phase && seat == self.active_player && self.stack.runs.is_empty() {
+                CastBlock::NotEnoughMana
+            } else {
+                CastBlock::WrongTiming
+            };
+            blocked.push(BlockedCard {
+                group_id: companion,
+                reason,
+            });
         }
         blocked
     }
@@ -283,6 +322,15 @@ impl Game {
                     group_id: c.group_id,
                 });
             }
+        }
+
+        // 2c. The companion, a special action (rule 116.2g).
+        if let Some(companion) = self.waiting_companion(seat)
+            && self.companion_action_legal(seat, companion)
+        {
+            actions.push(PriorityAction::TakeCompanion {
+                group_id: companion,
+            });
         }
 
         // 3. Activate non-mana ability (rule 602, 606)

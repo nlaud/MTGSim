@@ -22,8 +22,15 @@ fn new_game(catalog: SimpleCatalog) -> Game {
         starting_life: Qty::from(20),
         starting_hand_size: 0,
         max_hand_size: 7,
+        ..Default::default()
     };
-    let mut game = Game::new(config, vec![vec![], vec![]], 7, Arc::new(catalog)).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![vec![], vec![]]),
+        7,
+        Arc::new(catalog),
+    )
+    .expect("game new");
     game.stage = GameStage::Play;
     game.turn_number = 1;
     game.phase = Phase::PreCombatMain;

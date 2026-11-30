@@ -1,5 +1,6 @@
 //! Deck validation against format rules and card database.
 
+use crate::commander_deck::{EntryDetail, check_commander_rules, check_companion_rules};
 use crate::db::CardDatabase;
 use crate::decklist::{DeckSection, ParsedDecklist};
 use crate::format::{FormatKey, card_copy_limit};
@@ -66,6 +67,8 @@ pub fn validate_deck(
     format: FormatKey,
     db: Option<&CardDatabase>,
 ) -> ValidationReport {
+    let format_preset = format.format(2);
+    let deck_rules = &format_preset.deck;
     let mut resolved_entries = Vec::new();
     let mut problems = Vec::new();
 
@@ -99,6 +102,7 @@ pub fn validate_deck(
     let mut card_stats: HashMap<String, CardStats> = HashMap::new();
     let mut distinct_oracle_ids = HashSet::new();
     let mut distinct_unknown_names = HashSet::new();
+    let mut entry_details: Vec<EntryDetail> = Vec::new();
 
     for entry in &parsed.entries {
         match entry.section {
@@ -114,9 +118,10 @@ pub fn validate_deck(
         let mut resolved_oracle_id = None;
         let mut resolved_printing_id = None;
         let mut face_count = 1u32;
+        let mut card_detail_opt = None;
 
         // Section allowance check
-        if !format.allows_section(entry.section) {
+        if !deck_rules.allows_section(entry.section) {
             problems.push(ValidationProblem {
                 target: format!("Line {}", entry.line_number),
                 line_number: Some(entry.line_number),
@@ -203,7 +208,7 @@ pub fn validate_deck(
 
                     // Legality check
                     let mut is_restricted = false;
-                    if let Some(scryfall_key) = format.scryfall_key() {
+                    if let Some(scryfall_key) = deck_rules.legality_key {
                         let status = card
                             .legalities
                             .get(scryfall_key)
@@ -253,6 +258,8 @@ pub fn validate_deck(
                         is_restricted,
                     });
                     stats.total_qty += entry.quantity;
+
+                    card_detail_opt = Some(card);
                 }
             } else {
                 distinct_unknown_names.insert(fold_name(&entry.name));
@@ -281,6 +288,14 @@ pub fn validate_deck(
             flags.push("Not impl.".to_string());
         }
 
+        entry_details.push(EntryDetail {
+            line_number: entry.line_number,
+            section: entry.section,
+            quantity: entry.quantity,
+            typed_name: entry.name.clone(),
+            card: card_detail_opt,
+        });
+
         resolved_entries.push(ResolvedDeckEntry {
             line_number: entry.line_number,
             section: entry.section,
@@ -308,13 +323,21 @@ pub fn validate_deck(
         ) && stats.total_qty > limit
         {
             over_limit_oracle_ids.insert(oid.clone());
+            let message = if deck_rules.commander.is_some() {
+                format!(
+                    "Line {}: {} copies of {}. The limit is {} (rule 903.5b).",
+                    stats.first_line, stats.total_qty, stats.name, limit
+                )
+            } else {
+                format!(
+                    "{} copies of {}. The limit is {}.",
+                    stats.total_qty, stats.name, limit
+                )
+            };
             problems.push(ValidationProblem {
                 target: format!("Line {}", stats.first_line),
                 line_number: Some(stats.first_line),
-                message: format!(
-                    "{} copies of {}. The limit is {}.",
-                    stats.total_qty, stats.name, limit
-                ),
+                message,
                 is_unknown: false,
                 unknown_name: None,
                 candidates: None,
@@ -333,44 +356,61 @@ pub fn validate_deck(
     }
 
     // 3. Deck and sideboard size limits
-    if format == FormatKey::Commander {
-        let total = deck_count + commander_count;
-        if total != 100 {
-            problems.push(ValidationProblem {
-                target: "Deck".to_string(),
-                line_number: None,
-                message: format!("{total} cards. Commander decks must have exactly 100 cards."),
-                is_unknown: false,
-                unknown_name: None,
-                candidates: None,
-            });
-        }
-        if sideboard_count > 0 {
-            problems.push(ValidationProblem {
-                target: "Sideboard".to_string(),
-                line_number: None,
-                message: "Commander decks do not have a sideboard.".to_string(),
-                is_unknown: false,
-                unknown_name: None,
-                candidates: None,
-            });
-        }
-    } else if format != FormatKey::Freeform {
-        if deck_count < format.min_deck_size() {
+    if let Some(cmd_rules) = &deck_rules.commander {
+        let total = if cmd_rules.count_includes_commander {
+            deck_count + commander_count
+        } else {
+            deck_count
+        };
+        if total != deck_rules.min_size {
+            let rule_no = if format == FormatKey::Brawl {
+                "rule 903.12d"
+            } else {
+                "rule 903.5a"
+            };
             problems.push(ValidationProblem {
                 target: "Deck".to_string(),
                 line_number: None,
                 message: format!(
-                    "{} cards. The minimum is {}.",
-                    deck_count,
-                    format.min_deck_size()
+                    "{} cards. {} decks must have exactly {} cards ({}).",
+                    total,
+                    format.display_name(),
+                    deck_rules.min_size,
+                    rule_no
                 ),
                 is_unknown: false,
                 unknown_name: None,
                 candidates: None,
             });
         }
-        if let Some(max_sb) = format.max_sideboard_size()
+        if sideboard_count > 0 && deck_rules.sideboard_max == Some(0) {
+            problems.push(ValidationProblem {
+                target: "Sideboard".to_string(),
+                line_number: None,
+                message: format!(
+                    "{} decks do not have a sideboard (rule 903.5f).",
+                    format.display_name()
+                ),
+                is_unknown: false,
+                unknown_name: None,
+                candidates: None,
+            });
+        }
+    } else if deck_rules.min_size > 0 {
+        if deck_count < deck_rules.min_size {
+            problems.push(ValidationProblem {
+                target: "Deck".to_string(),
+                line_number: None,
+                message: format!(
+                    "{} cards. The minimum is {}.",
+                    deck_count, deck_rules.min_size
+                ),
+                is_unknown: false,
+                unknown_name: None,
+                candidates: None,
+            });
+        }
+        if let Some(max_sb) = deck_rules.sideboard_max
             && sideboard_count > max_sb
         {
             problems.push(ValidationProblem {
@@ -384,6 +424,36 @@ pub fn validate_deck(
                 unknown_name: None,
                 candidates: None,
             });
+        }
+    }
+
+    // 4. Commander rules (eligibility, count, pair validation, color identity, basic land types)
+    let mut illegal_lines = HashSet::new();
+    if let Some(cmd_rules) = &deck_rules.commander {
+        check_commander_rules(
+            format,
+            cmd_rules,
+            &entry_details,
+            commander_count,
+            &mut problems,
+            &mut illegal_lines,
+        );
+    }
+
+    // 5. Companion rules (rule 702.139)
+    check_companion_rules(
+        deck_rules,
+        &entry_details,
+        deck_count,
+        &mut problems,
+        &mut illegal_lines,
+    );
+
+    for entry in &mut resolved_entries {
+        if illegal_lines.contains(&entry.line_number)
+            && !entry.flags.contains(&"Illegal".to_string())
+        {
+            entry.flags.insert(0, "Illegal".to_string());
         }
     }
 
@@ -416,5 +486,872 @@ pub fn validate_deck(
         entries: resolved_entries,
         problems,
         totals,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commander_deck::*;
+    use crate::decklist::parse_decklist;
+    use tempfile::tempdir;
+
+    fn make_test_card(
+        oracle_id: &str,
+        name: &str,
+        type_line: &str,
+        oracle_text: &str,
+        power: Option<&str>,
+        toughness: Option<&str>,
+        color_identity: Vec<&str>,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "id": format!("print-{oracle_id}"),
+            "oracle_id": oracle_id,
+            "name": name,
+            "layout": "normal",
+            "mana_cost": "{2}",
+            "cmc": 2.0,
+            "type_line": type_line,
+            "oracle_text": oracle_text,
+            "power": power,
+            "toughness": toughness,
+            "color_identity": color_identity,
+            "legalities": {
+                "commander": "legal",
+                "brawl": "legal",
+                "modern": "legal"
+            },
+            "set": "tst",
+            "collector_number": oracle_id,
+        })
+    }
+
+    #[test]
+    fn test_is_eligible_commander() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        let legend_creature = make_test_card(
+            "00000000-0000-0000-0000-000000000001",
+            "Synthetic Hero",
+            "Legendary Creature - Human Soldier",
+            "",
+            Some("2"),
+            Some("2"),
+            vec!["W"],
+        );
+        db.insert_card_json(&legend_creature).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000001")
+            .unwrap()
+            .unwrap();
+        assert!(is_eligible_commander(&card, false));
+
+        let non_legend = make_test_card(
+            "00000000-0000-0000-0000-000000000002",
+            "Synthetic Soldier",
+            "Creature - Human Soldier",
+            "",
+            Some("1"),
+            Some("1"),
+            vec!["W"],
+        );
+        db.insert_card_json(&non_legend).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000002")
+            .unwrap()
+            .unwrap();
+        assert!(!is_eligible_commander(&card, false));
+
+        let legend_vehicle = make_test_card(
+            "00000000-0000-0000-0000-000000000003",
+            "Synthetic Sky Skiff",
+            "Legendary Artifact - Vehicle",
+            "Crew 1",
+            Some("3"),
+            Some("3"),
+            vec![],
+        );
+        db.insert_card_json(&legend_vehicle).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000003")
+            .unwrap()
+            .unwrap();
+        assert!(is_eligible_commander(&card, false));
+
+        let legend_planeswalker = make_test_card(
+            "00000000-0000-0000-0000-000000000004",
+            "Synthetic Walker",
+            "Legendary Planeswalker - Walker",
+            "+1: Draw a synthetic card.",
+            None,
+            None,
+            vec!["U"],
+        );
+        db.insert_card_json(&legend_planeswalker).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000004")
+            .unwrap()
+            .unwrap();
+        assert!(!is_eligible_commander(&card, false)); // Ineligible in regular Commander
+        assert!(is_eligible_commander(&card, true)); // Eligible in Brawl
+
+        let walker_commander = make_test_card(
+            "00000000-0000-0000-0000-000000000005",
+            "Synthetic Special Walker",
+            "Legendary Planeswalker - Walker",
+            "Synthetic Special Walker can be your commander.",
+            None,
+            None,
+            vec!["B"],
+        );
+        db.insert_card_json(&walker_commander).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000005")
+            .unwrap()
+            .unwrap();
+        assert!(is_eligible_commander(&card, false)); // Eligible because of text (rule 903.3a)
+    }
+
+    #[test]
+    fn test_basic_land_types_helper() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        let plains = make_test_card(
+            "00000000-0000-0000-0000-000000000010",
+            "Synthetic Plains",
+            "Basic Land - Plains",
+            "",
+            None,
+            None,
+            vec!["W"],
+        );
+        db.insert_card_json(&plains).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000010")
+            .unwrap()
+            .unwrap();
+        assert_eq!(get_basic_land_types(&card), vec![("Plains", "W")]);
+
+        let dual = make_test_card(
+            "00000000-0000-0000-0000-000000000011",
+            "Synthetic Tundra",
+            "Land - Plains Island",
+            "",
+            None,
+            None,
+            vec!["W", "U"],
+        );
+        db.insert_card_json(&dual).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000011")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            get_basic_land_types(&card),
+            vec![("Plains", "W"), ("Island", "U")]
+        );
+
+        let wastes = make_test_card(
+            "00000000-0000-0000-0000-000000000012",
+            "Synthetic Wastes",
+            "Basic Land",
+            "{T}: Add {C}.",
+            None,
+            None,
+            vec![],
+        );
+        db.insert_card_json(&wastes).expect("insert");
+        let card = db
+            .get_card("00000000-0000-0000-0000-000000000012")
+            .unwrap()
+            .unwrap();
+        assert!(get_basic_land_types(&card).is_empty());
+    }
+
+    #[test]
+    fn test_commander_validation_rules() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        // Insert test cards
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000101",
+            "White Commander",
+            "Legendary Creature - Soldier",
+            "",
+            Some("3"),
+            Some("3"),
+            vec!["W"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000102",
+            "White Knight",
+            "Creature - Knight",
+            "",
+            Some("2"),
+            Some("2"),
+            vec!["W"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000103",
+            "Blue Mage",
+            "Creature - Wizard",
+            "",
+            Some("1"),
+            Some("1"),
+            vec!["U"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000104",
+            "Synthetic Plains",
+            "Basic Land - Plains",
+            "",
+            None,
+            None,
+            vec!["W"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000105",
+            "Synthetic Mountain",
+            "Basic Land - Mountain",
+            "",
+            None,
+            None,
+            vec!["R"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000106",
+            "Synthetic Island",
+            "Basic Land - Island",
+            "",
+            None,
+            None,
+            vec!["U"],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000107",
+            "Colorless Golem",
+            "Legendary Artifact Creature - Golem",
+            "",
+            Some("4"),
+            Some("4"),
+            vec![],
+        ))
+        .unwrap();
+
+        db.insert_card_json(&make_test_card(
+            "00000000-0000-0000-0000-000000000108",
+            "Plain Walker",
+            "Legendary Planeswalker - Walker",
+            "",
+            None,
+            None,
+            vec!["W"],
+        ))
+        .unwrap();
+
+        // 1. Rule 903.5a: Commander deck must have exactly 100 cards
+        let deck_99 = "Commander\n1 White Commander\nDeck\n98 Synthetic Plains";
+        let parsed = parse_decklist(deck_99);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("99 cards") && p.message.contains("rule 903.5a"))
+        );
+
+        // 100 cards exact is legal for size
+        let deck_100 = "Commander\n1 White Commander\nDeck\n99 Synthetic Plains";
+        let parsed = parse_decklist(deck_100);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.5a"))
+        );
+
+        // 2. Rule 903.5b: Singleton non-basic cards
+        let deck_duplicate =
+            "Commander\n1 White Commander\nDeck\n2 White Knight\n97 Synthetic Plains";
+        let parsed = parse_decklist(deck_duplicate);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("White Knight") && p.message.contains("rule 903.5b"))
+        );
+
+        // 3. Rule 903.3 / 903.12c: Commander eligibility
+        let deck_bad_cmd = "Commander\n1 White Knight\nDeck\n99 Synthetic Plains";
+        let parsed = parse_decklist(deck_bad_cmd);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("White Knight is not eligible")
+                    && p.message.contains("rule 903.3"))
+        );
+
+        // Planeswalker in regular Commander fails 903.3
+        let deck_pw_cmd = "Commander\n1 Plain Walker\nDeck\n99 Synthetic Plains";
+        let parsed = parse_decklist(deck_pw_cmd);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.3"))
+        );
+
+        // Planeswalker in Brawl is legal (rule 903.12c) and Brawl size is 60 (rule 903.12d)
+        let deck_brawl = "Commander\n1 Plain Walker\nDeck\n59 Synthetic Plains";
+        let parsed = parse_decklist(deck_brawl);
+        let report = validate_deck(&parsed, FormatKey::Brawl, Some(&db));
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.12c"))
+        );
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.12d"))
+        );
+
+        // 4. Rule 903.5c: Color identity check
+        let deck_off_color = "Commander\n1 White Commander\nDeck\n1 Blue Mage\n98 Synthetic Plains";
+        let parsed = parse_decklist(deck_off_color);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("Blue Mage") && p.message.contains("rule 903.5c"))
+        );
+
+        // 5. Rule 903.5d: Basic land type producing outside color
+        let deck_bad_land =
+            "Commander\n1 White Commander\nDeck\n1 Synthetic Mountain\n98 Synthetic Plains";
+        let parsed = parse_decklist(deck_bad_land);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("Synthetic Mountain")
+                    && p.message.contains("rule 903.5d"))
+        );
+
+        // In regular Commander, colorless commander cannot have Plains (rule 903.5d)
+        let deck_colorless_cmd = "Commander\n1 Colorless Golem\nDeck\n99 Synthetic Plains";
+        let parsed = parse_decklist(deck_colorless_cmd);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.5d"))
+        );
+
+        // 6. Rule 903.12e: Brawl colorless commander basics
+        // In Brawl, colorless commander with all Plains is legal
+        let brawl_colorless_legal = "Commander\n1 Colorless Golem\nDeck\n59 Synthetic Plains";
+        let parsed = parse_decklist(brawl_colorless_legal);
+        let report = validate_deck(&parsed, FormatKey::Brawl, Some(&db));
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.12e") || p.message.contains("rule 903.5d"))
+        );
+
+        // In Brawl, colorless commander with Plains AND Islands violates rule 903.12e
+        let brawl_colorless_illegal =
+            "Commander\n1 Colorless Golem\nDeck\n30 Synthetic Plains\n29 Synthetic Island";
+        let parsed = parse_decklist(brawl_colorless_illegal);
+        let report = validate_deck(&parsed, FormatKey::Brawl, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.12e"))
+        );
+
+        // 7. Rule 903.5f: Sideboard not allowed in Commander
+        let deck_sideboard =
+            "Commander\n1 White Commander\nDeck\n99 Synthetic Plains\nSideboard\n1 White Knight";
+        let parsed = parse_decklist(deck_sideboard);
+        let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 903.5f"))
+        );
+    }
+
+    #[test]
+    fn test_companion_condition_parsing() {
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Each nonland card in your starting deck has a different name."
+            ),
+            Some(CompanionCondition::SingletonNonland)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Your starting deck contains only cards with even mana values."
+            ),
+            Some(CompanionCondition::EvenManaValues)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Your starting deck contains only cards with odd mana values and land cards."
+            ),
+            Some(CompanionCondition::OddManaValuesAndLands)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Your starting deck contains only cards with mana value 4 or greater and land cards."
+            ),
+            Some(CompanionCondition::MinManaValueAndLands(4))
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Each permanent card in your starting deck has mana value 1 or less."
+            ),
+            Some(CompanionCondition::MaxPermanentManaValue(1))
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Each creature card in your starting deck is a Fox, Moth, or Heron card."
+            ),
+            Some(CompanionCondition::CreatureTypes(vec![
+                "fox".to_string(),
+                "moth".to_string(),
+                "heron".to_string()
+            ]))
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Each nonland card in your starting deck shares a card type."
+            ),
+            Some(CompanionCondition::SharedCardType)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Each permanent card in your starting deck has an activated ability."
+            ),
+            Some(CompanionCondition::PermanentsHaveActivatedAbility)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - No card in your starting deck has more than one of the same mana symbol in its mana cost."
+            ),
+            Some(CompanionCondition::NoDuplicateManaSymbols)
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Your starting deck contains at least 15 cards more than the minimum deck size."
+            ),
+            Some(CompanionCondition::ExtraDeckSize(15))
+        );
+        assert_eq!(
+            parse_companion_condition(
+                "Companion - Your starting deck contains only nostalgic cards."
+            ),
+            Some(CompanionCondition::Unknown(
+                "Companion - Your starting deck contains only nostalgic cards.".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn test_commander_partner_pair_validation() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        let p_alpha = make_test_card(
+            "p-01",
+            "Partner Alpha",
+            "Legendary Creature - Human",
+            "Partner",
+            Some("2"),
+            Some("2"),
+            vec!["R"],
+        );
+        let p_beta = make_test_card(
+            "p-02",
+            "Partner Beta",
+            "Legendary Creature - Human",
+            "Partner",
+            Some("2"),
+            Some("2"),
+            vec!["U"],
+        );
+        let p_sol = make_test_card(
+            "p-03",
+            "Bonded Sol",
+            "Legendary Creature - Cleric",
+            "Partner with Bonded Luna",
+            Some("2"),
+            Some("2"),
+            vec!["W"],
+        );
+        let p_luna = make_test_card(
+            "p-04",
+            "Bonded Luna",
+            "Legendary Creature - Rogue",
+            "Partner with Bonded Sol",
+            Some("2"),
+            Some("2"),
+            vec!["B"],
+        );
+        let p_wrong = make_test_card(
+            "p-05",
+            "Bonded Terra",
+            "Legendary Creature - Warrior",
+            "Partner with Someone Else",
+            Some("2"),
+            Some("2"),
+            vec!["G"],
+        );
+        let ff_1 = make_test_card(
+            "p-06",
+            "Friend One",
+            "Legendary Creature - Human",
+            "Partner - Friends forever",
+            Some("2"),
+            Some("2"),
+            vec!["W"],
+        );
+        let ff_2 = make_test_card(
+            "p-07",
+            "Friend Two",
+            "Legendary Creature - Human",
+            "Partner - Friends forever",
+            Some("2"),
+            Some("2"),
+            vec!["B"],
+        );
+        let cs_1 = make_test_card(
+            "p-08",
+            "Char One",
+            "Legendary Creature - Ninja",
+            "Partner - Character select",
+            Some("2"),
+            Some("2"),
+            vec!["U"],
+        );
+        let folk_hero = make_test_card(
+            "p-09",
+            "Lantern Warden",
+            "Legendary Creature - Peasant",
+            "Choose a Background",
+            Some("2"),
+            Some("2"),
+            vec!["G"],
+        );
+        let bg_heritage = make_test_card(
+            "p-10",
+            "Hearth Upbringing",
+            "Legendary Enchantment - Background",
+            "Commander creatures you own get +1/+1.",
+            None,
+            None,
+            vec!["W"],
+        );
+        let doc_comp = make_test_card(
+            "p-11",
+            "Time Traveler",
+            "Legendary Creature - Human",
+            "Doctor's companion",
+            Some("2"),
+            Some("2"),
+            vec!["U"],
+        );
+        let time_lord_doc = make_test_card(
+            "p-12",
+            "The Professor",
+            "Legendary Creature - Time Lord Doctor",
+            "Vigilance",
+            Some("3"),
+            Some("4"),
+            vec!["W", "U"],
+        );
+        let normal_legend = make_test_card(
+            "p-13",
+            "Normal Legend",
+            "Legendary Creature - Knight",
+            "",
+            Some("2"),
+            Some("2"),
+            vec!["W"],
+        );
+
+        for c in [
+            &p_alpha,
+            &p_beta,
+            &p_sol,
+            &p_luna,
+            &p_wrong,
+            &ff_1,
+            &ff_2,
+            &cs_1,
+            &folk_hero,
+            &bg_heritage,
+            &doc_comp,
+            &time_lord_doc,
+            &normal_legend,
+        ] {
+            db.insert_card_json(c).expect("insert");
+        }
+
+        let c_alpha = db.get_card("p-01").unwrap().unwrap();
+        let c_beta = db.get_card("p-02").unwrap().unwrap();
+        let c_sol = db.get_card("p-03").unwrap().unwrap();
+        let c_luna = db.get_card("p-04").unwrap().unwrap();
+        let c_wrong = db.get_card("p-05").unwrap().unwrap();
+        let c_ff1 = db.get_card("p-06").unwrap().unwrap();
+        let c_ff2 = db.get_card("p-07").unwrap().unwrap();
+        let c_cs1 = db.get_card("p-08").unwrap().unwrap();
+        let c_folk = db.get_card("p-09").unwrap().unwrap();
+        let c_bg = db.get_card("p-10").unwrap().unwrap();
+        let c_doc_comp = db.get_card("p-11").unwrap().unwrap();
+        let c_doctor = db.get_card("p-12").unwrap().unwrap();
+        let c_normal = db.get_card("p-13").unwrap().unwrap();
+
+        // Plain partner pair is valid (rule 702.124a)
+        assert!(validate_commander_pair(&c_alpha, &c_beta).is_ok());
+
+        // Partner with reciprocal pair is valid (rule 702.124f)
+        assert!(validate_commander_pair(&c_sol, &c_luna).is_ok());
+
+        // Partner with non-reciprocal fails (rule 702.124f)
+        assert!(validate_commander_pair(&c_sol, &c_wrong).is_err());
+
+        // Friends forever pair is valid (rule 702.124g)
+        assert!(validate_commander_pair(&c_ff1, &c_ff2).is_ok());
+
+        // Different partner variants fail (rule 702.124)
+        assert!(validate_commander_pair(&c_ff1, &c_cs1).is_err());
+
+        // Mixed partner abilities fail (rule 702.124)
+        assert!(validate_commander_pair(&c_alpha, &c_ff1).is_err());
+
+        // Choose a Background + Background enchantment is valid (rule 702.124h)
+        assert!(validate_commander_pair(&c_folk, &c_bg).is_ok());
+        assert!(validate_commander_pair(&c_bg, &c_folk).is_ok());
+
+        // Choose a Background + normal creature fails (rule 702.124h)
+        assert!(validate_commander_pair(&c_folk, &c_normal).is_err());
+
+        // Doctor's companion + Time Lord Doctor is valid (rule 702.124m)
+        assert!(validate_commander_pair(&c_doc_comp, &c_doctor).is_ok());
+        assert!(validate_commander_pair(&c_doctor, &c_doc_comp).is_ok());
+
+        // Doctor's companion + normal creature fails (rule 702.124m)
+        assert!(validate_commander_pair(&c_doc_comp, &c_normal).is_err());
+
+        // Two normal commanders fail (rule 702.124)
+        assert!(validate_commander_pair(&c_normal, &c_normal).is_err());
+    }
+
+    #[test]
+    fn test_companion_deck_validation() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        let companion = serde_json::json!({
+            "id": "print-comp-01",
+            "oracle_id": "comp-01",
+            "name": "Synthetic Lantern Warden",
+            "layout": "normal",
+            "mana_cost": "{R/G}{R/G}",
+            "cmc": 2.0,
+            "type_line": "Creature - Lizard Scout",
+            "oracle_text": "Companion - Each permanent card in your starting deck has mana value 1 or less.",
+            "power": "1",
+            "toughness": "4",
+            "color_identity": ["R", "G"],
+            "legalities": { "commander": "legal", "modern": "legal" }
+        });
+
+        let cmc2_creature = serde_json::json!({
+            "id": "print-perm-02",
+            "oracle_id": "perm-02",
+            "name": "Synthetic Bear",
+            "layout": "normal",
+            "mana_cost": "{G}",
+            "cmc": 1.0,
+            "type_line": "Creature - Bear",
+            "oracle_text": "",
+            "power": "2",
+            "toughness": "2",
+            "color_identity": ["G"],
+            "legalities": { "commander": "legal", "modern": "legal" }
+        });
+
+        let cmc3_creature = serde_json::json!({
+            "id": "print-perm-03",
+            "oracle_id": "perm-03",
+            "name": "Synthetic Elephant",
+            "layout": "normal",
+            "mana_cost": "{3}",
+            "cmc": 3.0,
+            "type_line": "Creature - Elephant",
+            "oracle_text": "",
+            "power": "3",
+            "toughness": "3",
+            "color_identity": [],
+            "legalities": { "commander": "legal", "modern": "legal" }
+        });
+
+        let plains = serde_json::json!({
+            "id": "print-land-01",
+            "oracle_id": "land-01",
+            "name": "Synthetic Plains",
+            "layout": "normal",
+            "mana_cost": "",
+            "cmc": 0.0,
+            "type_line": "Basic Land - Plains",
+            "oracle_text": "{T}: Add {W}.",
+            "color_identity": ["W"],
+            "legalities": { "commander": "legal", "modern": "legal" }
+        });
+
+        let unknown_comp = serde_json::json!({
+            "id": "print-comp-02",
+            "oracle_id": "comp-02",
+            "name": "Synthetic Nostalgic",
+            "layout": "normal",
+            "mana_cost": "{3}",
+            "cmc": 3.0,
+            "type_line": "Creature - Chimera",
+            "oracle_text": "Companion - Your starting deck contains only nostalgic cards.",
+            "power": "3",
+            "toughness": "3",
+            "color_identity": [],
+            "legalities": { "commander": "legal", "modern": "legal" }
+        });
+
+        for c in [
+            &companion,
+            &cmc2_creature,
+            &cmc3_creature,
+            &plains,
+            &unknown_comp,
+        ] {
+            db.insert_card_json(c).expect("insert");
+        }
+
+        // 1. Deck obeying Lantern Warden condition in Modern (all permanents cmc <= 1)
+        let legal_modern =
+            "Companion\n1 Synthetic Lantern Warden\nDeck\n4 Synthetic Bear\n56 Synthetic Plains";
+        let parsed = parse_decklist(legal_modern);
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 702.139"))
+        );
+
+        // 2. Deck violating Lantern Warden condition in Modern (permanent cmc 3 in deck)
+        let illegal_modern = "Companion\n1 Synthetic Lantern Warden\nDeck\n1 Synthetic Elephant\n3 Synthetic Bear\n56 Synthetic Plains";
+        let parsed = parse_decklist(illegal_modern);
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("fails companion condition")
+                    && p.message.contains("rule 702.139"))
+        );
+
+        // 3. Unknown companion condition emits warning without marking illegal
+        let unknown_modern = "Companion\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
+        let parsed = parse_decklist(unknown_modern);
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert!(report.problems.iter().any(|p| {
+            p.message
+                .contains("Warning: companion condition not checked")
+                && p.message.contains("rule 702.139")
+        }));
+        assert_eq!(report.totals.illegal_count, 0);
+
+        // 4. Multiple companions violation (rule 702.139a)
+        let multi_comp = "Companion\n1 Synthetic Lantern Warden\n1 Synthetic Nostalgic\nDeck\n60 Synthetic Plains";
+        let parsed = parse_decklist(multi_comp);
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.message.contains("rule 702.139a"))
+        );
+
+        // 5. Card without companion in companion section (rule 702.139)
+        let not_comp = "Companion\n1 Synthetic Bear\nDeck\n60 Synthetic Plains";
+        let parsed = parse_decklist(not_comp);
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert!(report.problems.iter().any(|p| {
+            p.message.contains("does not have the companion ability")
+                && p.message.contains("rule 702.139")
+        }));
+    }
+
+    #[test]
+    fn test_four_invented_commander_decks_validate_legally() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+
+        for card_json in fake_scryfall::build_synthetic_cards("http://localhost:8080") {
+            db.insert_card_json(&card_json).expect("insert");
+        }
+
+        let decks = fake_scryfall::four_invented_commander_decks();
+        for (i, deck_text) in decks.iter().enumerate() {
+            let parsed = parse_decklist(deck_text);
+            assert!(
+                parsed.errors.is_empty(),
+                "Deck {i} parse errors: {:?}",
+                parsed.errors
+            );
+            let report = validate_deck(&parsed, FormatKey::Commander, Some(&db));
+            assert!(
+                report.problems.is_empty(),
+                "Deck {i} has unexpected problems: {:?}",
+                report.problems
+            );
+            assert_eq!(report.totals.illegal_count, 0, "Deck {i} has illegal cards");
+            assert_eq!(report.totals.unknown_count, 0, "Deck {i} has unknown cards");
+            assert_eq!(
+                report.totals.deck_count + report.totals.commander_count,
+                100,
+                "Deck {i} does not total 100 cards"
+            );
+        }
     }
 }

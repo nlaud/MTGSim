@@ -127,6 +127,11 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
                             .iter()
                             .find(|a| matches!(a, PriorityAction::CastSpell { .. }))
                     })
+                    .or_else(|| {
+                        usable
+                            .iter()
+                            .find(|a| matches!(a, PriorityAction::TakeCompanion { .. }))
+                    })
                     .copied(),
                 WireBot::Random => {
                     let n = usable.len() as u64 + 1;
@@ -138,6 +143,9 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
                     group_id: *group_id,
                 },
                 Some(PriorityAction::CastSpell { group_id }) => Decision::CastSpell {
+                    group_id: *group_id,
+                },
+                Some(PriorityAction::TakeCompanion { group_id }) => Decision::TakeCompanion {
                     group_id: *group_id,
                 },
                 Some(PriorityAction::ActivateAbility {
@@ -223,6 +231,7 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::PayWard { .. } => Decision::PayWard { pay: false },
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
         DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },
+        DecisionRequest::ChooseCommandZone { .. } => Decision::ChooseCommandZone { move_it: true },
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },
             None => Decision::PassPriority,

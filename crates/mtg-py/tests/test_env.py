@@ -121,8 +121,13 @@ def test_stepping_a_finished_game_raises(make_env):
 
 
 def test_bad_arguments(make_env, env_files):
+    # The format sets how many players a game can have: Freeform up to 8, Modern up to 6.
     with pytest.raises(ValueError):
-        mtgsim.MtgEnv(["synthetic-balanced"], players=5, **env_files)
+        mtgsim.MtgEnv(["synthetic-balanced"], players=9, **env_files)
+    with pytest.raises(ValueError):
+        mtgsim.MtgEnv(["synthetic-balanced"], players=7, format="modern", **env_files)
+    with pytest.raises(ValueError):
+        mtgsim.MtgEnv(["synthetic-balanced"], format="no-such-format", **env_files)
     with pytest.raises(ValueError):
         mtgsim.MtgEnv(["synthetic-balanced", "synthetic-balanced"], players=3, **env_files)
     with pytest.raises(ValueError):

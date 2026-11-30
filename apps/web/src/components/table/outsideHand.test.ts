@@ -14,6 +14,16 @@ describe('outsideHandCards', () => {
     ]);
   });
 
+  it('finds cards in the command zone and companions outside the game', () => {
+    const commander = makeGroupView(10);
+    const companion = makeGroupView(11);
+    const cards = outsideHandCards([11, 10], [], [], [commander], [companion]);
+    expect(cards).toEqual([
+      { group: companion, zone: 'companion' },
+      { group: commander, zone: 'command' },
+    ]);
+  });
+
   it('leaves out an id that names no group in those zones', () => {
     expect(outsideHandCards([7], [makeGroupView(1)], [], [])).toEqual([]);
   });

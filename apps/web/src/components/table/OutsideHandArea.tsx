@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { cardImageUrl } from '../../api';
 import type { CardDetail } from '../../generated/CardDetail';
+import type { CommanderView } from '../../generated/CommanderView';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import { formatQty } from '../cardStackUtils';
@@ -25,6 +26,10 @@ interface OutsideHandAreaProps {
   canAct: boolean;
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   onCastSpell: (groupId: GroupId) => void;
+  /** Takes the companion into the hand (rule 116.2g). */
+  onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
+  /** The commanders of the game, for the tax of each one in the command zone. */
+  commanders?: readonly CommanderView[] | undefined;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onLeaveCard?: (() => void) | undefined;
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -43,6 +48,8 @@ export function OutsideHandArea({
   canAct,
   onPlayLand,
   onCastSpell,
+  onTakeCompanion,
+  commanders = [],
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
@@ -72,6 +79,9 @@ export function OutsideHandArea({
   const castable = new Set(
     priority?.actions.flatMap((a) => (a.kind === 'castSpell' ? [a.groupId] : [])) ?? [],
   );
+  const takeable = new Set(
+    priority?.actions.flatMap((a) => (a.kind === 'takeCompanion' ? [a.groupId] : [])) ?? [],
+  );
   const playable = new Set(
     priority?.actions.flatMap((a) => (a.kind === 'playLand' ? [a.groupId] : [])) ?? [],
   );
@@ -81,6 +91,12 @@ export function OutsideHandArea({
     const info = getGroupCardInfo(group, cardCache);
     const canCast = castable.has(group.id);
     const canPlay = playable.has(group.id);
+    const canTake = takeable.has(group.id);
+    const commander =
+      zone === 'command'
+        ? commanders.find((c) => c.commander === group.state.commander)
+        : undefined;
+    const tax = commander ? Number(commander.tax) : 0;
     const zoomSrcs = zoomUrls(info);
     const gridUrl = info.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
 
@@ -89,6 +105,8 @@ export function OutsideHandArea({
         onCastSpell(group.id);
       } else if (canPlay) {
         onPlayLand(group.id, null);
+      } else if (canTake) {
+        onTakeCompanion?.(group.id);
       } else {
         showNote(priority ? castBlockText(blocked.get(group.id) ?? null) : NO_PRIORITY_TEXT);
         return;
@@ -97,12 +115,19 @@ export function OutsideHandArea({
       setResting(true);
     };
 
-    const action = canCast ? ' (click to cast spell)' : canPlay ? ' (click to play land)' : '';
+    const action = canCast
+      ? ' (click to cast spell)'
+      : canPlay
+        ? ' (click to play land)'
+        : canTake
+          ? ' (click to pay 3 and put it into your hand)'
+          : '';
+    const taxText = tax > 0 ? `, costs ${tax.toString()} more with commander tax` : '';
     const qty = formatQty(group.qty);
     return (
       <div
         key={group.id.toString()}
-        className={['hand-card', canCast ? 'castable' : '', canPlay ? 'playable' : '']
+        className={['hand-card', canCast || canTake ? 'castable' : '', canPlay ? 'playable' : '']
           .filter(Boolean)
           .join(' ')}
         data-group-id={group.id.toString()}
@@ -110,7 +135,7 @@ export function OutsideHandArea({
         data-zone={zone}
         role="button"
         tabIndex={0}
-        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${action}`}
+        aria-label={`${qty === '1' ? '' : `${qty} `}${info.name}, in ${ZONE_NAME[zone]}${taxText}${action}`}
         onMouseEnter={(e: MouseEvent<HTMLDivElement>) => {
           if (zoomSrcs.length > 0) onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
         }}
@@ -139,6 +164,11 @@ export function OutsideHandArea({
           )}
           {qty !== '1' && <span className="count">x{qty}</span>}
           <span className="zone-tag">{ZONE_NAME[zone]}</span>
+          {tax > 0 && (
+            <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
+              +{tax}
+            </span>
+          )}
         </div>
       </div>
     );

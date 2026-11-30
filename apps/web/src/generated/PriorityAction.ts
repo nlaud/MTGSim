@@ -5,7 +5,7 @@ import type { Qty } from "./Qty";
 /**
  * An action other than passing that the player with priority can legally take now.
  */
-export type PriorityAction = { "kind": "playLand", groupId: GroupId, } | { "kind": "castSpell", groupId: GroupId, } | { "kind": "activateAbility", groupId: GroupId, abilityIndex: number, qty: Qty, 
+export type PriorityAction = { "kind": "playLand", groupId: GroupId, } | { "kind": "castSpell", groupId: GroupId, } | { "kind": "takeCompanion", groupId: GroupId, } | { "kind": "activateAbility", groupId: GroupId, abilityIndex: number, qty: Qty, 
 /**
  * True for a mana ability (rule 605), which never needs a decision from the player.
  */

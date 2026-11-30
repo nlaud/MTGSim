@@ -10,8 +10,6 @@ use mtg_cards::FormatKey;
 use mtg_cards::db::CardDatabase;
 use mtg_cards::decklist::parse_decklist;
 use mtg_cards::validate::validate_deck;
-use mtg_core::FormatConfig;
-use mtg_core::qty::Qty;
 use mtg_replay::{PackReader, encode_replay};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -34,12 +32,13 @@ pub struct RunArgs {
     #[arg(long, num_args = 1.., action = clap::ArgAction::Append, default_values_t = ["heuristic".to_string()])]
     pub bot: Vec<String>,
 
-    /// Seats per game, 2 to 4.
+    /// Seats per game, 2 to 6 (1 to 8 for freeform). Commander and brawl games are usually 4.
     #[arg(long, default_value_t = 2)]
     pub players: usize,
 
-    /// standard, pioneer, modern, legacy, vintage, commander, pauper or freeform.
+    /// standard, pioneer, modern, legacy, vintage, pauper, commander, brawl or freeform.
     /// Every deck is checked for legality unless the format is freeform.
+    /// The format also sets the starting life and the commander rules of the game.
     #[arg(long, default_value = "freeform")]
     pub format: String,
 
@@ -218,20 +217,6 @@ impl BotSpec {
     }
 }
 
-/// The format configuration for a format key and seat count.
-pub fn format_config(format: FormatKey, players: usize) -> FormatConfig {
-    FormatConfig {
-        starting_life: Qty::from(if format == FormatKey::Commander {
-            40
-        } else {
-            20
-        }),
-        starting_hand_size: 7,
-        max_hand_size: 7,
-        player_count: players,
-    }
-}
-
 /// Slug of a `--deck` value: the file stem of a path, or the slug itself.
 fn deck_slug(source: &str) -> String {
     let path = Path::new(source);
@@ -255,18 +240,42 @@ pub fn check_legality(
     if format == FormatKey::Freeform {
         return Ok(());
     }
-    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
-    for oracle_id in &deck.cards {
-        let detail = db
-            .get_card(oracle_id)
-            .map_err(|e| format!("card lookup failed for {oracle_id}: {e}"))?
-            .ok_or_else(|| format!("card {oracle_id} not found"))?;
-        *counts.entry(detail.name).or_insert(0) += 1;
+    let name_counts = |ids: &mut dyn Iterator<Item = &String>| -> Result<String, String> {
+        let mut counts: BTreeMap<String, u32> = BTreeMap::new();
+        for oracle_id in ids {
+            let detail = db
+                .get_card(oracle_id)
+                .map_err(|e| format!("card lookup failed for {oracle_id}: {e}"))?
+                .ok_or_else(|| format!("card {oracle_id} not found"))?;
+            *counts.entry(detail.name).or_insert(0) += 1;
+        }
+        Ok(counts
+            .iter()
+            .map(|(name, n)| {
+                format!(
+                    "{n} {name}
+"
+                )
+            })
+            .collect())
+    };
+    let mut text = name_counts(&mut deck.cards.iter())?;
+    if !deck.commanders.is_empty() {
+        text.push_str(
+            "
+Commander
+",
+        );
+        text.push_str(&name_counts(&mut deck.commanders.iter())?);
     }
-    let text: String = counts
-        .iter()
-        .map(|(name, n)| format!("{n} {name}\n"))
-        .collect();
+    if let Some(companion) = &deck.companion {
+        text.push_str(
+            "
+Companion
+",
+        );
+        text.push_str(&name_counts(&mut std::iter::once(companion))?);
+    }
     let report = validate_deck(&parse_decklist(&text), format, Some(db));
     if report.problems.is_empty() {
         Ok(())
@@ -294,15 +303,23 @@ pub struct RunPlan {
 
 /// Loads decks and bots and builds the batch specification of a run.
 pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
-    if !(2..=4).contains(&args.players) {
-        return Err(format!("--players must be 2 to 4, got {}", args.players));
-    }
     let format = FormatKey::from_str_key(&args.format).ok_or_else(|| {
         format!(
-            "unknown format '{}' (use standard, pioneer, modern, legacy, vintage, commander, pauper or freeform)",
+            "unknown format '{}' (use standard, pioneer, modern, legacy, vintage, pauper, commander, brawl or freeform)",
             args.format
         )
     })?;
+    let seats = format.format(args.players).players;
+    let fewest = (*seats.start()).max(2);
+    if !seats.contains(&args.players) || args.players < fewest {
+        return Err(format!(
+            "--players must be {} to {} for {}, got {}",
+            fewest,
+            seats.end(),
+            format.display_name(),
+            args.players
+        ));
+    }
     let bots: Vec<BotSpec> = args
         .bot
         .iter()
@@ -380,7 +397,7 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         games: args.games,
         run_seed: args.seed,
         threads: args.threads,
-        config: format_config(format, args.players),
+        config: format.format(args.players).game,
         caps: GameCaps {
             max_turns: args.max_turns,
             max_decisions: args.max_decisions,
@@ -388,6 +405,16 @@ pub fn plan_run(args: &RunArgs) -> Result<RunPlan, String> {
         },
         catalog,
         deck_table: loaded.iter().map(|d| d.cards.clone()).collect(),
+        commander_table: if loaded.iter().any(|d| !d.commanders.is_empty()) {
+            loaded.iter().map(|d| d.commanders.clone()).collect()
+        } else {
+            Vec::new()
+        },
+        companion_table: if loaded.iter().any(|d| d.companion.is_some()) {
+            loaded.iter().map(|d| d.companion.clone()).collect()
+        } else {
+            Vec::new()
+        },
         entrants: schedule,
     };
     Ok(RunPlan {

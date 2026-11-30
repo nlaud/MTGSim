@@ -82,6 +82,7 @@ pub enum ReplayViewer {
 /// Produces a concise label for a decision made in the game.
 pub fn decision_label(decision: &Decision, game: &Game) -> String {
     match decision {
+        Decision::Concede { seat } => format!("Seat {} concedes", seat + 1),
         Decision::Keep => "Keep hand".to_string(),
         Decision::Mulligan => "Mulligan".to_string(),
         Decision::LondonMulliganBottom { card_ids } => {
@@ -94,6 +95,9 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         }
         Decision::CastSpell { group_id } => {
             format!("Cast {}", game.group_name(*group_id))
+        }
+        Decision::TakeCompanion { group_id } => {
+            format!("Take companion {}", game.group_name(*group_id))
         }
         Decision::ActivateAbility { group_id, .. } => {
             format!("Activate {}", game.group_name(*group_id))
@@ -157,6 +161,12 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             }
         }
         Decision::ChooseLegend { .. } => "Legend rule choice".to_string(),
+        Decision::ChooseCommandZone { move_it } => if *move_it {
+            "Commander to the command zone"
+        } else {
+            "Commander stays"
+        }
+        .to_string(),
         Decision::ChooseCopy { .. } => "Choose copy".to_string(),
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
@@ -183,7 +193,7 @@ impl ReplaySession {
     ) -> Result<Self, String> {
         let total_steps = file.decisions.len();
         let player_count = file.config.player_count;
-        let mut game = Game::new(file.config.clone(), file.decks.clone(), file.seed, catalog)
+        let mut game = Game::new(file.config.clone(), file.seat_decks(), file.seed, catalog)
             .map_err(|e| format!("Game initialization failed: {e}"))?;
         game.advance();
 

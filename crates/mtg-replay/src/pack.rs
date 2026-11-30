@@ -44,6 +44,14 @@ pub struct PackHeader {
     /// existed have none, and a viewer then numbers the decks.
     #[serde(default)]
     pub deck_names: Vec<String>,
+    /// The commanders of every deck of `deck_table`, in the same order (rule 903.6). Empty for
+    /// packs without commanders, and then no deck has one.
+    #[serde(default)]
+    pub commander_table: Vec<Vec<String>>,
+    /// The companion of every deck of `deck_table`, in the same order (rule 702.139a). Empty for
+    /// packs without companions.
+    #[serde(default)]
+    pub companion_table: Vec<Option<String>>,
 }
 
 impl PackHeader {
@@ -59,7 +67,21 @@ impl PackHeader {
             deck_table,
             bot_names,
             deck_names: Vec::new(),
+            commander_table: Vec::new(),
+            companion_table: Vec::new(),
         }
+    }
+
+    /// Gives the decks of the deck table their commanders and companions, in the order of the
+    /// table.
+    pub fn with_commanders(
+        mut self,
+        commander_table: Vec<Vec<String>>,
+        companion_table: Vec<Option<String>>,
+    ) -> Self {
+        self.commander_table = commander_table;
+        self.companion_table = companion_table;
+        self
     }
 
     /// Names the decks of the deck table, in the order of the table.
@@ -468,6 +490,34 @@ impl PackReader {
             )?;
             decks.push(deck.clone());
         }
+        let commanders = if self.header.commander_table.is_empty() {
+            Vec::new()
+        } else {
+            meta.decks
+                .iter()
+                .map(|&i| {
+                    self.header
+                        .commander_table
+                        .get(i as usize)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .collect()
+        };
+        let companions = if self.header.companion_table.is_empty() {
+            Vec::new()
+        } else {
+            meta.decks
+                .iter()
+                .map(|&i| {
+                    self.header
+                        .companion_table
+                        .get(i as usize)
+                        .cloned()
+                        .flatten()
+                })
+                .collect()
+        };
 
         let mut config = self.header.format_config.clone();
         if !meta.decks.is_empty() {
@@ -479,6 +529,8 @@ impl PackReader {
             engine_version: self.header.engine_version.clone(),
             config,
             decks,
+            commanders,
+            companions,
             seed: meta.seed,
             decisions,
         })

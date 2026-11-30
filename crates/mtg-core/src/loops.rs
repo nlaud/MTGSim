@@ -103,6 +103,9 @@ fn remap_decision(
         Decision::PlayLand { group_id } => Decision::PlayLand {
             group_id: id(group_id),
         },
+        Decision::TakeCompanion { group_id } => Decision::TakeCompanion {
+            group_id: id(group_id),
+        },
         Decision::ActivateAbility {
             group_id,
             ability_index,

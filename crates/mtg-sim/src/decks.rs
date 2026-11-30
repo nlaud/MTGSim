@@ -12,7 +12,54 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadedDeck {
     pub name: String,
+    /// The main deck, one entry per card.
     pub cards: Vec<String>,
+    /// The commanders, which start in the command zone and are not part of the main deck.
+    pub commanders: Vec<String>,
+    /// The companion, which starts outside the game.
+    pub companion: Option<String>,
+}
+
+impl LoadedDeck {
+    /// What one seat brings to a game.
+    pub fn seat_deck(&self) -> mtg_core::SeatDeck {
+        mtg_core::SeatDeck {
+            main: self.cards.clone(),
+            commanders: self.commanders.clone(),
+            companion: self.companion.clone(),
+        }
+    }
+
+    /// Every card of the deck, once per copy, including commanders and companion.
+    pub fn all_cards(&self) -> impl Iterator<Item = &String> {
+        self.cards
+            .iter()
+            .chain(self.commanders.iter())
+            .chain(self.companion.iter())
+    }
+}
+
+/// The cards of a deck file by section.
+#[derive(Default)]
+struct Sections {
+    cards: Vec<String>,
+    commanders: Vec<String>,
+    companion: Option<String>,
+}
+
+impl Sections {
+    fn add(&mut self, section: DeckSection, oracle_id: String, quantity: u32) {
+        match section {
+            DeckSection::Deck => self
+                .cards
+                .extend(std::iter::repeat_n(oracle_id, quantity as usize)),
+            DeckSection::Commander => self
+                .commanders
+                .extend(std::iter::repeat_n(oracle_id, quantity as usize)),
+            DeckSection::Companion => self.companion = Some(oracle_id),
+            DeckSection::Sideboard => {}
+        }
+    }
 }
 
 /// Builds a catalog of the given card oracle IDs from the card database.
@@ -37,7 +84,7 @@ pub fn build_catalog_for_decks(
 ) -> Result<Arc<dyn CardCatalog>, String> {
     let mut ids = BTreeSet::new();
     for deck in decks {
-        for card_id in &deck.cards {
+        for card_id in deck.all_cards() {
             ids.insert(card_id.clone());
         }
     }
@@ -52,7 +99,7 @@ pub fn build_catalog_for_decks(
 pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<LoadedDeck, String> {
     let path = Path::new(source);
 
-    let (name, cards) = if path.exists() {
+    let (name, sections) = if path.exists() {
         if source.ends_with(".json") {
             load_from_json_path(path, db)?
         } else {
@@ -75,13 +122,23 @@ pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<Loa
         }
     };
 
+    let Sections {
+        cards,
+        commanders,
+        companion,
+    } = sections;
     if cards.is_empty() {
         return Err(format!("Deck '{name}' has no main deck cards"));
     }
 
     // Validate that every card in the deck is supported by the engine
     let mut unsupported = Vec::new();
-    let unique_cards: BTreeSet<String> = cards.iter().cloned().collect();
+    let unique_cards: BTreeSet<String> = cards
+        .iter()
+        .chain(commanders.iter())
+        .chain(companion.iter())
+        .cloned()
+        .collect();
 
     for oracle_id in unique_cards {
         match db.get_or_parse_card_def(&oracle_id) {
@@ -116,18 +173,23 @@ pub fn load_deck(source: &str, data_dir: &Path, db: &CardDatabase) -> Result<Loa
         ));
     }
 
-    Ok(LoadedDeck { name, cards })
+    Ok(LoadedDeck {
+        name,
+        cards,
+        commanders,
+        companion,
+    })
 }
 
-fn load_from_json_path(path: &Path, db: &CardDatabase) -> Result<(String, Vec<String>), String> {
+fn load_from_json_path(path: &Path, db: &CardDatabase) -> Result<(String, Sections), String> {
     let json_text =
         std::fs::read_to_string(path).map_err(|e| format!("Failed to read {path:?}: {e}"))?;
     let meta: DeckMetadata = serde_json::from_str(&json_text)
         .map_err(|e| format!("Failed to parse deck metadata {path:?}: {e}"))?;
 
-    let mut cards = Vec::new();
+    let mut sections = Sections::default();
     for entry in &meta.cards {
-        if entry.section != DeckSection::Deck {
+        if entry.section == DeckSection::Sideboard {
             continue;
         }
         let oracle_id = if let Some(oid) = &entry.oracle_id {
@@ -142,15 +204,13 @@ fn load_from_json_path(path: &Path, db: &CardDatabase) -> Result<(String, Vec<St
             first.clone()
         };
 
-        for _ in 0..entry.quantity {
-            cards.push(oracle_id.clone());
-        }
+        sections.add(entry.section, oracle_id, entry.quantity);
     }
 
-    Ok((meta.name, cards))
+    Ok((meta.name, sections))
 }
 
-fn load_from_text_path(path: &Path, db: &CardDatabase) -> Result<(String, Vec<String>), String> {
+fn load_from_text_path(path: &Path, db: &CardDatabase) -> Result<(String, Sections), String> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("Failed to read {path:?}: {e}"))?;
     let parsed = parse_decklist(&text);
@@ -162,9 +222,9 @@ fn load_from_text_path(path: &Path, db: &CardDatabase) -> Result<(String, Vec<St
             .to_string()
     });
 
-    let mut cards = Vec::new();
+    let mut sections = Sections::default();
     for entry in &parsed.entries {
-        if entry.section != DeckSection::Deck {
+        if entry.section == DeckSection::Sideboard {
             continue;
         }
         let found = db
@@ -174,10 +234,8 @@ fn load_from_text_path(path: &Path, db: &CardDatabase) -> Result<(String, Vec<St
             .first()
             .ok_or_else(|| format!("Card '{}' in deck '{deck_name}' not found", entry.name))?;
 
-        for _ in 0..entry.quantity {
-            cards.push(first.clone());
-        }
+        sections.add(entry.section, first.clone(), entry.quantity);
     }
 
-    Ok((deck_name, cards))
+    Ok((deck_name, sections))
 }

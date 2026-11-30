@@ -322,7 +322,10 @@ impl Game {
                                 qty: trigger_qty,
                                 ordered: false,
                             };
-                            self.pending_triggers.push(pt);
+                            // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
+                            if !self.players[ctrl].lost {
+                                self.pending_triggers.push(pt);
+                            }
                         }
                     }
                 }
@@ -332,6 +335,9 @@ impl Game {
         // 3. Delayed triggers
         let mut fired_delayed = Vec::new();
         for (idx, dt) in self.delayed_triggers.iter().enumerate() {
+            if self.players[dt.controller].lost {
+                continue;
+            }
             let dummy_state = ObjectState::new_token(
                 crate::catalog::TokenDef::new("Delayed", vec![], None, None),
                 PlayerId(dt.controller),
@@ -434,6 +440,11 @@ impl Game {
                     return;
                 }
             }
+        }
+
+        // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
+        if self.players[controller].lost {
+            return;
         }
 
         // Record trigger occurrence
@@ -1888,6 +1899,8 @@ impl Game {
     /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).
     /// If an active/next player has 2+ distinct trigger groups, requests `DecisionRequest::OrderTriggers`.
     pub fn process_pending_triggers_apnap(&mut self) -> Option<DecisionRequest> {
+        self.pending_triggers
+            .retain(|pt| !self.players[pt.controller].lost);
         if self.pending_triggers.is_empty() {
             return None;
         }

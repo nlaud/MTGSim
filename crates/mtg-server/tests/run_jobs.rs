@@ -287,7 +287,8 @@ async fn bad_run_requests_are_refused() {
         (json!({"decks": ["../../secret"]}), "Invalid deck slug"),
         (json!({"decks": ["no-such-deck"]}), "not found"),
         (json!({"games": 0}), "1 to"),
-        (json!({"players": 5}), "--players"),
+        (json!({"players": 9}), "--players"),
+        (json!({"players": 1}), "--players"),
         (json!({"keep": "sometimes"}), "keep"),
     ] {
         let (status, body) = call(&t.app, "POST", "/api/runs", Some(with(change.clone()))).await;

@@ -70,6 +70,10 @@ pub enum InvariantError {
     ViewPanic(String),
     #[error("view disagrees with game state: {0}")]
     ViewDisagreement(String),
+    #[error("commander designation is broken: {0}")]
+    CommanderDesignation(String),
+    #[error("a player who left the game still has objects: {0}")]
+    LeftPlayerHoldsObjects(String),
 }
 
 /// Snapshot of a battlefield permanent to track across decisions.
@@ -433,6 +437,9 @@ fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
     for g in &game.command.groups {
         groups.push((g, "command".to_string()));
     }
+    for g in &game.outside_game.groups {
+        groups.push((g, "outside the game".to_string()));
+    }
 
     for p in &game.players {
         let seat = p.seat;
@@ -448,6 +455,81 @@ fn all_groups_with_locations(game: &Game) -> Vec<(&Group, String)> {
     }
 
     groups
+}
+
+/// Each commander is exactly one object across the zones of the game, or none when its owner
+/// left the game (rules 903.3 and 800.4a), and only a card owned by that seat carries it.
+fn check_commander_designations(
+    game: &Game,
+    all: &[(&Group, String)],
+) -> Result<(), InvariantError> {
+    let slots = game.commander_slots();
+    let mut found = vec![0usize; slots.len()];
+    for (g, loc) in all {
+        let Some(index) = g.state.commander else {
+            continue;
+        };
+        let Some((owner, card_id)) = slots.get(index) else {
+            return Err(InvariantError::CommanderDesignation(format!(
+                "group {} in {loc} is commander {index}, which does not exist",
+                g.id
+            )));
+        };
+        if g.state.owner.0 != *owner
+            || g.state.kind != crate::object::ObjectKind::Card(card_id.clone())
+        {
+            return Err(InvariantError::CommanderDesignation(format!(
+                "group {} in {loc} is commander {index} but is another card or has another owner",
+                g.id
+            )));
+        }
+        if g.qty != Qty::ONE {
+            return Err(InvariantError::CommanderDesignation(format!(
+                "commander {index} is a pile of {} objects in {loc}",
+                g.qty
+            )));
+        }
+        found[index] += 1;
+    }
+    for (index, (owner, _)) in slots.iter().enumerate() {
+        let expected = usize::from(!game.players[*owner].lost || !game_continues(game));
+        if found[index] != expected {
+            return Err(InvariantError::CommanderDesignation(format!(
+                "commander {index} is {} objects, expected {expected}",
+                found[index]
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Whether the game goes on after a player left, so the objects of that player are gone.
+fn game_continues(game: &Game) -> bool {
+    !matches!(game.stage, crate::game::GameStage::Over(_))
+}
+
+/// Once the game went on after a player left, that player owns nothing and controls nothing
+/// (rule 800.4a).
+fn check_left_players_hold_nothing(
+    game: &Game,
+    all: &[(&Group, String)],
+) -> Result<(), InvariantError> {
+    if !game_continues(game) {
+        return Ok(());
+    }
+    for (g, loc) in all {
+        let owner = g.state.owner.0;
+        let controller = g.state.controller.0;
+        for seat in [owner, controller] {
+            if game.players.get(seat).is_some_and(|p| p.lost) {
+                return Err(InvariantError::LeftPlayerHoldsObjects(format!(
+                    "group {} in {loc} belongs to seat {seat}, who left the game",
+                    g.id
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Checks all stateless invariants of a game state.
@@ -546,6 +628,9 @@ pub fn check_game_invariants(game: &Game) -> Result<(), InvariantError> {
             }
         }
     }
+
+    check_commander_designations(game, &all)?;
+    check_left_players_hold_nothing(game, &all)?;
 
     // 5. Every DecisionRequest has at least one legal answer
     if let Some(req) = &game.pending_request {
@@ -814,7 +899,8 @@ pub fn check_decision_request_has_legal_answer(
         | DecisionRequest::PayWard { .. }
         | DecisionRequest::PayUnless { .. }
         | DecisionRequest::ChooseCopy { .. }
-        | DecisionRequest::ChooseLegend { .. } => Ok(()),
+        | DecisionRequest::ChooseLegend { .. }
+        | DecisionRequest::ChooseCommandZone { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -853,7 +939,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
 
             for a in actions {
                 match a {
-                    PriorityAction::CastSpell { .. } => casts.push(a),
+                    PriorityAction::CastSpell { .. } | PriorityAction::TakeCompanion { .. } => {
+                        casts.push(a)
+                    }
                     PriorityAction::ActivateAbility { .. } => activates.push(a),
                     PriorityAction::PlayLand { .. } => lands.push(a),
                 }
@@ -881,6 +969,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                         group_id: *group_id,
                     }),
                     PriorityAction::CastSpell { group_id } => Some(Decision::CastSpell {
+                        group_id: *group_id,
+                    }),
+                    PriorityAction::TakeCompanion { group_id } => Some(Decision::TakeCompanion {
                         group_id: *group_id,
                     }),
                     PriorityAction::ActivateAbility {
@@ -1152,6 +1243,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 .get(pick)
                 .map(|&keep| Decision::ChooseLegend { keep })
         }
+        DecisionRequest::ChooseCommandZone { .. } => Some(Decision::ChooseCommandZone {
+            move_it: rng.next_bounded(2) == 0,
+        }),
         DecisionRequest::GameOver(_) => None,
     }
 }
@@ -2125,12 +2219,19 @@ mod tests {
             starting_life: Qty::from(20),
             starting_hand_size: 7,
             max_hand_size: 7,
+            ..Default::default()
         };
 
         let deck0 = vec!["test-land".to_string(), "test-creature".to_string()];
         let deck1 = vec!["test-land".to_string(), "test-creature".to_string()];
 
-        Game::new(config, vec![deck0, deck1], 42, catalog).expect("create game")
+        Game::new(
+            config,
+            crate::SeatDeck::from_mains(vec![deck0, deck1]),
+            42,
+            catalog,
+        )
+        .expect("create game")
     }
 
     #[test]

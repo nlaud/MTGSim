@@ -81,6 +81,8 @@ impl Workload {
             caps: GameCaps::default(),
             catalog: Arc::clone(&self.catalog),
             deck_table: vec![self.deck.clone()],
+            commander_table: Vec::new(),
+            companion_table: Vec::new(),
             entrants: EntrantSchedule::Fixed(vec![entrant.clone(), entrant]),
         }
     }
@@ -104,7 +106,7 @@ impl Workload {
     pub fn mid_game(&self, seed: u64) -> Game {
         let mut game = Game::new(
             FormatConfig::default(),
-            vec![self.deck.clone(), self.deck.clone()],
+            mtg_core::SeatDeck::from_mains(vec![self.deck.clone(), self.deck.clone()]),
             seed,
             Arc::clone(&self.catalog),
         )

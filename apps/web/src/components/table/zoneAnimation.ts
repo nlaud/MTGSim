@@ -155,6 +155,17 @@ function cardsIn(ref: ZoneRef, kind: string): HTMLElement[] {
   }
 }
 
+/**
+ * The card a seat can cast from a zone outside its hand, as the second hand next to the hand
+ * shows it, so a card cast from there flies from where the player clicked it.
+ */
+function outsideHandCard(ref: ZoneRef, kind: string): HTMLElement | null {
+  if (ref.zone !== 'graveyard' && ref.zone !== 'exile' && ref.zone !== 'command') return null;
+  return document.querySelector<HTMLElement>(
+    `.outside-hand[data-seat="${ref.seat.toString()}"] .hand-card[data-zone="${ref.zone}"][data-kind="${CSS.escape(kind)}"]`,
+  );
+}
+
 /** Where a zone sits when it does not show its cards one by one: its pile or its count. */
 function anchorOf(ref: ZoneRef): HTMLElement | null {
   const seat = document.querySelector<HTMLElement>(seatSel(ref.seat));
@@ -163,6 +174,8 @@ function anchorOf(ref: ZoneRef): HTMLElement | null {
       return seat?.querySelector<HTMLElement>('.library-zone .pile') ?? null;
     case 'graveyard':
       return seat?.querySelector<HTMLElement>('.graveyard-zone .pile') ?? null;
+    case 'command':
+      return seat?.querySelector<HTMLElement>('.seat-command-zone .command-card') ?? null;
     case 'hand':
       return (
         seat?.querySelector<HTMLElement>('.hand-count') ??
@@ -253,6 +266,16 @@ export function planZoneFlights(moves: ZoneMove[], after: FullView): ZoneFlightP
         rect: faceOf(card).getBoundingClientRect(),
         image: imageOf(card),
         tile: tileOf(card),
+        card: null,
+        pile: false,
+      };
+    }
+    const outside = outsideHandCard(move.from, move.kind);
+    if (outside) {
+      return {
+        rect: faceOf(outside).getBoundingClientRect(),
+        image: imageOf(outside),
+        tile: null,
         card: null,
         pile: false,
       };

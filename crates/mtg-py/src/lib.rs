@@ -90,11 +90,11 @@ enum Ending {
     Truncated,
 }
 
-/// A game of Magic for 2 to 4 agents, played one decision at a time.
+/// A game of Magic for as many agents as its format allows, played one decision at a time.
 #[pyclass(unsendable)]
 struct MtgEnv {
     config: FormatConfig,
-    decks: Vec<Vec<String>>,
+    decks: Vec<mtg_core::SeatDeck>,
     catalog: Arc<dyn mtg_core::catalog::CardCatalog>,
     max_turns: u32,
     seed: Option<u64>,
@@ -200,6 +200,7 @@ impl MtgEnv {
         card_db = ".cache/cards.sqlite".to_string(),
         data_dir = "data".to_string(),
         max_turns = 60,
+        format = "freeform".to_string(),
     ))]
     fn new(
         decks: Vec<String>,
@@ -208,9 +209,18 @@ impl MtgEnv {
         card_db: String,
         data_dir: String,
         max_turns: u32,
+        format: String,
     ) -> PyResult<Self> {
-        if !(2..=4).contains(&players) {
-            return Err(PyValueError::new_err("players must be 2, 3 or 4"));
+        let format_key = mtg_cards::FormatKey::from_str_key(&format)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown format '{format}'")))?;
+        let preset = format_key.format(players);
+        if !preset.players.contains(&players) || players < 2 {
+            return Err(PyValueError::new_err(format!(
+                "players must be {} to {} for {}",
+                (*preset.players.start()).max(2),
+                preset.players.end(),
+                format_key.display_name()
+            )));
         }
         if decks.len() != players && decks.len() != 1 {
             return Err(PyValueError::new_err(format!(
@@ -227,13 +237,10 @@ impl MtgEnv {
             .map_err(PyValueError::new_err)?;
         let catalog = build_catalog_for_decks(&db, &loaded).map_err(PyRuntimeError::new_err)?;
         let decks = (0..players)
-            .map(|seat| loaded[seat.min(loaded.len() - 1)].cards.clone())
+            .map(|seat| loaded[seat.min(loaded.len() - 1)].seat_deck())
             .collect();
         Ok(Self {
-            config: FormatConfig {
-                player_count: players,
-                ..FormatConfig::default()
-            },
+            config: preset.game,
             decks,
             catalog,
             max_turns,

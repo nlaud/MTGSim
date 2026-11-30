@@ -41,6 +41,7 @@ fn generate_played_replay(
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count,
+        ..Default::default()
     };
     let mut deck = Vec::new();
     for _ in 0..20 {
@@ -50,8 +51,13 @@ fn generate_played_replay(
         deck.push("synthetic-bear".to_string());
     }
     let decks = vec![deck; player_count];
-    let mut game =
-        Game::new(config, decks, 42 + player_count as u64, catalog.clone()).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(decks),
+        42 + player_count as u64,
+        catalog.clone(),
+    )
+    .expect("game new");
     game.advance();
 
     let mut rng = Rng::seed_from_u64(12345 + player_count as u64);
@@ -178,6 +184,7 @@ fn checkpoints_make_frame_10000_answer_fast() {
         starting_hand_size: 7,
         max_hand_size: 100_000,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["synthetic-plains".to_string(); 15_000],
@@ -196,6 +203,8 @@ fn checkpoints_make_frame_10000_answer_fast() {
         engine_version: mtg_core::ENGINE_VERSION.to_string(),
         config,
         decks,
+        commanders: Vec::new(),
+        companions: Vec::new(),
         seed: 99999,
         decisions,
     };
@@ -296,6 +305,7 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         starting_hand_size: 7,
         max_hand_size: 7,
         player_count: 2,
+        ..Default::default()
     };
     let decks = vec![
         vec!["synthetic-plains".to_string(); 40],
@@ -306,6 +316,8 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         engine_version: mtg_core::ENGINE_VERSION.to_string(),
         config,
         decks,
+        commanders: Vec::new(),
+        companions: Vec::new(),
         seed: 777,
         decisions: vec![
             Decision::Keep,

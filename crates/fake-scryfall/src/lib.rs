@@ -8,7 +8,10 @@ use std::io::Write;
 mod server;
 #[cfg(feature = "server")]
 pub use server::*;
+mod commander_cards;
 mod table_ui_cards;
+
+pub use commander_cards::four_invented_commander_decks;
 
 pub const DEFAULT_UPDATED_AT: &str = "2026-11-16T12:00:00Z";
 
@@ -91,6 +94,7 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
 pub fn build_synthetic_cards(base_url: &str) -> Vec<serde_json::Value> {
     let mut cards = build_core_synthetic_cards(base_url);
     cards.extend(table_ui_cards::build_table_ui_cards(base_url));
+    cards.extend(commander_cards::build_commander_cards(base_url));
     cards
 }
 

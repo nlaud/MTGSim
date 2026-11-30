@@ -117,6 +117,7 @@ impl Game {
         let mut made = state.clone();
         made.kind = ObjectKind::Token(token);
         made.is_copy = false;
+        made.commander = None;
         made.reset_face();
         Some(made)
     }

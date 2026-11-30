@@ -740,6 +740,15 @@ impl Game {
 
     /// Executes an event after all applicable replacement effects have been applied.
     pub fn execute_final_event(&mut self, event: PendingEvent) {
+        // A commander that would go to a hand or library may go to the command zone instead
+        // (rule 903.9b), which its owner chooses first.
+        if let Some(event) = self.intercept_commander_zone_change(event) {
+            self.execute_final_event_inner(event);
+        }
+    }
+
+    /// Executes an event without asking about the command zone again.
+    pub(crate) fn execute_final_event_inner(&mut self, event: PendingEvent) {
         match event {
             PendingEvent::EntersBattlefield {
                 object,
@@ -857,6 +866,15 @@ impl Game {
                             landed =
                                 Some(self.exile.insert(group.state, group.qty, false, exile_gid));
                         }
+                        ZoneId::Command => {
+                            let command_gid = self.gen_group_id();
+                            landed = Some(self.command.insert(
+                                group.state,
+                                group.qty,
+                                false,
+                                command_gid,
+                            ));
+                        }
                         ZoneId::Graveyard(owner) => {
                             self.players[owner].graveyard.push_top(group);
                             landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
@@ -876,6 +894,43 @@ impl Game {
                         }
                         ZoneId::Battlefield => {
                             let ctrl = group.state.controller.0;
+                            if self.players[ctrl].lost {
+                                // Rule 800.4b: If it would be put onto the battlefield or stack from a zone, it remains in that zone.
+                                match from {
+                                    ZoneId::Battlefield => {
+                                        self.battlefield.insert(
+                                            group.state,
+                                            group.qty,
+                                            false,
+                                            object,
+                                        );
+                                    }
+                                    ZoneId::Stack => {
+                                        self.stack.push_top(group);
+                                    }
+                                    ZoneId::Hand(s) => {
+                                        self.players[s].hand.insert(
+                                            group.state,
+                                            group.qty,
+                                            false,
+                                            object,
+                                        );
+                                    }
+                                    ZoneId::Graveyard(s) => {
+                                        self.players[s].graveyard.push_top(group);
+                                    }
+                                    ZoneId::Library(s) => {
+                                        self.players[s].library.push_top(group);
+                                    }
+                                    ZoneId::Exile => {
+                                        self.exile.insert(group.state, group.qty, false, object);
+                                    }
+                                    ZoneId::Command => {
+                                        self.command.insert(group.state, group.qty, false, object);
+                                    }
+                                }
+                                return;
+                            }
                             // A permanent that arrives is a new object, which has not been under
                             // its controller's control since the turn began (rule 302.6).
                             group.state.summoning_sick = true;
@@ -935,7 +990,7 @@ impl Game {
                 target,
                 amount,
                 qty,
-                ..
+                is_combat,
             } => {
                 if amount > Qty::ZERO {
                     // A shield counter is removed instead of the permanent being dealt damage.
@@ -947,6 +1002,9 @@ impl Game {
                     match target {
                         TargetChoice::Player(p) => {
                             self.players[p.0].life -= &amount;
+                            if is_combat {
+                                self.record_commander_damage(source, p.0, &amount);
+                            }
                             self.game_events.push(GameEvent {
                                 kind: GameEventKind::Damage {
                                     source,
@@ -1019,8 +1077,8 @@ impl Game {
                 definition,
                 qty,
             } => {
-                // Creating no tokens, as "create X tokens" does when X is 0, makes nothing.
-                if !qty.is_positive() {
+                // Rule 800.4b & Rule 111.1: Creating no tokens, or creating tokens for a player who left, makes nothing.
+                if !qty.is_positive() || self.players[seat].lost {
                     return;
                 }
                 // A token is summoning sick like any permanent that just arrived (rule 302.6).

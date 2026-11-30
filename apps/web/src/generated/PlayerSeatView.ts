@@ -13,4 +13,8 @@ export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, hand
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
  * can cast them now or not. Each names a group of the graveyard or exile.
  */
-castableOutsideHand: Array<GroupId>, };
+castableOutsideHand: Array<GroupId>, 
+/**
+ * Whether this player has left the game: they lost or conceded (rule 800.4a).
+ */
+hasLeft: boolean, };

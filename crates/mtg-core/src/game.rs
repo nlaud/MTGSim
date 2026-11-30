@@ -13,7 +13,7 @@ use crate::mana_pool::ManaPool;
 use crate::object::{AbilityKind, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
-use crate::replay::FormatConfig;
+use crate::replay::{FormatConfig, FreeMulligan, SeatDeck};
 use crate::resolution::ResolutionContext;
 use crate::rng::Rng;
 use crate::turn::{Phase, Step};
@@ -211,6 +211,10 @@ impl std::ops::Deref for CharacteristicsCache {
 pub struct Game {
     pub config: FormatConfig,
     pub decks: Vec<Vec<String>>,
+    /// The commanders each seat started with (rule 903.6).
+    pub commanders: Vec<Vec<String>>,
+    /// The companion each seat has outside the game (rule 702.139a).
+    pub companions: Vec<Option<String>>,
     pub seed: u64,
     pub rng: Rng,
     pub catalog: Arc<dyn CardCatalog>,
@@ -269,6 +273,21 @@ pub struct Game {
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
+    /// How many times each commander has been cast from the command zone (rule 903.8), by
+    /// commander identity.
+    pub commander_casts: Vec<u32>,
+    /// The combat damage each commander has dealt to each player, by commander identity and
+    /// then seat (rule 903.10a).
+    pub commander_damage: Vec<Vec<Qty>>,
+    /// Commanders in a graveyard or exile whose owner chose to leave them there (rule 903.9a).
+    pub commander_declined: Vec<GroupId>,
+    /// The companions the seats revealed, which are outside the game until their owner pays
+    /// {3} to put one into their hand (rules 702.139a and 116.2g).
+    pub outside_game: UnorderedZone,
+    /// Whether each seat has already put its companion into its hand this game.
+    pub companion_used: Vec<bool>,
+    /// A commander that waits for its owner to choose the command zone (rule 903.9).
+    pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
     /// What each copy effect copied, so the table can show the art of the copied object.
@@ -310,6 +329,8 @@ impl Clone for Game {
         Self {
             config: self.config.clone(),
             decks: self.decks.clone(),
+            commanders: self.commanders.clone(),
+            companions: self.companions.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
             catalog: Arc::clone(&self.catalog),
@@ -356,6 +377,12 @@ impl Clone for Game {
             characteristics_generation: self.characteristics_generation,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: self.pending_replacement.clone(),
+            commander_casts: self.commander_casts.clone(),
+            commander_damage: self.commander_damage.clone(),
+            commander_declined: self.commander_declined.clone(),
+            outside_game: self.outside_game.clone(),
+            companion_used: self.companion_used.clone(),
+            pending_command_zone: self.pending_command_zone.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
@@ -380,12 +407,12 @@ impl Clone for Game {
 impl Game {
     pub fn new(
         config: FormatConfig,
-        decks: Vec<Vec<String>>,
+        seat_decks: Vec<SeatDeck>,
         seed: u64,
         catalog: Arc<dyn CardCatalog>,
     ) -> Result<Self, DecisionError> {
         let player_count = config.player_count;
-        if decks.len() != player_count || player_count == 0 {
+        if seat_decks.len() != player_count || player_count == 0 {
             return Err(DecisionError::InvalidDecision(
                 "Deck count does not match player count".to_string(),
             ));
@@ -396,7 +423,8 @@ impl Game {
         let mut players = Vec::with_capacity(player_count);
         let mut next_group_id = 1u64;
 
-        for (seat, deck) in decks.iter().enumerate() {
+        for (seat, seat_deck) in seat_decks.iter().enumerate() {
+            let deck = &seat_deck.main;
             let mut player = PlayerState::new(seat, config.starting_life.clone());
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
@@ -435,7 +463,9 @@ impl Game {
 
         let mut game = Self {
             config,
-            decks,
+            decks: seat_decks.iter().map(|d| d.main.clone()).collect(),
+            commanders: seat_decks.iter().map(|d| d.commanders.clone()).collect(),
+            companions: seat_decks.iter().map(|d| d.companion.clone()).collect(),
             seed,
             rng,
             catalog,
@@ -482,6 +512,12 @@ impl Game {
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
+            commander_casts: Vec::new(),
+            commander_damage: Vec::new(),
+            commander_declined: Vec::new(),
+            outside_game: UnorderedZone::new(),
+            companion_used: vec![false; player_count],
+            pending_command_zone: None,
             pending_enter_copy: None,
             copy_art: Vec::new(),
             pending_retarget: None,
@@ -500,6 +536,9 @@ impl Game {
             optional_accepted: None,
             log_events: Vec::new(),
         };
+
+        game.place_commanders();
+        game.place_companions();
 
         for seat in 0..player_count {
             let total = game.players[seat]
@@ -692,7 +731,39 @@ impl Game {
         if count == 0 || self.players[seat].lost {
             return;
         }
+        let mut remaining = count;
+        while remaining > 0 {
+            // A commander that would be drawn into its owner's hand may go to the command zone
+            // instead, which its owner chooses (rule 903.9b). The rest of the draw waits.
+            let Some((above, commander)) = self.commander_in_top_of_library(seat, remaining) else {
+                break;
+            };
+            self.draw_plain(seat, above);
+            remaining -= above;
+            let event = PendingEvent::ZoneChange {
+                object: commander,
+                from: ZoneId::Library(seat),
+                to: ZoneId::Hand(seat),
+                qty: Qty::ONE,
+            };
+            if self.intercept_commander_zone_change(event).is_some() {
+                self.draw_plain(seat, 1);
+            } else {
+                if let Some(pending) = self.pending_command_zone.as_mut() {
+                    pending.draw_remaining = Some(remaining - 1);
+                }
+                return;
+            }
+            remaining -= 1;
+        }
+        self.draw_plain(seat, remaining);
+    }
 
+    /// Draws cards from the top of a library into a hand, with no commander question.
+    fn draw_plain(&mut self, seat: usize, count: usize) {
+        if count == 0 {
+            return;
+        }
         let mut next_gid = self.next_group_id;
         let drawn = self.players[seat].library.pop_top(count, || {
             let id = GroupId(next_gid);
@@ -718,6 +789,11 @@ impl Game {
 
         // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
+        self.note_drawn(seat, card_ids, total);
+    }
+
+    /// Records that cards were drawn: the count of the turn, the log and the draw event.
+    pub(crate) fn note_drawn(&mut self, seat: usize, card_ids: Vec<String>, total: usize) {
         if total > 0 {
             self.players[seat].cards_drawn_this_turn += total;
             self.log_events.push(LogEvent::Draw {
@@ -883,16 +959,12 @@ impl Game {
 
         // 2. Play loop
         loop {
-            if self.players[self.active_player].lost && self.step != Step::Cleanup {
-                self.step = Step::Cleanup;
-                self.phase = Phase::Ending;
-                self.priority_player = None;
-                self.consecutive_passes = 0;
-            } else if let Some(p) = self.priority_player
-                && self.players[p].lost
-            {
-                self.priority_player = Some(self.active_player);
-                self.consecutive_passes = 0;
+            // Rule 800.4j: If priority player left, priority goes to next alive player
+            if let Some(p) = self.priority_player {
+                if self.players[p].lost {
+                    self.priority_player = Some(self.next_alive(p));
+                    self.consecutive_passes = 0;
+                }
             }
 
             match self.step {
@@ -950,7 +1022,10 @@ impl Game {
                         && self.active_player == self.starting_player
                         && player_count == 2;
 
-                    if !skips_draw && !self.has_drawn_this_turn {
+                    if !skips_draw
+                        && !self.has_drawn_this_turn
+                        && !self.players[self.active_player].lost
+                    {
                         self.draw_cards(self.active_player, 1);
                         self.has_drawn_this_turn = true;
                     }
@@ -983,6 +1058,13 @@ impl Game {
                     return self.priority_request_or_triggers(seat);
                 }
                 Step::DeclareAttackers => {
+                    if self.players[self.active_player].lost {
+                        // Rule 800.4j: No declare attackers step occurs during a combat phase with no active player.
+                        self.declared_attackers_this_step = true;
+                        self.step = Step::EndOfCombat;
+                        self.priority_player = None;
+                        continue;
+                    }
                     if !self.declared_attackers_this_step {
                         let active = self.active_player;
                         let mut legal_attackers = Vec::new();
@@ -1015,15 +1097,20 @@ impl Game {
                             .collect();
 
                         for g in &self.battlefield.groups {
-                            if g.state.controller.0 != self.active_player {
-                                let chars = self.compute_characteristics(g);
-                                if chars.card_types.contains(&CardType::Planeswalker) {
+                            let chars = self.compute_characteristics(g);
+                            if chars.card_types.contains(&CardType::Planeswalker) {
+                                let ctrl = self.effective_controller(g);
+                                if ctrl != self.active_player && !self.players[ctrl].lost {
                                     defenders.push(crate::combat::AttackTarget::Planeswalker(g.id));
                                 }
-                                if chars.card_types.contains(&CardType::Battle)
-                                    && g.state.protector != Some(self.active_player)
-                                {
-                                    defenders.push(crate::combat::AttackTarget::Battle(g.id));
+                            }
+                            if chars.card_types.contains(&CardType::Battle) {
+                                if let Some(protector) = g.state.protector {
+                                    if protector != self.active_player
+                                        && !self.players[protector].lost
+                                    {
+                                        defenders.push(crate::combat::AttackTarget::Battle(g.id));
+                                    }
                                 }
                             }
                         }
@@ -1103,11 +1190,15 @@ impl Game {
                     return self.priority_request_or_triggers(seat);
                 }
                 Step::Cleanup => {
-                    let hand_count = self.players[self.active_player]
-                        .hand
-                        .total_count()
-                        .to_usize()
-                        .unwrap_or(0);
+                    let hand_count = if self.players[self.active_player].lost {
+                        0
+                    } else {
+                        self.players[self.active_player]
+                            .hand
+                            .total_count()
+                            .to_usize()
+                            .unwrap_or(0)
+                    };
                     // Rule 402.2: the maximum hand size comes from the game configuration.
                     let max_hand = self.config.max_hand_size;
                     if hand_count > max_hand && !self.has_discarded_in_cleanup {
@@ -1160,6 +1251,24 @@ impl Game {
                         self.bump_characteristics_generation();
                     }
 
+                    // Rule 800.4c: when a control effect ends and the default controller left, the object is exiled.
+                    let exiled_ids: Vec<GroupId> = self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| self.players[self.effective_controller(g)].lost)
+                        .map(|g| g.id)
+                        .collect();
+                    for gid in exiled_ids {
+                        if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid)
+                        {
+                            let g = self.battlefield.groups.remove(pos);
+                            let mut state = g.state;
+                            state.become_new_object();
+                            self.exile.insert(state, g.qty, false, gid);
+                        }
+                    }
+
                     for g in &mut self.battlefield.groups {
                         g.state.marked_damage = 0;
                         g.state.deathtouch_damage = false;
@@ -1192,7 +1301,42 @@ impl Game {
                     }
 
                     // Turn transition
-                    self.active_player = self.next_alive(self.active_player);
+                    let old_active = self.active_player;
+                    let new_active = self.next_alive(old_active);
+                    self.active_player = new_active;
+
+                    // Rule 800.4m: Expire UntilYourNextTurn effects for skipped players who left, and for the new active player
+                    let mut expired_seats = Vec::new();
+                    let player_count = self.players.len();
+                    let mut curr = (old_active + 1) % player_count;
+                    while curr != new_active {
+                        if self.players[curr].lost {
+                            expired_seats.push(curr);
+                        }
+                        curr = (curr + 1) % player_count;
+                    }
+                    expired_seats.push(new_active);
+
+                    let expired_turn_ids: std::collections::HashSet<crate::continuous::EffectId> =
+                        self.continuous_effects
+                            .iter()
+                            .filter(|e| {
+                                e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                                    && expired_seats.contains(&e.controller)
+                            })
+                            .map(|e| e.id)
+                            .collect();
+                    self.continuous_effects.retain(|e| {
+                        !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                            && expired_seats.contains(&e.controller))
+                    });
+                    self.replacement_effects.retain(|e| {
+                        !(e.duration == mtg_ir::continuous::EffectDuration::UntilYourNextTurn
+                            && expired_seats.contains(&e.controller))
+                    });
+                    if !expired_turn_ids.is_empty() {
+                        self.bump_characteristics_generation();
+                    }
                     // Every turn has its own number (rule 500.1), not every round.
                     self.turn_number += 1;
                     self.step = Step::Untap;
@@ -1494,9 +1638,23 @@ impl Game {
             .unwrap_or(seat)
     }
 
+    /// Returns the player who receives priority first in a step or after an object resolves (rules 117.3a, 800.4j).
+    pub fn first_priority_player(&self) -> usize {
+        if self.players[self.active_player].lost {
+            self.next_alive(self.active_player)
+        } else {
+            self.active_player
+        }
+    }
+
     fn mulligans_owed(&self, seat: usize) -> usize {
         let taken = self.players[seat].mulligan_count as usize;
-        let owed = if self.players.len() >= 3 {
+        let is_first_free = match self.config.free_mulligan {
+            FreeMulligan::Never => false,
+            FreeMulligan::Multiplayer => self.players.len() > 2,
+            FreeMulligan::Always => true,
+        };
+        let owed = if is_first_free {
             taken.saturating_sub(1)
         } else {
             taken
@@ -1561,9 +1719,11 @@ impl Game {
         let saved_ids = self.next_group_id;
         let saved_log_len = self.log_events.len();
         let old_req = self.pending_request.clone();
-        // Recording decisions do not answer the pending request.
-        let answers_request =
-            !matches!(decision, Decision::StartRecording | Decision::StopRecording);
+        // Recording decisions and concessions do not answer the pending request.
+        let answers_request = !matches!(
+            decision,
+            Decision::StartRecording | Decision::StopRecording | Decision::Concede { .. }
+        );
         let result = self.apply(decision);
         match result {
             Ok(()) => {
@@ -1590,6 +1750,48 @@ impl Game {
         }
 
         match decision {
+            Decision::Concede { seat } => {
+                if seat >= self.players.len() || self.players[seat].lost {
+                    return Err(DecisionError::InvalidDecision(
+                        "Player has already lost or seat is invalid".to_string(),
+                    ));
+                }
+                self.players[seat].lost = true;
+                self.log_events.push(LogEvent::PlayerLoss {
+                    seat,
+                    reason: "Conceded".to_string(),
+                });
+                self.decision_log.push(Decision::Concede { seat });
+
+                self.player_leaves_game(seat);
+
+                // Check victory condition
+                let alive: Vec<usize> = self
+                    .players
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| !p.lost)
+                    .map(|(i, _)| i)
+                    .collect();
+
+                if alive.len() == 1 && self.players.len() > 1 {
+                    let winner = alive[0];
+                    let go = GameOver {
+                        winner: Some(winner),
+                        reason: format!("Seat {} won: all other players lost.", winner + 1),
+                    };
+                    self.stage = GameStage::Over(go.clone());
+                    self.pending_request = Some(DecisionRequest::GameOver(go));
+                } else if alive.is_empty() {
+                    let go = GameOver {
+                        winner: None,
+                        reason: "Game drawn: all players lost simultaneously.".to_string(),
+                    };
+                    self.stage = GameStage::Over(go.clone());
+                    self.pending_request = Some(DecisionRequest::GameOver(go));
+                }
+                Ok(())
+            }
             Decision::StartRecording => self.start_recording(),
             Decision::StopRecording => self.stop_recording(),
             Decision::RepeatRecorded { times } => self.repeat_recorded(times),
@@ -1885,6 +2087,12 @@ impl Game {
                         .or_else(|| {
                             self.exile.find(group_id).filter(|g| {
                                 g.state.on_an_adventure && g.state.owner == PlayerId(seat)
+                            })
+                        })
+                        // A commander is cast from the command zone (rule 903.8).
+                        .or_else(|| {
+                            self.command.find(group_id).filter(|g| {
+                                g.state.commander.is_some() && g.state.owner == PlayerId(seat)
                             })
                         })
                         .and_then(|g| match &g.state.kind {
@@ -2463,6 +2671,35 @@ impl Game {
                         .ok_or(DecisionError::ObjectNotFound(gid.0))?;
                     if group.qty < *qty {
                         return Err(DecisionError::InsufficientQuantity);
+                    }
+                }
+
+                if !self.config.attack_multiple_players && !attacks.is_empty() {
+                    let mut chosen_defender: Option<usize> = None;
+                    for (_gid, _qty, target) in &attacks {
+                        let def_seat = match *target {
+                            crate::combat::AttackTarget::Player(seat) => seat,
+                            crate::combat::AttackTarget::Planeswalker(pw_gid) => self
+                                .battlefield
+                                .find(pw_gid)
+                                .map(|g| self.effective_controller(g))
+                                .unwrap_or(0),
+                            crate::combat::AttackTarget::Battle(b_gid) => self
+                                .battlefield
+                                .find(b_gid)
+                                .and_then(|g| g.state.protector)
+                                .unwrap_or(0),
+                        };
+                        if let Some(chosen) = chosen_defender {
+                            if chosen != def_seat {
+                                return Err(DecisionError::InvalidDecision(
+                                    "Attacking multiple players is not allowed in this format"
+                                        .to_string(),
+                                ));
+                            }
+                        } else {
+                            chosen_defender = Some(def_seat);
+                        }
                     }
                 }
 
@@ -3178,6 +3415,29 @@ impl Game {
                 }
                 Ok(())
             }
+            Decision::TakeCompanion { group_id } => {
+                let Some(DecisionRequest::Priority { seat, actions, .. }) =
+                    self.pending_request.clone()
+                else {
+                    return Err(DecisionError::InvalidDecision(
+                        "A companion can only be taken with priority".to_string(),
+                    ));
+                };
+                if !actions.contains(&PriorityAction::TakeCompanion { group_id }) {
+                    return Err(DecisionError::InvalidDecision(
+                        "Cannot take the companion right now".to_string(),
+                    ));
+                }
+                self.take_companion(seat, group_id)?;
+                self.decision_log.push(Decision::TakeCompanion { group_id });
+                Ok(())
+            }
+            Decision::ChooseCommandZone { move_it } => {
+                self.answer_command_zone(move_it)?;
+                self.decision_log
+                    .push(Decision::ChooseCommandZone { move_it });
+                Ok(())
+            }
             Decision::ChooseLegend { keep } => {
                 let Some(DecisionRequest::ChooseLegend { options, .. }) =
                     self.pending_request.clone()
@@ -3657,13 +3917,40 @@ impl Game {
 
             rng.shuffle(&mut remaining_cards);
 
+            // A commander that went to a hand or library is known to every player, so the
+            // redeal keeps it where it is (rule 903.3).
+            let kept_hand: Vec<Group> = if p_idx != seat {
+                det.players[p_idx]
+                    .hand
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.commander.is_some())
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let kept_library: Vec<Group> = det.players[p_idx]
+                .library
+                .runs
+                .iter()
+                .filter(|g| g.state.commander.is_some())
+                .cloned()
+                .collect();
+
             if p_idx != seat {
                 let target_hand_count = det.players[p_idx]
                     .hand
                     .total_count()
                     .to_usize()
-                    .unwrap_or(0);
+                    .unwrap_or(0)
+                    .saturating_sub(kept_hand.len());
                 det.players[p_idx].hand.groups.clear();
+                for g in kept_hand {
+                    let gid = GroupId(det.next_group_id);
+                    det.next_group_id += 1;
+                    det.players[p_idx].hand.insert(g.state, g.qty, false, gid);
+                }
                 for _ in 0..target_hand_count {
                     let cid = remaining_cards.pop().unwrap_or_else(|| {
                         det.decks
@@ -3682,7 +3969,8 @@ impl Game {
                 .library
                 .total_count()
                 .to_usize()
-                .unwrap_or(0);
+                .unwrap_or(0)
+                .saturating_sub(kept_library.len());
             det.players[p_idx].library.runs.clear();
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
@@ -3707,6 +3995,9 @@ impl Game {
                 det.players[p_idx]
                     .library
                     .push_bottom(Group::new(gid, qty, state));
+            }
+            for g in kept_library {
+                det.players[p_idx].library.push_top(g);
             }
         }
 

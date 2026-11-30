@@ -354,6 +354,16 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
                 "color_identity": ["W"]
             }),
         ),
+        // A land that enters tapped, for the flight of a played land onto a tapped tile.
+        card(
+            84,
+            "Synthetic Slow Marsh",
+            "",
+            "Land",
+            "This land enters tapped.
+{T}: Add {B}.",
+            serde_json::json!({ "color_identity": ["B"] }),
+        ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,

@@ -195,18 +195,12 @@
   --pile-w: clamp(30px, calc(var(--tile-w) * 0.55), 56px);
 }
 
-.table-screen[data-seats='3'] .table-field {
-  --seats: 3;
-}
-
-.table-screen[data-seats='4'] .table-field {
-  --seats: 4;
-}
-
 .table-screen[data-seats='3'] .table-field,
 .table-screen[data-seats='4'] .table-field {
-  /* Compact: the header moves to a rail at the left of the seat. */
-  --seat-fixed: calc(22px + 4 * var(--row-pad) + var(--attack-push));
+  --seats: 2;
+  --tile-min: 44px;
+  --seat-fixed: calc(34px + 4 * var(--row-pad) + var(--attack-push));
+  padding-bottom: calc(var(--hand-peek) + 12px);
 }
 
 .other-seats {
@@ -216,12 +210,24 @@
   min-height: 0;
 }
 
-.table-screen[data-seats='3'] .other-seats {
-  --other-count: 2;
+.table-screen[data-seats='3'] .other-seats,
+.table-screen[data-seats='4'] .other-seats {
+  flex-direction: row;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.table-screen[data-seats='4'] .other-seats {
-  --other-count: 3;
+.table-screen[data-seats='3'] .other-seats > .seat,
+.table-screen[data-seats='4'] .other-seats > .seat {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.table-screen[data-seats='3'] .other-seats > .seat + .seat,
+.table-screen[data-seats='4'] .other-seats > .seat + .seat {
+  border-top: none;
+  border-left: 1px dashed var(--t-line);
 }
 
 .viewer-seat-area {
@@ -307,20 +313,24 @@
 
 .table-screen[data-seats='3'] .seat,
 .table-screen[data-seats='4'] .seat {
-  grid-template-columns: var(--who-w) minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'who lanes zones';
-  padding: 4px 12px;
-  gap: 0 10px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
 }
 
-.table-screen[data-seats='3'] .who,
-.table-screen[data-seats='4'] .who {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
+.table-screen[data-seats='3'] .viewer-seat,
+.table-screen[data-seats='4'] .viewer-seat {
+  padding: 4px 12px;
+}
+
+.table-screen[data-seats='3'] .seat .lanes,
+.table-screen[data-seats='4'] .seat .lanes {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .who {
@@ -381,6 +391,140 @@
   font-weight: 700;
   padding: 2px 6px;
   cursor: pointer;
+}
+
+/* Compact Seat Header for Multiplayer */
+.seat-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgb(21 28 37 / 0.85);
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  min-width: 0;
+  /* The height of a header with its piles, so a seat that left the game, which shows no piles,
+     keeps its battlefield in line with the seats next to it. */
+  min-height: 49px;
+  flex-shrink: 0;
+  color: var(--t-muted);
+  user-select: none;
+}
+
+.seat-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.seat-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat-identity b {
+  color: var(--t-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.seat-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat-stats .life {
+  font:
+    700 15px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--t-text);
+}
+
+.seat-stats .hand-count {
+  font-size: 11px;
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+
+/* Active player highlight */
+.seat-header.active-player {
+  border-left: 3px solid var(--t-accent);
+}
+
+/* Must-decide highlight */
+.seat-header.must-decide {
+  box-shadow: inset 0 0 0 1px #f59e0b;
+}
+
+/* Danger-colored outline on attackable seat headers */
+.seat-header.target-legal.attack-target,
+.who.target-legal.attack-target {
+  outline: 3px solid var(--t-danger);
+  outline-offset: 1px;
+  animation: pulse-target-danger 1s infinite alternate;
+  cursor: pointer;
+}
+
+@keyframes pulse-target-danger {
+  from {
+    outline-color: var(--t-danger);
+    box-shadow: 0 0 4px rgb(229 107 93 / 0.4);
+  }
+  to {
+    outline-color: var(--t-danger);
+    box-shadow: 0 0 12px rgb(229 107 93 / 0.8);
+  }
+}
+
+/* Command zone, Library and Graveyard inside seat header */
+.seat-header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.seat-header .zones {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: auto;
+}
+
+.seat-header .zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.seat-header .zone .pile {
+  width: 22px;
+  height: 31px;
+  margin: 0 auto;
+}
+
+.seat-header .zone span {
+  font-size: 9px;
+  line-height: 1;
+}
+
+/* Commander damage and command zone slots: empty when the game has no commanders */
+.seat-commander-damage:empty,
+.seat-command-zone:empty {
+  display: none;
 }
 
 .lanes {
@@ -3935,4 +4079,296 @@ html.vt-pov .hand-dock {
   flex-direction: column;
   min-height: 0;
   overflow: clip;
+}
+
+/* Commander: the command zone, its tax, the commander damage a seat took, and the seat menu. */
+.seat-commander-damage,
+.seat-command-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.seat-command-zone {
+  margin-right: 8px;
+}
+
+/* A commander in a seat header: a small card over a caption, like the library and graveyard
+   piles next to it. */
+.command-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: var(--t-muted);
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.command-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.command-card {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 31px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: var(--t-surface);
+}
+
+.command-card:focus-visible,
+.damage-chip:focus-visible,
+.seat-menu-btn:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+.command-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.command-card.away {
+  border-style: dashed;
+  opacity: 0.55;
+}
+
+.command-fallback {
+  display: block;
+  padding: 2px;
+  overflow: hidden;
+  font-size: 6px;
+  line-height: 1.1;
+  color: var(--t-text);
+}
+
+/* The extra mana a commander costs to cast from the command zone (rule 903.8). */
+.tax-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  z-index: 3;
+  padding: 0 4px;
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
+  background: #1d1608;
+  color: #fbbf24;
+  font:
+    700 10px/14px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+/* In a seat header the tax sits in the caption of the command pile. */
+.command-caption .tax-badge {
+  position: static;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 11px;
+}
+
+.damage-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: rgb(12 15 19 / 0.6);
+  color: var(--t-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.damage-num {
+  color: var(--t-text);
+  font:
+    700 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.damage-limit {
+  color: var(--t-muted);
+  font-weight: 400;
+}
+
+.damage-chip.warn {
+  border-color: #f59e0b;
+  background: rgb(245 158 11 / 0.14);
+  color: #fbbf24;
+}
+
+.damage-chip.warn .damage-num {
+  color: #fbbf24;
+}
+
+.damage-chip.lethal {
+  border-color: var(--t-danger);
+  background: rgb(229 107 93 / 0.2);
+  color: #ffb4aa;
+}
+
+.damage-chip.lethal .damage-num {
+  color: #ffd2cc;
+}
+
+.damage-mark {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--t-danger);
+  color: #1a0907;
+  font:
+    700 9px/14px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.left-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: #232b35;
+  color: var(--t-muted);
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.seat-header.left,
+.seat.left .who {
+  border-style: dashed;
+}
+
+.seat.left .life {
+  color: var(--t-muted);
+  text-decoration: line-through;
+}
+
+.seat-menu-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--t-muted);
+  cursor: pointer;
+}
+
+.seat-menu-btn:hover,
+.seat-menu-btn[aria-expanded='true'] {
+  color: var(--t-text);
+  border-color: var(--t-accent);
+}
+
+.seat-menu {
+  position: fixed;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: var(--t-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.7);
+}
+
+.seat-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--t-text);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seat-menu-item:hover,
+.seat-menu-item:focus-visible {
+  background: #232b35;
+  outline: none;
+}
+
+.seat-menu-item.danger {
+  color: var(--t-danger);
+}
+
+.seat-menu-item .check {
+  display: inline-block;
+  width: 14px;
+  color: var(--t-accent);
+  text-align: center;
+}
+
+.table-dialog-note {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.modal.table-dialog.command-zone-dialog {
+  width: min(480px, 100%);
+}
+
+.command-zone-dialog .modal-foot {
+  justify-content: flex-end;
+}
+
+.command-zone-dialog .table-dialog-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.command-zone-always {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--t-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn2.pri.danger-btn {
+  background: var(--t-danger);
+  border-color: var(--t-danger);
+  color: #1a0907;
+}
+
+.new-game-form .form-hint {
+  margin: 6px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
 }

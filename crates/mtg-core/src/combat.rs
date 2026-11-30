@@ -780,6 +780,20 @@ impl Game {
             std::collections::HashMap::new();
 
         for evt in damage.events {
+            // Rule 800.4e: combat damage to a player who left or permanent controlled by a player who left is not assigned
+            match evt.target {
+                CombatDamageTarget::Player(seat) if self.players[seat].lost => continue,
+                CombatDamageTarget::Group(gid) => {
+                    if let Some(g) = self.battlefield.find(gid) {
+                        if self.players[self.effective_controller(g)].lost {
+                            continue;
+                        }
+                    } else {
+                        continue;
+                    }
+                }
+                _ => {}
+            }
             *original_total_for_target
                 .entry(evt.target)
                 .or_insert(Qty::ZERO) += &evt.amount;
@@ -819,6 +833,9 @@ impl Game {
             let Some(group) = self.battlefield.find(mark.target) else {
                 continue;
             };
+            if self.players[self.effective_controller(group)].lost {
+                continue;
+            }
             let orig = original_total_for_target
                 .get(&CombatDamageTarget::Group(mark.target))
                 .cloned()
@@ -863,7 +880,10 @@ impl Game {
             )));
             match evt.target {
                 CombatDamageTarget::Player(seat) => {
-                    self.players[seat].life -= &evt.amount;
+                    if !self.players[seat].lost {
+                        self.players[seat].life -= &evt.amount;
+                        self.record_commander_damage(evt.source, seat, &evt.amount);
+                    }
                 }
                 CombatDamageTarget::Group(gid) => {
                     let dmg = evt.amount.to_i64().unwrap_or(0);

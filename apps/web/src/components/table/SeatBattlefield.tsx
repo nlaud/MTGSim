@@ -3,6 +3,7 @@ import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
+import type { CommanderView } from '../../generated/CommanderView';
 import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
@@ -10,6 +11,8 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
+import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
+import { SeatMenu } from './SeatMenu';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
@@ -33,6 +36,10 @@ interface SeatBattlefieldProps {
   tokenArt?: Record<string, string | null> | undefined;
   legalTargetIds?: GroupId[] | undefined;
   isSeatTargetCandidate?: boolean | undefined;
+  isAttackCandidate?: boolean | undefined;
+  isActivePlayer?: boolean | undefined;
+  isMustDecide?: boolean | undefined;
+  playerCount?: number | undefined;
   legalAttackerIds?: GroupId[] | undefined;
   /** Parts of piles picked to attack or block but not declared yet. */
   /** Parts of piles picked to attack or block, or taken by a block, shown as tiles of their own. */
@@ -55,6 +62,23 @@ interface SeatBattlefieldProps {
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
+  /** Every commander of the game, for the command zone and the commander damage of this seat. */
+  commanders?: readonly CommanderView[] | undefined;
+  /** The command zone of the whole table. */
+  command?: readonly (GroupView | Group)[] | undefined;
+  /** The combat damage from one commander that makes a player lose. */
+  commanderDamageLimit?: Qty | null | undefined;
+  playerNames?: readonly string[] | undefined;
+  /** This seat left the game: it lost or conceded. */
+  hasLeft?: boolean | undefined;
+  /** The menu of the seat on view. It is left out for a seat that cannot act. */
+  seatMenu?:
+    | {
+        alwaysMoveToCommandZone: boolean;
+        onToggleAlwaysMove: () => void;
+        onConcede: () => void;
+      }
+    | undefined;
 }
 
 export function SeatBattlefield({
@@ -73,6 +97,10 @@ export function SeatBattlefield({
   tokenArt,
   legalTargetIds,
   isSeatTargetCandidate = false,
+  isAttackCandidate = false,
+  isActivePlayer = false,
+  isMustDecide = false,
+  playerCount = 2,
   legalAttackerIds,
   pendingParts,
   legalBlockerIds,
@@ -89,6 +117,12 @@ export function SeatBattlefield({
   onContextMenuCard,
   onMoveClick,
   onInspectWhy,
+  commanders = [],
+  command = [],
+  commanderDamageLimit = null,
+  playerNames = [],
+  hasLeft = false,
+  seatMenu,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
   const [lifeInput, setLifeInput] = useState(life);
@@ -136,85 +170,199 @@ export function SeatBattlefield({
       manaPool.green !== '0' ||
       manaPool.colorless !== '0');
 
+  const isTarget = isSeatTargetCandidate || isAttackCandidate;
+  const whoHeaderClass = isAttackCandidate
+    ? 'who target-legal attack-target'
+    : isSeatTargetCandidate
+      ? 'who target-legal'
+      : 'who';
+
+  const lifeDisplay =
+    isSandbox && editingLife ? (
+      <form onSubmit={handleLifeSubmit} className="life-form">
+        <input
+          type="text"
+          className="life-input"
+          value={lifeInput}
+          onChange={(e) => {
+            setLifeInput(e.target.value);
+          }}
+          autoFocus
+          aria-label={`Set life for ${seatName}`}
+        />
+        <button type="submit" className="life-btn">
+          Set
+        </button>
+      </form>
+    ) : (
+      <span
+        className={isSandbox ? 'life editable' : 'life'}
+        onClick={() => {
+          if (isSandbox) {
+            setLifeInput(life);
+            setEditingLife(true);
+          }
+        }}
+        title={isSandbox ? 'Click to edit life' : undefined}
+        aria-label={`Life: ${formatQty(life)}`}
+      >
+        {formatQty(life)}
+      </span>
+    );
+
+  const manaPoolDisplay = hasMana && (
+    <div className="mana-pool-display" aria-label={`Mana pool for ${seatName}`}>
+      {manaPool.white !== '0' && (
+        <span className="mana-chip mana-w" title="White mana">
+          {formatQty(manaPool.white)}W
+        </span>
+      )}
+      {manaPool.blue !== '0' && (
+        <span className="mana-chip mana-u" title="Blue mana">
+          {formatQty(manaPool.blue)}U
+        </span>
+      )}
+      {manaPool.black !== '0' && (
+        <span className="mana-chip mana-b" title="Black mana">
+          {formatQty(manaPool.black)}B
+        </span>
+      )}
+      {manaPool.red !== '0' && (
+        <span className="mana-chip mana-r" title="Red mana">
+          {formatQty(manaPool.red)}R
+        </span>
+      )}
+      {manaPool.green !== '0' && (
+        <span className="mana-chip mana-g" title="Green mana">
+          {formatQty(manaPool.green)}G
+        </span>
+      )}
+      {manaPool.colorless !== '0' && (
+        <span className="mana-chip mana-c" title="Colorless mana">
+          {formatQty(manaPool.colorless)}C
+        </span>
+      )}
+    </div>
+  );
+
+  const hasCommanders = commanders.some((c) => c.owner === seatIndex);
+  const commanderDamage = (
+    <SeatCommanderDamage
+      seatIndex={seatIndex}
+      seatName={seatName}
+      playerNames={playerNames}
+      commanders={commanders}
+      damageLimit={commanderDamageLimit}
+      cardCache={cardCache}
+    />
+  );
+  const commandZone = (
+    <SeatCommandZone
+      seatIndex={seatIndex}
+      seatName={seatName}
+      commanders={commanders}
+      command={command}
+      cardCache={cardCache}
+      onHoverCard={onHoverCard}
+      onLeaveCard={onLeaveCard}
+      onContextMenuCard={onContextMenuCard}
+    />
+  );
+  const leftBadge = hasLeft && (
+    <span className="left-badge" title="This seat left the game">
+      Left the game
+    </span>
+  );
+  const seatMenuButton = seatMenu && !hasLeft && (
+    <SeatMenu
+      seatName={seatName}
+      hasCommander={hasCommanders}
+      alwaysMoveToCommandZone={seatMenu.alwaysMoveToCommandZone}
+      onToggleAlwaysMove={seatMenu.onToggleAlwaysMove}
+      onConcede={seatMenu.onConcede}
+    />
+  );
+
   const whoHeader = (
     <div
-      className={isSeatTargetCandidate ? 'who target-legal' : 'who'}
+      className={whoHeaderClass}
       aria-label={`${seatName} information`}
-      onClick={() => {
-        if (isSeatTargetCandidate && onPlayerTargetClick) {
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('.life-input, .life-btn')) return;
+        if (isTarget && onPlayerTargetClick) {
           onPlayerTargetClick(seatIndex);
         }
       }}
-      role={isSeatTargetCandidate ? 'button' : undefined}
-      tabIndex={isSeatTargetCandidate ? 0 : undefined}
+      role={isTarget ? 'button' : undefined}
+      tabIndex={isTarget ? 0 : undefined}
     >
       <b>{seatName}</b>
-      {isSandbox && editingLife ? (
-        <form onSubmit={handleLifeSubmit} className="life-form">
-          <input
-            type="text"
-            className="life-input"
-            value={lifeInput}
-            onChange={(e) => {
-              setLifeInput(e.target.value);
-            }}
-            autoFocus
-            aria-label={`Set life for ${seatName}`}
+      {lifeDisplay}
+      {manaPoolDisplay}
+      {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
+      {leftBadge}
+      {commanderDamage}
+      {commandZone}
+      {seatMenuButton}
+    </div>
+  );
+
+  const headerClass = [
+    'seat-header',
+    'who',
+    isAttackCandidate ? 'target-legal attack-target' : isSeatTargetCandidate ? 'target-legal' : '',
+    isActivePlayer ? 'active-player' : '',
+    isMustDecide ? 'must-decide' : '',
+    hasLeft ? 'left' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const compactHeader = (
+    <div
+      className={headerClass}
+      aria-label={`${seatName} information`}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('.life-input, .life-btn, .pile, .gy-list')) return;
+        if (isTarget && onPlayerTargetClick) {
+          onPlayerTargetClick(seatIndex);
+        }
+      }}
+      role={isTarget ? 'button' : undefined}
+      tabIndex={isTarget ? 0 : undefined}
+    >
+      <div className="seat-header-main">
+        <div className="seat-identity">
+          <b>{seatName}</b>
+          {/* The header's left bar marks the active player and its outline the seat that must
+              decide. Screen readers get the same as text. */}
+          {isActivePlayer && <span className="sr-only">Active player</span>}
+          {isMustDecide && <span className="sr-only">Must decide</span>}
+          {leftBadge}
+        </div>
+        <div className="seat-stats">
+          {lifeDisplay}
+          {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
+          {manaPoolDisplay}
+        </div>
+        {commanderDamage}
+        {seatMenuButton}
+      </div>
+      {/* A seat that left the game owns nothing (rule 800.4a), so its empty piles are left out. */}
+      {!hasLeft && (
+        <div className="seat-header-right">
+          {commandZone}
+          <LibraryGraveyardPiles
+            seatName={seatName}
+            libraryCount={libraryCount}
+            graveyard={graveyard}
+            cardCache={cardCache}
+            onHoverCard={onHoverCard}
+            onLeaveCard={onLeaveCard}
+            onContextMenuCard={onContextMenuCard}
           />
-          <button type="submit" className="life-btn">
-            Set
-          </button>
-        </form>
-      ) : (
-        <span
-          className={isSandbox ? 'life editable' : 'life'}
-          onClick={() => {
-            if (isSandbox) {
-              setLifeInput(life);
-              setEditingLife(true);
-            }
-          }}
-          title={isSandbox ? 'Click to edit life' : undefined}
-          aria-label={`Life: ${formatQty(life)}`}
-        >
-          {formatQty(life)}
-        </span>
-      )}
-      {hasMana && (
-        <div className="mana-pool-display" aria-label={`Mana pool for ${seatName}`}>
-          {manaPool.white !== '0' && (
-            <span className="mana-chip mana-w" title="White mana">
-              {formatQty(manaPool.white)}W
-            </span>
-          )}
-          {manaPool.blue !== '0' && (
-            <span className="mana-chip mana-u" title="Blue mana">
-              {formatQty(manaPool.blue)}U
-            </span>
-          )}
-          {manaPool.black !== '0' && (
-            <span className="mana-chip mana-b" title="Black mana">
-              {formatQty(manaPool.black)}B
-            </span>
-          )}
-          {manaPool.red !== '0' && (
-            <span className="mana-chip mana-r" title="Red mana">
-              {formatQty(manaPool.red)}R
-            </span>
-          )}
-          {manaPool.green !== '0' && (
-            <span className="mana-chip mana-g" title="Green mana">
-              {formatQty(manaPool.green)}G
-            </span>
-          )}
-          {manaPool.colorless !== '0' && (
-            <span className="mana-chip mana-c" title="Colorless mana">
-              {formatQty(manaPool.colorless)}C
-            </span>
-          )}
         </div>
       )}
-      {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
     </div>
   );
 
@@ -338,10 +486,40 @@ export function SeatBattlefield({
     </div>
   );
 
+  if (playerCount > 2) {
+    return (
+      <div
+        ref={seatRef}
+        className={[isViewer ? 'seat viewer-seat' : 'seat opponent-seat', hasLeft ? 'left' : '']
+          .filter(Boolean)
+          .join(' ')}
+        data-seat={seatIndex.toString()}
+        id={`seat-${seatIndex.toString()}`}
+        style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
+        aria-label={`${seatName} battlefield`}
+      >
+        {!isViewer && compactHeader}
+
+        <div className="lanes">
+          {!isViewer && revealedHandRow}
+          {!isViewer && edgeLane}
+          {!isViewer && creaturesLane}
+
+          {isViewer && creaturesLane}
+          {isViewer && edgeLane}
+        </div>
+
+        {isViewer && compactHeader}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={seatRef}
-      className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
+      className={[isViewer ? 'seat viewer-seat' : 'seat opponent-seat', hasLeft ? 'left' : '']
+        .filter(Boolean)
+        .join(' ')}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}
       style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}

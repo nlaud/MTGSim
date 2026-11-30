@@ -20,6 +20,7 @@ import type { CardStatusResponse } from './generated/CardStatusResponse';
 import type { CreateDeckRequest } from './generated/CreateDeckRequest';
 import type { DeckDetail } from './generated/DeckDetail';
 import type { DeckSummary } from './generated/DeckSummary';
+import type { FormatInfo } from './generated/FormatInfo';
 import type { LookupCardRequest } from './generated/LookupCardRequest';
 import type { SaveDeckRequest } from './generated/SaveDeckRequest';
 import type { ValidateDeckRequest } from './generated/ValidateDeckRequest';
@@ -112,6 +113,15 @@ export async function listDecks(): Promise<DeckSummary[]> {
   return (await response.json()) as DeckSummary[];
 }
 
+/** The formats a game can use, with their seat ranges, starting life and deck rules. */
+export async function listFormats(): Promise<FormatInfo[]> {
+  const response = await fetch('/api/formats');
+  if (!response.ok) {
+    throw new Error(`Failed to list formats: HTTP ${response.status.toString()}`);
+  }
+  return (await response.json()) as FormatInfo[];
+}
+
 export async function createDeck(req: CreateDeckRequest): Promise<DeckDetail> {
   const response = await fetch('/api/decks', {
     method: 'POST',
@@ -192,9 +202,15 @@ export async function createGame(req: CreateGameRequest): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   });
+  if (response.status === 400) {
+    // The server refuses the decks or the format with a reason the player can act on.
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (body.error) {
+      throw new Error(`The game cannot start. ${body.error}.`);
+    }
+  }
   if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Failed to create game: HTTP ${response.status.toString()} - ${errText}`);
+    throw await failure('Failed to create game', response);
   }
   return ((await response.json()) as CreateGameResponse).gameId;
 }

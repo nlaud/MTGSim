@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
+const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../../target/screenshots');
 const VIEWPORTS = [
   { name: '1080p', width: 1920, height: 1080 },
   { name: '720p', width: 1280, height: 720 },
@@ -12,7 +13,9 @@ const VIEWPORTS = [
 
 async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  fs.mkdirSync(TARGET_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+  await page.screenshot({ path: path.join(TARGET_SCREENSHOT_DIR, filename) });
 }
 
 /** Every card image on the table has loaded and is a real picture, not an empty box. */
@@ -63,7 +66,7 @@ async function expectLayoutFits(page: Page, seats: number) {
   const seatBoxes = await page.locator('.seat').evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, height: r.height };
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
     }),
   );
   expect(seatBoxes).toHaveLength(seats);
@@ -71,12 +74,24 @@ async function expectLayoutFits(page: Page, seats: number) {
     expect(box.height).toBeGreaterThan(40);
     expect(box.top).toBeGreaterThanOrEqual((field?.y ?? 0) - 1);
     expect(box.bottom).toBeLessThanOrEqual((field?.y ?? 0) + (field?.height ?? 0) + 1);
+    expect(box.left).toBeGreaterThanOrEqual((field?.x ?? 0) - 1);
+    expect(box.right).toBeLessThanOrEqual((field?.x ?? 0) + (field?.width ?? 0) + 1);
   }
-  // Seats do not overlap.
-  for (let i = 1; i < seatBoxes.length; i++) {
-    const prev = seatBoxes[i - 1];
-    const next = seatBoxes[i];
-    expect(next?.top ?? 0).toBeGreaterThanOrEqual((prev?.bottom ?? 0) - 1);
+  // Seats do not overlap: with three or four seats the other seats sit side by side in a row
+  // above the viewer, so two seats overlap only when they share both a row band and a column.
+  for (let i = 0; i < seatBoxes.length; i++) {
+    for (let j = i + 1; j < seatBoxes.length; j++) {
+      const a = seatBoxes[i];
+      const b = seatBoxes[j];
+      if (!a || !b) {
+        continue;
+      }
+      const rowsOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const columnsOverlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1;
+      expect(rowsOverlap && columnsOverlap, `seats ${i.toString()} and ${j.toString()}`).toBe(
+        false,
+      );
+    }
   }
 
   // Count badges stay inside the battlefield, so none is cut off at the left edge.
@@ -574,6 +589,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await moveOneToGraveyard(page);
     await createTokens(page, { name: 'Synthetic Plains', seat: '1', qty: '2', creature: false });
     await povSelect(page).selectOption('0');
+    await expect(page.locator('.other-seats .bf-tile .count', { hasText: 'x2' })).toBeVisible();
 
     await expect(page.locator('.other-seats .seat')).toHaveCount(3);
     await expect(page.locator('.viewer-seat-area .seat')).toHaveCount(1);

@@ -932,6 +932,7 @@ impl Game {
                     let mut new_state = target_run.state.clone();
                     new_state.controller = PlayerId(controller);
                     new_state.is_copy = true;
+                    new_state.commander = None;
                     self.stack
                         .push_top(Group::new(new_gid, target_run.qty.clone(), new_state));
                     self.bump_characteristics_generation();

@@ -62,6 +62,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       chosenModes: [],
       kickerPaid: false,
       castWithFlashback: false,
+      commander: null,
       ...overrides,
     },
   };

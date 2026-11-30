@@ -1,12 +1,13 @@
 //! State-Based Actions (Rule 704) and cleanup.
 
-use crate::decision::GameOver;
+use crate::decision::{DecisionRequest, GameOver};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
 use crate::keywords::is_indestructible;
-use crate::object::{ObjectKind, PlayerId};
+use crate::object::{GroupId, ObjectKind, PlayerId};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
+use crate::turn::Step;
 use crate::zone::ZoneId;
 use mtg_ir::Ability;
 use mtg_ir::Trigger;
@@ -114,14 +115,21 @@ impl Game {
             }
 
             // Rule 704.5a: Life <= 0; Rule 704.5b: Drew from empty library
+            // Rule 704.6c: a player dealt enough combat damage by one commander loses.
+            let commander_losers = self.commander_damage_losers();
             let mut newly_lost = Vec::new();
             for player in &mut self.players {
-                if !player.lost && (player.life <= Qty::ZERO || player.drew_from_empty) {
+                let commander_loss = commander_losers.contains(&player.seat);
+                if !player.lost
+                    && (player.life <= Qty::ZERO || player.drew_from_empty || commander_loss)
+                {
                     player.lost = true;
                     changed = true;
                     let seat = player.seat;
                     let reason = if player.drew_from_empty {
                         "Drew from empty library".to_string()
+                    } else if player.life > Qty::ZERO && commander_loss {
+                        "Dealt too much combat damage by one commander".to_string()
                     } else {
                         "Life total reached 0 or less".to_string()
                     };
@@ -134,7 +142,25 @@ impl Game {
             let still_playing = self.players.iter().filter(|p| !p.lost).count();
             if still_playing >= 2 {
                 for seat in newly_lost {
-                    self.remove_player_objects(seat);
+                    self.player_leaves_game(seat);
+                }
+
+                // Rule 800.4c: If a permanent on the battlefield is controlled by a player who has left, it is exiled.
+                let mut exiled_leftover = Vec::new();
+                for group in &self.battlefield.groups {
+                    let ctrl = self.effective_controller(group);
+                    if self.players[ctrl].lost {
+                        exiled_leftover.push(group.id);
+                    }
+                }
+                for gid in exiled_leftover {
+                    if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid) {
+                        let g = self.battlefield.groups.remove(pos);
+                        let mut state = g.state;
+                        state.become_new_object();
+                        self.exile.insert(state, g.qty, false, gid);
+                        changed = true;
+                    }
                 }
             }
 
@@ -405,6 +431,12 @@ impl Game {
                 }
             }
 
+            // Rule 903.9a: a commander in a graveyard or exile may go to the command zone.
+            if !changed && let Some(request) = self.commander_zone_request() {
+                self.pending_request = Some(request);
+                return None;
+            }
+
             // Rule 704.5j: the legend rule. A pile of identical copies keeps one without a
             // question; copies in different piles ask their controller which one stays.
             if !changed {
@@ -569,6 +601,261 @@ impl Game {
         self.battlefield.merge_equal_unpinned();
     }
 
+    /// Handles a player leaving the game (rules 800.4a-m).
+    pub(crate) fn player_leaves_game(&mut self, seat: usize) {
+        let owner = PlayerId(seat);
+
+        // Rule 800.4a, Step 1: All objects owned by that player leave the game.
+        self.remove_player_objects(seat);
+
+        // Rule 800.4a, Step 2: Continuous effects that give that player control of any objects or players end.
+        let control_effects_to_remove: Vec<crate::continuous::EffectId> = self
+            .continuous_effects
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.modification,
+                    mtg_ir::continuous::ContinuousModification::ChangeController(p)
+                    if p == seat
+                )
+            })
+            .map(|e| e.id)
+            .collect();
+        self.continuous_effects
+            .retain(|e| !control_effects_to_remove.contains(&e.id));
+        if !control_effects_to_remove.is_empty() {
+            self.bump_characteristics_generation();
+        }
+
+        // Rule 800.4a, Step 3: Objects on the stack that the player controlled and that are not cards cease to exist.
+        self.stack.runs.retain(|r| {
+            let ctrl = match &r.state.kind {
+                ObjectKind::Ability(a) => a.controller.0,
+                _ => r.state.controller.0,
+            };
+            ctrl != seat || matches!(r.state.kind, ObjectKind::Card(_))
+        });
+
+        // Rule 800.4a, Step 4 & Rule 800.4c: Objects still controlled by that player (or whose default controller left) are exiled.
+        let stack_to_exile: Vec<GroupId> = self
+            .stack
+            .runs
+            .iter()
+            .filter(|r| {
+                let ctrl = match &r.state.kind {
+                    ObjectKind::Ability(a) => a.controller.0,
+                    _ => r.state.controller.0,
+                };
+                ctrl == seat
+            })
+            .map(|r| r.id)
+            .collect();
+        for gid in stack_to_exile {
+            if let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) {
+                let r = self.stack.runs.remove(pos);
+                let mut state = r.state;
+                state.become_new_object();
+                self.exile.insert(state, r.qty, false, gid);
+            }
+        }
+
+        let bf_to_exile: Vec<GroupId> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                let ctrl = self.effective_controller(g);
+                ctrl == seat || self.players[ctrl].lost
+            })
+            .map(|g| g.id)
+            .collect();
+        for gid in bf_to_exile {
+            if let Some(pos) = self.battlefield.groups.iter().position(|g| g.id == gid) {
+                let g = self.battlefield.groups.remove(pos);
+                let mut state = g.state;
+                state.become_new_object();
+                self.exile.insert(state, g.qty, false, gid);
+            }
+        }
+        self.bump_characteristics_generation();
+
+        // Rule 800.4e: Combat cleanup. Attackers attacking seat or permanents controlled/protected by seat are removed from combat.
+        let mut attackers_removed = Vec::new();
+        for a in &self.attacks {
+            if a.defender_seat == seat {
+                attackers_removed.push(a.attacker_group);
+            } else if let Some(g) = self.battlefield.find(a.attacker_group) {
+                if g.state.owner == owner || self.effective_controller(g) == seat {
+                    attackers_removed.push(a.attacker_group);
+                }
+            } else {
+                attackers_removed.push(a.attacker_group);
+            }
+        }
+        self.attacks
+            .retain(|a| !attackers_removed.contains(&a.attacker_group));
+        for gid in &attackers_removed {
+            self.blocked_attackers.remove(gid);
+            if let Some(g) = self.battlefield.groups.iter_mut().find(|g| g.id == *gid) {
+                g.state.attacking = None;
+            }
+        }
+
+        let mut blockers_removed = Vec::new();
+        for b in &self.blocks {
+            if let Some(g) = self.battlefield.find(b.blocker_group) {
+                if g.state.owner == owner || self.effective_controller(g) == seat {
+                    blockers_removed.push(b.blocker_group);
+                }
+            } else {
+                blockers_removed.push(b.blocker_group);
+            }
+        }
+        self.blocks
+            .retain(|b| !blockers_removed.contains(&b.blocker_group));
+
+        let alive_pw_or_battle: std::collections::HashSet<GroupId> =
+            self.battlefield.groups.iter().map(|g| g.id).collect();
+        for g in &mut self.battlefield.groups {
+            if let Some(target) = g.state.attacking {
+                match target {
+                    crate::combat::AttackTarget::Player(s) if s == seat => {
+                        g.state.attacking = None;
+                    }
+                    crate::combat::AttackTarget::Planeswalker(pw)
+                    | crate::combat::AttackTarget::Battle(pw) => {
+                        if !alive_pw_or_battle.contains(&pw) {
+                            g.state.attacking = None;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Rule 800.4d, 800.4f-h: Pending decisions, casts, triggers, and choices.
+        self.pending_triggers.retain(|pt| pt.controller != seat);
+        self.delayed_triggers.retain(|dt| dt.controller != seat);
+        let granted_to_remove: Vec<GroupId> = self
+            .granted_triggers
+            .iter()
+            .filter(|gt| {
+                self.battlefield
+                    .find(gt.target)
+                    .is_none_or(|g| self.effective_controller(g) == seat)
+            })
+            .map(|gt| gt.target)
+            .collect();
+        self.granted_triggers
+            .retain(|gt| !granted_to_remove.contains(&gt.target));
+
+        if let Some(ref req) = self.pending_request {
+            match req {
+                DecisionRequest::PayWard { seat: s, spell, .. } if *s == seat => {
+                    let sp = *spell;
+                    self.counter_stack_object(sp);
+                    self.pending_request = None;
+                }
+                DecisionRequest::PayUnless { seat: s, .. } if *s == seat => {
+                    if let Some(mut res) = self.pending_resolution.take() {
+                        if let Some(effect) = res.context.pending_unless.take() {
+                            self.execute_effect(&effect, res.controller, &mut res.context);
+                        }
+                        self.pending_resolution = Some(res);
+                        self.continue_resolution();
+                        self.release_pins();
+                    }
+                    self.pending_request = None;
+                }
+                _ if req.seat() == Some(seat) => {
+                    self.pending_request = None;
+                }
+                _ => {}
+            }
+        }
+
+        if let Some(ref cast) = self.pending_cast {
+            if cast.seat == seat {
+                self.pending_cast = None;
+                self.cast_checkpoint = None;
+            }
+        }
+        if let Some(ref pr) = self.pending_resolution {
+            if pr.controller == seat {
+                self.pending_resolution = None;
+                self.release_pins();
+            }
+        }
+        if let Some(ref pt) = self.pending_trigger {
+            if pt.controller == seat {
+                self.pending_trigger = None;
+            }
+        }
+        if self
+            .pending_command_zone
+            .as_ref()
+            .is_some_and(|p| p.seat == seat)
+        {
+            self.pending_command_zone = None;
+        }
+        if let Some(ref pr) = self.pending_replacement {
+            if pr.seat == seat {
+                self.pending_replacement = None;
+            }
+        }
+        if let Some((_, ref req)) = self.pending_activation {
+            if req.seat() == Some(seat) {
+                self.pending_activation = None;
+                self.activation_sacrifice = None;
+                self.activation_crew = None;
+            }
+        }
+        if let Some(ref pec) = self.pending_enter_copy {
+            if pec.event.affected_player(self) == seat {
+                self.pending_enter_copy = None;
+            }
+        }
+
+        // If pending request was DeclareAttackers, remove targets belonging to the leaving player
+        if let Some(DecisionRequest::DeclareAttackers {
+            seat: att_seat,
+            legal_attackers,
+            mut defenders,
+        }) = self.pending_request.take()
+        {
+            defenders.retain(|d| match d {
+                crate::combat::AttackTarget::Player(s) => *s != seat,
+                crate::combat::AttackTarget::Planeswalker(gid) => self
+                    .battlefield
+                    .find(*gid)
+                    .is_some_and(|g| self.effective_controller(g) != seat),
+                crate::combat::AttackTarget::Battle(gid) => self
+                    .battlefield
+                    .find(*gid)
+                    .and_then(|g| g.state.protector)
+                    .is_some_and(|p| p != seat),
+            });
+            self.pending_request = Some(DecisionRequest::DeclareAttackers {
+                seat: att_seat,
+                legal_attackers,
+                defenders,
+            });
+        }
+
+        // Rule 800.4j: Priority passes to next alive player if active player or priority player left
+        if self.active_player == seat || self.priority_player == Some(seat) {
+            self.priority_player = Some(self.next_alive(seat));
+        }
+
+        // Rule 800.4j: No declare attackers step occurs during a combat phase with no active player.
+        if self.active_player == seat
+            && matches!(self.step, Step::BeginningOfCombat | Step::DeclareAttackers)
+        {
+            self.declared_attackers_this_step = true;
+            self.step = Step::EndOfCombat;
+        }
+    }
+
     /// Removes every object that a player owns, when that player leaves the game (rule 800.4a).
     pub(crate) fn remove_player_objects(&mut self, seat: usize) {
         let player = &mut self.players[seat];
@@ -580,5 +867,6 @@ impl Game {
         self.exile.groups.retain(|g| g.state.owner != owner);
         self.command.groups.retain(|g| g.state.owner != owner);
         self.stack.runs.retain(|g| g.state.owner != owner);
+        self.outside_game.groups.retain(|g| g.state.owner != owner);
     }
 }

@@ -36,11 +36,18 @@ fn setup_mid_game() -> Game {
         starting_life: Qty::from(20),
         starting_hand_size: 7,
         max_hand_size: 7,
+        ..Default::default()
     };
     let deck0 = vec!["forest".to_string(); 20];
     let mut deck1 = vec!["bear".to_string(); 20];
     deck1.extend(vec!["forest".to_string(); 20]);
-    let mut game = Game::new(config, vec![deck0, deck1], 42, cat_arc).expect("game new");
+    let mut game = Game::new(
+        config,
+        mtg_core::SeatDeck::from_mains(vec![deck0, deck1]),
+        42,
+        cat_arc,
+    )
+    .expect("game new");
 
     // Put 6 lands and 4 creatures on battlefield
     for p in 0..2 {

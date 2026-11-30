@@ -84,6 +84,10 @@ impl SmokeFailure {
                 InvariantError::OptionalTriggerNotAsked { .. } => {
                     "Invariant: OptionalTriggerNotAsked".into()
                 }
+                InvariantError::CommanderDesignation(_) => "Invariant: CommanderDesignation".into(),
+                InvariantError::LeftPlayerHoldsObjects(_) => {
+                    "Invariant: LeftPlayerHoldsObjects".into()
+                }
                 InvariantError::ViewDisagreement(msg) => {
                     if msg.contains("summoning sick") {
                         "Invariant: ViewDisagreement (Haste creature shown as summoning sick)"
@@ -303,10 +307,16 @@ pub fn run_smoke_test_for_card_def(
         starting_life: Qty::from(20),
         starting_hand_size: 7,
         max_hand_size: 7,
+        ..Default::default()
     };
 
     let game_create_res = catch_unwind(AssertUnwindSafe(|| {
-        Game::new(config, vec![deck0, deck1], seed, catalog)
+        Game::new(
+            config,
+            mtg_core::SeatDeck::from_mains(vec![deck0, deck1]),
+            seed,
+            catalog,
+        )
     }));
     let mut game = match game_create_res {
         Ok(Ok(g)) => g,

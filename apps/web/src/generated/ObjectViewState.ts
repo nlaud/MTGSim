@@ -48,4 +48,8 @@ kickerPaid: boolean,
 /**
  * Whether the spell on the stack was cast with flashback (rule 702.34).
  */
-castWithFlashback: boolean, };
+castWithFlashback: boolean, 
+/**
+ * Which commander this card is, when it is one (rule 903.3).
+ */
+commander: number | null, };

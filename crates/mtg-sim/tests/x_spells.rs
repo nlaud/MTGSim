@@ -136,8 +136,13 @@ fn a_cancelled_cast_is_not_offered_again_in_the_same_step() {
     use mtg_core::rng::Rng;
     use mtg_sim::bot::BotContext;
 
-    let mut game =
-        Game::new(FormatConfig::default(), vec![deck(), deck()], 3, catalog()).expect("game");
+    let mut game = Game::new(
+        FormatConfig::default(),
+        mtg_core::SeatDeck::from_mains(vec![deck(), deck()]),
+        3,
+        catalog(),
+    )
+    .expect("game");
     // Play to the first priority with the blaze castable.
     let mut bots = [HeuristicBot::new(), HeuristicBot::new()];
     let mut rng = Rng::seed_from_u64(1);
