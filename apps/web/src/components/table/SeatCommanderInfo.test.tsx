@@ -62,6 +62,9 @@ describe('SeatCommanderInfo', () => {
       name: /Invented Leader, in Seat 1's command zone/,
     });
     expect(commandCard).toBeInTheDocument();
-    expect(commandCard).toHaveTextContent('+2');
+    // The tax sits in the caption under the card, like the counts of the other piles.
+    const caption = commandCard.closest('.command-pile')?.querySelector('.command-caption');
+    expect(caption).toHaveTextContent('Command+2');
+    expect(caption?.querySelector('.tax-badge')).toHaveTextContent('+2');
   });
 });

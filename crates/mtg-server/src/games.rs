@@ -174,7 +174,8 @@ fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<Simpl
 
 /// A deck of a game: what one seat brings, and the format the deck was saved for.
 struct ResolvedDeck {
-    slug: String,
+    /// The name the deck has in the deck manager, for messages.
+    name: String,
     format: FormatKey,
     seat: SeatDeck,
 }
@@ -195,8 +196,8 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
         }
         let oracle_id = entry.oracle_id.clone().ok_or_else(|| {
             format!(
-                "Card '{}' in deck '{slug}' is not recognized",
-                entry.typed_name
+                "Card '{}' in deck '{}' is not recognized",
+                entry.typed_name, detail.name
             )
         })?;
         match entry.section {
@@ -213,10 +214,10 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
         }
     }
     if seat.main.is_empty() {
-        return Err(format!("Deck '{slug}' has no cards"));
+        return Err(format!("Deck '{}' has no cards", detail.name));
     }
     Ok(ResolvedDeck {
-        slug: slug.to_string(),
+        name: detail.name,
         format: detail.format,
         seat,
     })
@@ -240,7 +241,7 @@ fn game_rules(
         let wrong: Vec<String> = decks
             .iter()
             .filter(|d| d.format != format)
-            .map(|d| format!("'{}' ({})", d.slug, d.format.display_name()))
+            .map(|d| format!("'{}' ({})", d.name, d.format.display_name()))
             .collect();
         if !wrong.is_empty() {
             return Err(format!(
@@ -277,7 +278,7 @@ fn game_rules(
     {
         return Err(format!(
             "Deck '{}' has no commander, which {} needs",
-            deck.slug,
+            deck.name,
             format.display_name()
         ));
     }

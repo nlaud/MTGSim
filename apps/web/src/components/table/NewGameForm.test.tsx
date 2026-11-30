@@ -63,4 +63,47 @@ describe('NewGameForm', () => {
       }),
     );
   });
+
+  it('gives each seat a deck of the picked format and offers at most four seats', async () => {
+    const summary = (slug: string, format: string) =>
+      ({ slug, name: slug, format, cardCount: 100 }) as unknown as DeckSummary;
+    vi.spyOn(api, 'listDecks').mockResolvedValue([
+      summary('modern-a', 'modern'),
+      summary('cmd-a', 'commander'),
+      summary('modern-b', 'modern'),
+      summary('cmd-b', 'commander'),
+    ]);
+    vi.spyOn(api, 'listFormats').mockResolvedValue([
+      {
+        key: 'commander',
+        displayName: 'Commander',
+        minPlayers: 2,
+        maxPlayers: 6,
+        startingLife: 40,
+        deck: {
+          minSize: 100,
+          maxSize: 100,
+          copyLimit: 1,
+          sideboardMax: 0,
+          legalityKey: 'commander',
+          commander: {
+            countIncludesCommander: true,
+            allowPlaneswalkerCommander: false,
+            colorlessCommanderBasics: false,
+          },
+        },
+      },
+    ]);
+    const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
+    render(<NewGameForm onGameStarted={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText('Format'), { target: { value: 'commander' } });
+    expect(await screen.findByText('Commander: 40 life, commanders start in the command zone.'));
+    expect(screen.queryByRole('button', { name: /5 seats/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    expect(createGameSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ deckSlugs: ['cmd-a', 'cmd-a', 'cmd-b', 'cmd-b'] }),
+    );
+  });
 });

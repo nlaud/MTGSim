@@ -160,9 +160,10 @@ async fn a_game_refuses_decks_of_another_format_and_names_them() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let message = body["error"].as_str().unwrap_or_default().to_string();
-    assert!(message.contains(&modern), "{message}");
-    assert!(message.contains("Modern"), "{message}");
-    assert!(!message.contains(&format!("'{commander}'")), "{message}");
+    // The message names the decks as the deck manager shows them, not by their slugs.
+    assert!(message.contains("'Mod' (Modern)"), "{message}");
+    assert!(!message.contains(&modern), "{message}");
+    assert!(!message.contains("'Cmd'"), "{message}");
 
     // Decks of different formats with no requested format play with Freeform rules, and the
     // answer says so.

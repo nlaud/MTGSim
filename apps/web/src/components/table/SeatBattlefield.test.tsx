@@ -36,9 +36,20 @@ describe('SeatBattlefield', () => {
     expect(header).toHaveClass('who');
     // Zones (library & graveyard) are inside seat-header
     expect(header?.querySelector('.zones')).toBeInTheDocument();
-    // Slots for wave 2 are present
+    // The commander parts of the header have their slots
     expect(header?.querySelector('.seat-commander-damage')).toBeInTheDocument();
     expect(header?.querySelector('.seat-command-zone')).toBeInTheDocument();
+  });
+
+  it('shows a seat that left the game without its empty piles', () => {
+    const { container } = render(
+      <SeatBattlefield {...defaultProps} playerCount={4} hasLeft={true} />,
+    );
+    const header = container.querySelector('.seat-header');
+    expect(header).toHaveClass('left');
+    expect(screen.getByText('Left the game')).toBeInTheDocument();
+    expect(header?.querySelector('.seat-header-right')).toBeNull();
+    expect(header?.querySelector('.zones')).toBeNull();
   });
 
   it('displays active turn indicator when isActivePlayer is true in multiplayer', () => {

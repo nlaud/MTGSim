@@ -103,52 +103,58 @@ export function SeatCommandZone({
         const gridUrl = info?.printingId ? cardImageUrl(info.printingId, 0, 'grid') : null;
         const taxText = tax > 0 ? `, tax ${tax.toString()} more mana` : '';
         return (
-          <div
-            key={commander.commander}
-            className={group ? 'command-card' : 'command-card away'}
-            data-commander={commander.commander}
-            tabIndex={0}
-            role="img"
-            aria-label={
-              group
-                ? `${name}, in ${seatName}'s command zone${taxText}`
-                : `${name}, not in the command zone`
-            }
-            title={
-              group
-                ? `${name} in the command zone${tax > 0 ? `, tax +${tax.toString()}` : ''}`
-                : `${name} is not in the command zone`
-            }
-            onMouseEnter={(e) => {
-              if (zoomSrcs.length > 0) {
-                onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+          <div key={commander.commander} className="command-pile">
+            <div
+              className={group ? 'command-card' : 'command-card away'}
+              data-commander={commander.commander}
+              tabIndex={0}
+              role="img"
+              aria-label={
+                group
+                  ? `${name}, in ${seatName}'s command zone${taxText}`
+                  : `${name}, not in the command zone`
               }
-            }}
-            onFocus={(e) => {
-              if (zoomSrcs.length > 0) {
-                onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+              title={
+                group
+                  ? `${name} in the command zone${tax > 0 ? `, tax +${tax.toString()}` : ''}`
+                  : `${name} is not in the command zone`
               }
-            }}
-            onBlur={onLeaveCard}
-            onMouseLeave={onLeaveCard}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              if (zoomSrcs.length > 0) {
-                onContextMenuCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
-              }
-            }}
-          >
-            {group &&
-              (gridUrl ? (
-                <img src={gridUrl} alt="" draggable={false} />
-              ) : (
-                <span className="command-fallback">{name}</span>
-              ))}
-            {tax > 0 && (
-              <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
-                +{tax}
-              </span>
-            )}
+              onMouseEnter={(e) => {
+                if (zoomSrcs.length > 0) {
+                  onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }
+              }}
+              onFocus={(e) => {
+                if (zoomSrcs.length > 0) {
+                  onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }
+              }}
+              onBlur={onLeaveCard}
+              onMouseLeave={onLeaveCard}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (zoomSrcs.length > 0) {
+                  onContextMenuCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect());
+                }
+              }}
+            >
+              {group &&
+                (gridUrl ? (
+                  <img src={gridUrl} alt="" draggable={false} />
+                ) : (
+                  <span className="command-fallback">{name}</span>
+                ))}
+            </div>
+            {/* Captioned like the library and graveyard piles beside it, with the tax in the
+              caption, so the badge never covers the next pile. */}
+            <span className="command-caption">
+              Command
+              {tax > 0 && (
+                <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
+                  +{tax}
+                </span>
+              )}
+            </span>
           </div>
         );
       })}

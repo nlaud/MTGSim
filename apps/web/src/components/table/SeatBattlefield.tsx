@@ -354,18 +354,21 @@ export function SeatBattlefield({
         {commanderDamage}
         {seatMenuButton}
       </div>
-      <div className="seat-header-right">
-        {commandZone}
-        <LibraryGraveyardPiles
-          seatName={seatName}
-          libraryCount={libraryCount}
-          graveyard={graveyard}
-          cardCache={cardCache}
-          onHoverCard={onHoverCard}
-          onLeaveCard={onLeaveCard}
-          onContextMenuCard={onContextMenuCard}
-        />
-      </div>
+      {/* A seat that left the game owns nothing (rule 800.4a), so its empty piles are left out. */}
+      {!hasLeft && (
+        <div className="seat-header-right">
+          {commandZone}
+          <LibraryGraveyardPiles
+            seatName={seatName}
+            libraryCount={libraryCount}
+            graveyard={graveyard}
+            cardCache={cardCache}
+            onHoverCard={onHoverCard}
+            onLeaveCard={onLeaveCard}
+            onContextMenuCard={onContextMenuCard}
+          />
+        </div>
+      )}
     </div>
   );
 

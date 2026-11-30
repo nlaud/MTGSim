@@ -405,6 +405,9 @@
   border: 1px solid var(--t-line);
   border-radius: 4px;
   min-width: 0;
+  /* The height of a header with its piles, so a seat that left the game, which shows no piles,
+     keeps its battlefield in line with the seats next to it. */
+  min-height: 49px;
   flex-shrink: 0;
   color: var(--t-muted);
   user-select: none;
@@ -4131,11 +4134,30 @@ html.vt-pov .hand-dock {
   margin-right: 8px;
 }
 
+/* A commander in a seat header: a small card over a caption, like the library and graveyard
+   piles next to it. */
+.command-pile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: var(--t-muted);
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.command-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .command-card {
   position: relative;
   flex: none;
-  width: 24px;
-  height: 34px;
+  width: 22px;
+  height: 31px;
   border: 1px solid var(--t-line);
   border-radius: 3px;
   background: var(--t-surface);
@@ -4186,6 +4208,14 @@ html.vt-pov .hand-dock {
     Menlo,
     Consolas,
     monospace;
+}
+
+/* In a seat header the tax sits in the caption of the command pile. */
+.command-caption .tax-badge {
+  position: static;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 11px;
 }
 
 .damage-chip {

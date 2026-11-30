@@ -202,9 +202,15 @@ export async function createGame(req: CreateGameRequest): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
   });
+  if (response.status === 400) {
+    // The server refuses the decks or the format with a reason the player can act on.
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (body.error) {
+      throw new Error(`The game cannot start. ${body.error}.`);
+    }
+  }
   if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Failed to create game: HTTP ${response.status.toString()} - ${errText}`);
+    throw await failure('Failed to create game', response);
   }
   return ((await response.json()) as CreateGameResponse).gameId;
 }
