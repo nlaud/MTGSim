@@ -660,3 +660,91 @@ fn triggered_ability_with_unparsed_effect_reports_failing_clause() {
         other => panic!("expected unparsed effect clause, got {other:?}"),
     }
 }
+
+#[test]
+fn activated_ability_with_unparsed_effect_reports_only_effect_clause() {
+    let result = creature("{T}: Perform unparseable synthetic action.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "Perform unparseable synthetic action.");
+        }
+        other => panic!("expected unparsed effect clause, got {other:?}"),
+    }
+}
+
+#[test]
+fn unparsed_clause_not_truncated_to_six_words() {
+    // 9 words up to period
+    let result = creature("Spend this synthetic mana only to cast creature spells.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(
+                span,
+                "Spend this synthetic mana only to cast creature spells."
+            );
+        }
+        other => panic!("expected unparsed clause, got {other:?}"),
+    }
+
+    // 10 words up to comma
+    let result = creature(
+        "InventedWord - Whenever a synthetic artifact enters the battlefield under your control, draw a card.",
+    );
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(
+                span,
+                "InventedWord - Whenever a synthetic artifact enters the battlefield under your control,"
+            );
+        }
+        other => panic!("expected unparsed trigger clause, got {other:?}"),
+    }
+}
+
+#[test]
+fn as_enters_choose_reports_effect_choice_clause() {
+    let result = creature("As ~ enters, choose a synthetic gizmo flavor.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "choose a synthetic gizmo flavor.");
+        }
+        other => panic!("expected unparsed choice clause, got {other:?}"),
+    }
+}
+
+#[test]
+fn diagnostic_pump_without_until_end_of_turn_shows_clause() {
+    let result = instant("Target creature gets +2/+2.");
+    match result {
+        Err(ParseError::Unparsed(msg)) => {
+            assert_eq!(
+                msg,
+                "pump without \"until end of turn\": \"Target creature gets +2/+2\""
+            );
+        }
+        other => panic!("expected pump duration diagnostic, got {other:?}"),
+    }
+}
+
+#[test]
+fn diagnostic_keyword_filter_shows_clause() {
+    let result = instant("Destroy target creature with flying.");
+    match result {
+        Err(ParseError::Unparsed(msg)) => {
+            assert_eq!(msg, "keyword filter: \"creature with flying\"");
+        }
+        other => panic!("expected keyword filter diagnostic, got {other:?}"),
+    }
+}
+
+#[test]
+fn diagnostic_noun_as_object_filter_shows_clause() {
+    // "Destroy each player." - "player" cannot be an object filter on the battlefield
+    let result = sorcery("Destroy each player.");
+    match result {
+        Err(ParseError::Unparsed(msg)) => {
+            assert_eq!(msg, "noun as an object filter: \"player\"");
+        }
+        other => panic!("expected noun filter diagnostic, got {other:?}"),
+    }
+}

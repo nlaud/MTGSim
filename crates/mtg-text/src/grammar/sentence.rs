@@ -454,10 +454,8 @@ pub fn parse_line(
                 AbilityAst::Multiple(all)
             }));
         }
-        // A static ability that grants a quoted ability the grammar cannot read is reported as
-        // that, not as the unreadable pump sentence the line falls back to.
-        Err(e) if quote_ahead_from(stream, cp_static) => return Err(e),
-        _ => stream.restore(cp_static),
+        Err(e) => return Err(e),
+        Ok(None) => stream.restore(cp_static),
     }
 
     // 5. Regular spell effect sentence(s)
@@ -621,6 +619,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             let _ = stream.match_word("battlefield");
         }
         let _ = stream.match_exact_token(&Token::Comma);
+        let cp_choice = stream.checkpoint();
         if stream.match_word("choose") {
             let choice = if stream.match_word("a") && stream.match_word("color") {
                 Some(AsEntersChoice::Color)
@@ -646,6 +645,9 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                         kind: ReplacementKindAst::AsEntersChoose { choice: c },
                     }),
                 })));
+            } else {
+                stream.restore(cp_choice);
+                return Err(ParseError::Unparsed(stream.remaining_span()));
             }
         }
     }
@@ -1112,6 +1114,10 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             return Ok(None);
         }
     };
+    if crate::lower::is_targeted(&subject) {
+        stream.restore(cp_start);
+        return Ok(None);
+    }
 
     let mut modifications = Vec::new();
     let mut condition = None;
@@ -1294,23 +1300,6 @@ fn quote_ahead(stream: &TokenStream) -> bool {
         }
     }
     false
-}
-
-/// Whether the line from the checkpoint on has a quoted ability.
-fn quote_ahead_from(stream: &mut TokenStream, cp: usize) -> bool {
-    let here = stream.checkpoint();
-    stream.restore(cp);
-    let mut offset = 0;
-    let mut found = false;
-    while let Some(tok) = stream.peek_at(offset) {
-        if tok.token == Token::Symbol('"') {
-            found = true;
-            break;
-        }
-        offset += 1;
-    }
-    stream.restore(here);
-    found
 }
 
 /// Whether another clause about the subject of a static ability starts here.

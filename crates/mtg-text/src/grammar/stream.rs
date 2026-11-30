@@ -103,16 +103,29 @@ impl<'a> TokenStream<'a> {
     }
 
     /// The exact span where the grammar stopped: from the current token to the end of its
-    /// clause or at most `SPAN_WORDS` tokens, so that equal failures group together.
+    /// clause (up to the sentence end, comma, or "then" that ends the clause).
     pub fn remaining_span(&self) -> String {
-        const SPAN_WORDS: usize = 6;
-        let Some(first) = self.peek() else {
+        let mut pos = self.pos;
+        while pos < self.tokens.len() && matches!(self.tokens[pos].token, Token::Comma) {
+            pos += 1;
+        }
+        let Some(first) = self.tokens.get(pos) else {
             return String::new();
         };
         let mut end = first.end;
-        for tok in self.tokens[self.pos..].iter().take(SPAN_WORDS) {
+        for tok in &self.tokens[pos..] {
+            if tok.start > first.start {
+                if let Token::Word(w) = &tok.token {
+                    if w.eq_ignore_ascii_case("then") {
+                        break;
+                    }
+                }
+            }
             end = tok.end;
-            if matches!(tok.token, Token::Period | Token::Colon | Token::Semicolon) {
+            if matches!(
+                tok.token,
+                Token::Period | Token::Colon | Token::Semicolon | Token::Comma
+            ) {
                 break;
             }
         }

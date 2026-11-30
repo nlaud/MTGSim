@@ -1381,8 +1381,115 @@ fn head_filter(head: &HeadNounAst, spell_ok: bool) -> Result<Option<Filter>, Par
             }
             Some(Filter::Or(parts))
         }
-        _ => return Err(unsupported("This noun as an object filter")),
+        _ => {
+            return Err(ParseError::Unparsed(format!(
+                "noun as an object filter: \"{}\"",
+                head_noun_to_string(head)
+            )));
+        }
     })
+}
+
+pub fn head_noun_to_string(head: &HeadNounAst) -> String {
+    match head {
+        HeadNounAst::Permanent => "permanent".to_string(),
+        HeadNounAst::Creature => "creature".to_string(),
+        HeadNounAst::Artifact => "artifact".to_string(),
+        HeadNounAst::Enchantment => "enchantment".to_string(),
+        HeadNounAst::Land => "land".to_string(),
+        HeadNounAst::Planeswalker => "planeswalker".to_string(),
+        HeadNounAst::Battle => "battle".to_string(),
+        HeadNounAst::Spell => "spell".to_string(),
+        HeadNounAst::Ability => "ability".to_string(),
+        HeadNounAst::Card => "card".to_string(),
+        HeadNounAst::Player => "player".to_string(),
+        HeadNounAst::Opponent => "opponent".to_string(),
+        HeadNounAst::You => "you".to_string(),
+        HeadNounAst::ThatPlayer => "that player".to_string(),
+        HeadNounAst::ItsController => "its controller".to_string(),
+        HeadNounAst::AnyTarget => "any target".to_string(),
+        HeadNounAst::It => "it".to_string(),
+        HeadNounAst::Its => "its".to_string(),
+        HeadNounAst::ThatCreature => "that creature".to_string(),
+        HeadNounAst::ThatPermanent => "that permanent".to_string(),
+        HeadNounAst::ThatSpell => "that spell".to_string(),
+        HeadNounAst::ThoseCreatures => "those creatures".to_string(),
+        HeadNounAst::SelfToken => "~".to_string(),
+        HeadNounAst::Subtype(st) => st.clone(),
+        HeadNounAst::CompoundOr(parts) => parts
+            .iter()
+            .map(head_noun_to_string)
+            .collect::<Vec<_>>()
+            .join(" or "),
+    }
+}
+
+pub fn adjective_to_string(adj: &AdjectiveAst) -> String {
+    match adj {
+        AdjectiveAst::Color(c) => format!("{c:?}").to_lowercase(),
+        AdjectiveAst::Colorless => "colorless".to_string(),
+        AdjectiveAst::Multicolored => "multicolored".to_string(),
+        AdjectiveAst::Non(inner) => format!("non{}", adjective_to_string(inner)),
+        AdjectiveAst::Tapped => "tapped".to_string(),
+        AdjectiveAst::Untapped => "untapped".to_string(),
+        AdjectiveAst::Token => "token".to_string(),
+        AdjectiveAst::Nontoken => "nontoken".to_string(),
+        AdjectiveAst::Attacking => "attacking".to_string(),
+        AdjectiveAst::Blocking => "blocking".to_string(),
+        AdjectiveAst::Enchanted => "enchanted".to_string(),
+        AdjectiveAst::Equipped => "equipped".to_string(),
+        AdjectiveAst::Activated => "activated".to_string(),
+        AdjectiveAst::Triggered => "triggered".to_string(),
+        AdjectiveAst::CardType(ct) => format!("{ct:?}").to_lowercase(),
+        AdjectiveAst::SuperType(st) => format!("{st:?}").to_lowercase(),
+        AdjectiveAst::Subtype(st) => st.clone(),
+        AdjectiveAst::Batch(b) => format!("{b:?}").to_lowercase(),
+        AdjectiveAst::PowerToughness(p, t) => format!("{p}/{t}"),
+        AdjectiveAst::Or(adjs) => adjs
+            .iter()
+            .map(adjective_to_string)
+            .collect::<Vec<_>>()
+            .join(" or "),
+        AdjectiveAst::And(adjs) => adjs
+            .iter()
+            .map(adjective_to_string)
+            .collect::<Vec<_>>()
+            .join(" and "),
+    }
+}
+
+pub fn qualifier_to_string(q: &QualifierAst) -> String {
+    match q {
+        QualifierAst::YouControl => "you control".to_string(),
+        QualifierAst::AnOpponentControls => "an opponent controls".to_string(),
+        QualifierAst::YouDontControl => "you don't control".to_string(),
+        QualifierAst::WithKeyword(kw) => format!("with {}", kw.name()),
+        QualifierAst::WithoutKeyword(kw) => format!("without {}", kw.name()),
+        QualifierAst::AttachedToIt => "attached to it".to_string(),
+        QualifierAst::DealtDamageThisTurn => "that was dealt damage this turn".to_string(),
+        QualifierAst::PropertyCompare { prop, cmp, value } => {
+            format!("{prop:?} {cmp:?} {value:?}")
+        }
+        QualifierAst::Action(_) => "\"this way\"".to_string(),
+    }
+}
+
+pub fn np_to_string(np: &NounPhraseAst) -> String {
+    let mut parts = Vec::new();
+    if matches!(
+        np.determiner,
+        Some(DeterminerAst::Other | DeterminerAst::Another | DeterminerAst::AnotherTarget)
+    ) {
+        parts.push("other".to_string());
+    }
+    for adj in &np.adjectives {
+        parts.push(adjective_to_string(adj));
+    }
+    parts.push(head_noun_to_string(&np.head));
+    for q in &np.qualifiers {
+        parts.push(qualifier_to_string(q));
+    }
+    parts.join(" ")
 }
 
 pub fn lower_filter(np: &NounPhraseAst) -> Result<Filter, ParseError> {
@@ -1438,7 +1545,10 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
                 });
             }
             QualifierAst::WithKeyword(_) | QualifierAst::WithoutKeyword(_) => {
-                return Err(unsupported("A keyword filter"));
+                return Err(ParseError::Unparsed(format!(
+                    "keyword filter: \"{}\"",
+                    np_to_string(np)
+                )));
             }
             QualifierAst::Action(_) => return Err(unsupported("\"this way\" as a filter")),
             QualifierAst::AttachedToIt => parts.push(Filter::AttachedToSelf),

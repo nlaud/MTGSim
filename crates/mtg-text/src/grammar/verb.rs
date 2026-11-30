@@ -401,7 +401,7 @@ pub fn parse_verb_clause_for(
                 || stream.peek_word() == Some("gain")
                 || stream.peek_word() == Some("gains")
             {
-                return parse_pump_and_keywords(stream, np);
+                return parse_pump_and_keywords(stream, np, cp);
             }
             // "creatures can't be blocked this turn"
             if let Some(modifications) = parse_turn_restriction(stream) {
@@ -964,6 +964,7 @@ fn parse_add_mana(stream: &mut TokenStream, player: SubjectAst) -> Result<VerbAs
 fn parse_pump_and_keywords(
     stream: &mut TokenStream,
     target: NounPhraseAst,
+    start_pos: usize,
 ) -> Result<VerbAst, ParseError> {
     let mut power_mod = 0i32;
     let mut toughness_mod = 0i32;
@@ -1045,9 +1046,13 @@ fn parse_pump_and_keywords(
 
     // Only "until end of turn" effects are modeled, so the duration is required.
     if !has_duration {
-        return Err(ParseError::Unparsed(
-            "Pump without \"until end of turn\"".to_string(),
-        ));
+        let clause = stream.slice_from(start_pos);
+        let msg = if clause.is_empty() {
+            "pump without \"until end of turn\"".to_string()
+        } else {
+            format!("pump without \"until end of turn\": \"{clause}\"")
+        };
+        return Err(ParseError::Unparsed(msg));
     }
 
     Ok(VerbAst::PumpAndKeywords {

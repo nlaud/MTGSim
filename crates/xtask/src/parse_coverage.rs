@@ -105,10 +105,13 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
         text = replace_case_insensitive(&text, self_phrase, "~");
     }
 
-    // 2. Neutralize quoted strings and "named <Name>"
-    static QUOTED_RE: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r#"["“'][^"”']+["”']"#).unwrap());
-    text = QUOTED_RE.replace_all(&text, "\"NAME\"").to_string();
+    // 2. Neutralize "named <Name>" and "named \"<Name>\"" (card names)
+    static NAMED_QUOTED_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"\b(?:named|Named)\s+["“'][^"”']+["”']"#).unwrap()
+    });
+    text = NAMED_QUOTED_RE
+        .replace_all(&text, "named \"NAME\"")
+        .to_string();
 
     static NAMED_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r#"\b(?:named|Named)\s+[A-Z][A-Za-z0-9'-]+(?:\s+[A-Z][A-Za-z0-9'-]+)*"#)
@@ -138,7 +141,26 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
 
     // 5. Normalize whitespace
     let words: Vec<&str> = text.split_whitespace().collect();
-    words.join(" ")
+    let joined = words.join(" ");
+
+    // 6. Case-insensitive for the first letter
+    lowercase_first_letter(&joined)
+}
+
+fn lowercase_first_letter(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    let mut found = false;
+    for ch in s.chars() {
+        if !found && ch.is_alphabetic() {
+            for l in ch.to_lowercase() {
+                result.push(l);
+            }
+            found = true;
+        } else {
+            result.push(ch);
+        }
+    }
+    result
 }
 
 fn replace_case_insensitive(text: &str, target: &str, replacement: &str) -> String {
@@ -807,13 +829,13 @@ mod tests {
             "Whenever Synthetic Bear attacks, this creature deals 2 damage.",
             Some("Synthetic Bear"),
         );
-        assert_eq!(key, "Whenever ~ attacks, ~ deals N damage.");
+        assert_eq!(key, "whenever ~ attacks, ~ deals N damage.");
 
         let legend_key = pattern_key(
             "Whenever Norin, the Synthetic attacks, Norin deals 3 damage.",
             Some("Norin, the Synthetic"),
         );
-        assert_eq!(legend_key, "Whenever ~ attacks, ~ deals N damage.");
+        assert_eq!(legend_key, "whenever ~ attacks, ~ deals N damage.");
     }
 
     #[test]
@@ -824,7 +846,7 @@ mod tests {
         );
         assert_eq!(
             key,
-            "Pay {M}{M}, {M}: target creature gets +N/+N until end of turn and you gain N life."
+            "pay {M}{M}, {M}: target creature gets +N/+N until end of turn and you gain N life."
         );
     }
 
@@ -836,7 +858,7 @@ mod tests {
         );
         assert_eq!(
             key,
-            "Create a N/N green Saproling creature token named NAME and choose a card named \"NAME\"."
+            "create a N/N green Saproling creature token named NAME and choose a card named \"NAME\"."
         );
     }
 
@@ -849,7 +871,37 @@ mod tests {
         let key2 = pattern_key(clause2, Some("Synthetic Griffin"));
 
         assert_eq!(key1, key2);
-        assert_eq!(key1, "Whenever ~ attacks, it deals N damage to any target.");
+        assert_eq!(key1, "whenever ~ attacks, it deals N damage to any target.");
+    }
+
+    #[test]
+    fn test_pattern_key_case_insensitive_first_letter() {
+        assert_eq!(pattern_key("Scry 2.", None), pattern_key("scry 1.", None));
+        assert_eq!(pattern_key("Scry 2.", None), "scry N.");
+        assert_eq!(
+            pattern_key("Look at the top two cards", None),
+            pattern_key("look at the top four cards", None)
+        );
+        assert_eq!(
+            pattern_key("Look at the top two cards", None),
+            "look at the top N cards"
+        );
+    }
+
+    #[test]
+    fn test_pattern_key_preserves_quoted_non_names() {
+        assert_eq!(
+            pattern_key("Pump without \"until end of turn\"", None),
+            "pump without \"until end of turn\""
+        );
+        assert_eq!(
+            pattern_key("\"multicolored\" not supported", None),
+            "\"multicolored\" not supported"
+        );
+        assert_eq!(
+            pattern_key("keyword filter: \"creature with flying\"", None),
+            "keyword filter: \"creature with flying\""
+        );
     }
 
     #[test]
