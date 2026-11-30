@@ -425,7 +425,8 @@ pub fn parse_line(
             let cp_trig = stream.checkpoint();
             match parse_triggered_line(stream) {
                 Ok(Some(ab)) => return Ok(Some(ab)),
-                _ => stream.restore(cp_trig),
+                Err(e) => return Err(e),
+                Ok(None) => stream.restore(cp_trig),
             }
         }
     }
@@ -1696,7 +1697,9 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                     return Ok(None);
                 }
             } else {
-                let np = parse_noun_phrase(stream)?;
+                let Ok(np) = parse_noun_phrase(stream) else {
+                    return Ok(None);
+                };
                 if stream.match_word("dies") {
                     TriggerAst::When(EventPatternAst::Dies { filter: np })
                 } else if stream.match_word("enters") {
@@ -2186,7 +2189,7 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
     stream.may_allowed = false;
 
     if sentences.is_empty() {
-        return Ok(None);
+        return Err(ParseError::Unparsed(stream.remaining_span()));
     }
     // One flag covers every effect of the ability, so "you may" over several sentences would
     // make the later sentences optional too.

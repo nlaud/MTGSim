@@ -44,6 +44,26 @@ enum Commands {
         /// Path to the SQLite card database (defaults to <repo_root>/.cache/cards.sqlite)
         #[arg(long)]
         db: Option<PathBuf>,
+
+        /// Filter cards first printed in this set code
+        #[arg(long)]
+        set: Option<String>,
+
+        /// Path to write coverage report as JSON (defaults to .cache/coverage/ directory)
+        #[arg(long)]
+        json: Option<PathBuf>,
+
+        /// Compare coverage against a previous JSON baseline report
+        #[arg(long)]
+        compare: Option<PathBuf>,
+
+        /// Inspect all decks in data/decks and report flagged distinct cards and reasons
+        #[arg(long)]
+        decks: bool,
+
+        /// Filter unparsed gaps by grammar module name
+        #[arg(long)]
+        module: Option<String>,
     },
 
     /// Renders the IR of every supported card back to text and reports Oracle clauses it misses
@@ -158,8 +178,25 @@ fn main() -> anyhow::Result<()> {
         Commands::ContentCheck => {
             content_check::run_content_check(&repo_root())?;
         }
-        Commands::ParseCoverage { sample, db } => {
-            parse_coverage::run_parse_coverage(&repo_root(), sample.as_deref(), db.as_deref())?;
+        Commands::ParseCoverage {
+            sample,
+            db,
+            set,
+            json,
+            compare,
+            decks,
+            module,
+        } => {
+            let args = parse_coverage::CoverageCliArgs {
+                sample: sample.as_deref(),
+                db_override: db.as_deref(),
+                set: set.as_deref(),
+                json_path: json.as_deref(),
+                compare_path: compare.as_deref(),
+                decks,
+                module: module.as_deref(),
+            };
+            parse_coverage::run_parse_coverage(&repo_root(), args)?;
         }
         Commands::ParseAudit { sample, card, db } => {
             parse_audit::run_parse_audit(

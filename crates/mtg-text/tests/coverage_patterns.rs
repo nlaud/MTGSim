@@ -649,3 +649,14 @@ fn counter_all_other_spells_and_turn_long_restrictions() {
             if modifications == &vec![ContinuousModification::SwitchPt])
     ));
 }
+
+#[test]
+fn triggered_ability_with_unparsed_effect_reports_failing_clause() {
+    let result = creature("Whenever ~ attacks, perform unparseable synthetic action.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "perform unparseable synthetic action.");
+        }
+        other => panic!("expected unparsed effect clause, got {other:?}"),
+    }
+}

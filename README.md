@@ -63,12 +63,23 @@ To see how much of the local card data the Oracle text parser understands, run:
 ```sh
 cargo xtask parse-coverage
 cargo xtask parse-coverage --db <path-to-cards.sqlite>
-cargo xtask parse-coverage --sample "<unparsed span>"
+cargo xtask parse-coverage --sample "<pattern or clause>"
+cargo xtask parse-coverage --set <code>
+cargo xtask parse-coverage --json <file>
+cargo xtask parse-coverage --compare <file>
+cargo xtask parse-coverage --decks
+cargo xtask parse-coverage --module <name>
 ```
 
-The first command prints the overall share of fully parsed cards, the count of cards using an override, a breakdown of legal cards and coverage per format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Pauper), and the 30 most common unparsed spans.
+The first command evaluates coverage against cards legal or restricted in at least one supported format (Standard, Pioneer, Modern, Legacy, Vintage, Commander, Brawl, Pauper) as the denominator, alongside the all-cards count and cards not legal in any supported format ("not planned").
+Unparsed clauses are grouped by pattern key (card name as `~`, numbers as `N`, mana symbols as `{M}`, and other names neutralized) with one example clause shown per row.
 The `--db` option reads an alternate SQLite card database file.
-The `--sample` command prints example cards for one span.
+The `--sample` command prints example cards for one clause or pattern.
+The `--set <code>` option restricts evaluation to cards first printed in that set.
+The `--json <file>` option writes a baseline JSON report to `.cache/coverage/`.
+The `--compare <file>` option reports cards that became parsed or unparsed since the baseline, with the overall delta.
+The `--decks` option inspects every deck in `data/decks/` and reports flagged distinct cards with the reason for each flag.
+The `--module <name>` option filters unparsed gaps by grammar module.
 The report reads local data only and is never committed.
 
 ## Game server
