@@ -4,6 +4,7 @@ use crate::catalog::TokenDef;
 use crate::combat::CombatMove;
 use crate::continuous::ContinuousEffectRecord;
 use crate::decision::DecisionRequest;
+use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, ObjectState, PlayerId, TargetChoice};
@@ -1284,5 +1285,65 @@ impl Game {
         self.priority_player = Some(self.active_player);
         self.consecutive_passes = 0;
         Ok(())
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_choose_replacement(
+        &mut self,
+        option_index: usize,
+    ) -> Result<(), DecisionError> {
+        let Some(pending) = self.pending_replacement.take() else {
+            return Err(DecisionError::InvalidDecision(
+                "No pending replacement choice".to_string(),
+            ));
+        };
+        if option_index >= pending.candidate_ids.len() {
+            self.pending_replacement = Some(pending);
+            return Err(DecisionError::InvalidReplacementChoice);
+        }
+        let chosen_id = pending.candidate_ids[option_index];
+        let mut applied_ids = pending.applied_ids;
+        applied_ids.push(chosen_id);
+        let mut ev = pending.event;
+        crate::replacement::apply_replacement_to_event(self, chosen_id, &mut ev);
+
+        match crate::replacement::apply_replacement_chain(self, ev, applied_ids) {
+            Ok(final_ev) => {
+                self.execute_final_event(final_ev);
+                self.pending_request = None;
+                self.decision_log
+                    .push(Decision::ChooseReplacement { option_index });
+                Ok(())
+            }
+            Err(next_choice) => {
+                let active = crate::replacement::collect_active_replacement_effects(self, None);
+                let options = next_choice
+                    .candidate_ids
+                    .iter()
+                    .map(|&cid| {
+                        let rec = active.iter().find(|r| r.id == cid);
+                        crate::decision::ReplacementOption {
+                            effect_id: cid,
+                            description: rec
+                                .map(|r| format!("{:?}", r.effect.kind))
+                                .unwrap_or_default(),
+                            source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
+                        }
+                    })
+                    .collect();
+                let seat = next_choice.seat;
+                let game_ev = next_choice.event.to_game_event();
+                self.pending_replacement = Some(*next_choice);
+                self.pending_request = Some(DecisionRequest::ChooseReplacement {
+                    seat,
+                    event: game_ev,
+                    options,
+                });
+                self.decision_log
+                    .push(Decision::ChooseReplacement { option_index });
+                Ok(())
+            }
+        }
     }
 }

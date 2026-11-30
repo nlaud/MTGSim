@@ -87,13 +87,14 @@ The names are `trigger`, `condition`, `effect`, `static_ability`, `cost`, `repla
 
 The engine in `crates/mtg-core/src/` is split so that each stream edits mostly its own files.
 A stream adds new rules logic in a new file named after the rule or mechanic, and adds one line to the owning table or module list.
-Stream R1 owns `draw.rs` (rule 121), `mulligan.rs` (rule 103.5), `targeting.rs` (filters and legal targets, rule 115), `mana_pool.rs` and `mana_payment.rs` (rule 106) and `object.rs`.
-Stream R2 owns `turn.rs`, `priority.rs`, `land.rs` (rule 305), `combat.rs` (rules 506 to 511) and `zone.rs`.
-The turn loop `Game::advance` in `game.rs` belongs to R2.
-Stream R3 owns `casting.rs`, `triggers.rs`, `replacement.rs`, `layers.rs`, `continuous.rs` and `resolution.rs`.
-Stream R4 owns `sba.rs`, `copy.rs`, `multiface.rs`, `attachments.rs`, `commander.rs`, `loops.rs` and `batch.rs`.
+Stream R1 owns `draw.rs` (rule 121), `mulligan.rs` (rule 103.5, with the mulligan decisions and the mulligan stage of `Game::advance`), `targeting.rs` (filters and legal targets, rule 115), `mana_pool.rs` and `mana_payment.rs` (rule 106, with the decisions that pay mana and choose mana colors), `object.rs` and `direct.rs` (decisions that change the state directly, for setup and scenario tools).
+Stream R2 owns `turn.rs`, `turn_steps.rs`, `priority.rs` (with the pass-priority decision), `land.rs` (rule 305, with the play-land decision), `combat.rs` (rules 506 to 511), `combat_decisions.rs` (the attacker, blocker and combat damage decisions) and `zone.rs`.
+The turn loop belongs to R2: `Game::advance` in `game.rs` only checks for a pending request and then calls one `step_*` method of `turn_steps.rs` for the current step, and the cleanup discard decision lives in `turn_steps.rs` too.
+Stream R3 owns `casting.rs` (the cast, cancel, target, mode, X, sacrifice and face decisions), `activation.rs` (the activate and crew decisions), `triggers.rs` (the trigger order decision), `replacement.rs` (the replacement choice decision), `layers.rs`, `continuous.rs` and `resolution.rs` (the ward, unless-cost and optional-effect decisions).
+Stream R4 owns `sba.rs` (concede and the legend rule decision), `copy.rs` (the copy choice decision), `multiface.rs`, `attachments.rs`, `commander.rs` (the companion and command zone decisions), `loops.rs` and `batch.rs`.
 `determinize.rs` and `invariants.rs` are shared, and a stream edits them only to add a check for its own rules.
-`Game::apply` in `game.rs` handles every decision, and a stream adds a new decision as a new method in its own file with one match arm in `game.rs`.
+`Game::apply` in `game.rs` is a short dispatch match with one line per decision, and each line calls an `apply_<decision>` method that the owning module defines.
+A stream adds a new decision as a new `apply_*` method in its own file with one match arm in `game.rs`, and it adds a new turn step behavior as a method of `turn_steps.rs` with one arm in `Game::advance`.
 Stream K1 owns `actions/`, one file per keyword action of rule 701.
 `actions/mod.rs` holds the table `execute_action`, which maps an effect to the function that carries it out, so a new action adds one file, one `mod` line and one table line.
 Streams K2 and K3 own `keywords/`, one file per keyword ability of rule 702.

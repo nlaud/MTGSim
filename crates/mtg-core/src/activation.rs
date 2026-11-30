@@ -1,0 +1,425 @@
+//! Activating abilities and crewing (rules 602 and 702.122).
+
+use crate::decision::DecisionError;
+use crate::decision::{Decision, DecisionRequest, PriorityAction};
+use crate::game::validate_color_choices;
+use crate::game::*;
+use crate::object::GroupId;
+use crate::qty::Qty;
+use crate::zone::{ObjectSnapshot, ZoneId};
+use mtg_ir::cost::Cost;
+use mtg_ir::effect::Effect;
+use mtg_ir::mana::ManaCost;
+use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::obj_ref::Value;
+use mtg_ir::{Ability, CardType};
+
+impl Game {
+    pub(crate) fn apply_activate_ability(
+        &mut self,
+        group_id: crate::object::GroupId,
+        ability_index: usize,
+        qty: crate::qty::Qty,
+        color_choices: Option<Vec<(mtg_ir::mana::ManaColor, crate::qty::Qty)>>,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let seat = match req {
+            DecisionRequest::Priority { seat, actions, .. } => {
+                if !actions.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
+                    return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
+                }
+                *seat
+            }
+            DecisionRequest::PayMana {
+                seat,
+                mana_abilities,
+                ..
+            } => {
+                if !mana_abilities.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
+                    return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
+                }
+                *seat
+            }
+            _ => {
+                return Err(DecisionError::InvalidDecision(
+                    "Cannot activate ability now".to_string(),
+                ));
+            }
+        };
+
+        let group = self
+            .battlefield
+            .find(group_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?
+            .clone();
+        if group.qty < qty {
+            return Err(DecisionError::InsufficientQuantity);
+        }
+
+        if self.get_card_def(&group.state.kind).is_none() {
+            return Err(DecisionError::ObjectNotFound(group_id.0));
+        }
+        let abilities = self.abilities_in_play(&group);
+        let ability = abilities
+            .get(ability_index)
+            .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
+        let Ability::Activated {
+            costs,
+            effects,
+            is_mana_ability,
+            ..
+        } = ability.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not an activated ability".to_string(),
+            ));
+        };
+        // A loyalty ability is never a mana ability (rule 605.1a).
+        let is_mana_ability =
+            is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
+
+        // A sacrifice cost asks which permanent to sacrifice before anything is paid.
+        let again = Decision::ActivateAbility {
+            group_id,
+            ability_index,
+            qty: qty.clone(),
+            color_choices: color_choices.clone(),
+        };
+        let asker = self.ability_asker(&group.state, ability, &[]);
+        if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)? {
+            return Ok(());
+        }
+        if self.begin_activation_crew(seat, group_id, &costs, again)? {
+            return Ok(());
+        }
+
+        if !is_mana_ability {
+            let mut checkpoint = self.clone();
+            checkpoint.cast_checkpoint = None;
+            checkpoint.decision_log = Vec::new();
+            self.cast_checkpoint = Some(Box::new(checkpoint));
+
+            let mut targets = Vec::new();
+            for eff in &effects {
+                if let Some(spec) = eff.target_spec() {
+                    targets.push(spec.clone());
+                }
+            }
+            let targets = self.expand_target_slots(seat, targets);
+
+            if !targets.is_empty() {
+                let mut legal_choices = Vec::new();
+                for spec in &targets {
+                    legal_choices.push(self.get_legal_target_choices_from(
+                        seat,
+                        &spec.filter,
+                        Some(group_id),
+                    ));
+                }
+                let pending_act = PendingActivation {
+                    source_group_id: group_id,
+                    ability_index,
+                    qty: qty.clone(),
+                    ability: ability.clone(),
+                    source_snapshot: ObjectSnapshot {
+                        old_group_id: group_id,
+                        state: group.state.clone(),
+                        zone: ZoneId::Battlefield,
+                        types: None,
+                    },
+                    chosen_modes: Vec::new(),
+                    x_value: None,
+                };
+                let asker = self.ability_asker(
+                    &pending_act.source_snapshot.state,
+                    &pending_act.ability,
+                    &[],
+                );
+                self.pending_cast = Some(PendingCast {
+                    seat,
+                    spell_group_id: group_id,
+                    chosen_targets: Vec::new(),
+                    chosen_modes: Vec::new(),
+                    x_value: None,
+                    is_flashback: false,
+                    kicker_paid: false,
+                    sacrifice_done: false,
+                    modes_chosen: false,
+                    alternative_cost: None,
+                    cost: ManaCost::default(),
+                    activation: Some(pending_act),
+                    face_index: None,
+                    is_fused: false,
+                    is_prototyped: false,
+                });
+                self.pending_request = Some(DecisionRequest::ChooseTargets {
+                    seat,
+                    spell_group_id: group_id,
+                    targets,
+                    legal_choices,
+                    current: Vec::new(),
+                    cancellable: true,
+                    source_name: asker.source_name,
+                    text: asker.text,
+                });
+                self.decision_log.push(Decision::ActivateAbility {
+                    group_id,
+                    ability_index,
+                    qty,
+                    color_choices,
+                });
+                return Ok(());
+            }
+
+            // No targets: pay cost and move to stack
+            let pending_act = PendingActivation {
+                source_group_id: group_id,
+                ability_index,
+                qty: qty.clone(),
+                ability: ability.clone(),
+                source_snapshot: ObjectSnapshot {
+                    old_group_id: group_id,
+                    state: group.state.clone(),
+                    zone: ZoneId::Battlefield,
+                    types: None,
+                },
+                chosen_modes: Vec::new(),
+                x_value: None,
+            };
+            self.pending_cast = Some(PendingCast {
+                seat,
+                spell_group_id: group_id,
+                chosen_targets: Vec::new(),
+                chosen_modes: Vec::new(),
+                x_value: None,
+                is_flashback: false,
+                kicker_paid: false,
+                sacrifice_done: false,
+                modes_chosen: false,
+                alternative_cost: None,
+                cost: ManaCost::default(),
+                activation: Some(pending_act),
+                face_index: None,
+                is_fused: false,
+                is_prototyped: false,
+            });
+            self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
+            self.decision_log.push(Decision::ActivateAbility {
+                group_id,
+                ability_index,
+                qty,
+                color_choices,
+            });
+            return Ok(());
+        }
+
+        // Check the player's color choices before anything is paid or moved.
+        if is_mana_ability && let Some(choices) = &color_choices {
+            for eff in &effects {
+                if let Effect::AddMana {
+                    mana:
+                        ManaProduction::Flexible {
+                            amount,
+                            options,
+                            mode,
+                        },
+                    ..
+                } = eff
+                {
+                    let context = self.ability_context(group_id, &group.state);
+                    let total = &self.eval_context_value(amount, &context) * &qty;
+                    validate_color_choices(choices, options, &total, *mode)?;
+                }
+            }
+        }
+
+        // Split off qty
+        let new_split_id = self.gen_group_id();
+        let mut split_group = self
+            .battlefield
+            .split_off(group_id, &qty, new_split_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        let source_state = split_group.state.clone();
+
+        // Pay costs
+        let mut sacrificed = false;
+        let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
+        for cost in costs {
+            match cost {
+                Cost::Tap => {
+                    split_group.state.tapped = true;
+                }
+                Cost::SacrificeSelf => {
+                    sacrificed = true;
+                }
+                Cost::Sacrifice { filter, count } => {
+                    let chosen = self.take_sacrifice_choice(seat, group_id, &filter, &count)?;
+                    sacrifices.extend(chosen);
+                }
+                Cost::PayLife(val) => {
+                    if let Value::Fixed(q) = val {
+                        self.players[seat].life -= q;
+                    }
+                }
+                Cost::Mana(mc) => {
+                    if !self.players[seat].mana_pool.pay(&mc) {
+                        return Err(DecisionError::InvalidDecision(
+                            "Cannot pay mana cost".to_string(),
+                        ));
+                    }
+                }
+                Cost::Loyalty(_) => {}
+                Cost::Crew(power) => {
+                    let mut needed = power as i32;
+                    let mut to_tap: Vec<(GroupId, Qty)> = Vec::new();
+                    for g in &self.battlefield.groups {
+                        if needed <= 0 {
+                            break;
+                        }
+                        let chars = self.compute_characteristics(g);
+                        if chars.controller == seat && !g.state.tapped {
+                            if chars.card_types.contains(&CardType::Creature) {
+                                if let Some(p) = chars.power {
+                                    if p > 0 {
+                                        let count = ((needed + p - 1) / p) as i64;
+                                        let avail = g.qty.to_i64().unwrap_or(1);
+                                        let take = count.min(avail);
+                                        to_tap.push((g.id, Qty::Small(take)));
+                                        needed -= p * (take as i32);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (gid, q) in to_tap {
+                        self.modify_battlefield_state(gid, &q, |s| s.tapped = true);
+                        self.game_events.push(crate::events::GameEvent {
+                            kind: crate::events::GameEventKind::BecomesTapped { object: gid },
+                            qty: q,
+                        });
+                    }
+                    self.game_events.push(crate::events::GameEvent {
+                        kind: crate::events::GameEventKind::Crew { vehicle: group_id },
+                        qty: Qty::ONE,
+                    });
+                }
+                Cost::DiscardCard(_) | Cost::Kicker(_) | Cost::Flashback(_) => {}
+            }
+        }
+
+        let keep_id = split_group.id;
+        let source_now = self
+            .battlefield
+            .insert(split_group.state, qty.clone(), false, keep_id);
+        for (gid, q) in sacrifices {
+            self.sacrifice_permanent(gid, &q);
+        }
+        if sacrificed {
+            self.sacrifice_permanent(source_now, &qty);
+        }
+
+        // If mana ability: resolve immediately
+        let mut color_request = None;
+        if is_mana_ability {
+            let context = self.ability_context(group_id, &source_state);
+            for eff in &effects {
+                if let Effect::AddMana { mana, .. } = eff {
+                    match mana {
+                        ManaProduction::Fixed(cost) => {
+                            self.players[seat].mana_pool.add_cost_times(cost, &qty);
+                        }
+                        ManaProduction::Flexible {
+                            amount,
+                            options,
+                            mode,
+                        } => {
+                            let total = &self.eval_context_value(amount, &context) * &qty;
+                            if let Some(ref choices) = color_choices {
+                                for (col, q) in choices {
+                                    self.players[seat].mana_pool.add(*col, q);
+                                }
+                            } else if let [only] = options.as_slice() {
+                                self.players[seat].mana_pool.add(*only, &total);
+                            } else {
+                                // Several colors to choose from: ask the player next.
+                                color_request = Some(DecisionRequest::ChooseColorChoice {
+                                    seat,
+                                    options: options.clone(),
+                                    amount: total,
+                                    mode: *mode,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        self.decision_log.push(Decision::ActivateAbility {
+            group_id,
+            ability_index,
+            qty,
+            color_choices,
+        });
+        self.pending_request = color_request;
+        // Mana added while paying counts toward the spell.
+        if self.pending_request.is_none() && self.pending_cast.is_some() {
+            self.continue_payment()?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_crew(
+        &mut self,
+        choices: Vec<(crate::object::GroupId, crate::qty::Qty)>,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseCrew { power, options, .. }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseCrew".to_string(),
+            ));
+        };
+        let mut total = 0i64;
+        for (gid, qty) in &choices {
+            let (_, avail, each) =
+                options
+                    .iter()
+                    .find(|(ogid, _, _)| ogid == gid)
+                    .ok_or_else(|| {
+                        DecisionError::InvalidDecision("Chosen creature cannot crew".to_string())
+                    })?;
+            if qty > avail || !qty.is_positive() {
+                return Err(DecisionError::InvalidDecision(
+                    "Crewing with more creatures than there are".to_string(),
+                ));
+            }
+            total = total.saturating_add(
+                qty.to_i64()
+                    .unwrap_or(i64::MAX)
+                    .saturating_mul(*each as i64),
+            );
+        }
+        if total < power as i64 {
+            return Err(DecisionError::InvalidDecision(
+                "The creatures do not have enough power to crew".to_string(),
+            ));
+        }
+        let Some((activation, prior_request)) = self.pending_activation.take() else {
+            return Err(DecisionError::InvalidDecision(
+                "No activation is waiting for a crew".to_string(),
+            ));
+        };
+        self.activation_crew = Some(choices.clone());
+        self.pending_request = Some(prior_request);
+        let result = self.submit(activation);
+        if result.is_err() {
+            self.activation_crew = None;
+            return result;
+        }
+        self.decision_log.push(Decision::ChooseCrew { choices });
+        Ok(())
+    }
+}

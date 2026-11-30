@@ -1,5 +1,6 @@
 use crate::continuous::ContinuousEffectRecord;
 use crate::decision::DecisionRequest;
+use crate::decision::{Decision, DecisionError};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::{Game, LogEvent, PendingResolution};
 use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice};
@@ -1893,4 +1894,79 @@ pub(crate) fn predefined_artifact_token(subtypes: &[String]) -> Option<mtg_ir::A
         });
     }
     None
+}
+
+impl Game {
+    pub(crate) fn apply_pay_ward(&mut self, pay: bool) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::PayWard {
+            seat, spell, cost, ..
+        }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not paying a ward cost".to_string(),
+            ));
+        };
+        if pay {
+            self.pay_ward_cost(seat, &cost)?;
+        } else {
+            self.counter_stack_object(spell);
+        }
+        self.decision_log.push(Decision::PayWard { pay });
+        self.pending_request = None;
+        self.priority_player = Some(self.active_player);
+        self.consecutive_passes = 0;
+        if self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_pay_unless(&mut self, pay: bool) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::PayUnless { seat, cost, .. }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not paying an unless cost".to_string(),
+            ));
+        };
+        if pay {
+            self.pay_ward_cost(seat, &cost)?;
+        }
+        self.decision_log.push(Decision::PayUnless { pay });
+        self.pending_request = None;
+        if let Some(mut res) = self.pending_resolution.take() {
+            // Not paying lets the effect happen, then the ability goes on.
+            if let Some(effect) = res.context.pending_unless.take()
+                && !pay
+            {
+                self.execute_effect(&effect, res.controller, &mut res.context);
+            }
+            self.pending_resolution = Some(res);
+            self.continue_resolution();
+            self.release_pins();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_optional(&mut self, accept: bool) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseOptional { ability, .. }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseOptional".to_string(),
+            ));
+        };
+        self.pending_optional = None;
+        self.pending_request = None;
+        self.decision_log.push(Decision::ChooseOptional { accept });
+        if accept {
+            // The ability resolves now; it already waited for the answer.
+            self.optional_accepted = Some(ability);
+            self.resolve_top_of_stack();
+        } else {
+            // Declined: the ability does nothing and leaves the stack.
+            self.stack.pop_top_group();
+        }
+        self.release_pins();
+        Ok(())
+    }
 }

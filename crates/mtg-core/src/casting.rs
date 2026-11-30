@@ -1,3 +1,4 @@
+use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
 use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
@@ -1707,6 +1708,413 @@ impl Game {
             },
             qty: activation.qty,
         });
+        Ok(())
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_cancel_cast(&mut self) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        if !req.cancellable() {
+            return Err(DecisionError::InvalidDecision(
+                "Cannot cancel a mandatory choice".to_string(),
+            ));
+        }
+        // Backing out of a question about an activation's cost: nothing was paid.
+        if let Some((_, prior_request)) = self.pending_activation.take() {
+            self.pending_request = Some(prior_request);
+            self.activation_sacrifice = None;
+            self.activation_crew = None;
+            self.decision_log.push(Decision::CancelCast);
+            return Ok(());
+        }
+        if self.pending_cast.is_none() {
+            return Err(DecisionError::InvalidDecision(
+                "No spell is being cast".to_string(),
+            ));
+        }
+        let checkpoint = self.cast_checkpoint.take().ok_or_else(|| {
+            DecisionError::InvalidDecision("This cast cannot be undone".to_string())
+        })?;
+        let log = std::mem::take(&mut self.decision_log);
+        *self = *checkpoint;
+        self.decision_log = log;
+        self.pending_activation = None;
+        self.activation_sacrifice = None;
+        self.activation_crew = None;
+        self.decision_log.push(Decision::CancelCast);
+        Ok(())
+    }
+
+    pub(crate) fn apply_cast_spell(
+        &mut self,
+        group_id: crate::object::GroupId,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let DecisionRequest::Priority { seat, actions, .. } = req else {
+            return Err(DecisionError::InvalidDecision(
+                "CastSpell only valid with priority".to_string(),
+            ));
+        };
+        if !actions.contains(&PriorityAction::CastSpell { group_id }) {
+            return Err(DecisionError::InvalidDecision(
+                "Cannot cast spell right now".to_string(),
+            ));
+        }
+
+        let seat = *seat;
+        let is_flashback = self.players[seat].graveyard.find(group_id).is_some();
+        let card_id = if is_flashback {
+            self.players[seat]
+                .graveyard
+                .find(group_id)
+                .and_then(|g| match &g.state.kind {
+                    ObjectKind::Card(id) => Some(id.clone()),
+                    _ => None,
+                })
+        } else {
+            // A card on an adventure is cast from exile (rule 715.3d).
+            self.players[seat]
+                .hand
+                .find(group_id)
+                .or_else(|| {
+                    self.exile
+                        .find(group_id)
+                        .filter(|g| g.state.on_an_adventure && g.state.owner == PlayerId(seat))
+                })
+                // A commander is cast from the command zone (rule 903.8).
+                .or_else(|| {
+                    self.command
+                        .find(group_id)
+                        .filter(|g| g.state.commander.is_some() && g.state.owner == PlayerId(seat))
+                })
+                .and_then(|g| match &g.state.kind {
+                    ObjectKind::Card(id) => Some(id.clone()),
+                    _ => None,
+                })
+        }
+        .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+        let _def = self
+            .catalog
+            .get(&card_id)
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+
+        // The cast can be cancelled until the spell is on the stack: keep the game as
+        // it is now, without its own log, which stays with the game.
+        let mut checkpoint = self.clone();
+        checkpoint.cast_checkpoint = None;
+        checkpoint.decision_log = Vec::new();
+        self.cast_checkpoint = Some(Box::new(checkpoint));
+
+        self.pending_cast = Some(PendingCast {
+            seat,
+            spell_group_id: group_id,
+            chosen_targets: Vec::new(),
+            chosen_modes: Vec::new(),
+            x_value: None,
+            is_flashback,
+            kicker_paid: false,
+            sacrifice_done: false,
+            modes_chosen: false,
+            alternative_cost: None,
+            cost: ManaCost::default(),
+            activation: None,
+            face_index: None,
+            is_fused: false,
+            is_prototyped: false,
+        });
+        self.advance_cast(seat)?;
+        self.decision_log.push(Decision::CastSpell { group_id });
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_targets(
+        &mut self,
+        targets: Vec<crate::object::TargetChoice>,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let DecisionRequest::ChooseTargets {
+            seat,
+            spell_group_id,
+            targets: specs,
+            legal_choices,
+            ..
+        } = req
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not choosing targets".to_string(),
+            ));
+        };
+        let seat = *seat;
+        let spell_group_id = *spell_group_id;
+
+        if targets.len() != specs.len() {
+            return Err(DecisionError::InvalidDecision(
+                "Wrong target count".to_string(),
+            ));
+        }
+        for (idx, target) in targets.iter().enumerate() {
+            if !legal_choices[idx].contains(target) {
+                return Err(DecisionError::InvalidDecision(
+                    "Illegal target choice".to_string(),
+                ));
+            }
+        }
+        // One use of the word "target" cannot take the same object or player twice,
+        // though two uses can (rule 601.2c). A counted pile holds several equal
+        // objects, so one use may name it once for each object in it.
+        let groups = mtg_ir::target::TargetSpec::slot_groups(specs);
+        for (index, target) in targets.iter().enumerate() {
+            let times = (0..targets.len())
+                .filter(|&other| groups[other] == groups[index] && targets[other] == *target)
+                .count();
+            let allowed = match target {
+                TargetChoice::Player(_) => 1,
+                TargetChoice::Object(gid) => self.objects_in_pile(*gid, times),
+            };
+            if times > allowed {
+                return Err(DecisionError::InvalidDecision(
+                    "The same target cannot be chosen twice for one target".to_string(),
+                ));
+            }
+        }
+
+        self.decision_log.push(Decision::ChooseTargets {
+            targets: targets.clone(),
+        });
+        if let Some(copy) = self.pending_retarget.take() {
+            // New targets for a copy of a spell or ability (rule 707.10c).
+            if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                run.state.targets = targets;
+            }
+            self.pending_request = None;
+            self.priority_player = Some(self.active_player);
+            self.consecutive_passes = 0;
+            if self.pending_resolution.is_some() {
+                self.continue_resolution();
+                self.release_pins();
+            }
+            return Ok(());
+        }
+        if let Some(pt) = self.pending_trigger.take() {
+            self.put_triggered_ability_on_stack_with_targets(pt, targets);
+            if let Some(req) = self.process_pending_triggers_apnap() {
+                self.pending_request = Some(req);
+            }
+            return Ok(());
+        }
+        if let Some(ref pending) = self.pending_cast
+            && let Some(ref act) = pending.activation
+        {
+            let (act_gid, act_idx, act_qty) =
+                (act.source_group_id, act.ability_index, act.qty.clone());
+            self.finish_activation(seat, act_gid, act_idx, act_qty, targets)?;
+            return Ok(());
+        }
+        self.finish_cast(seat, spell_group_id, targets)?;
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_modes(&mut self, modes: Vec<usize>) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let seat = req
+            .seat()
+            .ok_or_else(|| DecisionError::InvalidDecision("Request has no seat".to_string()))?;
+        let DecisionRequest::ChooseModes {
+            min_modes,
+            max_modes,
+            legal_modes,
+            modes: mode_names,
+            ..
+        } = req
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseModes".to_string(),
+            ));
+        };
+        if modes.len() < *min_modes || modes.len() > *max_modes {
+            return Err(DecisionError::InvalidDecision(format!(
+                "Invalid number of modes: got {}, expected between {} and {}",
+                modes.len(),
+                min_modes,
+                max_modes
+            )));
+        }
+        for (i, m) in modes.iter().enumerate() {
+            if *m >= mode_names.len() || modes[..i].contains(m) {
+                return Err(DecisionError::InvalidDecision(format!(
+                    "Mode {m} does not exist or is chosen twice"
+                )));
+            }
+            if !legal_modes.contains(m) {
+                return Err(DecisionError::InvalidDecision(format!(
+                    "Mode {m} has no legal target"
+                )));
+            }
+        }
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.chosen_modes = modes.clone();
+            pending.modes_chosen = true;
+        }
+        self.decision_log.push(Decision::ChooseModes { modes });
+        self.advance_cast(seat)?;
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_x(&mut self, x_value: crate::qty::Qty) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let seat = req
+            .seat()
+            .ok_or_else(|| DecisionError::InvalidDecision("Request has no seat".to_string()))?;
+        let DecisionRequest::ChooseX { min, max, .. } = req else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseX".to_string(),
+            ));
+        };
+        if &x_value < min || max.as_ref().is_some_and(|m| &x_value > m) {
+            return Err(DecisionError::InvalidDecision(
+                "X value out of bounds".to_string(),
+            ));
+        }
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.x_value = Some(x_value.clone());
+        }
+        self.decision_log.push(Decision::ChooseX { x_value });
+        self.advance_cast(seat)?;
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_sacrifice(
+        &mut self,
+        choices: Vec<(crate::object::GroupId, crate::qty::Qty)>,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let seat = req
+            .seat()
+            .ok_or_else(|| DecisionError::InvalidDecision("Request has no seat".to_string()))?;
+        let DecisionRequest::ChooseSacrifice { count, options, .. } = req else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting ChooseSacrifice".to_string(),
+            ));
+        };
+        let mut total_qty = Qty::ZERO;
+        for (gid, qty) in &choices {
+            total_qty += qty;
+            let avail = options
+                .iter()
+                .find(|(ogid, _)| ogid == gid)
+                .map(|(_, q)| q)
+                .ok_or_else(|| {
+                    DecisionError::InvalidDecision(
+                        "Chosen permanent not in sacrifice options".to_string(),
+                    )
+                })?;
+            if qty > avail {
+                return Err(DecisionError::InvalidDecision(
+                    "Sacrificing more than available".to_string(),
+                ));
+            }
+        }
+        if &total_qty != count {
+            return Err(DecisionError::InvalidDecision(
+                "Sacrificed quantity does not match required count".to_string(),
+            ));
+        }
+
+        // The sacrifice is the cost of an ability: pay it with the activation, which
+        // goes on with the permanents chosen.
+        if let Some((activation, prior_request)) = self.pending_activation.take() {
+            self.activation_sacrifice = Some(choices.clone());
+            self.pending_request = Some(prior_request);
+            let result = self.submit(activation);
+            if result.is_err() {
+                self.activation_sacrifice = None;
+                return result;
+            }
+            self.decision_log
+                .push(Decision::ChooseSacrifice { choices });
+            return Ok(());
+        }
+
+        for (gid, qty) in &choices {
+            self.sacrifice_permanent(*gid, qty);
+        }
+
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.sacrifice_done = true;
+        }
+        self.decision_log
+            .push(Decision::ChooseSacrifice { choices });
+        self.advance_cast(seat)?;
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_face(&mut self, choice_index: usize) -> Result<(), DecisionError> {
+        let (seat, opt) = {
+            let req = self
+                .pending_request
+                .as_ref()
+                .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+            let seat = req
+                .seat()
+                .ok_or_else(|| DecisionError::InvalidDecision("Request has no seat".to_string()))?;
+            let DecisionRequest::ChooseFace { options, .. } = req else {
+                return Err(DecisionError::InvalidDecision(
+                    "Not expecting ChooseFace".to_string(),
+                ));
+            };
+            let opt = options.get(choice_index).cloned().ok_or_else(|| {
+                DecisionError::InvalidDecision("Face choice index out of bounds".to_string())
+            })?;
+            (seat, opt)
+        };
+        if opt.is_land {
+            let group_id = self
+                .pending_cast
+                .as_ref()
+                .map(|p| p.spell_group_id)
+                .ok_or_else(|| {
+                    DecisionError::InvalidDecision("No pending cast for land play".to_string())
+                })?;
+            self.pending_cast = None;
+            self.cast_checkpoint = None;
+            self.release_pins();
+            self.execute_play_land(seat, group_id, opt.face_index)?;
+            self.decision_log
+                .push(Decision::ChooseFace { choice_index });
+            return Ok(());
+        }
+        if let Some(ref mut pending) = self.pending_cast {
+            pending.face_index = Some(opt.face_index);
+            pending.is_fused = opt.is_fused;
+            pending.is_prototyped = opt.is_prototyped;
+            pending.kicker_paid = opt.is_kicked;
+            if opt.is_alternative {
+                pending.alternative_cost = opt.mana_cost.clone();
+            }
+        }
+        self.decision_log
+            .push(Decision::ChooseFace { choice_index });
+        self.advance_cast(seat)?;
         Ok(())
     }
 }

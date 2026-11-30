@@ -1,4 +1,5 @@
 use crate::catalog::CardType;
+use crate::decision::{Decision, DecisionError};
 use crate::decision::{DecisionRequest, TriggerGroupView};
 use crate::events::{GameEvent, GameEventKind, TriggerContext};
 use crate::game::Game;
@@ -2133,5 +2134,60 @@ fn step_label(step: mtg_ir::trigger::StepPattern) -> &'static str {
         EndOfCombat => "end of combat",
         BeginningOfPostCombatMain => "beginning of the postcombat main phase",
         BeginningOfEndStep => "beginning of the end step",
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_order_triggers(&mut self, order: Vec<usize>) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let (seat, groups_len) = match req {
+            DecisionRequest::OrderTriggers { seat, groups } => (*seat, groups.len()),
+            _ => {
+                return Err(DecisionError::InvalidDecision(
+                    "OrderTriggers is only valid when ordering triggers".to_string(),
+                ));
+            }
+        };
+
+        if order.len() != groups_len {
+            return Err(DecisionError::InvalidDecision(
+                "Order list length must match trigger groups length".to_string(),
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for &idx in &order {
+            if idx >= groups_len || !seen.insert(idx) {
+                return Err(DecisionError::InvalidDecision(
+                    "Order must be a valid permutation of trigger indices".to_string(),
+                ));
+            }
+        }
+
+        let mut player_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
+        let mut other_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
+        for pt in self.pending_triggers.drain(..) {
+            if pt.controller == seat {
+                player_triggers.push(pt);
+            } else {
+                other_triggers.push(pt);
+            }
+        }
+        let mut ordered_triggers: Vec<crate::triggers::PendingTrigger> = Vec::new();
+        for &idx in &order {
+            let mut pt = player_triggers[idx].clone();
+            pt.ordered = true;
+            ordered_triggers.push(pt);
+        }
+        ordered_triggers.extend(other_triggers);
+        self.pending_triggers = ordered_triggers;
+
+        self.decision_log.push(Decision::OrderTriggers { order });
+        if let Some(req) = self.process_pending_triggers_apnap() {
+            self.pending_request = Some(req);
+        }
+        Ok(())
     }
 }

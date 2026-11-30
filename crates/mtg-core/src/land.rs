@@ -1,6 +1,7 @@
 //! Playing lands (rule 305).
 
 use crate::decision::DecisionError;
+use crate::decision::{Decision, DecisionRequest, PriorityAction};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::*;
 use crate::object::{GroupId, ObjectKind};
@@ -90,6 +91,49 @@ impl Game {
         } else {
             self.lands_arrived_this_turn
                 .push((card_id.to_string(), seat, Qty::ONE));
+        }
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_play_land(
+        &mut self,
+        group_id: crate::object::GroupId,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        match req {
+            DecisionRequest::Priority { seat, actions, .. } => {
+                if !actions.contains(&PriorityAction::PlayLand { group_id }) {
+                    return Err(DecisionError::InvalidDecision(
+                        "Cannot play land right now or illegal land choice".to_string(),
+                    ));
+                }
+                let seat = *seat;
+                let face_index = self.players[seat]
+                    .hand
+                    .find(group_id)
+                    .and_then(|g| match &g.state.kind {
+                        ObjectKind::Card(id) => self.catalog.get(id),
+                        _ => None,
+                    })
+                    .and_then(|def| {
+                        if def.layout == mtg_ir::CardLayout::ModalDfc {
+                            def.faces.iter().position(|f| f.is_land())
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(0);
+                self.execute_play_land(seat, group_id, face_index)?;
+                self.decision_log.push(Decision::PlayLand { group_id });
+                Ok(())
+            }
+            _ => Err(DecisionError::InvalidDecision(
+                "PlayLand is only valid when priority permits land play".to_string(),
+            )),
         }
     }
 }

@@ -4,15 +4,18 @@
 
 pub mod ability_text;
 pub mod actions;
+pub mod activation;
 pub mod attachments;
 pub mod casting;
 pub mod catalog;
 pub mod combat;
+pub mod combat_decisions;
 pub mod commander;
 pub mod continuous;
 pub mod copy;
 pub mod decision;
 pub mod determinize;
+pub mod direct;
 pub mod draw;
 pub mod events;
 pub mod game;
@@ -41,6 +44,7 @@ pub mod support;
 pub mod targeting;
 pub mod triggers;
 pub mod turn;
+pub mod turn_steps;
 pub mod view;
 pub mod zone;
 

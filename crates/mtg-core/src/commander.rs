@@ -1,6 +1,7 @@
 //! The Commander variant (rule 903): the command zone, commander tax, the choice to return a
 //! commander to the command zone, and commander damage.
 
+use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent};
 use crate::object::{GroupId, ObjectKind, ObjectState, PlayerId};
@@ -470,5 +471,34 @@ impl Game {
                     .unwrap_or_default(),
             })
             .collect()
+    }
+}
+
+impl Game {
+    pub(crate) fn apply_take_companion(
+        &mut self,
+        group_id: crate::object::GroupId,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::Priority { seat, actions, .. }) = self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "A companion can only be taken with priority".to_string(),
+            ));
+        };
+        if !actions.contains(&PriorityAction::TakeCompanion { group_id }) {
+            return Err(DecisionError::InvalidDecision(
+                "Cannot take the companion right now".to_string(),
+            ));
+        }
+        self.take_companion(seat, group_id)?;
+        self.decision_log.push(Decision::TakeCompanion { group_id });
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_command_zone(&mut self, move_it: bool) -> Result<(), DecisionError> {
+        self.answer_command_zone(move_it)?;
+        self.decision_log
+            .push(Decision::ChooseCommandZone { move_it });
+        Ok(())
     }
 }

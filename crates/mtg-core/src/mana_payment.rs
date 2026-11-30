@@ -8,6 +8,8 @@
 //! Counted groups add at most as many units as the cost has pips, so a pile of a million lands
 //! costs no more than a pile of ten.
 
+use crate::decision::{Decision, DecisionError, DecisionRequest};
+use crate::game::*;
 use crate::mana_pool::ManaPool;
 use crate::object::GroupId;
 use crate::qty::Qty;
@@ -334,6 +336,79 @@ fn symbol_count(cost: &ManaCost, kind: ManaColor) -> u32 {
 
 fn pool_amount(pool: &ManaPool, kind: ManaColor) -> usize {
     pool.get(kind).to_usize().unwrap_or(usize::MAX)
+}
+
+impl Game {
+    pub(crate) fn apply_pay_mana(&mut self, auto: bool) -> Result<(), DecisionError> {
+        let (seat, cost) = match &self.pending_request {
+            Some(DecisionRequest::PayMana { seat, cost, .. }) => (*seat, cost.clone()),
+            _ => {
+                return Err(DecisionError::InvalidDecision(
+                    "Not paying mana".to_string(),
+                ));
+            }
+        };
+        let pending = self
+            .pending_cast
+            .clone()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
+
+        if auto {
+            self.auto_pay_mana(seat, &cost, &pending.chosen_targets)?;
+        } else if !self.players[seat].mana_pool.pay(&cost) {
+            return Err(DecisionError::InvalidDecision(
+                "Insufficient mana in pool".to_string(),
+            ));
+        }
+
+        self.decision_log.push(Decision::PayMana { auto });
+        if let Some(activation) = pending.activation {
+            self.put_ability_on_stack(seat, activation, pending.chosen_targets)?;
+        } else {
+            self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
+        }
+        self.pending_cast = None;
+        self.pending_request = None;
+        Ok(())
+    }
+
+    pub(crate) fn apply_choose_color_choice(
+        &mut self,
+        choices: Vec<(mtg_ir::mana::ManaColor, crate::qty::Qty)>,
+    ) -> Result<(), DecisionError> {
+        let req = self
+            .pending_request
+            .as_ref()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let DecisionRequest::ChooseColorChoice {
+            seat,
+            options,
+            amount,
+            mode,
+        } = req
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not choosing colors".to_string(),
+            ));
+        };
+        let seat = *seat;
+        let (options, amount, mode) = (options.clone(), amount.clone(), *mode);
+        validate_color_choices(&choices, &options, &amount, mode)?;
+        for (color, q) in &choices {
+            self.players[seat].mana_pool.add(*color, q);
+        }
+        self.decision_log
+            .push(Decision::ChooseColorChoice { choices });
+        self.pending_request = None;
+        if self.pending_cast.is_some() {
+            self.continue_payment()?;
+        } else if self.pending_resolution.is_some() {
+            // The spell that asked goes on with its next effect.
+            self.continue_resolution();
+            self.release_pins();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
