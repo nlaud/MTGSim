@@ -115,6 +115,8 @@ The web table runs 2 to 4 seat games driven from any point of view:
   When a commander moves to a graveyard, exile, hand or library, the owner chooses whether to return it to the command zone (rules 903.9a, 903.9b), with an optional auto-move toggle.
   Each seat header tracks combat damage dealt by each commander, highlighting warning thresholds and lethal damage at 21 (rule 903.10a).
   Seats can concede at any time from the seat menu, triggering object removal and game cleanup (rule 800.4a).
+  The deck manager checks Commander and Brawl decks: deck size, one copy of each card, color identity, commander eligibility, partner and Background pairs, and companion conditions (rules 702.124, 702.139, 903.3 to 903.5, 903.12).
+  A companion can be put into the hand for {3} once per game (rule 116.2g).
 - **Procedural audio:** Procedural Web Audio effects for card movements, clicks, confirmations, phase changes, and damage smashing, with a top-bar mute control.
 
 ## Replay viewer

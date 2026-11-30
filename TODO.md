@@ -5,6 +5,7 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 ## Table UI
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
+- [ ] Table layout for 5 and 6 seats, so the new game form can offer every seat count a format allows.
 
 ## Simulator
 
@@ -20,6 +21,7 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 - [ ] Fuzz the engine with random bots and assert invariants after every decision.
 - [ ] Differential checks against known results for well-documented interactions.
 - [ ] Keep an explicit list of card families that will stay unimplemented, with the reason shown on the flag.
+- [ ] An unsupported card keeps the card types of its type line, so an unsupported land can still be played.
 
 Verify in the UI: the number of flagged cards in real decks goes down release by release, and each remaining flag says why.
 
