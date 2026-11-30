@@ -39,4 +39,28 @@ describe('NewGameForm', () => {
     expect(starting).toBeDisabled();
     expect(starting.querySelector('.spinner')).not.toBeNull();
   });
+
+  it('selects format and updates seat count to 4 for Commander', async () => {
+    vi.spyOn(api, 'listDecks').mockResolvedValue([deck]);
+    const createGameSpy = vi.spyOn(api, 'createGame').mockResolvedValue('g1');
+    render(<NewGameForm onGameStarted={vi.fn()} />);
+
+    const formatSelect = await screen.findByLabelText('Format');
+    expect(formatSelect).toBeInTheDocument();
+
+    fireEvent.change(formatSelect, { target: { value: 'commander' } });
+    expect(formatSelect).toHaveValue('commander');
+
+    // 4 seats should now be active
+    const seat4Btn = screen.getByRole('button', { name: /4 seats/i });
+    expect(seat4Btn).toHaveClass('active');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start Game' }));
+    expect(createGameSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        format: 'commander',
+        deckSlugs: ['deck-a', 'deck-a', 'deck-a', 'deck-a'],
+      }),
+    );
+  });
 });

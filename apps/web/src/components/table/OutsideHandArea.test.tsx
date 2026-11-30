@@ -74,4 +74,55 @@ describe('OutsideHandArea', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test Flare, in Graveyard' }));
     expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
   });
+
+  it('allows taking a companion into hand and displays commander tax', () => {
+    const onTakeCompanion = vi.fn();
+    const cmdGroup = makeGroupView(5, {
+      state: makeObjectViewState({ commander: 0, kind: { kind: 'card', value: 'test-flare-id' } }),
+    });
+    const compGroup = makeGroupView(6, {
+      state: makeObjectViewState({ kind: { kind: 'card', value: 'test-flare-id' } }),
+    });
+
+    render(
+      <OutsideHandArea
+        seat={0}
+        cards={[
+          { group: cmdGroup, zone: 'command' },
+          { group: compGroup, zone: 'companion' },
+        ]}
+        cardCache={cardCache}
+        decisionRequest={priority({
+          actions: [{ kind: 'takeCompanion', groupId: 6 }],
+        })}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onCastSpell={vi.fn()}
+        onTakeCompanion={onTakeCompanion}
+        commanders={[
+          {
+            commander: 0,
+            cardId: 'test-flare-id',
+            owner: 0,
+            tax: '2',
+            castCount: 1,
+            damageTaken: ['0', '0'],
+          },
+        ]}
+      />,
+    );
+
+    const cmdCard = screen.getByRole('button', {
+      name: /Test Flare, in Command, costs 2 more with commander tax/,
+    });
+    expect(cmdCard).toBeInTheDocument();
+    expect(cmdCard).toHaveTextContent('+2');
+
+    const compCard = screen.getByRole('button', {
+      name: /Test Flare, in Companion \(click to pay 3 and put it into your hand\)/,
+    });
+    expect(compCard).toHaveClass('castable');
+    fireEvent.click(compCard);
+    expect(onTakeCompanion).toHaveBeenCalledWith(6);
+  });
 });

@@ -145,8 +145,8 @@ export function BattlefieldTile({
     }
   };
 
-  // Like the deck view, a pile shows its count only when it holds more copies than it draws.
-  const showCount = isCountGreaterThan(group.qty, MAX_STACKED_COPIES);
+  // A pile shows its count badge whenever it holds more than one copy.
+  const showCount = isCountGreaterThan(group.qty, 1);
 
   const isClickable =
     isSandbox ||

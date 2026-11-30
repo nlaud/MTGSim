@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { openHand } from './hand';
 
 const SCREENSHOT_DIR = path.resolve(process.cwd(), 'test-results');
+const TARGET_SCREENSHOT_DIR = path.resolve(import.meta.dirname, '../../target/screenshots');
 const VIEWPORTS = [
   { name: '1080p', width: 1920, height: 1080 },
   { name: '720p', width: 1280, height: 720 },
@@ -12,7 +13,9 @@ const VIEWPORTS = [
 
 async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+  fs.mkdirSync(TARGET_SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, filename) });
+  await page.screenshot({ path: path.join(TARGET_SCREENSHOT_DIR, filename) });
 }
 
 /** Every card image on the table has loaded and is a real picture, not an empty box. */
@@ -586,6 +589,7 @@ test.describe('Table UI and Sandbox Tools E2E', () => {
     await moveOneToGraveyard(page);
     await createTokens(page, { name: 'Synthetic Plains', seat: '1', qty: '2', creature: false });
     await povSelect(page).selectOption('0');
+    await expect(page.locator('.other-seats .bf-tile .count', { hasText: 'x2' })).toBeVisible();
 
     await expect(page.locator('.other-seats .seat')).toHaveCount(3);
     await expect(page.locator('.viewer-seat-area .seat')).toHaveCount(1);

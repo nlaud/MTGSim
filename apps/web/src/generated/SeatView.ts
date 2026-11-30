@@ -4,6 +4,7 @@ import type { CommanderView } from "./CommanderView";
 import type { GroupView } from "./GroupView";
 import type { Phase } from "./Phase";
 import type { PlayerSeatView } from "./PlayerSeatView";
+import type { Qty } from "./Qty";
 import type { Step } from "./Step";
 
 /**
@@ -15,6 +16,11 @@ export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: n
  * damage each player took from it (rules 903.8 and 903.10a).
  */
 commanders: Array<CommanderView>, 
+/**
+ * The combat damage from one commander that makes a player lose (rule 903.10a), when the
+ * format has that rule.
+ */
+commanderDamageLimit: Qty | null, 
 /**
  * The revealed companions that wait outside the game (rule 702.139a).
  */

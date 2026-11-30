@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { createGame, listDecks } from '../../api';
 import { Spinner } from '../CardImage';
+import { ALL_FORMATS, FORMAT_LABELS, defaultSeats, seatRange } from '../../formats';
+import { useFormats } from '../../hooks/useFormats';
+import type { FormatKey } from '../../generated/FormatKey';
 import type { DeckSummary } from '../../generated/DeckSummary';
+
+/** The most seats the form offers, whatever a format allows. */
+const MOST_SEATS = 6;
+
+/** The choice of the format picker that lets the decks decide. */
+const FROM_DECKS = 'decks';
 
 interface NewGameFormProps {
   onGameStarted: (gameId: string) => void;
@@ -12,7 +21,9 @@ interface NewGameFormProps {
 export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
   const [seatCount, setSeatCount] = useState<number>(2);
   const [decks, setDecks] = useState<DeckSummary[]>([]);
-  const [selectedDecks, setSelectedDecks] = useState<string[]>(['', '', '', '']);
+  const [selectedDecks, setSelectedDecks] = useState<string[]>(Array(MOST_SEATS).fill(''));
+  const [format, setFormat] = useState<FormatKey | typeof FROM_DECKS>(FROM_DECKS);
+  const formats = useFormats();
   const [seed, setSeed] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -23,12 +34,12 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
       .then((deckList) => {
         setDecks(deckList);
         if (deckList.length > 0) {
-          setSelectedDecks([
-            deckList[0]?.slug ?? '',
-            deckList[1]?.slug ?? deckList[0]?.slug ?? '',
-            deckList[2]?.slug ?? deckList[0]?.slug ?? '',
-            deckList[3]?.slug ?? deckList[0]?.slug ?? '',
-          ]);
+          setSelectedDecks(
+            Array.from(
+              { length: MOST_SEATS },
+              (_, i) => deckList[i]?.slug ?? deckList[0]?.slug ?? '',
+            ),
+          );
         }
         setLoading(false);
       })
@@ -38,8 +49,40 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
       });
   }, []);
 
+  const chosenDecks = selectedDecks
+    .slice(0, seatCount)
+    .map((slug) => decks.find((d) => d.slug === slug));
+  // The format of the game: the one picked, or the one all the chosen decks share.
+  const sharedFormat = chosenDecks[0]?.format;
+  const decksFormat: FormatKey =
+    sharedFormat !== undefined && chosenDecks.every((d) => d?.format === sharedFormat)
+      ? sharedFormat
+      : 'freeform';
+  const gameFormat: FormatKey = format === FROM_DECKS ? decksFormat : format;
+  const formatInfo = formats?.find((f) => f.key === gameFormat);
+  const seatOptions = seatRange(formatInfo).filter((n) => n <= MOST_SEATS);
+  const mixedDecks =
+    format === FROM_DECKS &&
+    decksFormat === 'freeform' &&
+    !chosenDecks.every((d) => d?.format === 'freeform');
+
   const handleSeatCountChange = (count: number) => {
     setSeatCount(count);
+  };
+
+  const handleFormatChange = (next: FormatKey | typeof FROM_DECKS) => {
+    setFormat(next);
+    if (next === FROM_DECKS) return;
+    // Commander and Brawl are played by four, other formats keep a seat count they allow.
+    const options = seatRange(formats?.find((f) => f.key === next)).filter((n) => n <= MOST_SEATS);
+    const wanted = defaultSeats(next);
+    setSeatCount((current) =>
+      wanted > 2 && options.includes(wanted)
+        ? wanted
+        : options.includes(current)
+          ? current
+          : (options[0] ?? current),
+    );
   };
 
   const handleDeckChange = (seatIndex: number, slug: string) => {
@@ -77,6 +120,7 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
         deckSlugs: chosenSlugs,
         seed: parsedSeed,
         config: null,
+        ...(format === FROM_DECKS ? {} : { format }),
       });
       onGameStarted(gameId);
     } catch (err: unknown) {
@@ -114,9 +158,34 @@ export function NewGameForm({ onGameStarted, errorMessage }: NewGameFormProps) {
             className="new-game-form"
           >
             <div className="form-group">
+              <label htmlFor="game-format">Format</label>
+              <select
+                id="game-format"
+                value={format}
+                onChange={(e) => {
+                  handleFormatChange(e.target.value as FormatKey | typeof FROM_DECKS);
+                }}
+              >
+                <option value={FROM_DECKS}>Match the decks</option>
+                {ALL_FORMATS.map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+              <p className="form-hint" role="status">
+                {mixedDecks
+                  ? 'These decks are for different formats, so the game uses Freeform rules.'
+                  : formatInfo
+                    ? `${FORMAT_LABELS[gameFormat]}: ${formatInfo.startingLife.toString()} life${formatInfo.deck.commander ? ', commanders start in the command zone' : ''}.`
+                    : `${FORMAT_LABELS[gameFormat]}.`}
+              </p>
+            </div>
+
+            <div className="form-group">
               <label>Number of Seats</label>
               <div className="seat-buttons">
-                {[2, 3, 4].map((count) => (
+                {seatOptions.map((count) => (
                   <button
                     key={count}
                     type="button"

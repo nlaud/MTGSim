@@ -519,7 +519,16 @@
   }
 }
 
-/* Library and Graveyard inside seat header */
+/* Command zone, Library and Graveyard inside seat header */
+.seat-header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .seat-header .zones {
   display: flex;
   flex-direction: row;
@@ -527,7 +536,6 @@
   gap: 6px;
   flex-shrink: 0;
   width: auto;
-  margin-left: auto;
 }
 
 .seat-header .zone {
@@ -548,7 +556,7 @@
   line-height: 1;
 }
 
-/* Commander damage and command zone slots (wave 2) */
+/* Commander damage and command zone slots: empty when the game has no commanders */
 .seat-commander-damage:empty,
 .seat-command-zone:empty {
   display: none;
@@ -4106,4 +4114,244 @@ html.vt-pov .hand-dock {
   flex-direction: column;
   min-height: 0;
   overflow: clip;
+}
+
+/* Commander: the command zone, its tax, the commander damage a seat took, and the seat menu. */
+.seat-commander-damage,
+.seat-command-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.command-card {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 34px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: var(--t-surface);
+}
+
+.command-card:focus-visible,
+.damage-chip:focus-visible,
+.seat-menu-btn:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+.command-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.command-card.away {
+  border-style: dashed;
+  opacity: 0.55;
+}
+
+.command-fallback {
+  display: block;
+  padding: 2px;
+  overflow: hidden;
+  font-size: 6px;
+  line-height: 1.1;
+  color: var(--t-text);
+}
+
+/* The extra mana a commander costs to cast from the command zone (rule 903.8). */
+.tax-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  z-index: 3;
+  padding: 0 4px;
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
+  background: #1d1608;
+  color: #fbbf24;
+  font:
+    700 10px/14px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.damage-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: rgb(12 15 19 / 0.6);
+  color: var(--t-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.damage-num {
+  color: var(--t-text);
+  font:
+    700 11px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+
+.damage-limit {
+  color: var(--t-muted);
+  font-weight: 400;
+}
+
+.damage-chip.warn {
+  border-color: #f59e0b;
+  background: rgb(245 158 11 / 0.14);
+  color: #fbbf24;
+}
+
+.damage-chip.warn .damage-num {
+  color: #fbbf24;
+}
+
+.damage-chip.lethal {
+  border-color: var(--t-danger);
+  background: rgb(229 107 93 / 0.2);
+  color: #ffb4aa;
+}
+
+.damage-chip.lethal .damage-num {
+  color: #ffd2cc;
+}
+
+.damage-mark {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--t-danger);
+  color: #1a0907;
+  font:
+    700 9px/14px ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.left-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: #232b35;
+  color: var(--t-muted);
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.seat-header.left,
+.seat.left .who {
+  border-style: dashed;
+}
+
+.seat.left .life {
+  color: var(--t-muted);
+  text-decoration: line-through;
+}
+
+.seat-menu-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--t-muted);
+  cursor: pointer;
+}
+
+.seat-menu-btn:hover,
+.seat-menu-btn[aria-expanded='true'] {
+  color: var(--t-text);
+  border-color: var(--t-accent);
+}
+
+.seat-menu {
+  position: fixed;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: var(--t-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.7);
+}
+
+.seat-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--t-text);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seat-menu-item:hover,
+.seat-menu-item:focus-visible {
+  background: #232b35;
+  outline: none;
+}
+
+.seat-menu-item.danger {
+  color: var(--t-danger);
+}
+
+.seat-menu-item .check {
+  display: inline-block;
+  width: 14px;
+  color: var(--t-accent);
+  text-align: center;
+}
+
+.command-zone-always {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--t-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn2.pri.danger-btn {
+  background: var(--t-danger);
+  border-color: var(--t-danger);
+  color: #1a0907;
+}
+
+.new-game-form .form-hint {
+  margin: 6px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
 }

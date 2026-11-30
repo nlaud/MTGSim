@@ -171,6 +171,9 @@ pub struct PlayerSeatView {
     /// can cast them now or not. Each names a group of the graveyard or exile.
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
+    /// Whether this player has left the game: they lost or conceded (rule 800.4a).
+    #[serde(default)]
+    pub has_left: bool,
 }
 
 /// Complete game view visible to a single seat (with hidden info masked).
@@ -193,6 +196,10 @@ pub struct SeatView {
     /// damage each player took from it (rules 903.8 and 903.10a).
     #[serde(default)]
     pub commanders: Vec<crate::commander::CommanderView>,
+    /// The combat damage from one commander that makes a player lose (rule 903.10a), when the
+    /// format has that rule.
+    #[serde(default)]
+    pub commander_damage_limit: Option<Qty>,
     /// The revealed companions that wait outside the game (rule 702.139a).
     #[serde(default)]
     pub outside_game: Vec<GroupView>,
@@ -220,6 +227,9 @@ pub struct PlayerFullView {
     /// can cast them now or not. Each names a group of the graveyard or exile.
     #[serde(default)]
     pub castable_outside_hand: Vec<GroupId>,
+    /// Whether this player has left the game: they lost or conceded (rule 800.4a).
+    #[serde(default)]
+    pub has_left: bool,
 }
 
 /// The characteristics one permanent has now, after every continuous effect (rule 613): the
@@ -263,6 +273,10 @@ pub struct FullView {
     /// damage each player took from it (rules 903.8 and 903.10a).
     #[serde(default)]
     pub commanders: Vec<crate::commander::CommanderView>,
+    /// The combat damage from one commander that makes a player lose (rule 903.10a), when the
+    /// format has that rule.
+    #[serde(default)]
+    pub commander_damage_limit: Option<Qty>,
     /// The revealed companions that wait outside the game (rule 702.139a).
     #[serde(default)]
     pub outside_game: Vec<Group>,
@@ -319,6 +333,7 @@ impl Game {
                 library_count: p.library.total_count(),
                 graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                has_left: p.lost,
             })
             .collect();
 
@@ -357,6 +372,7 @@ impl Game {
                 .map(GroupView::from_group)
                 .collect(),
             commanders: self.commander_views(),
+            commander_damage_limit: self.commander_damage_limit(),
             outside_game: self
                 .outside_game
                 .groups
@@ -382,6 +398,7 @@ impl Game {
                 library: p.library.runs.clone(),
                 graveyard: p.graveyard.runs.clone(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
+                has_left: p.lost,
             })
             .collect();
 
@@ -428,6 +445,7 @@ impl Game {
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
+            commander_damage_limit: self.commander_damage_limit(),
             outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,

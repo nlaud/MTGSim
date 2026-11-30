@@ -5,6 +5,7 @@ import type { CommanderView } from "./CommanderView";
 import type { Group } from "./Group";
 import type { Phase } from "./Phase";
 import type { PlayerFullView } from "./PlayerFullView";
+import type { Qty } from "./Qty";
 import type { Step } from "./Step";
 
 /**
@@ -22,6 +23,11 @@ battlefieldCharacteristics: Array<BattlefieldCharacteristics>, stack: Array<Grou
  * damage each player took from it (rules 903.8 and 903.10a).
  */
 commanders: Array<CommanderView>, 
+/**
+ * The combat damage from one commander that makes a player lose (rule 903.10a), when the
+ * format has that rule.
+ */
+commanderDamageLimit: Qty | null, 
 /**
  * The revealed companions that wait outside the game (rule 702.139a).
  */

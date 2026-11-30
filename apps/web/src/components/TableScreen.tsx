@@ -62,6 +62,8 @@ import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
+import { CommandZoneDialog } from './table/CommandZoneDialog';
+import { ConcedeDialog } from './table/ConcedeDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
@@ -169,6 +171,8 @@ function choiceText(
       return `${name} chooses what to copy`;
     case 'chooseLegend':
       return `${name} chooses which ${request.name} to keep`;
+    case 'chooseCommandZone':
+      return `${name} decides whether the commander goes to the command zone`;
     case 'payWard':
       return `${name} decides whether to pay ward`;
     case 'payUnless':
@@ -243,6 +247,19 @@ function ActiveGameScreen({
   useEffect(() => {
     fullControlRef.current = fullControl;
   }, [fullControl]);
+
+  // A seat that always puts its commander into the command zone is answered by the client, like
+  // auto pass. The socket handler reads the setting through a ref.
+  const [alwaysCommandZone, setAlwaysCommandZone] = useState<Record<number, boolean>>({});
+  const alwaysCommandZoneRef = useRef(alwaysCommandZone);
+  useEffect(() => {
+    alwaysCommandZoneRef.current = alwaysCommandZone;
+  }, [alwaysCommandZone]);
+  const toggleAlwaysCommandZone = (seat: number) => {
+    setAlwaysCommandZone((current) => ({ ...current, [seat]: current[seat] !== true }));
+  };
+  // The seat that is asked to confirm that it concedes.
+  const [concedeSeat, setConcedeSeat] = useState<number | null>(null);
 
   // The order of each seat's hand, one key per card. The engine keeps hands unordered,
   // so the order lives here and survives point-of-view changes. The ref mirrors the
@@ -488,6 +505,12 @@ function ActiveGameScreen({
       view.battlefield.forEach(extractOracleId);
       view.stack.forEach(extractOracleId);
       view.exile.forEach(extractOracleId);
+      view.command.forEach(extractOracleId);
+      view.outsideGame.forEach(extractOracleId);
+      // A commander away from the command zone still shows its name in the header.
+      view.commanders.forEach((c) => {
+        ensureCard(c.cardId);
+      });
       for (const p of view.players) {
         p.graveyard.forEach(extractOracleId);
         if ('hand' in p && Array.isArray(p.hand)) {
@@ -498,7 +521,7 @@ function ActiveGameScreen({
         }
       }
     },
-    [extractOracleId],
+    [extractOracleId, ensureCard],
   );
 
   const topBarSlot = useContext(TopBarSlotContext);
@@ -597,7 +620,8 @@ function ActiveGameScreen({
         request &&
         'seat' in request &&
         povRef.current !== 'sandbox' &&
-        !shouldAutoPass(request, fullControlRef.current, full.view)
+        !shouldAutoPass(request, fullControlRef.current, full.view) &&
+        !(request.kind === 'chooseCommandZone' && alwaysCommandZoneRef.current[request.seat])
       ) {
         await switchPov(request.seat);
       }
@@ -932,6 +956,23 @@ function ActiveGameScreen({
     sendDecision({ action: 'passPriority' });
   }, [fullView, fullRequest, fullControl, sendDecision]);
 
+  // The seats that always move their commander answer the command zone question at once.
+  const autoAnsweredZoneRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      fullView === null ||
+      fullRequest?.kind !== 'chooseCommandZone' ||
+      alwaysCommandZone[fullRequest.seat] !== true
+    ) {
+      return;
+    }
+    if (autoAnsweredZoneRef.current === fullView.decisionIndex) {
+      return;
+    }
+    autoAnsweredZoneRef.current = fullView.decisionIndex;
+    sendDecision({ action: 'chooseCommandZone', moveIt: true });
+  }, [fullView, fullRequest, alwaysCommandZone, sendDecision]);
+
   // UI Handlers
   const handlePassPriority = () => {
     sendDecision({ action: 'passPriority' });
@@ -1108,6 +1149,26 @@ function ActiveGameScreen({
 
   const handleCastSpell = (groupId: GroupId) => {
     sendDecision({ action: 'castSpell', groupId });
+  };
+
+  const handleTakeCompanion = (groupId: GroupId) => {
+    sendDecision({ action: 'takeCompanion', groupId });
+  };
+
+  // A seat may concede at any time, whoever has priority, so the decision goes through the socket
+  // of that seat, or through the full socket when the seat has none.
+  const handleConcede = (seat: number) => {
+    setConcedeSeat(null);
+    const message = encodeClientMessage({
+      type: 'decision',
+      decision: { action: 'concede', seat },
+    });
+    const seatWs = socketsRef.current.seats.get(seat);
+    if (seatWs?.readyState === WebSocket.OPEN) {
+      seatWs.send(message);
+    } else if (socketsRef.current.full?.readyState === WebSocket.OPEN) {
+      socketsRef.current.full.send(message);
+    }
   };
 
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
@@ -1385,6 +1446,7 @@ function ActiveGameScreen({
         handPlayer.graveyard,
         currentView.exile,
         currentView.command,
+        currentView.outsideGame,
       )
     : [];
   const storedOrder = handOrders[handSeat];
@@ -1559,6 +1621,24 @@ function ActiveGameScreen({
         }
         isActivePlayer={currentView.activePlayer === seatIdx}
         isMustDecide={activeDeciderSeat === seatIdx}
+        commanders={currentView.commanders}
+        command={currentView.command}
+        commanderDamageLimit={currentView.commanderDamageLimit}
+        playerNames={playerNames}
+        hasLeft={player.hasLeft}
+        seatMenu={
+          isViewer && !readOnly && pov !== 'sandbox'
+            ? {
+                alwaysMoveToCommandZone: alwaysCommandZone[seatIdx] === true,
+                onToggleAlwaysMove: () => {
+                  toggleAlwaysCommandZone(seatIdx);
+                },
+                onConcede: () => {
+                  setConcedeSeat(seatIdx);
+                },
+              }
+            : undefined
+        }
         playerCount={playerCount}
         legalAttackerIds={
           activeRequest?.kind === 'declareAttackers' ? activeRequest.legalAttackers : undefined
@@ -1677,6 +1757,8 @@ function ActiveGameScreen({
                 canAct={canViewerAct}
                 onPlayLand={handlePlayLand}
                 onCastSpell={handleCastSpell}
+                onTakeCompanion={handleTakeCompanion}
+                commanders={currentView.commanders}
                 {...makeZoomHandlers(handSeat, true)}
               />
             </div>
@@ -2015,6 +2097,42 @@ function ActiveGameScreen({
           ability={asker}
           onAnswer={(accept) => {
             sendDecision({ action: 'chooseOptional', accept });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseCommandZone' &&
+        canViewerAct &&
+        alwaysCommandZone[activeRequest.seat] !== true && (
+          <CommandZoneDialog
+            key={currentView.decisionIndex}
+            cardName={
+              cardCache[
+                currentView.commanders.find((c) => c.commander === activeRequest.commander)
+                  ?.cardId ?? ''
+              ]?.name ??
+              nameOfGroup(activeRequest.object) ??
+              'Commander'
+            }
+            zone={activeRequest.zone}
+            alwaysMove={alwaysCommandZone[activeRequest.seat] === true}
+            onAlwaysMoveChange={(always) => {
+              setAlwaysCommandZone((current) => ({ ...current, [activeRequest.seat]: always }));
+            }}
+            onAnswer={(moveIt) => {
+              sendDecision({ action: 'chooseCommandZone', moveIt });
+            }}
+          />
+        )}
+
+      {concedeSeat !== null && (
+        <ConcedeDialog
+          seatName={playerNames[concedeSeat] ?? `Seat ${(concedeSeat + 1).toString()}`}
+          onCancel={() => {
+            setConcedeSeat(null);
+          }}
+          onConfirm={() => {
+            handleConcede(concedeSeat);
           }}
         />
       )}

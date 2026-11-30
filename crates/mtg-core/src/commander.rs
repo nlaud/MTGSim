@@ -444,6 +444,14 @@ impl Game {
         ZoneId::Exile
     }
 
+    /// The commander damage from one commander that makes a player lose (rule 903.10a).
+    pub fn commander_damage_limit(&self) -> Option<Qty> {
+        self.config
+            .commander
+            .as_ref()
+            .and_then(|rules| rules.damage_to_lose.clone())
+    }
+
     /// The commanders for a view: the casts, the tax and the damage of each.
     pub fn commander_views(&self) -> Vec<CommanderView> {
         self.commander_slots()

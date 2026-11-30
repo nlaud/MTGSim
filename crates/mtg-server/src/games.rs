@@ -543,8 +543,13 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
         if session.lock_bots().is_bot(seat) {
             return Err("This seat is played by a bot".to_string());
         }
+        // A seat may give up the game at any time, whoever has to decide (rule 104.3a).
+        let own_concede = matches!(decision, Decision::Concede { seat: s } if s == seat);
+        if matches!(decision, Decision::Concede { .. }) && !own_concede {
+            return Err("A seat can only concede for itself".to_string());
+        }
         let pending = game.pending_request.as_ref().and_then(|r| r.seat());
-        if pending != Some(seat) {
+        if !own_concede && pending != Some(seat) {
             return Err("It is not your turn to decide".to_string());
         }
     }

@@ -3,6 +3,7 @@ import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
+import type { CommanderView } from '../../generated/CommanderView';
 import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
@@ -10,6 +11,8 @@ import { formatQty } from '../cardStackUtils';
 import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
+import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
+import { SeatMenu } from './SeatMenu';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
@@ -59,6 +62,23 @@ interface SeatBattlefieldProps {
   onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
+  /** Every commander of the game, for the command zone and the commander damage of this seat. */
+  commanders?: readonly CommanderView[] | undefined;
+  /** The command zone of the whole table. */
+  command?: readonly (GroupView | Group)[] | undefined;
+  /** The combat damage from one commander that makes a player lose. */
+  commanderDamageLimit?: Qty | null | undefined;
+  playerNames?: readonly string[] | undefined;
+  /** This seat left the game: it lost or conceded. */
+  hasLeft?: boolean | undefined;
+  /** The menu of the seat on view. It is left out for a seat that cannot act. */
+  seatMenu?:
+    | {
+        alwaysMoveToCommandZone: boolean;
+        onToggleAlwaysMove: () => void;
+        onConcede: () => void;
+      }
+    | undefined;
 }
 
 export function SeatBattlefield({
@@ -97,6 +117,12 @@ export function SeatBattlefield({
   onContextMenuCard,
   onMoveClick,
   onInspectWhy,
+  commanders = [],
+  command = [],
+  commanderDamageLimit = null,
+  playerNames = [],
+  hasLeft = false,
+  seatMenu,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
   const [lifeInput, setLifeInput] = useState(life);
@@ -219,6 +245,44 @@ export function SeatBattlefield({
     </div>
   );
 
+  const hasCommanders = commanders.some((c) => c.owner === seatIndex);
+  const commanderDamage = (
+    <SeatCommanderDamage
+      seatIndex={seatIndex}
+      seatName={seatName}
+      playerNames={playerNames}
+      commanders={commanders}
+      damageLimit={commanderDamageLimit}
+      cardCache={cardCache}
+    />
+  );
+  const commandZone = (
+    <SeatCommandZone
+      seatIndex={seatIndex}
+      seatName={seatName}
+      commanders={commanders}
+      command={command}
+      cardCache={cardCache}
+      onHoverCard={onHoverCard}
+      onLeaveCard={onLeaveCard}
+      onContextMenuCard={onContextMenuCard}
+    />
+  );
+  const leftBadge = hasLeft && (
+    <span className="left-badge" title="This seat left the game">
+      Left the game
+    </span>
+  );
+  const seatMenuButton = seatMenu && !hasLeft && (
+    <SeatMenu
+      seatName={seatName}
+      hasCommander={hasCommanders}
+      alwaysMoveToCommandZone={seatMenu.alwaysMoveToCommandZone}
+      onToggleAlwaysMove={seatMenu.onToggleAlwaysMove}
+      onConcede={seatMenu.onConcede}
+    />
+  );
+
   const whoHeader = (
     <div
       className={whoHeaderClass}
@@ -236,6 +300,10 @@ export function SeatBattlefield({
       {lifeDisplay}
       {manaPoolDisplay}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
+      {leftBadge}
+      {commanderDamage}
+      {commandZone}
+      {seatMenuButton}
     </div>
   );
 
@@ -245,6 +313,7 @@ export function SeatBattlefield({
     isAttackCandidate ? 'target-legal attack-target' : isSeatTargetCandidate ? 'target-legal' : '',
     isActivePlayer ? 'active-player' : '',
     isMustDecide ? 'must-decide' : '',
+    hasLeft ? 'left' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -275,26 +344,28 @@ export function SeatBattlefield({
               Choosing
             </span>
           )}
+          {leftBadge}
         </div>
         <div className="seat-stats">
           {lifeDisplay}
-          <span className="hand-count">Hand {formatQty(handCount)}</span>
+          {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
           {manaPoolDisplay}
         </div>
-        {/* Slot for commander damage chips (wave 2) */}
-        <div className="seat-commander-damage" />
-        {/* Slot for command zone (wave 2) */}
-        <div className="seat-command-zone" />
+        {commanderDamage}
+        {seatMenuButton}
       </div>
-      <LibraryGraveyardPiles
-        seatName={seatName}
-        libraryCount={libraryCount}
-        graveyard={graveyard}
-        cardCache={cardCache}
-        onHoverCard={onHoverCard}
-        onLeaveCard={onLeaveCard}
-        onContextMenuCard={onContextMenuCard}
-      />
+      <div className="seat-header-right">
+        {commandZone}
+        <LibraryGraveyardPiles
+          seatName={seatName}
+          libraryCount={libraryCount}
+          graveyard={graveyard}
+          cardCache={cardCache}
+          onHoverCard={onHoverCard}
+          onLeaveCard={onLeaveCard}
+          onContextMenuCard={onContextMenuCard}
+        />
+      </div>
     </div>
   );
 
@@ -422,7 +493,9 @@ export function SeatBattlefield({
     return (
       <div
         ref={seatRef}
-        className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
+        className={[isViewer ? 'seat viewer-seat' : 'seat opponent-seat', hasLeft ? 'left' : '']
+          .filter(Boolean)
+          .join(' ')}
         data-seat={seatIndex.toString()}
         id={`seat-${seatIndex.toString()}`}
         style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}
@@ -447,7 +520,9 @@ export function SeatBattlefield({
   return (
     <div
       ref={seatRef}
-      className={isViewer ? 'seat viewer-seat' : 'seat opponent-seat'}
+      className={[isViewer ? 'seat viewer-seat' : 'seat opponent-seat', hasLeft ? 'left' : '']
+        .filter(Boolean)
+        .join(' ')}
       data-seat={seatIndex.toString()}
       id={`seat-${seatIndex.toString()}`}
       style={{ '--vt-seat': `seat-${seatIndex.toString()}` } as CSSProperties}

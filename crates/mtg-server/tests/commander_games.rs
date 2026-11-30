@@ -249,3 +249,89 @@ async fn a_seat_view_shows_the_commanders_in_the_command_zone() {
     assert_eq!(view["players"][0]["life"], "40");
     assert!(view["outsideGame"].is_array());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seat_may_concede_out_of_turn_but_only_for_itself() {
+    use futures_util::SinkExt;
+
+    let setup = setup().await;
+    let texts = fake_scryfall::four_invented_commander_decks();
+    let a = save_deck(&setup.app, "Concede A", "commander", &texts[0]).await;
+    let b = save_deck(&setup.app, "Concede B", "commander", &texts[1]).await;
+    let (_, body) = call(
+        &setup.app,
+        "POST",
+        "/api/games",
+        Some(json!({"deckSlugs": [a, b], "seed": 3})),
+    )
+    .await;
+    let game_id = body["gameId"].as_str().unwrap().to_string();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = setup.app.clone();
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    // Seat 1 does not have the first decision, so its concede is the only thing it can answer.
+    let url = format!("ws://{addr}/api/games/{game_id}/ws?view=1");
+    let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+    let send = |decision: Value| {
+        Message::Text(
+            json!({"type": "decision", "decision": decision})
+                .to_string()
+                .into(),
+        )
+    };
+
+    // Giving up for another seat is refused.
+    socket
+        .send(send(json!({"action": "concede", "seat": 0})))
+        .await
+        .unwrap();
+    let mut refused = false;
+    for _ in 0..6 {
+        let msg = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await
+            .expect("message in time")
+            .expect("socket open")
+            .expect("no error");
+        if let Message::Text(text) = msg {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] == "error" {
+                assert!(
+                    value["message"]
+                        .as_str()
+                        .unwrap()
+                        .contains("only concede for itself")
+                );
+                refused = true;
+                break;
+            }
+        }
+    }
+    assert!(refused, "conceding for another seat is refused");
+
+    // Its own concede is accepted at any time and ends the two seat game.
+    socket
+        .send(send(json!({"action": "concede", "seat": 1})))
+        .await
+        .unwrap();
+    let mut over = false;
+    for _ in 0..8 {
+        let msg = tokio::time::timeout(Duration::from_secs(10), socket.next())
+            .await
+            .expect("message in time")
+            .expect("socket open")
+            .expect("no error");
+        if let Message::Text(text) = msg {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] == "gameOver" {
+                assert_eq!(value["placements"], json!([1, 2]));
+                over = true;
+                break;
+            }
+        }
+    }
+    assert!(over, "the game ends when the other seat concedes");
+}
