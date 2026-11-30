@@ -363,7 +363,6 @@ pub fn parse_line(
 
     // 2. Check for activated ability containing colon ':'
     // Scan ahead for ':' before any period
-    let cp_act = stream.checkpoint();
     let mut has_colon = false;
     let mut peek_idx = 0;
     while let Some(tok) = stream.peek_at(peek_idx) {
@@ -380,7 +379,6 @@ pub fn parse_line(
     if has_colon {
         let costs = parse_costs(stream)?;
         if !stream.match_exact_token(&Token::Colon) {
-            stream.restore(cp_act);
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
         let mut sentences = Vec::new();
@@ -2055,18 +2053,32 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
             stream.next();
             if stream.match_word("the") && stream.match_word("beginning") && stream.match_word("of")
             {
-                if stream.match_word("your") && stream.match_word("upkeep") {
-                    TriggerAst::At {
-                        step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
-                        whose: mtg_ir::trigger::PlayerFilter::You,
-                    }
-                } else if stream.match_word("your")
-                    && stream.match_word("end")
-                    && stream.match_word("step")
-                {
-                    TriggerAst::At {
-                        step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
-                        whose: mtg_ir::trigger::PlayerFilter::You,
+                if stream.match_word("your") {
+                    if stream.match_word("upkeep") {
+                        TriggerAst::At {
+                            step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
+                            whose: mtg_ir::trigger::PlayerFilter::You,
+                        }
+                    } else if stream.match_word("end") && stream.match_word("step") {
+                        TriggerAst::At {
+                            step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
+                            whose: mtg_ir::trigger::PlayerFilter::You,
+                        }
+                    } else if stream.match_word("combat") {
+                        let whose = if stream.match_word("on")
+                            && stream.match_word("your")
+                            && stream.match_word("turn")
+                        {
+                            mtg_ir::trigger::PlayerFilter::You
+                        } else {
+                            mtg_ir::trigger::PlayerFilter::Any
+                        };
+                        TriggerAst::At {
+                            step: mtg_ir::trigger::StepPattern::BeginningOfCombat,
+                            whose,
+                        }
+                    } else {
+                        return Ok(None);
                     }
                 } else if (stream.match_word("each") || stream.match_word("the"))
                     && stream.match_word("end")
@@ -2364,7 +2376,7 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_ltb);
 
-    // 3. Check for "Until end of turn, whenever <event>, <effects>"
+    // 3. Check for "Until end of turn, whenever <event>, <effects>" or "Until end of turn, <effect>"
     let cp_dur = stream.checkpoint();
     if stream.match_word("until")
         && stream.match_word("end")
@@ -2389,8 +2401,10 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
                 }
             }
         }
+        // Duration "until end of turn," parsed fine. Continue attempting the clause after it.
+    } else {
+        stream.restore(cp_dur);
     }
-    stream.restore(cp_dur);
 
     // 3b. Check for "When you cast your next <spells> this turn, <effects>"
     let cp_next = stream.checkpoint();

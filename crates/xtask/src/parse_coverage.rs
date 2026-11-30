@@ -101,6 +101,10 @@ pub fn pattern_key(clause: &str, card_name: Option<&str>) -> String {
         "this land",
         "this card",
         "this token",
+        "this aura",
+        "this equipment",
+        "this vehicle",
+        "this battle",
     ] {
         text = replace_case_insensitive(&text, self_phrase, "~");
     }

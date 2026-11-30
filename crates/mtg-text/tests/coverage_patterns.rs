@@ -748,3 +748,48 @@ fn diagnostic_noun_as_object_filter_shows_clause() {
         other => panic!("expected noun filter diagnostic, got {other:?}"),
     }
 }
+
+#[test]
+fn activated_ability_cost_parses_effect_fails_reports_effect() {
+    let result = creature("{T}, Pay 2 life: Perform unsupported synthetic effect.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "Perform unsupported synthetic effect.");
+        }
+        other => panic!("expected unparsed effect clause, got {other:?}"),
+    }
+}
+
+#[test]
+fn triggered_ability_condition_parses_reports_effect_clause() {
+    // With intervening "if" and optional "you may"
+    let result = creature(
+        "At the beginning of your end step, if you control three or more artifacts, you may perform unsupported synthetic effect.",
+    );
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "perform unsupported synthetic effect.");
+        }
+        other => panic!("expected unparsed effect clause, got {other:?}"),
+    }
+
+    // Only when trigger condition itself fails is the span the trigger clause
+    let result = creature("Whenever a creature jumps, draw a card.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "Whenever a creature jumps,");
+        }
+        other => panic!("expected trigger clause, got {other:?}"),
+    }
+}
+
+#[test]
+fn duration_prefixed_sentence_reports_clause_after_duration() {
+    let result = instant("Until end of turn, perform unsupported synthetic effect.");
+    match result {
+        Err(ParseError::Unparsed(span)) => {
+            assert_eq!(span, "perform unsupported synthetic effect.");
+        }
+        other => panic!("expected clause after duration, got {other:?}"),
+    }
+}
