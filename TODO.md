@@ -12,18 +12,6 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 - [ ] Priority steps stay cheap: compute castable and blocked cards in one pass.
 - [ ] A mandatory loop where a token copies the spell that made it ends the game in a draw (rule 104.4b).
 
-## Phase 6 - Commander and multiplayer
-
-- [ ] `Format` config: starting life, deck size, copy limit, sideboard, player count, mulligan and variant options.
-- [ ] Free-for-All with attack multiple players (rules 802, 806).
-- [ ] Players leaving the game and object cleanup (rule 800.4a).
-- [ ] Commander: command zone, commander designation, tax, zone-change choice and commander damage (rules 903.3, 903.6-903.10).
-- [ ] Commander deck validation: 100 cards, singleton and color identity (rules 903.4, 903.5).
-- [ ] Partner, Background, companion and other commander variants.
-- [ ] UI: 3 and 4 seat table layout, commander damage tracker, command zone.
-
-Verify in the UI: play a four-seat Commander game from one browser, switching point of view each priority pass.
-
 ## Phase 7 - Coverage growth and new releases
 
 - [ ] Work the coverage report from the most common unparsed phrase downward.

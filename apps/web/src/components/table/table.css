@@ -200,6 +200,7 @@
   --seats: 2;
   --tile-min: 44px;
   --seat-fixed: calc(34px + 4 * var(--row-pad) + var(--attack-push));
+  padding-bottom: calc(var(--hand-peek) + 12px);
 }
 
 .other-seats {
@@ -524,7 +525,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 6px;
+  gap: 14px;
   flex-shrink: 0;
   margin-left: auto;
 }
@@ -4122,8 +4123,12 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 4px 10px;
   min-width: 0;
+}
+
+.seat-command-zone {
+  margin-right: 8px;
 }
 
 .command-card {
@@ -4332,6 +4337,27 @@ html.vt-pov .hand-dock {
   width: 14px;
   color: var(--t-accent);
   text-align: center;
+}
+
+.table-dialog-note {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.modal.table-dialog.command-zone-dialog {
+  width: min(480px, 100%);
+}
+
+.command-zone-dialog .modal-foot {
+  justify-content: flex-end;
+}
+
+.command-zone-dialog .table-dialog-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .command-zone-always {

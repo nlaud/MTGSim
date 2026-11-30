@@ -1,9 +1,9 @@
 //! Rules tests for the Commander variant (rule 903). Every card here is invented.
 
 use mtg_core::{
-    CardDef, CommanderRules, Decision, DecisionRequest, FormatConfig, Game, GameStage, GroupId,
-    ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck, SimpleCatalog, Step, TargetChoice,
-    ZoneId, check_game_invariants,
+    AttackTarget, CardDef, CommanderRules, Decision, DecisionRequest, FormatConfig, Game,
+    GameStage, GroupId, ObjectState, PendingEvent, Phase, PlayerId, Qty, SeatDeck, SimpleCatalog,
+    Step, TargetChoice, ZoneId, check_game_invariants,
 };
 use mtg_ir::card_face::CardFace;
 use mtg_ir::card_type::CardType;
@@ -414,6 +414,52 @@ fn rule_903_10a_twenty_one_commander_damage_from_one_commander_loses() {
     );
     // The game goes on with two players.
     assert!(!game.players[0].lost && !game.players[2].lost);
+    check_game_invariants(&game).unwrap();
+}
+
+#[test]
+fn rule_903_10a_combat_damage_from_attacking_commander_records_and_loses() {
+    let mut game = game_with(3, &["test-captain"]);
+    let source = commander_on_battlefield(&mut game, 0);
+    game.modify_battlefield_state(source, &Qty::ONE, |state| {
+        state
+            .counters
+            .insert(mtg_ir::obj_ref::CounterKind::P1P1, Qty::from(18));
+    });
+    game.step = Step::DeclareAttackers;
+    game.priority_player = None;
+    let req = fresh(&mut game);
+    let DecisionRequest::DeclareAttackers { .. } = req else {
+        panic!("expected DeclareAttackers, got {req:?}");
+    };
+    game.submit(Decision::DeclareAttackers {
+        attacks: vec![(source, Qty::ONE, AttackTarget::Player(1))],
+    })
+    .expect("declare attack on Seat 2");
+
+    for _ in 0..30 {
+        if game.players[1].lost {
+            break;
+        }
+        match fresh(&mut game) {
+            DecisionRequest::Priority { .. } => {
+                game.submit(Decision::PassPriority).expect("pass");
+            }
+            DecisionRequest::DeclareBlockers { .. } => {
+                game.submit(Decision::DeclareBlockers { blocks: Vec::new() })
+                    .expect("no blockers");
+            }
+            _ => {}
+        }
+    }
+    assert!(
+        game.players[1].lost,
+        "Seat 2 must lose to 21 commander damage"
+    );
+    assert_eq!(
+        game.seat_view(2).commanders[0].damage_taken[1],
+        Qty::from(21)
+    );
     check_game_invariants(&game).unwrap();
 }
 

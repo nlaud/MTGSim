@@ -1723,32 +1723,34 @@ function ActiveGameScreen({
             {/* The hand floats over the bottom of the battlefield. It shows the top of its
                 cards until the pointer comes over it, or while it decides something. */}
             <div className="hand-dock">
-              <HandArea
-                seat={handSeat}
-                onPickChange={setHandPick}
-                seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
-                turnOrder={
-                  activeRequest?.kind === 'mulligan'
-                    ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
-                    : undefined
-                }
-                hand={viewerHand}
-                order={viewerHandOrder}
-                onReorder={(order) => {
-                  reorderHand(handSeat, order);
-                }}
-                onCardsLeaving={(keys) => {
-                  markCardsLeaving(handSeat, keys);
-                }}
-                cardCache={cardCache}
-                decisionRequest={activeRequest}
-                canAct={canViewerAct}
-                onPlayLand={handlePlayLand}
-                onCastSpell={handleCastSpell}
-                onConfirmBottom={handleConfirmBottom}
-                onConfirmDiscard={handleConfirmDiscard}
-                {...makeZoomHandlers(handSeat, true)}
-              />
+              {((viewerHand?.length ?? 0) > 0 || outsideCards.length === 0) && (
+                <HandArea
+                  seat={handSeat}
+                  onPickChange={setHandPick}
+                  seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+                  turnOrder={
+                    activeRequest?.kind === 'mulligan'
+                      ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
+                      : undefined
+                  }
+                  hand={viewerHand}
+                  order={viewerHandOrder}
+                  onReorder={(order) => {
+                    reorderHand(handSeat, order);
+                  }}
+                  onCardsLeaving={(keys) => {
+                    markCardsLeaving(handSeat, keys);
+                  }}
+                  cardCache={cardCache}
+                  decisionRequest={activeRequest}
+                  canAct={canViewerAct}
+                  onPlayLand={handlePlayLand}
+                  onCastSpell={handleCastSpell}
+                  onConfirmBottom={handleConfirmBottom}
+                  onConfirmDiscard={handleConfirmDiscard}
+                  {...makeZoomHandlers(handSeat, true)}
+                />
+              )}
               <OutsideHandArea
                 seat={handSeat}
                 cards={outsideCards}

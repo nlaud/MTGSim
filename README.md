@@ -4,7 +4,8 @@ MTGSim is a Magic: The Gathering simulator with one Rust rules engine and two fr
 The first front end is a web table that a local Rust server hosts.
 The second front end is a headless simulator that bots use to test decks against each other.
 
-The project is at Phase 5: the rules engine implements deep abilities and effects, including the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
+The project is at Phase 6: Commander and multiplayer support 2 to 4 player Free-for-All games with attacks on multiple players, commander tax, commander damage loss, and player elimination cleanup.
+Deep abilities and effects include the complete layer system with characteristic caching, triggered and replacement abilities, copiable values, and multi-face cards.
 Rule 733 loop recording and repetition allow shortcuts for arbitrarily large combos, with rule 104.4b mandatory loop draw detection.
 A dedicated scenario test framework in `crates/mtg-scenario` runs deterministic rules verification scripts against synthetic cards.
 The headless simulator plays random, heuristic and search bots over every core, keeps each game as a small replay, and writes statistics that link back to those replays.
@@ -108,6 +109,12 @@ The web table runs 2 to 4 seat games driven from any point of view:
 - **Triggers and replacements:** Reorder simultaneous triggers and choose replacement effect order interactively on the stack.
 - **Multi-face cards:** Cast split, adventure, modal double-faced, and prototype cards through face-choice dialogs.
 - **Loop shortcuts:** Record recurring loops and repeat them any number of times with instant fast-path resolution.
+- **Commander and multiplayer:** Play 2 to 4 seat games in Free-for-All format with attacks on multiple defending players (rule 802).
+  In 3 and 4 seat games, opponent seats sit side by side in turn order in the top row while the viewer seat occupies the bottom row with the hand dock.
+  Commanders start face up in the command zone and cast directly from the second hand with accumulated commander tax (rule 903.8).
+  When a commander moves to a graveyard, exile, hand or library, the owner chooses whether to return it to the command zone (rules 903.9a, 903.9b), with an optional auto-move toggle.
+  Each seat header tracks combat damage dealt by each commander, highlighting warning thresholds and lethal damage at 21 (rule 903.10a).
+  Seats can concede at any time from the seat menu, triggering object removal and game cleanup (rule 800.4a).
 - **Procedural audio:** Procedural Web Audio effects for card movements, clicks, confirmations, phase changes, and damage smashing, with a top-bar mute control.
 
 ## Replay viewer
@@ -212,7 +219,7 @@ Options of `run`:
   One entrant per seat plays a fixed table.
   More decks than seats play every pod of decks, with every seat rotation, in turn.
   One deck alone plays itself.
-- `--format <standard|pioneer|modern|legacy|vintage|commander|pauper|freeform>`: decks must be legal in the format, except for `freeform`.
+- `--format <standard|pioneer|modern|legacy|vintage|commander|brawl|pauper|freeform>`: decks must be legal in the format, except for `freeform`.
 - `--games N`, `--seed S`, `--threads N`, `--max-turns N` (default 60), `--max-decisions N` (default 20000).
   A game that reaches a cap stops, and the seats that are still alive share first place.
 - `--max-step-decisions N` (default 200): how many decisions one seat may make in one step.

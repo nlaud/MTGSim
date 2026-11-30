@@ -52,6 +52,9 @@ export function CommandZoneDialog({
       }
       className="command-zone-dialog"
     >
+      <p className="table-dialog-note">
+        Casting it from the command zone later costs more for each earlier cast.
+      </p>
       <label className="command-zone-always">
         <input
           type="checkbox"
@@ -63,9 +66,6 @@ export function CommandZoneDialog({
         <span>Always move it to the command zone</span>
       </label>
       <div className="modal-foot">
-        <span className="modal-hint modal-note" role="status">
-          Casting it from the command zone later costs more for each earlier cast.
-        </span>
         <span className="table-dialog-buttons">
           <button
             type="button"

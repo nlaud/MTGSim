@@ -220,14 +220,14 @@ pub(crate) fn build_commander_cards(base_url: &str) -> Vec<serde_json::Value> {
             "Synthetic Triarch Sovereign",
             "{1}{G}{W}{U}",
             "Legendary Creature - Noble",
-            "Vigilance",
+            "Vigilance, haste",
             serde_json::json!({
                 "cmc": 4.0,
-                "power": "4",
+                "power": "21",
                 "toughness": "4",
                 "colors": ["G", "W", "U"],
                 "color_identity": ["G", "W", "U"],
-                "keywords": ["Vigilance"]
+                "keywords": ["Vigilance", "Haste"]
             }),
         ),
     ]
