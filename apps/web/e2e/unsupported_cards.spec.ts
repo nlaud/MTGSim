@@ -37,6 +37,11 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
     });
     await expect(landTile).toBeVisible();
 
+    // A card that stays out on purpose is not counted as not implemented
+    await expect(page.locator('.grid-lab-note')).toHaveText(
+      '1 of 3 not implemented, 1 not planned',
+    );
+
     const notLegalTile = page.getByRole('button', {
       name: '4 copies of Synthetic Not Legal Anywhere',
     });
@@ -46,14 +51,12 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
     const landFlag = landTile.locator('.flag', { hasText: 'Not impl.' });
     await expect(landFlag).toHaveAttribute(
       'title',
-      "Not built yet: the clause 'Whenever an opponent dances,' is not understood",
+      "The clause 'Whenever an opponent dances,' is not understood yet.",
     );
 
-    const notLegalFlag = notLegalTile.locator('.flag', { hasText: 'Not impl.' });
-    await expect(notLegalFlag).toHaveAttribute(
-      'title',
-      'Not planned: not legal in any supported format',
-    );
+    // A card that no supported format allows says so on its own badge
+    const notLegalFlag = notLegalTile.locator('.flag', { hasText: 'Not planned' });
+    await expect(notLegalFlag).toHaveAttribute('title', 'Not legal in any supported format.');
 
     // 2. Check Card Viewer "Why" line for unsupported land
     await landTile.click();
@@ -63,7 +66,7 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
     const whyLineLand = viewer.locator('.why-line');
     await expect(whyLineLand).toBeVisible();
     await expect(whyLineLand).toContainText(
-      "Why: Not built yet: the clause 'Whenever an opponent dances,' is not understood",
+      "Why: The clause 'Whenever an opponent dances,' is not understood yet.",
     );
     await takeScreenshot(page, 'unsupported-cards-deck-screen.png');
 
@@ -72,9 +75,8 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
     await expect(viewer.locator('.view-name')).toHaveText('Synthetic Not Legal Anywhere');
     const whyLineNotLegal = viewer.locator('.why-line');
     await expect(whyLineNotLegal).toBeVisible();
-    await expect(whyLineNotLegal).toContainText(
-      'Why: Not planned: not legal in any supported format',
-    );
+    await expect(viewer.locator('.flag')).toHaveText('Not planned');
+    await expect(whyLineNotLegal).toContainText('Why: Not legal in any supported format.');
     await takeScreenshot(page, 'unsupported-cards-viewer.png');
 
     // 3. Check table play: an unsupported land can be played on the table
@@ -101,6 +103,8 @@ test.describe('Unsupported cards: reason text and battlefield play', () => {
       hasText: 'Synthetic Unsupported Land',
     });
     await expect(bfTile).toBeVisible();
+    // Move the pointer off the tile, so the screenshot shows the board without the hover zoom
+    await page.mouse.move(0, 0);
     await takeScreenshot(page, 'unsupported-land-played.png');
   });
 });

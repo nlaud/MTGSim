@@ -105,22 +105,22 @@ pub fn is_card_format_legal(legalities: &HashMap<String, String>) -> bool {
 pub fn readable_parse_error(err: &mtg_text::ParseError) -> String {
     match err {
         mtg_text::ParseError::Unparsed(clause) => {
-            format!("Not built yet: the clause '{clause}' is not understood")
+            format!("The clause '{clause}' is not understood yet.")
         }
         mtg_text::ParseError::UnsupportedMana(mana) => {
-            format!("Not built yet: mana symbol '{mana}' is not supported")
+            format!("The mana symbol '{mana}' is not supported yet.")
         }
         mtg_text::ParseError::InvalidPowerToughness(pt) => {
-            format!("Not built yet: power/toughness '{pt}' is not supported")
+            format!("The power and toughness '{pt}' are not supported yet.")
         }
         mtg_text::ParseError::InvalidTypeLine(tl) => {
-            format!("Not built yet: type line '{tl}' is not supported")
+            format!("The type line '{tl}' is not supported yet.")
         }
     }
 }
 
 pub fn readable_engine_error(err: &mtg_core::support::Unsupported) -> String {
-    format!("Not built yet: engine does not support '{}'", err.node)
+    format!("The engine does not support '{}' yet.", err.node)
 }
 
 fn parse_pt_str(s: Option<&str>) -> Option<i32> {
@@ -691,12 +691,7 @@ impl CardDatabase {
                         if !is_legal {
                             let face = serde_json::from_str::<mtg_ir::CardFace>(&face_json)
                                 .unwrap_or_else(|_| mtg_ir::CardFace::inert(oracle_id));
-                            return Ok((
-                                face,
-                                SupportStatus::Unimplemented(
-                                    "Not planned: not legal in any supported format".to_string(),
-                                ),
-                            ));
+                            return Ok((face, SupportStatus::not_legal_anywhere()));
                         }
 
                         if status_str == "implemented" {
@@ -742,9 +737,9 @@ impl CardDatabase {
                                 .unwrap_or_else(|_| mtg_ir::CardFace::inert(oracle_id));
                             return Ok((
                                 face,
-                                SupportStatus::Unimplemented(reason.unwrap_or_else(|| {
-                                    "Not built yet: unknown reason".to_string()
-                                })),
+                                SupportStatus::Unimplemented(
+                                    reason.unwrap_or_else(|| "The reason is unknown.".to_string()),
+                                ),
                             ));
                         }
                     }
@@ -759,7 +754,7 @@ impl CardDatabase {
                 return Ok((
                     mtg_ir::CardFace::inert(oracle_id),
                     SupportStatus::Unimplemented(
-                        "Not built yet: card not found in database".to_string(),
+                        "The card is not in the card database.".to_string(),
                     ),
                 ));
             }
@@ -769,8 +764,8 @@ impl CardDatabase {
             let inert = inert_face_from_detail(&detail);
             return Ok((
                 inert,
-                SupportStatus::Unimplemented(format!(
-                    "Not planned: unsupported layout '{}'",
+                SupportStatus::NotPlanned(format!(
+                    "The {} card layout is not planned.",
                     detail.layout
                 )),
             ));
@@ -799,7 +794,6 @@ impl CardDatabase {
         );
 
         let is_legal = is_card_format_legal(&detail.legalities);
-        let not_planned_reason = "Not planned: not legal in any supported format".to_string();
 
         let (face, status, status_str, reason) = if !is_legal {
             let face = match parse_result {
@@ -808,9 +802,11 @@ impl CardDatabase {
             };
             (
                 face,
-                SupportStatus::Unimplemented(not_planned_reason.clone()),
-                "unimplemented",
-                Some(not_planned_reason),
+                SupportStatus::not_legal_anywhere(),
+                "notPlanned",
+                SupportStatus::not_legal_anywhere()
+                    .reason()
+                    .map(str::to_string),
             )
         } else {
             match parse_result {
@@ -876,7 +872,7 @@ impl CardDatabase {
                 return Ok((
                     inert,
                     SupportStatus::Unimplemented(
-                        "Not built yet: card not found in database".to_string(),
+                        "The card is not in the card database.".to_string(),
                     ),
                 ));
             }
@@ -917,12 +913,7 @@ impl CardDatabase {
                     }
                     let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, faces);
                     if !is_card_format_legal(&detail.legalities) {
-                        return Ok((
-                            card_def,
-                            SupportStatus::Unimplemented(
-                                "Not planned: not legal in any supported format".to_string(),
-                            ),
-                        ));
+                        return Ok((card_def, SupportStatus::not_legal_anywhere()));
                     }
                     if all_engine_ok {
                         return Ok((card_def, SupportStatus::Implemented));
@@ -936,12 +927,12 @@ impl CardDatabase {
                 Err(e) => {
                     let inert = inert_face_from_detail(&detail);
                     let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, vec![inert]);
-                    let reason = if !is_card_format_legal(&detail.legalities) {
-                        "Not planned: not legal in any supported format".to_string()
+                    let status = if !is_card_format_legal(&detail.legalities) {
+                        SupportStatus::not_legal_anywhere()
                     } else {
-                        readable_parse_error(&e)
+                        SupportStatus::Unimplemented(readable_parse_error(&e))
                     };
-                    return Ok((card_def, SupportStatus::Unimplemented(reason)));
+                    return Ok((card_def, status));
                 }
             }
         }
@@ -1001,9 +992,7 @@ impl CardDatabase {
             let card_def = mtg_core::CardDef::with_faces(oracle_id, layout, parsed_faces);
             let table_lack = mtg_core::support::table_lack(layout);
             let status = if !is_card_format_legal(&detail.legalities) {
-                SupportStatus::Unimplemented(
-                    "Not planned: not legal in any supported format".to_string(),
-                )
+                SupportStatus::not_legal_anywhere()
             } else if !all_ok {
                 SupportStatus::Unimplemented(first_err.unwrap_or_default())
             } else if let Some(e) = engine_err {

@@ -621,16 +621,9 @@ pub fn run_decks_coverage(repo_root: &Path, db_path: &Path) -> anyhow::Result<()
                 }
             }
             if distinct.1.is_empty() {
-                distinct.1 = match &deck_entry.support_status {
-                    mtg_cards::SupportStatus::Unimplemented(r) => r.clone(),
-                    mtg_cards::SupportStatus::Partial(r) => r.clone(),
-                    mtg_cards::SupportStatus::Implemented => {
-                        if !deck_entry.flags.is_empty() {
-                            deck_entry.flags.join(", ")
-                        } else {
-                            String::new()
-                        }
-                    }
+                distinct.1 = match deck_entry.support_status.reason() {
+                    Some(r) => r.to_string(),
+                    None => deck_entry.flags.join(", "),
                 };
             }
         }

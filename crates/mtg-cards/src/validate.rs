@@ -30,7 +30,10 @@ pub struct ValidationTotals {
     pub commander_count: u32,
     pub unknown_count: u32,
     pub illegal_count: u32,
+    /// Distinct cards that the engine does not support yet.
     pub not_implemented_distinct: u32,
+    /// Distinct cards that stay out on purpose.
+    pub not_planned_distinct: u32,
     pub total_distinct_cards: u32,
     pub problems_count: u32,
 }
@@ -284,8 +287,10 @@ pub fn validate_deck(
             None => SupportStatus::Unimplemented("The card is unknown.".to_string()),
         };
 
-        if matches!(support, SupportStatus::Unimplemented(_)) {
-            flags.push("Not impl.".to_string());
+        match support {
+            SupportStatus::Unimplemented(_) => flags.push("Not impl.".to_string()),
+            SupportStatus::NotPlanned(_) => flags.push("Not planned".to_string()),
+            SupportStatus::Implemented | SupportStatus::Partial(_) => {}
         }
 
         entry_details.push(EntryDetail {
@@ -463,12 +468,17 @@ pub fn validate_deck(
         .count() as u32;
 
     let total_distinct = (distinct_oracle_ids.len() + distinct_unknown_names.len()) as u32;
-    let not_implemented_distinct = resolved_entries
-        .iter()
-        .filter(|e| !matches!(e.support_status, SupportStatus::Implemented))
-        .map(|e| e.oracle_id.as_deref().unwrap_or(&e.typed_name))
-        .collect::<HashSet<_>>()
-        .len() as u32;
+    let distinct_with = |wanted: fn(&SupportStatus) -> bool| {
+        resolved_entries
+            .iter()
+            .filter(|e| wanted(&e.support_status))
+            .map(|e| e.oracle_id.as_deref().unwrap_or(&e.typed_name))
+            .collect::<HashSet<_>>()
+            .len() as u32
+    };
+    let not_planned_distinct = distinct_with(|s| matches!(s, SupportStatus::NotPlanned(_)));
+    let not_implemented_distinct =
+        distinct_with(|s| !matches!(s, SupportStatus::Implemented | SupportStatus::NotPlanned(_)));
 
     let totals = ValidationTotals {
         deck_count,
@@ -477,6 +487,7 @@ pub fn validate_deck(
         unknown_count: distinct_unknown_names.len() as u32,
         illegal_count,
         not_implemented_distinct,
+        not_planned_distinct,
         total_distinct_cards: total_distinct,
         problems_count: problems.len() as u32,
     };

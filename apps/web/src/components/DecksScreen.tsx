@@ -26,6 +26,7 @@ import { MAX_STACKED_COPIES, STACK_STEP_PX } from './cardStackUtils';
 import { CardViewer } from './CardViewer';
 import { DecklistEditor } from './DecklistEditor';
 import { EditableTitle } from './EditableTitle';
+import { supportFlag } from './supportFlag';
 import { DeleteIcon, DuplicateIcon, EditIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
 
@@ -750,6 +751,9 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                   <span className="grid-lab-note">
                     {validationReport.totals.notImplementedDistinct} of{' '}
                     {validationReport.totals.totalDistinctCards} not implemented
+                    {validationReport.totals.notPlannedDistinct > 0 && (
+                      <>, {validationReport.totals.notPlannedDistinct} not planned</>
+                    )}
                   </span>
                 )}
               </p>
@@ -837,6 +841,7 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
   const name = entry.resolvedName ?? entry.typedName;
   const isIllegal = entry.flags.some((f) => f.toLowerCase() === 'illegal');
   const isUnknown = entry.flags.some((f) => f.toLowerCase() === 'unknown');
+  const support = supportFlag(entry.supportStatus);
 
   return (
     <div
@@ -889,21 +894,12 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
               Illegal
             </span>
           )}
-          {entry.supportStatus.status === 'unimplemented' && (
-            <span className="flag" title={entry.supportStatus.reason}>
-              Not impl.
-            </span>
-          )}
-          {entry.supportStatus.status === 'partial' && (
-            <span className="flag warn" title={entry.supportStatus.reason}>
-              Partial
-            </span>
-          )}
-          {entry.supportStatus.status === 'implemented' && (
-            <span className="flag ok" title="Supported by engine">
-              Implemented
-            </span>
-          )}
+          <span
+            className={`flag ${support.tone}`}
+            title={support.reason ?? 'Supported by the engine'}
+          >
+            {support.short}
+          </span>
         </div>
       </div>
     </div>
