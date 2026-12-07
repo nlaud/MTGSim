@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 static RULE_SUBRULE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^(\d{3}\.\d+[a-z]?)\.?\s"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"^(\d{3}\.\d+[a-z]{0,2})\.?\s"#).unwrap());
 
 static MANIFEST_SECTION_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^\[(\w+)\]"#).unwrap());

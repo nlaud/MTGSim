@@ -105,6 +105,19 @@ pub(crate) fn parse_add_mana(
             ChoiceMode::AnyCombination
         };
         if stream.match_word("color") {
+            let cp_id = stream.checkpoint();
+            if stream.match_word("in")
+                && stream.match_word("your")
+                && stream.match_word("commander's")
+                && stream.match_word("color")
+                && stream.match_word("identity")
+            {
+                return Ok(VerbAst::AddMana {
+                    player,
+                    production: ManaProductionAst::CommanderColorIdentity { amount, mode },
+                });
+            }
+            stream.restore(cp_id);
             return Ok(VerbAst::AddMana {
                 player,
                 production: ManaProductionAst::Flexible {

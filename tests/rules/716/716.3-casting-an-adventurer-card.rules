@@ -1,0 +1,96 @@
+rule 716.1
+rule 716.2
+rule 716.2a
+rule 716.2b
+rule 716.2c
+rule 716.3
+rule 716.3a
+rule 716.3b
+rule 716.3c
+rule 716.4
+title An adventurer card is cast as an Adventure with only its alternative characteristics
+
+card "Test Plains" Land - Plains
+card "Test Knight" {2}{W}{W} Creature - Human Knight 4/4
+card "Test Charge" {W} Instant - Adventure: You gain 2 life.
+card "Test Twin" {U}{U} Instant: Copy target spell.
+card "Test Island" Land - Island
+card "Test Echo" {W} Sorcery: You may cast a copy of target creature card in your graveyard without paying its mana cost.
+card "Test Draw" {W} Sorcery: Draw a card.
+card "Test Squire" {1}{W} Creature - Human 1/1: Whenever you cast a creature spell that has an Adventure, you gain 1 life.
+card "Test Bear" {1}{W} Creature - Bear 2/2
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+
+test "only the alternative characteristics are evaluated to cast it as an Adventure"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Knight // Test Charge x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Charge
+
+test "on the stack as an Adventure the spell is the instant with the alternative name"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Knight // Test Charge x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charge
+    and seat 1 pays automatically
+    then the stack has Test Charge
+    and seat 1 hand has Test Knight // Test Charge x0
+    when all pass
+    then seat 1 life is 12
+
+test "a copy of an Adventure spell is also an Adventure and does not go to exile"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Knight // Test Charge x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Twin x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charge
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Twin targeting seat 1 "Test Charge"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 22
+    and seat 1 exile has Test Knight // Test Charge x1
+    and seat 2 exile has Test Knight // Test Charge x0
+
+test "a copy of the card has the alternative characteristics too"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Knight // Test Charge x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Knight // Test Charge"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 chooses the face Test Charge
+    then the stack has Test Charge
+    when all pass
+    then seat 1 life is 12
+
+test "an adventurer card has one card and only its normal characteristics outside the stack"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Draw x1
+    and seat 1 library: Test Knight // Test Charge x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Draw
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Knight // Test Charge x1
+
+test "an effect can tell a spell that has an Adventure from one that does not"
+    given seat 1 battlefield: Test Plains x6, Test Squire x1
+    and seat 1 hand: Test Knight // Test Charge x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Knight
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21

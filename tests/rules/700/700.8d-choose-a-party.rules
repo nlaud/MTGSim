@@ -1,0 +1,25 @@
+rule 700.8d
+title Each player chooses a party from among their creatures and sacrifices the rest
+
+card "Test Plains" Land - Plains
+card "Test Healer" {1}{W} Creature - Human Cleric 1/1
+card "Test Sneak" {1}{B} Creature - Human Rogue 1/1
+card "Test Lone Rogue" {1}{B} Creature - Human Rogue 1/1
+card "Test Bard" {1}{G} Creature - Human Bard 1/1
+card "Test Roll Call" {W} Sorcery: Each player keeps a party of creatures they control and sacrifices the others.
+
+test "a player keeps one creature of each type and sacrifices the others"
+    given seat 1 battlefield: Test Plains x1, Test Healer x1, Test Sneak x1, Test Lone Rogue x1, Test Bard x1
+    and seat 2 battlefield: Test Sneak x1
+    and seat 1 hand: Test Roll Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Roll Call
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose party
+    when seat 1 chooses party Test Healer, Test Sneak
+    then seat 2 is asked to choose party
+    when seat 2 chooses party nothing
+    then seat 1 battlefield has Test Plains x1, Test Healer x1, Test Sneak x1
+    and seat 1 graveyard has Test Roll Call x1, Test Lone Rogue x1, Test Bard x1
+    and seat 2 battlefield is empty

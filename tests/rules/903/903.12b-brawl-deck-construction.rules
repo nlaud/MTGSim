@@ -1,0 +1,68 @@
+rule 903.12b
+rule 903.12c
+rule 903.12d
+rule 903.12e
+title Brawl deck construction uses Standard legality, 60 cards, planeswalker/vehicle/spacecraft commanders and single-basic-type colorless decks
+
+card "Test Swamp" Basic Land - Swamp
+card "Test Mountain" Basic Land - Mountain
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Mystic" {2}{R} Legendary Planeswalker - Mystic loyalty 3: +1: You gain 1 life.
+card "Test Cruiser" {3}{R} Legendary Artifact - Vehicle 4/4: Crew 2
+card "Test Vessel" {3}{R} Legendary Artifact - Spacecraft 5/5
+card "Test Statue" {3}{R} Legendary Artifact
+card "Test Unpowered" {3}{R} Legendary Artifact - Vehicle: Crew 2
+card "Test Scout" {1}{R} Creature - Goblin 2/2
+card "Test Null" {3} Legendary Artifact Creature - Construct 3/3
+card "Test Eternal" {R} Creature - Goblin 1/1
+
+test "Brawl decks use the Standard card pool"
+    given option not_legal_in brawl = Test Eternal
+    and seat 1 commander: Test General
+    and seat 1 deck: Test Eternal x1, Test Mountain x58
+    then seat 1 brawl deck is not legal
+    given seat 2 commander: Test General
+    and seat 2 deck: Test Eternal x1, Test Mountain x98
+    then seat 2 commander deck is legal
+
+test "a Brawl commander may be a legendary creature, planeswalker, Vehicle or Spacecraft with power and toughness"
+    given seat 1 commander: Test Mystic
+    and seat 1 deck: Test Mountain x59
+    then seat 1 brawl deck is legal
+    given seat 2 commander: Test Cruiser
+    and seat 2 deck: Test Mountain x59
+    then seat 2 brawl deck is legal
+    given seat 3 commander: Test Vessel
+    and seat 3 deck: Test Mountain x59
+    then seat 3 brawl deck is legal
+    given seat 4 commander: Test Statue
+    and seat 4 deck: Test Mountain x59
+    then seat 4 brawl deck is not legal
+    given seat 5 commander: Test Unpowered
+    and seat 5 deck: Test Mountain x59
+    then seat 5 brawl deck is not legal
+    given seat 6 commander: Test Scout
+    and seat 6 deck: Test Mountain x59
+    then seat 6 brawl deck is not legal
+
+test "a Brawl deck contains exactly 60 cards including its commander"
+    given seat 1 commander: Test General
+    and seat 1 deck: Test Mountain x59
+    then seat 1 brawl deck is legal
+    given seat 2 commander: Test General
+    and seat 2 deck: Test Mountain x58
+    then seat 2 brawl deck is not legal
+    given seat 3 commander: Test General
+    and seat 3 deck: Test Mountain x60
+    then seat 3 brawl deck is not legal
+
+test "a Brawl deck with a colorless commander may use any number of basic lands of one basic land type"
+    given seat 1 commander: Test Null
+    and seat 1 deck: Test Swamp x59
+    then seat 1 brawl deck is legal
+    given seat 2 commander: Test Null
+    and seat 2 deck: Test Swamp x30, Test Mountain x29
+    then seat 2 brawl deck is not legal
+    given seat 3 commander: Test Null
+    and seat 3 deck: Test Swamp x99
+    then seat 3 commander deck is not legal

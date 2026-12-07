@@ -316,4 +316,46 @@ describe('PassPriorityControl', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sacrifice' }));
     expect(onConfirm).toHaveBeenCalledOnce();
   });
+
+  describe('a proposed shortcut', () => {
+    const renderShortcut = (times = '1000000') => {
+      const onAccept = vi.fn();
+      const onShorten = vi.fn();
+      render(
+        <PassPriorityControl
+          priorityPlayerName={null}
+          canPass={false}
+          onPass={vi.fn()}
+          shortcut={{ proposerName: 'Seat 1', times, shortened: false, onAccept, onShorten }}
+        />,
+      );
+      return { onAccept, onShorten };
+    };
+
+    it('says who proposes it and takes the place of Pass priority', () => {
+      renderShortcut();
+      expect(screen.getByText(/Seat 1 repeats the loop/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    });
+
+    it('accepts with one click', () => {
+      const { onAccept } = renderShortcut();
+      fireEvent.click(screen.getByRole('button', { name: 'Accept the shortcut' }));
+      expect(onAccept).toHaveBeenCalledOnce();
+    });
+
+    it('shortens to a smaller number, and only a smaller one', () => {
+      const { onShorten } = renderShortcut('10');
+      const shorten = screen.getByRole('button', { name: 'Shorten the shortcut' });
+      expect(shorten).toBeDisabled();
+      const input = screen.getByLabelText('Shorten to this many repeats');
+      fireEvent.change(input, { target: { value: '10' } });
+      expect(shorten).toBeDisabled();
+      fireEvent.change(input, { target: { value: '0' } });
+      expect(shorten).toBeEnabled();
+      fireEvent.change(input, { target: { value: '3' } });
+      fireEvent.click(shorten);
+      expect(onShorten).toHaveBeenCalledWith('3');
+    });
+  });
 });

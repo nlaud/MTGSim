@@ -26,6 +26,7 @@ impl LoadedDeck {
         mtg_core::SeatDeck {
             main: self.cards.clone(),
             commanders: self.commanders.clone(),
+            commander_colors: Vec::new(),
             companion: self.companion.clone(),
             outside: Vec::new(),
         }
@@ -69,7 +70,10 @@ pub fn build_catalog(
     card_ids: &BTreeSet<String>,
 ) -> Result<SimpleCatalog, String> {
     let mut catalog = SimpleCatalog::new();
-    for id in card_ids {
+    let card_ids = db
+        .with_related_cards(card_ids)
+        .map_err(|e| format!("Card lookup failed for {}: {e}", card_ids.len()))?;
+    for id in &card_ids {
         let (def, _status) = db
             .get_or_parse_card_def(id)
             .map_err(|e| format!("Card lookup failed for {id}: {e}"))?;

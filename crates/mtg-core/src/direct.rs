@@ -86,6 +86,7 @@ impl Game {
             let chars = self.compute_characteristics(&group);
             lki_state.controller = PlayerId(chars.controller);
             crate::zone::SnapshotTypes {
+                modified: group.state.has_counters() || chars.modified_by_attachment,
                 card_types: chars.card_types,
                 supertypes: chars.supertypes,
                 subtypes: chars.subtypes,

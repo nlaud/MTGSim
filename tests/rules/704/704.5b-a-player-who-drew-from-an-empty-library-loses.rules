@@ -1,0 +1,21 @@
+rule 704.5
+rule 704.1
+rule 704.2
+rule 704.3
+rule 704.5b
+title A player who tried to draw from an empty library loses at the next check
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "drawing from an empty library loses the game at the next check"
+    given seat 2 library: Test Bear x3
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 has lost
+    and the game is over and seat 2 won
+
+test "a player with cards in the library does not lose"
+    given seat 1 library: Test Bear x3
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 hand has Test Bear x1

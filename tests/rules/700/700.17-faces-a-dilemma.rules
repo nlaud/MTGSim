@@ -1,0 +1,38 @@
+rule 700.17
+title A player faces a dilemma whenever they choose one or more modes for a spell or ability
+
+card "Test Plains" Land - Plains
+card "Test Choice" {W} Sorcery: Choose one —\n• You gain 2 life.\n• Draw a card.
+card "Test OptionalChoice" {W} Sorcery: Choose up to two —\n• You gain 2 life.\n• You gain 3 life.
+card "Test Arbiter" {1}{W} Creature - Human 2/2: Whenever you face a dilemma, you gain 4 life.
+card "Test Tally" {W} Sorcery: You gain life equal to the number of dilemmas you've faced this turn.
+card "Test Watcher" {W} Enchantment: At the beginning of your end step, if you faced a dilemma this turn, you gain 5 life.
+card "Test Card" {0} Artifact - Token
+
+test "choosing a mode triggers faces a dilemma and increments the turn tally"
+    given seat 1 battlefield: Test Plains x3, Test Arbiter x1, Test Watcher x1
+    and seat 1 hand: Test Choice x1, Test Tally x1
+    and seat 1 library: Test Card x2
+    and seat 1 life: 10
+    given turn 1 main2, seat 1
+    when seat 1 casts Test Choice modes 0
+    and all pass
+    then seat 1 life is 16
+    when seat 1 casts Test Tally
+    and all pass
+    then seat 1 life is 17
+    when all pass
+    and all pass
+    then seat 1 life is 22
+
+test "choosing zero modes does not count as facing a dilemma"
+    given seat 1 battlefield: Test Plains x2, Test Arbiter x1
+    and seat 1 hand: Test OptionalChoice x1, Test Tally x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test OptionalChoice modes none
+    and all pass
+    then seat 1 life is 10
+    when seat 1 casts Test Tally
+    and all pass
+    then seat 1 life is 10

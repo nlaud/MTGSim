@@ -268,6 +268,12 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                             group_id: *group_id,
                         });
                     }
+                    PriorityAction::Special { group_id, action } => {
+                        raw.push(Decision::Special {
+                            group_id: *group_id,
+                            special: *action,
+                        });
+                    }
                     PriorityAction::ActivateAbility {
                         group_id,
                         ability_index,
@@ -504,14 +510,19 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             if *cancellable {
                 raw.push(Decision::CancelCast);
             }
-            if legal_modes.len() >= *min_modes {
-                raw.push(Decision::ChooseModes {
-                    modes: legal_modes.iter().take(*min_modes).copied().collect(),
-                });
-                if *max_modes > *min_modes && legal_modes.len() >= *max_modes {
-                    raw.push(Decision::ChooseModes {
-                        modes: legal_modes.iter().take(*max_modes).copied().collect(),
-                    });
+            let mut tries: Vec<Vec<usize>> = Vec::new();
+            let lens = [*min_modes, (*max_modes).min(legal_modes.len())];
+            for len in lens {
+                tries.push(legal_modes.iter().take(len).copied().collect());
+            }
+            // A mode with pawprints may push a long choice over the budget, so try one mode too.
+            tries.push(legal_modes.iter().take(1).copied().collect());
+            for chosen in tries {
+                if req.allows_modes(&chosen) {
+                    let d = Decision::ChooseModes { modes: chosen };
+                    if !raw.contains(&d) {
+                        raw.push(d);
+                    }
                 }
             }
         }
@@ -683,9 +694,83 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseRoom { room });
             }
         }
+        DecisionRequest::ShortcutProposal { .. } => raw.push(Decision::AcceptShortcut),
         DecisionRequest::ChooseCommandZone { .. } => {
             raw.push(Decision::ChooseCommandZone { move_it: true });
             raw.push(Decision::ChooseCommandZone { move_it: false });
+        }
+        DecisionRequest::SeparatePiles { cards, .. } => {
+            for first_pile in pile_splits(cards.len()) {
+                raw.push(Decision::SeparatePiles { first_pile });
+            }
+        }
+        DecisionRequest::ChooseSector { creatures, .. } => {
+            for sector in 0..3u8 {
+                raw.push(Decision::ChooseSector {
+                    sectors: creatures
+                        .iter()
+                        .map(|(g, n)| (*g, vec![sector; *n]))
+                        .collect(),
+                });
+            }
+        }
+        DecisionRequest::ChooseParty { options, .. } => {
+            raw.push(Decision::ChooseParty {
+                creatures: Vec::new(),
+            });
+            for &one in options {
+                raw.push(Decision::ChooseParty {
+                    creatures: vec![one],
+                });
+            }
+        }
+        DecisionRequest::ChoosePile { .. } => {
+            raw.push(Decision::ChoosePile { pile: 0 });
+            raw.push(Decision::ChoosePile { pile: 1 });
+        }
+        DecisionRequest::ChooseDoor { doors, .. } => {
+            for door in doors {
+                raw.push(Decision::ChooseDoor { door: *door });
+            }
+        }
+        DecisionRequest::CallCoinFlip { .. } => {
+            raw.push(Decision::CallCoinFlip {
+                side: mtg_ir::CoinSide::Heads,
+            });
+            raw.push(Decision::CallCoinFlip {
+                side: mtg_ir::CoinSide::Tails,
+            });
+        }
+        DecisionRequest::ModifyDieRoll { options, rolls, .. } => {
+            raw.push(Decision::ModifyDieRoll {
+                option_index: None,
+                die_index: 0,
+            });
+            for (oi, opt) in options.iter().enumerate() {
+                if opt.can_pay {
+                    for di in 0..rolls.len() {
+                        raw.push(Decision::ModifyDieRoll {
+                            option_index: Some(oi),
+                            die_index: di,
+                        });
+                    }
+                }
+            }
+        }
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => {
+            for &die_index in tied_indices {
+                raw.push(Decision::IgnoreDieRoll { die_index });
+            }
+        }
+        DecisionRequest::ChooseStoredDieRolls { rolls, .. } => {
+            raw.push(Decision::ChooseStoredDieRolls {
+                indices: Vec::new(),
+            });
+            if !rolls.is_empty() {
+                raw.push(Decision::ChooseStoredDieRolls {
+                    indices: (0..rolls.len()).collect(),
+                });
+            }
         }
         DecisionRequest::GameOver(_) => {
             return Vec::new();
@@ -711,6 +796,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             | DecisionRequest::ChooseNamed { .. }
             | DecisionRequest::ChooseGraveyardCards { .. }
             | DecisionRequest::ChooseDamageSource { .. }
+            | DecisionRequest::SeparatePiles { .. }
+            | DecisionRequest::ChoosePile { .. }
+            | DecisionRequest::ChooseDoor { .. }
     );
     let mut verified: Vec<Decision> = if legal_by_construction {
         raw
@@ -826,6 +914,12 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                     PriorityAction::TakeCompanion { group_id } => {
                         direct.push(Decision::TakeCompanion {
                             group_id: *group_id,
+                        });
+                    }
+                    PriorityAction::Special { group_id, action } => {
+                        direct.push(Decision::Special {
+                            group_id: *group_id,
+                            special: *action,
                         });
                     }
                     PriorityAction::ActivateAbility {
@@ -1049,7 +1143,9 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             }
             for k in *min_modes..=(*max_modes).min(legal_modes.len()) {
                 for comb in combinations(legal_modes, k) {
-                    list.push(Decision::ChooseModes { modes: comb });
+                    if req.allows_modes(&comb) {
+                        list.push(Decision::ChooseModes { modes: comb });
+                    }
                 }
             }
             Box::new(list.into_iter())
@@ -1254,6 +1350,9 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .collect();
             Box::new(list.into_iter())
         }
+        DecisionRequest::ShortcutProposal { .. } => {
+            Box::new([Decision::AcceptShortcut].into_iter())
+        }
         DecisionRequest::ChooseCommandZone { .. } => Box::new(
             [
                 Decision::ChooseCommandZone { move_it: true },
@@ -1261,8 +1360,76 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             ]
             .into_iter(),
         ),
+        DecisionRequest::SeparatePiles { cards, .. } => Box::new(
+            pile_splits(cards.len())
+                .into_iter()
+                .map(|first_pile| Decision::SeparatePiles { first_pile }),
+        ),
+        DecisionRequest::ChooseSector { creatures, .. } => Box::new((0..3u8).map(move |sector| {
+            Decision::ChooseSector {
+                sectors: creatures
+                    .iter()
+                    .map(|(g, n)| (*g, vec![sector; *n]))
+                    .collect(),
+            }
+        })),
+        DecisionRequest::ChooseParty { options, .. } => Box::new(
+            std::iter::once(Decision::ChooseParty {
+                creatures: Vec::new(),
+            })
+            .chain(options.iter().map(|&one| Decision::ChooseParty {
+                creatures: vec![one],
+            })),
+        ),
+        DecisionRequest::ChoosePile { .. } => Box::new(
+            [
+                Decision::ChoosePile { pile: 0 },
+                Decision::ChoosePile { pile: 1 },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ChooseDoor { doors, .. } => {
+            Box::new(doors.iter().map(|d| Decision::ChooseDoor { door: *d }))
+        }
+        DecisionRequest::CallCoinFlip { .. } => Box::new(
+            [
+                Decision::CallCoinFlip {
+                    side: mtg_ir::CoinSide::Heads,
+                },
+                Decision::CallCoinFlip {
+                    side: mtg_ir::CoinSide::Tails,
+                },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ModifyDieRoll { .. } => {
+            Box::new(std::iter::once(Decision::ModifyDieRoll {
+                option_index: None,
+                die_index: 0,
+            }))
+        }
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => Box::new(
+            tied_indices
+                .iter()
+                .map(|&die_index| Decision::IgnoreDieRoll { die_index }),
+        ),
+        DecisionRequest::ChooseStoredDieRolls { .. } => {
+            Box::new(std::iter::once(Decision::ChooseStoredDieRolls {
+                indices: Vec::new(),
+            }))
+        }
         DecisionRequest::GameOver(_) => Box::new(std::iter::empty()),
     }
+}
+
+/// Every way to put `count` cards into a first pile, or a few of them when there are many.
+fn pile_splits(count: usize) -> Vec<Vec<usize>> {
+    if count > 8 {
+        return vec![Vec::new(), (0..count).collect(), (0..count / 2).collect()];
+    }
+    (0..1usize << count)
+        .map(|mask| (0..count).filter(|i| mask & (1 << i) != 0).collect())
+        .collect()
 }
 
 fn combinations<T: Clone>(items: &[T], k: usize) -> Vec<Vec<T>> {

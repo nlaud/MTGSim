@@ -1,0 +1,15 @@
+rule 733.4
+
+card "Test Forest" Land - Forest
+card "Test Sip" {G} Instant: You gain 1 life.
+card "Test Wane" {2}{B} Enchantment: Whenever you gain life, you lose 1 life.
+card "Test Wax" {2}{W} Enchantment: Whenever you lose life, you gain 1 life.
+
+test "a loop of only mandatory actions makes the game a draw"
+    given seat 1 battlefield: Test Forest x1, Test Wane x1, Test Wax x1
+    and seat 1 hand: Test Sip x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sip
+    and seat 1 pays automatically
+    and all pass
+    then the game is a draw

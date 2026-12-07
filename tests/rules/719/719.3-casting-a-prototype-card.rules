@@ -1,0 +1,86 @@
+rule 719.2
+rule 719.2a
+rule 719.3
+rule 719.3c
+rule 719.3d
+rule 719.5
+title A prototype card is cast normally or prototyped, and copies keep the prototype characteristics
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Golem" {5} Artifact Creature - Golem 5/5
+card "Test Golem Prototype" {2}{R} Artifact Creature - Golem 3/2
+card "Test Twin" {U}{U} Instant: Copy target spell.
+card "Test Mirror" {1}{U} Sorcery: Create a token that's a copy of target artifact creature.
+card "Test Lord" {1}{G} Creature - Elf 1/1: Golem creatures you control get +1/+1.
+multiface prototype "Test Golem" = "Test Golem" + "Test Golem Prototype"
+
+test "the player chooses to cast it normally or as a prototyped spell"
+    given seat 1 battlefield: Test Mountain x8
+    and seat 1 hand: Test Golem x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Golem
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Golem x2
+    and seat 1 battlefield has Test Mountain x8
+
+test "the prototyped permanent has the alternative power and toughness and the normal one does not"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 3/2
+
+test "the normal cast has the normal power and toughness"
+    given seat 1 battlefield: Test Mountain x5
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 5/5
+
+test "a copy of a prototyped spell is also prototyped"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Golem x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Twin targeting seat 1 "Test Golem"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Golem x1
+    and seat 2 "Test Golem" is 3/2
+
+test "a copy of a permanent that was a prototyped spell has the alternative characteristics"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Golem x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Mirror x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Mirror targeting seat 1 "Test Golem"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 "Test Golem" is 3/2
+
+test "the other characteristics are the same either way"
+    given seat 1 battlefield: Test Mountain x3, Test Lord x1
+    and seat 1 hand: Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Golem (Prototype)
+    and seat 1 pays automatically
+    and all pass
+    then Test Golem is 4/3

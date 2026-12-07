@@ -10,6 +10,22 @@ use crate::qty::Qty;
 use crate::turn::Step;
 
 impl Game {
+    pub(crate) fn attack_target_defender(&self, target: crate::combat::AttackTarget) -> usize {
+        match target {
+            crate::combat::AttackTarget::Player(seat) => seat,
+            crate::combat::AttackTarget::Planeswalker(pw_gid) => self
+                .battlefield
+                .find(pw_gid)
+                .map(|g| self.effective_controller(g))
+                .unwrap_or(0),
+            crate::combat::AttackTarget::Battle(b_gid) => self
+                .battlefield
+                .find(b_gid)
+                .and_then(|g| g.state.protector)
+                .unwrap_or(0),
+        }
+    }
+
     pub(crate) fn apply_declare_attackers(
         &mut self,
         attacks: Vec<(
@@ -33,9 +49,14 @@ impl Game {
                 "Not declaring attackers".to_string(),
             ));
         };
+        let legal_attackers = legal_attackers.clone();
+        let defenders = defenders.clone();
 
-        for (gid, qty, def_seat) in &attacks {
-            if !legal_attackers.contains(gid) || !defenders.contains(def_seat) {
+        let mut total_attackers = Qty::ZERO;
+        let mut declared_by_group: std::collections::HashMap<GroupId, Qty> =
+            std::collections::HashMap::new();
+        for (gid, qty, target) in &attacks {
+            if !legal_attackers.contains(gid) || !defenders.contains(target) {
                 return Err(DecisionError::InvalidDecision(
                     "Illegal attacker or defender".to_string(),
                 ));
@@ -47,27 +68,74 @@ impl Game {
             if group.qty < *qty {
                 return Err(DecisionError::InsufficientQuantity);
             }
+            if let crate::combat::AttackTarget::Player(def_seat) = *target {
+                let chars = self.compute_characteristics(group);
+                if chars.cant_attack_players.contains(&def_seat) {
+                    return Err(DecisionError::InvalidDecision(
+                        "That creature cannot attack that player".to_string(),
+                    ));
+                }
+            }
+            total_attackers += qty;
+            *declared_by_group.entry(*gid).or_insert(Qty::ZERO) += qty;
+        }
+        for (gid, used) in &declared_by_group {
+            let group = self
+                .battlefield
+                .find(*gid)
+                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+            if group.qty < *used {
+                return Err(DecisionError::InsufficientQuantity);
+            }
         }
 
-        // Rule 508.1d: a creature that attacks if able must be declared as an attacker.
-        for gid in legal_attackers {
-            let Some(group) = self.battlefield.find(*gid) else {
-                continue;
-            };
-            if !self
-                .compute_characteristics(group)
-                .attacks_each_combat_if_able
-            {
-                continue;
+        // Rule 802.3a / 508.1b: Restrictions that don't apply to a specific player apply to the
+        // entire group of attacking creatures (such as "can't attack alone").
+        if total_attackers == Qty::ONE {
+            for (gid, qty, _) in &attacks {
+                if qty.is_positive()
+                    && let Some(group) = self.battlefield.find(*gid)
+                    && self.compute_characteristics(group).cant_attack_alone
+                {
+                    return Err(DecisionError::InvalidDecision(
+                        "That creature cannot attack alone".to_string(),
+                    ));
+                }
             }
-            let declared = attacks
-                .iter()
-                .filter(|(g, _, _)| g == gid)
-                .fold(Qty::ZERO, |sum, (_, q, _)| &sum + q);
-            if declared < group.qty {
-                return Err(DecisionError::InvalidDecision(
-                    "A creature that must attack was not declared as an attacker".to_string(),
-                ));
+        }
+
+        // Rule 802.3a / 508.1d: Creatures that must attack each combat if able must attack some
+        // defender they can legally attack, unless no legal attack exists for them.
+        let total_legal_creatures = legal_attackers.iter().fold(Qty::ZERO, |sum, &gid| {
+            let q = self
+                .battlefield
+                .find(gid)
+                .map(|g| g.qty.clone())
+                .unwrap_or(Qty::ZERO);
+            sum + q
+        });
+        for &gid in &legal_attackers {
+            if let Some(group) = self.battlefield.find(gid) {
+                let chars = self.compute_characteristics(group);
+                if chars.attacks_each_combat_if_able {
+                    let can_hit_any = defenders.iter().any(|&t| match t {
+                        crate::combat::AttackTarget::Player(def_seat) => {
+                            !chars.cant_attack_players.contains(&def_seat)
+                        }
+                        _ => true,
+                    });
+                    let blocked_by_alone =
+                        chars.cant_attack_alone && total_legal_creatures <= Qty::ONE;
+                    if can_hit_any && !blocked_by_alone {
+                        let used = declared_by_group.get(&gid).cloned().unwrap_or(Qty::ZERO);
+                        if used < group.qty {
+                            return Err(DecisionError::InvalidDecision(
+                                "A creature that must attack each combat did not attack"
+                                    .to_string(),
+                            ));
+                        }
+                    }
+                }
             }
         }
 
@@ -86,19 +154,7 @@ impl Game {
         if !self.config.attack_multiple_players && !attacks.is_empty() {
             let mut chosen_defender: Option<usize> = None;
             for (_gid, _qty, target) in &attacks {
-                let def_seat = match *target {
-                    crate::combat::AttackTarget::Player(seat) => seat,
-                    crate::combat::AttackTarget::Planeswalker(pw_gid) => self
-                        .battlefield
-                        .find(pw_gid)
-                        .map(|g| self.effective_controller(g))
-                        .unwrap_or(0),
-                    crate::combat::AttackTarget::Battle(b_gid) => self
-                        .battlefield
-                        .find(b_gid)
-                        .and_then(|g| g.state.protector)
-                        .unwrap_or(0),
-                };
+                let def_seat = self.attack_target_defender(*target);
                 if let Some(chosen) = chosen_defender {
                     if chosen != def_seat {
                         return Err(DecisionError::InvalidDecision(
@@ -115,19 +171,7 @@ impl Game {
         self.pay_attack_costs(&attacks)?;
 
         for (gid, qty, target) in &attacks {
-            let def_seat = match *target {
-                crate::combat::AttackTarget::Player(seat) => seat,
-                crate::combat::AttackTarget::Planeswalker(pw_gid) => self
-                    .battlefield
-                    .find(pw_gid)
-                    .map(|g| self.effective_controller(g))
-                    .unwrap_or(0),
-                crate::combat::AttackTarget::Battle(b_gid) => self
-                    .battlefield
-                    .find(b_gid)
-                    .and_then(|g| g.state.protector)
-                    .unwrap_or(0),
-            };
+            let def_seat = self.attack_target_defender(*target);
             let new_split_id = self.gen_group_id();
             let mut split = self
                 .battlefield
@@ -151,6 +195,7 @@ impl Game {
                 target: *target,
                 defender_seat: def_seat,
             });
+            self.combat_defenders_by_attacker.insert(new_gid, def_seat);
             let attacker_name = self.group_name(new_gid);
             self.log_events.push(LogEvent::Note(format!(
                 "Seat {} attacks Seat {} with {}",

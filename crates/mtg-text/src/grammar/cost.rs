@@ -97,6 +97,7 @@ pub fn parse_costs(stream: &mut TokenStream) -> Result<Vec<CostAst>, ParseError>
         }
 
         if stream.match_word("pay") {
+            let _ = stream.match_word("life");
             let amt = parse_value(stream)?;
             let _ = stream.match_word("life");
             costs.push(CostAst::PayLife(amt));

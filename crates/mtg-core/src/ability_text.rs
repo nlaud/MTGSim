@@ -300,6 +300,8 @@ mod tests {
             description: description.to_string(),
             effects: Vec::new(),
             targets: Vec::new(),
+            costs: Vec::new(),
+            pawprints: 0,
         }
     }
 
@@ -313,6 +315,8 @@ mod tests {
             ],
             selection: mtg_ir::mode::ModeSelection::Exact(2),
             kicked_selection: None,
+            allow_repeat: false,
+            chooser: mtg_ir::mode::ModeChooser::Controller,
         })]);
         let face = CardFace {
             abilities: vec![modal],

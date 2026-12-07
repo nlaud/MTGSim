@@ -21,4 +21,14 @@ source: string | null,
  * For a token that is a copy of another object: the object whose art the token shows.
  * It is not a characteristic.
  */
-copyArt?: ArtSource, };
+copyArt?: ArtSource, 
+/**
+ * The back face of a double-faced token, such as a copy of a double-faced permanent spell
+ * (rule 707.10g). The token shows it when its current face is the second.
+ */
+back?: TokenDef, 
+/**
+ * For a token that is a copy of a Room: the Room card. Both halves are part of its
+ * copiable values (rule 709.5b), and the token starts with neither half unlocked.
+ */
+room?: string, };

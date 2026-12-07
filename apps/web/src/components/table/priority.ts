@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { PriorityAction } from '../../generated/PriorityAction';
@@ -42,6 +43,19 @@ export function activatableAbilityIds(request: DecisionRequest | null): GroupId[
     if (!action.isManaAbility) ids.add(action.groupId);
   }
   return [...ids];
+}
+
+/** The special actions the priority request lets the player take, by permanent (rule 116.2). */
+export function specialActions(
+  request: DecisionRequest | null,
+): { groupId: GroupId; action: SpecialActionKind }[] {
+  if (request?.kind !== 'priority') {
+    return [];
+  }
+  return actionsOfKind(request.actions, 'special').map((a) => ({
+    groupId: a.groupId,
+    action: a.action,
+  }));
 }
 
 /** The hand groups that the priority request lets the player play as a land. */
@@ -171,7 +185,7 @@ export function manaAbilityActions(
   const actions =
     request?.kind === 'priority'
       ? request.actions
-      : request?.kind === 'payMana'
+      : request?.kind === 'payMana' || request?.kind === 'modifyDieRoll'
         ? request.manaAbilities
         : [];
   const seen = new Set<GroupId>();

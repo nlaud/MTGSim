@@ -1,0 +1,70 @@
+rule 700.3
+rule 700.3a
+rule 700.3b
+rule 700.3c
+rule 700.3d
+title Cards are separated into piles and one pile is picked
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Fork Rite" {3}{U} Instant: Reveal the top five cards of your library. An opponent splits them into two piles. The picked pile goes to your hand and the rest go to your graveyard.
+card "Test Split Rite" {3}{U} Instant: Reveal the top three cards of your library and separate them into two piles. An opponent chooses one of those piles. The picked pile goes to your hand and the rest go to your graveyard.
+
+test "an opponent separates the cards and the caster picks a pile"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Fork Rite x1
+    and seat 1 library: Test Island x3, Test Cub x3, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fork Rite
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 is asked to separate piles
+    and seat 1 library has Test Island x3, Test Cub x3, Test Bear x2
+    when seat 2 separates into first pile 0,1
+    then seat 1 is asked to choose a pile
+    when seat 1 chooses pile 0
+    then seat 1 hand has Test Bear x2
+    and seat 1 graveyard has Test Fork Rite x1, Test Cub x3
+    and seat 1 library has Test Island x3
+
+test "the picked pile is the other one"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Fork Rite x1
+    and seat 1 library: Test Island x3, Test Cub x3, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fork Rite
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 separates into first pile 0,1
+    and seat 1 chooses pile 1
+    then seat 1 hand has Test Cub x3
+    and seat 1 graveyard has Test Fork Rite x1, Test Bear x2
+
+test "a pile can have no cards"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Fork Rite x1
+    and seat 1 library: Test Island x3, Test Cub x3, Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Fork Rite
+    and seat 1 pays automatically
+    and all pass
+    and seat 2 separates into first pile nothing
+    and seat 1 chooses pile 0
+    then seat 1 hand is empty
+    and seat 1 graveyard has Test Fork Rite x1, Test Bear x2, Test Cub x3
+
+test "the caster separates and an opponent picks"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Split Rite x1
+    and seat 1 library: Test Island x3, Test Cub x2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Split Rite
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to separate piles
+    when seat 1 separates into first pile 0
+    then seat 2 is asked to choose a pile
+    when seat 2 chooses pile 0
+    then seat 1 hand has Test Bear x1
+    and seat 1 graveyard has Test Split Rite x1, Test Cub x2

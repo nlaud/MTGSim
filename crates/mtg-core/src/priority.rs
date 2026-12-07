@@ -41,7 +41,7 @@ impl Game {
         card_id: &str,
         face: &CardFace,
     ) -> Option<CastBlock> {
-        let costs: Vec<ManaCost> = face
+        let mut costs: Vec<ManaCost> = face
             .mana_cost
             .iter()
             .chain(face.alternative_costs.iter().filter_map(|c| match c {
@@ -50,6 +50,34 @@ impl Game {
             }))
             .cloned()
             .collect();
+        // A morph, megamorph or disguise card may be cast face down for {3} (rule 708.4).
+        if face
+            .alternative_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
+        {
+            costs.push(crate::facedown::face_down_cast_cost());
+        }
+        // A creature card with mutate may be cast for its mutate cost when a creature can be
+        // its target (rule 702.140a). Only such a card pays for the search for one.
+        let mutate: Vec<ManaCost> = face
+            .alternative_costs
+            .iter()
+            .filter_map(|c| match c {
+                Cost::Mutate(mc) => Some(mc.clone()),
+                _ => None,
+            })
+            .collect();
+        if !mutate.is_empty()
+            && face
+                .card_types
+                .contains(&mtg_ir::card_type::CardType::Creature)
+            && !self
+                .get_legal_target_choices(seat, &Self::mutate_target_spec(seat).filter)
+                .is_empty()
+        {
+            costs.extend(mutate);
+        }
         self.spell_blocker(seat, group_id, card_id, face, &costs)
     }
 
@@ -100,7 +128,14 @@ impl Game {
 
         // A modal spell needs enough modes with legal targets (rule 700.2a)
         if let Some(modes) = face.modal_modes()
+            && !modes.allow_repeat
             && self.legal_mode_indices(seat, modes).len() < modes.min_max().0
+        {
+            return Some(CastBlock::NoLegalModes);
+        }
+        if let Some(modes) = face.modal_modes()
+            && modes.allow_repeat
+            && self.legal_mode_indices(seat, modes).is_empty()
         {
             return Some(CastBlock::NoLegalModes);
         }
@@ -181,6 +216,23 @@ impl Game {
                     card_id: card_id.clone(),
                     face: def.face.clone(),
                     costs: vec![cost.clone()],
+                });
+            }
+        }
+        // The copy of a prepare spell waits in exile while its permanent is prepared
+        // (rule 723.3c).
+        for group in &self.exile.groups {
+            if group.state.owner.0 == seat
+                && group.state.prepare_copy
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && let Some(spell) = def.faces.get(1)
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    costs: spell.mana_cost.iter().cloned().collect(),
+                    face: spell.clone(),
                 });
             }
         }
@@ -315,7 +367,8 @@ impl Game {
             actions.iter().any(|a| match a {
                 PriorityAction::PlayLand { group_id }
                 | PriorityAction::CastSpell { group_id }
-                | PriorityAction::TakeCompanion { group_id } => *group_id == id,
+                | PriorityAction::TakeCompanion { group_id }
+                | PriorityAction::Special { group_id, .. } => *group_id == id,
                 PriorityAction::ActivateAbility { .. } => false,
             })
         };
@@ -469,6 +522,10 @@ impl Game {
             });
         }
 
+        // 2d. Special actions: unlocking a door and turning a permanent face up.
+        actions.extend(self.unlock_actions(seat));
+        actions.extend(self.face_up_actions(seat));
+
         // 3. Activate non-mana ability (rule 602, 606)
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
@@ -530,6 +587,26 @@ impl Game {
                 if is_loyalty && group.state.loyalty_activated_this_turn {
                     continue;
                 }
+                let class_level = group.state.class_level.max(1);
+                if restrictions.iter().any(|r| match r {
+                    mtg_ir::ability::ActivationRestriction::ClassLevelIs(n) => class_level != *n,
+                    mtg_ir::ability::ActivationRestriction::ClassLevelAtLeast(n) => {
+                        class_level < *n
+                    }
+                    mtg_ir::ability::ActivationRestriction::Solved => !group.state.solved,
+                    mtg_ir::ability::ActivationRestriction::ChargeAtLeast(n) => {
+                        group
+                            .state
+                            .counters
+                            .get(&mtg_ir::obj_ref::CounterKind::Charge)
+                            .and_then(|q| q.to_i64())
+                            .unwrap_or(0)
+                            < i64::from(*n)
+                    }
+                    _ => false,
+                }) {
+                    continue;
+                }
 
                 // Cost checks
                 let mut can_pay = true;
@@ -563,12 +640,18 @@ impl Game {
                             }
                         }
                         Cost::PayLife(val) => {
-                            if let Value::Fixed(q) = val
-                                && (self.players[seat].life < *q
-                                    || self.event_is_prohibited(
-                                        mtg_ir::replacement::ProhibitedEvent::PayLife,
-                                        seat,
-                                    ))
+                            let Some(q) = self.eval_defined_simple_value(val, seat) else {
+                                can_pay = false;
+                                break;
+                            };
+                            if matches!(
+                                val,
+                                Value::Fixed(_) | Value::CommanderColorIdentityCount(_)
+                            ) && (self.players[seat].life < q
+                                || self.event_is_prohibited(
+                                    mtg_ir::replacement::ProhibitedEvent::PayLife,
+                                    seat,
+                                ))
                             {
                                 can_pay = false;
                                 break;
@@ -584,6 +667,13 @@ impl Game {
                                 self.can_afford(seat, mc)
                             };
                             if !affordable {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::Station => {
+                            // Another untapped creature with power (rule 702.184a).
+                            if self.crew_options(seat, group.id).is_empty() {
                                 can_pay = false;
                                 break;
                             }
@@ -627,7 +717,11 @@ impl Game {
                                 break;
                             }
                         }
-                        Cost::Flashback(_) => {
+                        Cost::Flashback(_)
+                        | Cost::Morph(_)
+                        | Cost::Mutate(_)
+                        | Cost::Megamorph(_)
+                        | Cost::Disguise(_) => {
                             can_pay = false;
                             break;
                         }
@@ -712,9 +806,14 @@ impl Game {
                                 }
                                 Cost::Loyalty(_)
                                 | Cost::Crew(_)
+                                | Cost::Station
                                 | Cost::DiscardCard(_)
                                 | Cost::Kicker(_)
-                                | Cost::Flashback(_) => {
+                                | Cost::Flashback(_)
+                                | Cost::Morph(_)
+                                | Cost::Mutate(_)
+                                | Cost::Megamorph(_)
+                                | Cost::Disguise(_) => {
                                     can_pay = false;
                                     break;
                                 }

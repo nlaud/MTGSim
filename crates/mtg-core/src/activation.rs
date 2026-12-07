@@ -38,6 +38,11 @@ impl Game {
                 seat,
                 mana_abilities,
                 ..
+            }
+            | DecisionRequest::ModifyDieRoll {
+                seat,
+                mana_abilities,
+                ..
             } => {
                 if !mana_abilities.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
                     return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
@@ -175,6 +180,8 @@ impl Game {
                     is_fused: false,
                     is_prototyped: false,
                     division: Vec::new(),
+                    face_down: false,
+                    mutate: false,
                 });
                 let request = self.targets_request(
                     seat,
@@ -229,6 +236,8 @@ impl Game {
                 is_fused: false,
                 is_prototyped: false,
                 division: Vec::new(),
+                face_down: false,
+                mutate: false,
             });
             self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
             self.decision_log.push(Decision::ActivateAbility {
@@ -243,20 +252,36 @@ impl Game {
         // Check the player's color choices before anything is paid or moved.
         if is_mana_ability && let Some(choices) = &color_choices {
             for eff in &effects {
-                if let Effect::AddMana {
-                    mana:
+                if let Effect::AddMana { mana, .. } = eff {
+                    let context = self.ability_context(group_id, &group.state);
+                    match mana {
                         ManaProduction::Flexible {
                             amount,
                             options,
                             mode,
-                        },
-                    ..
-                } = eff
-                {
-                    let context = self.ability_context(group_id, &group.state);
-                    let total = &self.eval_context_value(amount, &context) * &qty;
-                    validate_color_choices(choices, options, &total, *mode)?;
+                        } => {
+                            let total = &self.eval_context_value(amount, &context) * &qty;
+                            validate_color_choices(choices, options, &total, *mode)?;
+                        }
+                        ManaProduction::CommanderColorIdentity { amount, mode } => {
+                            let options = self.commander_mana_options(seat);
+                            let total = &self.eval_context_value(amount, &context) * &qty;
+                            validate_color_choices(choices, &options, &total, *mode)?;
+                        }
+                        ManaProduction::Fixed(_) | ManaProduction::ChosenColor { .. } => {}
+                    }
                 }
+            }
+        }
+
+        // Reject costs referencing undefined qualities before mutating state (rule 903.4f).
+        for cost in &costs {
+            if let Cost::PayLife(val) = cost
+                && self.has_undefined_commander_quality(val, seat)
+            {
+                return Err(DecisionError::InvalidDecision(
+                    "Cost refers to an undefined commander quality".to_string(),
+                ));
             }
         }
 
@@ -286,8 +311,19 @@ impl Game {
                     sacrifices.extend(chosen);
                 }
                 Cost::PayLife(val) => {
-                    if let Value::Fixed(q) = val {
-                        self.players[seat].life -= q;
+                    if let Some(q) = self.eval_defined_simple_value(&val, seat) {
+                        if let Value::Fixed(_) | Value::CommanderColorIdentityCount(_) = val {
+                            if self.players[seat].life < q {
+                                return Err(DecisionError::InvalidDecision(
+                                    "Insufficient life to pay cost".to_string(),
+                                ));
+                            }
+                            self.players[seat].life -= q;
+                        }
+                    } else {
+                        return Err(DecisionError::InvalidDecision(
+                            "Cost refers to an undefined commander quality".to_string(),
+                        ));
                     }
                 }
                 Cost::Mana(mc) => {
@@ -332,7 +368,14 @@ impl Game {
                         qty: Qty::ONE,
                     });
                 }
-                Cost::DiscardCard(_) | Cost::Kicker(_) | Cost::Flashback(_) => {}
+                Cost::DiscardCard(_)
+                | Cost::Kicker(_)
+                | Cost::Flashback(_)
+                | Cost::Morph(_)
+                | Cost::Mutate(_)
+                | Cost::Megamorph(_)
+                | Cost::Disguise(_)
+                | Cost::Station => {}
             }
         }
 
@@ -393,7 +436,7 @@ impl Game {
                                 }
                             } else if let [only] = options.as_slice() {
                                 self.players[seat].mana_pool.add(*only, &total);
-                            } else {
+                            } else if !options.is_empty() {
                                 // Several colors to choose from: ask the player next.
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat,
@@ -401,6 +444,26 @@ impl Game {
                                     amount: total,
                                     mode: *mode,
                                 });
+                            }
+                        }
+                        ManaProduction::CommanderColorIdentity { amount, mode } => {
+                            let options = self.commander_mana_options(seat);
+                            if !options.is_empty() {
+                                let total = &self.eval_context_value(amount, &context) * &qty;
+                                if let Some(ref choices) = color_choices {
+                                    for (col, q) in choices {
+                                        self.players[seat].mana_pool.add(*col, q);
+                                    }
+                                } else if let [only] = options.as_slice() {
+                                    self.players[seat].mana_pool.add(*only, &total);
+                                } else {
+                                    color_request = Some(DecisionRequest::ChooseColorChoice {
+                                        seat,
+                                        options,
+                                        amount: total,
+                                        mode: *mode,
+                                    });
+                                }
                             }
                         }
                     }
@@ -424,12 +487,39 @@ impl Game {
             } else {
                 self.pending_request = Some(prev);
             }
+        } else if self.pending_request.is_none()
+            && self
+                .pending_resolution
+                .as_ref()
+                .is_some_and(|r| r.context.pending_die_roll.is_some())
+        {
+            self.resume_die_roll_after_mana();
         }
         // Mana added while paying counts toward the spell.
         if self.pending_request.is_none() && self.pending_cast.is_some() {
             self.continue_payment()?;
         }
         Ok(())
+    }
+
+    /// Whether the activation waiting for a choice pays a station cost (rule 702.184a).
+    fn activation_taps_for_station(&self, activation: &Decision) -> bool {
+        let Decision::ActivateAbility {
+            group_id,
+            ability_index,
+            ..
+        } = activation
+        else {
+            return false;
+        };
+        self.battlefield.find(*group_id).is_some_and(|group| {
+            self.abilities_in_play(group)
+                .get(*ability_index)
+                .is_some_and(|ab| {
+                    matches!(ab, mtg_ir::ability::Ability::Activated { costs, .. }
+                    if costs.iter().any(|c| matches!(c, Cost::Station)))
+                })
+        })
     }
 
     pub(crate) fn apply_choose_crew(
@@ -472,6 +562,18 @@ impl Game {
                 "No activation is waiting for a crew".to_string(),
             ));
         };
+        if self.activation_taps_for_station(&activation)
+            && choices
+                .iter()
+                .fold(Qty::ZERO, |acc, (_, q)| acc + q.clone())
+                != Qty::ONE
+        {
+            // The station cost taps exactly one creature (rule 702.184a).
+            self.pending_activation = Some((activation, prior_request));
+            return Err(DecisionError::InvalidDecision(
+                "Station taps one creature".to_string(),
+            ));
+        }
         self.activation_crew = Some(choices.clone());
         self.pending_request = Some(prior_request);
         let result = self.submit(activation);

@@ -370,7 +370,8 @@ fn test_equipment_stays_attached_on_control_change_rule_301_5d() {
         1
     );
 
-    // SBA check: Rule 301.5d keeps the sword attached when the creature changes controller.
+    // The creature is still a legal object for the Equipment, so nothing unattaches it
+    // (rules 301.5d and 704.5n).
     game.check_state_based_actions();
 
     let sword_group = game.battlefield.find(sword_id).unwrap();

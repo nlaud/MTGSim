@@ -1,0 +1,45 @@
+rule 707.1
+rule 707.2
+rule 707.2a
+rule 707.2b
+rule 707.3
+rule 707.9a
+title A copy gets the copiable values of the original and nothing else, and later changes to the original do not reach it
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2: {T}: You gain 1 life.
+card "Test Mirror" {1}{U} Sorcery: Create a token that's a copy of target creature, except it has haste.
+card "Test Growth" {U} Instant: Target creature gets +3/+5 until end of turn.
+
+test "a token copy does not copy counters, and has the copy's own exception"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Mirror x1
+    and seat 2 battlefield: Test Bear x1 counters +1/+1: 2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 "Test Bear" is 2/2
+    and seat 2 "Test Bear" is 4/4
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "a pump effect on the original does not change a copy made earlier, nor does it change the original's text"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Mirror x1, Test Growth x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mirror targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Growth targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 "Test Bear" is 5/7
+    and seat 1 "Test Bear" is 2/2
+    when seat 1 activates Test Bear
+    and all pass
+    then seat 1 life is 21

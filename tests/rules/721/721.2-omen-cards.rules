@@ -1,0 +1,124 @@
+rule 721.2
+rule 721.2a
+rule 721.2b
+rule 721.2c
+rule 721.3
+rule 721.3a
+rule 721.3b
+rule 721.3c
+rule 721.3d
+rule 721.4
+rule 721.5
+title An omen card is cast as an Omen with only its alternative characteristics and is shuffled into its owner's library
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Drake" {2}{U}{U} Creature - Drake 4/4
+card "Test Gust" {U} Instant - Omen: You gain 2 life.
+card "Test Twin" {U}{U} Instant: Copy target spell.
+card "Test Echo" {W} Sorcery: You may cast a copy of target creature card in your graveyard without paying its mana cost.
+card "Test Draw" {W} Sorcery: Draw a card.
+card "Test Squire" {1}{W} Creature - Human 1/1: Whenever you cast a creature spell that has an Omen, you gain 1 life.
+card "Test Bear" {1}{W} Creature - Bear 2/2
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Gust and Test Bear. Create a copy of the card you named. You may cast the copy for free.
+multiface adventure "Test Drake // Test Gust" = "Test Drake" + "Test Gust"
+
+test "only the alternative characteristics are evaluated to cast it as an Omen"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Drake // Test Gust x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Gust
+
+test "on the stack as an Omen the spell is the instant and it is shuffled into the library as it resolves"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Drake // Test Gust x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gust
+    and seat 1 pays automatically
+    then the stack has Test Gust
+    and seat 1 hand has Test Drake // Test Gust x0
+    when all pass
+    then seat 1 life is 12
+    and seat 1 graveyard has Test Drake // Test Gust x0
+    and seat 1 exile has Test Drake // Test Gust x0
+    and seat 1 library has Test Drake // Test Gust x1
+
+test "a copy of an Omen spell is also an Omen and the card is shuffled once"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Drake // Test Gust x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Twin x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gust
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Twin targeting seat 1 "Test Gust"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 22
+    and seat 1 library has Test Drake // Test Gust x1
+    and seat 2 library has Test Drake // Test Gust x0
+
+test "a copy of the card has the alternative characteristics too"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 graveyard: Test Drake // Test Gust x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Drake // Test Gust"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    and seat 1 chooses the face Test Gust
+    then the stack has Test Gust
+    when all pass
+    then seat 1 life is 12
+
+test "an omen card is one card with only its normal characteristics outside the stack"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Draw x1
+    and seat 1 library: Test Drake // Test Gust x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Draw
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Drake // Test Gust x1
+
+test "casting the creature side puts the creature on the battlefield"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Drake // Test Gust x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drake
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Drake x1
+
+test "an effect can tell a spell that has an Omen from one that does not"
+    given seat 1 battlefield: Test Plains x2, Test Island x4, Test Squire x1
+    and seat 1 hand: Test Drake // Test Gust x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Drake
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+
+test "a player may choose the alternative name of an omen card"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Gust
+    and all pass
+    then seat 1 life is 12

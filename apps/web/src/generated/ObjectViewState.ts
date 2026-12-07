@@ -5,10 +5,12 @@ import type { AttackTarget } from "./AttackTarget";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
 import type { CounterKind } from "./CounterKind";
+import type { DoorView } from "./DoorView";
 import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
+import type { ManaCost } from "./ManaCost";
 import type { ObjectKind } from "./ObjectKind";
 import type { Qty } from "./Qty";
 import type { SuperType } from "./SuperType";
@@ -17,7 +19,15 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * Sanitized view of an object's state where hidden information is obscured.
  */
-export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, 
+export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
+/**
+ * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
+ */
+sector: number | null, 
+/**
+ * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
+ */
+storedDieRolls: Array<[number, number]>, trace: Array<LayerTraceStep>, abilities: Array<Ability>, cardTypes: Array<CardType>, 
 /**
  * Whether the card types, subtypes and colors are the ones the object has in play now
  * (rule 613.1d). It is false for an object outside the battlefield, which shows only
@@ -52,4 +62,43 @@ castWithFlashback: boolean,
 /**
  * Which commander this card is, when it is one (rule 903.3).
  */
-commander: number | null, };
+commander: number | null, 
+/**
+ * For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
+ * (rule 709.5c).
+ */
+unlocked: number, 
+/**
+ * The level of a Class, or 0 when the permanent is not a Class (rule 717.2).
+ */
+classLevel: number, 
+/**
+ * Whether a Case is solved (rule 720.3b).
+ */
+solved: boolean, 
+/**
+ * Whether a permanent with a prepare spell is prepared (rule 723.3a).
+ */
+prepared: boolean, 
+/**
+ * For a face-down permanent its controller sees: what turning it face up costs
+ * (rules 708.5 and 708.7).
+ */
+turnUpCost?: ManaCost, 
+/**
+ * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
+ */
+faceDownWard: boolean, 
+/**
+ * A flip card that has flipped (rules 710.3 and 710.4): the table shows it turned over.
+ */
+flipped: boolean, 
+/**
+ * For a Room on the battlefield: its two doors, with the unlock cost of each (rule 709.5).
+ */
+doors: Array<DoorView>, 
+/**
+ * The components of a merged permanent below the topmost one, top first (rule 731.2).
+ * Empty when the permanent is face down.
+ */
+merged: Array<ObjectKind>, };

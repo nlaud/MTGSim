@@ -78,6 +78,7 @@ Steps use BDD-style keywords:
 - `given seat 1 hand: Test Bolt`
 - `given seat 2 battlefield: Test Wall`
 - `given turn 3 declare attackers, seat 1`
+- `given next random results: 1, 6, 2` (fixes the next coin flips and die rolls, in order; a coin is 1 for heads and 2 for tails, a die shows its face number)
 
 #### When (Actions and Decisions)
 
@@ -117,6 +118,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 enchants seat 1 "Test Bear"`
 - `when seat 1 discards Test Card, Test Zap`
 - `when seat 3 concedes`
+- `when seat 1 takes the companion`
 - `when the recording starts`
 - `when the recording stops`
 - `when the recording repeats 1000000 times`
@@ -131,6 +133,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then seat 1 has 1 pile of Test Swamp`
 - `then seat 1 has 2 piles of Test Restorer`
 - `then seat 2 graveyard has Test Wall`
+- `then the top card of seat 1 graveyard is Test Bear` (also `library`)
 - `then seat 1 battlefield is empty`
 - `then Test Bear is tapped`
 - `then Test Bear is untapped`
@@ -147,6 +150,8 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then seat 2 has lost`
 - `then the game is a draw`
 - `then the game is over and seat 2 won`
+- `then seat 1 commander deck is legal`
+- `then Test Bear is green`
 - `then every effect did what its text says`
 - `then the legal targets for target 1 are seat 1, seat 2 "Test Bear"`
 - `then the question from "Test Zap" says: <rules text of the spell>`

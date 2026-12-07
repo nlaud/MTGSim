@@ -67,13 +67,16 @@ pub struct SnapshotTypes {
     pub supertypes: Vec<mtg_ir::card_type::SuperType>,
     pub subtypes: Vec<String>,
     pub colors: Vec<mtg_ir::mana::Color>,
-    /// The power and toughness it had, after every layer (rule 613.4).
+    /// The power and toughness it had, after every layer (rules 613.4 and 704.8).
     #[serde(default)]
     #[ts(optional)]
     pub power: Option<i32>,
     #[serde(default)]
     #[ts(optional)]
     pub toughness: Option<i32>,
+    /// Whether the permanent was modified when it was last on the battlefield (rule 700.9).
+    #[serde(default)]
+    pub modified: bool,
 }
 
 /// Store for last known information keyed by group id.

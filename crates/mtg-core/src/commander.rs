@@ -52,17 +52,145 @@ impl Game {
             .collect()
     }
 
-    /// Puts each seat's commanders into the command zone, face up and owned by the seat
-    /// (rule 903.6). Called once as the game is set up.
-    pub(crate) fn place_commanders(&mut self) {
+    /// Puts each seat's commanders into the command zone, face up and owned by the seat, and
+    /// establishes each seat's commander color identity and pre-game color choices
+    /// (rules 903.4, 903.4a, 903.4b, 903.6). Called once as the game is set up.
+    pub(crate) fn place_commanders(&mut self, seat_decks: &[crate::replay::SeatDeck]) {
         let slots = self.commander_slots();
         self.commander_casts = vec![0; slots.len()];
         self.commander_damage = vec![vec![Qty::ZERO; self.players.len()]; slots.len()];
+        self.commander_color_identity = vec![None; self.players.len()];
+        let mut seat_cmd_idx = vec![0usize; self.players.len()];
         for (index, (seat, card_id)) in slots.into_iter().enumerate() {
-            let mut state = ObjectState::new_card(card_id, PlayerId(seat));
+            let local_idx = seat_cmd_idx[seat];
+            seat_cmd_idx[seat] += 1;
+
+            let chosen_color = seat_decks
+                .get(seat)
+                .and_then(|d| d.commander_colors.get(local_idx))
+                .copied()
+                .flatten();
+
+            let mut state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
             state.commander = Some(index);
+
+            let def_opt = self.catalog.get(&card_id);
+            let mut identity = def_opt
+                .as_ref()
+                .map(|d| d.color_identity())
+                .unwrap_or_default();
+            if let Some(chosen) = chosen_color
+                && def_opt
+                    .as_ref()
+                    .is_some_and(|d| d.has_pregame_color_choice())
+            {
+                state.pregame_color = Some(chosen);
+                if !identity.contains(&chosen) {
+                    identity.push(chosen);
+                }
+                let card_name = def_opt
+                    .as_ref()
+                    .map_or(card_id.as_str(), |d| d.name.as_str());
+                let color_word = match chosen {
+                    mtg_ir::mana::Color::White => "white",
+                    mtg_ir::mana::Color::Blue => "blue",
+                    mtg_ir::mana::Color::Black => "black",
+                    mtg_ir::mana::Color::Red => "red",
+                    mtg_ir::mana::Color::Green => "green",
+                };
+                self.log_events.push(LogEvent::Note(format!(
+                    "Seat {} reveals {color_word} as the chosen color for {card_name}.",
+                    seat + 1
+                )));
+            }
+
+            let seat_entry = self.commander_color_identity[seat].get_or_insert_with(Vec::new);
+            for col in identity {
+                if !seat_entry.contains(&col) {
+                    seat_entry.push(col);
+                }
+            }
+
             let gid = self.gen_group_id();
             self.command.insert(state, Qty::ONE, false, gid);
+        }
+    }
+
+    /// Mana colors in `seat`'s commander's color identity established before the game begins
+    /// (rules 903.4 and 903.4a). Empty if the seat has no commander or a colorless commander.
+    pub fn commander_mana_options(&self, seat: usize) -> Vec<mtg_ir::mana::ManaColor> {
+        let Some(Some(cols)) = self.commander_color_identity.get(seat) else {
+            return Vec::new();
+        };
+        let mut opts: Vec<mtg_ir::mana::ManaColor> =
+            cols.iter().filter_map(|c| c.to_mana_color()).collect();
+        opts.sort();
+        opts.dedup();
+        opts
+    }
+
+    /// Number of colors in the seat's commander's color identity, or `None` if that player has no
+    /// commander so the quality is undefined (rule 903.4f).
+    pub fn commander_color_identity_count(
+        &self,
+        player: &mtg_ir::obj_ref::PlayerRef,
+        controller: usize,
+    ) -> Option<Qty> {
+        let seat = match player {
+            mtg_ir::obj_ref::PlayerRef::You => controller,
+            _ => return None,
+        };
+        self.commander_color_identity
+            .get(seat)
+            .and_then(|opt| opt.as_ref())
+            .map(|cols| Qty::from(cols.len() as i64))
+    }
+
+    /// Evaluates a `Value` for cost/effect checks, returning `None` when it refers to an undefined
+    /// commander quality (rule 903.4f).
+    pub fn eval_defined_simple_value(
+        &self,
+        val: &mtg_ir::obj_ref::Value,
+        controller: usize,
+    ) -> Option<Qty> {
+        use mtg_ir::obj_ref::Value;
+        match val {
+            Value::CommanderColorIdentityCount(player) => {
+                self.commander_color_identity_count(player, controller)
+            }
+            Value::Sum(a, b) => Some(
+                &self.eval_defined_simple_value(a, controller)?
+                    + &self.eval_defined_simple_value(b, controller)?,
+            ),
+            Value::Product(a, b) => Some(
+                &self.eval_defined_simple_value(a, controller)?
+                    * &self.eval_defined_simple_value(b, controller)?,
+            ),
+            Value::Difference(a, b) => Some(
+                &self.eval_defined_simple_value(a, controller)?
+                    - &self.eval_defined_simple_value(b, controller)?,
+            ),
+            Value::Fixed(q) => Some(q.clone()),
+            _ => Some(Qty::ZERO),
+        }
+    }
+
+    /// Whether `val` contains an undefined commander color identity reference (rule 903.4f).
+    pub fn has_undefined_commander_quality(
+        &self,
+        val: &mtg_ir::obj_ref::Value,
+        controller: usize,
+    ) -> bool {
+        use mtg_ir::obj_ref::Value;
+        match val {
+            Value::CommanderColorIdentityCount(player) => self
+                .commander_color_identity_count(player, controller)
+                .is_none(),
+            Value::Sum(a, b) | Value::Product(a, b) | Value::Difference(a, b) => {
+                self.has_undefined_commander_quality(a, controller)
+                    || self.has_undefined_commander_quality(b, controller)
+            }
+            _ => false,
         }
     }
 
@@ -103,10 +231,74 @@ impl Game {
             .map(|g| g.id)
     }
 
+    /// Whether bringing `card_id` from outside the game into `seat`'s Commander game obeys rule
+    /// 903.11a: it cannot share a name with a card in `seat`'s starting deck or a card `seat` owns
+    /// in the current game, nor have a color outside `seat`'s commander's color identity.
+    pub(crate) fn can_bring_into_commander_game(&self, seat: usize, card_id: &str) -> bool {
+        if self.config.commander.is_none() {
+            return true;
+        }
+        let target_name = self.card_name(card_id);
+        let name_matches = |other_id: &str| {
+            other_id == card_id || self.card_name(other_id).eq_ignore_ascii_case(&target_name)
+        };
+        if self
+            .decks
+            .get(seat)
+            .is_some_and(|d| d.iter().any(|c| name_matches(c)))
+            || self
+                .commanders
+                .get(seat)
+                .is_some_and(|d| d.iter().any(|c| name_matches(c)))
+        {
+            return false;
+        }
+        let owner = PlayerId(seat);
+        let in_current_game = self
+            .battlefield
+            .groups
+            .iter()
+            .chain(self.command.groups.iter())
+            .chain(self.exile.groups.iter())
+            .chain(self.stack.runs.iter())
+            .chain(self.players.iter().flat_map(|p| {
+                p.hand
+                    .groups
+                    .iter()
+                    .chain(p.graveyard.runs.iter())
+                    .chain(p.library.runs.iter())
+            }))
+            .any(|g| {
+                g.state.owner == owner
+                    && matches!(&g.state.kind, ObjectKind::Card(id) if name_matches(id))
+            });
+        if in_current_game {
+            return false;
+        }
+        let Some(Some(cmd_cols)) = self.commander_color_identity.get(seat) else {
+            return false;
+        };
+        let card_cols = self
+            .catalog
+            .get(card_id)
+            .map(|d| d.color_identity())
+            .unwrap_or_default();
+        card_cols.iter().all(|c| cmd_cols.contains(c))
+    }
+
     /// Whether a seat may take its companion now: any time it has priority with the stack empty
-    /// during a main phase of its turn, once per game, for {3} (rule 116.2g).
+    /// during a main phase of its turn, once per game, for {3} (rule 116.2g, and 903.11a in
+    /// Commander games).
     pub(crate) fn companion_action_legal(&self, seat: usize, group_id: GroupId) -> bool {
+        let Some(group) = self.outside_game.find(group_id) else {
+            return false;
+        };
+        let card_ok = match &group.state.kind {
+            ObjectKind::Card(card_id) => self.can_bring_into_commander_game(seat, card_id),
+            _ => false,
+        };
         self.waiting_companion(seat) == Some(group_id)
+            && card_ok
             && matches!(
                 self.step,
                 crate::turn::Step::PreCombatMain | crate::turn::Step::PostCombatMain
@@ -122,6 +314,20 @@ impl Game {
         seat: usize,
         group_id: GroupId,
     ) -> Result<(), DecisionError> {
+        let card_id_check = self
+            .outside_game
+            .find(group_id)
+            .and_then(|g| match &g.state.kind {
+                ObjectKind::Card(id) => Some(id.clone()),
+                _ => None,
+            })
+            .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
+        if !self.can_bring_into_commander_game(seat, &card_id_check) {
+            return Err(DecisionError::InvalidDecision(
+                "Outside card cannot be brought into this Commander game (rule 903.11a)"
+                    .to_string(),
+            ));
+        }
         self.auto_pay_mana(seat, &Self::companion_cost(), &[])?;
         let Some(pos) = self
             .outside_game
@@ -190,21 +396,20 @@ impl Game {
 
     /// Adds combat damage a commander dealt to a player (rule 903.10a).
     pub(crate) fn record_commander_damage(&mut self, source: GroupId, player: usize, amount: &Qty) {
-        let commander = self
+        let commanders = self
             .battlefield
             .find(source)
-            .map(|g| g.state.commander)
-            .or_else(|| self.lki.get(source).map(|s| s.state.commander))
-            .flatten();
-        let Some(commander) = commander else {
-            return;
-        };
-        if let Some(slot) = self
-            .commander_damage
-            .get_mut(commander)
-            .and_then(|row| row.get_mut(player))
-        {
-            *slot += amount;
+            .map(|g| g.state.commander_ids())
+            .or_else(|| self.lki.get(source).map(|s| s.state.commander_ids()))
+            .unwrap_or_default();
+        for commander in commanders {
+            if let Some(slot) = self
+                .commander_damage
+                .get_mut(commander)
+                .and_then(|row| row.get_mut(player))
+            {
+                *slot += amount;
+            }
         }
     }
 
@@ -303,9 +508,10 @@ impl Game {
             ZoneId::Exile => self.exile.find(object).map(|g| &g.state),
             ZoneId::Command => return None,
         }?;
-        let commander = state.commander?;
-        (state.owner.0 == owner && !matches!(state.kind, ObjectKind::Token(_)))
-            .then_some((owner, commander))
+        let commander = state.commander_id()?;
+        // A merged permanent with a token on top still holds its commander card (rule 903.3c).
+        let is_card = !state.merged.is_empty() || !matches!(state.kind, ObjectKind::Token(_));
+        (state.owner.0 == owner && is_card).then_some((owner, commander))
     }
 
     /// Asks the owner of a commander that would go to a hand or library whether it goes to the
@@ -321,26 +527,80 @@ impl Game {
             return Some(event);
         };
         let (object, from, to) = (*object, *from, *to);
-        let Some((seat, commander)) = self.commander_going_to_hand_or_library(object, from, to)
-        else {
+        let Some((seat, _)) = self.commander_going_to_hand_or_library(object, from, to) else {
             return Some(event);
         };
         if self.players[seat].lost {
             return Some(event);
         }
-        self.pending_command_zone = Some(PendingCommandZone {
+        let question = PendingCommandZone {
             seat,
             object,
             event: Some(event),
             draw_remaining: None,
-        });
+        };
+        // One effect may move several commanders, and each owner answers in turn.
+        if self.pending_command_zone.is_some() {
+            self.queued_command_zone.push(question);
+        } else {
+            self.ask_command_zone(question);
+        }
+        None
+    }
+
+    /// Asks about a commander whose move to a hand or library waits.
+    fn ask_command_zone(&mut self, question: PendingCommandZone) {
+        let Some(PendingEvent::ZoneChange {
+            object, from, to, ..
+        }) = question.event
+        else {
+            return;
+        };
+        let Some((seat, commander)) = self.commander_going_to_hand_or_library(object, from, to)
+        else {
+            return;
+        };
+        self.pending_command_zone = Some(question);
         self.pending_request = Some(DecisionRequest::ChooseCommandZone {
             seat,
             object,
             commander,
             zone: to,
         });
-        None
+    }
+
+    /// The question about the last commander whose move was held back.
+    pub(crate) fn last_command_zone_question_mut(&mut self) -> Option<&mut PendingCommandZone> {
+        match self.queued_command_zone.last_mut() {
+            Some(question) => Some(question),
+            None => self.pending_command_zone.as_mut(),
+        }
+    }
+
+    /// After an answer, asks the next waiting question, or lets the spell or ability that moved
+    /// the commanders go on (rule 608.2c).
+    pub(crate) fn resume_after_command_zone(&mut self) {
+        while self.pending_command_zone.is_none() && !self.queued_command_zone.is_empty() {
+            let question = self.queued_command_zone.remove(0);
+            self.ask_command_zone(question);
+        }
+        if self.pending_command_zone.is_none() && self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+        }
+    }
+
+    /// Forgets the questions of a player who left the game (rule 800.4a).
+    pub(crate) fn drop_command_zone_questions(&mut self, seat: usize) {
+        self.queued_command_zone.retain(|q| q.seat != seat);
+        if self
+            .pending_command_zone
+            .as_ref()
+            .is_some_and(|p| p.seat == seat)
+        {
+            self.pending_command_zone = None;
+            self.resume_after_command_zone();
+        }
     }
 
     /// Carries out the answer to a command zone question (rules 903.9a and 903.9b).
@@ -370,16 +630,28 @@ impl Game {
                 to,
                 qty,
             }) => {
-                let to = if move_it { ZoneId::Command } else { to };
-                if move_it {
+                if move_it
+                    && from == ZoneId::Battlefield
+                    && let Some((melded, merged)) = self
+                        .battlefield
+                        .find(object)
+                        .map(|g| (g.state.melded.is_some(), !g.state.merged.is_empty()))
+                    && (melded || merged)
+                {
                     self.log_commander_to_command_zone(pending.seat, &name);
+                    self.redirect_composite_commander_to_command_zone(object, to, qty);
+                } else {
+                    let to = if move_it { ZoneId::Command } else { to };
+                    if move_it {
+                        self.log_commander_to_command_zone(pending.seat, &name);
+                    }
+                    self.execute_final_event_inner(PendingEvent::ZoneChange {
+                        object,
+                        from,
+                        to,
+                        qty,
+                    });
                 }
-                self.execute_final_event_inner(PendingEvent::ZoneChange {
-                    object,
-                    from,
-                    to,
-                    qty,
-                });
             }
             Some(other) => self.execute_final_event_inner(other),
             None => {
@@ -401,6 +673,7 @@ impl Game {
             self.note_drawn(pending.seat, Vec::new(), 1);
             self.raw_draw_cards(pending.seat, remaining);
         }
+        self.resume_after_command_zone();
         Ok(())
     }
 
@@ -409,6 +682,86 @@ impl Game {
             "Seat {} puts their commander {name} into the command zone",
             seat + 1
         )));
+    }
+
+    /// Moves a melded or merged permanent leaving the battlefield for a hand or library so
+    /// that each card representing a commander goes to the command zone and every other
+    /// component goes to `original_to` (rule 903.9c).
+    fn redirect_composite_commander_to_command_zone(
+        &mut self,
+        object: GroupId,
+        original_to: ZoneId,
+        qty: Qty,
+    ) {
+        let new_split_id = self.gen_group_id();
+        let Some(mut group) = self.battlefield.split_off(object, &qty, new_split_id) else {
+            return;
+        };
+        self.reveal_if_face_down(&group.state);
+        let melded_partner = group.state.melded.clone();
+        let merged_components = group.state.merged.clone();
+        let merged_top_is_token = matches!(group.state.kind, ObjectKind::Token(_));
+        let owner = group.state.owner.0;
+        group.state.become_new_object();
+        let top_to = if group.state.commander.is_some() {
+            ZoneId::Command
+        } else {
+            original_to
+        };
+        let landed = if merged_top_is_token && top_to != ZoneId::Command {
+            None
+        } else {
+            match top_to {
+                ZoneId::Command => {
+                    let gid = self.gen_group_id();
+                    Some(self.command.insert(group.state, group.qty, false, gid))
+                }
+                ZoneId::Hand(s) => {
+                    let gid = self.gen_group_id();
+                    Some(
+                        self.players[s]
+                            .hand
+                            .insert(group.state, group.qty, false, gid),
+                    )
+                }
+                ZoneId::Library(s) => {
+                    self.players[s].library.push_top(group);
+                    self.players[s].library.runs.first().map(|r| r.id)
+                }
+                _ => None,
+            }
+        };
+        if let Some(gid) = landed {
+            self.lki.record_move(object, top_to, gid);
+        }
+        if let Some(info) = melded_partner {
+            let partner_to = if info.other_commander.is_some() {
+                ZoneId::Command
+            } else {
+                original_to
+            };
+            self.place_meld_partner(&info, owner, partner_to);
+        }
+        if !merged_components.is_empty() {
+            let (cmd_parts, other_parts): (Vec<_>, Vec<_>) = merged_components
+                .into_iter()
+                .partition(|part| part.commander.is_some());
+            if !cmd_parts.is_empty() {
+                self.place_merged_components(&cmd_parts, owner, ZoneId::Command);
+            }
+            if !other_parts.is_empty() {
+                self.place_merged(&other_parts, owner, original_to, merged_top_is_token, None);
+            }
+        }
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::ZoneChange {
+                object,
+                from: ZoneId::Battlefield,
+                to: top_to,
+            },
+            qty,
+        });
+        self.bump_characteristics_generation();
     }
 
     /// Where a commander lies among the next `count` cards of a library, as the number of cards
@@ -451,6 +804,85 @@ impl Game {
             .commander
             .as_ref()
             .and_then(|rules| rules.damage_to_lose.clone())
+    }
+
+    /// The value of a property of `player`'s commander in any zone, as continuous effects and
+    /// its characteristic-defining abilities make it there (rules 903.3e and 604.3). With two
+    /// commanders the greater value counts, and without one the value is nothing.
+    pub(crate) fn commander_property(
+        &self,
+        player: &mtg_ir::obj_ref::PlayerRef,
+        controller: usize,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> Qty {
+        let seat = match player {
+            mtg_ir::obj_ref::PlayerRef::You => controller,
+            _ => return Qty::ZERO,
+        };
+        let Some(zones) = self.players.get(seat) else {
+            return Qty::ZERO;
+        };
+        let elsewhere = self
+            .command
+            .groups
+            .iter()
+            .chain(self.stack.runs.iter())
+            .chain(self.exile.groups.iter())
+            .chain(zones.hand.groups.iter())
+            .chain(zones.graveyard.runs.iter())
+            .chain(zones.library.runs.iter());
+        self.battlefield
+            .groups
+            .iter()
+            .map(|g| (g, true))
+            .chain(elsewhere.map(|g| (g, false)))
+            .filter(|(g, _)| g.state.owner.0 == seat && !g.state.commander_ids().is_empty())
+            .map(|(g, on_battlefield)| {
+                self.commander_group_property(g, on_battlefield, prop.clone())
+            })
+            .max()
+            .map_or(Qty::ZERO, Qty::from)
+    }
+
+    /// One property of one commander where it is now.
+    fn commander_group_property(
+        &self,
+        group: &crate::object::Group,
+        on_battlefield: bool,
+        prop: mtg_ir::obj_ref::ObjProperty,
+    ) -> i64 {
+        use mtg_ir::obj_ref::ObjProperty;
+        let chars = self.compute_characteristics(group);
+        // On the battlefield the layers applied the characteristic-defining ability already.
+        let defined = if on_battlefield {
+            None
+        } else {
+            chars.abilities.iter().find_map(|ability| match ability {
+                mtg_ir::ability::Ability::Static(sa) => {
+                    sa.modifications.iter().find_map(|m| match m {
+                        mtg_ir::continuous::ContinuousModification::SetPtCda {
+                            power,
+                            toughness,
+                        } => Some((power.clone(), toughness.clone())),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            })
+        };
+        let owner = group.state.owner.0;
+        match prop {
+            ObjProperty::Power => match defined {
+                Some((power, _)) => self.eval_board_value(&power, owner, group.id),
+                None => i64::from(chars.power.unwrap_or(0)),
+            },
+            ObjProperty::Toughness => match defined {
+                Some((_, toughness)) => self.eval_board_value(&toughness, owner, group.id),
+                None => i64::from(chars.toughness.unwrap_or(0)),
+            },
+            ObjProperty::ManaValue => i64::from(chars.mana_value),
+            other => self.get_object_property(&group.state, other),
+        }
     }
 
     /// The commanders for a view: the casts, the tax and the damage of each.

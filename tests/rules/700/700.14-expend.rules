@@ -1,0 +1,38 @@
+rule 700.14
+title A player expends N when paying to cast a spell brings their spell mana this turn from below N to at least N
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Elk" {2}{G} Creature - Elk 3/3
+card "Test Wurm" {4}{G} Creature - Wurm 5/5
+card "Test Brawler" {1}{G} Creature - Raccoon 2/2: Whenever you expend 4, you gain 3 life.
+card "Test Charger" {1}{G} Creature - Raccoon 2/2: Whenever you expend 2, you gain 1 life.
+card "Test Ping" {G} Instant: You gain 1 life.
+card "Test Bell" {2} Artifact: {1}, {T}: You gain 1 life.
+
+test "expend triggers once when total mana spent on spells crosses the threshold"
+    given seat 1 battlefield: Test Forest x8, Test Brawler x1
+    and seat 1 hand: Test Bear x1, Test Elk x1, Test Ping x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and all pass
+    then seat 1 life is 10
+    when seat 1 casts Test Elk
+    and all pass
+    then seat 1 life is 13
+    when seat 1 casts Test Ping
+    and all pass
+    then seat 1 life is 14
+
+test "one spell crossing two thresholds triggers both, and activated ability mana does not count"
+    given seat 1 battlefield: Test Forest x8, Test Brawler x1, Test Charger x1, Test Bell x1
+    and seat 1 hand: Test Wurm x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bell
+    and all pass
+    then seat 1 life is 11
+    when seat 1 casts Test Wurm
+    and all pass
+    then seat 1 life is 15

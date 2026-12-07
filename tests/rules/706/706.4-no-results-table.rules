@@ -1,0 +1,16 @@
+rule 706.4
+title A die roll without a results table uses the numerical result directly
+
+card "Test Mountain" Land - Mountain
+card "Test Die Bolt" {1}{R} Sorcery: Roll a six-sided die. ~ deals damage equal to the result to any target.
+
+test "an ability without a results table deals damage equal to the die result"
+    given next random results: 4
+    and seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Die Bolt x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Die Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 16

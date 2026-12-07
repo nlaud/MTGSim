@@ -17,4 +17,12 @@ castableOutsideHand: Array<GroupId>,
 /**
  * Whether this player has left the game: they lost or conceded (rule 800.4a).
  */
-hasLeft: boolean, };
+hasLeft: boolean, 
+/**
+ * The player who controls this player during the turn that is under way (rule 724.1).
+ */
+controlledBy: number | null, 
+/**
+ * The rad counters this player has (rule 729.1).
+ */
+radCounters: number, };

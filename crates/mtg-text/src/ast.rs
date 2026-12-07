@@ -40,6 +40,15 @@ pub enum AdjectiveAst {
     Equipped,
     Activated,
     Triggered,
+    /// "modified" (rule 700.9).
+    Modified,
+    /// "historic" (rule 700.6).
+    Historic,
+    FaceDown,
+    /// "worthy" (rule 700.16).
+    Worthy,
+    /// "commander" (rule 903.3d).
+    Commander,
     CardType(CardType),
     SuperType(SuperType),
     Subtype(String),
@@ -68,6 +77,8 @@ pub enum HeadNounAst {
     You,
     /// "that player", as the one who takes damage.
     ThatPlayer,
+    /// "defending player", as the one who takes damage.
+    DefendingPlayer,
     /// "its controller" or "that creature's controller".
     ItsController,
     AnyTarget,
@@ -78,6 +89,7 @@ pub enum HeadNounAst {
     ThatSpell,
     ThoseCreatures,
     SelfToken,
+    Commander,
     Subtype(String),
     CompoundOr(Vec<HeadNounAst>),
 }
@@ -112,6 +124,12 @@ pub enum QualifierAst {
     OfTheChosenColor,
     /// "created with this <noun>" (rule 607.2c)
     CreatedWithSource,
+    /// "that was activated this turn" (rule 700.10).
+    ActivatedThisTurn,
+    /// "that has an Adventure" (rule 716.2a).
+    HasAdventure,
+    HasOmen,
+    HasPrepareSpell,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,6 +146,16 @@ impl NounPhraseAst {
             determiner: None,
             adjectives: Vec::new(),
             head: HeadNounAst::SelfToken,
+            qualifiers: Vec::new(),
+        }
+    }
+
+    /// A card: any object that is not a token.
+    pub fn card() -> Self {
+        Self {
+            determiner: None,
+            adjectives: vec![AdjectiveAst::Nontoken],
+            head: HeadNounAst::Permanent,
             qualifiers: Vec::new(),
         }
     }
@@ -195,6 +223,16 @@ pub enum ValueAst {
     CreaturesAttackedThisTurn,
     /// "the life paid as it entered" (rule 607.2g)
     ChosenAmount,
+    /// A number about the controller: devotion, party size, crimes and the like (rule 700).
+    PlayerStat(mtg_ir::PlayerStat),
+    /// The result of the most recent die roll in this resolution (rule 706.4).
+    DieResult,
+    /// The sum of stored die results on the source permanent (rule 706.8).
+    StoredDieSum,
+    /// A characteristic of the controller's commander across all zones (rule 903.3e).
+    CommanderProperty(ObjProperty),
+    /// The number of colors in the controller's commander's color identity (rule 903.4).
+    CommanderColorIdentityCount,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,12 +247,18 @@ pub enum ManaProductionAst {
         options: Vec<ManaColor>,
         mode: ChoiceMode,
     },
+    CommanderColorIdentity {
+        amount: ValueAst,
+        mode: ChoiceMode,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DurationAst {
     UntilEndOfTurn,
     UntilEndOfCombat,
+    /// "until your next turn" (rule 611.2b).
+    UntilYourNextTurn,
     WhileSourceOnBattlefield,
     Indefinite,
 }
@@ -267,6 +311,7 @@ pub enum VerbAst {
         to: ZoneKind,
         attach_to: Option<NounPhraseAst>,
         combat: Option<CombatEntryAst>,
+        transformed: bool,
     },
     LoseLife {
         player: SubjectAst,
@@ -405,6 +450,28 @@ pub enum VerbAst {
         target: NounPhraseAst,
         choose_new_targets: bool,
     },
+    /// "copy that spell for each other creature that spell could target" (rule 707.10d).
+    CopyForEachCouldTarget {
+        target: NounPhraseAst,
+        candidates: NounPhraseAst,
+    },
+    /// "copy that spell. The copy targets target creature" (rule 707.10e).
+    CopyWithTarget {
+        target: NounPhraseAst,
+        new_target: NounPhraseAst,
+    },
+    /// "you may cast a copy of target instant card in your graveyard" (rules 707.12, 707.14).
+    NoteCardName {
+        target: NounPhraseAst,
+    },
+    CastNotedCopy {
+        without_paying: bool,
+    },
+    CastCopy {
+        target: NounPhraseAst,
+        without_paying: bool,
+        transformed: bool,
+    },
     Attach {
         target: NounPhraseAst,
     },
@@ -420,11 +487,87 @@ pub enum VerbAst {
     ReselectAttack {
         target: NounPhraseAst,
     },
+    /// "~ becomes a copy of target creature until end of turn" (rule 707.4).
+    BecomeCopy {
+        becomers: Option<NounPhraseAst>,
+        target: NounPhraseAst,
+        duration: DurationAst,
+    },
     Transform {
+        target: NounPhraseAst,
+    },
+    /// "unlock a locked door of target Room you control" (rule 709.5f).
+    UnlockDoor {
+        target: NounPhraseAst,
+    },
+    /// "lock an unlocked door of target Room you control" (rule 709.5g).
+    LockDoor {
+        target: NounPhraseAst,
+    },
+    /// "manifest the top card of your library", "manifest dread" or "cloak the top card of
+    /// your library".
+    Manifest {
+        kind: mtg_ir::effect::ManifestKind,
+    },
+    /// "turn target creature face down" (rule 708.2a).
+    TurnFaceDown {
+        target: NounPhraseAst,
+    },
+    /// "turn target face-down creature face up" (rule 708.8).
+    TurnFaceUp {
         target: NounPhraseAst,
     },
     Flip {
         target: NounPhraseAst,
+    },
+    /// "exile target creature you control, then return it to the battlefield under its owner's
+    /// control".
+    Flicker {
+        target: NounPhraseAst,
+        under_your_control: bool,
+    },
+    /// "return <permanent> to its owner's hand".
+    ReturnToHand {
+        target: NounPhraseAst,
+    },
+    /// "put <permanent> on top of its owner's library".
+    PutOnTopOfLibrary {
+        target: NounPhraseAst,
+    },
+    /// "open an Attraction" (rule 701.51).
+    OpenAttraction,
+    /// "restart the game, leaving in exile all creature cards, then put those cards onto the
+    /// battlefield under your control" (rule 728).
+    RestartGame {
+        leave_in_exile: Option<mtg_ir::Filter>,
+        then_battlefield: bool,
+    },
+    /// "it becomes day", "day becomes night" (rules 732.1 and 732.1a).
+    BecomeDayNight {
+        night: bool,
+        from_other: bool,
+    },
+    /// "you become the monarch" (rule 726.1).
+    BecomeMonarch {
+        player: SubjectAst,
+    },
+    /// "you get three rad counters" (rule 729.1).
+    GetRadCounters {
+        player: SubjectAst,
+        count: ValueAst,
+    },
+    /// "you control target player during that player's next turn" (rule 724.1).
+    ControlPlayer {
+        player: SubjectAst,
+    },
+    /// "end the turn" or "end the combat phase" (rule 725).
+    EndTurnOrPhase {
+        combat_only: bool,
+    },
+    /// "target creature becomes prepared" or "becomes unprepared" (rule 723.3).
+    SetPrepared {
+        target: NounPhraseAst,
+        prepared: bool,
     },
     /// "counter all other spells" (`except_source`) or "counter all spells"
     CounterAllSpells {
@@ -444,6 +587,7 @@ pub enum VerbAst {
     Restrict {
         target: NounPhraseAst,
         modifications: Vec<ContinuousModificationAst>,
+        duration: DurationAst,
     },
     /// "<effect> unless you pay <cost>"
     UnlessPays {
@@ -496,6 +640,25 @@ pub enum VerbAst {
     MayCastResult {
         without_paying: bool,
     },
+    FlipCoin {
+        player: SubjectAst,
+        check_face_only: bool,
+        on_win: Vec<SentenceAst>,
+        on_lose: Vec<SentenceAst>,
+        on_heads: Vec<SentenceAst>,
+        on_tails: Vec<SentenceAst>,
+    },
+    RollDie {
+        player: SubjectAst,
+        dice: Vec<u32>,
+        modifier: i32,
+        ignore_lowest: bool,
+        on_doubles: Vec<SentenceAst>,
+        store_on_source: bool,
+    },
+    RerollStoredDice {
+        any_number: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -528,6 +691,10 @@ pub enum CostAst {
     Discard(ValueAst),
     Kicker(ManaCost),
     Flashback(ManaCost),
+    Morph(ManaCost),
+    Megamorph(ManaCost),
+    Disguise(ManaCost),
+    Mutate(ManaCost),
     Alternative(ManaCost),
 }
 
@@ -599,6 +766,10 @@ pub enum ReplacementKindAst {
     AsEntersExileFromGraveyard {
         cards: NounPhraseAst,
     },
+    AsTurnedFaceUp {
+        counter: CounterKind,
+        count: ValueAst,
+    },
     EntersAsCopy {
         filter: Option<NounPhraseAst>,
         exceptions: Vec<ContinuousModificationAst>,
@@ -647,6 +818,19 @@ pub enum ReplacementKindAst {
     /// the library has that many (rule 614.13b).
     PayLifeExileTop {
         player: SubjectAst,
+    },
+    /// "You gain life rather than lose life from radiation" (rule 729.1a).
+    RadiationGain,
+    CoinFlip {
+        player: SubjectAst,
+        result: Option<mtg_ir::CoinSide>,
+        win: bool,
+    },
+    DieRoll {
+        player: SubjectAst,
+        modifier: mtg_ir::DieRollModifier,
+        optional: bool,
+        cost: Vec<CostAst>,
     },
 }
 
@@ -703,8 +887,11 @@ pub enum ContinuousModificationAst {
     SetSubtype(String),
     AddColor(Color),
     SetColors(Vec<Color>),
+    ChooseColorBeforeGame,
     ChangeController(usize),
     CantAttack,
+    CantAttackAlone,
+    CantAttackPlayer(SubjectAst),
     CantBlock,
     CantBeBlocked,
     DoesntUntap,
@@ -782,6 +969,24 @@ pub enum ContinuousModificationAst {
     CantEnterBattlefield,
     /// "you may spend mana as though it were mana of any type to cast <spells>"
     SpendManaAsAnyType,
+    CounterLimit {
+        counter: mtg_ir::obj_ref::CounterKind,
+        max: u32,
+    },
+    /// "except if it's a creature, it has haste" (rule 707.9f).
+    IfCopyHasType {
+        card_type: CardType,
+        modifications: Vec<ContinuousModificationAst>,
+    },
+    /// "except it enters with two additional +1/+1 counters on it" (rule 707.9e).
+    EntersWithCounters {
+        counter: mtg_ir::obj_ref::CounterKind,
+        count: ValueAst,
+    },
+    /// "When you do, ..." written after a copy replacement (rule 707.9g).
+    LinkedTrigger {
+        ability: Box<TriggeredAbilityAst>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -968,6 +1173,18 @@ pub enum EventPatternAst {
     TurnedFaceUp {
         filter: NounPhraseAst,
     },
+    /// "you unlock this door" or "you fully unlock this Room" (rules 709.5h, 709.5i).
+    UnlocksDoor {
+        fully: bool,
+    },
+    /// "this creature mutates" (rule 702.140d).
+    Mutates {
+        filter: NounPhraseAst,
+    },
+    /// "this Class becomes level N" (rule 717.2).
+    ClassLevelUp {
+        level: Option<u32>,
+    },
     Attached {
         attachment: NounPhraseAst,
         target: Option<NounPhraseAst>,
@@ -1016,6 +1233,33 @@ pub enum EventPatternAst {
     AnyOf(Vec<EventPatternAst>),
     /// "whenever a spell resolves" (rule 608.2p)
     SpellResolved,
+    CommitsCrime {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    Expends {
+        player: mtg_ir::trigger::PlayerFilter,
+        amount: u32,
+    },
+    FacesDilemma {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    RollsToVisit {
+        player: mtg_ir::trigger::PlayerFilter,
+        lit: Vec<u32>,
+    },
+    FlipsCoin {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    WinsCoinFlip {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    LosesCoinFlip {
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    RollsDie {
+        player: mtg_ir::trigger::PlayerFilter,
+        result: Option<u32>,
+    },
 }
 
 /// What sets off a triggered ability that an effect makes trigger an additional time.

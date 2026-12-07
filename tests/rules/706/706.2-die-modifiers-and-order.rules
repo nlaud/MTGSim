@@ -1,0 +1,39 @@
+rule 706.2
+rule 706.2a
+rule 706.2b
+title Die roll modifiers add, subtract, or reroll, may cost mana, and apply rerolls before arithmetic
+
+card "Test Island" Land - Island
+card "Test Six Sider" {1}{U} Sorcery: Roll a six-sided die. You gain life equal to the result.
+card "Test Boosted Roll" {1}{U} Sorcery: Roll a six-sided die and add 2. You gain life equal to the result.
+card "Test Paid Reroll" {2} Artifact: You may pay {1} to reroll a die you roll.
+card "Test Paid Adder" {2} Artifact: You may pay {1} to add 3 to the result of a die you roll.
+
+test "an instruction modifier adds to the natural result"
+    given next random results: 4
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Boosted Roll x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boosted Roll
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 26
+
+test "reroll modifiers are considered before arithmetic modifiers and can use mana abilities"
+    given next random results: 5, 3
+    and seat 1 battlefield: Test Island x4, Test Paid Reroll x1, Test Paid Adder x1
+    and seat 1 hand: Test Six Sider x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Six Sider
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to modify die roll
+    when seat 1 activates Test Island
+    and seat 1 applies die modifier 1
+    then seat 1 is asked to modify die roll
+    when seat 1 activates Test Island
+    and seat 1 applies die modifier 1
+    and all pass
+    then seat 1 life is 26

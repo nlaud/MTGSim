@@ -1,0 +1,40 @@
+rule 709.4d
+rule 709.3b
+title A fused split spell on the stack has the characteristics of both halves combined
+
+card "Test Jolt" {R} Sorcery: ~ deals 2 damage to any target.\nFuse
+card "Test Soothe" {1}{W} Sorcery: You gain 3 life.\nFuse
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Prism Ward" {U} Instant: Counter target multicolored spell.
+multiface split "Test Jolt // Test Soothe" = "Test Jolt" + "Test Soothe"
+
+test "a fused split spell is both red and white, so a multicolored counter can target it"
+    given seat 1 battlefield: Test Mountain x3, Test Plains x3
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Prism Ward x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt // Test Soothe (Fuse) targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 can cast Test Prism Ward
+    when seat 2 casts Test Prism Ward targeting seat 1 "Test Jolt // Test Soothe"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+    and seat 1 graveyard has Test Jolt // Test Soothe x1
+
+test "a split spell cast as only one half has one color, so the same counter cannot target it"
+    given seat 1 battlefield: Test Mountain x3, Test Plains x3
+    and seat 1 hand: Test Jolt // Test Soothe x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Prism Ward x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Jolt targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Prism Ward

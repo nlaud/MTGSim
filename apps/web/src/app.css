@@ -739,6 +739,17 @@ button.problem-target:focus-visible {
   animation: backdrop-in 160ms ease-out;
 }
 
+/* A dialog that leaves the table clickable: only the panel takes clicks, and it sits at the top. */
+.modal-backdrop.pass-through {
+  pointer-events: none;
+  background: transparent;
+  place-items: start center;
+}
+
+.modal-backdrop.pass-through > .modal {
+  pointer-events: auto;
+}
+
 .modal {
   display: flex;
   flex-direction: column;

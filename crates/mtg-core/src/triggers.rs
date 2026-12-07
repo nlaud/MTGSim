@@ -60,10 +60,10 @@ impl Game {
     /// The abilities a permanent has now, after copy effects, granted abilities and lost
     /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
     /// of what it copies, so its enters triggers fire.
-    fn battlefield_abilities(&self, index: usize) -> Vec<mtg_ir::Ability> {
+    pub(crate) fn battlefield_abilities(&self, index: usize) -> Vec<mtg_ir::Ability> {
         let group = &self.battlefield.groups[index];
-        match self.get_card_def(&group.state.kind) {
-            Some(_) => self.compute_characteristics(group).abilities,
+        match self.with_card_def(&group.state.kind, |_| ()) {
+            Some(()) => self.with_characteristics(group, |c| c.abilities.clone()),
             None => Vec::new(),
         }
     }
@@ -97,6 +97,7 @@ impl Game {
             }
         }
         for event in &events {
+            self.collect_inherent_event_triggers(event);
             self.collect_event_triggers(event, &left);
         }
     }
@@ -215,6 +216,7 @@ impl Game {
 
     /// Checks triggers that fire at the beginning of a step or phase (rule 603.1).
     pub fn check_step_triggers(&mut self, step: Step) {
+        self.check_inherent_step_triggers(step);
         let step_pattern = match step {
             Step::Upkeep => StepPattern::BeginningOfUpkeep,
             Step::Draw => StepPattern::BeginningOfDraw,
@@ -444,14 +446,29 @@ impl Game {
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
                     // Abilities that effects gave it count, as it last had them (rule 603.10a).
-                    let abilities: Vec<mtg_ir::Ability> =
+                    let mut lki_abilities: Vec<mtg_ir::Ability> =
                         if snapshot.state.applied_effects.is_empty() {
                             def.active_face(&snapshot.state).abilities.clone()
                         } else {
                             let group = Group::new(object, Qty::ONE, snapshot.state.clone());
                             self.compute_characteristics(&group).abilities
                         };
-                    for (ab_idx, ab) in abilities.iter().enumerate() {
+                    // A merged permanent has the abilities of each of its components
+                    // (rule 702.140e).
+                    if !snapshot.state.face_down && snapshot.state.applied_effects.is_empty() {
+                        for part in &snapshot.state.merged {
+                            if part.face_down {
+                                continue;
+                            }
+                            if let Some(part_def) = self.get_card_def(&part.kind) {
+                                let mut part_state = snapshot.state.clone();
+                                part_state.current_face = part.current_face;
+                                lki_abilities
+                                    .extend(part_def.active_face(&part_state).abilities.clone());
+                            }
+                        }
+                    }
+                    for (ab_idx, ab) in lki_abilities.iter().enumerate() {
                         let mtg_ir::Ability::Triggered(ta) = ab else {
                             continue;
                         };
@@ -624,7 +641,23 @@ impl Game {
         else {
             return None;
         };
-        self.matches_event_pattern(pattern, source_gid, source_controller, source_state, event)
+        // "When you unlock this door" is on one half of a Room, and only that door counts
+        // (rule 709.5h).
+        if let GameEventKind::DoorUnlocked { door, .. } = &event.kind
+            && matches!(pattern, EventPattern::UnlocksDoor { fully: false })
+        {
+            let on_half = self.get_card_def(&source_state.kind).is_some_and(|def| {
+                def.faces.get(*door).is_some_and(|f| {
+                    f.abilities
+                        .iter()
+                        .any(|a| matches!(a, mtg_ir::Ability::Triggered(t) if t == ta))
+                })
+            });
+            if !on_half {
+                return None;
+            }
+        }
+        self.matches_event_pattern(pattern, source_gid, source_controller, event)
     }
 
     fn matches_event_pattern(
@@ -632,7 +665,6 @@ impl Game {
         pattern: &EventPattern,
         source_gid: GroupId,
         source_controller: usize,
-        _source_state: &ObjectState,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
         match pattern {
@@ -1518,6 +1550,67 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::ClassLevelUp { level } => {
+                let GameEventKind::ClassLevelUp {
+                    object,
+                    level: reached,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if *object != source_gid || level.is_some_and(|n| n != *reached) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: Some(source_controller),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::UnlocksDoor { fully } => {
+                let object = match (&event.kind, fully) {
+                    (GameEventKind::DoorUnlocked { object, .. }, false) => *object,
+                    (GameEventKind::FullyUnlocked { object }, true) => *object,
+                    _ => return None,
+                };
+                if object != source_gid {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: Some(source_controller),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Mutates { filter } => {
+                let GameEventKind::Mutated { object } = &event.kind else {
+                    return None;
+                };
+                if matches!(filter, Filter::SelfRef) {
+                    if *object != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*object) {
+                    if !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                    {
+                        return None;
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
             EventPattern::TurnedFaceUp { filter } => {
                 let GameEventKind::TurnedFaceUp { object } = &event.kind else {
                     return None;
@@ -1924,9 +2017,155 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::AnyOf(patterns) => patterns.iter().find_map(|p| {
-                self.matches_event_pattern(p, source_gid, source_controller, _source_state, event)
-            }),
+            EventPattern::AnyOf(patterns) => patterns
+                .iter()
+                .find_map(|p| self.matches_event_pattern(p, source_gid, source_controller, event)),
+            EventPattern::CommitsCrime { player } => {
+                let GameEventKind::CommitsCrime { player: p } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::Expends { player, amount } => {
+                let GameEventKind::Expends {
+                    player: p,
+                    before,
+                    after,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                let threshold = u64::from(*amount);
+                if *before >= threshold || *after < threshold {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::from(i64::from(*amount))),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::RollsToVisit { player, lit } => {
+                let GameEventKind::RollsToVisit { player: p, result } = &event.kind else {
+                    return None;
+                };
+                // A visit ability triggers only when the result is one of its lit-up numbers
+                // (rule 718.5).
+                if !lit.is_empty() && !lit.contains(result) {
+                    return None;
+                }
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::from(i64::from(*result))),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::FlipsCoin { player } => {
+                let GameEventKind::FlipsCoin { player: p, .. } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: None,
+                    damaged_object: None,
+                })
+            }
+            EventPattern::WinsCoinFlip { player } => {
+                let GameEventKind::FlipsCoin {
+                    player: p,
+                    won: Some(true),
+                    ..
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: None,
+                    damaged_object: None,
+                })
+            }
+            EventPattern::LosesCoinFlip { player } => {
+                let GameEventKind::FlipsCoin {
+                    player: p,
+                    won: Some(false),
+                    ..
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: None,
+                    damaged_object: None,
+                })
+            }
+            EventPattern::RollsDie { player, result } => {
+                let GameEventKind::RollsDie {
+                    player: p,
+                    result: r,
+                    ..
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                if let Some(wanted) = result
+                    && *r != *wanted
+                {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::from(i64::from(*r))),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::FacesDilemma { player } => {
+                let GameEventKind::FacesDilemma { player: p } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
         }
     }
 
@@ -2015,12 +2254,31 @@ impl Game {
             Condition::LifeTotal { player, cmp, value } => {
                 let seat = match player {
                     PlayerRef::You => Some(controller),
-                    PlayerRef::TriggeringPlayer => ctx.triggering_player,
+                    PlayerRef::TriggeringPlayer | PlayerRef::DefendingPlayer(_) => {
+                        ctx.triggering_player
+                    }
                     _ => None,
                 };
                 let wanted = self.eval_simple_value(value, controller, ctx);
                 seat.and_then(|s| self.players.get(s))
                     .is_some_and(|p| cmp.compare_i64(p.life.to_i64().unwrap_or(0), wanted))
+            }
+            Condition::Solved => source
+                .and_then(|id| self.battlefield.find(id))
+                .is_some_and(|g| g.state.solved),
+            Condition::All(all) => all
+                .iter()
+                .all(|c| self.evaluate_condition_from(c, controller, source, ctx)),
+            Condition::ClassLevel { min } => source
+                .and_then(|id| self.battlefield.find(id))
+                .is_some_and(|g| g.state.class_level.max(1) >= *min),
+            Condition::CounterRange { counter, min, max } => {
+                let count = source
+                    .and_then(|id| self.battlefield.find(id))
+                    .and_then(|g| g.state.counters.get(counter))
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0);
+                count >= i64::from(*min) && max.is_none_or(|m| count <= i64::from(m))
             }
             Condition::HasCounter { target, counter } => {
                 let counters = match target {
@@ -2073,20 +2331,10 @@ impl Game {
                     Trigger::Event { event, .. } => std::slice::from_ref(event),
                     _ => return false,
                 };
-                let dummy = ObjectState::new_token(
-                    crate::catalog::TokenDef::new("Trigger", vec![], None, None),
-                    PlayerId(controller),
-                );
                 branches.iter().all(|branch| {
                     self.turn_events.1.iter().any(|ev| {
-                        self.matches_event_pattern(
-                            branch,
-                            ab.source_group_id,
-                            controller,
-                            &dummy,
-                            ev,
-                        )
-                        .is_some()
+                        self.matches_event_pattern(branch, ab.source_group_id, controller, ev)
+                            .is_some()
                     })
                 })
             }
@@ -2163,7 +2411,22 @@ impl Game {
             | Value::CreaturesAttackedThisTurn
             | Value::GreatestPower(_)
             | Value::ChosenAmount
-            | Value::CardsDrawnThisTurn(_) => 0,
+            | Value::CardsDrawnThisTurn(_)
+            | Value::DieResult
+            | Value::StoredDieSum => 0,
+            Value::CommanderProperty { player, prop } => self
+                .commander_property(player, controller, prop.clone())
+                .to_i64()
+                .unwrap_or(0),
+            Value::CommanderColorIdentityCount(player) => self
+                .commander_color_identity_count(player, controller)
+                .unwrap_or(Qty::ZERO)
+                .to_i64()
+                .unwrap_or(0),
+            Value::PlayerStat { stat, player } => self
+                .eval_player_stat(stat, player, controller)
+                .to_i64()
+                .unwrap_or(0),
         }
     }
 
@@ -2172,7 +2435,9 @@ impl Game {
     pub fn types_in_play(&self, id: GroupId) -> Option<crate::zone::SnapshotTypes> {
         let group = self.battlefield.find(id)?;
         let chars = self.compute_characteristics(group);
+        let modified = group.state.has_counters() || chars.modified_by_attachment;
         Some(crate::zone::SnapshotTypes {
+            modified,
             card_types: chars.card_types,
             supertypes: chars.supertypes,
             subtypes: chars.subtypes,
@@ -2311,9 +2576,15 @@ impl Game {
             }
             Filter::PropertyCompare { .. }
             | Filter::DealtDamageThisTurn
-            | Filter::ControlledByPlayer(_) => {
+            | Filter::ControlledByPlayer(_)
+            | Filter::OwnedByPlayer(_)
+            | Filter::Token
+            | Filter::Commander
+            | Filter::FaceDown
+            | Filter::ActivatedThisTurn => {
                 self.state_matches_filter(&snapshot.state, filter, source_controller)
             }
+            Filter::Modified => snapshot.types.as_ref().is_some_and(|t| t.modified),
             // An object that was in play is judged by the types it had there (rule 613.1d).
             leaf => match &snapshot.types {
                 Some(types) => leaf.matches_static(
@@ -2331,6 +2602,9 @@ impl Game {
 
     /// The name of the source of a waiting trigger.
     pub(crate) fn pending_trigger_source_name(&self, pt: &PendingTrigger) -> String {
+        if let Some(name) = Self::inherent_source_name(pt.source_group_id) {
+            return name.to_string();
+        }
         pt.source_card_id
             .as_deref()
             .map(|id| self.card_name(id))
@@ -2420,6 +2694,16 @@ impl Game {
 
             let pt_idx = indices[0];
             let pt = self.pending_triggers.remove(pt_idx);
+
+            // Rule 700.2b: the modes of a modal triggered ability are chosen as it goes on the stack.
+            if pt
+                .ability
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::Modal(_)))
+            {
+                return self.begin_modal_trigger(pt);
+            }
 
             // Mana triggers (rule 605.1b): resolve immediately without using the stack
             let is_mana_trigger = pt
@@ -2542,6 +2826,7 @@ impl Game {
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));
+        self.note_crime_if_committed(pt.controller, &chosen_targets);
         stack_state.targets = chosen_targets;
 
         let trigger_name = self.object_name(&stack_state);

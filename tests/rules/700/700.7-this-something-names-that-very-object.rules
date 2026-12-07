@@ -1,0 +1,25 @@
+rule 700.7
+title A phrase like "this creature" names the object itself even when it is not a creature
+
+card "Test Plains" Land - Plains
+card "Test Brazier" {1} Artifact: {T}: You gain 2 life. Sacrifice this creature.
+card "Test Lamp" {1} Artifact: {T}: You gain 1 life. Sacrifice this land.
+
+test "an artifact that says this creature is the one that is sacrificed"
+    given seat 1 battlefield: Test Brazier x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Brazier
+    and all pass
+    then seat 1 life is 12
+    and seat 1 graveyard has Test Brazier x1
+    and seat 1 battlefield is empty
+
+test "an artifact that says this land is the one that is sacrificed"
+    given seat 1 battlefield: Test Lamp x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lamp
+    and all pass
+    then seat 1 life is 11
+    and seat 1 graveyard has Test Lamp x1

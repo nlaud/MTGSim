@@ -42,6 +42,7 @@ pub fn normalize_oracle_text(text: &str, card_name: &str) -> String {
         "this equipment".to_string(),
         "this vehicle".to_string(),
         "this battle".to_string(),
+        "this class".to_string(),
     ];
 
     let trimmed_name = card_name.trim();

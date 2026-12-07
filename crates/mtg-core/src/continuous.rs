@@ -67,7 +67,14 @@ pub struct ComputedCharacteristics {
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     pub mana_value: u32,
+    /// The mana cost the object has, which devotion counts (rule 700.5).
+    #[serde(default)]
+    pub mana_cost: Option<mtg_ir::ManaCost>,
     pub cant_attack: bool,
+    #[serde(default)]
+    pub cant_attack_alone: bool,
+    #[serde(default)]
+    pub cant_attack_players: Vec<usize>,
     pub cant_block: bool,
     pub cant_be_blocked: bool,
     /// It can be blocked by at most one creature (rule 509.1b).
@@ -100,6 +107,11 @@ pub struct ComputedCharacteristics {
     #[serde(skip)]
     #[ts(skip)]
     pub ability_stamps: Vec<u64>,
+    /// True if an Equipment, or an Aura controlled by this permanent's controller, is attached
+    /// (rule 700.9). Computed during layer evaluation.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub modified_by_attachment: bool,
     #[serde(default)]
     pub trace: Vec<LayerTraceStep>,
 }
@@ -107,6 +119,29 @@ pub struct ComputedCharacteristics {
 impl ComputedCharacteristics {
     /// Initial base characteristics of an object before applying layers (Layer 1 / Copiable values).
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
+        let mut chars = Self::from_top_component(state, catalog);
+        // A merged permanent has all abilities of each component; its other characteristics
+        // come from the topmost one (rules 702.140e and 731.2a).
+        if !state.merged.is_empty() && !state.face_down {
+            for part in &state.merged {
+                let mut component = state.clone();
+                component.kind = part.kind.clone();
+                component.current_face = part.current_face;
+                component.face_down = part.face_down;
+                component.merged = Vec::new();
+                let other = Self::from_top_component(&component, catalog);
+                chars.abilities.extend(other.abilities);
+                for kw in other.keywords {
+                    if !chars.keywords.contains(&kw) {
+                        chars.keywords.push(kw);
+                    }
+                }
+            }
+        }
+        chars
+    }
+
+    fn from_top_component(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
         if state.face_down {
             // Rule 707.2: Face-down permanent is a 2/2 colorless creature with no name, types, or abilities.
             return Self {
@@ -117,11 +152,23 @@ impl ComputedCharacteristics {
                 colors: Vec::new(),
                 controller: state.controller.0,
                 keywords: Vec::new(),
-                abilities: Vec::new(),
+                abilities: if state.face_down_ward {
+                    vec![Ability::Ward(vec![mtg_ir::cost::Cost::Mana(
+                        mtg_ir::mana::ManaCost {
+                            generic: 2,
+                            ..Default::default()
+                        },
+                    )])]
+                } else {
+                    Vec::new()
+                },
                 power: Some(2),
                 toughness: Some(2),
                 mana_value: 0,
+                mana_cost: None,
                 cant_attack: false,
+                cant_attack_alone: false,
+                cant_attack_players: Vec::new(),
                 cant_block: false,
                 cant_be_blocked: false,
                 cant_be_blocked_by_more_than_one: false,
@@ -134,8 +181,37 @@ impl ComputedCharacteristics {
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
                 ability_stamps: Vec::new(),
+                modified_by_attachment: false,
                 trace: Vec::new(),
             };
+        }
+
+        // A melded permanent has only the characteristics of the combined back face, and its
+        // mana value is the sum of the mana values of its front faces (rule 713.5c).
+        if let Some(meld) = &state.melded
+            && let ObjectKind::Card(front) = &state.kind
+        {
+            let mut as_card = state.clone();
+            as_card.kind = ObjectKind::Card(meld.result.clone());
+            as_card.melded = None;
+            let mut chars = Self::from_base(&as_card, catalog);
+            let front_value = |id: &str| {
+                catalog
+                    .get(id)
+                    .and_then(|d| d.face.mana_cost.as_ref().map(|c| c.mana_value()))
+                    .unwrap_or(0)
+            };
+            chars.mana_value = front_value(front) + front_value(&meld.other);
+            return chars;
+        }
+
+        // A token that is a copy of a Room has both halves like the card (rule 709.5b).
+        if let ObjectKind::Token(token) = &state.kind
+            && let Some(room) = &token.room
+        {
+            let mut as_card = state.clone();
+            as_card.kind = ObjectKind::Card(room.clone());
+            return Self::from_base(&as_card, catalog);
         }
 
         match &state.kind {
@@ -187,19 +263,35 @@ impl ComputedCharacteristics {
                         )
                     };
 
+                    let mut colors = active.colors();
+                    if let Some(c) = state.pregame_color
+                        && !colors.contains(&c)
+                    {
+                        colors.push(c);
+                    }
+
                     Self {
                         name: def.active_name(state).to_string(),
                         card_types,
                         supertypes,
                         subtypes,
-                        colors: active.colors(),
+                        colors,
                         controller: state.controller.0,
                         keywords,
                         abilities,
                         power: active.power,
                         toughness: active.toughness,
                         mana_value,
+                        mana_cost: if def.layout == mtg_ir::CardLayout::Transform
+                            && state.current_face == 1
+                        {
+                            None
+                        } else {
+                            active.mana_cost.clone()
+                        },
                         cant_attack: false,
+                        cant_attack_alone: false,
+                        cant_attack_players: Vec::new(),
                         cant_block: false,
                         cant_be_blocked: false,
                         cant_be_blocked_by_more_than_one: false,
@@ -212,6 +304,7 @@ impl ComputedCharacteristics {
                         attacks_each_combat_if_able: false,
                         all_creature_names: false,
                         ability_stamps: Vec::new(),
+                        modified_by_attachment: false,
                         trace: Vec::new(),
                     }
                 } else {
@@ -219,6 +312,11 @@ impl ComputedCharacteristics {
                 }
             }
             ObjectKind::Token(token) => {
+                // A double-faced token shows the face that is up (rule 707.10g).
+                let token = match (&token.back, state.current_face) {
+                    (Some(back), 1) => back.as_ref(),
+                    _ => token,
+                };
                 let mut keywords = token.keywords.clone();
                 let mut abilities = token.abilities.clone();
                 for kw in &keywords {
@@ -245,7 +343,10 @@ impl ComputedCharacteristics {
                     power: token.power,
                     toughness: token.toughness,
                     mana_value: 0,
+                    mana_cost: None,
                     cant_attack: false,
+                    cant_attack_alone: false,
+                    cant_attack_players: Vec::new(),
                     cant_block: false,
                     cant_be_blocked: false,
                     cant_be_blocked_by_more_than_one: false,
@@ -258,6 +359,7 @@ impl ComputedCharacteristics {
                     attacks_each_combat_if_able: false,
                     all_creature_names: false,
                     ability_stamps: Vec::new(),
+                    modified_by_attachment: false,
                     trace: Vec::new(),
                 }
             }
@@ -273,7 +375,10 @@ impl ComputedCharacteristics {
                 power: None,
                 toughness: None,
                 mana_value: 0,
+                mana_cost: None,
                 cant_attack: false,
+                cant_attack_alone: false,
+                cant_attack_players: Vec::new(),
                 cant_block: false,
                 cant_be_blocked: false,
                 cant_be_blocked_by_more_than_one: false,
@@ -286,6 +391,7 @@ impl ComputedCharacteristics {
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
                 ability_stamps: Vec::new(),
+                modified_by_attachment: false,
                 trace: Vec::new(),
             },
         }
@@ -304,7 +410,10 @@ impl ComputedCharacteristics {
             power: None,
             toughness: None,
             mana_value: 0,
+            mana_cost: None,
             cant_attack: false,
+            cant_attack_alone: false,
+            cant_attack_players: Vec::new(),
             cant_block: false,
             cant_be_blocked: false,
             cant_be_blocked_by_more_than_one: false,
@@ -317,6 +426,7 @@ impl ComputedCharacteristics {
             attacks_each_combat_if_able: false,
             all_creature_names: false,
             ability_stamps: Vec::new(),
+            modified_by_attachment: false,
             trace: Vec::new(),
         }
     }

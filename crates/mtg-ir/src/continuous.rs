@@ -2,7 +2,7 @@ use crate::ability::Ability;
 use crate::card_type::CardType;
 use crate::keyword::KeywordId;
 use crate::mana::{Color, ManaCost};
-use crate::obj_ref::Value;
+use crate::obj_ref::{CounterKind, Value};
 use serde::{Deserialize, Serialize};
 
 /// The subtype entry of an object that is every creature type.
@@ -83,6 +83,12 @@ pub enum ContinuousModification {
         #[serde(default)]
         exceptions: Vec<ContinuousModification>,
     },
+    /// Layer 1, inside a copy's exceptions: the modifications only apply if the copy is a
+    /// permanent of this type, judged without this exception (rule 707.9f).
+    IfCopyHasType {
+        card_type: CardType,
+        modifications: Vec<ContinuousModification>,
+    },
     /// Layer 2: Changes control of the object.
     ChangeController(usize),
     /// Layer 3: Text-changing effects (Rule 612).
@@ -102,6 +108,8 @@ pub enum ContinuousModification {
     AddColor(Color),
     /// Layer 5: Sets the object's colors.
     SetColors(Vec<Color>),
+    /// Layer 5 / Pre-game static ability: choose a color before the game begins (rule 903.4b).
+    ChooseColorBeforeGame,
     /// Layer 6: Adds a keyword ability.
     AddKeyword(KeywordId),
     /// Layer 6: Removes a keyword ability.
@@ -120,6 +128,10 @@ pub enum ContinuousModification {
     SwitchPt,
     /// Rules: Object cannot attack.
     CantAttack,
+    /// Rules: Object cannot attack alone.
+    CantAttackAlone,
+    /// Rules: Object cannot attack the specified player.
+    CantAttackPlayer(crate::obj_ref::PlayerRef),
     /// Rules: Object cannot block.
     CantBlock,
     /// Rules: Object cannot be blocked.
@@ -214,6 +226,19 @@ pub enum ContinuousModification {
     /// spell cast this way gains the abilities listed, which work on the battlefield and last
     /// until the end of the game (rule 611.3d).
     CastFromGraveyard { gains: Vec<Ability> },
+    /// Rules: The object can't have more than this many counters of the kind on it (rule
+    /// 704.5r).
+    CounterLimit { counter: CounterKind, max: u32 },
+    /// Layer 1, inside a copy's exceptions: the permanent enters with these counters on it.
+    /// It is not a characteristic, and it is skipped when another copy effect follows
+    /// (rule 707.9e).
+    EntersWithCounters { counter: CounterKind, count: Value },
+    /// Layer 1, inside a copy's exceptions: the triggered ability written in the same
+    /// paragraph as the copy replacement ("When you do, ..."). It triggers once the copy is
+    /// made, and not if another copy effect follows (rule 707.9g).
+    LinkedTrigger {
+        ability: Box<crate::trigger::TriggeredAbility>,
+    },
 }
 
 /// When a spell that can be cast only at some times may be cast (rule 604.6).
@@ -246,7 +271,10 @@ impl ContinuousModification {
     /// Returns the Layer in which this modification applies.
     pub fn layer(&self) -> Layer {
         match self {
-            Self::Copy { .. } => Layer::Copy,
+            Self::Copy { .. }
+            | Self::IfCopyHasType { .. }
+            | Self::EntersWithCounters { .. }
+            | Self::LinkedTrigger { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
             Self::TextChange { .. }
             | Self::SetName(_)
@@ -258,7 +286,7 @@ impl ContinuousModification {
             | Self::AddSubtype(_)
             | Self::SetSubtype(_)
             | Self::AddAllCreatureTypes => Layer::Type,
-            Self::AddColor(_) | Self::SetColors(_) => Layer::Color,
+            Self::AddColor(_) | Self::SetColors(_) | Self::ChooseColorBeforeGame => Layer::Color,
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)
             | Self::AddAbility(_)
@@ -268,6 +296,8 @@ impl ContinuousModification {
             Self::ModifyPt { .. } | Self::ModifyPtValue { .. } => Layer::Pt7cModify,
             Self::SwitchPt => Layer::Pt7dSwitch,
             Self::CantAttack
+            | Self::CantAttackAlone
+            | Self::CantAttackPlayer(_)
             | Self::CantBlock
             | Self::CantBeBlocked
             | Self::CantBeBlockedByMoreThanOne
@@ -288,6 +318,7 @@ impl ContinuousModification {
             | Self::SpellsCastGainKeyword(_)
             | Self::CastFromGraveyard { .. }
             | Self::CostIncrease(_)
+            | Self::CounterLimit { .. }
             | Self::DoesntUntap
             | Self::AdditionalLandPlays(_)
             | Self::AttackTax { .. }

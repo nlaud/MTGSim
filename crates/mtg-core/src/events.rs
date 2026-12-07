@@ -161,6 +161,24 @@ pub enum GameEventKind {
     TurnedFaceUp {
         object: GroupId,
     },
+    /// A Class became a level (rule 717.2).
+    ClassLevelUp {
+        object: GroupId,
+        level: u32,
+    },
+    /// A half of a Room got its unlocked designation (rules 709.5c and 709.5h).
+    DoorUnlocked {
+        object: GroupId,
+        door: usize,
+    },
+    /// A mutating creature spell merged with a creature (rule 702.140d).
+    Mutated {
+        object: GroupId,
+    },
+    /// A Room became fully unlocked (rule 709.5i).
+    FullyUnlocked {
+        object: GroupId,
+    },
     Attached {
         attachment: GroupId,
         target: Option<GroupId>,
@@ -215,6 +233,32 @@ pub enum GameEventKind {
         spell: GroupId,
         card_id: Option<String>,
         controller: usize,
+    },
+    CommitsCrime {
+        player: usize,
+    },
+    Expends {
+        player: usize,
+        before: u64,
+        after: u64,
+    },
+    FacesDilemma {
+        player: usize,
+    },
+    RollsToVisit {
+        player: usize,
+        result: u32,
+    },
+    FlipsCoin {
+        player: usize,
+        result: mtg_ir::CoinSide,
+        won: Option<bool>,
+    },
+    RollsDie {
+        player: usize,
+        sides: u32,
+        natural: u32,
+        result: u32,
     },
 }
 

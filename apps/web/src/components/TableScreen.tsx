@@ -57,6 +57,7 @@ import { LoopControls } from './table/LoopControls';
 import { PassPriorityControl } from './table/PassPriorityControl';
 import { SandboxPanel } from './table/SandboxPanel';
 import { SeatBattlefield } from './table/SeatBattlefield';
+import { seatTagsOf } from './table/seatTags';
 import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
@@ -64,6 +65,8 @@ import { CardTargetDialog } from './table/CardTargetDialog';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
+import { ClassLevelDialog } from './table/ClassLevelDialog';
+import { nextLevelUp, type ClassLevelBar } from './table/classLevel';
 import { CommandZoneDialog } from './table/CommandZoneDialog';
 import { DungeonChoiceDialog } from './table/DungeonChoiceDialog';
 import { LibraryOrderDialog } from './table/LibraryOrderDialog';
@@ -71,6 +74,14 @@ import { ConcedeDialog } from './table/ConcedeDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
+import {
+  CoinCallDialog,
+  IgnoreDieRollDialog,
+  ModifyDieRollDialog,
+  StoredDieRollsDialog,
+} from './table/DiceDialogs';
+import { RandomResultsOverlay } from './table/RandomResultsOverlay';
+import { ChoosePileDialog, SeparatePilesDialog } from './table/PileDialog';
 import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
 import {
@@ -87,6 +98,7 @@ import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
 import {
   activatableAbilityIds,
+  specialActions,
   manaAbilityActions,
   shouldAutoPass,
   useFullControl,
@@ -112,6 +124,7 @@ import { askerText } from './table/askerText';
 import {
   attackCostOf,
   boardPickOf,
+  canAddPartyMember,
   defaultPileQty,
   pickReady,
   pickStatus,
@@ -151,7 +164,10 @@ interface PendingMove {
   afterIndex: number;
 }
 
-/** Says which choice the table waits for when nobody holds priority. */
+/**
+ * Says which choice the table waits for when it is not a priority. The engine remembers who had
+ * priority while a spell resolves, so this text takes precedence over that name.
+ */
 function choiceText(
   request: DecisionRequest | null,
   names: string[],
@@ -174,6 +190,22 @@ function choiceText(
       return `${name} chooses replacement effect`;
     case 'chooseModes':
       return `${name} chooses modes`;
+    case 'separatePiles':
+      return `${name} separates cards into two piles`;
+    case 'choosePile':
+      return `${name} chooses a pile`;
+    case 'chooseParty':
+      return `${name} chooses a party`;
+    case 'chooseSector':
+      return `${name} chooses sectors`;
+    case 'callCoinFlip':
+      return `${name} calls the coin flip`;
+    case 'modifyDieRoll':
+      return `${name} decides whether to modify the die roll`;
+    case 'ignoreDieRoll':
+      return `${name} chooses a die roll to ignore`;
+    case 'chooseStoredDieRolls':
+      return `${name} chooses stored die rolls to reroll`;
     case 'chooseX':
       return `${name} chooses X`;
     case 'chooseDivision':
@@ -185,7 +217,9 @@ function choiceText(
     case 'chooseOptional':
       return `${name} decides whether to use an ability`;
     case 'chooseFace':
-      return `${name} chooses a face`;
+      return request.options.every((option) => option.isArrangement)
+        ? `${name} orders the cards`
+        : `${name} chooses a face`;
     case 'chooseCopy':
       return `${name} chooses what to copy`;
     case 'chooseAttachment':
@@ -206,6 +240,8 @@ function choiceText(
       return `${name} chooses cards to exile as ${request.sourceName} enters`;
     case 'chooseLegend':
       return `${name} chooses which ${request.name} to keep`;
+    case 'shortcutProposal':
+      return `${name} answers the proposed shortcut`;
     case 'chooseCommandZone':
       return `${name} decides whether the commander goes to the command zone`;
     case 'payWard':
@@ -358,6 +394,10 @@ function ActiveGameScreen({
 
   // Ability menu and Why inspector state
   const [abilityMenuPermanent, setAbilityMenuPermanent] = useState<GroupView | Group | null>(null);
+  const [classLevelUp, setClassLevelUp] = useState<{
+    group: GroupView | Group;
+    bar: ClassLevelBar;
+  } | null>(null);
   const [whyInspectorPermanent, setWhyInspectorPermanent] = useState<GroupView | Group | null>(
     null,
   );
@@ -1335,6 +1375,26 @@ function ActiveGameScreen({
       return;
     }
 
+    // A face-down permanent turns face up for its cost with a click (rule 708.7).
+    const turnUp = viewerDecides
+      ? specialActions(activeRequest).find(
+          (a) => a.groupId === group.id && a.action.kind === 'turnFaceUp',
+        )
+      : undefined;
+    if (turnUp) {
+      sendDecision({ action: 'special', groupId: group.id, special: { kind: 'turnFaceUp' } });
+      return;
+    }
+
+    // A Class goes up a level with a click, after showing the cost (rule 717.2).
+    if (viewerDecides && activeRequest.kind === 'priority') {
+      const levelUp = nextLevelUp(group, activeRequest.actions);
+      if (levelUp) {
+        setClassLevelUp({ group, bar: levelUp });
+        return;
+      }
+    }
+
     // Ability menu: click a permanent (or pile) to see its activatable abilities
     const manaAction = manaActions.find((a) => a.groupId === group.id);
     const abilities =
@@ -1343,7 +1403,7 @@ function ActiveGameScreen({
         : [];
     const hasActivated = abilities.some((a) => 'activated' in a);
 
-    if (activeRequest?.kind === 'payMana') {
+    if (activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll') {
       if (manaAction && (!hasActivated || abilities.length === 1) && group.qty === '1') {
         sendDecision({
           action: 'activateAbility',
@@ -1483,7 +1543,16 @@ function ActiveGameScreen({
     activeRequest?.kind === 'mulligan' ||
     activeRequest?.kind === 'londonMulliganBottom' ||
     activeRequest?.kind === 'discardToHandSize';
-  const handSeat = pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : viewerSeat;
+  // The controller of a player makes that player's choices from that player's hand
+  // (rule 724.5).
+  const controlledSeat =
+    activeDeciderSeat !== null &&
+    activeDeciderSeat !== viewerSeat &&
+    currentView.players[activeDeciderSeat]?.controlledBy === viewerSeat
+      ? activeDeciderSeat
+      : null;
+  const handSeat =
+    pov === 'sandbox' && choiceNeedsHand ? activeRequest.seat : (controlledSeat ?? viewerSeat);
   const handPlayer = currentView.players[handSeat];
   const viewerHand: (GroupView | Group)[] | null =
     handPlayer && 'hand' in handPlayer && Array.isArray(handPlayer.hand) ? handPlayer.hand : null;
@@ -1527,7 +1596,7 @@ function ActiveGameScreen({
   const targetAbility = activeRequest?.kind === 'chooseTargets' ? asker : undefined;
 
   // A question answered by clicking permanents on the board, such as a sacrifice cost.
-  const boardPick = canViewerAct ? boardPickOf(activeRequest) : null;
+  const boardPick = canViewerAct ? boardPickOf(activeRequest, currentView.battlefield) : null;
   const picked: Picked =
     pickedFor.index === currentView.decisionIndex ? pickedFor.picked : new Map<GroupId, Qty>();
   const setPicked = (next: Map<GroupId, Qty>) => {
@@ -1566,6 +1635,25 @@ function ActiveGameScreen({
       if (optionIndex !== undefined) sendDecision({ action: 'chooseReplacement', optionIndex });
       return;
     }
+    if (boardPick.kind === 'sector') {
+      const next = new Map(picked);
+      const current = Number(next.get(group.id) ?? '0');
+      const nextSector = (current % 3) + 1;
+      next.set(group.id, nextSector.toString());
+      setPicked(next);
+      return;
+    }
+    if (boardPick.kind === 'party') {
+      const next = new Map(picked);
+      if (canAddPartyMember(boardPick, picked, group.id)) {
+        const count = Number(next.get(group.id) ?? '0') + 1;
+        next.set(group.id, count.toString());
+      } else {
+        next.delete(group.id);
+      }
+      setPicked(next);
+      return;
+    }
     const next = new Map(picked);
     if (next.has(group.id)) {
       next.delete(group.id);
@@ -1587,6 +1675,24 @@ function ActiveGameScreen({
   };
   const confirmBoardPick = () => {
     if (!boardPick || !pickReady(boardPick, picked)) return;
+    if (boardPick.kind === 'party') {
+      const creatures: GroupId[] = [];
+      for (const [gid, qty] of picked) {
+        const count = Number(qty);
+        for (let i = 0; i < count; i++) creatures.push(gid);
+      }
+      sendDecision({ action: 'chooseParty', creatures });
+      return;
+    }
+    if (boardPick.kind === 'sector') {
+      const sectors: [GroupId, number[]][] = boardPick.candidates.map((id) => {
+        const count = boardPick.counts.get(id) ?? 1;
+        const sector = Number(picked.get(id) ?? '1') - 1;
+        return [id, Array.from({ length: count }, () => sector)];
+      });
+      sendDecision({ action: 'chooseSector', sectors });
+      return;
+    }
     const choices: [GroupId, Qty][] = [...picked];
     sendDecision(
       boardPick.kind === 'crew'
@@ -1594,14 +1700,25 @@ function ActiveGameScreen({
         : { action: 'chooseSacrifice', choices },
     );
   };
+  const boardPickConfirmLabel =
+    boardPick?.kind === 'crew'
+      ? 'Crew'
+      : boardPick?.kind === 'party'
+        ? 'Confirm party'
+        : boardPick?.kind === 'sector'
+          ? 'Confirm sectors'
+          : 'Sacrifice';
   const boardPickPanel = boardPick
     ? {
         status: pickStatus(boardPick, picked, asker?.name ?? ''),
         ability: asker,
-        ...(boardPick.kind === 'sacrifice' || boardPick.kind === 'crew'
+        ...(boardPick.kind === 'sacrifice' ||
+        boardPick.kind === 'crew' ||
+        boardPick.kind === 'party' ||
+        boardPick.kind === 'sector'
           ? {
               confirm: {
-                label: boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice',
+                label: boardPickConfirmLabel,
                 ready: pickReady(boardPick, picked),
                 onConfirm: confirmBoardPick,
               },
@@ -1641,6 +1758,7 @@ function ActiveGameScreen({
   const shownWaiting = autoPassing ? heldStatus.waiting : decidingSeat;
   const shownDecider = autoPassing ? heldStatus.decider : activeDeciderSeat;
   const canPassPriority = activeRequest?.kind === 'priority' && canViewerAct && !autoPassing;
+  const askedText = choiceText(activeRequest, playerNames, currentView.step === 'cleanup');
   const waitingForSeat =
     shownWaiting !== null ? { index: shownWaiting, name: playerNames[shownWaiting] ?? '' } : null;
 
@@ -1747,6 +1865,7 @@ function ActiveGameScreen({
         pickedQty={picked}
         divisionByGroup={division?.byGroup}
         seatDivision={division?.bySeat.get(seatIdx)}
+        boardPickKind={boardPick?.kind}
         isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
         isAttackCandidate={
           (aimingAttack &&
@@ -1772,6 +1891,7 @@ function ActiveGameScreen({
         }}
         playerNames={playerNames}
         hasLeft={player.hasLeft}
+        seatTags={seatTagsOf(currentView, seatIdx, playerNames)}
         seatMenu={
           isViewer && !readOnly && pov !== 'sandbox'
             ? {
@@ -1796,6 +1916,14 @@ function ActiveGameScreen({
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
         activatableIds={activatableIds}
+        specialActions={viewerDecides ? specialActions(activeRequest) : []}
+        onUnlockDoor={(g, door) => {
+          sendDecision({
+            action: 'special',
+            groupId: g.id,
+            special: { kind: 'unlockDoor', door },
+          });
+        }}
         attackTargetIds={attackTargetIds}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
@@ -1828,6 +1956,7 @@ function ActiveGameScreen({
       pov={pov}
       onPovChange={requestPov}
       hidePov={readOnly}
+      dayNight={currentView.dayNight ?? null}
     />
   );
 
@@ -1966,11 +2095,28 @@ function ActiveGameScreen({
             </div>
             {!readOnly && (
               <PassPriorityControl
-                priorityPlayerName={shownPriorityName}
+                shortcut={
+                  activeRequest?.kind === 'shortcutProposal' && canViewerAct
+                    ? {
+                        proposerName:
+                          playerNames[activeRequest.proposer] ??
+                          `Seat ${(activeRequest.proposer + 1).toString()}`,
+                        times: activeRequest.times,
+                        shortened: activeRequest.shortened,
+                        onAccept: () => {
+                          sendDecision({ action: 'acceptShortcut' });
+                        },
+                        onShorten: (times: string) => {
+                          sendDecision({ action: 'shortenShortcut', times });
+                        },
+                      }
+                    : undefined
+                }
+                priorityPlayerName={askedText === null ? shownPriorityName : null}
                 canPass={canPassPriority}
                 onPass={handlePassPriority}
                 gameOver={activeRequest?.kind === 'gameOver'}
-                choiceText={choiceText(activeRequest, playerNames, currentView.step === 'cleanup')}
+                choiceText={askedText}
                 fullControl={controlSeat !== null && fullControl[controlSeat] === true}
                 controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
                 onToggleFullControl={
@@ -2268,18 +2414,120 @@ function ActiveGameScreen({
         />
       )}
 
-      {activeRequest?.kind === 'chooseModes' && canViewerAct && (
-        <ModeChoiceDialog
+      {activeRequest?.kind === 'chooseModes' &&
+        canViewerAct &&
+        (() => {
+          const findGroup = (id: GroupId): GroupView | Group | undefined => {
+            for (const zone of [
+              currentView.stack,
+              currentView.battlefield,
+              currentView.exile,
+              currentView.command,
+            ]) {
+              const found = zone.find((g) => g.id === id);
+              if (found) return found;
+            }
+            for (const p of currentView.players) {
+              const found = p.graveyard.find((g) => g.id === id);
+              if (found) return found;
+            }
+            return undefined;
+          };
+          const modeSource = findGroup(activeRequest.spellGroupId);
+          const chooserNote =
+            modeSource && modeSource.state.controller !== activeRequest.seat
+              ? `Choosing modes for ${playerNames[modeSource.state.controller] ?? `Seat ${(modeSource.state.controller + 1).toString()}`}'s ability`
+              : undefined;
+          return (
+            <ModeChoiceDialog
+              key={currentView.decisionIndex}
+              modes={activeRequest.modes}
+              minModes={activeRequest.minModes}
+              maxModes={activeRequest.maxModes}
+              legalModes={activeRequest.legalModes}
+              sourceName={nameOfGroup(activeRequest.spellGroupId)}
+              allowRepeat={activeRequest.allowRepeat}
+              pawprintBudget={activeRequest.pawprintBudget}
+              modePawprints={activeRequest.modePawprints}
+              modeCosts={activeRequest.modeCosts}
+              chooserNote={chooserNote}
+              onConfirm={(modes) => {
+                sendDecision({ action: 'chooseModes', modes });
+              }}
+              onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+            />
+          );
+        })()}
+
+      {activeRequest?.kind === 'separatePiles' && canViewerAct && (
+        <SeparatePilesDialog
           key={currentView.decisionIndex}
-          modes={activeRequest.modes}
-          minModes={activeRequest.minModes}
-          maxModes={activeRequest.maxModes}
-          legalModes={activeRequest.legalModes}
-          sourceName={nameOfGroup(activeRequest.spellGroupId)}
-          onConfirm={(modes) => {
-            sendDecision({ action: 'chooseModes', modes });
+          cards={activeRequest.cards}
+          onConfirm={(firstPile) => {
+            sendDecision({ action: 'separatePiles', firstPile });
           }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'choosePile' && canViewerAct && (
+        <ChoosePileDialog
+          key={currentView.decisionIndex}
+          piles={activeRequest.piles}
+          onChoose={(pile) => {
+            sendDecision({ action: 'choosePile', pile });
+          }}
+        />
+      )}
+
+      <RandomResultsOverlay results={currentView.randomResults} playerNames={playerNames} />
+
+      {activeRequest?.kind === 'callCoinFlip' && canViewerAct && (
+        <CoinCallDialog
+          key={currentView.decisionIndex}
+          sourceName={asker?.name ?? activeRequest.sourceName}
+          ability={asker}
+          onCall={(side) => {
+            sendDecision({ action: 'callCoinFlip', side });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'modifyDieRoll' && canViewerAct && (
+        <ModifyDieRollDialog
+          key={currentView.decisionIndex}
+          rolls={activeRequest.rolls}
+          options={activeRequest.options}
+          canTapMana={activeRequest.manaAbilities.length > 0}
+          sourceName={asker?.name ?? activeRequest.sourceName}
+          ability={asker}
+          onChoose={(optionIndex, dieIndex) => {
+            sendDecision({ action: 'modifyDieRoll', optionIndex, dieIndex });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'ignoreDieRoll' && canViewerAct && (
+        <IgnoreDieRollDialog
+          key={currentView.decisionIndex}
+          rolls={activeRequest.rolls}
+          tiedIndices={activeRequest.tiedIndices}
+          sourceName={asker?.name ?? activeRequest.sourceName}
+          ability={asker}
+          onChoose={(dieIndex) => {
+            sendDecision({ action: 'ignoreDieRoll', dieIndex });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseStoredDieRolls' && canViewerAct && (
+        <StoredDieRollsDialog
+          key={currentView.decisionIndex}
+          rolls={activeRequest.rolls}
+          sourceName={asker?.name ?? activeRequest.sourceName}
+          ability={asker}
+          onConfirm={(indices) => {
+            sendDecision({ action: 'chooseStoredDieRolls', indices });
+          }}
         />
       )}
 
@@ -2380,6 +2628,28 @@ function ActiveGameScreen({
         />
       )}
 
+      {classLevelUp && 'classLevel' in classLevelUp.group.state && (
+        <ClassLevelDialog
+          cardName={getGroupCardInfo(classLevelUp.group, cardCache).name}
+          level={classLevelUp.group.state.classLevel}
+          nextLevel={classLevelUp.bar.level}
+          costs={classLevelUp.bar.costs}
+          onConfirm={() => {
+            sendDecision({
+              action: 'activateAbility',
+              groupId: classLevelUp.group.id,
+              abilityIndex: classLevelUp.bar.abilityIndex,
+              qty: '1',
+              colorChoices: null,
+            });
+            setClassLevelUp(null);
+          }}
+          onClose={() => {
+            setClassLevelUp(null);
+          }}
+        />
+      )}
+
       {abilityMenuPermanent && (
         <AbilityMenuDialog
           group={abilityMenuPermanent}
@@ -2387,11 +2657,15 @@ function ActiveGameScreen({
           legalActions={
             activeRequest?.kind === 'priority'
               ? activeRequest.actions
-              : activeRequest?.kind === 'payMana'
+              : activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll'
                 ? activeRequest.manaAbilities
                 : []
           }
-          isPriority={activeRequest?.kind === 'priority' || activeRequest?.kind === 'payMana'}
+          isPriority={
+            activeRequest?.kind === 'priority' ||
+            activeRequest?.kind === 'payMana' ||
+            activeRequest?.kind === 'modifyDieRoll'
+          }
           isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
           isStackEmpty={currentView.stack.length === 0}
           onActivate={(groupId, abilityIndex, sendQty) => {

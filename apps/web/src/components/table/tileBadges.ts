@@ -3,11 +3,30 @@ import type { CounterKind } from '../../generated/CounterKind';
 import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
+import { sectorName } from './boardPick';
+import { classLevelCount } from './classLevel';
+import { formatManaCost } from './manaCost';
 
 /** A small label on a battlefield tile. */
 export interface TileBadge {
   /** Picks the color. */
-  kind: 'defense' | 'lore' | 'stun' | 'shield' | 'protector' | 'control';
+  kind:
+    | 'defense'
+    | 'lore'
+    | 'stun'
+    | 'shield'
+    | 'protector'
+    | 'control'
+    | 'sector'
+    | 'dice'
+    | 'level'
+    | 'class'
+    | 'solved'
+    | 'charge'
+    | 'prepared'
+    | 'flipped'
+    | 'facedown'
+    | 'merged';
   text: string;
   title: string;
 }
@@ -20,7 +39,11 @@ export interface TileBadge {
  */
 const SIMPLE_COUNTER_BADGES: Record<
   CounterKind,
-  { kind: 'stun' | 'shield'; label: string; title: (n: string) => string } | null
+  {
+    kind: 'stun' | 'shield' | 'level' | 'charge';
+    label: string;
+    title: (n: string) => string;
+  } | null
 > = {
   p1P1: null,
   m1M1: null,
@@ -36,6 +59,16 @@ const SIMPLE_COUNTER_BADGES: Record<
     kind: 'shield',
     label: 'Shield',
     title: (n) => `Shield counters: ${n}, removed instead of damage or destruction`,
+  },
+  charge: {
+    kind: 'charge',
+    label: 'Charge',
+    title: (n) => `Charge counters: ${n}. The station symbols of this permanent count them.`,
+  },
+  level: {
+    kind: 'level',
+    label: 'Level',
+    title: (n) => `Level counters: ${n}. The level symbols of this creature count them.`,
   },
 };
 
@@ -56,6 +89,24 @@ export function sagaChapterCount(abilities: readonly Ability[]): number | null {
   return last;
 }
 
+/** The charge counters the station symbols of a permanent ask for, lowest first. */
+export function stationThresholds(abilities: readonly Ability[]): number[] {
+  const found = new Set<number>();
+  const visit = (condition: unknown) => {
+    if (typeof condition !== 'object' || condition === null) return;
+    if ('counterRange' in condition) {
+      const range = condition.counterRange as { counter: string; min: number };
+      if (range.counter === 'charge') found.add(range.min);
+    } else if ('all' in condition) {
+      for (const inner of condition.all as unknown[]) visit(inner);
+    }
+  };
+  for (const ability of abilities) {
+    if ('static' in ability) visit(ability.static.condition);
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
 /**
  * The badges of a permanent beyond its loyalty and its +1/+1 counters: defense on a battle,
  * lore on a Saga with its chapter, the protector of a battle, and who owns a permanent that
@@ -70,6 +121,24 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'defense',
       text: `Defense ${formatQty(defense)}`,
       title: `Defense: ${formatQty(defense)}`,
+    });
+  }
+  if ('classLevel' in state && state.classLevel > 0) {
+    const levels = 'abilities' in state ? classLevelCount(state.abilities) : null;
+    const text =
+      levels === null
+        ? `Level ${state.classLevel.toString()}`
+        : `Level ${state.classLevel.toString()}/${levels.toString()}`;
+    badges.push({ kind: 'class', text, title: `Class ${text.toLowerCase()}` });
+  }
+  if ('solved' in state && state.solved) {
+    badges.push({ kind: 'solved', text: 'Solved', title: 'This Case is solved' });
+  }
+  if ('prepared' in state && state.prepared) {
+    badges.push({
+      kind: 'prepared',
+      text: 'Prepared',
+      title: 'Prepared: its controller may cast a copy of its prepare spell',
     });
   }
   const lore = state.counters.lore;
@@ -91,10 +160,19 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
     const spec = SIMPLE_COUNTER_BADGES[counterKind];
     const count = state.counters[counterKind];
     if (spec !== null && count !== undefined) {
+      // A station card shows how far its charge counters are from its last symbol.
+      const steps =
+        counterKind === 'charge' && 'abilities' in state ? stationThresholds(state.abilities) : [];
+      const last = steps.at(-1);
+      const shown =
+        last === undefined ? formatQty(count) : `${formatQty(count)}/${last.toString()}`;
       badges.push({
         kind: spec.kind,
-        text: `${spec.label} ${formatQty(count)}`,
-        title: spec.title(formatQty(count)),
+        text: `${spec.label} ${shown}`,
+        title:
+          steps.length > 0
+            ? `${spec.title(formatQty(count))} Symbols at ${steps.join(', ')}.`
+            : spec.title(formatQty(count)),
       });
     }
   }
@@ -103,6 +181,47 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'protector',
       text: `Prot Seat ${(state.protector + 1).toString()}`,
       title: `Protected by ${seatLabel(state.protector)}`,
+    });
+  }
+  if (state.sector !== null) {
+    const label = sectorName(state.sector);
+    badges.push({
+      kind: 'sector',
+      text: label,
+      title: `Sector ${label}`,
+    });
+  }
+  if (state.storedDieRolls.length > 0) {
+    const results = state.storedDieRolls.map(([, result]) => result.toString()).join(', ');
+    badges.push({
+      kind: 'dice',
+      text: `Dice ${results}`,
+      title: `Stored die results: ${results}`,
+    });
+  }
+  if ('flipped' in state && state.flipped) {
+    badges.push({
+      kind: 'flipped',
+      text: 'Flipped',
+      title: 'This flip card has flipped. It stays flipped while it is on the battlefield.',
+    });
+  }
+  if ('merged' in state && state.merged.length > 0) {
+    badges.push({
+      kind: 'merged',
+      text: `Merged ${(state.merged.length + 1).toString()}`,
+      title: `One permanent made of ${(state.merged.length + 1).toString()} cards. The top card gives its characteristics, and it has the abilities of every card.`,
+    });
+  }
+  if (state.faceDown) {
+    const turnUp = 'turnUpCost' in state ? state.turnUpCost : undefined;
+    const cost = turnUp ? formatManaCost(turnUp) : null;
+    badges.push({
+      kind: 'facedown',
+      text: cost ? `Turn up ${cost}` : 'Face down',
+      title: cost
+        ? `Face down. Click to turn it face up for ${cost}.`
+        : 'Face down: a plain 2/2 creature',
     });
   }
   if (state.controller !== state.owner) {

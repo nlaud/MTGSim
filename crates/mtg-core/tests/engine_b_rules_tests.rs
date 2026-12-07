@@ -281,6 +281,8 @@ fn modal_catalog() -> SimpleCatalog {
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
                 kicked_selection: None,
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![
                     Mode {
                         description: "Destroy target creature.".into(),
@@ -288,6 +290,8 @@ fn modal_catalog() -> SimpleCatalog {
                             target: Affected::Target(creature_spec.clone()),
                         }],
                         targets: vec![creature_spec],
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                     Mode {
                         description: "You gain 3 life.".into(),
@@ -296,6 +300,8 @@ fn modal_catalog() -> SimpleCatalog {
                             player: PlayerRef::You,
                         }],
                         targets: vec![],
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                 ],
             })])],
@@ -314,6 +320,8 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }],
         targets: vec![],
+        costs: Vec::new(),
+        pawprints: 0,
     };
     cat.add(CardDef::from_face(
         "test-inscription",
@@ -325,6 +333,8 @@ fn kicker_modal_catalog() -> SimpleCatalog {
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
                 kicked_selection: Some(ModeSelection::AnyNumber),
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![mode("You gain 1 life.", 1), mode("You gain 2 life.", 2)],
             })])],
             ..Default::default()
@@ -975,6 +985,7 @@ fn rule_733_repeat_follows_objects_that_swap_roles() {
         times: Qty::from(5),
     })
     .expect("the shortcut follows the keys");
+    game.submit(Decision::AcceptShortcut).expect("accepted");
 }
 
 fn ward_game() -> (Game, GroupId, GroupId) {

@@ -20,6 +20,13 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
 
+    // "you descended this turn", "you've committed a crime this turn", "you've faced a
+    // dilemma this turn", "you have a full party" (rules 700.8c, 700.11, 700.13, 700.17)
+    if let Some(cond) = parse_player_stat_condition(stream) {
+        return Ok(cond);
+    }
+    stream.restore(cp);
+
     // "it targets <noun phrase>"
     if stream.match_word("it") && stream.match_word("targets") {
         let np = parse_noun_phrase(stream)?;
@@ -205,4 +212,63 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
     Err(ParseError::Unparsed(stream.remaining_span()))
+}
+
+/// The conditions that ask whether a player stat of rule 700 reached a number.
+fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst> {
+    use mtg_ir::PlayerStat;
+    use mtg_ir::obj_ref::Cmp;
+    let cp = stream.checkpoint();
+    let at_least_one = |stat| ConditionAst::Compare {
+        lhs: ValueAst::PlayerStat(stat),
+        cmp: Cmp::GreaterOrEqual,
+        rhs: ValueAst::Fixed(1),
+    };
+    // "you're the monarch" (rule 726.1)
+    if stream.match_word("you're") || (stream.match_word("you") && stream.match_word("are")) {
+        if stream.match_word("the") && stream.match_word("monarch") {
+            return Some(at_least_one(PlayerStat::Monarch));
+        }
+        stream.restore(cp);
+        return None;
+    }
+    stream.restore(cp);
+    if !stream.match_word("you've") {
+        if !stream.match_word("you") {
+            stream.restore(cp);
+            return None;
+        }
+        let _ = stream.match_word("have");
+    }
+    let cond = if stream.match_word("descended") {
+        stream.match_word("this").then_some(())?;
+        stream.match_word("turn").then_some(())?;
+        Some(at_least_one(PlayerStat::DescendedThisTurn))
+    } else if stream.match_word("committed")
+        && stream.match_word("a")
+        && stream.match_word("crime")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        Some(at_least_one(PlayerStat::CrimesCommittedThisTurn))
+    } else if stream.match_word("faced")
+        && stream.match_word("a")
+        && stream.match_word("dilemma")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        Some(at_least_one(PlayerStat::DilemmasFacedThisTurn))
+    } else if stream.match_word("a") && stream.match_word("full") && stream.match_word("party") {
+        Some(ConditionAst::Compare {
+            lhs: ValueAst::PlayerStat(PlayerStat::PartySize),
+            cmp: Cmp::GreaterOrEqual,
+            rhs: ValueAst::Fixed(4),
+        })
+    } else {
+        None
+    };
+    if cond.is_none() {
+        stream.restore(cp);
+    }
+    cond
 }

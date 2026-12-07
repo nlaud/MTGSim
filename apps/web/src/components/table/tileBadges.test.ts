@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Ability } from '../../generated/Ability';
 import type { GroupView } from '../../generated/GroupView';
-import { sagaChapterCount, tileBadges } from './tileBadges';
-import { permanent } from './testGroups';
+import { sagaChapterCount, stationThresholds, tileBadges } from './tileBadges';
+import { makeGroupView, makeObjectViewState, permanent } from './testGroups';
 
 function chapter(n: number | null): Ability {
   return {
@@ -29,6 +29,21 @@ describe('sagaChapterCount', () => {
   it('is null for a permanent without chapters', () => {
     expect(sagaChapterCount([{ keyword: 'flying' }])).toBeNull();
     expect(sagaChapterCount([chapter(null)])).toBeNull();
+  });
+});
+
+describe('tileBadges for merged permanents', () => {
+  it('names how many cards the permanent is made of', () => {
+    const group = makeGroupView(1, {
+      state: makeObjectViewState({
+        merged: [
+          { kind: 'card', value: 'a' },
+          { kind: 'card', value: 'b' },
+        ],
+      }),
+    });
+    const badge = tileBadges(group).find((b) => b.kind === 'merged');
+    expect(badge?.text).toBe('Merged 3');
   });
 });
 
@@ -74,7 +89,38 @@ describe('tileBadges', () => {
     expect(badge?.title).toBe('Seat 2 controls this. Seat 1 owns it.');
   });
 
+  it('shows the sector designation of a creature', () => {
+    const creature = permanent(1, 'c', { sector: 1 });
+    expect(tileBadges(creature)).toEqual([{ kind: 'sector', text: 'Beta', title: 'Sector Beta' }]);
+  });
+
   it('has no badge for a plain permanent', () => {
     expect(tileBadges(permanent(1, 'c'))).toEqual([]);
+  });
+});
+
+describe('Case, station and preparation badges', () => {
+  it('marks a solved Case', () => {
+    const badges = tileBadges(permanent(1, 'case', { solved: true }));
+    expect(badges.map((b) => [b.kind, b.text])).toEqual([['solved', 'Solved']]);
+  });
+
+  it('marks a prepared permanent', () => {
+    const badges = tileBadges(permanent(1, 'p', { prepared: true }));
+    expect(badges.map((b) => [b.kind, b.text])).toEqual([['prepared', 'Prepared']]);
+  });
+
+  it('shows charge counters against the last station symbol', () => {
+    const symbol = (min: number): Ability => ({
+      static: {
+        filter: 'selfRef',
+        modifications: [],
+        condition: { counterRange: { counter: 'charge', min, max: null } },
+        replacement: null,
+      },
+    });
+    expect(stationThresholds([symbol(8), symbol(3), { keyword: 'flying' }])).toEqual([3, 8]);
+    const ship = permanent(1, 'ship', { counters: { charge: '4' } });
+    expect(tileBadges(ship).map((b) => [b.kind, b.text])).toEqual([['charge', 'Charge 4']]);
   });
 });

@@ -67,6 +67,9 @@ pub struct FormatConfig {
     /// The Commander rules, when the game uses that variant (rule 903).
     #[serde(default)]
     pub commander: Option<CommanderRules>,
+    /// Whether seats are shuffled randomly around the table when the game begins (rule 806.3).
+    #[serde(default)]
+    pub random_seating: bool,
 }
 
 impl Default for FormatConfig {
@@ -79,6 +82,7 @@ impl Default for FormatConfig {
             free_mulligan: FreeMulligan::Multiplayer,
             attack_multiple_players: true,
             commander: None,
+            random_seating: false,
         }
     }
 }
@@ -94,6 +98,10 @@ pub struct SeatDeck {
     pub main: Vec<String>,
     #[serde(default)]
     pub commanders: Vec<String>,
+    /// Pre-game color choices for commanders whose static ability calls for one, indexed to match
+    /// `commanders` (rule 903.4b).
+    #[serde(default)]
+    pub commander_colors: Vec<Option<mtg_ir::mana::Color>>,
     #[serde(default)]
     pub companion: Option<String>,
     /// The dungeon cards the seat owns outside the game (rule 309.2a), by card id.
@@ -107,6 +115,7 @@ impl SeatDeck {
         Self {
             main,
             commanders: Vec::new(),
+            commander_colors: Vec::new(),
             companion: None,
             outside: Vec::new(),
         }
@@ -151,6 +160,7 @@ impl ReplayFile {
             .map(|(seat, main)| SeatDeck {
                 main: main.clone(),
                 commanders: self.commanders.get(seat).cloned().unwrap_or_default(),
+                commander_colors: Vec::new(),
                 companion: self.companions.get(seat).cloned().flatten(),
                 outside: self.outside.get(seat).cloned().unwrap_or_default(),
             })

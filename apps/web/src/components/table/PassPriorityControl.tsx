@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ManaCost } from '../../generated/ManaCost';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
@@ -8,7 +9,70 @@ import { SPACE_PRIMARY, useSpaceConfirms } from './useSpaceConfirms';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
 
+/** A shortcut that another player proposed: this player accepts it or shortens it (rule 733.2b). */
+export interface ShortcutPrompt {
+  proposerName: string;
+  /** How many times the recorded choices repeat as proposed so far. */
+  times: string;
+  /** True when an earlier player already shortened the proposal. */
+  shortened: boolean;
+  onAccept: () => void;
+  onShorten: (times: string) => void;
+}
+
+function ShortcutAnswer({ shortcut }: { shortcut: ShortcutPrompt }) {
+  const [text, setText] = useState('');
+  const digits = text.replace(/^0+(?=\d)/, '');
+  let valid = false;
+  try {
+    valid = digits !== '' && BigInt(digits) < BigInt(shortcut.times);
+  } catch {
+    valid = false;
+  }
+  return (
+    <div className="pass-choice shortcut-answer" role="group" aria-label="Proposed shortcut">
+      <button
+        {...{ [SPACE_PRIMARY]: '' }}
+        type="button"
+        className="pass-btn"
+        data-sound="confirm"
+        onClick={shortcut.onAccept}
+        aria-label="Accept the shortcut"
+      >
+        Accept
+        <kbd>Space</kbd>
+      </button>
+      <div className="shortcut-shorten-row">
+        <input
+          type="text"
+          inputMode="numeric"
+          className="loop-times-input shortcut-times-input"
+          value={text}
+          placeholder="Repeats"
+          aria-label="Shorten to this many repeats"
+          onChange={(e) => {
+            setText(e.target.value.replace(/[^0-9]/g, ''));
+          }}
+        />
+        <button
+          type="button"
+          className="btn2 pass-alt"
+          disabled={!valid}
+          onClick={() => {
+            shortcut.onShorten(digits);
+          }}
+          aria-label="Shorten the shortcut"
+        >
+          Shorten
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface PassPriorityControlProps {
+  /** A proposed shortcut this player answers; it takes the place of Pass priority. */
+  shortcut?: ShortcutPrompt | undefined;
   priorityPlayerName: string | null;
   canPass: boolean;
   onPass: () => void;
@@ -73,6 +137,7 @@ interface PassPriorityControlProps {
 }
 
 export function PassPriorityControl({
+  shortcut,
   priorityPlayerName,
   canPass,
   onPass,
@@ -110,6 +175,10 @@ export function PassPriorityControl({
   let status: string;
   if (gameOver) {
     status = 'Game over';
+  } else if (shortcut) {
+    status = `${shortcut.proposerName} repeats the loop ${formatQty(shortcut.times)} times${
+      shortcut.shortened ? ' (shortened)' : ''
+    }`;
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
@@ -286,7 +355,10 @@ export function PassPriorityControl({
         </button>
       )}
 
-      {!mulligan &&
+      {shortcut && <ShortcutAnswer key={shortcut.times} shortcut={shortcut} />}
+
+      {!shortcut &&
+        !mulligan &&
         !confirmPick &&
         !boardPick &&
         !isPayMana &&

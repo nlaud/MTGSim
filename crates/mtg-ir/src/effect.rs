@@ -105,6 +105,9 @@ pub enum Effect {
     ReturnCard {
         target: TargetSpec,
         to: crate::zone::ZoneKind,
+        /// A double-faced card enters the battlefield with its back face up (rule 712.11a).
+        #[serde(default)]
+        transformed: bool,
     },
     LoseLife {
         amount: Value,
@@ -377,6 +380,215 @@ pub enum Effect {
     PutTopOntoBattlefield {
         player: PlayerRef,
     },
+    /// Reveal the top `count` cards of the controller's library. One player separates them into
+    /// two piles and the other picks one: it goes to the controller's hand and the other pile
+    /// goes to their graveyard (rule 700.3). `opponent_separates` says who separates.
+    SeparateIntoPiles {
+        count: u32,
+        opponent_separates: bool,
+    },
+    /// Each player chooses a party from among the creatures they control, then sacrifices the
+    /// rest (rule 700.8d).
+    EachPlayerChoosesParty,
+    /// Flips a coin (rule 705.2).
+    FlipCoin {
+        player: PlayerRef,
+        /// True when the effect only checks heads or tails, with no winner or loser (rule 705.2).
+        #[serde(default)]
+        check_face_only: bool,
+        #[serde(default)]
+        on_win: Vec<Effect>,
+        #[serde(default)]
+        on_lose: Vec<Effect>,
+        #[serde(default)]
+        on_heads: Vec<Effect>,
+        #[serde(default)]
+        on_tails: Vec<Effect>,
+    },
+    /// Rolls one or more N-sided dice (rule 706).
+    RollDie {
+        player: PlayerRef,
+        /// Side count of each die rolled (e.g. `[20]` for 1d20, `[6, 6]` for 2d6).
+        dice: Vec<u32>,
+        /// Built-in instruction modifier (rule 706.2).
+        #[serde(default)]
+        modifier: i32,
+        /// Ignore the lowest roll among the dice (rule 706.6).
+        #[serde(default)]
+        ignore_lowest: bool,
+        /// Optional results table (rule 706.3).
+        #[serde(default)]
+        results_table: Vec<DieResultRow>,
+        /// Effects to run after rolling (using `Value::DieResult`).
+        #[serde(default)]
+        effects: Vec<Effect>,
+        /// Effects to run if all kept dice rolled the same result (rule 706.5).
+        #[serde(default)]
+        on_doubles: Vec<Effect>,
+        /// Store the kept results on the source permanent (rule 706.8a).
+        #[serde(default)]
+        store_on_source: bool,
+    },
+    /// Rerolls all or chosen stored die results on the source permanent (rule 706.8b).
+    RerollStoredDice {
+        #[serde(default)]
+        any_number: bool,
+    },
+    /// The source permanent becomes a copy of the target while it stays on the battlefield
+    /// (rule 707.4).
+    BecomeCopy {
+        target: TargetSpec,
+        #[serde(default)]
+        duration: EffectDuration,
+        /// The permanents that become the copy; the source permanent when absent.
+        #[serde(default)]
+        becomers: Option<Filter>,
+    },
+    /// Copies a spell or ability once for each other object matching `candidates` that every
+    /// one of its targets could be, each copy targeting that object (rule 707.10d).
+    CopyForEachCouldTarget {
+        spell: Affected,
+        candidates: crate::target::TargetFilter,
+    },
+    /// Copies a spell or ability, and the copy targets the chosen object instead. The copy is
+    /// not created when that object is not a legal target for every target of the original
+    /// (rule 707.10e).
+    CopyWithTarget {
+        spell: Affected,
+        new_target: TargetSpec,
+    },
+    /// Copies each targeted card where it is, and the controller may cast each copy while this
+    /// resolves, one choice a copy (rules 707.12 and 707.12a). The characteristics are the
+    /// card's as it last existed (rule 707.14).
+    CastCopy {
+        cards: Affected,
+        #[serde(default)]
+        without_paying: bool,
+        /// A double-faced card is cast transformed: the spell has its back face up (rule 712.8a).
+        #[serde(default)]
+        transformed: bool,
+    },
+    /// The source notes the name of a card (rule 707.14).
+    NoteCardName {
+        card: Affected,
+    },
+    /// Creates a copy of the card whose name the source noted, made from what that card was in
+    /// the graveyard, and the controller may cast it (rule 707.14).
+    CastNotedCopy {
+        #[serde(default)]
+        without_paying: bool,
+    },
+    /// Creates a copy of a card defined by name, outside the game, and the controller may cast
+    /// it (rule 707.13).
+    CastCopyByName {
+        name: String,
+        #[serde(default)]
+        without_paying: bool,
+    },
+    /// Exile this permanent and the permanent named `partner` that its controller both owns and
+    /// controls, then meld them into the combined card named `into` (rules 701.42 and 713.1a).
+    Meld {
+        partner: String,
+        into: String,
+    },
+    /// Exile the target permanents, then return the cards to the battlefield under their
+    /// owners' control (a flicker). A melded permanent comes back as its two cards (rule 713.8c).
+    Flicker {
+        target: Affected,
+        /// The cards return under the control of the effect's controller, not their owners'.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        under_your_control: bool,
+    },
+    /// This permanent becomes solved (rule 720.3a).
+    BecomeSolved,
+    /// "You control target player during that player's next turn" (rule 724.1).
+    ControlPlayer {
+        player: PlayerRef,
+    },
+    /// It becomes day or night (rule 732.1). With `from_other` the effect is "day becomes
+    /// night" or "night becomes day": it does something only when it is the other one now
+    /// (rule 732.1a).
+    BecomeDayNight {
+        night: bool,
+        #[serde(default)]
+        from_other: bool,
+    },
+    /// Restart the game (rule 728.1). The cards matching `leave_in_exile` among those in exile
+    /// stay there and are not in their owner's deck for the new game (rule 728.5); with
+    /// `then_battlefield` they are put onto the battlefield under the controller's control as
+    /// the first turn begins (rule 728.4).
+    RestartGame {
+        #[serde(default)]
+        leave_in_exile: Option<crate::filter::Filter>,
+        #[serde(default)]
+        then_battlefield: bool,
+    },
+    /// The player becomes the monarch (rule 726.1).
+    BecomeMonarch {
+        player: PlayerRef,
+    },
+    /// The player gets rad counters (rule 729.1).
+    GetRadCounters {
+        count: Value,
+        player: PlayerRef,
+    },
+    /// The check the rad counters make at the start of the precombat main phase of the player
+    /// who has them: the player mills a card for each rad counter, and loses 1 life and removes
+    /// a rad counter for each nonland card milled (rule 729.1).
+    RadiationCheck {
+        player: PlayerRef,
+    },
+    /// The turn ends (rule 725.1) or the combat phase ends (rule 725.2).
+    EndTurnOrPhase {
+        combat_only: bool,
+    },
+    /// A permanent with a prepare spell becomes prepared or unprepared (rules 723.3a and
+    /// 723.3b).
+    SetPrepared {
+        target: Affected,
+        prepared: bool,
+    },
+    /// Put charge counters on this permanent equal to the power of the creature tapped for the
+    /// station cost (rule 702.184a).
+    StationCounters,
+    /// Open an Attraction: the top card of the controller's Attraction deck is put onto the
+    /// battlefield (rule 701.51).
+    OpenAttraction,
+    /// This Class's level becomes N (rule 717.2a).
+    SetClassLevel {
+        level: u32,
+    },
+    /// Unlocks a locked half of a Room: its controller chooses the half when both are locked
+    /// (rule 709.5f).
+    UnlockDoor {
+        target: Affected,
+    },
+    /// Locks an unlocked half of a Room (rule 709.5g).
+    LockDoor {
+        target: Affected,
+    },
+    /// Manifests, manifests dread or cloaks the top of a library: the card is put onto the
+    /// battlefield face down as a 2/2 creature (rules 701.40, 701.58, 701.62).
+    Manifest {
+        player: PlayerRef,
+        kind: ManifestKind,
+    },
+    /// Turns a permanent face down (rule 708.2a).
+    TurnFaceDown {
+        target: Affected,
+    },
+    /// Turns a face-down permanent face up (rule 708.8).
+    TurnFaceUp {
+        target: Affected,
+    },
+    /// Returns permanents to their owners' hands.
+    ReturnToHand {
+        target: Affected,
+    },
+    /// Puts permanents on top of their owners' libraries.
+    PutOnTopOfLibrary {
+        target: Affected,
+    },
 }
 
 /// How a permanent joins combat without being declared (rules 506.3 and 508.4).
@@ -449,12 +661,62 @@ pub enum LibraryPosition {
     Bottom,
 }
 
+/// What the top card of a library becomes face down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ManifestKind {
+    /// The top card.
+    Manifest,
+    /// The player looks at the top two cards, manifests one and puts the other into the
+    /// graveyard.
+    ManifestDread,
+    /// The top card, and the face-down creature has ward {2}.
+    Cloak,
+}
+
+/// Which side a coin lands on or a player calls (rule 705.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CoinSide {
+    Heads,
+    Tails,
+}
+
+/// One row of a die roll results table (rule 706.3a).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DieResultRow {
+    pub min: u32,
+    pub max: Option<u32>,
+    pub effects: Vec<Effect>,
+    #[serde(default)]
+    pub roll_again: bool,
+}
+
+/// How a player modifies a die roll (rule 706.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum DieRollModifier {
+    /// Reroll the die (considered first per rule 706.2b).
+    Reroll,
+    /// Add (or subtract if negative) to the roll result (considered second per rule 706.2b).
+    Add(i32),
+}
+
 impl Effect {
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
+            | Self::BecomeCopy { target, .. }
             | Self::ReturnCard { target, .. }
+            | Self::CopyWithTarget {
+                new_target: target, ..
+            }
             | Self::PutInLibrary { target, .. }
             | Self::PreventAllDamageFrom { target, .. }
             | Self::Attach { target }
@@ -477,6 +739,14 @@ impl Effect {
             | Self::Untap { target }
             | Self::Transform { target }
             | Self::Flip { target }
+            | Self::Flicker { target, .. }
+            | Self::UnlockDoor { target }
+            | Self::LockDoor { target }
+            | Self::TurnFaceDown { target }
+            | Self::TurnFaceUp { target }
+            | Self::ReturnToHand { target }
+            | Self::PutOnTopOfLibrary { target }
+            | Self::SetPrepared { target, .. }
             | Self::ContinuousMod {
                 affected: target, ..
             }
@@ -489,6 +759,8 @@ impl Effect {
                 affected: target, ..
             }
             | Self::ReselectAttack { target }
+            | Self::NoteCardName { card: target }
+            | Self::CastCopy { cards: target, .. }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
             // The effect that is replaced names the target; the replacement refers to it.
             Self::IfElse { otherwise, .. } => otherwise.iter().find_map(Effect::target_spec),
@@ -497,6 +769,9 @@ impl Effect {
             | Self::Mill { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
+            | Self::ControlPlayer { player }
+            | Self::BecomeMonarch { player }
+            | Self::GetRadCounters { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -509,7 +784,11 @@ impl Effect {
         match self {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
+            | Self::BecomeCopy { target, .. }
             | Self::ReturnCard { target, .. }
+            | Self::CopyWithTarget {
+                new_target: target, ..
+            }
             | Self::PutInLibrary { target, .. }
             | Self::PreventAllDamageFrom { target, .. }
             | Self::Attach { target }
@@ -532,6 +811,14 @@ impl Effect {
             | Self::Untap { target }
             | Self::Transform { target }
             | Self::Flip { target }
+            | Self::Flicker { target, .. }
+            | Self::UnlockDoor { target }
+            | Self::LockDoor { target }
+            | Self::TurnFaceDown { target }
+            | Self::TurnFaceUp { target }
+            | Self::ReturnToHand { target }
+            | Self::PutOnTopOfLibrary { target }
+            | Self::SetPrepared { target, .. }
             | Self::ContinuousMod {
                 affected: target, ..
             }
@@ -544,6 +831,8 @@ impl Effect {
                 affected: target, ..
             }
             | Self::ReselectAttack { target }
+            | Self::NoteCardName { card: target }
+            | Self::CastCopy { cards: target, .. }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
             Self::IfElse { otherwise, .. } => {
                 otherwise.iter_mut().find_map(Effect::target_spec_mut)
@@ -553,6 +842,9 @@ impl Effect {
             | Self::Mill { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
+            | Self::ControlPlayer { player }
+            | Self::BecomeMonarch { player }
+            | Self::GetRadCounters { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -578,6 +870,28 @@ impl Effect {
                 .modes
                 .iter()
                 .any(|m| m.effects.iter().any(|e| e.references_x())),
+            Self::FlipCoin {
+                on_win,
+                on_lose,
+                on_heads,
+                on_tails,
+                ..
+            } => on_win
+                .iter()
+                .chain(on_lose)
+                .chain(on_heads)
+                .chain(on_tails)
+                .any(|e| e.references_x()),
+            Self::RollDie {
+                results_table,
+                effects,
+                on_doubles,
+                ..
+            } => effects
+                .iter()
+                .chain(on_doubles)
+                .chain(results_table.iter().flat_map(|r| r.effects.iter()))
+                .any(|e| e.references_x()),
             _ => false,
         }
     }

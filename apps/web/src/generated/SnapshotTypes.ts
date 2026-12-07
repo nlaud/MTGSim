@@ -8,6 +8,10 @@ import type { SuperType } from "./SuperType";
  */
 export type SnapshotTypes = { cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, 
 /**
- * The power and toughness it had, after every layer (rule 613.4).
+ * The power and toughness it had, after every layer (rules 613.4 and 704.8).
  */
-power?: number, toughness?: number, };
+power?: number, toughness?: number, 
+/**
+ * Whether the permanent was modified when it was last on the battlefield (rule 700.9).
+ */
+modified: boolean, };

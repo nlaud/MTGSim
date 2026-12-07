@@ -1,0 +1,58 @@
+rule 709.5f
+rule 709.5g
+title An effect unlocks a locked half or locks an unlocked half, and its controller picks when both qualify
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Hall" {2}{W} Enchantment - Room: Creatures you control get +1/+1.
+card "Test Cellar" {1}{B} Enchantment - Room: When you unlock this door, you gain 2 life.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Tutor" {B} Sorcery: Return target enchantment card from your graveyard to the battlefield.
+card "Test Key" {W} Sorcery: Unlock a locked door of target Room you control.
+card "Test Bolt Lock" {B} Sorcery: Lock an unlocked door of target Room you control.
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+
+test "an unlock effect on a Room with one locked half unlocks that half without a question"
+    given seat 1 battlefield: Test Plains x5, Test Bear x1
+    and seat 1 hand: Test Hall // Test Cellar x1, Test Key x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Key targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    then Test Hall // Test Cellar has its right door unlocked
+    and Test Hall // Test Cellar has its left door unlocked
+    and seat 1 life is 12
+
+test "when both halves are locked the controller of the effect chooses which half to unlock"
+    given seat 1 battlefield: Test Plains x2, Test Swamp x2
+    and seat 1 graveyard: Test Hall // Test Cellar x1
+    and seat 1 hand: Test Key x1, Test Tutor x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Key targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to door
+    when seat 1 chooses the door right
+    then Test Hall // Test Cellar has its right door unlocked
+    and Test Hall // Test Cellar has its left door locked
+
+test "a lock effect removes the designation of an unlocked half"
+    given seat 1 battlefield: Test Plains x3, Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Hall // Test Cellar x1, Test Bolt Lock x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    when seat 1 casts Test Bolt Lock targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    then Test Hall // Test Cellar has its left door locked
+    and Test Bear is 2/2

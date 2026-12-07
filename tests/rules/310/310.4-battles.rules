@@ -18,7 +18,7 @@ card "Test Mountain" Land - Mountain
 card "Test Bear" {1}{G} Creature - Bear 2/2
 card "Test Wall" {1}{W} Creature - Wall 0/4
 card "Test Ogre" {2}{R} Creature - Ogre 3/3
-card "Test Front" {2}{W} Battle - Village defense 4
+card "Test Front" {2}{W} Battle - Siege defense 4
 card "Test Zap" {R} Instant: Test Zap deals 4 damage to target battle.
 
 test "a battle spell resolves onto the battlefield with its defense counters"

@@ -4,4 +4,21 @@ import type { ManaCost } from "./ManaCost";
 /**
  * An available option when choosing which face or characteristics to cast or play.
  */
-export type FaceOption = { faceIndex: number, name: string, manaCost: ManaCost | null, isLand: boolean, isFused: boolean, isPrototyped: boolean, isKicked: boolean, isAlternative: boolean, };
+export type FaceOption = { faceIndex: number, name: string, manaCost: ManaCost | null, isLand: boolean, isFused: boolean, isPrototyped: boolean, isKicked: boolean, isAlternative: boolean, 
+/**
+ * Cast face down for {3} (rules 702.37 and 702.168).
+ */
+isFaceDown: boolean, 
+/**
+ * Cast with mutate for its mutate cost (rule 702.140a).
+ */
+isMutate: boolean, 
+/**
+ * Picks the next card of a pile that the owner of a merged permanent that left the
+ * battlefield arranges (rule 731.3a).
+ */
+isArrangement: boolean, 
+/**
+ * The order chosen is the timestamp order of exiled cards (rule 731.3b).
+ */
+isTimestampOrder: boolean, };

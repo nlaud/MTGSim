@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -16,12 +17,20 @@ import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatMenu } from './SeatMenu';
 import { SeatDungeon } from './DungeonCard';
 import { attachmentsByHost, tuckedIds } from './attachments';
+import type { BoardPick } from './boardPick';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler, PendingPart } from './types';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
+
+/** A designation shown in a seat header. */
+export interface SeatTag {
+  kind: 'controlled' | 'monarch' | 'initiative' | 'rad';
+  text: string;
+  title: string;
+}
 
 interface SeatBattlefieldProps {
   seatIndex: number;
@@ -55,6 +64,8 @@ interface SeatBattlefieldProps {
   selectedBlockerId?: GroupId | null | undefined;
   /** The permanents picked for a cost on the board, each pile with how many of it. */
   pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
+  /** Which board pick is active. */
+  boardPickKind?: BoardPick['kind'] | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
   /** The parts of a division among targets, on the tiles of the permanents that are targets. */
   divisionByGroup?: ReadonlyMap<GroupId, DivisionControl> | undefined;
@@ -62,6 +73,9 @@ interface SeatBattlefieldProps {
   seatDivision?: DivisionControl | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
+  /** The special actions the player can take: unlocking a door of a Room (rule 709.5e). */
+  specialActions?: { groupId: GroupId; action: SpecialActionKind }[] | undefined;
+  onUnlockDoor?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -86,6 +100,9 @@ interface SeatBattlefieldProps {
   playerNames?: readonly string[] | undefined;
   /** This seat left the game: it lost or conceded. */
   hasLeft?: boolean | undefined;
+  /** Designations of this seat that show in its header, such as being controlled by another
+   *  player (rule 724.1), the monarch (rule 726) or the initiative (rule 727). */
+  seatTags?: readonly SeatTag[] | undefined;
   /** The menu of the seat on view. It is left out for a seat that cannot act. */
   seatMenu?:
     | {
@@ -124,8 +141,11 @@ export function SeatBattlefield({
   pickedQty,
   divisionByGroup,
   seatDivision,
+  boardPickKind,
   clickableManaSourceIds,
   activatableIds,
+  specialActions,
+  onUnlockDoor,
   attackTargetIds,
   onTileClick,
   onPlayerTargetClick,
@@ -143,6 +163,7 @@ export function SeatBattlefield({
   onChooseRoom,
   playerNames = [],
   hasLeft = false,
+  seatTags = [],
   seatMenu,
 }: SeatBattlefieldProps) {
   const [editingLife, setEditingLife] = useState(false);
@@ -306,6 +327,11 @@ export function SeatBattlefield({
       Left the game
     </span>
   );
+  const tagBadges = seatTags.map((tag) => (
+    <span key={tag.kind} className={`seat-tag ${tag.kind}`} title={tag.title}>
+      {tag.text}
+    </span>
+  ));
   const seatMenuButton = seatMenu && !hasLeft && (
     <SeatMenu
       seatName={seatName}
@@ -335,6 +361,7 @@ export function SeatBattlefield({
       {manaPoolDisplay}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
       {leftBadge}
+      {tagBadges}
       {commanderDamage}
       {commandZone}
       {dungeonCards}
@@ -375,6 +402,7 @@ export function SeatBattlefield({
           {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
           {seatDivision && <DivisionStepper control={seatDivision} />}
+          {tagBadges}
         </div>
         <div className="seat-stats">
           {lifeDisplay}
@@ -419,9 +447,14 @@ export function SeatBattlefield({
       isLegalBlocker={legalBlockerIds?.includes(g.id)}
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
+      boardPickKind={boardPickKind}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
       division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
+      unlockableDoors={(specialActions ?? []).flatMap((a) =>
+        a.groupId === g.id && a.action.kind === 'unlockDoor' ? [a.action.door] : [],
+      )}
+      onUnlockDoor={onUnlockDoor}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}

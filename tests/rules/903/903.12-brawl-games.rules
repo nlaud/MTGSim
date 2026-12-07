@@ -1,0 +1,105 @@
+rule 903.12
+rule 903.12a
+rule 903.12f
+rule 903.12g
+rule 903.12h
+title A Brawl game uses the Commander rules with its own life totals, a free mulligan and no commander damage
+
+card "Test Mountain" Land - Mountain
+card "Test Swamp" Land - Swamp
+card "Test Forest" Land - Forest
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Colossus" {R} Legendary Creature - Giant 22/22
+card "Test Doom" {B} Instant: Destroy target creature.
+
+test "a Brawl game still has the command zone and the commander tax"
+    given option format brawl
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x8
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test General x1
+    and Test Mountain is tapped
+
+test "a two-player Brawl game starts at 25 life"
+    given option format brawl
+    then seat 1 life is 25
+    and seat 2 life is 25
+
+test "a multiplayer Brawl game starts at 30 life"
+    given option format brawl
+    then seat 1 life is 30
+    and seat 3 life is 30
+
+test "the first mulligan of a two-player Brawl game puts no card on the bottom"
+    given option format brawl
+    and option mulligan_deck Test Forest
+    when seat 1 takes a mulligan
+    and seat 2 keeps the hand
+    and seat 1 keeps the hand
+    then seat 1 hand has Test Forest x7
+
+test "the free mulligan does not count toward the number of mulligans allowed"
+    given option format brawl
+    and option mulligan_deck Test Forest
+    and option starting_hand_size 1
+    when seat 1 takes a mulligan
+    and seat 2 keeps the hand
+    and seat 1 takes a mulligan
+    and seat 1 keeps the hand
+    and seat 1 puts 1 card on the bottom
+    then seat 1 hand has Test Forest x0
+
+test "a commander that dealt 22 combat damage does not make a Brawl player lose"
+    given option format brawl
+    and seat 1 library: Test Mountain x9
+    and seat 2 library: Test Mountain x9
+    and seat 1 commander: Test Colossus
+    and seat 1 battlefield: Test Mountain x1
+    and seat 2 life: 100
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    given turn 2 end, seat 2
+    when all pass
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Colossus against seat 2
+    and all pass
+    then seat 2 life is 78
+    and the game is in the play stage
+
+test "the same damage makes a Commander player lose"
+    given option format commander
+    and seat 1 library: Test Mountain x9
+    and seat 2 library: Test Mountain x9
+    and seat 1 commander: Test Colossus
+    and seat 1 battlefield: Test Mountain x1
+    and seat 2 life: 100
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Colossus
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    given turn 2 end, seat 2
+    when all pass
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Colossus against seat 2
+    and all pass
+    then seat 2 has lost

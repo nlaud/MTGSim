@@ -1,0 +1,34 @@
+rule 800.6
+rule 800.7
+
+card "Test Forest" Land - Forest
+
+test "the first mulligan in a multiplayer game does not count toward the cards put on the bottom"
+    given option mulligan_deck Test Forest
+    and option starting_hand_size 7
+    when seat 1 takes a mulligan
+    and seat 2 keeps the hand
+    and seat 3 keeps the hand
+    and seat 1 keeps the hand
+    then seat 1 hand has Test Forest x7
+    and seat 2 hand has Test Forest x7
+
+test "the second mulligan counts as normal"
+    given option mulligan_deck Test Forest
+    and option starting_hand_size 7
+    when seat 1 takes a mulligan
+    and seat 2 keeps the hand
+    and seat 3 keeps the hand
+    and seat 1 takes a mulligan
+    and seat 1 keeps the hand
+    and seat 1 puts 1 card on the bottom
+    then seat 1 hand has Test Forest x6
+
+test "the starting player draws in the first turn of a multiplayer game"
+    given seat 3 life: 20
+    and option mulligan_deck Test Forest
+    and option starting_hand_size 7
+    when all players keep their hands
+    and all pass
+    and all pass
+    then seat 1 hand has Test Forest x8

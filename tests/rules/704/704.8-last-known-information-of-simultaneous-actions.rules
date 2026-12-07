@@ -1,0 +1,22 @@
+rule 704.8
+title A permanent that dies with others is remembered as it was before they all died
+
+card "Test Banner Bearer" {1}{W} Creature - Soldier 1/1: Other creatures you control get +1/+1.
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Watcher" {1}{W} Creature - Soldier 1/5: Whenever a creature you control with power 3 or greater dies, you gain 5 life.
+card "Test Mountain" Land - Mountain
+card "Test Sweep" {2}{R} Sorcery: Deals 3 damage to each creature.
+
+test "the creature that dies with its lord is remembered with the bonus"
+    given seat 1 battlefield: Test Banner Bearer x1
+    and seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Sweep x1
+    and seat 1 battlefield: Test Mountain x3
+    and seat 1 battlefield: Test Watcher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 graveyard has Test Banner Bearer x1
+    and seat 1 life is 25

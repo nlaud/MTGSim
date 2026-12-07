@@ -1,14 +1,52 @@
 import type { AttackTarget } from '../../generated/AttackTarget';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
+import type { Group } from '../../generated/Group';
 import type { GroupId } from '../../generated/GroupId';
+import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
 import { describeFilter } from './targetPrompt';
 
+const PARTY_TYPES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'] as const;
+const SECTOR_NAMES = ['Alpha', 'Beta', 'Gamma'] as const;
+
+/** Human-readable name of a sector index (0 alpha, 1 beta, 2 gamma). */
+export function sectorName(sector: number): string {
+  return SECTOR_NAMES[sector] ?? `Sector ${(sector + 1).toString()}`;
+}
+
+function partySlotMask(subtypes: readonly string[]): number {
+  if (subtypes.length === 0) return 0b1111;
+  if (subtypes.some((s) => s === 'Every creature type')) return 0b1111;
+  let mask = 0;
+  for (let i = 0; i < PARTY_TYPES.length; i++) {
+    const type = PARTY_TYPES[i];
+    if (type && subtypes.some((s) => s.toLowerCase() === type.toLowerCase())) {
+      mask |= 1 << i;
+    }
+  }
+  return mask;
+}
+
+function maxPartyAssign(masks: readonly number[], idx = 0, used = 0): number {
+  if (idx >= masks.length) return 0;
+  const mask = masks[idx] ?? 0;
+  let best = maxPartyAssign(masks, idx + 1, used);
+  for (let slot = 0; slot < 4; slot++) {
+    const bit = 1 << slot;
+    if ((mask & bit) !== 0 && (used & bit) === 0) {
+      const score = 1 + maxPartyAssign(masks, idx + 1, used | bit);
+      if (score > best) best = score;
+    }
+  }
+  return best;
+}
+
 /**
  * A question whose answer is permanents on the battlefield, which the player picks by
  * clicking them on the table: what a permanent enters as a copy of, which legendary
- * permanent stays, and the permanents a cost sacrifices or taps to crew.
+ * permanent stays, the permanents a cost sacrifices or taps to crew, the creatures of a
+ * party, or the sector designation of each creature.
  */
 export type BoardPick =
   | { kind: 'copy'; candidates: GroupId[] }
@@ -25,13 +63,27 @@ export type BoardPick =
       max: Map<GroupId, Qty>;
       powerOf: Map<GroupId, number>;
       power: number;
+    }
+  | {
+      kind: 'party';
+      candidates: GroupId[];
+      max: Map<GroupId, Qty>;
+      slotMasks: Map<GroupId, number>;
+    }
+  | {
+      kind: 'sector';
+      candidates: GroupId[];
+      counts: Map<GroupId, number>;
     };
 
-/** The permanents picked so far, each pile with how many of its objects. */
+/** The permanents picked so far, each pile with how many of its objects (or 1..3 for sector). */
 export type Picked = ReadonlyMap<GroupId, Qty>;
 
 /** The pick a request asks for, or `null` when it is not answered on the board. */
-export function boardPickOf(request: DecisionRequest | null | undefined): BoardPick | null {
+export function boardPickOf(
+  request: DecisionRequest | null | undefined,
+  battlefield: readonly (GroupView | Group)[] = [],
+): BoardPick | null {
   switch (request?.kind) {
     case 'chooseCopy':
       return { kind: 'copy', candidates: request.candidates };
@@ -79,6 +131,27 @@ export function boardPickOf(request: DecisionRequest | null | undefined): BoardP
         powerOf: new Map(request.options.map(([id, , power]) => [id, power])),
         power: request.power,
       };
+    case 'chooseParty': {
+      const byId = new Map(battlefield.map((g) => [g.id, g]));
+      return {
+        kind: 'party',
+        candidates: request.options,
+        max: new Map(request.options.map((id) => [id, byId.get(id)?.qty ?? '1'])),
+        slotMasks: new Map(
+          request.options.map((id) => {
+            const g = byId.get(id);
+            const subtypes = g && 'subtypes' in g.state ? g.state.subtypes : [];
+            return [id, partySlotMask(subtypes)];
+          }),
+        ),
+      };
+    }
+    case 'chooseSector':
+      return {
+        kind: 'sector',
+        candidates: request.creatures.map(([id]) => id),
+        counts: new Map(request.creatures),
+      };
     default:
       return null;
   }
@@ -111,10 +184,32 @@ export function crewPower(pick: Extract<BoardPick, { kind: 'crew' }>, picked: Pi
   return sum(picked, (id) => BigInt(pick.powerOf.get(id) ?? 0));
 }
 
+/** Whether adding one creature from `id` keeps a valid party (up to one per party type). */
+export function canAddPartyMember(
+  pick: Extract<BoardPick, { kind: 'party' }>,
+  picked: Picked,
+  id: GroupId,
+): boolean {
+  const current = BigInt(picked.get(id) ?? '0');
+  const max = BigInt(pick.max.get(id) ?? '1');
+  if (current >= max) return false;
+  const masks: number[] = [];
+  for (const [gid, qty] of picked) {
+    const mask = pick.slotMasks.get(gid) ?? 0;
+    const count = Number(qty);
+    for (let i = 0; i < count; i++) masks.push(mask);
+  }
+  if (masks.length >= 4) return false;
+  masks.push(pick.slotMasks.get(id) ?? 0);
+  return maxPartyAssign(masks) === masks.length;
+}
+
 /** Whether the picked permanents answer the question: the exact count, or enough power. */
 export function pickReady(pick: BoardPick, picked: Picked): boolean {
   if (pick.kind === 'sacrifice') return sum(picked) === BigInt(pick.count);
   if (pick.kind === 'crew') return crewPower(pick, picked) >= BigInt(pick.power);
+  if (pick.kind === 'party') return true;
+  if (pick.kind === 'sector') return pick.candidates.every((id) => picked.has(id));
   return false;
 }
 
@@ -158,5 +253,9 @@ export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): st
       return `Sacrifice ${formatQty(pick.count)}: ${pick.what} (${formatQty(sum(picked).toString())}/${formatQty(pick.count)} chosen)`;
     case 'crew':
       return `Crew ${pick.power.toString()}: tap creatures with power ${pick.power.toString()} or more (${formatQty(crewPower(pick, picked).toString())} chosen)`;
+    case 'party':
+      return `Choose your party: click creatures to keep (${formatQty(sum(picked).toString())}/4 chosen)`;
+    case 'sector':
+      return `Choose sectors: click each creature for Alpha, Beta, or Gamma (${picked.size.toString()}/${pick.candidates.length.toString()} set)`;
   }
 }

@@ -1,0 +1,35 @@
+rule 703.4b
+title The day or night designation is checked at the start of the untap step
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Spark" {W} Instant: You gain 1 life.
+
+test "it becomes night when the last active player cast no spells"
+    given seat 1 battlefield: Test Plains x1
+    and the designation: day
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is night
+
+test "it becomes day when the last active player cast two spells"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Spark x2
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    then the designation is night
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is day
+
+test "with neither designation nothing changes"
+    given seat 1 battlefield: Test Plains x1
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is neither

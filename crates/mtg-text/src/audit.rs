@@ -55,6 +55,10 @@ pub fn render_face(face: &CardFace) -> Vec<String> {
     for cost in &face.alternative_costs {
         match cost {
             Cost::Flashback(mc) => lines.push(format!("flashback {}", render_mana(mc))),
+            Cost::Morph(mc) => lines.push(format!("morph {}", render_mana(mc))),
+            Cost::Megamorph(mc) => lines.push(format!("megamorph {}", render_mana(mc))),
+            Cost::Disguise(mc) => lines.push(format!("disguise {}", render_mana(mc))),
+            Cost::Mutate(mc) => lines.push(format!("mutate {}", render_mana(mc))),
             Cost::Mana(mc) => lines.push(format!(
                 "you may pay {} rather than pay ~ mana cost",
                 render_mana(mc)
@@ -164,6 +168,8 @@ fn counter_word(c: CounterKind) -> &'static str {
         CounterKind::Lore => "lore",
         CounterKind::Shield => "shield",
         CounterKind::Stun => "stun",
+        CounterKind::Level => "level",
+        CounterKind::Charge => "charge",
     }
 }
 
@@ -229,6 +235,17 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
         Filter::ChosenColor => "of the chosen color".into(),
         Filter::CreatedWithSource => "created with ~".into(),
+        Filter::Modified => "modified".into(),
+        Filter::Historic => "historic".into(),
+        Filter::FaceDown => "face-down".into(),
+        Filter::HasAdventure => "that has an Adventure".into(),
+        Filter::HasOmen => "that has an Omen".into(),
+        Filter::HasPrepareSpell => "that has a prepare spell".into(),
+        Filter::Worthy => "worthy".into(),
+        Filter::OwnedByPlayer(n) => format!("owned by player {n}"),
+        Filter::Token => "token".into(),
+        Filter::Commander => "commander".into(),
+        Filter::ActivatedThisTurn => "that was activated this turn".into(),
         Filter::PropertyCompare { prop, cmp, value } => {
             format!(
                 "with {} {}",
@@ -345,6 +362,13 @@ pub fn render_value(v: &Value) -> String {
         Value::CreaturesAttackedThisTurn => {
             "the number of creatures you attacked with this turn".into()
         }
+        Value::PlayerStat { stat, .. } => format!("player stat {stat:?}"),
+        Value::DieResult => "the result".into(),
+        Value::StoredDieSum => "the stored results".into(),
+        Value::CommanderProperty { prop, .. } => format!("your commander's {}", prop_word(prop)),
+        Value::CommanderColorIdentityCount(_) => {
+            "the number of colors in your commander's color identity".into()
+        }
         Value::CardsDrawnThisTurn(p) => format!(
             "greatest number of card {} have drawn this turn",
             match p {
@@ -445,6 +469,12 @@ fn render_mana_production(m: &ManaProduction) -> String {
                 }
             }
         }
+        ManaProduction::CommanderColorIdentity { amount, .. } => {
+            format!(
+                "{} mana of any color in your commander's color identity",
+                render_value(amount)
+            )
+        }
     }
 }
 
@@ -491,6 +521,7 @@ fn render_modes(modes: &Modes) -> String {
         ModeSelection::OneOrBoth => "choose 1 or both".into(),
         ModeSelection::OneOrMore => "choose 1 or more".into(),
         ModeSelection::AnyNumber => "choose any number".into(),
+        ModeSelection::Pawprints(n) => format!("choose up to {n} pawprints"),
     };
     let mut out = sel(modes.selection);
     if let Some(k) = modes.kicked_selection {
@@ -640,7 +671,7 @@ pub fn render_effect(e: &Effect) -> String {
             "put the top card of {}'s library onto the battlefield",
             render_player(player)
         ),
-        Effect::ReturnCard { target, to } => format!(
+        Effect::ReturnCard { target, to, .. } => format!(
             "return {} from graveyard to {}",
             render_target_spec(target),
             render_zone(*to)
@@ -881,8 +912,148 @@ pub fn render_effect(e: &Effect) -> String {
         }
         Effect::Unattach => "unattach ~".into(),
         Effect::Transform { target } => format!("transform {}", render_affected(target)),
+        Effect::BecomeCopy { .. } => "becomes a copy of a target".to_string(),
+        Effect::CopyForEachCouldTarget { spell, .. } => format!(
+            "copy {} for each other object it could target",
+            render_affected(spell)
+        ),
+        Effect::CopyWithTarget { spell, new_target } => format!(
+            "copy {}. the copy targets {}",
+            render_affected(spell),
+            render_target_spec(new_target)
+        ),
+        Effect::CastCopy {
+            cards,
+            without_paying,
+            transformed,
+        } => format!(
+            "cast a copy of {}{}{}",
+            render_affected(cards),
+            if *transformed { " transformed" } else { "" },
+            if *without_paying {
+                " without paying its mana cost"
+            } else {
+                ""
+            }
+        ),
+        Effect::NoteCardName { card } => {
+            format!("note the name of {}", render_affected(card))
+        }
+        Effect::CastNotedCopy { without_paying } => format!(
+            "cast a copy of the card with the noted name{}",
+            if *without_paying {
+                " without paying its mana cost"
+            } else {
+                ""
+            }
+        ),
+        Effect::CastCopyByName {
+            name,
+            without_paying,
+        } => format!(
+            "cast a copy of {name}{}",
+            if *without_paying {
+                " without paying its mana cost"
+            } else {
+                ""
+            }
+        ),
         Effect::Flip { target } => format!("flip {}", render_affected(target)),
+        Effect::Meld { partner, into } => format!("exile this and {partner}, then meld them into {into}"),
+        Effect::BecomeSolved => "this case becomes solved".into(),
+        Effect::RestartGame {
+            leave_in_exile,
+            then_battlefield,
+        } => {
+            let mut text = "restart the game".to_string();
+            if let Some(f) = leave_in_exile {
+                text.push_str(&format!(", leaving in exile all {}", render_filter(f)));
+                if *then_battlefield {
+                    text.push_str(", then put those cards onto the battlefield under your control");
+                }
+            }
+            text
+        }
+        Effect::BecomeDayNight { night, from_other } => match (*night, *from_other) {
+            (true, false) => "it becomes night".into(),
+            (false, false) => "it becomes day".into(),
+            (true, true) => "day becomes night".into(),
+            (false, true) => "night becomes day".into(),
+        },
+        Effect::BecomeMonarch { player } => {
+            format!("{} become the monarch", render_player(player))
+        }
+        Effect::GetRadCounters { count, player } => format!(
+            "{} get {} rad counters",
+            render_player(player),
+            render_value(count)
+        ),
+        Effect::RadiationCheck { player } => {
+            format!("{} check rad counters", render_player(player))
+        }
+        Effect::ControlPlayer { player } => format!(
+            "you control {} during that player's next turn",
+            render_player(player)
+        ),
+        Effect::EndTurnOrPhase { combat_only } => {
+            if *combat_only {
+                "end the combat phase".into()
+            } else {
+                "end the turn".into()
+            }
+        }
+        Effect::SetPrepared { target, prepared } => format!(
+            "{} becomes {}",
+            render_affected(target),
+            if *prepared { "prepared" } else { "unprepared" }
+        ),
+        Effect::StationCounters => {
+            "put charge counters on this equal to the power of the creature tapped".into()
+        }
+        Effect::Flicker {
+            target,
+            under_your_control,
+        } => format!(
+            "exile {}, then return it to the battlefield under {} control",
+            render_affected(target),
+            if *under_your_control {
+                "your"
+            } else {
+                "its owner's"
+            }
+        ),
+        Effect::OpenAttraction => "open an attraction".into(),
+        Effect::ReturnToHand { target } => {
+            format!("return {} to its owner's hand", render_affected(target))
+        }
+        Effect::PutOnTopOfLibrary { target } => format!(
+            "put {} on top of its owner's library",
+            render_affected(target)
+        ),
+        Effect::SetClassLevel { level } => format!("this class's level becomes {level}"),
+        Effect::UnlockDoor { target } => format!("unlock a locked door of {}", render_affected(target)),
+        Effect::LockDoor { target } => format!("lock an unlocked door of {}", render_affected(target)),
+        Effect::Manifest { kind, .. } => match kind {
+            mtg_ir::effect::ManifestKind::Manifest => "manifest the top card of your library".into(),
+            mtg_ir::effect::ManifestKind::ManifestDread => "manifest dread".into(),
+            mtg_ir::effect::ManifestKind::Cloak => "cloak the top card of your library".into(),
+        },
+        Effect::TurnFaceDown { target } => format!("turn {} face down", render_affected(target)),
+        Effect::TurnFaceUp { target } => format!("turn {} face up", render_affected(target)),
+        Effect::EachPlayerChoosesParty => {
+            "each player chooses a party from among creatures they control, then sacrifices the rest".to_string()
+        }
+        Effect::SeparateIntoPiles {
+            count,
+            opponent_separates,
+        } => format!(
+            "reveal the top {count} cards. {} separates them into two piles",
+            if *opponent_separates { "an opponent" } else { "you" }
+        ),
         Effect::Modal(modes) => render_modes(modes),
+        Effect::FlipCoin { .. } => "flip a coin".into(),
+        Effect::RollDie { dice, .. } => format!("roll {} dice", dice.len()),
+        Effect::RerollStoredDice { .. } => "reroll stored dice".into(),
     }
 }
 
@@ -970,6 +1141,9 @@ fn render_modification(m: &ContinuousModification) -> String {
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
+        ContinuousModification::ChooseColorBeforeGame => {
+            "before the game begins choose a color".into()
+        }
         ContinuousModification::AddKeyword(k) => format!("have {}", k.name()),
         ContinuousModification::RemoveKeyword(k) => format!("lose {}", k.name()),
         ContinuousModification::AddAbility(a) => format!("have {}", render_ability(a)),
@@ -1013,6 +1187,14 @@ fn render_modification(m: &ContinuousModification) -> String {
         }
         ContinuousModification::SwitchPt => "switch power and toughness".into(),
         ContinuousModification::CantAttack => "can't attack".into(),
+        ContinuousModification::CantAttackAlone => "can't attack alone".into(),
+        ContinuousModification::CantAttackPlayer(p) => {
+            let who = match p {
+                PlayerRef::You => "you".into(),
+                other => render_player(other),
+            };
+            format!("can't attack {who}")
+        }
         ContinuousModification::CantBlock => "can't block".into(),
         ContinuousModification::CantBeBlocked => "can't be blocked".into(),
         ContinuousModification::DoesntUntap => "doesn't untap during your untap step".into(),
@@ -1044,6 +1226,20 @@ fn render_modification(m: &ContinuousModification) -> String {
         }
         ContinuousModification::CostIncrease(mc) => {
             format!("costs {} more to cast", render_mana(mc))
+        }
+        ContinuousModification::CounterLimit { counter, max } => {
+            format!("can't have more than {max} {counter:?} counters on it")
+        }
+        ContinuousModification::LinkedTrigger { .. } => "a linked triggered ability".into(),
+        ContinuousModification::EntersWithCounters { counter, .. } => {
+            format!("enters with additional {counter:?} counters on it")
+        }
+        ContinuousModification::IfCopyHasType {
+            card_type,
+            modifications,
+        } => {
+            let inner: Vec<String> = modifications.iter().map(render_modification).collect();
+            format!("if it's a {card_type:?}, it {}", inner.join(" and "))
         }
         ContinuousModification::CantBeBlockedByMoreThanOne => {
             "can't be blocked by more than one creature".into()
@@ -1120,6 +1316,11 @@ fn render_cost(c: &Cost) -> String {
         Cost::DiscardCard(v) => format!("discard {} card", render_value(v)),
         Cost::Kicker(mc) => format!("kicker {}", render_mana(mc)),
         Cost::Flashback(mc) => format!("flashback {}", render_mana(mc)),
+        Cost::Morph(mc) => format!("morph {}", render_mana(mc)),
+        Cost::Megamorph(mc) => format!("megamorph {}", render_mana(mc)),
+        Cost::Disguise(mc) => format!("disguise {}", render_mana(mc)),
+        Cost::Mutate(mc) => format!("mutate {}", render_mana(mc)),
+        Cost::Station => "tap another untapped creature you control".into(),
     }
 }
 
@@ -1165,6 +1366,17 @@ fn render_condition(c: &Condition) -> String {
             render_player(player),
             render_cmp(*cmp, &render_value(value)).replace("or greater", "or more")
         ),
+        Condition::ClassLevel { min } => format!("this class is level {min} or greater"),
+        Condition::Solved => "this case is solved".into(),
+        Condition::All(all) => all
+            .iter()
+            .map(render_condition)
+            .collect::<Vec<_>>()
+            .join(" and "),
+        Condition::CounterRange { counter, min, max } => match max {
+            Some(max) => format!("it has {min} to {max} {} counters", counter_word(*counter)),
+            None => format!("it has {min} or more {} counters", counter_word(*counter)),
+        },
         Condition::HasCounter { counter, .. } => {
             format!("that have {} counter on that", counter_word(*counter))
         }
@@ -1396,8 +1608,20 @@ fn render_event(e: &EventPattern) -> String {
             format!("{} lose game", render_player_filter(player))
         }
         EventPattern::Transforms { filter } => format!("{} transforms", render_filter(filter)),
+        EventPattern::Mutates { filter } => format!("{} mutates", render_filter(filter)),
         EventPattern::TurnedFaceUp { filter } => {
             format!("{} is turned face up", render_filter(filter))
+        }
+        EventPattern::ClassLevelUp { level } => match level {
+            Some(n) => format!("this class becomes level {n}"),
+            None => "this class gains a level".to_string(),
+        },
+        EventPattern::UnlocksDoor { fully } => {
+            if *fully {
+                "you fully unlock this room".to_string()
+            } else {
+                "you unlock this door".to_string()
+            }
         }
         EventPattern::Attached { attachment, target } => {
             let mut s = format!("{} becomes attached", render_filter(attachment));
@@ -1448,6 +1672,34 @@ fn render_event(e: &EventPattern) -> String {
             .map(render_event)
             .collect::<Vec<_>>()
             .join(" or whenever "),
+        EventPattern::CommitsCrime { player } => {
+            format!("{} commit a crime", render_player_filter(player))
+        }
+        EventPattern::Expends { player, amount } => {
+            format!("{} expend {amount}", render_player_filter(player))
+        }
+        EventPattern::RollsToVisit { player, .. } => {
+            format!(
+                "{} roll to visit your attractions",
+                render_player_filter(player)
+            )
+        }
+        EventPattern::FacesDilemma { player } => {
+            format!("{} face a dilemma", render_player_filter(player))
+        }
+        EventPattern::FlipsCoin { player } => {
+            format!("{} flip a coin", render_player_filter(player))
+        }
+        EventPattern::WinsCoinFlip { player } => {
+            format!("{} win a coin flip", render_player_filter(player))
+        }
+        EventPattern::LosesCoinFlip { player } => {
+            format!("{} lose a coin flip", render_player_filter(player))
+        }
+        EventPattern::RollsDie { player, result } => match result {
+            Some(r) => format!("{} roll a {r}", render_player_filter(player)),
+            None => format!("{} roll a die", render_player_filter(player)),
+        },
     }
 }
 
@@ -1542,6 +1794,11 @@ fn render_replacement(r: &ReplacementEffect) -> String {
         } => format!(
             "{} enters with {} {} counter on it",
             subject(filter),
+            render_value(count),
+            counter_word(*counter)
+        ),
+        ReplacementKind::AsTurnedFaceUp { counter, count } => format!(
+            "as ~ is turned face up put {} {} counter on it",
             render_value(count),
             counter_word(*counter)
         ),
@@ -1715,6 +1972,21 @@ fn render_replacement(r: &ReplacementEffect) -> String {
                 }
             }
         }
+        ReplacementKind::RadiationGain => {
+            "you gain life rather than lose life from radiation".into()
+        }
+        ReplacementKind::CoinFlip { result, win, .. } => {
+            if *win {
+                "if you would flip a coin, you win that flip instead".into()
+            } else if let Some(side) = result {
+                format!("if you would flip a coin, it comes up {side:?} instead")
+            } else {
+                "if you would flip a coin".into()
+            }
+        }
+        ReplacementKind::DieRoll { modifier, .. } => {
+            format!("modify die roll {modifier:?}")
+        }
     };
     format!("{cond}{body}")
 }
@@ -1867,6 +2139,16 @@ pub fn render_ability(a: &Ability) -> String {
                         ActivationRestriction::SorcerySpeed => " as a sorcery".to_string(),
                         ActivationRestriction::OncePerTurn => " once each turn".to_string(),
                         ActivationRestriction::AsInstant => " as an instant".to_string(),
+                        ActivationRestriction::ClassLevelIs(_) => {
+                            " if this class is the level before".to_string()
+                        }
+                        ActivationRestriction::ClassLevelAtLeast(_) => {
+                            " at this class level".to_string()
+                        }
+                        ActivationRestriction::Solved => " if this case is solved".to_string(),
+                        ActivationRestriction::ChargeAtLeast(_) => {
+                            " with enough charge counters".to_string()
+                        }
                         ActivationRestriction::CombatTiming(t) => render_combat_timing(t),
                     };
                     s.push_str(&words);

@@ -40,6 +40,12 @@ pub struct ObjectViewState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub protector: Option<usize>,
+    /// The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
+    #[serde(default)]
+    pub sector: Option<u8>,
+    /// Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
+    #[serde(default)]
+    pub stored_die_rolls: Vec<(u32, u32)>,
     #[serde(default)]
     pub trace: Vec<crate::continuous::LayerTraceStep>,
     #[serde(default)]
@@ -81,6 +87,47 @@ pub struct ObjectViewState {
     /// Which commander this card is, when it is one (rule 903.3).
     #[serde(default)]
     pub commander: Option<usize>,
+    /// For a Room: which halves are unlocked, bit 0 for the left half and bit 1 for the right
+    /// (rule 709.5c).
+    #[serde(default)]
+    pub unlocked: u8,
+    /// The level of a Class, or 0 when the permanent is not a Class (rule 717.2).
+    #[serde(default)]
+    pub class_level: u32,
+    /// Whether a Case is solved (rule 720.3b).
+    #[serde(default)]
+    pub solved: bool,
+    /// Whether a permanent with a prepare spell is prepared (rule 723.3a).
+    #[serde(default)]
+    pub prepared: bool,
+    /// For a face-down permanent its controller sees: what turning it face up costs
+    /// (rules 708.5 and 708.7).
+    #[serde(default)]
+    #[ts(optional)]
+    pub turn_up_cost: Option<mtg_ir::mana::ManaCost>,
+    /// Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
+    #[serde(default)]
+    pub face_down_ward: bool,
+    /// A flip card that has flipped (rules 710.3 and 710.4): the table shows it turned over.
+    #[serde(default)]
+    pub flipped: bool,
+    /// For a Room on the battlefield: its two doors, with the unlock cost of each (rule 709.5).
+    #[serde(default)]
+    pub doors: Vec<DoorView>,
+    /// The components of a merged permanent below the topmost one, top first (rule 731.2).
+    /// Empty when the permanent is face down.
+    #[serde(default)]
+    pub merged: Vec<ObjectKind>,
+}
+
+/// One half of a Room permanent (rule 709.5j).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DoorView {
+    pub name: String,
+    pub unlocked: bool,
+    pub cost: Option<mtg_ir::mana::ManaCost>,
 }
 
 /// Sanitized view of a counted group.
@@ -110,6 +157,9 @@ impl GroupView {
             state: ObjectViewState {
                 kind: if g.state.face_down {
                     None
+                } else if let Some(meld) = &g.state.melded {
+                    // A melded permanent shows the combined back face (rule 713.5c).
+                    Some(crate::object::ObjectKind::Card(meld.result.clone()))
                 } else {
                     Some(g.state.kind.clone())
                 },
@@ -135,6 +185,8 @@ impl GroupView {
                 blocking: g.state.blocking,
                 attached_to: g.state.attached_to,
                 protector: g.state.protector,
+                sector: g.state.sector,
+                stored_die_rolls: g.state.stored_die_rolls.clone(),
                 trace: chars.map(|c| c.trace.clone()).unwrap_or_default(),
                 abilities: chars.map(|c| c.abilities.clone()).unwrap_or_default(),
                 card_types: chars.map(|c| c.card_types.clone()).unwrap_or_default(),
@@ -148,7 +200,26 @@ impl GroupView {
                 chosen_modes: g.state.chosen_modes.clone(),
                 kicker_paid: g.state.kicker_paid,
                 cast_with_flashback: g.state.cast_with_flashback,
-                commander: g.state.commander,
+                commander: g.state.commander_id(),
+                unlocked: g.state.unlocked,
+                class_level: chars
+                    .filter(|c| c.subtypes.iter().any(|t| t.eq_ignore_ascii_case("Class")))
+                    .map_or(0, |_| g.state.class_level.max(1)),
+                solved: g.state.solved,
+                prepared: g.state.prepared,
+                turn_up_cost: None,
+                face_down_ward: g.state.face_down_ward,
+                doors: Vec::new(),
+                flipped: false,
+                merged: if g.state.face_down {
+                    Vec::new()
+                } else {
+                    g.state
+                        .merged
+                        .iter()
+                        .map(|part| part.kind.clone())
+                        .collect()
+                },
             },
         }
     }
@@ -178,6 +249,12 @@ pub struct PlayerSeatView {
     /// Whether this player has left the game: they lost or conceded (rule 800.4a).
     #[serde(default)]
     pub has_left: bool,
+    /// The player who controls this player during the turn that is under way (rule 724.1).
+    #[serde(default)]
+    pub controlled_by: Option<usize>,
+    /// The rad counters this player has (rule 729.1).
+    #[serde(default)]
+    pub rad_counters: u32,
 }
 
 /// Complete game view visible to a single seat (with hidden info masked).
@@ -215,7 +292,45 @@ pub struct SeatView {
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
     pub log: Vec<String>,
+    /// The most recent coin flips and die rolls, newest last, for the table to show.
+    #[serde(default)]
+    pub random_results: Vec<RandomResult>,
+    /// The monarch, when there is one (rule 726.1).
+    #[serde(default)]
+    pub monarch: Option<usize>,
+    /// Whether it is day or night, when it is either (rule 732.1).
+    #[serde(default)]
+    pub day_night: Option<crate::day_night::DayNight>,
     pub decision_index: usize,
+}
+
+/// What a recent random result is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum RandomKind {
+    Coin,
+    Die,
+}
+
+/// One coin flip or die roll the table shows (rules 705, 706).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct RandomResult {
+    pub seq: usize,
+    pub seat: usize,
+    pub kind: RandomKind,
+    /// The side a coin landed on.
+    pub coin: Option<mtg_ir::CoinSide>,
+    /// Whether the flipper won a called flip.
+    pub won: Option<bool>,
+    /// The number of sides of a die.
+    pub sides: u32,
+    /// The die's natural roll.
+    pub natural: u32,
+    /// The die's result after modifiers.
+    pub result: u32,
 }
 
 /// A player's full state in a full-information view.
@@ -237,6 +352,12 @@ pub struct PlayerFullView {
     /// Whether this player has left the game: they lost or conceded (rule 800.4a).
     #[serde(default)]
     pub has_left: bool,
+    /// The player who controls this player during the turn that is under way (rule 724.1).
+    #[serde(default)]
+    pub controlled_by: Option<usize>,
+    /// The rad counters this player has (rule 729.1).
+    #[serde(default)]
+    pub rad_counters: u32,
 }
 
 /// The characteristics one permanent has now, after every continuous effect (rule 613): the
@@ -295,6 +416,15 @@ pub struct FullView {
     /// going on it. A client that passes priority for a player holds it after a resolution.
     pub stack_just_resolved: bool,
     pub log: Vec<String>,
+    /// The most recent coin flips and die rolls, newest last, for the table to show.
+    #[serde(default)]
+    pub random_results: Vec<RandomResult>,
+    /// The monarch, when there is one (rule 726.1).
+    #[serde(default)]
+    pub monarch: Option<usize>,
+    /// Whether it is day or night, when it is either (rule 732.1).
+    #[serde(default)]
+    pub day_night: Option<crate::day_night::DayNight>,
     pub decision_index: usize,
 }
 
@@ -335,7 +465,8 @@ impl Game {
                 life: p.life.clone(),
                 mana_pool: p.mana_pool.clone(),
                 hand_count: p.hand.total_count(),
-                hand: if p.seat == viewer_seat {
+                // The controller of a player sees that player's hand (rule 724.4).
+                hand: if p.seat == viewer_seat || self.deciding_seat(p.seat) == viewer_seat {
                     Some(p.hand.groups.iter().map(GroupView::from_group).collect())
                 } else {
                     None
@@ -345,6 +476,8 @@ impl Game {
                 graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
+                controlled_by: self.player_control.get(p.seat).copied().flatten(),
+                rad_counters: p.rad_counters,
             })
             .collect();
 
@@ -366,10 +499,22 @@ impl Game {
                         Some(&self.compute_characteristics(g)),
                     );
                     view.state.art_source = self.displayed_copy_art(g);
+                    self.show_face_down_to_controller(g, viewer_seat, &mut view);
+                    self.show_doors(g, &mut view);
+                    self.show_flipped(g, &mut view);
                     view
                 })
                 .collect(),
-            stack: self.stack.runs.iter().map(GroupView::from_group).collect(),
+            stack: self
+                .stack
+                .runs
+                .iter()
+                .map(|g| {
+                    let mut view = GroupView::from_group(g);
+                    self.show_face_down_to_controller(g, viewer_seat, &mut view);
+                    view
+                })
+                .collect(),
             exile: self
                 .exile
                 .groups
@@ -401,7 +546,45 @@ impl Game {
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.seat_log(viewer_seat),
+            random_results: self.random_results(),
+            monarch: self.monarch,
+            day_night: self.day_night,
             decision_index: self.decision_log.len(),
+        }
+    }
+
+    /// A face-down spell or permanent shows its card only to its controller, who may look at
+    /// it at any time (rule 708.5), with what turning it face up costs.
+    fn show_flipped(&self, g: &Group, view: &mut GroupView) {
+        view.state.flipped = g.state.current_face == 1
+            && self
+                .get_card_def(&g.state.kind)
+                .is_some_and(|d| d.layout == mtg_ir::CardLayout::Flip);
+    }
+
+    fn show_doors(&self, g: &Group, view: &mut GroupView) {
+        self.with_card_def(&g.state.kind, |def| {
+            if !def.is_room() {
+                return;
+            }
+            view.state.doors = def
+                .faces
+                .iter()
+                .take(2)
+                .enumerate()
+                .map(|(i, f)| DoorView {
+                    name: f.name.clone(),
+                    unlocked: g.state.unlocked & (1 << i) != 0,
+                    cost: f.mana_cost.clone(),
+                })
+                .collect();
+        });
+    }
+
+    fn show_face_down_to_controller(&self, g: &Group, viewer_seat: usize, view: &mut GroupView) {
+        if g.state.face_down && self.effective_controller(g) == viewer_seat {
+            view.state.kind = Some(g.state.kind.clone());
+            view.state.turn_up_cost = self.turn_up_cost(g.id).map(|(cost, _)| cost);
         }
     }
 
@@ -418,6 +601,8 @@ impl Game {
                 graveyard: p.graveyard.runs.clone(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
+                controlled_by: self.player_control.get(p.seat).copied().flatten(),
+                rad_counters: p.rad_counters,
             })
             .collect();
 
@@ -470,6 +655,9 @@ impl Game {
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             log: self.full_log(),
+            random_results: self.random_results(),
+            monarch: self.monarch,
+            day_night: self.day_night,
             decision_index: self.decision_log.len(),
         }
     }
@@ -483,6 +671,7 @@ impl Game {
                 .source_card_id
                 .as_deref()
                 .map(|id| self.card_name(id))
+                .or_else(|| Self::inherent_source_name(ab.source_group_id).map(String::from))
                 .unwrap_or_else(|| "Ability".to_string()),
         }
     }
@@ -559,6 +748,33 @@ impl Game {
                     format!("Seat {} mulligans again ({count} in all)", seat + 1)
                 }
             }
+            LogEvent::CoinFlip { seat, result, won } => {
+                let side = match result {
+                    mtg_ir::CoinSide::Heads => "heads",
+                    mtg_ir::CoinSide::Tails => "tails",
+                };
+                let outcome = match won {
+                    Some(true) => " and wins the flip",
+                    Some(false) => " and loses the flip",
+                    None => "",
+                };
+                format!("Seat {} flips a coin: {side}{outcome}", seat + 1)
+            }
+            LogEvent::DieRoll {
+                seat,
+                sides,
+                natural,
+                result,
+            } => {
+                if natural == result {
+                    format!("Seat {} rolls a d{sides}: {result}", seat + 1)
+                } else {
+                    format!(
+                        "Seat {} rolls a d{sides}: {natural}, modified to {result}",
+                        seat + 1
+                    )
+                }
+            }
             LogEvent::Keep { seat } => {
                 format!("Seat {} keeps", seat + 1)
             }
@@ -627,6 +843,49 @@ impl Game {
             .iter()
             .map(|e| self.format_event(e, Some(viewer_seat)))
             .collect()
+    }
+
+    /// The last few coin flips and die rolls. `seq` counts them from the start of the game, so a
+    /// client can tell a new result from one it already showed.
+    pub fn random_results(&self) -> Vec<RandomResult> {
+        let all: Vec<RandomResult> = self
+            .log_events
+            .iter()
+            .filter_map(|e| match e {
+                LogEvent::CoinFlip { seat, result, won } => {
+                    Some((*seat, RandomKind::Coin, *result, *won, 0, 0))
+                }
+                LogEvent::DieRoll {
+                    seat,
+                    sides,
+                    natural,
+                    result,
+                } => Some((
+                    *seat,
+                    RandomKind::Die,
+                    mtg_ir::CoinSide::Heads,
+                    None,
+                    *sides,
+                    (*natural << 16) | *result,
+                )),
+                _ => None,
+            })
+            .enumerate()
+            .map(
+                |(seq, (seat, kind, side, won, sides, packed))| RandomResult {
+                    seq,
+                    seat,
+                    kind,
+                    coin: (kind == RandomKind::Coin).then_some(side),
+                    won,
+                    sides,
+                    natural: packed >> 16,
+                    result: packed & 0xffff,
+                },
+            )
+            .collect();
+        let skip = all.len().saturating_sub(8);
+        all.into_iter().skip(skip).collect()
     }
 
     pub fn full_log(&self) -> Vec<String> {

@@ -224,6 +224,7 @@ fn test_random_actions_cached_equals_freshly_computed() {
             &game.continuous_effects,
             game.catalog.as_ref(),
             &game.life_totals(),
+            game.monarch,
         );
 
         for g in &game.battlefield.groups {

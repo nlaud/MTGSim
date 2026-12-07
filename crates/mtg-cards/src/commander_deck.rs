@@ -24,6 +24,192 @@ fn has_type_word(type_line: &str, word: &str) -> bool {
         .any(|w| w.eq_ignore_ascii_case(word))
 }
 
+/// Canonical order of WUBRG color codes.
+const WUBRG: [&str; 5] = ["W", "U", "B", "R", "G"];
+
+fn push_color_code(out: &mut Vec<String>, code: &str) {
+    let upper = code.trim().to_ascii_uppercase();
+    if WUBRG.contains(&upper.as_str()) && !out.contains(&upper) {
+        out.push(upper);
+    }
+}
+
+fn color_word_to_code(word: &str) -> Option<&'static str> {
+    match word.trim().to_ascii_lowercase().as_str() {
+        "white" | "w" => Some("W"),
+        "blue" | "u" => Some("U"),
+        "black" | "b" => Some("B"),
+        "red" | "r" => Some("R"),
+        "green" | "g" => Some("G"),
+        _ => None,
+    }
+}
+
+/// Extracts color codes (W/U/B/R/G) from mana symbols inside `{...}` braces in text.
+/// Callers pass stripped text to ignore reminder text (rule 903.4c).
+pub fn extract_mana_symbol_colors(text: &str) -> Vec<String> {
+    let mut colors = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let after_open = &rest[open + 1..];
+        let Some(close) = after_open.find('}') else {
+            break;
+        };
+        let inside = &after_open[..close];
+        for part in inside.split('/') {
+            match part.trim().to_ascii_uppercase().as_str() {
+                "W" => push_color_code(&mut colors, "W"),
+                "U" => push_color_code(&mut colors, "U"),
+                "B" => push_color_code(&mut colors, "B"),
+                "R" => push_color_code(&mut colors, "R"),
+                "G" => push_color_code(&mut colors, "G"),
+                _ => {}
+            }
+        }
+        rest = &after_open[close + 1..];
+    }
+    colors
+}
+
+/// Extracts colors defined by a characteristic-defining ability like "<Name> is red and green"
+/// or "is all colors" (rules 604.3 and 903.4).
+fn extract_cda_colors(card_name: &str, oracle_text: &str) -> Vec<String> {
+    let mut colors = Vec::new();
+    let stripped = strip_reminder_text(oracle_text);
+    let folded_name = card_name.to_ascii_lowercase();
+    for raw_line in stripped.lines() {
+        let cleaned = raw_line.trim().trim_end_matches('.').to_ascii_lowercase();
+        if cleaned.is_empty() {
+            continue;
+        }
+        let rest = if let Some(r) = cleaned.strip_prefix(&format!("{folded_name} is ")) {
+            r
+        } else if let Some(r) = cleaned.strip_prefix("this creature is ") {
+            r
+        } else if let Some(r) = cleaned.strip_prefix("this spell is ") {
+            r
+        } else if let Some(r) = cleaned.strip_prefix("this card is ") {
+            r
+        } else {
+            continue;
+        };
+        if rest == "all colors" {
+            for c in WUBRG {
+                push_color_code(&mut colors, c);
+            }
+            continue;
+        }
+        let words: Vec<&str> = rest
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty() && *w != "and")
+            .collect();
+        if !words.is_empty() && words.iter().all(|w| color_word_to_code(w).is_some()) {
+            for w in words {
+                if let Some(c) = color_word_to_code(w) {
+                    push_color_code(&mut colors, c);
+                }
+            }
+        }
+    }
+    colors
+}
+
+/// Computes a card's color identity according to rule 903.4, 903.4c, 903.4d, and 903.4e:
+/// mana symbols in mana cost and non-reminder rules text across all faces/characteristics,
+/// plus color indicators / `colors` and characteristic-defining abilities.
+pub fn card_color_identity(card: &CardDetail) -> Vec<String> {
+    let mut colors = Vec::new();
+    for c in &card.color_identity {
+        push_color_code(&mut colors, c);
+    }
+    for c in &card.colors {
+        push_color_code(&mut colors, c);
+    }
+
+    let is_basic = has_type_word(&card.type_line, "basic");
+    for c in extract_mana_symbol_colors(&card.mana_cost) {
+        push_color_code(&mut colors, &c);
+    }
+    if !is_basic {
+        for c in extract_mana_symbol_colors(&strip_reminder_text(&card.oracle_text)) {
+            push_color_code(&mut colors, &c);
+        }
+    }
+    for c in extract_cda_colors(&card.name, &card.oracle_text) {
+        push_color_code(&mut colors, &c);
+    }
+
+    for face in &card.faces {
+        for c in extract_mana_symbol_colors(&face.mana_cost) {
+            push_color_code(&mut colors, &c);
+        }
+        for c in extract_mana_symbol_colors(&strip_reminder_text(&face.oracle_text)) {
+            push_color_code(&mut colors, &c);
+        }
+        for c in extract_cda_colors(&face.name, &face.oracle_text) {
+            push_color_code(&mut colors, &c);
+        }
+    }
+
+    colors.sort_by_key(|c| WUBRG.iter().position(|w| *w == c.as_str()).unwrap_or(99));
+    colors
+}
+
+/// Whether the card has a static ability causing a player to choose a color before the game begins
+/// (rule 903.4b).
+pub fn has_pregame_color_choice(card: &CardDetail) -> bool {
+    let check = |text: &str| {
+        let lower = strip_reminder_text(text).to_ascii_lowercase();
+        (lower.contains("before the game begins") && lower.contains("choose a color"))
+            || lower.contains("choose a color before the game begins")
+    };
+    check(&card.oracle_text) || card.faces.iter().any(|f| check(&f.oracle_text))
+}
+
+/// Deck construction exceptions granted ONLY while the card is designated as a deck's commander
+/// (rule 903.5e).
+#[derive(Debug, Default)]
+struct CommanderDeckExceptions {
+    /// Subtypes (lowercased) whose cards may have any color identity.
+    any_color_identity_subtypes: HashSet<String>,
+    /// Whether any basic land card may be included regardless of color identity.
+    allow_any_basic_lands: bool,
+}
+
+fn extract_commander_exceptions(card: &CardDetail) -> CommanderDeckExceptions {
+    let mut ex = CommanderDeckExceptions::default();
+    let mut scan_text = |text: &str| {
+        let stripped = strip_reminder_text(text);
+        for raw_line in stripped.lines() {
+            let lower = raw_line.trim().to_ascii_lowercase();
+            let is_commander_scoped = lower.contains("is your commander")
+                || lower.contains("with this commander")
+                || lower.contains("commander's deck");
+            if !is_commander_scoped {
+                continue;
+            }
+            if lower.contains("any basic land cards") {
+                ex.allow_any_basic_lands = true;
+            }
+            // Match "<subtype> cards of any color identity"
+            if let Some(idx) = lower.find(" cards of any color identity") {
+                let prefix = lower[..idx].trim();
+                if let Some(subtype) = prefix.split_whitespace().last() {
+                    let clean: String = subtype.chars().filter(|c| c.is_alphabetic()).collect();
+                    if !clean.is_empty() {
+                        ex.any_color_identity_subtypes.insert(clean);
+                    }
+                }
+            }
+        }
+    };
+    scan_text(&card.oracle_text);
+    for face in &card.faces {
+        scan_text(&face.oracle_text);
+    }
+    ex
+}
+
 pub fn is_eligible_commander(card: &CardDetail, allow_planeswalker: bool) -> bool {
     let lower = card.oracle_text.to_lowercase();
     if lower.contains("can be your commander") {
@@ -770,6 +956,7 @@ pub(crate) fn check_commander_rules(
     cmd_rules: &CommanderDeckRules,
     entry_details: &[EntryDetail],
     commander_count: u32,
+    commander_chosen_colors: &[&str],
     problems: &mut Vec<ValidationProblem>,
     illegal_lines: &mut HashSet<usize>,
 ) {
@@ -857,10 +1044,29 @@ pub(crate) fn check_commander_rules(
     // Color identity and basic land type checks
     if commander_count > 0 {
         let mut combined_identity = HashSet::new();
+        let mut exceptions = CommanderDeckExceptions::default();
+        let mut any_choice_commander = false;
         for cmd_entry in &commander_entries {
             if let Some(card) = &cmd_entry.card {
-                for c in &card.color_identity {
-                    combined_identity.insert(c.to_uppercase());
+                for c in card_color_identity(card) {
+                    combined_identity.insert(c);
+                }
+                if has_pregame_color_choice(card) {
+                    any_choice_commander = true;
+                }
+                let card_ex = extract_commander_exceptions(card);
+                exceptions
+                    .any_color_identity_subtypes
+                    .extend(card_ex.any_color_identity_subtypes);
+                if card_ex.allow_any_basic_lands {
+                    exceptions.allow_any_basic_lands = true;
+                }
+            }
+        }
+        if any_choice_commander {
+            for col in commander_chosen_colors {
+                if let Some(code) = color_word_to_code(col) {
+                    combined_identity.insert(code.to_string());
                 }
             }
         }
@@ -871,10 +1077,7 @@ pub(crate) fn check_commander_rules(
                 if entry.section == DeckSection::Deck
                     && let Some(card) = &entry.card
                 {
-                    let is_basic = card
-                        .type_line
-                        .split_whitespace()
-                        .any(|w| w.eq_ignore_ascii_case("Basic"));
+                    let is_basic = has_type_word(&card.type_line, "basic");
                     if is_basic {
                         for (blt, _) in get_basic_land_types(card) {
                             all_basic_land_types.insert(blt);
@@ -889,14 +1092,20 @@ pub(crate) fn check_commander_rules(
                 continue;
             }
             if let Some(card) = &entry.card {
+                let is_basic = has_type_word(&card.type_line, "basic");
+                let subtype_exempt = exceptions.any_color_identity_subtypes.iter().any(|sub| {
+                    has_type_word(&card.type_line, sub)
+                        || card.faces.iter().any(|f| has_type_word(&f.type_line, sub))
+                });
+                let basic_exempt = (exceptions.allow_any_basic_lands && is_basic)
+                    || (cmd_rules.colorless_commander_basics
+                        && combined_identity.is_empty()
+                        && is_basic
+                        && all_basic_land_types.len() <= 1);
                 let mut already_flagged = false;
                 let basic_types = get_basic_land_types(card);
                 for (blt, color) in &basic_types {
-                    if !combined_identity.contains(*color) {
-                        let is_basic = card
-                            .type_line
-                            .split_whitespace()
-                            .any(|w| w.eq_ignore_ascii_case("Basic"));
+                    if !combined_identity.contains(*color) && !subtype_exempt && !basic_exempt {
                         if cmd_rules.colorless_commander_basics
                             && combined_identity.is_empty()
                             && is_basic
@@ -920,14 +1129,15 @@ pub(crate) fn check_commander_rules(
                     }
                 }
 
-                if !already_flagged {
-                    for c in &card.color_identity {
-                        if !combined_identity.contains(&c.to_uppercase()) {
+                if !already_flagged && !subtype_exempt && !basic_exempt {
+                    let cid = card_color_identity(card);
+                    for c in &cid {
+                        if !combined_identity.contains(c) {
                             problems.push(line_problem(entry.line_number, format!(
                                     "Line {}: {} has color identity [{}] outside the commander's color identity (rule 903.5c).",
                                     entry.line_number,
                                     card.name,
-                                    card.color_identity.join(", ")
+                                    cid.join(", ")
                                 )));
                             illegal_lines.insert(entry.line_number);
                             break;
@@ -977,6 +1187,24 @@ pub(crate) fn check_companion_rules(
         }
 
         if let Some(card) = &comp_entry.card {
+            if deck_rules.commander.is_some()
+                && entry_details.iter().any(|e| {
+                    matches!(e.section, DeckSection::Deck | DeckSection::Commander)
+                        && e.card
+                            .as_ref()
+                            .is_some_and(|other| other.name.eq_ignore_ascii_case(&card.name))
+                })
+            {
+                problems.push(line_problem(
+                    comp_entry.line_number,
+                    format!(
+                        "Line {}: {} has the same name as a card in the starting deck or command zone (rule 903.11a).",
+                        comp_entry.line_number, card.name
+                    ),
+                ));
+                illegal_lines.insert(comp_entry.line_number);
+            }
+
             let cond_opt = parse_companion_condition(&card.oracle_text).or_else(|| {
                 card.faces
                     .iter()

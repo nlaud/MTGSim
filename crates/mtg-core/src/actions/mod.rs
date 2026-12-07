@@ -6,13 +6,17 @@
 //! `Game::execute_effect` resolves that effect itself.
 
 mod attach;
+mod become_copy;
+mod copy_effects;
 mod counter;
 mod create;
 mod destroy;
 mod discard;
 mod exile;
 mod exile_linked;
+mod flicker;
 mod mill;
+mod return_to_owner;
 mod sacrifice;
 mod tap;
 mod transform;
@@ -65,7 +69,47 @@ impl Game {
             Effect::Attach { .. } => self.action_attach(eff, controller, context, step_res),
             Effect::Unattach => self.action_unattach(eff, controller, context, step_res),
             Effect::Transform { .. } => self.action_transform(eff, controller, context, step_res),
+            Effect::BecomeCopy { .. } => {
+                self.action_become_copy(eff, controller, context, step_res)
+            }
             Effect::Flip { .. } => self.action_flip(eff, controller, context, step_res),
+            Effect::SetClassLevel { .. } => self.action_set_class_level(eff, context),
+            Effect::BecomeSolved => self.action_become_solved(context),
+            Effect::SetPrepared { prepared, .. } => {
+                self.action_set_prepared(eff, controller, context, *prepared)
+            }
+            Effect::RestartGame { .. } => self.action_restart_game(eff, controller, context),
+            Effect::BecomeDayNight { .. } => self.action_become_day_night(eff),
+            Effect::BecomeMonarch { .. } => self.action_become_monarch(eff, controller, context),
+            Effect::GetRadCounters { .. } => self.action_get_rad_counters(eff, controller, context),
+            Effect::RadiationCheck { .. } => self.action_radiation_check(eff, controller, context),
+            Effect::ControlPlayer { .. } => self.action_control_player(eff, controller, context),
+            Effect::EndTurnOrPhase { combat_only } => self.action_end_turn_or_phase(*combat_only),
+            Effect::StationCounters => self.action_station_counters(controller, context),
+            Effect::Flicker { .. } => self.action_flicker(eff, controller, context),
+            Effect::ReturnToHand { .. } | Effect::PutOnTopOfLibrary { .. } => {
+                self.action_return_to_owner(eff, controller, context, step_res)
+            }
+            Effect::OpenAttraction => self.open_attraction(controller),
+            Effect::Meld { .. } => self.action_meld(eff, controller, context),
+            Effect::UnlockDoor { .. } | Effect::LockDoor { .. } => {
+                self.action_room_door(eff, controller, context, step_res)
+            }
+            Effect::TurnFaceDown { .. } | Effect::TurnFaceUp { .. } | Effect::Manifest { .. } => {
+                self.action_face_down(eff, controller, context, step_res)
+            }
+            Effect::CopyForEachCouldTarget { .. } => {
+                self.action_copy_for_each_could_target(eff, controller, context, step_res)
+            }
+            Effect::CopyWithTarget { .. } => {
+                self.action_copy_with_target(eff, controller, context, step_res)
+            }
+            Effect::NoteCardName { .. } => self.action_note_card_name(context),
+            Effect::CastCopy { .. }
+            | Effect::CastCopyByName { .. }
+            | Effect::CastNotedCopy { .. } => {
+                self.action_cast_copy(eff, controller, context, step_res)
+            }
             _ => return false,
         }
         true

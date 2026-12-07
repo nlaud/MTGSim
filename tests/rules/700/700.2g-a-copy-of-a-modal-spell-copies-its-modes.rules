@@ -1,0 +1,23 @@
+rule 700.2
+rule 700.2g
+title A copy of a modal spell keeps the modes chosen for the original
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Charm" {R} Instant: Choose one -\n• You gain 3 life.\n• Each opponent loses 2 life.
+card "Test Echo Charm" {U} Instant: When you cast your next instant or sorcery spell this turn, copy that spell.
+
+test "the copy of a modal spell has the same mode as the original"
+    given seat 1 battlefield: Test Mountain x2, Test Island x1
+    and seat 1 hand: Test Echo Charm x1, Test Charm x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo Charm
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Charm modes 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+    and seat 2 life is 6

@@ -46,11 +46,6 @@ pub enum PendingEvent {
         as_enters_choice: Option<AsEntersChoice>,
         /// What the controller chose for `as_enters_choice` (rule 607.2d).
         chosen: Option<mtg_ir::ChosenValue>,
-        copy_of: Option<(
-            mtg_ir::CopiableValues,
-            Vec<mtg_ir::ContinuousModification>,
-            Option<crate::copy::ArtSource>,
-        )>,
     },
     ZoneChange {
         object: GroupId,
@@ -202,6 +197,11 @@ pub struct PendingEnterCopy {
     /// The values its controller may choose for an "as this enters, choose" ability instead of
     /// a copy (rule 607.2d). Empty while it chooses what to copy.
     pub choice_options: Vec<mtg_ir::ChosenValue>,
+    /// Counters an earlier copy effect's exception puts on it, lost if another copy effect
+    /// follows (rule 707.9e).
+    pub held_counters: Vec<(mtg_ir::obj_ref::CounterKind, mtg_ir::Value)>,
+    /// The linked triggered abilities of an earlier copy effect, lost if another follows.
+    pub held_linked: Vec<mtg_ir::ContinuousModification>,
 }
 
 /// State stored on the game while waiting for a player choice under Rule 616.1.
@@ -234,6 +234,7 @@ pub fn collect_active_replacement_effects(
                             chars.controller,
                             group.id,
                             &game.life_totals(),
+                            game.monarch,
                             &game.battlefield.groups,
                             &temp_chars,
                         ) {
@@ -690,6 +691,10 @@ fn describe_replacement(kind: &ReplacementKind) -> String {
         ReplacementKind::Counters { .. } => "The number of counters changes".into(),
         ReplacementKind::CantHappen { .. } => "Something can't happen".into(),
         ReplacementKind::PayLifeExileTop { .. } => "Life is not paid".into(),
+        ReplacementKind::AsTurnedFaceUp { .. } => "Counters as it is turned face up".into(),
+        ReplacementKind::RadiationGain => "Life is gained from radiation".into(),
+        ReplacementKind::CoinFlip { .. } => "The coin flip changes".into(),
+        ReplacementKind::DieRoll { .. } => "The die roll changes".into(),
     }
 }
 
@@ -1136,6 +1141,7 @@ impl Game {
     pub fn execute_final_event(&mut self, event: PendingEvent) {
         // A commander that would go to a hand or library may go to the command zone instead
         // (rule 903.9b), which its owner chooses first.
+        let event = self.astrotorium_redirect(event);
         if let Some(event) = self.intercept_commander_zone_change(event) {
             self.execute_final_event_inner(event);
         }
@@ -1150,7 +1156,6 @@ impl Game {
                 tapped,
                 counters,
                 chosen,
-                copy_of,
                 ..
             } => {
                 // A pile of identical tokens that enter together all get the same changes.
@@ -1169,9 +1174,6 @@ impl Game {
                         state.controller.0 = controller;
                     });
                     self.bump_characteristics_generation();
-                }
-                if let Some((copiable, exceptions, art)) = copy_of {
-                    self.install_enter_copy(object, controller, copiable, exceptions, art);
                 }
                 if tapped {
                     self.modify_battlefield_state(object, &pile, |state| {
@@ -1249,15 +1251,41 @@ impl Game {
                 };
 
                 if let Some(mut group) = moved_group {
+                    if to != ZoneId::Battlefield {
+                        self.reveal_if_face_down(&group.state);
+                    }
                     // What moves is a new object with no memory of its old zone (rule 400.7),
                     // except a permanent spell that becomes a permanent as it resolves.
-                    if !(from == ZoneId::Stack && to == ZoneId::Battlefield) {
+                    // A melded permanent that leaves is two cards: the second one is put into
+                    // the same zone (rule 713.8).
+                    let melded_partner = (from == ZoneId::Battlefield && to != ZoneId::Battlefield)
+                        .then(|| group.state.melded.clone())
+                        .flatten();
+                    let merged_top_is_token =
+                        matches!(group.state.kind, crate::object::ObjectKind::Token(_));
+                    let merged_components =
+                        if from == ZoneId::Battlefield && to != ZoneId::Battlefield {
+                            group.state.merged.clone()
+                        } else {
+                            Vec::new()
+                        };
+                    let meld_owner = group.state.owner.0;
+                    let enters_melded = from == ZoneId::Exile
+                        && to == ZoneId::Battlefield
+                        && group.state.melded.is_some();
+                    let permanent_spell_resolves =
+                        from == ZoneId::Stack && to == ZoneId::Battlefield;
+                    if !permanent_spell_resolves && !enters_melded {
                         group.state.become_new_object();
                     }
                     let mut landed: Option<GroupId> = None;
                     let mut saga_entered: Option<GroupId> = None;
                     match to {
                         ZoneId::Exile => {
+                            // The cards of a merged permanent get timestamps (rule 731.3b).
+                            if !merged_components.is_empty() {
+                                group.state.timestamp = crate::object::Stamp(self.gen_timestamp());
+                            }
                             let exile_gid = self.gen_group_id();
                             group.state.held_by = self.exile_hold;
                             landed =
@@ -1273,6 +1301,7 @@ impl Game {
                             ));
                         }
                         ZoneId::Graveyard(owner) => {
+                            self.note_graveyard_entry(owner, &group.state, &group.qty);
                             self.players[owner].graveyard.push_top(group);
                             landed = self.players[owner].graveyard.runs.first().map(|r| r.id);
                         }
@@ -1290,6 +1319,10 @@ impl Game {
                             landed = self.players[owner].library.runs.first().map(|r| r.id);
                         }
                         ZoneId::Battlefield => {
+                            // An effect may say under whose control the card enters.
+                            if let Some(seat) = self.entering_controller.take() {
+                                group.state.controller = crate::object::PlayerId(seat);
+                            }
                             let ctrl = group.state.controller.0;
                             // Rule 400.4a: an instant or sorcery card that would enter the
                             // battlefield remains in its previous zone.
@@ -1352,6 +1385,18 @@ impl Game {
                     }
                     if let Some(group) = landed {
                         self.lki.record_move(object, to, group);
+                    }
+                    if let Some(info) = melded_partner {
+                        self.place_meld_partner(&info, meld_owner, to);
+                    }
+                    if !merged_components.is_empty() {
+                        self.place_merged(
+                            &merged_components,
+                            meld_owner,
+                            to,
+                            merged_top_is_token,
+                            landed,
+                        );
                     }
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::ZoneChange { object, from, to },
@@ -1517,12 +1562,29 @@ impl Game {
                 qty,
                 ..
             } => {
-                if self
-                    .modify_battlefield_state(object, &qty, |state| {
-                        *state.counters.entry(counter).or_insert(Qty::ZERO) += &count;
-                    })
-                    .is_some()
-                {
+                let old_lore = self
+                    .battlefield
+                    .find(object)
+                    .and_then(|g| g.state.counters.get(&CounterKind::Lore))
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0);
+                if let Some(changed) = self.modify_battlefield_state(object, &qty, |state| {
+                    *state.counters.entry(counter).or_insert(Qty::ZERO) += &count;
+                }) {
+                    // A chapter ability triggers for every chapter number the lore counters
+                    // passed (rule 715.2b).
+                    if counter == CounterKind::Lore {
+                        let put = count.to_i64().unwrap_or(0);
+                        for chapter in (old_lore + 1)..=(old_lore + put) {
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::SagaChapter {
+                                    saga: changed,
+                                    chapter: Some(chapter as u32),
+                                },
+                                qty: Qty::ONE,
+                            });
+                        }
+                    }
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::Counters {
                             object,
@@ -1564,12 +1626,34 @@ impl Game {
                     .map_or(0, |g| g.state.controller.0);
                 self.creatures_attacked_this_turn(controller)
             }
+            Value::CommanderProperty { player, prop } => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.commander_property(player, controller, prop.clone())
+            }
+            Value::CommanderColorIdentityCount(player) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.commander_color_identity_count(player, controller)
+                    .unwrap_or(Qty::ZERO)
+            }
             Value::CardsDrawnThisTurn(player) => {
                 let controller = self
                     .battlefield
                     .find(object)
                     .map_or(0, |g| g.state.controller.0);
                 self.most_cards_drawn_this_turn(player, controller)
+            }
+            Value::PlayerStat { stat, player } => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.eval_player_stat(stat, player, controller)
             }
             Value::GreatestPower(filter) => {
                 let controller = self
@@ -1596,7 +1680,11 @@ impl Game {
                 if diff < Qty::ZERO { Qty::ZERO } else { diff }
             }
             Value::ChosenAmount => Qty::ZERO,
-            Value::EventAmount | Value::Property { .. } | Value::Count(_) => Qty::ONE,
+            Value::EventAmount
+            | Value::Property { .. }
+            | Value::Count(_)
+            | Value::DieResult
+            | Value::StoredDieSum => Qty::ONE,
         }
     }
 
@@ -1615,7 +1703,6 @@ impl Game {
             counters: Vec::new(),
             as_enters_choice: None,
             chosen: None,
-            copy_of: None,
         };
 
         let mut active = collect_active_replacement_effects(self, None);
@@ -1658,6 +1745,8 @@ impl Game {
                     exceptions,
                     candidates,
                     choice_options: Vec::new(),
+                    held_counters: Vec::new(),
+                    held_linked: Vec::new(),
                 });
                 return;
             }
@@ -1799,6 +1888,8 @@ impl Game {
                 exceptions: Vec::new(),
                 candidates: Vec::new(),
                 choice_options: Vec::new(),
+                held_counters: Vec::new(),
+                held_linked: Vec::new(),
             });
             return;
         }
@@ -1839,6 +1930,8 @@ impl Game {
                     exceptions: Vec::new(),
                     candidates: options,
                     choice_options: Vec::new(),
+                    held_counters: Vec::new(),
+                    held_linked: Vec::new(),
                 });
                 return;
             }
@@ -1881,6 +1974,8 @@ impl Game {
                     exceptions: Vec::new(),
                     candidates: Vec::new(),
                     choice_options: options,
+                    held_counters: Vec::new(),
+                    held_linked: Vec::new(),
                 });
                 return;
             }
@@ -1959,34 +2054,139 @@ impl Game {
         let pending = self.pending_enter_copy.take().ok_or_else(|| {
             crate::decision::DecisionError::InvalidDecision("No copy choice is pending".into())
         })?;
-        let ev = pending.event;
+        let mut ev = pending.event;
+        let mut held = pending.held_counters;
+        let mut held_linked = pending.held_linked;
+        // The counters of this copy effect's exception are put on it unless another copy
+        // effect follows (rule 707.9e).
+        let (linked, rest): (Vec<_>, Vec<_>) = pending
+            .exceptions
+            .into_iter()
+            .partition(|e| matches!(e, mtg_ir::ContinuousModification::LinkedTrigger { .. }));
+        let (own_counters, exceptions): (Vec<_>, Vec<_>) = rest
+            .into_iter()
+            .partition(|e| matches!(e, mtg_ir::ContinuousModification::EntersWithCounters { .. }));
+        let own_counters: Vec<_> = own_counters
+            .into_iter()
+            .filter_map(|e| match e {
+                mtg_ir::ContinuousModification::EntersWithCounters { counter, count } => {
+                    Some((counter, count))
+                }
+                _ => None,
+            })
+            .collect();
         if let Some(chosen) = choice {
             if !pending.candidates.contains(&chosen) {
-                let back = PendingEnterCopy {
+                let mut restored = exceptions;
+                restored.extend(linked);
+                restored.extend(own_counters.into_iter().map(|(counter, count)| {
+                    mtg_ir::ContinuousModification::EntersWithCounters { counter, count }
+                }));
+                self.pending_enter_copy = Some(PendingEnterCopy {
                     event: ev,
-                    exceptions: pending.exceptions,
+                    exceptions: restored,
                     candidates: pending.candidates,
                     choice_options: pending.choice_options,
-                };
-                self.pending_enter_copy = Some(back);
+                    held_counters: held,
+                    held_linked,
+                });
                 return Err(crate::decision::DecisionError::InvalidDecision(
                     "That permanent cannot be copied".into(),
                 ));
             }
+            // Another copy effect follows the earlier one, so its counters are lost.
+            held.clear();
+            held_linked.clear();
             let art = self.art_source_of_object(chosen);
-            if let (
-                Some(copiable),
-                PendingEvent::EntersBattlefield {
+            if let Some(copiable) = self.copiable_values_of(chosen) {
+                // A copied permanent that itself enters as a copy asks again (rule 707.9e).
+                let again = copiable.abilities.iter().find_map(|a| match a {
+                    mtg_ir::Ability::Static(sa) => match sa.replacement.as_ref().map(|r| &r.kind) {
+                        Some(ReplacementKind::EntersAsCopy { filter, exceptions }) => {
+                            Some((filter.clone(), exceptions.clone()))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                });
+                if let PendingEvent::EntersBattlefield {
                     object, controller, ..
-                },
-            ) = (self.copiable_values_of(chosen), &ev)
-            {
-                let (object, controller) = (*object, *controller);
-                self.install_enter_copy(object, controller, copiable, pending.exceptions, art);
+                } = &ev
+                {
+                    let (object, controller) = (*object, *controller);
+                    self.install_enter_copy(object, controller, copiable, exceptions, art);
+                    if let Some((filter, next_exceptions)) = again {
+                        let candidates =
+                            self.enter_copy_candidates(object, controller, filter.as_ref());
+                        if !candidates.is_empty() {
+                            let asker = self
+                                .battlefield
+                                .find(object)
+                                .map(|g| self.enters_as_copy_asker(&g.state))
+                                .unwrap_or_default();
+                            self.pending_request = Some(DecisionRequest::ChooseCopy {
+                                seat: controller,
+                                object,
+                                candidates: candidates.clone(),
+                                source_name: asker.source_name,
+                                text: asker.text,
+                            });
+                            self.pending_enter_copy = Some(PendingEnterCopy {
+                                event: ev,
+                                exceptions: next_exceptions,
+                                candidates,
+                                held_counters: own_counters.clone(),
+                                held_linked: linked.clone(),
+                                choice_options: Vec::new(),
+                            });
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+        }
+        held.extend(own_counters);
+        // "When you do": the linked triggers of the copy effect that was applied last.
+        let mut triggers = Vec::new();
+        if choice.is_some() {
+            triggers = linked;
+        } else {
+            triggers.extend(held_linked);
+        }
+        let entering = match &ev {
+            PendingEvent::EntersBattlefield {
+                object, controller, ..
+            } => Some((*object, *controller)),
+            _ => None,
+        };
+        if let PendingEvent::EntersBattlefield {
+            counters, object, ..
+        } = &mut ev
+        {
+            for (counter, count) in held {
+                let qty = self.eval_enters_count(&count, *object);
+                counters.push((counter, qty));
             }
         }
         self.pending_request = None;
         self.continue_enters(ev);
+        if let Some((object, controller)) = entering {
+            for t in triggers {
+                if let mtg_ir::ContinuousModification::LinkedTrigger { ability } = t {
+                    self.pending_triggers.push(crate::triggers::PendingTrigger {
+                        source_group_id: object,
+                        source_card_id: None,
+                        source_snapshot: None,
+                        ability_index: 0,
+                        ability: *ability,
+                        controller,
+                        trigger_context: Default::default(),
+                        qty: Qty::ONE,
+                        ordered: false,
+                    });
+                }
+            }
+        }
         self.after_enter_answer();
         // The spell that made the permanent has resolved, so its controller gets priority.
         self.priority_player = Some(self.active_player);

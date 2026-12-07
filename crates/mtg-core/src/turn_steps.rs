@@ -54,6 +54,7 @@ impl Game {
                     self.lki
                         .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
                     let new_gid = self.gen_group_id();
+                    self.note_graveyard_entry(seat, &split_group.state, &Qty::ONE);
                     self.players[seat].graveyard.push_top(Group::new(
                         new_gid,
                         Qty::ONE,
@@ -95,6 +96,8 @@ impl Game {
 impl Game {
     pub(crate) fn step_untap(&mut self) -> Option<DecisionRequest> {
         let active = self.active_player;
+        // Rule 703.4b: after the phasing action, the day or night designation may change.
+        self.check_day_night_change();
         let matching_ids: Vec<GroupId> = self
             .battlefield
             .groups
@@ -191,6 +194,7 @@ impl Game {
         self.declared_attackers_this_step = false;
         self.declared_blockers_this_step = false;
         self.blockers_declared_by.clear();
+        self.combat_defenders_by_attacker.clear();
         self.first_strike_damage_done = false;
         self.regular_damage_done = false;
         self.damage_assignments = None;
@@ -260,6 +264,25 @@ impl Game {
                 .map(|d| (*d, self.attack_tax(*d)))
                 .filter(|(_, tax)| *tax > 0)
                 .collect();
+            legal_attackers.retain(|&gid| {
+                self.battlefield.find(gid).is_some_and(|g| {
+                    let chars = self.compute_characteristics(g);
+                    defenders.iter().any(|&t| match t {
+                        crate::combat::AttackTarget::Player(def_seat) => {
+                            !chars.cant_attack_players.contains(&def_seat)
+                        }
+                        _ => true,
+                    })
+                })
+            });
+
+            if legal_attackers.is_empty() {
+                self.declared_attackers_this_step = true;
+                self.step = Step::EndOfCombat;
+                self.priority_player = None;
+                return None;
+            }
+
             let req = DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
                 legal_attackers,
@@ -446,6 +469,7 @@ impl Game {
         self.granted_triggers.retain(|gt| !gt.until_end_of_turn);
         self.battlefield.merge_equal_unpinned();
         self.attacks.clear();
+        self.combat_defenders_by_attacker.clear();
         self.blocks.clear();
         self.blocked_attackers.clear();
 
@@ -471,12 +495,16 @@ impl Game {
             self.priority_player = Some(seat);
             return Some(self.priority_request_or_triggers(seat));
         }
+        // The spells the turn's active player cast decide the next day or night check
+        // (rule 726.3a).
+        self.last_turn_spells = self.players[self.active_player].spells_cast_this_turn;
 
         // Empty all mana pools and reset per-turn counters
         for p in &mut self.players {
             p.mana_pool.empty();
             p.spells_cast_this_turn = 0;
             p.cards_drawn_this_turn = 0;
+            p.tally = crate::player_stats::TurnTally::default();
         }
 
         // Turn transition
@@ -518,6 +546,7 @@ impl Game {
         }
         // Every turn has its own number (rule 500.1), not every round.
         self.turn_number += 1;
+        self.begin_player_control();
         self.step = Step::Untap;
         self.phase = Phase::Beginning;
         self.lands_played_this_turn = 0;

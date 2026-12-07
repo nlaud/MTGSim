@@ -1,0 +1,29 @@
+rule 700.4
+rule 700.15
+title A creature dies only when it goes from the battlefield to a graveyard
+
+card "Test Mountain" Land - Mountain
+card "Test Dasher" {R} Creature - Goblin 1/1: Whenever ~ dies, you gain 3 life.
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Bonfire" {R} Sorcery: Discard a card.
+
+test "a creature that is destroyed dies"
+    given seat 1 battlefield: Test Mountain x2, Test Dasher x1
+    and seat 1 hand: Test Bolt x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Dasher"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13
+
+test "a creature card discarded from the hand does not die"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Bonfire x1, Test Dasher x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bonfire
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+    and seat 1 graveyard has Test Dasher x1

@@ -151,6 +151,9 @@ pub enum ReplacementKind {
         counter: CounterKind,
         count: Value,
     },
+    /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
+    /// not afterward (rule 708.11).
+    AsTurnedFaceUp { counter: CounterKind, count: Value },
     /// "As ~ enters, choose ..."
     AsEntersChoose { choice: AsEntersChoice },
     /// "You may have ~ enter the battlefield as a copy of [filter] [with exceptions]"
@@ -220,6 +223,26 @@ pub enum ReplacementKind {
     /// "If you would pay life while your library has at least that many cards in it, exile that
     /// many cards from the top of your library instead": the life is not paid.
     PayLifeExileTop { player: PlayerFilter },
+    /// "You gain life rather than lose life from radiation": the life the rad counters would
+    /// make the controller lose is gained instead (rule 729.1a).
+    RadiationGain,
+    /// Coin flip override (rule 705.3).
+    CoinFlip {
+        player: PlayerFilter,
+        #[serde(default)]
+        result: Option<crate::effect::CoinSide>,
+        #[serde(default)]
+        win: bool,
+    },
+    /// Die roll modifier offered by a permanent or effect (rule 706.2, 706.2a, 706.2b).
+    DieRoll {
+        player: PlayerFilter,
+        modifier: crate::effect::DieRollModifier,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        cost: Vec<crate::cost::Cost>,
+    },
 }
 
 /// A replacement or prevention effect (rules 614-616).

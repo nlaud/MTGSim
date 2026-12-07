@@ -157,6 +157,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shortcut_answers_keep_their_place_in_the_compact_form() {
+        let decisions = vec![
+            Decision::PassPriority,
+            Decision::RepeatRecorded {
+                times: "1000000".parse().unwrap(),
+            },
+            Decision::AcceptShortcut,
+            Decision::ShortenShortcut { times: 3u64.into() },
+            Decision::PassPriority,
+        ];
+        let compact = compress_decisions(&decisions);
+        assert_eq!(compact.len(), 5);
+        assert_eq!(expand_decisions(&compact), decisions);
+        let json = serde_json::to_string(&compact).unwrap();
+        let back: Vec<CompactDecision> = serde_json::from_str(&json).unwrap();
+        assert_eq!(expand_decisions(&back), decisions);
+    }
+
+    #[test]
     fn test_compact_decision_json_representations() {
         // {"action":"passPriority","count":5}
         let json1 = r#"{"action":"passPriority","count":5}"#;

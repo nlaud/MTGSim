@@ -1,0 +1,27 @@
+rule 706.5
+title Rolling two dice checks for doubles when both results are equal
+
+card "Test Island" Land - Island
+card "Test Twins Die" {1}{U} Sorcery: Roll two six-sided dice. If you rolled doubles, draw a card.
+
+test "rolling doubles triggers the bonus effect"
+    given next random results: 3, 3
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Twins Die x1
+    and seat 1 library: Test Island x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twins Die
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Island x1
+
+test "rolling different numbers does not count as doubles"
+    given next random results: 2, 5
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Twins Die x1
+    and seat 1 library: Test Island x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twins Die
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand is empty

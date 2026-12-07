@@ -12,7 +12,10 @@ import {
   MAX_STACKED_COPIES,
 } from '../cardStackUtils';
 import { activeEffects, getGroupCardInfo, zoomUrls } from './types';
+import { sectorName } from './boardPick';
+import type { BoardPick } from './boardPick';
 import { tileBadges } from './tileBadges';
+import { formatManaCost } from './manaCost';
 import { kindKey } from './zoneAnimation';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
@@ -38,11 +41,17 @@ interface BattlefieldTileProps {
   isSelectedBlocker?: boolean | undefined;
   /** How many objects of this pile are picked for a cost on the board, if any. */
   pickedQty?: Qty | undefined;
+  /** Which board pick is active, so picked badges can name a sector or party slot. */
+  boardPickKind?: BoardPick['kind'] | undefined;
   isManaClickable?: boolean | undefined;
   /** This tile is a chosen target of a spell that divides an amount: its part and buttons. */
   division?: DivisionControl | undefined;
   /** The player can activate a non-mana ability of this permanent now. */
   canActivate?: boolean | undefined;
+  /** The doors of a Room that the player can unlock now (0 left, 1 right). */
+  unlockableDoors?: readonly number[] | undefined;
+  /** The player clicked a locked door of this Room. */
+  onUnlockDoor?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The attacker being placed can attack this planeswalker or battle. */
   isAttackTarget?: boolean | undefined;
   /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
@@ -88,9 +97,12 @@ export function BattlefieldTile({
   isLegalBlocker = false,
   isSelectedBlocker = false,
   pickedQty,
+  boardPickKind,
   isManaClickable = false,
   division,
   canActivate = false,
+  unlockableDoors = [],
+  onUnlockDoor,
   isAttackTarget = false,
   attachments = [],
   legalTargetIds = [],
@@ -108,11 +120,15 @@ export function BattlefieldTile({
   const faceIndex = info.faceIndex ?? 0;
   const zoomSrcs = zoomUrls(info);
   const displayUrl = zoomSrcs[0] ?? null;
-  const artUrl = info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
+  // A face-down permanent always shows a card back on the table (rule 708.2a). Its controller
+  // still gets the real card in the hover zoom, since the seat view only sends it to them.
+  const faceDown = group.state.faceDown;
+  const artUrl =
+    !faceDown && info.printingId ? cardImageUrl(info.printingId, faceIndex, 'art') : null;
 
   const notes = activeEffects(group, info);
   const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
-    if (onHoverCard) {
+    if (onHoverCard && zoomSrcs.length > 0) {
       onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes);
     }
   };
@@ -152,6 +168,8 @@ export function BattlefieldTile({
 
   // A pile shows its count badge whenever it holds more than one copy.
   const showCount = isCountGreaterThan(group.qty, 1);
+  // The cards of a merged permanent below the topmost one (rule 731.2).
+  const mergedParts = 'merged' in group.state ? group.state.merged : [];
 
   const isClickable =
     isSandbox ||
@@ -212,8 +230,11 @@ export function BattlefieldTile({
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
     canActivate ? 'can-activate' : '',
+    group.state.faceDown ? 'face-down' : '',
+    'flipped' in group.state && group.state.flipped ? 'flipped' : '',
     isAttackTarget ? 'attack-target' : '',
-    attachments.length > 0 ? 'has-attachments' : '',
+    attachments.length > 0 || mergedParts.length > 0 ? 'has-attachments' : '',
+    mergedParts.length > 0 ? 'merged' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -231,6 +252,7 @@ export function BattlefieldTile({
       data-kind={kindKey(group.state.kind)}
       data-qty={group.qty}
       data-attachments={attachments.length > 0 ? attachments.length : undefined}
+      data-merged={mergedParts.length > 0 ? mergedParts.length + 1 : undefined}
       data-card-id={group.state.kind?.kind === 'card' ? group.state.kind.value : undefined}
       data-zoom={displayUrl ?? undefined}
       onMouseEnter={handleMouseEnter}
@@ -239,7 +261,7 @@ export function BattlefieldTile({
       onClick={handleClick}
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
-      aria-label={`${formatQty(group.qty)} ${info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
+      aria-label={`${formatQty(group.qty)} ${faceDown ? 'Face-down card' : info.name}${tapped ? ', tapped' : ''}${isAttacking ? ', attacking' : ''}`}
       style={
         {
           cursor: isClickable
@@ -247,14 +269,14 @@ export function BattlefieldTile({
               ? 'crosshair'
               : 'pointer'
             : 'default',
-          '--att-n': attachments.length,
+          '--att-n': attachments.length + mergedParts.length,
         } as CSSProperties
       }
     >
       {division && <DivisionStepper control={division} />}
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">
-        {attachments.length > 0 && (
+        {(attachments.length > 0 || mergedParts.length > 0) && (
           <div className="bf-attachments">
             {attachments.map((attached, index) => (
               <AttachedStrip
@@ -268,6 +290,18 @@ export function BattlefieldTile({
                 isTargetCandidate={legalTargetIds.includes(attached.id)}
                 onTileClick={onTileClick}
                 onMoveClick={onMoveClick}
+                onHoverCard={onHoverCard}
+                onHostHover={showHostZoom}
+              />
+            ))}
+            {mergedParts.map((part, index) => (
+              <MergedStrip
+                key={`${index.toString()}-${part.kind === 'card' ? part.value : 'token'}`}
+                group={group}
+                part={part}
+                index={attachments.length + index}
+                cardCache={cardCache}
+                tokenArt={tokenArt}
                 onHoverCard={onHoverCard}
                 onHostHover={showHostZoom}
               />
@@ -298,14 +332,50 @@ export function BattlefieldTile({
           >
             Why?
           </button>
-          {artUrl ? (
+          {faceDown ? (
+            <div className="facedown-back" aria-hidden="true" />
+          ) : artUrl ? (
             <img src={artUrl} alt={info.name} />
           ) : (
             <div className="art-ph" aria-hidden="true">
               {info.name.slice(0, 1).toUpperCase()}
             </div>
           )}
-          <div className="nm">{info.name}</div>
+          <div className="nm">{faceDown ? 'Face-down 2/2' : info.name}</div>
+          {faceDown && info.printingId !== null && (
+            <span className="facedown-eye" title="Face down: only you can see this card">
+              face down
+            </span>
+          )}
+          {'doors' in group.state && group.state.doors.length > 0 && (
+            <div className="bf-doors">
+              {group.state.doors.map((door, index) => {
+                const canUnlock = unlockableDoors.includes(index);
+                return (
+                  <button
+                    key={door.name}
+                    type="button"
+                    className={`bf-door ${door.unlocked ? 'unlocked' : 'locked'}${canUnlock ? ' can-unlock' : ''}`}
+                    data-door={index}
+                    disabled={door.unlocked || !canUnlock}
+                    title={
+                      door.unlocked
+                        ? `${door.name}: unlocked`
+                        : canUnlock
+                          ? `Unlock ${door.name} for ${door.cost ? formatManaCost(door.cost) : '0'}`
+                          : `${door.name}: locked`
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUnlockDoor?.(group, index);
+                    }}
+                  >
+                    {door.unlocked ? 'Open' : 'Locked'} {door.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="bf-badges">
             {group.state.counters.loyalty && (
               <span
@@ -320,11 +390,25 @@ export function BattlefieldTile({
                 {badge.text}
               </span>
             ))}
-            {pickedQty !== undefined && group.qty !== '1' && (
-              <span className="badge badge-picked" title={`${formatQty(pickedQty)} chosen`}>
-                {formatQty(pickedQty)} chosen
-              </span>
-            )}
+            {pickedQty !== undefined &&
+              (boardPickKind === 'sector' ? (
+                <span
+                  className="badge badge-picked"
+                  title={`Sector ${sectorName(Number(pickedQty) - 1)}`}
+                >
+                  {sectorName(Number(pickedQty) - 1)}
+                </span>
+              ) : boardPickKind === 'party' ? (
+                <span className="badge badge-picked" title={`${formatQty(pickedQty)} in party`}>
+                  {group.qty === '1' ? 'In party' : `${formatQty(pickedQty)} in party`}
+                </span>
+              ) : (
+                group.qty !== '1' && (
+                  <span className="badge badge-picked" title={`${formatQty(pickedQty)} chosen`}>
+                    {formatQty(pickedQty)} chosen
+                  </span>
+                )
+              ))}
             {group.state.counters.p1P1 && (
               <span
                 className="badge badge-counter badge-plus"
@@ -347,6 +431,55 @@ export function BattlefieldTile({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+interface MergedStripProps {
+  group: GroupView | Group;
+  /** The component of the merged permanent that this strip stands for. */
+  part: NonNullable<GroupView['state']['kind']>;
+  index: number;
+  cardCache: Record<string, CardDetail>;
+  tokenArt?: Record<string, string | null> | undefined;
+  onHoverCard?: CardZoomHandler | undefined;
+  /** Puts the zoom back on the host when the pointer leaves the strip. */
+  onHostHover: () => void;
+}
+
+/**
+ * A card of a merged permanent below the topmost card, drawn as a strip of its art and name
+ * under the tile, so the stack of cards shows on the table (rule 731.2).
+ */
+function MergedStrip({
+  group,
+  part,
+  index,
+  cardCache,
+  tokenArt,
+  onHoverCard,
+  onHostHover,
+}: MergedStripProps) {
+  const component = { ...group, state: { ...group.state, kind: part } } as GroupView | Group;
+  const info = getGroupCardInfo(component, cardCache, tokenArt);
+  const zoomSrcs = zoomUrls(info);
+  const artUrl = info.printingId ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'art') : null;
+  return (
+    <div
+      className="bf-attach bf-merged-part"
+      style={{ '--i': index } as CSSProperties}
+      data-merged-part={info.name}
+      title={`${info.name}, merged into this permanent`}
+      aria-label={`${info.name}, merged into this permanent`}
+      onMouseEnter={(e) => {
+        if (zoomSrcs.length > 0) {
+          onHoverCard?.(zoomSrcs, e.currentTarget.getBoundingClientRect(), []);
+        }
+      }}
+      onMouseLeave={onHostHover}
+    >
+      {artUrl ? <img src={artUrl} alt="" /> : <span className="art-ph" aria-hidden="true" />}
+      <span className="bf-attach-name">{info.name}</span>
     </div>
   );
 }

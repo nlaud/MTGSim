@@ -1,0 +1,79 @@
+rule 709.5
+rule 709.5a
+rule 709.5c
+rule 709.5d
+rule 709.5e
+rule 709.5h
+rule 709.5i
+rule 709.5j
+title A Room permanent has the name and text of its unlocked halves, and the cast half enters unlocked
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Hall" {2}{W} Enchantment - Room: Creatures you control get +1/+1.
+card "Test Cellar" {1}{B} Enchantment - Room: When you unlock this door, you gain 2 life.\nWhen you fully unlock this Room, you gain 5 life.
+card "Test Tutor" {B} Sorcery: Return target enchantment card from your graveyard to the battlefield.
+card "Test Smite" {B} Instant: Destroy target enchantment.
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+
+test "the half that was cast enters unlocked and gives its text, and the other half is locked"
+    given seat 1 battlefield: Test Plains x3, Test Bear x1
+    and seat 1 hand: Test Hall // Test Cellar x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    then Test Hall // Test Cellar has its left door unlocked
+    and Test Hall // Test Cellar has its right door locked
+    and Test Bear is 3/3
+    and seat 1 life is 20
+
+test "casting the right half unlocks it as the Room enters, and that triggers its unlock ability"
+    given seat 1 battlefield: Test Swamp x2, Test Bear x1
+    and seat 1 hand: Test Hall // Test Cellar x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cellar
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then Test Hall // Test Cellar has its right door unlocked
+    and Test Hall // Test Cellar has its left door locked
+    and Test Bear is 2/2
+    and seat 1 life is 12
+
+test "paying the unlock cost is a special action that adds the other half and fully unlocks the Room"
+    given seat 1 battlefield: Test Plains x6, Test Swamp x4, Test Bear x1
+    and seat 1 hand: Test Hall // Test Cellar x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 unlocks the right door of Test Hall // Test Cellar
+    and seat 1 orders triggers 0, 1
+    then the stack has Test Hall // Test Cellar
+    and Test Hall // Test Cellar has its right door unlocked
+    and Test Bear is 3/3
+    when all pass
+    and all pass
+    then seat 1 life is 17
+
+test "a Room that was not cast has neither half unlocked, no name and no text, but is still an enchantment"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 graveyard: Test Hall // Test Cellar x1
+    and seat 1 hand: Test Tutor x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Smite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tutor targeting seat 1 "Test Hall // Test Cellar"
+    and seat 1 pays automatically
+    and all pass
+    then Test Hall // Test Cellar has its left door locked
+    and Test Hall // Test Cellar has its right door locked
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Smite targeting seat 1 "Test Hall // Test Cellar"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Hall // Test Cellar x1

@@ -1,0 +1,119 @@
+rule 728.1
+rule 728.1a
+rule 728.2
+rule 728.3
+rule 728.4
+rule 728.5
+rule 728.5a
+title A restarted game starts over with all the cards, the controller of the effect starts, and cards the effect leaves in exile skip the new deck
+
+card "Test Plains" Land - Plains
+card "Test Filler" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test General" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Exiler" {W} Sorcery: Exile target creature.
+card "Test Reset" {W} Sorcery: Restart the game.
+card "Test Keepsake Reset" {W} Sorcery: Restart the game, leaving in exile all creature cards, then return those cards to the battlefield under your control.
+card "Test Exile Reset" {W} Sorcery: Restart the game, leaving in exile all creature cards.
+
+test "the game restarts with the controller of the effect as the starting player and every card in a library or hand"
+    given starting hand size: 2
+    and seat 1 battlefield: Test Bear x1
+    and seat 1 library: Test Bear x2
+    and seat 1 life: 5
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Reset x1
+    and seat 2 library: Test Filler x3
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Reset
+    and seat 2 pays automatically
+    and all pass
+    then the game is in the mulligan stage
+    and the starting player is seat 2
+    and seat 1 life is 20
+    and seat 1 battlefield has Test Bear x0
+    and seat 2 battlefield has Test Plains x0
+    and seat 1 hand has Test Bear x2
+    and seat 2 graveyard has Test Reset x0
+
+test "after the hands are kept the new game begins with the first turn"
+    given starting hand size: 2
+    and seat 1 library: Test Filler x4
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Reset x1
+    and seat 2 library: Test Filler x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Reset
+    and seat 2 pays automatically
+    and all pass
+    and all players keep their hands
+    then the game is in the play stage
+    and the starting player is seat 2
+
+test "a player with fewer cards than the opening hand loses at the first state-based action check"
+    given starting hand size: 7
+    and seat 1 library: Test Filler x3
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Reset x1
+    and seat 2 library: Test Filler x12
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Reset
+    and seat 2 pays automatically
+    and all pass
+    and all players keep their hands
+    then seat 1 has lost
+
+test "cards left in exile are not in the new deck and are put onto the battlefield under the controller's control"
+    given starting hand size: 2
+    and seat 1 exile: Test Bear x1
+    and seat 1 library: Test Filler x4
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Keepsake Reset x1
+    and seat 2 library: Test Filler x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Keepsake Reset
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 hand has Test Bear x0
+    and seat 1 hand has Test Filler x2
+    and seat 2 battlefield has Test Bear x0
+    when all players keep their hands
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Bear x0
+
+test "cards left in exile with nothing to return them stay in exile"
+    given starting hand size: 2
+    and seat 1 exile: Test Bear x1
+    and seat 1 library: Test Filler x4
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Exile Reset x1
+    and seat 2 library: Test Filler x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Exile Reset
+    and seat 2 pays automatically
+    and all pass
+    and all players keep their hands
+    then seat 1 exile has Test Bear x1
+    and seat 1 hand has Test Bear x0
+
+test "a commander left in exile does not begin in the command zone but stays the commander"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Exiler x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Exile Reset x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Exiler targeting seat 1 "Test General"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    then seat 1 exile has Test General x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Exile Reset
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 command has Test General x0
+    and seat 1 exile has Test General x1

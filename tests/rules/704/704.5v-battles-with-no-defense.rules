@@ -1,0 +1,34 @@
+rule 704.5v
+rule 704.5w
+title A battle with no defense counters is put into its owner's graveyard
+
+card "Test Smite" {R} Instant: Deals 3 damage to target battle.
+card "Test Fort" {2}{R} Battle - Siege defense 3: When this battle is defeated, you gain 4 life.
+card "Test Raid" {2}{R} Battle - Raid defense 3
+card "Test Mountain" Land - Mountain
+
+test "a non-Siege battle leaves when its defense is gone"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 battlefield: Test Raid x1
+    and seat 1 hand: Test Smite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smite targeting seat 1 "Test Raid"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Raid x1
+    and seat 1 battlefield has Test Mountain x1
+
+test "a Siege battle waits while an ability it started is on the stack"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 battlefield: Test Fort x1
+    and seat 1 hand: Test Smite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smite targeting seat 1 "Test Fort"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then the stack has Test Fort
+    and seat 1 battlefield has Test Fort x1
+    when all pass
+    then seat 1 life is 24
+    and seat 1 graveyard has Test Fort x1

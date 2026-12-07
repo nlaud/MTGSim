@@ -14,6 +14,8 @@ const COUNTER_NAMES: Record<CounterKind, string> = {
   lore: 'lore',
   shield: 'shield',
   stun: 'stun',
+  level: 'level',
+  charge: 'charge',
 };
 
 /** Formats an atomic value (fixed quantity or variable) for display in summaries. */
@@ -77,16 +79,21 @@ export function formatCosts(costs: Cost[]): string {
   return costs.map(formatCost).join(', ');
 }
 
+/** The effects that carry no details, in short, readable English. */
+const WORD_EFFECTS: Record<Extract<Effect, string>, string> = {
+  unattach: 'Unattach',
+  venture: 'Venture into the dungeon',
+  chooseColor: 'Choose a color',
+  eachPlayerChoosesParty: 'Each player chooses a party',
+  becomeSolved: 'Solve the Case',
+  stationCounters: 'Put charge counters on this',
+  openAttraction: 'Open an Attraction',
+};
+
 /** Summarizes an effect in short, readable English. */
 export function summarizeEffect(eff: Effect): string {
-  if (eff === 'unattach') {
-    return 'Unattach';
-  }
-  if (eff === 'venture') {
-    return 'Venture into the dungeon';
-  }
-  if (eff === 'chooseColor') {
-    return 'Choose a color';
+  if (typeof eff === 'string') {
+    return WORD_EFFECTS[eff];
   }
   if ('dealDamage' in eff) {
     return `Deal ${formatValue(eff.dealDamage.amount)} damage`;

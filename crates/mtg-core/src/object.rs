@@ -173,6 +173,13 @@ pub struct ObjectState {
     pub attached_to: Option<GroupId>,
     #[serde(default)]
     pub protector: Option<usize>,
+    /// The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
+    #[serde(default)]
+    pub sector: Option<u8>,
+    /// A Siege battle whose defeat has been announced and that waits for its triggered
+    /// abilities to leave the stack (rule 704.5v).
+    #[serde(default)]
+    pub defeated: bool,
     #[serde(default)]
     pub activations_this_turn: BTreeMap<usize, u32>,
     #[serde(default)]
@@ -212,6 +219,48 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub half_chosen: bool,
+    /// For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
+    /// for the right (rule 709.5c).
+    #[serde(default)]
+    pub unlocked: u8,
+    /// The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
+    /// level counts as level 1 (rule 717.2d).
+    #[serde(default)]
+    pub class_level: u32,
+    /// The solved designation of a Case (rule 720.3b): it stays until the permanent leaves the
+    /// battlefield and is not a copiable value.
+    #[serde(default)]
+    pub solved: bool,
+    /// The prepared designation of a permanent with a prepare spell (rule 723.3a).
+    #[serde(default)]
+    pub prepared: bool,
+    /// A copy of a prepare spell that waits in exile for as long as its permanent is prepared
+    /// (rule 723.3c).
+    #[serde(default)]
+    pub prepare_copy: bool,
+    /// A melded permanent: the other card of the pair and the combined back face it has
+    /// (rule 713.1a). The permanent is one object represented by two cards.
+    #[serde(default)]
+    #[ts(skip)]
+    pub melded: Option<MeldInfo>,
+    /// The other components of a merged permanent, from the one just under the topmost down
+    /// to the bottom. `kind` is the topmost component (rule 731.2).
+    #[serde(default)]
+    #[ts(skip)]
+    pub merged: Vec<MergedComponent>,
+    /// A creature spell cast with mutate: it targets a creature to merge with (rule 702.140a).
+    #[serde(default)]
+    #[ts(skip)]
+    pub mutating: bool,
+    /// A face-down permanent that was manifested or cloaked: it can be turned face up for its
+    /// mana cost when it is a creature card (rule 701.40).
+    #[serde(default)]
+    #[ts(skip)]
+    pub manifested: bool,
+    /// A face-down permanent with ward {2}: a disguised or cloaked one (rules 702.168, 701.58).
+    #[serde(default)]
+    #[ts(skip)]
+    pub face_down_ward: bool,
     /// Which commander this card is (rule 903.3): an index into the commanders of the game.
     /// The designation stays with the card through every zone change, and a copy of the card
     /// never has it (rule 903.3d).
@@ -246,9 +295,77 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub held_by: Option<GroupId>,
+    /// Color chosen for this commander before the game begins (rule 903.4b). Stays across zone changes.
+    #[serde(default)]
+    #[ts(skip)]
+    pub pregame_color: Option<mtg_ir::mana::Color>,
+    /// Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
+    #[serde(default)]
+    pub stored_die_rolls: Vec<(u32, u32)>,
+    /// The card whose name this permanent noted (rule 707.14).
+    #[serde(default)]
+    #[ts(skip)]
+    pub noted_card: Option<String>,
+}
+
+/// A component of a merged permanent other than the topmost one (rule 731.2). Each keeps the
+/// face it shows and whether it is face down (rules 731.2e, 731.2h and 731.2i).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MergedComponent {
+    pub kind: ObjectKind,
+    pub current_face: usize,
+    pub face_down: bool,
+    /// Which commander this component card is, if any (rules 903.3c and 903.9c).
+    #[serde(default)]
+    pub commander: Option<usize>,
+}
+
+/// The two cards of a melded permanent and its combined face (rule 713).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MeldInfo {
+    /// The card that is not the one named by the permanent's kind.
+    pub other: String,
+    /// The card whose face is the combined back face.
+    pub result: String,
+    /// Which commander the other card is, if any (rules 903.3b and 903.9c).
+    #[serde(default)]
+    pub other_commander: Option<usize>,
 }
 
 impl ObjectState {
+    /// Whether any kind of counter is on the object (rule 122.1).
+    pub fn has_counters(&self) -> bool {
+        self.counters.values().any(|q| !q.is_zero())
+    }
+
+    pub fn commander_ids(&self) -> Vec<usize> {
+        let mut ids = Vec::new();
+        if let Some(c) = self.commander {
+            ids.push(c);
+        }
+        if let Some(ref m) = self.melded
+            && let Some(c) = m.other_commander
+            && !ids.contains(&c)
+        {
+            ids.push(c);
+        }
+        for part in &self.merged {
+            if let Some(c) = part.commander
+                && !ids.contains(&c)
+            {
+                ids.push(c);
+            }
+        }
+        ids
+    }
+
+    /// The primary commander index represented by this object, if any (rules 903.3, 903.3b, 903.3c).
+    pub fn commander_id(&self) -> Option<usize> {
+        self.commander
+            .or_else(|| self.melded.as_ref().and_then(|m| m.other_commander))
+            .or_else(|| self.merged.iter().find_map(|c| c.commander))
+    }
+
     /// Forgets which face or half was chosen when casting, as the object leaves the stack or
     /// battlefield for another zone (rules 709.4, 712.8a, 718.3).
     pub fn reset_face(&mut self) {
@@ -257,6 +374,7 @@ impl ObjectState {
         self.cast_as_adventure = false;
         self.is_fused = false;
         self.half_chosen = false;
+        self.unlocked = 0;
         self.on_an_adventure = false;
     }
 
@@ -269,6 +387,7 @@ impl ObjectState {
         self.kind = old.kind;
         self.is_copy = old.is_copy;
         self.commander = old.commander;
+        self.pregame_color = old.pregame_color;
     }
 
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
@@ -294,6 +413,8 @@ impl ObjectState {
             blocking: None,
             attached_to: None,
             protector: None,
+            sector: None,
+            defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -312,10 +433,23 @@ impl ObjectState {
             chosen: None,
             put_with: None,
             held_by: None,
+            unlocked: 0,
+            class_level: 0,
+            solved: false,
+            prepared: false,
+            prepare_copy: false,
+            melded: None,
+            merged: Vec::new(),
+            mutating: false,
+            manifested: false,
+            face_down_ward: false,
             commander: None,
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            pregame_color: None,
+            stored_die_rolls: Vec::new(),
+            noted_card: None,
         }
     }
 
@@ -342,6 +476,8 @@ impl ObjectState {
             blocking: None,
             attached_to: None,
             protector: None,
+            sector: None,
+            defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -360,10 +496,23 @@ impl ObjectState {
             chosen: None,
             put_with: None,
             held_by: None,
+            unlocked: 0,
+            class_level: 0,
+            solved: false,
+            prepared: false,
+            prepare_copy: false,
+            melded: None,
+            merged: Vec::new(),
+            mutating: false,
+            manifested: false,
+            face_down_ward: false,
             commander: None,
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            pregame_color: None,
+            stored_die_rolls: Vec::new(),
+            noted_card: None,
         }
     }
 
@@ -390,6 +539,8 @@ impl ObjectState {
             blocking: None,
             attached_to: None,
             protector: None,
+            sector: None,
+            defeated: false,
             activations_this_turn: BTreeMap::new(),
             loyalty_activated_this_turn: false,
             triggers_this_turn: BTreeMap::new(),
@@ -408,10 +559,23 @@ impl ObjectState {
             chosen: None,
             put_with: None,
             held_by: None,
+            unlocked: 0,
+            class_level: 0,
+            solved: false,
+            prepared: false,
+            prepare_copy: false,
+            melded: None,
+            merged: Vec::new(),
+            mutating: false,
+            manifested: false,
+            face_down_ward: false,
             commander: None,
             venture_room: None,
             exiled_with: None,
             may_cast_by: None,
+            pregame_color: None,
+            stored_die_rolls: Vec::new(),
+            noted_card: None,
         }
     }
 

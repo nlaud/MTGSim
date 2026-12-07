@@ -887,6 +887,7 @@ name = "mtg-scenario"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "mtg-cards",
  "mtg-core",
  "mtg-ir",
  "mtg-text",

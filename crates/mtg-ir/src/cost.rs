@@ -28,4 +28,19 @@ pub enum Cost {
     Kicker(ManaCost),
     /// Flashback alternative cost (rule 702.34).
     Flashback(ManaCost),
+    /// Morph: a creature card may be cast face down for {3} and turned face up for this cost
+    /// (rule 702.37).
+    Morph(ManaCost),
+    /// Megamorph: as morph, and the creature gets a +1/+1 counter when turned face up with it
+    /// (rule 702.37b).
+    Megamorph(ManaCost),
+    /// Disguise: a card may be cast face down for {3} with ward {2}, and turned face up for
+    /// this cost (rule 702.168).
+    Disguise(ManaCost),
+    /// Station: tap another untapped creature you control; the ability puts charge counters
+    /// equal to its power on this permanent (rule 702.184).
+    Station,
+    /// Mutate: the spell may be cast for this cost as a mutating creature spell that merges with
+    /// a non-Human creature (rule 702.140a).
+    Mutate(ManaCost),
 }

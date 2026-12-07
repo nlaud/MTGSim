@@ -70,6 +70,15 @@ pub fn validate_deck(
     format: FormatKey,
     db: Option<&CardDatabase>,
 ) -> ValidationReport {
+    validate_deck_with_commander_colors(parsed, format, db, &[])
+}
+
+pub fn validate_deck_with_commander_colors(
+    parsed: &ParsedDecklist,
+    format: FormatKey,
+    db: Option<&CardDatabase>,
+    commander_colors: &[&str],
+) -> ValidationReport {
     let format_preset = format.format(2);
     let deck_rules = &format_preset.deck;
     let mut resolved_entries = Vec::new();
@@ -106,6 +115,9 @@ pub fn validate_deck(
     let mut distinct_oracle_ids = HashSet::new();
     let mut distinct_unknown_names = HashSet::new();
     let mut entry_details: Vec<EntryDetail> = Vec::new();
+    // Attraction cards form a deck of their own that does not count toward the deck size
+    // (rule 718.2).
+    let mut attraction_names: Vec<String> = Vec::new();
 
     for entry in &parsed.entries {
         match entry.section {
@@ -261,6 +273,17 @@ pub fn validate_deck(
                         is_restricted,
                     });
                     stats.total_qty += entry.quantity;
+                    if entry.section == DeckSection::Deck
+                        && card
+                            .type_line
+                            .split_whitespace()
+                            .any(|w| w.eq_ignore_ascii_case("Attraction"))
+                    {
+                        deck_count = deck_count.saturating_sub(entry.quantity);
+                        for _ in 0..entry.quantity {
+                            attraction_names.push(card.name.clone());
+                        }
+                    }
 
                     card_detail_opt = Some(card);
                 }
@@ -432,6 +455,21 @@ pub fn validate_deck(
         }
     }
 
+    // The Attraction deck of a constructed deck (rule 718.2a).
+    if !attraction_names.is_empty()
+        && let Some(message) =
+            mtg_core::attractions::attraction_deck_problem(&attraction_names, false)
+    {
+        problems.push(ValidationProblem {
+            target: "Attraction deck".to_string(),
+            line_number: None,
+            message,
+            is_unknown: false,
+            unknown_name: None,
+            candidates: None,
+        });
+    }
+
     // 4. Commander rules (eligibility, count, pair validation, color identity, basic land types)
     let mut illegal_lines = HashSet::new();
     if let Some(cmd_rules) = &deck_rules.commander {
@@ -440,6 +478,7 @@ pub fn validate_deck(
             cmd_rules,
             &entry_details,
             commander_count,
+            commander_colors,
             &mut problems,
             &mut illegal_lines,
         );
@@ -536,6 +575,31 @@ mod tests {
             "set": "tst",
             "collector_number": oracle_id,
         })
+    }
+
+    #[test]
+    fn attraction_cards_form_their_own_deck() {
+        let tmp = tempdir().expect("tempdir");
+        let db = CardDatabase::open(&tmp.path().join("cards.sqlite")).expect("open db");
+        let ride = make_test_card(
+            "00000000-0000-0000-0000-000000000020",
+            "Synthetic Ride",
+            "Artifact - Attraction",
+            "Visit - Gain 1 life.",
+            None,
+            None,
+            vec![],
+        );
+        db.insert_card_json(&ride).expect("insert");
+        let parsed = parse_decklist("2 Synthetic Ride");
+        let report = validate_deck(&parsed, FormatKey::Modern, Some(&db));
+        assert_eq!(report.totals.deck_count, 0);
+        assert!(
+            report
+                .problems
+                .iter()
+                .any(|p| p.target == "Attraction deck" && p.message.contains("minimum is 10"))
+        );
     }
 
     #[test]

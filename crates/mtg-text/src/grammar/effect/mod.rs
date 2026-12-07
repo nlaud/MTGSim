@@ -45,10 +45,101 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
         }
 
         let prev_pos = stream.checkpoint();
-        let sentence = parse_sentence(stream)?;
+        let mut sentence = parse_sentence(stream)?;
         if stream.pos() == prev_pos {
             return Err(ParseError::Unparsed(stream.remaining_span()));
         }
+
+        // Attach coin-flip outcome clauses ("If you win the flip, ...", "If you lose the flip, ...",
+        // "If it comes up heads, ...", "If it comes up tails, ...") onto `FlipCoin`.
+        if let Some(VerbAst::FlipCoin {
+            check_face_only,
+            on_win,
+            on_lose,
+            on_heads,
+            on_tails,
+            ..
+        }) = sentence.verbs.last_mut()
+        {
+            let mut saw_win_lose = false;
+            let mut saw_face = false;
+            while stream.has_more() {
+                while stream.peek_token() == Some(&Token::Period) {
+                    stream.next();
+                }
+                let cp_if = stream.checkpoint();
+                if !stream.match_word("if") {
+                    stream.restore(cp_if);
+                    break;
+                }
+                let cp_branch = stream.checkpoint();
+                let wins = stream.match_word("you")
+                    && stream.match_word("win")
+                    && (stream.match_word("the") || stream.match_word("that"))
+                    && stream.match_word("flip");
+                if !wins {
+                    stream.restore(cp_branch);
+                }
+                let loses = !wins
+                    && stream.match_word("you")
+                    && stream.match_word("lose")
+                    && (stream.match_word("the") || stream.match_word("that"))
+                    && stream.match_word("flip");
+                if !wins && !loses {
+                    stream.restore(cp_branch);
+                }
+                let branch = if wins {
+                    saw_win_lose = true;
+                    Some(&mut *on_win)
+                } else if loses {
+                    saw_win_lose = true;
+                    Some(&mut *on_lose)
+                } else if stream.match_word("it")
+                    && stream.match_word("comes")
+                    && stream.match_word("up")
+                {
+                    if stream.match_word("heads") {
+                        saw_face = true;
+                        Some(&mut *on_heads)
+                    } else if stream.match_word("tails") {
+                        saw_face = true;
+                        Some(&mut *on_tails)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                let Some(dest) = branch else {
+                    stream.restore(cp_if);
+                    break;
+                };
+                let _ = stream.match_exact_token(&Token::Comma);
+                dest.push(parse_sentence(stream)?);
+            }
+            if saw_face && !saw_win_lose {
+                *check_face_only = true;
+            }
+        }
+
+        // Attach "If you rolled doubles, ..." onto `RollDie` (rule 706.5).
+        if let Some(VerbAst::RollDie { on_doubles, .. }) = sentence.verbs.last_mut() {
+            let cp_dbl = stream.checkpoint();
+            while stream.peek_token() == Some(&Token::Period) {
+                stream.next();
+            }
+            if stream.match_word("if")
+                && stream.match_word("you")
+                && stream.match_word("rolled")
+                && stream.match_word("doubles")
+            {
+                let _ = stream.match_exact_token(&Token::Comma);
+                on_doubles.push(parse_sentence(stream)?);
+            } else {
+                stream.restore(cp_dbl);
+            }
+        }
+
         sentences.push(sentence);
     }
 

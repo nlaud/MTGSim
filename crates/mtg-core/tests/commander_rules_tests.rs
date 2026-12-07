@@ -53,6 +53,7 @@ fn seat(commanders: &[&str]) -> SeatDeck {
     SeatDeck {
         main: vec!["test-forest".to_string(); 60],
         commanders: commanders.iter().map(|c| c.to_string()).collect(),
+        commander_colors: Vec::new(),
         companion: None,
         outside: Vec::new(),
     }

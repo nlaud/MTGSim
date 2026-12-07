@@ -313,6 +313,29 @@ pub fn parse_line(
         }
     }
 
+    // Check for "Morph <cost>", "Megamorph <cost>" and "Disguise <cost>" (rules 702.37, 702.168)
+    for (word, make) in [
+        ("morph", CostAst::Morph as fn(_) -> CostAst),
+        ("megamorph", CostAst::Megamorph as fn(_) -> CostAst),
+        ("disguise", CostAst::Disguise as fn(_) -> CostAst),
+        ("mutate", CostAst::Mutate as fn(_) -> CostAst),
+    ] {
+        let cp_face_down = stream.checkpoint();
+        if stream.match_word(word) {
+            if let Some(Token::Mana(mc)) = stream.peek_token() {
+                let cost = mc.clone();
+                stream.next();
+                let _ = stream.match_exact_token(&Token::Period);
+                additional_costs.push(make(cost));
+                if !stream.has_more() {
+                    return Ok(None);
+                }
+            } else {
+                stream.restore(cp_face_down);
+            }
+        }
+    }
+
     // Check for "You may pay <cost> rather than pay this spell's mana cost"
     let cp_alt = stream.checkpoint();
     let is_alt = stream.match_word("you") && stream.match_word("may") && stream.match_word("pay");

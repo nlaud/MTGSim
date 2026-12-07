@@ -1,16 +1,15 @@
 use crate::parser::{ScenarioCmd, TargetArg};
+use crate::setup::{Script, check_effects};
 use anyhow::{Result, anyhow};
+use mtg_core::DecisionError;
 use mtg_core::combat::{BlockerDamage, CopyDamage, DamageAssignment};
 use mtg_core::decision::BlockAssignment;
 use mtg_core::{
-    CardDef, Decision, DecisionRequest, FormatConfig, FreeMulligan, Game, GameStage, GroupId,
-    ObjectKind, ObjectState, Phase, PlayerId, PriorityAction, Qty, SimpleCatalog, Step,
-    TargetChoice,
+    CardDef, Decision, DecisionRequest, Game, GameStage, GroupId, ObjectKind, ObjectState, Phase,
+    PlayerId, PriorityAction, Qty, Step, TargetChoice,
 };
 use mtg_ir::mana::ManaColor;
 use mtg_ir::obj_ref::CounterKind;
-use std::collections::HashMap;
-use std::sync::Arc;
 
 thread_local! {
     /// The group id noted by `remember seat N library top`.
@@ -28,165 +27,34 @@ pub fn run_scenario_commands_with_cards(
     cmds: Vec<ScenarioCmd>,
     extra_cards: Vec<(String, CardDef)>,
 ) -> Result<()> {
-    // 1. First pass: parse cards and populate catalog
-    let mut catalog = SimpleCatalog::new();
-    let mut card_name_to_id: HashMap<String, String> = HashMap::new();
-    for (name, def) in extra_cards {
-        card_name_to_id.insert(name, def.card_id.clone());
-        catalog.add(def);
-    }
-    let mut max_seat = 2usize;
-    let mut faces_by_name: HashMap<String, mtg_ir::CardFace> = HashMap::new();
-
-    for cmd in &cmds {
-        match cmd {
-            ScenarioCmd::Card(c) => {
-                let card_id = c.name.to_lowercase().replace(' ', "-");
-                let oracle = c.oracle_text.as_deref().map(|t| t.replace("\\n", "\n"));
-                let face = mtg_text::parse_card(
-                    &c.name,
-                    c.mana_cost.as_deref(),
-                    &c.type_line,
-                    oracle.as_deref(),
-                    c.power.as_deref(),
-                    c.toughness.as_deref(),
-                    c.loyalty.as_deref(),
-                    c.defense.as_deref(),
-                )
-                .map_err(|e| anyhow!("Failed to parse card '{}': {e}", c.name))?;
-
-                faces_by_name.insert(c.name.clone(), face.clone());
-                catalog.add(CardDef::from_face(card_id.clone(), face));
-                card_name_to_id.insert(c.name.clone(), card_id);
-            }
-            ScenarioCmd::MultiFace {
-                layout,
-                name,
-                faces,
-            } => {
-                let card_id = name.to_lowercase().replace(' ', "-");
-                let layout = mtg_ir::CardLayout::from_scryfall_layout(layout);
-                let parts = faces
-                    .iter()
-                    .map(|f| {
-                        faces_by_name
-                            .get(f)
-                            .cloned()
-                            .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let mut def = CardDef::with_faces(card_id.clone(), layout, parts);
-                def.name = name.clone();
-                catalog.add(def);
-                card_name_to_id.insert(name.clone(), card_id);
-            }
-            ScenarioCmd::SetLife { seat, .. }
-            | ScenarioCmd::SetMana { seat, .. }
-            | ScenarioCmd::ZoneSetup { seat, .. }
-            | ScenarioCmd::TurnSetup { seat, .. }
-            | ScenarioCmd::Activate { seat, .. }
-            | ScenarioCmd::ExpectLife { seat, .. }
-            | ScenarioCmd::ExpectCannotCast { seat, .. }
-            | ScenarioCmd::ExpectPiles { seat, .. }
-            | ScenarioCmd::ExpectPowerToughness { seat, .. }
-            | ScenarioCmd::ExpectSummoningSick { seat, .. }
-            | ScenarioCmd::StartOfTurn { seat }
-            | ScenarioCmd::ExpectMana { seat, .. }
-            | ScenarioCmd::ExpectZone { seat, .. }
-            | ScenarioCmd::ExpectZoneEmpty { seat, .. }
-            | ScenarioCmd::Concede { seat }
-            | ScenarioCmd::ExpectPlayerLost { seat }
-            | ScenarioCmd::ExpectDungeon { seat, .. }
-            | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
-            | ScenarioCmd::ExpectCanCast { seat, .. }
-            | ScenarioCmd::ExpectCannotBlock { seat, .. }
-            | ScenarioCmd::ExpectActivation { seat, .. }
-            | ScenarioCmd::ExpectDecisionKind { seat, .. }
-            | ScenarioCmd::As { seat, .. } => {
-                if *seat > max_seat {
-                    max_seat = *seat;
-                }
-            }
-            ScenarioCmd::ExpectCardTapped {
-                seat: Some(seat), ..
-            }
-            | ScenarioCmd::ExpectCounters {
-                seat: Some(seat), ..
-            }
-            | ScenarioCmd::ExpectDamage {
-                seat: Some(seat), ..
-            } => {
-                if *seat > max_seat {
-                    max_seat = *seat;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let mut attack_multiple_players = true;
-    let mut free_mulligan = FreeMulligan::Multiplayer;
-    for cmd in &cmds {
-        if let ScenarioCmd::Option { name, value } = cmd {
-            if name == "attack_multiple_players" {
-                attack_multiple_players = value.parse::<bool>()?;
-            } else if name == "free_mulligan" {
-                free_mulligan = match value.to_lowercase().as_str() {
-                    "never" => FreeMulligan::Never,
-                    "multiplayer" => FreeMulligan::Multiplayer,
-                    "always" => FreeMulligan::Always,
-                    _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
-                };
-            }
-        }
-    }
-
-    let catalog = Arc::new(catalog);
-
-    // 2. Build game instance
-    let config = FormatConfig {
-        player_count: max_seat,
-        starting_life: Qty::from(20),
-        starting_hand_size: 0,
-        attack_multiple_players,
-        free_mulligan,
-        ..FormatConfig::default()
+    let script = Script {
+        cards: cmds
+            .iter()
+            .filter_map(|c| match c {
+                ScenarioCmd::Card(card) => Some(card),
+                _ => None,
+            })
+            .collect(),
+        multifaces: cmds
+            .iter()
+            .filter(|c| matches!(c, ScenarioCmd::MultiFace { .. }))
+            .collect(),
+        steps: cmds.iter().collect(),
     };
-
-    let empty_decks = vec![Vec::new(); max_seat];
-    let mut game = Game::new(
-        config,
-        mtg_core::SeatDeck::from_mains(empty_decks),
-        42,
-        catalog.clone(),
-    )
-    .map_err(|e| anyhow!("Failed to create game: {e}"))?;
-
-    // Clear auto-drawn hands or libraries and start directly in Play stage
-    for p in &mut game.players {
-        p.library.runs.clear();
-        p.hand.groups.clear();
+    let mut game = script.build_game(extra_cards)?;
+    for idx in 0..script.steps.len() {
+        check_effects(&game)?;
+        script.run_step(&mut game, idx)?;
     }
-    game.stage = mtg_core::GameStage::Play;
-
-    // 3. Second pass: execute scenario commands
-    for cmd in &cmds {
-        // Every resolution is checked against what its effects promise (rule 608.2).
-        if let Some(mismatch) = game.effect_mismatches.first() {
-            return Err(anyhow!("Effect mismatch: {mismatch}"));
-        }
-        execute_step(&mut game, cmd)?;
-    }
-
-    if let Some(mismatch) = game.effect_mismatches.first() {
-        return Err(anyhow!("Effect mismatch: {mismatch}"));
-    }
-    Ok(())
+    check_effects(&game)
 }
 
 pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
     match cmd.clone() {
-        ScenarioCmd::Card(_) | ScenarioCmd::MultiFace { .. } | ScenarioCmd::Option { .. } => {}
+        ScenarioCmd::Card(_)
+        | ScenarioCmd::MultiFace { .. }
+        | ScenarioCmd::Option { .. }
+        | ScenarioCmd::ExpectFormatDeck { .. } => {}
         ScenarioCmd::As { seat, cmd } => {
             // Who holds priority is only known once the game has moved on from the last action.
             if matches!(*cmd, ScenarioCmd::Pass) && game.pending_request.is_none() {
@@ -197,7 +65,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let waiting = match (&*cmd, &game.pending_request) {
                 (ScenarioCmd::Damage { .. }, _) => None,
                 (
-                    ScenarioCmd::Attack { .. } | ScenarioCmd::Block { .. },
+                    ScenarioCmd::Attack { .. }
+                    | ScenarioCmd::AttackTargets { .. }
+                    | ScenarioCmd::AttackBattle { .. }
+                    | ScenarioCmd::Block { .. },
                     Some(DecisionRequest::Priority { .. }),
                 ) => None,
                 (_, request) => request.as_ref().and_then(|r| r.seat()),
@@ -214,14 +85,29 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::Concede { seat } => {
             let s = seat - 1;
-            game.submit(Decision::Concede { seat: s })
-                .map_err(|e| anyhow!("Failed to concede seat {seat}: {e}"))?;
+            game.submit(Decision::Concede { seat: s }).map_err(|e| {
+                anyhow::Error::new(e).context(format!("Failed to concede seat {seat}"))
+            })?;
         }
         ScenarioCmd::ExpectPlayerLost { seat } => {
             let s = seat - 1;
             if !game.players.get(s).is_some_and(|p| p.lost) {
                 return Err(anyhow!("Expected seat {seat} to have lost"));
             }
+        }
+        ScenarioCmd::SetDesignation(v) => {
+            game.day_night = match v.as_str() {
+                "day" => Some(mtg_core::day_night::DayNight::Day),
+                "night" => Some(mtg_core::day_night::DayNight::Night),
+                _ => None,
+            };
+        }
+        ScenarioCmd::SetMonarch { seat } => {
+            game.monarch = Some(seat - 1);
+            game.bump_characteristics_generation();
+        }
+        ScenarioCmd::SetRadCounters { seat, count } => {
+            game.players[seat - 1].rad_counters = count;
         }
         ScenarioCmd::SetLife { seat, life } => {
             let s = seat - 1;
@@ -248,10 +134,16 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     state.face_down = true;
                     state.face_down_viewer = Some(PlayerId(s));
                 }
+                if let Some(owner) = item.owner {
+                    state.owner = PlayerId(owner - 1);
+                    state.controller = PlayerId(s);
+                }
 
                 for (kind_str, count) in &item.counters {
                     let kind = match kind_str.to_lowercase().as_str() {
                         "+1/+1" | "p1p1" => CounterKind::P1P1,
+                        "level" => CounterKind::Level,
+                        "charge" => CounterKind::Charge,
                         "loyalty" => CounterKind::Loyalty,
                         "defense" => CounterKind::Defense,
                         "shield" => CounterKind::Shield,
@@ -314,12 +206,20 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     }
                     // Dungeon cards the seat owns outside the game (rule 309.2a).
                     "dungeons" => game.players[s].dungeons_outside.push(card_id.clone()),
+                    "attractions" => {
+                        // The Attraction deck waits in the command zone (rule 718.2).
+                        for _ in 0..item.qty {
+                            game.attraction_decks[s].push(state.clone());
+                        }
+                    }
+                    "commander" | "deck" | "sideboard" | "companion" => {}
                     _ => return Err(anyhow!("Unknown zone for setup: '{zone}'")),
                 }
             }
         }
         ScenarioCmd::TurnSetup { turn, step, seat } => {
             let same_turn = game.turn_number == turn as u32;
+            let new_turn = game.turn_number != turn as u32;
             game.turn_number = turn as u32;
             let (ph, st) = parse_step(&step)?;
             if game.step != st {
@@ -330,6 +230,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             game.phase = ph;
             game.step = st;
             game.active_player = ((turn as usize).saturating_sub(1)) % game.players.len();
+            if new_turn {
+                game.begin_player_control();
+            }
             game.priority_player = Some(seat - 1);
             game.consecutive_passes = 0;
             game.pending_request = None;
@@ -360,7 +263,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .or_else(|| find_card_in_graveyard(game, seat, &name))
                 .ok_or_else(|| anyhow!("Land '{name}' not found in seat {} hand", seat + 1))?;
             game.submit(Decision::PlayLand { group_id: gid })
-                .map_err(|e| anyhow!("Failed to play land '{name}': {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to play land '{name}'"))
+                })?;
         }
         ScenarioCmd::Cast {
             name,
@@ -380,11 +285,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .trim_end_matches(" (Prototype)")
                 .trim_end_matches(" (Kicked)")
                 .trim_end_matches(" (Alternative)")
+                .trim_end_matches(" (Face down)")
+                .trim_end_matches(" (Mutate)")
                 .to_string();
             let gid = find_card_in_hand(game, seat, &lookup)
                 .or_else(|| find_card_in_exile(game, seat, &lookup))
                 .or_else(|| find_card_in_graveyard(game, seat, &lookup))
                 .or_else(|| find_card_on_library_top(game, seat, &lookup))
+                .or_else(|| find_card_in_command_zone(game, seat, &lookup))
                 .ok_or_else(|| {
                     anyhow!(
                         "Spell '{name}' not found in seat {} hand, exile, or graveyard",
@@ -393,79 +301,102 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 })?;
 
             game.submit(Decision::CastSpell { group_id: gid })
-                .map_err(|e| anyhow!("Failed to cast spell '{name}': {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to cast spell '{name}'"))
+                })?;
 
             let mut req = game.advance();
-            loop {
-                match req {
-                    DecisionRequest::ChooseFace { ref options, .. } => {
-                        let chosen_idx = options
-                            .iter()
-                            .position(|opt| opt.name.eq_ignore_ascii_case(&name))
-                            .unwrap_or(0);
-                        game.submit(Decision::ChooseFace {
-                            choice_index: chosen_idx,
-                        })
-                        .map_err(|e| anyhow!("Failed to choose face for '{name}': {e}"))?;
-                        req = game.advance();
-                    }
-                    DecisionRequest::ChooseModes { .. } => {
-                        game.submit(Decision::ChooseModes {
-                            modes: modes.clone(),
-                        })
-                        .map_err(|e| anyhow!("Failed to choose modes for '{name}': {e}"))?;
-                        req = game.advance();
-                    }
-                    DecisionRequest::ChooseX { .. } => {
-                        let x_value = x.ok_or_else(|| anyhow!("'{name}' asks for X"))?;
-                        game.submit(Decision::ChooseX {
-                            x_value: Qty::from(x_value),
-                        })
-                        .map_err(|e| anyhow!("Failed to choose X for '{name}': {e}"))?;
-                        req = game.advance();
-                    }
-                    DecisionRequest::ChooseTargets { .. } if targets.is_empty() => break,
-                    DecisionRequest::ChooseTargets { .. } => {
-                        let mut chosen = Vec::new();
-                        for t in &targets {
-                            match t {
-                                TargetArg::Object {
-                                    seat: t_seat,
-                                    name: t_name,
-                                } => {
-                                    let t_gid = find_target_object(game, t_seat - 1, t_name)
-                                            .ok_or_else(|| anyhow!("Target object '{t_name}' not found on seat {} battlefield or stack", t_seat))?;
-                                    chosen.push(TargetChoice::Object(t_gid));
-                                }
-                                TargetArg::Player(p_seat) => {
-                                    chosen.push(TargetChoice::Player(PlayerId(p_seat - 1)));
-                                }
+            let cast_res: Result<()> = (|| {
+                loop {
+                    match req {
+                        DecisionRequest::ChooseFace { ref options, .. } => {
+                            let chosen_idx = options
+                                .iter()
+                                .position(|opt| opt.name.eq_ignore_ascii_case(&name))
+                                .unwrap_or(0);
+                            game.submit(Decision::ChooseFace {
+                                choice_index: chosen_idx,
+                            })
+                            .map_err(|e| {
+                                anyhow::Error::new(e)
+                                    .context(format!("Failed to choose face for '{name}'"))
+                            })?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseModes { .. } => {
+                            game.submit(Decision::ChooseModes {
+                                modes: modes.clone(),
+                            })
+                            .map_err(|e| {
+                                anyhow::Error::new(e)
+                                    .context(format!("Failed to choose modes for '{name}'"))
+                            })?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseX { .. } => {
+                            let x_value = x.ok_or_else(|| anyhow!("'{name}' asks for X"))?;
+                            game.submit(Decision::ChooseX {
+                                x_value: Qty::from(x_value),
+                            })
+                            .map_err(|e| {
+                                anyhow::Error::new(e)
+                                    .context(format!("Failed to choose X for '{name}'"))
+                            })?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseTargets { .. } if targets.is_empty() => break,
+                        DecisionRequest::ChooseTargets { .. } => {
+                            let mut chosen = Vec::new();
+                            for t in &targets {
+                                chosen.push(resolve_target_arg(game, t)?);
+                            }
+                            game.submit(Decision::ChooseTargets { targets: chosen })
+                                .map_err(|e| {
+                                    anyhow::Error::new(e)
+                                        .context(format!("Failed to choose targets for '{name}'"))
+                                })?;
+                            req = game.advance();
+                        }
+                        DecisionRequest::ChooseSacrifice { count, .. } => {
+                            if let Some(ref sac_name) = sacrifice {
+                                let sac_gid = find_card_on_battlefield(game, seat, sac_name)
+                                    .ok_or_else(|| {
+                                        anyhow!(
+                                            "Sacrifice target '{sac_name}' not found on seat {} battlefield",
+                                            seat + 1
+                                        )
+                                    })?;
+                                game.submit(Decision::ChooseSacrifice {
+                                    choices: vec![(sac_gid, count)],
+                                })
+                                .map_err(|e| {
+                                    anyhow::Error::new(e)
+                                        .context(format!("Failed to choose sacrifice for '{name}'"))
+                                })?;
+                                req = game.advance();
+                            } else {
+                                break;
                             }
                         }
-                        game.submit(Decision::ChooseTargets { targets: chosen })
-                            .map_err(|e| anyhow!("Failed to choose targets for '{name}': {e}"))?;
-                        req = game.advance();
-                    }
-                    DecisionRequest::ChooseSacrifice { count, .. } => {
-                        if let Some(ref sac_name) = sacrifice {
-                            let sac_gid = find_card_on_battlefield(game, seat, sac_name)
-                                    .ok_or_else(|| anyhow!("Sacrifice target '{sac_name}' not found on seat {} battlefield", seat + 1))?;
-                            game.submit(Decision::ChooseSacrifice {
-                                choices: vec![(sac_gid, count)],
-                            })
-                            .map_err(|e| anyhow!("Failed to choose sacrifice for '{name}': {e}"))?;
-                            req = game.advance();
-                        } else {
+                        DecisionRequest::PayMana { .. } if auto_pay => {
+                            game.submit(Decision::PayMana { auto: true }).map_err(|e| {
+                                anyhow::Error::new(e)
+                                    .context(format!("Failed to auto-pay mana for '{name}'"))
+                            })?;
                             break;
                         }
+                        _ => break,
                     }
-                    DecisionRequest::PayMana { .. } if auto_pay => {
-                        game.submit(Decision::PayMana { auto: true })
-                            .map_err(|e| anyhow!("Failed to auto-pay mana for '{name}': {e}"))?;
-                        break;
-                    }
-                    _ => break,
                 }
+                Ok(())
+            })();
+            if let Err(err) = cast_res {
+                if err.downcast_ref::<DecisionError>().is_some()
+                    && game.submit(Decision::CancelCast).is_ok()
+                {
+                    let _ = game.advance();
+                }
+                return Err(err);
             }
         }
         ScenarioCmd::Activate {
@@ -532,7 +463,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 qty: act_qty,
                 color_choices,
             })
-            .map_err(|e| anyhow!("Failed to activate ability on '{name}': {e}"))?;
+            .map_err(|e| {
+                anyhow::Error::new(e).context(format!("Failed to activate ability on '{name}'"))
+            })?;
 
             if let Some(DecisionRequest::ChooseCrew { power, options, .. }) =
                 game.pending_request.clone()
@@ -552,8 +485,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     choices.push((gid, Qty::from(take)));
                     needed -= take * each;
                 }
-                game.submit(Decision::ChooseCrew { choices })
-                    .map_err(|e| anyhow!("Failed to choose a crew for '{name}': {e}"))?;
+                game.submit(Decision::ChooseCrew { choices }).map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to choose a crew for '{name}'"))
+                })?;
             }
 
             if let Some(DecisionRequest::ChooseSacrifice { count, .. }) =
@@ -568,7 +502,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 game.submit(Decision::ChooseSacrifice {
                     choices: vec![(sac_gid, count)],
                 })
-                .map_err(|e| anyhow!("Failed to choose sacrifice for '{name}': {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e)
+                        .context(format!("Failed to choose sacrifice for '{name}'"))
+                })?;
             }
 
             // With no targets given, the question waits for a later command, as for a cast.
@@ -581,27 +518,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 return Ok(());
             }
             if let Some(DecisionRequest::ChooseTargets { .. }) = &game.pending_request {
-                let mut chosen_targets = Vec::new();
-                for target_arg in targets {
-                    let choice = match target_arg {
-                        TargetArg::Object {
-                            seat: t_seat,
-                            name: t_name,
-                        } => {
-                            let t_gid = find_card_on_battlefield(game, t_seat - 1, &t_name)
-                                .ok_or_else(|| {
-                                    anyhow!("Target '{t_name}' not found on seat {t_seat}")
-                                })?;
-                            TargetChoice::Object(t_gid)
-                        }
-                        TargetArg::Player(t_seat) => TargetChoice::Player(PlayerId(t_seat - 1)),
-                    };
-                    chosen_targets.push(choice);
-                }
+                let chosen_targets = targets
+                    .iter()
+                    .map(|t| resolve_target_arg(game, t))
+                    .collect::<Result<Vec<_>>>()?;
                 game.submit(Decision::ChooseTargets {
                     targets: chosen_targets,
                 })
-                .map_err(|e| anyhow!("Failed to choose targets for ability on '{name}': {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e)
+                        .context(format!("Failed to choose targets for ability on '{name}'"))
+                })?;
             }
 
             if let Some(DecisionRequest::PayMana { .. }) = &game.pending_request
@@ -611,8 +538,84 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .and_then(|p| p.activation.as_ref())
                     .is_some()
             {
-                game.submit(Decision::PayMana { auto: true })
-                    .map_err(|e| anyhow!("Failed to pay mana for ability on '{name}': {e}"))?;
+                game.submit(Decision::PayMana { auto: true }).map_err(|e| {
+                    anyhow::Error::new(e)
+                        .context(format!("Failed to pay mana for ability on '{name}'"))
+                })?;
+            }
+        }
+        ScenarioCmd::AttackBattle {
+            attacker,
+            battle,
+            refused,
+        } => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let seat = game.active_player;
+            let gid = find_card_on_battlefield(game, seat, &attacker)
+                .ok_or_else(|| anyhow!("Attacker '{attacker}' not found"))?;
+            let battle_gid = (0..game.players.len())
+                .find_map(|s| find_card_on_battlefield(game, s, &battle))
+                .ok_or_else(|| anyhow!("Battle '{battle}' not found"))?;
+            let attacks = vec![(
+                gid,
+                Qty::from(1),
+                mtg_core::AttackTarget::Battle(battle_gid),
+            )];
+            match (refused, game.submit(Decision::DeclareAttackers { attacks })) {
+                (false, Err(e)) => return Err(anyhow!("Failed to declare attackers: {e}")),
+                (true, Ok(())) => {
+                    return Err(anyhow!(
+                        "The attack on '{battle}' was accepted, expected a refusal"
+                    ));
+                }
+                _ => {}
+            }
+        }
+        ScenarioCmd::AttackTargets {
+            attacks: wanted,
+            refused,
+        } => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let seat = game.active_player;
+            let mut attacks = Vec::with_capacity(wanted.len());
+            for (name, qty, target) in &wanted {
+                let gid = find_card_on_battlefield(game, seat, name).ok_or_else(|| {
+                    anyhow!(
+                        "Attacker '{name}' not found on seat {} battlefield",
+                        seat + 1
+                    )
+                })?;
+                let resolved_target = match target {
+                    crate::parser::ScenarioAttackTarget::Seat(s) => {
+                        mtg_core::AttackTarget::Player(s - 1)
+                    }
+                    crate::parser::ScenarioAttackTarget::Planeswalker(pw) => {
+                        let pw_gid = (0..game.players.len())
+                            .find_map(|s| find_card_on_battlefield(game, s, pw))
+                            .ok_or_else(|| anyhow!("Planeswalker '{pw}' not found"))?;
+                        mtg_core::AttackTarget::Planeswalker(pw_gid)
+                    }
+                    crate::parser::ScenarioAttackTarget::Battle(b) => {
+                        let b_gid = (0..game.players.len())
+                            .find_map(|s| find_card_on_battlefield(game, s, b))
+                            .ok_or_else(|| anyhow!("Battle '{b}' not found"))?;
+                        mtg_core::AttackTarget::Battle(b_gid)
+                    }
+                };
+                attacks.push((gid, Qty::from(*qty), resolved_target));
+            }
+            match (refused, game.submit(Decision::DeclareAttackers { attacks })) {
+                (false, Err(e)) => return Err(anyhow!("Failed to declare attackers: {e}")),
+                (true, Ok(())) => {
+                    return Err(anyhow!(
+                        "Attacks {wanted:?} were accepted, expected a refusal"
+                    ));
+                }
+                _ => {}
             }
         }
         ScenarioCmd::Attack {
@@ -833,14 +836,14 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 Decision::StopRecording
             };
             game.submit(decision)
-                .map_err(|e| anyhow!("Failed to change the recording: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to change the recording"))?;
         }
         ScenarioCmd::Repeat(times) => {
             if game.pending_request.is_none() {
                 let _ = game.advance();
             }
             game.submit(Decision::RepeatRecorded { times })
-                .map_err(|e| anyhow!("Failed to repeat the recording: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to repeat the recording"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ExpectDraw => match &game.stage {
@@ -853,12 +856,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         },
         ScenarioCmd::CancelCast => {
             game.submit(Decision::CancelCast)
-                .map_err(|e| anyhow!("Failed to cancel the cast: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to cancel the cast"))?;
         }
         ScenarioCmd::AutoPay => {
             if let Some(DecisionRequest::PayMana { .. }) = game.pending_request {
                 game.submit(Decision::PayMana { auto: true })
-                    .map_err(|e| anyhow!("Failed to auto-pay: {e}"))?;
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to auto-pay"))?;
             }
         }
         ScenarioCmd::OrderTriggers(order) => {
@@ -868,7 +871,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             game.submit(Decision::OrderTriggers {
                 order: order.clone(),
             })
-            .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
+            .map_err(|e| anyhow::Error::new(e).context("Failed to order triggers"))?;
         }
         ScenarioCmd::Pass => {
             if game.pending_request.is_none() {
@@ -877,17 +880,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     game.submit(Decision::OrderTriggers {
                         order: (0..groups.len()).collect(),
                     })
-                    .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to order triggers"))?;
                     let _ = game.advance();
                 }
             }
             if let Some(DecisionRequest::OrderTriggers { groups, .. }) = &game.pending_request {
                 let order = (0..groups.len()).collect();
                 game.submit(Decision::OrderTriggers { order })
-                    .map_err(|e| anyhow!("Failed to order triggers: {e}"))?;
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to order triggers"))?;
             } else {
                 game.submit(Decision::PassPriority)
-                    .map_err(|e| anyhow!("Failed to pass priority: {e}"))?;
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to pass priority"))?;
             }
             let _ = game.advance();
         }
@@ -909,7 +912,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 }
             }
             game.submit(Decision::ChooseTargets { targets: chosen })
-                .map_err(|e| anyhow!("Failed to choose targets: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose targets"))?;
         }
         ScenarioCmd::ExpectRefusedTargets(targets) => {
             let chosen = targets
@@ -960,18 +963,6 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 return Err(anyhow!(
                     "Slot {slot} offers {offered:?}, expected {expected:?}"
                 ));
-            }
-        }
-        ScenarioCmd::ExpectRefused(inner) => {
-            if game.pending_request.is_none() {
-                let _ = game.advance();
-            }
-            let before = game.pending_request.clone();
-            if execute_step(game, &inner).is_ok() {
-                return Err(anyhow!("The engine accepted a step it should refuse"));
-            }
-            if game.pending_request != before {
-                return Err(anyhow!("A refused step changed the question"));
             }
         }
         ScenarioCmd::ExpectSeenHand {
@@ -1071,7 +1062,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 order.push(gid);
             }
             game.submit(Decision::OrderLibraryCards { order })
-                .map_err(|e| anyhow!("Failed to arrange the library: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to arrange the library"))?;
             let _ = game.advance();
         }
         ScenarioCmd::RememberLibraryTop(seat) => {
@@ -1126,6 +1117,30 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
+        ScenarioCmd::AnswerShortcut { shorten } => {
+            let decision = match shorten {
+                Some(times) => Decision::ShortenShortcut { times },
+                None => Decision::AcceptShortcut,
+            };
+            game.submit(decision)
+                .map_err(|e| anyhow::Error::new(e).context("Failed to answer the shortcut"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectRefused(inner) => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let before = game.pending_request.clone();
+            match execute_step(game, &inner) {
+                Ok(()) => return Err(anyhow!("The engine let a refused step happen")),
+                // Only a refusal by the engine counts, not a typo or a step for the wrong seat.
+                Err(e) if e.downcast_ref::<DecisionError>().is_some() => {}
+                Err(e) => return Err(e.context("The step failed, but not by an engine refusal")),
+            }
+            if game.pending_request != before {
+                return Err(anyhow!("A refused step changed the question"));
+            }
+        }
         ScenarioCmd::ExpectCancelRefused => {
             let before = game.pending_request.clone();
             if game.submit(Decision::CancelCast).is_ok() {
@@ -1133,6 +1148,67 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             }
             if game.pending_request != before {
                 return Err(anyhow!("A refused cancel changed the question"));
+            }
+        }
+        ScenarioCmd::MulliganAnswer(answer) => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let decision = match answer {
+                crate::parser::MulliganAnswer::Keep => Decision::Keep,
+                crate::parser::MulliganAnswer::Mulligan => Decision::Mulligan,
+                crate::parser::MulliganAnswer::Bottom(n) => {
+                    let Some(DecisionRequest::LondonMulliganBottom { count, cards, .. }) =
+                        game.pending_request.clone()
+                    else {
+                        return Err(anyhow!("No question about the bottom of the library"));
+                    };
+                    if count != n {
+                        return Err(anyhow!("The game asks for {count} cards, not {n}"));
+                    }
+                    Decision::LondonMulliganBottom {
+                        card_ids: cards.into_iter().take(n).collect(),
+                    }
+                }
+            };
+            game.submit(decision).map_err(|e| {
+                let text = format!(
+                    "Failed to answer the opening hand: {e} (stage {:?}, question {:?})",
+                    game.stage, game.pending_request
+                );
+                anyhow::Error::new(e).context(text)
+            })?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectActiveSeat(seat) => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            if game.active_player != seat - 1 {
+                return Err(anyhow!(
+                    "Seat {} is the active player (turn {}, {:?}), expected seat {seat}",
+                    game.active_player + 1,
+                    game.turn_number,
+                    game.step
+                ));
+            }
+        }
+        ScenarioCmd::KeepHands => {
+            let mut guard = 0;
+            while matches!(
+                game.pending_request,
+                Some(DecisionRequest::Mulligan { .. }) | None
+            ) && game.stage == GameStage::Mulligan
+                && guard < 16
+            {
+                if game.pending_request.is_none() {
+                    let _ = game.advance();
+                    continue;
+                }
+                game.submit(Decision::Keep)
+                    .map_err(|e| anyhow::Error::new(e).context("Failed to keep a hand"))?;
+                let _ = game.advance();
+                guard += 1;
             }
         }
         ScenarioCmd::KeepLegend(index) => {
@@ -1143,15 +1219,16 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             let keep = *options
                 .get(index.saturating_sub(1))
                 .ok_or_else(|| anyhow!("The legend rule question has no pile {index}"))?;
-            game.submit(Decision::ChooseLegend { keep })
-                .map_err(|e| anyhow!("Failed to keep a legendary permanent: {e}"))?;
+            game.submit(Decision::ChooseLegend { keep }).map_err(|e| {
+                anyhow::Error::new(e).context("Failed to keep a legendary permanent")
+            })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseAttachment(seat, name) => {
             let target = find_card_on_battlefield(game, seat - 1, &name)
                 .ok_or_else(|| anyhow!("Permanent '{name}' to enchant not found on seat {seat}"))?;
             game.submit(Decision::ChooseAttachment { target })
-                .map_err(|e| anyhow!("Failed to choose what to enchant: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose what to enchant"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseAttackTarget(seat, name) => {
@@ -1174,7 +1251,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 }
             };
             game.submit(Decision::ChooseAttackTarget { target })
-                .map_err(|e| anyhow!("Failed to choose what to attack: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose what to attack"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ExpectCombatState {
@@ -1217,7 +1294,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         ScenarioCmd::ChooseDungeon(name) => {
             let card_id = name.to_lowercase().replace(' ', "-");
             game.submit(Decision::ChooseDungeon { card_id })
-                .map_err(|e| anyhow!("Failed to choose a dungeon: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a dungeon"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseRoom(name) => {
@@ -1232,7 +1309,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .and_then(|d| d.face.rooms.iter().position(|r| r.name == name))
                 .ok_or_else(|| anyhow!("Room '{name}' not found in the dungeon"))?;
             game.submit(Decision::ChooseRoom { room })
-                .map_err(|e| anyhow!("Failed to choose a room: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a room"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ExpectDungeon { seat, dungeon } => {
@@ -1279,7 +1356,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     )
                 })?;
             game.submit(Decision::ChooseDamageSource { source })
-                .map_err(|e| anyhow!("Failed to choose the source of damage: {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context("Failed to choose the source of damage")
+                })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseReplacement(name) => {
@@ -1292,7 +1371,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .position(|o| o.source_name.eq_ignore_ascii_case(&name))
                 .ok_or_else(|| anyhow!("No effect of '{name}' is among the options"))?;
             game.submit(Decision::ChooseReplacement { option_index })
-                .map_err(|e| anyhow!("Failed to choose the replacement effect: {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context("Failed to choose the replacement effect")
+                })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseGraveyardCards(names) => {
@@ -1318,7 +1399,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 choices.push(id);
             }
             game.submit(Decision::ChooseGraveyardCards { choices })
-                .map_err(|e| anyhow!("Failed to choose the cards: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose the cards"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseNamed(option) => {
@@ -1329,7 +1410,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 game.submit(Decision::ChooseX {
                     x_value: Qty::from(amount),
                 })
-                .map_err(|e| anyhow!("Failed to choose the amount {amount}: {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to choose the amount {amount}"))
+                })?;
                 let _ = game.advance();
                 return Ok(());
             }
@@ -1354,8 +1437,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .iter()
                 .position(|value| label(value) == option)
                 .ok_or_else(|| anyhow!("'{option}' is not one of the options"))?;
-            game.submit(Decision::ChooseNamed { choice })
-                .map_err(|e| anyhow!("Failed to choose '{option}': {e}"))?;
+            game.submit(Decision::ChooseNamed { choice }).map_err(|e| {
+                anyhow::Error::new(e).context(format!("Failed to choose '{option}'"))
+            })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseCopy(choice) => {
@@ -1368,12 +1452,13 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 None => None,
             };
             game.submit(Decision::ChooseCopy { choice })
-                .map_err(|e| anyhow!("Failed to choose what to copy: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose what to copy"))?;
             let _ = game.advance();
         }
         ScenarioCmd::PassAll => {
             let had_stack = !game.stack.runs.is_empty();
-            let had_combat = !game.attacks.is_empty() || game.step.phase() == Phase::Combat;
+            let had_combat = (!game.attacks.is_empty() || game.step.phase() == Phase::Combat)
+                && game.step != Step::EndOfCombat;
             let mut passes = 0;
             while passes < 100 {
                 if had_stack
@@ -1396,6 +1481,10 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     break;
                 }
                 let req = game.advance();
+                // Nobody passes in the end of combat step yet: the next step of the test does.
+                if had_combat && game.step == Step::EndOfCombat {
+                    break;
+                }
                 match req {
                     DecisionRequest::Priority { .. } => {
                         game.submit(Decision::PassPriority)?;
@@ -1429,12 +1518,39 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
         }
         ScenarioCmd::DivideAmount(parts) => {
             game.submit(Decision::ChooseDivision { parts })
-                .map_err(|e| anyhow!("Failed to divide the amount: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to divide the amount"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseCommandZone(move_it) => {
+            game.submit(Decision::ChooseCommandZone { move_it })
+                .map_err(|e| {
+                    anyhow::Error::new(e).context("Failed to answer the command zone question")
+                })?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::TakeCompanion => {
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
+            let seat = game.priority_player.unwrap_or(game.active_player);
+            let group_id = game
+                .outside_game
+                .groups
+                .iter()
+                .find(|g| g.state.owner.0 == seat)
+                .map(|g| g.id)
+                .ok_or_else(|| anyhow!("No companion outside the game for seat {}", seat + 1))?;
+            game.submit(Decision::TakeCompanion { group_id })
+                .map_err(|e| {
+                    anyhow::Error::new(e).context("Failed to take companion from outside the game")
+                })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseOptional(accept) => {
             game.submit(Decision::ChooseOptional { accept })
-                .map_err(|e| anyhow!("Failed to answer the optional ability: {e}"))?;
+                .map_err(|e| {
+                    anyhow::Error::new(e).context("Failed to answer the optional ability")
+                })?;
             let _ = game.advance();
         }
         ScenarioCmd::Discard(names) => {
@@ -1452,12 +1568,303 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 );
             }
             game.submit(Decision::Discard { card_ids })
-                .map_err(|e| anyhow!("Failed to discard: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to discard"))?;
             let _ = game.advance();
+        }
+        ScenarioCmd::SeparatePilesStep(first_pile) => {
+            game.submit(Decision::SeparatePiles { first_pile })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to separate piles"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseSectorStep(sectors) => {
+            let Some(DecisionRequest::ChooseSector { creatures, .. }) =
+                game.pending_request.clone()
+            else {
+                return Err(anyhow!("No sector question is pending"));
+            };
+            let mut rest = sectors.into_iter();
+            let mut answer = Vec::new();
+            for (gid, n) in creatures {
+                let picks: Vec<u8> = (0..n).map(|_| rest.next().unwrap_or(0)).collect();
+                answer.push((gid, picks));
+            }
+            game.submit(Decision::ChooseSector { sectors: answer })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose sectors"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectSector { name, sector } => {
+            let want = match sector.as_str() {
+                "alpha" => Some(0u8),
+                "beta" => Some(1),
+                "gamma" => Some(2),
+                _ => None,
+            };
+            let found = game.battlefield.groups.iter().any(|g| {
+                game.object_name(&g.state).eq_ignore_ascii_case(&name) && g.state.sector == want
+            });
+            if !found {
+                return Err(anyhow!("No '{name}' is in the {sector} sector"));
+            }
+        }
+        ScenarioCmd::ChoosePartyStep(names) => {
+            let mut creatures = Vec::new();
+            for name in &names {
+                let seat = game
+                    .pending_request
+                    .as_ref()
+                    .and_then(|r| r.seat())
+                    .ok_or_else(|| anyhow!("No decision is pending"))?;
+                let group = game
+                    .battlefield
+                    .groups
+                    .iter()
+                    .find(|g| {
+                        game.effective_controller(g) == seat
+                            && game.object_name(&g.state).eq_ignore_ascii_case(name)
+                            && creatures.iter().filter(|c| **c == g.id).count()
+                                < g.qty.to_usize().unwrap_or(1)
+                    })
+                    .ok_or_else(|| anyhow!("Seat {} has no '{name}' for the party", seat + 1))?;
+                creatures.push(group.id);
+            }
+            game.submit(Decision::ChooseParty { creatures })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a party"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseFaceStep(name) => {
+            let Some(DecisionRequest::ChooseFace { options, .. }) = &game.pending_request else {
+                return Err(anyhow!("No face choice is pending"));
+            };
+            let choice_index = options
+                .iter()
+                .position(|opt| opt.name.eq_ignore_ascii_case(&name))
+                .ok_or_else(|| anyhow!("No face named '{name}' among the options"))?;
+            game.submit(Decision::ChooseFace { choice_index })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a face"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::SpecialStep { name, door } => {
+            let seat = game.priority_player.unwrap_or(game.active_player);
+            let group = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| {
+                    game.effective_controller(g) == seat
+                        && group_has_name(game, g, &name)
+                        && (door.is_some() || g.state.face_down)
+                })
+                .ok_or_else(|| anyhow!("Seat {} controls no '{name}'", seat + 1))?;
+            let special = match door {
+                Some(door) => mtg_core::decision::SpecialActionKind::UnlockDoor { door },
+                None => mtg_core::decision::SpecialActionKind::TurnFaceUp,
+            };
+            game.submit(Decision::Special {
+                group_id: group.id,
+                special,
+            })
+            .map_err(|e| {
+                anyhow::Error::new(e)
+                    .context(format!("Failed to take the special action on '{name}'"))
+            })?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseDoorStep(door) => {
+            game.submit(Decision::ChooseDoor { door })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a door"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectSeesHand {
+            seat,
+            of_seat,
+            sees,
+        } => {
+            let view = game.seat_view(seat - 1);
+            let shown = view
+                .players
+                .get(of_seat - 1)
+                .is_some_and(|p| p.hand.is_some());
+            if shown != sees {
+                return Err(anyhow!(
+                    "Seat {seat} {} the hand of seat {of_seat}, expected the opposite",
+                    if shown { "sees" } else { "does not see" }
+                ));
+            }
+        }
+        ScenarioCmd::ExpectSees { seat, name, sees } => {
+            let view = game.seat_view(seat - 1);
+            let shown = if let Some(gid) = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| group_has_name(game, g, &name))
+                .map(|g| g.id)
+            {
+                view.battlefield
+                    .iter()
+                    .find(|g| g.id == gid)
+                    .is_some_and(|g| g.state.kind.is_some())
+            } else if let Some(gid) = game
+                .command
+                .groups
+                .iter()
+                .find(|g| group_has_name(game, g, &name))
+                .map(|g| g.id)
+            {
+                view.command
+                    .iter()
+                    .find(|g| g.id == gid)
+                    .is_some_and(|g| g.state.kind.is_some())
+            } else {
+                return Err(anyhow!(
+                    "No '{name}' on the battlefield or in the command zone"
+                ));
+            };
+            if shown != sees {
+                return Err(anyhow!(
+                    "Seat {seat} {} the card of '{name}', expected the opposite",
+                    if shown { "sees" } else { "does not see" }
+                ));
+            }
+        }
+        ScenarioCmd::ExpectSeesFlipped {
+            seat,
+            name,
+            flipped,
+        } => {
+            let view = game.seat_view(seat - 1);
+            let gid = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| group_has_name(game, g, &name))
+                .map(|g| g.id)
+                .ok_or_else(|| anyhow!("No '{name}' on the battlefield"))?;
+            let shown = view
+                .battlefield
+                .iter()
+                .find(|g| g.id == gid)
+                .is_some_and(|g| g.state.flipped);
+            if shown != flipped {
+                return Err(anyhow!(
+                    "Seat {seat} sees '{name}' as {}, expected {}",
+                    if shown { "flipped" } else { "unflipped" },
+                    if flipped { "flipped" } else { "unflipped" }
+                ));
+            }
+        }
+        ScenarioCmd::ExpectLogLine { seat, text } => {
+            let log = game.seat_log(seat - 1);
+            if !log.iter().any(|line| line.contains(&text)) {
+                return Err(anyhow!(
+                    "Seat {seat} log has no line with '{text}'; it has {log:?}"
+                ));
+            }
+        }
+        ScenarioCmd::ExpectFaceDown { name, face_down } => {
+            let group = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| group_has_name(game, g, &name))
+                .ok_or_else(|| anyhow!("No '{name}' on the battlefield"))?;
+            if group.state.face_down != face_down {
+                return Err(anyhow!(
+                    "'{name}' is face {}, expected face {}",
+                    if group.state.face_down { "down" } else { "up" },
+                    if face_down { "down" } else { "up" }
+                ));
+            }
+        }
+        ScenarioCmd::ExpectFaceDownCount { seat, count } => {
+            let actual: usize = game
+                .battlefield
+                .groups
+                .iter()
+                .filter(|g| g.state.face_down && game.effective_controller(g) == seat - 1)
+                .map(|g| g.qty.to_usize().unwrap_or(1))
+                .sum();
+            if actual != count {
+                return Err(anyhow!(
+                    "Seat {seat} controls {actual} face-down permanents, expected {count}"
+                ));
+            }
+        }
+        ScenarioCmd::ExpectDoor {
+            name,
+            door,
+            unlocked,
+        } => {
+            let group = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| group_has_name(game, g, &name))
+                .ok_or_else(|| anyhow!("No '{name}' on the battlefield"))?;
+            let is_unlocked = group.state.unlocked & (1 << door) != 0;
+            if is_unlocked != unlocked {
+                return Err(anyhow!(
+                    "The {} door of '{name}' is {}, expected {}",
+                    if door == 0 { "left" } else { "right" },
+                    if is_unlocked { "unlocked" } else { "locked" },
+                    if unlocked { "unlocked" } else { "locked" }
+                ));
+            }
+        }
+        ScenarioCmd::ChoosePileStep(pile) => {
+            game.submit(Decision::ChoosePile { pile })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose a pile"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseModesStep(modes) => {
+            game.submit(Decision::ChooseModes { modes })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to choose modes"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::CallCoinFlipStep(side) => {
+            let coin_side = match side.to_ascii_lowercase().as_str() {
+                "heads" => mtg_ir::CoinSide::Heads,
+                "tails" => mtg_ir::CoinSide::Tails,
+                other => return Err(anyhow!("Unknown coin side '{other}'")),
+            };
+            game.submit(Decision::CallCoinFlip { side: coin_side })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to call coin flip"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ModifyDieRollStep { option, die_index } => {
+            game.submit(Decision::ModifyDieRoll {
+                option_index: option,
+                die_index,
+            })
+            .map_err(|e| anyhow::Error::new(e).context("Failed to modify die roll"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::IgnoreDieRollStep(die_index) => {
+            game.submit(Decision::IgnoreDieRoll { die_index })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to ignore die roll"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ChooseStoredDieRollsStep(indices) => {
+            game.submit(Decision::ChooseStoredDieRolls { indices })
+                .map_err(|e| anyhow::Error::new(e).context("Failed to reroll stored dice"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::ExpectStoredDieRolls { name, count } => {
+            let found = game
+                .battlefield
+                .groups
+                .iter()
+                .find(|g| game.object_name(&g.state).eq_ignore_ascii_case(&name));
+            let actual = found.map_or(0, |g| g.state.stored_die_rolls.len());
+            if actual != count {
+                return Err(anyhow!(
+                    "Expected '{name}' to have {count} stored die rolls, found {actual}"
+                ));
+            }
         }
         ScenarioCmd::ChoosePay(pay) => {
             game.submit(Decision::PayUnless { pay })
-                .map_err(|e| anyhow!("Failed to answer the unless cost: {e}"))?;
+                .map_err(|e| anyhow::Error::new(e).context("Failed to answer the unless cost"))?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseColor(color) => {
@@ -1584,6 +1991,26 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 return Err(anyhow!("Seat {seat} can cast '{name}', expected it cannot"));
             }
         }
+        ScenarioCmd::ExpectStat { seat, stat, value } => {
+            let actual = match stat.as_str() {
+                "speed" => game.players[seat - 1].speed.unwrap_or(0).to_string(),
+                "designation" => game.day_night_name().to_string(),
+                "starting player" => (game.starting_player + 1).to_string(),
+                "stage" => match game.stage {
+                    GameStage::Mulligan => "mulligan".to_string(),
+                    GameStage::Play => "play".to_string(),
+                    GameStage::Over(_) => "over".to_string(),
+                },
+                "rad counters" => game.players[seat - 1].rad_counters.to_string(),
+                "monarch" => game
+                    .monarch_seat()
+                    .map_or("none".to_string(), |s| (s + 1).to_string()),
+                other => return Err(anyhow!("Unknown stat '{other}'")),
+            };
+            if actual != value {
+                return Err(anyhow!("{stat} mismatch: expected {value}, got {actual}"));
+            }
+        }
         ScenarioCmd::ExpectLife { seat, life } => {
             let s = seat - 1;
             let actual = &game.players[s].life;
@@ -1657,6 +2084,18 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
+        ScenarioCmd::ExpectAttractionDeck {
+            seat,
+            limited,
+            legal,
+        } => {
+            let problem = game.attraction_deck_problem_of(seat - 1, limited);
+            if problem.is_some() == legal {
+                return Err(anyhow!(
+                    "Seat {seat} attraction deck: expected legal={legal}, problem: {problem:?}"
+                ));
+            }
+        }
         ScenarioCmd::ExpectNoEffectMismatch => {
             if let Some(mismatch) = game.effect_mismatches.first() {
                 return Err(anyhow!("Effect mismatch: {mismatch}"));
@@ -1693,6 +2132,49 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 return Err(anyhow!("'{name}' is {act}, expected {exp}"));
             }
         }
+        ScenarioCmd::ExpectCardColor { seat, name, color } => {
+            let s_opt = seat.map(|s| s - 1);
+            let matching_group = game
+                .battlefield
+                .groups
+                .iter()
+                .chain(game.command.groups.iter())
+                .chain(game.exile.groups.iter())
+                .chain(game.stack.runs.iter())
+                .chain(
+                    game.players
+                        .iter()
+                        .flat_map(|p| p.hand.groups.iter().chain(p.graveyard.runs.iter())),
+                )
+                .find(|g| {
+                    s_opt.is_none_or(|s| g.state.owner.0 == s) && group_has_name(game, g, &name)
+                })
+                .ok_or_else(|| anyhow!("Object '{name}' not found"))?;
+            let chars = game.compute_characteristics(matching_group);
+            if color == "colorless" {
+                if !chars.colors.is_empty() {
+                    return Err(anyhow!(
+                        "'{name}' has colors {:?}, expected colorless",
+                        chars.colors
+                    ));
+                }
+            } else {
+                let want = match color.as_str() {
+                    "white" => mtg_ir::mana::Color::White,
+                    "blue" => mtg_ir::mana::Color::Blue,
+                    "black" => mtg_ir::mana::Color::Black,
+                    "red" => mtg_ir::mana::Color::Red,
+                    "green" => mtg_ir::mana::Color::Green,
+                    other => return Err(anyhow!("Unknown color '{other}'")),
+                };
+                if !chars.colors.contains(&want) {
+                    return Err(anyhow!(
+                        "'{name}' has colors {:?}, expected {color}",
+                        chars.colors
+                    ));
+                }
+            }
+        }
         ScenarioCmd::ExpectCounters {
             seat,
             name,
@@ -1717,6 +2199,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 "shield" => CounterKind::Shield,
                 "stun" => CounterKind::Stun,
                 "lore" => CounterKind::Lore,
+                "level" => CounterKind::Level,
+                "charge" => CounterKind::Charge,
                 _ => CounterKind::P1P1,
             };
             let actual = group
@@ -1749,6 +2233,17 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     "'{name}' has {} damage, expected {expected}",
                     group.state.marked_damage
                 ));
+            }
+        }
+        ScenarioCmd::ExpectTopCard { seat, zone, name } => {
+            let s = seat - 1;
+            let top = match zone.as_str() {
+                "graveyard" => game.players[s].graveyard.runs.first(),
+                _ => game.players[s].library.runs.first(),
+            };
+            let matches = top.is_some_and(|g| group_has_name(game, g, &name));
+            if !matches {
+                return Err(anyhow!("Seat {seat} {zone} top card is not '{name}'"));
             }
         }
         ScenarioCmd::ExpectStackHas { name } => {
@@ -1829,8 +2324,26 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
+        ScenarioCmd::ExpectDecider { seat, for_seat } => {
+            let asked = game
+                .pending_request
+                .as_ref()
+                .and_then(|r| r.seat())
+                .ok_or_else(|| anyhow!("No decision request is pending"))?;
+            let decider = game.deciding_seat(asked);
+            if asked != for_seat - 1 || decider != seat - 1 {
+                return Err(anyhow!(
+                    "Seat {} decides for seat {}, expected seat {seat} for seat {for_seat}",
+                    decider + 1,
+                    asked + 1
+                ));
+            }
+        }
         ScenarioCmd::ExpectDecisionKind { seat, kind } => {
             let s = seat - 1;
+            if game.pending_request.is_none() {
+                let _ = game.advance();
+            }
             let req = game
                 .pending_request
                 .as_ref()
@@ -1872,6 +2385,38 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         DecisionRequest::OrderTriggers { .. },
                     )
                     | (
+                        "command zone" | "choosecommandzone",
+                        DecisionRequest::ChooseCommandZone { .. },
+                    )
+                    | (
+                        "separate piles" | "separatepiles",
+                        DecisionRequest::SeparatePiles { .. },
+                    )
+                    | (
+                        "sector" | "choosesector" | "choose sector",
+                        DecisionRequest::ChooseSector { .. },
+                    )
+                    | (
+                        "party" | "chooseparty" | "choose party",
+                        DecisionRequest::ChooseParty { .. },
+                    )
+                    | (
+                        "door" | "choose door" | "choose a door",
+                        DecisionRequest::ChooseDoor { .. },
+                    )
+                    | (
+                        "face" | "choose face" | "choose a face" | "choosefaces",
+                        DecisionRequest::ChooseFace { .. },
+                    )
+                    | (
+                        "choose a pile" | "choosepile" | "choose pile",
+                        DecisionRequest::ChoosePile { .. },
+                    )
+                    | (
+                        "modes" | "choosemodes" | "choose modes",
+                        DecisionRequest::ChooseModes { .. },
+                    )
+                    | (
                         "legend" | "chooselegend" | "keep legend",
                         DecisionRequest::ChooseLegend { .. },
                     )
@@ -1902,6 +2447,27 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     | ("order", DecisionRequest::OrderLibraryCards { .. })
                     | ("dungeon", DecisionRequest::ChooseDungeon { .. })
                     | ("room", DecisionRequest::ChooseRoom { .. })
+                    | ("mulligan", DecisionRequest::Mulligan { .. })
+                    | (
+                        "accept the shortcut" | "shortcut" | "answer the shortcut",
+                        DecisionRequest::ShortcutProposal { .. },
+                    )
+                    | (
+                        "call coin flip" | "callcoinflip",
+                        DecisionRequest::CallCoinFlip { .. },
+                    )
+                    | (
+                        "modify die roll" | "modifydieroll",
+                        DecisionRequest::ModifyDieRoll { .. },
+                    )
+                    | (
+                        "ignore die roll" | "ignoredieroll",
+                        DecisionRequest::IgnoreDieRoll { .. },
+                    )
+                    | (
+                        "choose stored die rolls" | "choosestoreddierolls",
+                        DecisionRequest::ChooseStoredDieRolls { .. },
+                    )
             );
             if !matches_kind {
                 return Err(anyhow!(
@@ -1938,9 +2504,25 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
 fn resolve_target_arg(game: &Game, target: &TargetArg) -> Result<TargetChoice> {
     match target {
         TargetArg::Player(seat) => Ok(TargetChoice::Player(PlayerId(seat - 1))),
-        TargetArg::Object { seat, name } => find_card_on_battlefield(game, seat - 1, name)
-            .or_else(|| find_card_on_stack(game, seat - 1, name))
-            .or_else(|| find_card_in_graveyard(game, seat - 1, name))
+        TargetArg::Object { seat, name } if name.to_lowercase().starts_with("ability of ") => {
+            // "Ability of Test Rod" names the ability on the stack, not its source permanent.
+            let source = &name["ability of ".len()..];
+            game.stack
+                .runs
+                .iter()
+                .find(|r| {
+                    r.state.controller.0 == seat - 1
+                        && matches!(&r.state.kind, ObjectKind::Ability(ab)
+                        if ab.source_card_id.as_ref().is_some_and(|cid| {
+                            game.catalog.get(cid).is_some_and(|def| def_has_name(&def, source))
+                        }))
+                })
+                .map(|r| TargetChoice::Object(r.id))
+                .ok_or_else(|| {
+                    anyhow!("Ability of '{source}' not found on the stack of seat {seat}")
+                })
+        }
+        TargetArg::Object { seat, name } => find_target_object(game, seat - 1, name)
             .map(TargetChoice::Object)
             .ok_or_else(|| anyhow!("Target object '{name}' not found for seat {seat}")),
     }
@@ -2017,6 +2599,19 @@ pub fn find_card_on_library_top(game: &Game, seat: usize, name: &str) -> Option<
     }
     None
 }
+pub fn find_card_in_command_zone(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
+    game.command.groups.iter().find_map(|g| {
+        if g.state.owner.0 == seat
+            && let ObjectKind::Card(ref cid) = g.state.kind
+            && let Some(def) = game.catalog.get(cid)
+            && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+        {
+            Some(g.id)
+        } else {
+            None
+        }
+    })
+}
 
 pub fn find_card_in_graveyard(game: &Game, seat: usize, name: &str) -> Option<GroupId> {
     for r in &game.players[seat].graveyard.runs {
@@ -2040,7 +2635,7 @@ pub fn group_name(game: &Game, id: GroupId) -> Option<String> {
             .catalog
             .get(cid)
             .map(|def| def.active_name(&g.state).to_string()),
-        ObjectKind::Token(t) => Some(t.name.clone()),
+        ObjectKind::Token(t) => Some(token_face(t, g.state.current_face).name.clone()),
         ObjectKind::Ability(ab) => ab
             .source_card_id
             .as_ref()
@@ -2053,9 +2648,16 @@ pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<
     for g in &game.battlefield.groups {
         if game.effective_controller(g) == seat {
             match &g.state.kind {
+                ObjectKind::Card(_) if g.state.melded.is_some() => {
+                    if group_has_name(game, g, name) {
+                        return Some(g.id);
+                    }
+                }
                 ObjectKind::Card(cid) => {
                     if let Some(def) = game.catalog.get(cid)
                         && (def.active_name(&g.state).eq_ignore_ascii_case(name)
+                            || (def.layout == mtg_ir::CardLayout::Split
+                                && def.name.eq_ignore_ascii_case(name))
                             || cid.eq_ignore_ascii_case(name))
                     {
                         return Some(g.id);
@@ -2153,11 +2755,26 @@ pub fn group_has_name(game: &Game, group: &mtg_core::Group, name: &str) -> bool 
         }
     }
     match &group.state.kind {
+        ObjectKind::Card(_) if group.state.melded.is_some() => group
+            .state
+            .melded
+            .as_ref()
+            .and_then(|m| game.catalog.get(&m.result))
+            .is_some_and(|def| def.name.eq_ignore_ascii_case(name)),
         ObjectKind::Card(cid) => game.catalog.get(cid).is_some_and(|def| {
             def.active_name(&group.state).eq_ignore_ascii_case(name)
+                || (def.layout == mtg_ir::CardLayout::Split && def.name.eq_ignore_ascii_case(name))
                 || cid.eq_ignore_ascii_case(name)
         }),
-        ObjectKind::Token(t) => t.name.eq_ignore_ascii_case(name),
+        ObjectKind::Token(t) => {
+            token_face(t, group.state.current_face)
+                .name
+                .eq_ignore_ascii_case(name)
+                || t.room
+                    .as_deref()
+                    .and_then(|id| game.catalog.get(id))
+                    .is_some_and(|def| def.name.eq_ignore_ascii_case(name))
+        }
         ObjectKind::Ability(ab) => ab.source_card_id.as_deref().is_some_and(|cid| {
             game.catalog
                 .get(cid)
@@ -2173,6 +2790,11 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
             for g in &game.battlefield.groups {
                 if game.effective_controller(g) == seat {
                     match &g.state.kind {
+                        ObjectKind::Card(_) if g.state.melded.is_some() => {
+                            if group_has_name(game, g, name) {
+                                count += &g.qty;
+                            }
+                        }
                         ObjectKind::Card(cid) => {
                             if let Some(def) = game.catalog.get(cid)
                                 && (def.active_name(&g.state).eq_ignore_ascii_case(name)
@@ -2240,6 +2862,27 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                 }
             }
         }
+        "attractions" => {
+            for st in &game.attraction_decks[seat] {
+                if let ObjectKind::Card(ref cid) = st.kind
+                    && let Some(def) = game.catalog.get(cid)
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                {
+                    count += &Qty::ONE;
+                }
+            }
+        }
+        "command" => {
+            for g in &game.command.groups {
+                if g.state.owner.0 == seat
+                    && let ObjectKind::Card(ref cid) = g.state.kind
+                    && let Some(def) = game.catalog.get(cid)
+                    && (def_has_name(&def, name) || cid.eq_ignore_ascii_case(name))
+                {
+                    count += &g.qty;
+                }
+            }
+        }
         "exile" => {
             for g in &game.exile.groups {
                 if g.state.owner.0 == seat
@@ -2271,6 +2914,13 @@ pub fn total_in_zone(game: &Game, seat: usize, zone: &str) -> Qty {
         "hand" => game.players[seat].hand.total_count(),
         "graveyard" => game.players[seat].graveyard.total_count(),
         "library" => game.players[seat].library.total_count(),
+        "attractions" => Qty::from(game.attraction_decks[seat].len() as i64),
+        "command" => game
+            .command
+            .groups
+            .iter()
+            .filter(|g| g.state.owner.0 == seat)
+            .fold(Qty::ZERO, |sum, g| &sum + &g.qty),
         "stack" => game
             .stack
             .runs
@@ -2478,4 +3128,12 @@ pub fn format_side_by_side(expected: &str, actual: &str) -> String {
         out.push_str(&format!("{:<width$} | {}\n", exp, act, width = col_width));
     }
     out
+}
+
+/// The face of a token that is up: a double-faced token turns to its back face.
+fn token_face(token: &mtg_core::TokenDef, current_face: usize) -> &mtg_core::TokenDef {
+    match (&token.back, current_face) {
+        (Some(back), 1) => back,
+        _ => token,
+    }
 }

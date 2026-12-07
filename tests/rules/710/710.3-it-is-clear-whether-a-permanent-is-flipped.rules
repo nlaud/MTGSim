@@ -1,0 +1,16 @@
+rule 710.3
+title Every player's view shows whether a flip permanent has flipped
+
+card "Test Acolyte" {1}{R} Creature - Human Monk 1/1: {1}: Flip ~.
+card "Test Zealot" Legendary Creature - Human Monk 3/3
+card "Test Mountain" Land - Mountain
+multiface flip "Test Acolyte" = "Test Acolyte" + "Test Zealot"
+
+test "a flip permanent is shown as flipped to both players once it flips, tapped or not"
+    given seat 1 battlefield: Test Mountain x3, Test Acolyte x1
+    given turn 3 main1, seat 1
+    then seat 2 sees unflipped Test Acolyte
+    when seat 1 activates Test Acolyte
+    and all pass
+    then seat 2 sees flipped Test Zealot
+    and seat 1 sees flipped Test Zealot

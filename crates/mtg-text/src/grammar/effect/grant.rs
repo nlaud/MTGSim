@@ -102,19 +102,84 @@ pub fn parse_copy_exceptions(
     let cp = stream.checkpoint();
     let _ = stream.match_exact_token(&Token::Comma);
     if stream.match_word("except") {
+        // "if it's a creature, it has haste": only when the copy is of that type (rule 707.9f).
+        let cp_if = stream.checkpoint();
+        if stream.match_word("if")
+            && (stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")))
+            && (stream.match_word("a") || stream.match_word("an"))
+            && let Some(card_type) = stream
+                .peek_word()
+                .and_then(|w| crate::registry::parse_card_type(&w.to_lowercase()))
+        {
+            stream.next();
+            let _ = stream.match_exact_token(&Token::Comma);
+            let inner = parse_copy_exceptions_body(stream)?;
+            if !inner.is_empty() {
+                return Ok(vec![ContinuousModificationAst::IfCopyHasType {
+                    card_type,
+                    modifications: inner,
+                }]);
+            }
+        }
+        stream.restore(cp_if);
+        let mods = parse_copy_exceptions_body(stream)?;
+        if mods.is_empty() {
+            return Err(ParseError::Unparsed(stream.remaining_span()));
+        }
+        return Ok(mods);
+    }
+    stream.restore(cp);
+    Ok(Vec::new())
+}
+
+/// What an exception says about the copy, after "except".
+fn parse_copy_exceptions_body(
+    stream: &mut TokenStream,
+) -> Result<Vec<ContinuousModificationAst>, ParseError> {
+    {
+        let cp_has = stream.checkpoint();
         if stream.match_word("it") && (stream.match_word("has") || stream.match_word("have")) {
             return parse_grants(stream);
         }
+        stream.restore(cp_has);
+        // "it enters with two additional +1/+1 counters on it" (rule 707.9e)
+        let cp_enters = stream.checkpoint();
+        if stream.match_word("it") && stream.match_word("enters") {
+            if stream.match_word("the") {
+                let _ = stream.match_word("battlefield");
+            }
+            if stream.match_word("with") {
+                if let Ok((counter, count)) =
+                    crate::grammar::replacement::parse_enters_counters(stream)
+                {
+                    return Ok(vec![ContinuousModificationAst::EntersWithCounters {
+                        counter,
+                        count,
+                    }]);
+                }
+            }
+        }
+        stream.restore(cp_enters);
         // "it's an artifact in addition to its other types"
         let cp_is = stream.checkpoint();
         if stream.match_word("it's") || (stream.match_word("it") && stream.match_word("is")) {
+            // Rule 707.9b: "it's 1/1" or "it's blue" sets that characteristic of the copy.
+            if let Some(Token::Pt(p, t)) = stream.peek_token().cloned() {
+                stream.next();
+                return Ok(vec![ContinuousModificationAst::SetPt {
+                    power: ValueAst::Fixed(p as i64),
+                    toughness: ValueAst::Fixed(t as i64),
+                }]);
+            }
+            if let Some(color) = stream.peek_word().and_then(crate::registry::parse_color) {
+                stream.next();
+                return Ok(vec![ContinuousModificationAst::SetColors(vec![color])]);
+            }
             if let Some(mods) = crate::grammar::static_ability::parse_type_change(stream)? {
                 return Ok(mods);
             }
             stream.restore(cp_is);
         }
-        return Err(ParseError::Unparsed(stream.remaining_span()));
+        Ok(Vec::new())
     }
-    stream.restore(cp);
-    Ok(Vec::new())
 }

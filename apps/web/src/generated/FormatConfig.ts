@@ -21,4 +21,8 @@ attackMultiplePlayers: boolean,
 /**
  * The Commander rules, when the game uses that variant (rule 903).
  */
-commander: CommanderRules | null, };
+commander: CommanderRules | null, 
+/**
+ * Whether seats are shuffled randomly around the table when the game begins (rule 806.3).
+ */
+randomSeating: boolean, };

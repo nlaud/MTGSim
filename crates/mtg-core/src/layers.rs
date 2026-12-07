@@ -34,8 +34,16 @@ pub fn compute_battlefield_characteristics(
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
     life: &[i64],
+    monarch: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
-    compute_battlefield_characteristics_with(battlefield, continuous_effects, catalog, life, &[])
+    compute_battlefield_characteristics_with(
+        battlefield,
+        continuous_effects,
+        catalog,
+        life,
+        &[],
+        monarch,
+    )
 }
 
 /// Like [`compute_battlefield_characteristics`], and also knows the card on top of each player's
@@ -46,6 +54,7 @@ pub fn compute_battlefield_characteristics_with(
     catalog: &dyn CardCatalog,
     life: &[i64],
     graveyard_tops: &[Option<ComputedCharacteristics>],
+    monarch: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
     let mut current_chars = HashMap::new();
     // Records that came from a static ability that is replaced in an early layer, but whose
@@ -87,6 +96,7 @@ pub fn compute_battlefield_characteristics_with(
                         rec.controller,
                         rec.source,
                         life,
+                        monarch,
                         battlefield,
                         &current_chars,
                     ) {
@@ -118,6 +128,7 @@ pub fn compute_battlefield_characteristics_with(
                                 src_ctrl,
                                 src.id,
                                 life,
+                                monarch,
                                 battlefield,
                                 &current_chars,
                             ) {
@@ -254,6 +265,12 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
+        // Update attachment-based modification after control (Layer 2) and type (Layer 4) so
+        // later layers and post-layer filters see exact Equipment/Aura attachment status (rule 700.9).
+        if matches!(layer, Layer::Control | Layer::Type) {
+            update_modified_by_attachment(battlefield, &mut current_chars);
+        }
+
         // At the end of Layer 7c, apply counters (Rule 613.4c)
         if layer == Layer::Pt7cModify {
             for g in battlefield {
@@ -297,6 +314,39 @@ pub fn compute_battlefield_characteristics_with(
     current_chars
 }
 
+fn update_modified_by_attachment(
+    battlefield: &[Group],
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+) {
+    let mut modified_targets = std::collections::HashSet::new();
+    for att in battlefield {
+        let Some(target_id) = att.state.attached_to else {
+            continue;
+        };
+        let Some(att_chars) = current_chars.get(&att.id) else {
+            continue;
+        };
+        let Some(target_chars) = current_chars.get(&target_id) else {
+            continue;
+        };
+        let is_equipment = att_chars
+            .subtypes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("Equipment"));
+        let is_own_aura = att_chars
+            .subtypes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("Aura"))
+            && att_chars.controller == target_chars.controller;
+        if is_equipment || is_own_aura {
+            modified_targets.insert(target_id);
+        }
+    }
+    for (gid, chars) in current_chars.iter_mut() {
+        chars.modified_by_attachment = modified_targets.contains(gid);
+    }
+}
+
 /// Computes characteristics for a single group. If the group is on the battlefield,
 /// evaluates the full battlefield state; otherwise computes base values plus locked-in effects.
 pub fn compute_characteristics(
@@ -305,10 +355,16 @@ pub fn compute_characteristics(
     continuous_effects: &[ContinuousEffectRecord],
     catalog: &dyn CardCatalog,
     life: &[i64],
+    monarch: Option<usize>,
 ) -> ComputedCharacteristics {
     if battlefield.iter().any(|g| g.id == group.id) {
-        let all =
-            compute_battlefield_characteristics(battlefield, continuous_effects, catalog, life);
+        let all = compute_battlefield_characteristics(
+            battlefield,
+            continuous_effects,
+            catalog,
+            life,
+            monarch,
+        );
         all.get(&group.id)
             .cloned()
             .unwrap_or_else(|| ComputedCharacteristics::from_base(&group.state, catalog))
@@ -340,7 +396,13 @@ pub fn compute_characteristics(
                     )),
                     _ => None,
                 };
-                apply_continuous_modification(&mut chars, &rec.modification, eval_p, eval_t);
+                apply_continuous_modification_with_controller(
+                    &mut chars,
+                    &rec.modification,
+                    eval_p,
+                    eval_t,
+                    Some(rec.controller),
+                );
             }
         }
         chars
@@ -391,6 +453,13 @@ fn apply_layer_record(
 
     if still_exists {
         for g in battlefield {
+            // A face-down permanent that becomes a copy keeps its face-down characteristics:
+            // the copy takes effect when it is turned face up (rule 708.10).
+            if g.state.face_down
+                && matches!(chosen_rec.modification, ContinuousModification::Copy { .. })
+            {
+                continue;
+            }
             if matches_record_filter(chosen_rec, g, current_chars, battlefield) {
                 let src_name = current_chars
                     .get(&chosen_rec.source)
@@ -427,7 +496,13 @@ fn apply_layer_record(
                 };
                 let chars = current_chars.get_mut(&g.id).unwrap();
                 let keywords_before = chars.keywords.clone();
-                apply_continuous_modification(chars, &chosen_rec.modification, eval_p, eval_t);
+                apply_continuous_modification_with_controller(
+                    chars,
+                    &chosen_rec.modification,
+                    eval_p,
+                    eval_t,
+                    Some(chosen_rec.controller),
+                );
                 chars.ability_stamps.truncate(chars.abilities.len());
                 if matches!(
                     chosen_rec.modification,
@@ -592,7 +667,13 @@ pub fn effect_depends_on(
                         }
                         _ => None,
                     };
-                    apply_continuous_modification(&mut sim_c, &a.modification, eval_p, eval_t);
+                    apply_continuous_modification_with_controller(
+                        &mut sim_c,
+                        &a.modification,
+                        eval_p,
+                        eval_t,
+                        Some(a.controller),
+                    );
                     let matched_after = chars_match_filter(
                         &sim_c,
                         g,
@@ -612,12 +693,36 @@ pub fn effect_depends_on(
     false
 }
 
+/// Applies one exception of a copy effect. A set power and toughness is a fixed value here,
+/// part of what the copy is (rule 707.9b).
+fn apply_copy_exception(chars: &mut ComputedCharacteristics, m: &ContinuousModification) {
+    if let ContinuousModification::SetPt { power, toughness } = m
+        && let (Value::Fixed(p), Value::Fixed(t)) = (power, toughness)
+    {
+        chars.power = p.to_i64().map(|v| v as i32);
+        chars.toughness = t.to_i64().map(|v| v as i32);
+        return;
+    }
+    apply_continuous_modification(chars, m, None, None);
+}
+
 /// Applies a single continuous modification to ComputedCharacteristics.
 pub fn apply_continuous_modification(
     chars: &mut ComputedCharacteristics,
     m: &ContinuousModification,
     eval_p: Option<i32>,
     eval_t: Option<i32>,
+) {
+    apply_continuous_modification_with_controller(chars, m, eval_p, eval_t, None);
+}
+
+/// Applies a single continuous modification with the effect's controller seat.
+pub fn apply_continuous_modification_with_controller(
+    chars: &mut ComputedCharacteristics,
+    m: &ContinuousModification,
+    eval_p: Option<i32>,
+    eval_t: Option<i32>,
+    effect_controller: Option<usize>,
 ) {
     match m {
         ContinuousModification::Copy { values, exceptions } => {
@@ -631,10 +736,28 @@ pub fn apply_continuous_modification(
             chars.keywords = values.keywords.clone();
             chars.abilities = values.abilities.clone();
             chars.mana_value = values.mana_cost.as_ref().map_or(0, |c| c.mana_value());
+            chars.mana_cost = values.mana_cost.clone();
+            // An exception that depends on what the copy is looks at the copy with every
+            // other exception already applied (rule 707.9f).
             for ex in exceptions {
-                apply_continuous_modification(chars, ex, None, None);
+                if !matches!(ex, ContinuousModification::IfCopyHasType { .. }) {
+                    apply_copy_exception(chars, ex);
+                }
+            }
+            for ex in exceptions {
+                if let ContinuousModification::IfCopyHasType {
+                    card_type,
+                    modifications,
+                } = ex
+                    && chars.card_types.contains(card_type)
+                {
+                    for m in modifications {
+                        apply_copy_exception(chars, m);
+                    }
+                }
             }
         }
+        ContinuousModification::IfCopyHasType { .. } => {}
         ContinuousModification::ChangeController(p) => {
             chars.controller = *p;
         }
@@ -760,6 +883,20 @@ pub fn apply_continuous_modification(
         ContinuousModification::CantAttack => {
             chars.cant_attack = true;
         }
+        ContinuousModification::CantAttackAlone => {
+            chars.cant_attack_alone = true;
+        }
+        ContinuousModification::CantAttackPlayer(pref) => {
+            let seat = match pref {
+                mtg_ir::obj_ref::PlayerRef::You => effect_controller,
+                _ => None,
+            };
+            if let Some(s) = seat
+                && !chars.cant_attack_players.contains(&s)
+            {
+                chars.cant_attack_players.push(s);
+            }
+        }
         ContinuousModification::CantBlock => {
             chars.cant_block = true;
         }
@@ -807,9 +944,15 @@ pub fn apply_continuous_modification(
         | ContinuousModification::SpendManaAsAnyType
         | ContinuousModification::TriggersAdditionalTime { .. }
         | ContinuousModification::CantActivateAbilities { .. } => {}
+        // The counter limit is read by the state-based actions (rule 704.5r).
+        ContinuousModification::CounterLimit { .. } => {}
+        // The counters are put on the permanent as it enters (rule 707.9e).
+        ContinuousModification::EntersWithCounters { .. }
+        | ContinuousModification::LinkedTrigger { .. } => {}
         ContinuousModification::CantBeBlockedByMoreThanOne => {
             chars.cant_be_blocked_by_more_than_one = true;
         }
+        ContinuousModification::ChooseColorBeforeGame => {}
     }
 }
 
@@ -886,13 +1029,28 @@ fn eval_val(
         | Value::Property { .. }
         | Value::OtherSpellsCastThisTurn
         | Value::CreaturesAttackedThisTurn
-        | Value::CardsDrawnThisTurn(_) => 0,
+        | Value::CommanderProperty { .. }
+        | Value::CommanderColorIdentityCount(_)
+        | Value::PlayerStat { .. }
+        | Value::CardsDrawnThisTurn(_)
+        | Value::DieResult => 0,
         Value::ChosenAmount => battlefield
             .iter()
             .find(|g| g.id == source)
             .and_then(|g| match g.state.chosen {
                 Some(mtg_ir::ChosenValue::Amount { amount }) => Some(amount as i32),
                 _ => None,
+            })
+            .unwrap_or(0),
+        Value::StoredDieSum => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .map(|g| {
+                g.state
+                    .stored_die_rolls
+                    .iter()
+                    .map(|(_, r)| *r as i32)
+                    .sum()
             })
             .unwrap_or(0),
     }
@@ -948,6 +1106,17 @@ pub fn chars_match_filter(
         },
         Filter::CreatedWithSource => group.state.put_with == Some(source_id),
         Filter::ControlledByPlayer(p) => chars.controller == *p,
+        Filter::OwnedByPlayer(p) => group.state.owner.0 == *p,
+        Filter::Token => matches!(group.state.kind, crate::object::ObjectKind::Token(_)),
+        Filter::Commander => !group.state.commander_ids().is_empty(),
+        // Rule 700.9: a counter, an Equipment, or an Aura controlled by that permanent's controller.
+        Filter::Modified => group.state.has_counters() || chars.modified_by_attachment,
+        // Rule 700.10: the permanent was the source of an activated ability this turn.
+        Filter::FaceDown => group.state.face_down,
+        // A permanent has the alternative characteristics of an Adventure only through its card;
+        // spells and cards are checked where their card is known (rule 716.2a).
+        Filter::HasAdventure | Filter::HasOmen | Filter::HasPrepareSpell => false,
+        Filter::ActivatedThisTurn => group.state.activations_this_turn.values().any(|n| *n > 0),
         Filter::AttachedToSelf => {
             let src_attached = battlefield
                 .iter()
@@ -979,7 +1148,12 @@ pub fn chars_match_filter(
                 | Value::Difference(_, _)
                 | Value::GreatestPower(_)
                 | Value::ChosenAmount
-                | Value::CardsDrawnThisTurn(_) => 0,
+                | Value::PlayerStat { .. }
+                | Value::CardsDrawnThisTurn(_)
+                | Value::DieResult
+                | Value::StoredDieSum
+                | Value::CommanderProperty { .. }
+                | Value::CommanderColorIdentityCount(_) => 0,
             };
             let actual = match prop {
                 ObjProperty::Power => chars.power.unwrap_or(0) as i64,
@@ -1012,6 +1186,7 @@ pub fn eval_condition(
     controller: usize,
     source: GroupId,
     life: &[i64],
+    monarch: Option<usize>,
     battlefield: &[Group],
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
 ) -> bool {
@@ -1048,6 +1223,12 @@ pub fn eval_condition(
         Condition::Compare { lhs, cmp, rhs } => {
             let left = match lhs {
                 Value::Fixed(q) => q.to_i64().unwrap_or(0),
+                // "As long as you're the monarch": with no monarch the effect does nothing
+                // (rule 726.5).
+                Value::PlayerStat {
+                    stat: mtg_ir::PlayerStat::Monarch,
+                    player: mtg_ir::obj_ref::PlayerRef::You,
+                } => i64::from(monarch == Some(controller)),
                 _ => 0,
             };
             let right = match rhs {
@@ -1056,9 +1237,15 @@ pub fn eval_condition(
             };
             cmp.compare_i64(left, right)
         }
-        Condition::Not(inner) => {
-            !eval_condition(inner, controller, source, life, battlefield, current_chars)
-        }
+        Condition::Not(inner) => !eval_condition(
+            inner,
+            controller,
+            source,
+            life,
+            monarch,
+            battlefield,
+            current_chars,
+        ),
         Condition::LifeTotal { player, cmp, value } => {
             let seat = match player {
                 mtg_ir::obj_ref::PlayerRef::You => Some(controller),
@@ -1067,6 +1254,34 @@ pub fn eval_condition(
             let wanted = eval_val(value, controller, source, battlefield, current_chars) as i64;
             seat.and_then(|s| life.get(s))
                 .is_some_and(|l| cmp.compare_i64(*l, wanted))
+        }
+        Condition::Solved => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .is_some_and(|g| g.state.solved),
+        Condition::All(all) => all.iter().all(|c| {
+            eval_condition(
+                c,
+                controller,
+                source,
+                life,
+                monarch,
+                battlefield,
+                current_chars,
+            )
+        }),
+        Condition::ClassLevel { min } => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .is_some_and(|g| g.state.class_level.max(1) >= *min),
+        Condition::CounterRange { counter, min, max } => {
+            let count = battlefield
+                .iter()
+                .find(|g| g.id == source)
+                .and_then(|g| g.state.counters.get(counter))
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0);
+            count >= i64::from(*min) && max.is_none_or(|m| count <= i64::from(m))
         }
         Condition::HasCounter { target, counter } => match target {
             mtg_ir::obj_ref::ObjRef::Source => battlefield

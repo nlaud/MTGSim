@@ -1,0 +1,79 @@
+rule 700.8
+rule 700.8a
+rule 700.8b
+rule 700.8c
+title A party is up to one Cleric, Rogue, Warrior and Wizard that a player controls
+
+card "Test Plains" Land - Plains
+card "Test Healer" {1}{W} Creature - Human Cleric 1/1
+card "Test Sneak" {1}{B} Creature - Human Rogue 1/1
+card "Test Fighter" {1}{R} Creature - Human Warrior 1/1
+card "Test Mage" {1}{U} Creature - Human Wizard 1/1
+card "Test Trickster" {1}{B} Creature - Elf Rogue Wizard 1/1
+card "Test Lone Rogue" {1}{B} Creature - Human Rogue 1/1
+card "Test Bard" {1}{G} Creature - Human Bard 1/1
+card "Test Muster" {W} Sorcery: You gain life equal to the number of creatures in your party.
+card "Test Banner" {W} Enchantment: Whenever you cast a spell, if you have a full party, you gain 5 life.
+
+test "each creature type of the party counts once, from zero to four"
+    given seat 1 battlefield: Test Plains x1, Test Healer x1, Test Sneak x1, Test Fighter x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 13
+
+test "two creatures of one party type fill only one place"
+    given seat 1 battlefield: Test Plains x1, Test Healer x2, Test Bard x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 11
+
+test "a party of nobody is empty"
+    given seat 1 battlefield: Test Plains x1, Test Bard x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 10
+
+test "a creature with two party types fills one place and is counted so that the party is the largest"
+    given seat 1 battlefield: Test Plains x1, Test Trickster x1, Test Lone Rogue x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 12
+
+test "a creature with two party types alone fills only one place"
+    given seat 1 battlefield: Test Plains x1, Test Trickster x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 11
+
+test "a full party has four creatures"
+    given seat 1 battlefield: Test Plains x1, Test Healer x1, Test Sneak x1, Test Fighter x1, Test Mage x1, Test Banner x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 19
+
+test "a party of three is not full"
+    given seat 1 battlefield: Test Plains x1, Test Healer x1, Test Sneak x1, Test Fighter x1, Test Banner x1
+    and seat 1 hand: Test Muster x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Muster
+    and all pass
+    then seat 1 life is 13

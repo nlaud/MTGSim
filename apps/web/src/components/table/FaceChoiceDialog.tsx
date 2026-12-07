@@ -34,15 +34,51 @@ export function FaceChoiceDialog({
     }
   };
 
+  // A Saga with read ahead asks for its chapter, named by Roman numerals (rule 715.3b).
+  const chapters = options.length > 1 && options.every((opt) => /^[IVX]+$/.test(opt.name));
+  // A mutating creature spell goes over or under the creature it merges with (rule 702.140c).
+  const mergeSide =
+    options.length === 2 && options[0]?.name === 'Over' && options[1]?.name === 'Under';
+  // The owner of a merged permanent that left puts its cards in order (rule 731.3a).
+  const arrangement = options.length > 1 && options.every((opt) => opt.isArrangement);
+  // The player who exiled it orders the timestamps of those cards instead (rule 731.3b).
+  const timestamps = arrangement && options.every((opt) => opt.isTimestampOrder);
+  const noun = chapters ? 'chapter' : 'face';
+  const title = mergeSide
+    ? sourceName
+      ? `Merge: ${sourceName}`
+      : 'Merge'
+    : arrangement
+      ? timestamps
+        ? 'Order the exiled cards'
+        : 'Arrange the cards'
+      : sourceName
+        ? `Choose ${noun}: ${sourceName}`
+        : `Choose ${noun}`;
+  const subtitle = mergeSide
+    ? 'Put the spell over or under the creature. The top card gives the permanent its characteristics.'
+    : arrangement
+      ? timestamps
+        ? 'Choose the card that goes next, from oldest to newest. A newer card applies after an older one.'
+        : 'Choose the card that goes next, from the top down.'
+      : chapters
+        ? 'This Saga starts on the chapter you choose.'
+        : 'Choose which face or characteristics to cast or play.';
+  const label = (name: string) =>
+    mergeSide ? (name === 'Over' ? 'Put it over the creature' : 'Put it under the creature') : name;
   return (
     <TableDialog
-      title={sourceName ? `Choose face: ${sourceName}` : 'Choose face'}
-      subtitle="Choose which face or characteristics to cast or play."
+      title={title}
+      subtitle={subtitle}
       className="face-choice-dialog"
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
-        <div className="choice-list" role="radiogroup" aria-label="Faces">
+        <div
+          className="choice-list"
+          role="radiogroup"
+          aria-label={chapters ? 'Chapters' : mergeSide ? 'Sides' : arrangement ? 'Cards' : 'Faces'}
+        >
           {options.map((opt, index) => {
             const isSelected = selected === index;
             const costStr = opt.manaCost
@@ -69,7 +105,9 @@ export function FaceChoiceDialog({
                   {isSelected ? '◉' : '○'}
                 </span>
                 <span className="choice-text">
-                  <span className="face-option-name">{formatCardText(opt.name, sourceName)}</span>
+                  <span className="face-option-name">
+                    {formatCardText(label(opt.name), sourceName)}
+                  </span>
                   {costStr && <span className="face-option-cost">{costStr}</span>}
                 </span>
               </button>

@@ -67,6 +67,7 @@ fn deck(commanders: &[&str], companion: Option<&str>) -> SeatDeck {
     SeatDeck {
         main,
         commanders: commanders.iter().map(|c| c.to_string()).collect(),
+        commander_colors: Vec::new(),
         companion: companion.map(str::to_string),
         outside: Vec::new(),
     }

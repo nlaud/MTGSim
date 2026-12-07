@@ -19,6 +19,12 @@ pub struct CardDef {
     pub faces: Vec<CardFace>,
     #[serde(default)]
     pub layout: CardLayout,
+    /// For a Room: the face the permanent has for each combination of unlocked halves, indexed
+    /// by the designations (bit 0 left half, bit 1 right half). Empty for any other card
+    /// (rule 709.5).
+    #[serde(default)]
+    #[ts(skip)]
+    pub room_faces: Vec<CardFace>,
 }
 
 impl CardDef {
@@ -40,6 +46,7 @@ impl CardDef {
             face: face.clone(),
             faces: vec![face],
             layout: CardLayout::Normal,
+            room_faces: Vec::new(),
         }
     }
 
@@ -51,6 +58,7 @@ impl CardDef {
             face: face.clone(),
             faces: vec![face],
             layout: CardLayout::Normal,
+            room_faces: Vec::new(),
         }
     }
 
@@ -69,6 +77,11 @@ impl CardDef {
         };
         let card_types = primary_face.card_types.clone();
         let name = primary_face.name.clone();
+        let room_faces = if layout == CardLayout::Split && faces.len() >= 2 {
+            CardFace::room_faces(&faces[0], &faces[1])
+        } else {
+            Vec::new()
+        };
         Self {
             card_id: card_id.into(),
             name,
@@ -76,7 +89,22 @@ impl CardDef {
             face: primary_face,
             faces,
             layout,
+            room_faces,
         }
+    }
+
+    /// Whether this is a Room: a split card whose halves share one permanent type line
+    /// (rule 709.5).
+    /// Whether this is an Attraction card, which has an Astrotorium card back (rule 718.1).
+    pub fn is_attraction(&self) -> bool {
+        self.face
+            .subtypes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("Attraction"))
+    }
+
+    pub fn is_room(&self) -> bool {
+        !self.room_faces.is_empty()
     }
 
     /// The name of the face in use. A prototyped permanent keeps the name of the card (rule 718.3b).
@@ -85,6 +113,40 @@ impl CardDef {
             return &self.faces[0].name;
         }
         &self.active_face(state).name
+    }
+
+    /// Whether the card has a static ability choosing a color before the game begins (rule 903.4b).
+    pub fn has_pregame_color_choice(&self) -> bool {
+        self.face.has_pregame_color_choice()
+            || self.faces.iter().any(|f| f.has_pregame_color_choice())
+    }
+
+    /// Colors in this card's color identity across its faces and alternative characteristics
+    /// (rules 903.4, 903.4c, 903.4d, 903.4e).
+    pub fn color_identity(&self) -> Vec<Color> {
+        let mut cols = Vec::new();
+        for f in std::iter::once(&self.face).chain(self.faces.iter()) {
+            for c in f.color_identity() {
+                if !cols.contains(&c) {
+                    cols.push(c);
+                }
+            }
+        }
+        cols
+    }
+
+    /// Whether the card's second face is an Omen (rule 721.2a).
+    pub fn has_omen(&self) -> bool {
+        self.layout == CardLayout::Adventure
+            && self
+                .faces
+                .get(1)
+                .is_some_and(|f| f.subtypes.iter().any(|t| t.eq_ignore_ascii_case("Omen")))
+    }
+
+    /// Whether the card's second face is an Adventure (rule 716.2a).
+    pub fn has_adventure(&self) -> bool {
+        self.layout == CardLayout::Adventure && !self.has_omen()
     }
 
     pub fn active_face<'a>(&'a self, state: &crate::object::ObjectState) -> &'a CardFace {
@@ -98,6 +160,10 @@ impl CardDef {
                     &self.face
                 }
             }
+            CardLayout::Split if self.is_room() && !state.half_chosen => {
+                // A Room permanent has the halves that are unlocked (rule 709.5).
+                &self.room_faces[usize::from(state.unlocked & 3)]
+            }
             CardLayout::Split => {
                 if state.is_fused || !state.half_chosen {
                     &self.face
@@ -109,6 +175,17 @@ impl CardDef {
             }
             CardLayout::Adventure => {
                 if state.cast_as_adventure && self.faces.len() > 1 {
+                    &self.faces[1]
+                } else if !self.faces.is_empty() {
+                    &self.faces[0]
+                } else {
+                    &self.face
+                }
+            }
+            CardLayout::Prepare => {
+                // A preparation card has only its normal characteristics everywhere; only the
+                // copy of its prepare spell uses the second face (rules 723.3c and 723.4).
+                if state.current_face == 1 && self.faces.len() > 1 {
                     &self.faces[1]
                 } else if !self.faces.is_empty() {
                     &self.faces[0]
@@ -203,6 +280,16 @@ pub struct TokenDef {
     #[serde(default)]
     #[ts(optional)]
     pub copy_art: Option<Box<crate::copy::ArtSource>>,
+    /// The back face of a double-faced token, such as a copy of a double-faced permanent spell
+    /// (rule 707.10g). The token shows it when its current face is the second.
+    #[serde(default)]
+    #[ts(optional)]
+    pub back: Option<Box<TokenDef>>,
+    /// For a token that is a copy of a Room: the Room card. Both halves are part of its
+    /// copiable values (rule 709.5b), and the token starts with neither half unlocked.
+    #[serde(default)]
+    #[ts(optional)]
+    pub room: Option<String>,
 }
 
 impl TokenDef {
@@ -225,6 +312,8 @@ impl TokenDef {
             mana_cost: None,
             source: None,
             copy_art: None,
+            back: None,
+            room: None,
         }
     }
 
@@ -236,6 +325,19 @@ impl TokenDef {
 /// Trait for looking up card definitions.
 pub trait CardCatalog: Send + Sync {
     fn get(&self, card_id: &str) -> Option<CardDef>;
+
+    /// Reads a card without taking a copy of it. A caller that only looks at one fact about a
+    /// card uses this, because a copy costs much more than the look.
+    fn read(&self, card_id: &str, look: &mut dyn FnMut(&CardDef)) {
+        if let Some(def) = self.get(card_id) {
+            look(&def);
+        }
+    }
+
+    /// The card with this name, for an effect that defines a card by name (rule 707.13).
+    fn get_by_name(&self, _name: &str) -> Option<CardDef> {
+        None
+    }
 }
 
 /// In-memory card catalog for tests and synthetic cards.
@@ -257,5 +359,21 @@ impl SimpleCatalog {
 impl CardCatalog for SimpleCatalog {
     fn get(&self, card_id: &str) -> Option<CardDef> {
         self.cards.get(card_id).cloned()
+    }
+
+    fn read(&self, card_id: &str, look: &mut dyn FnMut(&CardDef)) {
+        if let Some(def) = self.cards.get(card_id) {
+            look(def);
+        }
+    }
+
+    fn get_by_name(&self, name: &str) -> Option<CardDef> {
+        // A player naming a split or double-faced card chooses the name of one face, and the
+        // card has the chosen name (rules 709.4a, 712.16).
+        self.cards
+            .values()
+            .find(|d| d.faces.len() >= 2 && d.faces.iter().any(|f| f.name == name))
+            .or_else(|| self.cards.values().find(|d| d.name == name))
+            .cloned()
     }
 }

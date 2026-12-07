@@ -1,0 +1,27 @@
+rule 700.2i
+title Modes with pawprints are chosen up to a total number of pawprints
+
+card "Test Plains" Land - Plains
+card "Test Season" {2} Sorcery: Choose up to three {P} worth of modes.\n{P} - You gain 1 life.\n{P}{P} - Each opponent loses 3 life.\n{P}{P}{P} - You gain 10 life.
+
+test "modes that add up to the budget are chosen"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Season x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Season modes 0,1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 11
+    and seat 2 life is 7
+
+test "one mode that uses the whole budget is chosen"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Season x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Season modes 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20

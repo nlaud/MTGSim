@@ -1,0 +1,28 @@
+rule 706.1a
+title An N-sided die has equally likely outcomes from 1 to N
+
+card "Test Island" Land - Island
+card "Test Twenty Sider" {1}{U} Sorcery: Roll a d20. You gain life equal to the result.
+card "Test Six Sider" {1}{U} Sorcery: Roll a six-sided die. You gain life equal to the result.
+
+test "rolling a d20 produces an integer result from 1 to 20"
+    given next random results: 13
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Twenty Sider x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twenty Sider
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 33
+
+test "rolling a six-sided die produces an integer result from 1 to 6"
+    given next random results: 4
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Six Sider x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Six Sider
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24

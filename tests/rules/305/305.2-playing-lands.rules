@@ -26,6 +26,7 @@ test "a player can play one land during their turn and not a second one"
 test "a player cannot play a land on another player's turn"
     given seat 2 hand: Test Forest x1
     given turn 1 main1, seat 1
+    when seat 1 passes priority
     then seat 2 is refused playing the land Test Forest
 
 test "an effect that puts a land onto the battlefield does not count as the land played this turn"

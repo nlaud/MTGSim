@@ -1,0 +1,16 @@
+rule 704.5aa
+title A player who controls a permanent with start your engines and has no speed gets speed 1
+
+card "Test Plains" Land - Plains
+card "Test Racer" {W} Creature - Vehicle 1/1: Start your engines!
+
+test "casting the permanent gives its controller speed 1"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Racer x1
+    given turn 1 main1, seat 1
+    then seat 1 speed is 0
+    when seat 1 casts Test Racer
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 speed is 1
+    and seat 2 speed is 0

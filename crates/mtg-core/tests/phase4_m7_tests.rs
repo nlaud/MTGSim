@@ -269,7 +269,7 @@ fn test_aura_attachment_and_sba_cleanup() {
 }
 
 #[test]
-fn test_equipment_attach_and_unattach_on_death_and_control_change() {
+fn test_equipment_unattaches_on_death_and_stays_on_a_control_change() {
     let (mut game, _) = make_m7_test_game();
 
     // 1. Put bear and equipment on battlefield
@@ -311,7 +311,7 @@ fn test_equipment_attach_and_unattach_on_death_and_control_change() {
         .state
         .attached_to = Some(bear2_id);
 
-    // 6. Change control of bear2 to player 1 (rule 301.5d): equipment stays attached and keeps its controller.
+    // 6. Change control of bear2 to player 1: the Equipment stays (rule 301.5d)
     game.battlefield
         .find_mut(bear2_id)
         .unwrap()
@@ -323,7 +323,7 @@ fn test_equipment_attach_and_unattach_on_death_and_control_change() {
     assert_eq!(
         equip_after.state.attached_to,
         Some(bear2_id),
-        "Rule 301.5d: equipment stays attached when the equipped creature changes controller"
+        "Rule 301.5d: the equipped creature's controller need not control the Equipment"
     );
     assert_eq!(equip_after.state.controller, PlayerId(0));
 }
@@ -473,10 +473,26 @@ fn test_battle_siege_defense_and_defeated() {
         qty: mtg_core::Qty::ONE,
     });
 
-    // 5. Run SBAs: SBA 704.5v defeats battle at 0 defense, emits BattleDefeated, sends to GY
+    // 5. Run SBAs: SBA 704.5v announces BattleDefeated; Siege stays until its trigger leaves the stack
     game.check_state_based_actions();
+    assert!(
+        game.battlefield.find(battle_id).is_some(),
+        "Siege stays until its defeat ability leaves the stack"
+    );
+    for _ in 0..10 {
+        match game.advance() {
+            mtg_core::DecisionRequest::Priority { .. } => {
+                game.submit(mtg_core::Decision::PassPriority).unwrap();
+            }
+            other => panic!("unexpected request {other:?}"),
+        }
+        if game.battlefield.find(battle_id).is_none() {
+            break;
+        }
+    }
     assert!(game.battlefield.find(battle_id).is_none());
     assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
+    assert_eq!(game.players[0].life, Qty::from(25));
 }
 
 #[test]

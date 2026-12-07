@@ -31,6 +31,8 @@ pub enum ManaProduction {
         options: Vec<ManaColor>,
         mode: ChoiceMode,
     },
+    /// Mana of any color in the controller's commander's color identity (rule 903.4).
+    CommanderColorIdentity { amount: Value, mode: ChoiceMode },
 }
 
 impl ManaProduction {

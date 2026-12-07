@@ -97,29 +97,50 @@ impl Game {
             return None;
         };
         let def = self.catalog.get(oracle_id)?;
-        let chars = ComputedCharacteristics::from_base(state, self.catalog.as_ref());
-        let token = TokenDef {
-            name: chars.name,
-            card_types: chars.card_types,
-            supertypes: chars.supertypes,
-            subtypes: chars.subtypes,
-            colors: chars.colors,
-            power: chars.power,
-            toughness: chars.toughness,
-            keywords: chars.keywords,
-            abilities: chars.abilities,
-            mana_cost: def.active_face(state).mana_cost.clone(),
-            source: Some(oracle_id.clone()),
-            copy_art: Some(Box::new(ArtSource::Card {
-                oracle_id: oracle_id.clone(),
-                face: state.current_face,
-            })),
+        let make = |face_state: &crate::object::ObjectState| {
+            let chars = ComputedCharacteristics::from_base(face_state, self.catalog.as_ref());
+            TokenDef {
+                name: chars.name,
+                card_types: chars.card_types,
+                supertypes: chars.supertypes,
+                subtypes: chars.subtypes,
+                colors: chars.colors,
+                power: chars.power,
+                toughness: chars.toughness,
+                keywords: chars.keywords,
+                abilities: chars.abilities,
+                mana_cost: def.active_face(face_state).mana_cost.clone(),
+                source: Some(oracle_id.clone()),
+                copy_art: Some(Box::new(ArtSource::Card {
+                    oracle_id: oracle_id.clone(),
+                    face: face_state.current_face,
+                })),
+                back: None,
+                room: None,
+            }
         };
+        let double_faced = def.layout == mtg_ir::CardLayout::Transform && def.faces.len() >= 2;
+        let mut token = make(state);
+        if double_faced {
+            // The copy of a double-faced permanent spell has both faces, and the face that
+            // is up stays up (rule 707.10g). The token keeps the front face as its own
+            // characteristics and the other as its back.
+            let mut front = state.clone();
+            front.current_face = 0;
+            let mut back = state.clone();
+            back.current_face = 1;
+            token = make(&front);
+            token.back = Some(Box::new(make(&back)));
+        }
         let mut made = state.clone();
         made.kind = ObjectKind::Token(token);
         made.is_copy = false;
         made.commander = None;
+        let face_up = made.current_face;
         made.reset_face();
+        if double_faced {
+            made.current_face = face_up;
+        }
         Some(made)
     }
 
@@ -157,6 +178,8 @@ impl Game {
             }
         }
         let mana_cost = match &group.state.kind {
+            // A copy of a melded permanent has mana value 0 (rule 713.5c).
+            ObjectKind::Card(_) if group.state.melded.is_some() => None,
             ObjectKind::Card(card_id) => self
                 .catalog
                 .get(card_id)

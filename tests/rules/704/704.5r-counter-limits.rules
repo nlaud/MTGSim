@@ -1,0 +1,16 @@
+rule 704.5r
+title A permanent with a counter limit loses the counters above it
+
+card "Test Sprout Idol" {2} Artifact: This artifact can't have more than 2 +1/+1 counters on it.
+card "Test Grow" {G} Instant: Put three +1/+1 counters on target artifact.
+card "Test Forest" Land - Forest
+
+test "extra counters are removed"
+    given seat 1 battlefield: Test Sprout Idol x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Grow x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grow targeting seat 1 "Test Sprout Idol"
+    and seat 1 pays automatically
+    and all pass
+    then Test Sprout Idol has 2 +1/+1 counters

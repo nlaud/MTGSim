@@ -32,6 +32,11 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.adjectives.push('triggered');
   } else if (filter === 'activatedAbility') {
     parts.adjectives.push('activated');
+  } else if (typeof filter === 'string') {
+    if (filter === 'modified') parts.adjectives.push('modified');
+    else if (filter === 'historic') parts.adjectives.push('historic');
+    else if (filter === 'worthy') parts.adjectives.push('worthy');
+    else parts.suffixes.push('whose activated ability was activated this turn');
   } else if ('hasType' in filter) {
     parts.nouns.push(filter.hasType);
   } else if ('hasSupertype' in filter) {

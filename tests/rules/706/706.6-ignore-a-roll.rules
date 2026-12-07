@@ -1,0 +1,31 @@
+rule 706.6
+title Ignored die rolls never happened and ties for lowest are chosen by the roller
+
+card "Test Island" Land - Island
+card "Test Advantage Roll" {1}{U} Sorcery: Roll two six-sided dice and ignore the lowest roll. You gain life equal to the result.
+card "Test Die Watcher" {2} Artifact: Whenever you roll a die, you gain 10 life.
+
+test "ignoring the lowest roll prevents that roll from triggering abilities"
+    given next random results: 2, 4
+    and seat 1 battlefield: Test Island x2, Test Die Watcher x1
+    and seat 1 hand: Test Advantage Roll x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Advantage Roll
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 34
+
+test "when two dice tie for lowest, the player chooses one to ignore"
+    given next random results: 4, 4
+    and seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Advantage Roll x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Advantage Roll
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to ignore die roll
+    when seat 1 ignores die 1
+    and all pass
+    then seat 1 life is 24

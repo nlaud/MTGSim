@@ -40,6 +40,34 @@ describe('SecondBar', () => {
     expect(screen.getByText('Draw')).toBeInTheDocument();
   });
 
+  it('shows whether it is day or night', () => {
+    const { rerender } = render(
+      <SecondBar
+        turnNumber={1}
+        activePlayer={0}
+        playerCount={2}
+        phase="preCombatMain"
+        step="preCombatMain"
+        pov={0}
+        onPovChange={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('status', { name: /It is/ })).not.toBeInTheDocument();
+    rerender(
+      <SecondBar
+        turnNumber={1}
+        activePlayer={0}
+        playerCount={2}
+        phase="preCombatMain"
+        step="preCombatMain"
+        pov={0}
+        onPovChange={vi.fn()}
+        dayNight="night"
+      />,
+    );
+    expect(screen.getByRole('status', { name: 'It is night' })).toHaveTextContent('Night');
+  });
+
   it('does not expand steps during main phases', () => {
     render(
       <SecondBar

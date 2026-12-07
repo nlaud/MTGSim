@@ -1,0 +1,137 @@
+rule 903.9
+rule 903.9b
+title The owner of a commander that would go to their hand or library may put it into the command zone instead
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test General" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Recall" {U} Instant: Return target creature to its owner's hand.
+card "Test Bury" {U} Instant: Put target Soldier creature on top of its owner's library.
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Tide" {U} Instant: Return all creatures to their owners' hands.
+card "Test Retrieve" {W} Sorcery: Return target commander card from your graveyard to your hand.
+
+test "a commander leaving the battlefield for a hand may go to the command zone instead"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Recall targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test General x1
+    and seat 1 hand has Test General x0
+    and the stack is empty
+    and seat 2 graveyard has Test Recall x1
+
+test "its owner may let it go to the hand"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Recall targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    then seat 1 hand has Test General x1
+    and seat 1 command has Test General x0
+
+test "a commander bound for a library may go to the command zone instead"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Bury x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bury targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test General x1
+    and seat 1 library has Test General x0
+
+test "it may also be left on top of the library"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x3
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Bury x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bury targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    then the top card of seat 1 library is Test General
+
+test "a commander returned from a graveyard to a hand may go to the command zone instead"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Retrieve x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Retrieve targeting seat 1 "Test General"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test General x1
+    and seat 1 hand has Test General x0
+
+test "each owner answers when one effect moves two commanders, and the spell finishes after both"
+    given seat 1 commander: Test General
+    and seat 2 commander: Test General
+    and seat 1 battlefield: Test Plains x3, Test Island x1
+    and seat 2 battlefield: Test Plains x3
+    and seat 1 hand: Test Tide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test General
+    and seat 2 pays automatically
+    and all pass
+    given turn 3 main1, seat 1
+    when seat 1 casts Test Tide
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 2 is asked to command zone
+    when seat 2 leaves the commander where it is
+    then seat 1 command has Test General x1
+    and seat 2 hand has Test General x1
+    and seat 1 battlefield has Test General x0
+    and seat 2 battlefield has Test General x0
+    and the stack is empty
+    and seat 1 graveyard has Test Tide x1

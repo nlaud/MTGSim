@@ -1,0 +1,82 @@
+rule 903.4
+rule 903.4c
+rule 903.4d
+rule 903.4e
+title Color identity combines mana symbols in cost and rules text, CDAs, color indicators and all faces while ignoring reminder text
+
+card "Test Plains" Basic Land - Plains
+card "Test Island" Basic Land - Island
+card "Test Mountain" Basic Land - Mountain
+card "Test Forest" Basic Land - Forest
+card "Test Warden" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Archmage" {2}{U} Legendary Creature - Wizard 2/3
+card "Test Pyromancer" {2}{R} Legendary Creature - Shaman 2/2
+card "Test Druid" {2}{G} Legendary Creature - Elf 2/2
+card "Test Guildmaster" {U}{R} Legendary Creature - Wizard 3/3
+card "Test Wanderer" {R}{G} Legendary Creature - Warrior 4/4
+card "Test Cannon" {3} Artifact: {R}, {T}: Test Cannon deals 1 damage to any target.
+card "Test Engine" {3} Legendary Artifact Creature - Construct 3/3: {R}, {T}: Test Engine deals 1 damage to any target.
+card "Test Prism" {0} Artifact Creature - Construct 2/2: Test Prism is green.
+card "Test Kobold" {0} Creature - Kobold 0/1
+card "Test Herald" {1}{W} Creature - Cleric 2/2: Flying (Reminder mana symbols such as {B} or {U/B} are ignored.)
+card "Test Ritualist" {1}{W} Creature - Cleric 2/2: {B}, {T}: You gain 1 life.
+card "Test Scholar" {2}{U} Legendary Creature - Human Wizard 2/3
+card "Test Brute" Creature - Mutant 5/1
+multiface transform "Test Scholar // Test Brute" = "Test Scholar" + "Test Brute"
+card "Test Giant" {3}{G} Creature - Giant 4/4
+card "Test Spark" {1}{R} Sorcery - Adventure: Test Spark deals 2 damage to any target.
+multiface adventure "Test Giant // Test Spark" = "Test Giant" + "Test Spark"
+
+test "rules-text mana symbols belong to a card's color identity"
+    given seat 1 commander: Test Engine
+    and seat 1 deck: Test Mountain x99
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Cannon x1, Test Plains x98
+    then seat 2 commander deck is not legal
+
+test "characteristic-defining abilities and color indicators contribute to color identity"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Prism x1, Test Plains x98
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Druid
+    and seat 2 deck: Test Prism x1, Test Forest x98
+    then seat 2 commander deck is legal
+    given seat 3 commander: Test Warden
+    and option color_indicator Test Kobold = red
+    and seat 3 deck: Test Kobold x1, Test Plains x98
+    then seat 3 commander deck is not legal
+    given seat 4 commander: Test Pyromancer
+    and option color_indicator Test Kobold = red
+    and seat 4 deck: Test Kobold x1, Test Mountain x98
+    then seat 4 commander deck is legal
+
+test "reminder text is ignored when determining color identity"
+    given seat 1 commander: Test Warden
+    and seat 1 deck: Test Herald x1, Test Plains x98
+    then seat 1 commander deck is legal
+    given seat 2 commander: Test Warden
+    and seat 2 deck: Test Ritualist x1, Test Plains x98
+    then seat 2 commander deck is not legal
+
+test "the back face of a double-faced card is included in its color identity"
+    given option color_indicator Test Brute = red
+    and seat 1 commander: Test Archmage
+    and seat 1 deck: "Test Scholar // Test Brute" x1, Test Island x98
+    then seat 1 commander deck is not legal
+    given option color_indicator Test Brute = red
+    and seat 2 commander: Test Guildmaster
+    and seat 2 deck: "Test Scholar // Test Brute" x1, Test Island x98
+    then seat 2 commander deck is legal
+    given option color_indicator Test Brute = red
+    and seat 3 commander: "Test Scholar // Test Brute"
+    and seat 3 deck: Test Island x50, Test Mountain x49
+    then seat 3 commander deck is legal
+
+test "alternative adventure characteristics are included in color identity"
+    given seat 1 commander: Test Druid
+    and seat 1 deck: "Test Giant // Test Spark" x1, Test Forest x98
+    then seat 1 commander deck is not legal
+    given seat 2 commander: Test Wanderer
+    and seat 2 deck: "Test Giant // Test Spark" x1, Test Forest x98
+    then seat 2 commander deck is legal

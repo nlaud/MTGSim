@@ -15,6 +15,14 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       controller: 0,
       tapped: false,
       faceDown: false,
+      unlocked: 0,
+      classLevel: 0,
+      solved: false,
+      prepared: false,
+      faceDownWard: false,
+      doors: [],
+      flipped: false,
+      merged: [],
       summoningSick: false,
       counters: { loyalty: '3' },
       markedDamage: 0,
@@ -27,6 +35,8 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
       blocking: null,
       attachedTo: null,
       protector: null,
+      sector: null,
+      storedDieRolls: [],
       trace: [],
       abilities: [
         {

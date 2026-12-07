@@ -1,0 +1,20 @@
+rule 733.6
+
+card "Test Forest" Land - Forest
+card "Test Sip" {G} Instant: You gain 1 life.
+card "Test Toll Wane" {2}{B} Enchantment: Whenever you gain life, you lose 1 life unless you pay {1}.
+card "Test Wax" {2}{W} Enchantment: Whenever you lose life, you gain 1 life.
+
+test "when nobody pays for the unless effect the loop continues as if it were mandatory"
+    given seat 1 battlefield: Test Forest x2, Test Toll Wane x1, Test Wax x1
+    and seat 1 hand: Test Sip x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sip
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 declines to pay the cost
+    and all pass
+    and seat 1 declines to pay the cost
+    and all pass
+    then the game is a draw

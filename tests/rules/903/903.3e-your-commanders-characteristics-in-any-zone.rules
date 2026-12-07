@@ -1,0 +1,41 @@
+rule 903.3e
+title An effect that reads your commander finds it in any zone, with what changes it there
+
+card "Test Mountain" Land - Mountain
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Titan" {4}{R} Legendary Creature - Giant */*: ~'s power and toughness are each equal to the number of lands you control.
+card "Test Banner" {1} Enchantment: Commanders you control get +1/+1.
+card "Test Salvo" {R} Sorcery: ~ deals damage equal to your commander's power to target player.
+
+test "the power of a commander in the command zone counts"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Salvo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salvo targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "the power on the battlefield includes continuous effects"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x4, Test Banner x1
+    and seat 1 hand: Test Salvo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Salvo targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 16
+
+test "a power the commander defines itself is read in the command zone"
+    given seat 1 commander: Test Titan
+    and seat 1 battlefield: Test Mountain x6
+    and seat 1 hand: Test Salvo x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salvo targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 14

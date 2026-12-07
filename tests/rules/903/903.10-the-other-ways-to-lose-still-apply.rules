@@ -1,0 +1,30 @@
+rule 903.10
+title A Commander game keeps every other way of losing beside commander damage
+
+card "Test Mountain" Land - Mountain
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Study" {R} Instant: Draw two cards.
+
+test "a player at no life loses a Commander game without any commander damage"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 life: 3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has lost
+
+test "a player who must draw from an empty library loses a Commander game"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has lost

@@ -1,0 +1,125 @@
+rule 723.2
+rule 723.2a
+rule 723.2b
+rule 723.2c
+rule 723.3
+rule 723.3a
+rule 723.3b
+rule 723.3c
+rule 723.3d
+rule 723.4
+rule 723.5
+title A permanent with a prepare spell can be prepared, which lets its controller cast a copy of the prepare spell from exile once
+
+card "Test Plains" Land - Plains
+card "Test Squire" {1}{W} Creature - Human 2/2: This creature enters prepared.
+card "Test Boon" {W} Sorcery: You gain 3 life.
+card "Test Page" {W} Creature - Human 1/1: Whenever you cast a creature spell that has a prepare spell, you gain 1 life.
+card "Test Twin" {U}{U} Instant: Copy target spell.
+card "Test Island" Land - Island
+card "Test Bear" {1}{W} Creature - Bear 2/2: When ~ enters, target creature becomes prepared.
+card "Test Wipe" {W} Instant: Target creature becomes unprepared.
+card "Test Draw" {W} Sorcery: Draw a card.
+card "Test Namer" {U} Sorcery: Choose a card name from among Test Boon and Test Bear. Create a copy of the card you named. You may cast the copy for free.
+multiface prepare "Test Squire // Test Boon" = "Test Squire" + "Test Boon"
+
+test "a creature that enters prepared lets its controller cast a copy of the prepare spell once"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Squire // Test Boon x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Squire
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Squire x1
+    and seat 1 exile has Test Squire x1
+    when seat 1 casts Test Boon
+    and seat 1 pays automatically
+    then the stack has Test Boon
+    when all pass
+    then seat 1 life is 13
+    and seat 1 exile has Test Squire x0
+    and seat 1 graveyard has Test Squire x0
+    and seat 1 battlefield has Test Squire x1
+
+test "a permanent becomes prepared and unprepared, and the copy follows the designation"
+    given seat 1 battlefield: Test Plains x5, Test Squire // Test Boon x1
+    and seat 1 hand: Test Bear x1, Test Wipe x1
+    given turn 1 main1, seat 1
+    then seat 1 exile has Test Squire x0
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Squire"
+    and all pass
+    then seat 1 exile has Test Squire x1
+    when seat 1 casts Test Wipe targeting seat 1 "Test Squire"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Squire x0
+
+test "a permanent without a prepare spell cannot become prepared"
+    given seat 1 battlefield: Test Plains x5, Test Page x1
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Page"
+    and all pass
+    then seat 1 exile has Test Page x0
+
+test "a copy of a prepare spell is also a prepare spell"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Squire // Test Boon x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Twin x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Squire
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Boon
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Twin targeting seat 1 "Test Boon"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 13
+    and seat 2 life is 23
+
+test "a preparation card is one card with only its normal characteristics outside the stack"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Draw x1
+    and seat 1 library: Test Squire // Test Boon x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Draw
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Squire // Test Boon x1
+
+test "an effect can tell a spell that has a prepare spell from one that does not"
+    given seat 1 battlefield: Test Plains x6, Test Page x1
+    and seat 1 hand: Test Squire // Test Boon x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 1 "Test Page"
+    and all pass
+    then seat 1 life is 20
+    when seat 1 casts Test Squire
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+
+test "a copy of a preparation card made by naming the prepare spell is the creature card, not the spell"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Namer x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Namer modes 0
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then the stack has Test Squire

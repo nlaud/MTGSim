@@ -1,0 +1,44 @@
+rule 734.1
+rule 734.2
+
+card "Test Forest" Land - Forest
+card "Test Growth" {1}{G} Instant: You gain 2 life.
+card "Test Watcher" {2} Artifact: Whenever you cast a spell, you gain 1 life.
+
+test "an unfinished cast puts the card back, returns the mana and triggers nothing"
+    given seat 1 battlefield: Test Forest x2, Test Watcher x1
+    and seat 1 hand: Test Growth x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth without paying
+    and seat 1 activates Test Forest
+    and seat 1 cancels the cast
+    then seat 1 hand has Test Growth x1
+    and seat 1 battlefield has Test Forest x2 untapped
+    and seat 1 life is 20
+    and the stack is empty
+
+test "the player who had priority keeps it and may cast again in a legal way"
+    given seat 1 battlefield: Test Forest x2, Test Watcher x1
+    and seat 1 hand: Test Growth x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth without paying
+    and seat 1 activates Test Forest
+    and seat 1 cancels the cast
+    then seat 1 is asked to priority
+    when seat 1 casts Test Growth
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 23
+    and seat 1 graveyard has Test Growth x1
+
+test "an illegal cast is refused and nothing was paid"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Growth x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Growth
+    and seat 1 hand has Test Growth x1
+    and seat 1 battlefield has Test Forest x1 untapped

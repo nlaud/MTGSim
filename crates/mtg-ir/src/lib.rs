@@ -14,6 +14,7 @@ pub mod mana;
 pub mod mana_production;
 pub mod mode;
 pub mod obj_ref;
+pub mod player_stat;
 pub mod qty;
 pub mod replacement;
 pub mod target;
@@ -28,7 +29,7 @@ pub use card_type::{
 pub use continuous::{ContinuousModification, EffectDuration, Layer};
 pub use copiable::CopiableValues;
 pub use cost::Cost;
-pub use effect::{Affected, Effect};
+pub use effect::{Affected, CoinSide, DieResultRow, DieRollModifier, Effect};
 pub use filter::{Filter, SubtypeBatchKind, TargetController};
 pub use keyword::{KeywordId, is_deckbuilding_keyword};
 pub use layout::CardLayout;
@@ -36,6 +37,7 @@ pub use mana::{Color, ManaColor, ManaCost};
 pub use mana_production::ManaProduction;
 pub use mode::{Mode, ModeSelection, Modes};
 pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+pub use player_stat::PlayerStat;
 pub use qty::Qty;
 pub use replacement::{
     AsEntersChoice, ChosenValue, DamageModification, DrawReplacementAction, LifeGainModification,

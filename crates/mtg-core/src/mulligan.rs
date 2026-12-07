@@ -37,18 +37,22 @@ impl Game {
         self.draw_cards(seat, self.config.starting_hand_size);
     }
 
-    pub(crate) fn mulligans_owed(&self, seat: usize) -> usize {
+    fn effective_mulligans(&self, seat: usize) -> usize {
         let taken = self.players[seat].mulligan_count as usize;
         let is_first_free = match self.config.free_mulligan {
             FreeMulligan::Never => false,
             FreeMulligan::Multiplayer => self.players.len() > 2,
             FreeMulligan::Always => true,
         };
-        let owed = if is_first_free {
+        if is_first_free {
             taken.saturating_sub(1)
         } else {
             taken
-        };
+        }
+    }
+
+    pub(crate) fn mulligans_owed(&self, seat: usize) -> usize {
+        let owed = self.effective_mulligans(seat);
         let hand = self.players[seat]
             .hand
             .total_count()
@@ -119,7 +123,7 @@ impl Game {
         match req {
             DecisionRequest::Mulligan { seat, .. } => {
                 let seat = *seat;
-                if self.players[seat].mulligan_count as usize >= self.config.starting_hand_size {
+                if self.effective_mulligans(seat) >= self.config.starting_hand_size {
                     return Err(DecisionError::InvalidDecision(
                         "No cards left to mulligan".to_string(),
                     ));
@@ -258,6 +262,9 @@ impl Game {
         }
 
         self.stage = GameStage::Play;
+        // Just before the first untap step, a restart puts its cards onto the battlefield
+        // (rule 728.4).
+        self.put_restart_cards_onto_battlefield();
         self.turn_number = 1;
         self.active_player = self.starting_player;
         self.step = Step::Untap;

@@ -296,6 +296,7 @@ fn try_parse_head_noun(stream: &mut TokenStream) -> Option<HeadNounAst> {
             | "planeswalkers"
             | "battle"
             | "battles"
+            | "commander"
     ) {
         if let Some(next_tok) = stream.peek_at(1) {
             if let Token::Word(next_w) = &next_tok.token {
@@ -329,6 +330,7 @@ fn try_parse_head_noun(stream: &mut TokenStream) -> Option<HeadNounAst> {
         "spell" | "spells" => HeadNounAst::Spell,
         "ability" | "abilities" => HeadNounAst::Ability,
         "card" | "cards" => HeadNounAst::Card,
+        "commander" | "commanders" => HeadNounAst::Commander,
         "player" | "players" => HeadNounAst::Player,
         "opponent" | "opponents" => HeadNounAst::Opponent,
         _ => return None,
@@ -352,6 +354,11 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "equipped" => return Some(AdjectiveAst::Equipped),
         "activated" => return Some(AdjectiveAst::Activated),
         "triggered" => return Some(AdjectiveAst::Triggered),
+        "modified" => return Some(AdjectiveAst::Modified),
+        "historic" => return Some(AdjectiveAst::Historic),
+        "face-down" => return Some(AdjectiveAst::FaceDown),
+        "worthy" => return Some(AdjectiveAst::Worthy),
+        "commander" => return Some(AdjectiveAst::Commander),
         _ => {}
     }
     if let Some(c) = parse_color(word) {
@@ -554,6 +561,47 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             }
         }
         stream.restore(cp_created);
+        if stream.match_word("that")
+            && stream.match_word("was")
+            && stream.match_word("activated")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            qualifiers.push(QualifierAst::ActivatedThisTurn);
+            continue;
+        }
+        stream.restore(cp_dealt);
+        // "that has an Adventure" and "with an Adventure" (rule 716.2a)
+        let _ = stream.match_word("that");
+        if (stream.match_word("has") || stream.match_word("have") || stream.match_word("with"))
+            && stream.match_word("an")
+            && stream.match_word("adventure")
+        {
+            qualifiers.push(QualifierAst::HasAdventure);
+            continue;
+        }
+        stream.restore(cp_dealt);
+        // "that has a prepare spell" (rule 723.2a)
+        let _ = stream.match_word("that");
+        if (stream.match_word("has") || stream.match_word("have") || stream.match_word("with"))
+            && stream.match_word("a")
+            && stream.match_word("prepare")
+            && stream.match_word("spell")
+        {
+            qualifiers.push(QualifierAst::HasPrepareSpell);
+            continue;
+        }
+        stream.restore(cp_dealt);
+        // "that has an Omen" (rule 721.2a)
+        let _ = stream.match_word("that");
+        if (stream.match_word("has") || stream.match_word("have") || stream.match_word("with"))
+            && stream.match_word("an")
+            && stream.match_word("omen")
+        {
+            qualifiers.push(QualifierAst::HasOmen);
+            continue;
+        }
+        stream.restore(cp_dealt);
 
         if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls")
         {
@@ -706,6 +754,9 @@ pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::C
         ("stun", CounterKind::Stun),
         ("loyalty", CounterKind::Loyalty),
         ("defense", CounterKind::Defense),
+        ("level", CounterKind::Level),
+        ("charge", CounterKind::Charge),
+        ("lore", CounterKind::Lore),
     ] {
         if stream.match_word(word) {
             return Some(kind);
@@ -760,6 +811,66 @@ pub fn parse_value_expression(stream: &mut TokenStream) -> Result<ValueAst, Pars
     }
 }
 
+/// Parses the player stats of rule 700 as a value: "your devotion to red", "the number of
+/// creatures in your party", "the number of times you descended this turn", "the number of
+/// dilemmas you've faced this turn", "the number of crimes you've committed this turn".
+pub fn parse_player_stat_value(stream: &mut TokenStream) -> Option<ValueAst> {
+    use mtg_ir::PlayerStat;
+    let cp = stream.checkpoint();
+    if stream.match_word("your") && stream.match_word("devotion") && stream.match_word("to") {
+        let mut colors = Vec::new();
+        while let Some(word) = stream.peek_word().map(|w| w.to_lowercase()) {
+            let Some(color) = parse_color(&word) else {
+                break;
+            };
+            stream.next();
+            colors.push(color);
+            if !stream.match_word("and") {
+                break;
+            }
+        }
+        if !colors.is_empty() {
+            return Some(ValueAst::PlayerStat(PlayerStat::Devotion(colors)));
+        }
+    }
+    stream.restore(cp);
+    if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {
+        if stream.match_word("creatures") && stream.match_word("in") && stream.match_word("your") {
+            if stream.match_word("party") {
+                return Some(ValueAst::PlayerStat(PlayerStat::PartySize));
+            }
+        } else if stream.match_word("times") && stream.match_word("you")
+            || stream.match_word("times") && stream.match_word("you've")
+        {
+            let _ = stream.match_word("have");
+            if stream.match_word("descended")
+                && stream.match_word("this")
+                && stream.match_word("turn")
+            {
+                return Some(ValueAst::PlayerStat(PlayerStat::DescendedThisTurn));
+            }
+        } else if stream.match_word("dilemmas")
+            && (stream.match_word("you've")
+                || (stream.match_word("you") && stream.match_word("have")))
+            && stream.match_word("faced")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            return Some(ValueAst::PlayerStat(PlayerStat::DilemmasFacedThisTurn));
+        } else if stream.match_word("crimes")
+            && (stream.match_word("you've")
+                || (stream.match_word("you") && stream.match_word("have")))
+            && stream.match_word("committed")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            return Some(ValueAst::PlayerStat(PlayerStat::CrimesCommittedThisTurn));
+        }
+    }
+    stream.restore(cp);
+    None
+}
+
 fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp = stream.checkpoint();
 
@@ -802,6 +913,51 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     }
     stream.restore(cp);
 
+    if let Some(stat) = parse_player_stat_value(stream) {
+        return Ok(stat);
+    }
+    stream.restore(cp);
+
+    // "the result" / "that result" (die roll result, rule 706.4)
+    if (stream.match_word("the") || stream.match_word("that")) && stream.match_word("result") {
+        return Ok(ValueAst::DieResult);
+    }
+    stream.restore(cp);
+
+    // "the sum of the stored results [on ~]" / "the stored results [on ~]" (rule 706.8)
+    if stream.match_word("the") {
+        let has_sum = stream.match_word("sum") && stream.match_word("of");
+        let _ = stream.match_word("the");
+        if stream.match_word("stored") && stream.match_word("results") {
+            let cp_on = stream.checkpoint();
+            if stream.match_word("on")
+                && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
+            {
+                // consumed "on ~"
+            } else {
+                stream.restore(cp_on);
+            }
+            return Ok(ValueAst::StoredDieSum);
+        }
+        let _ = has_sum;
+    }
+    stream.restore(cp);
+
+    // "the number of colors in your commander's color identity" (rule 903.4, 903.4f)
+    if stream.match_word("the")
+        && stream.match_word("number")
+        && stream.match_word("of")
+        && stream.match_word("colors")
+        && stream.match_word("in")
+        && stream.match_word("your")
+        && stream.match_word("commander's")
+        && stream.match_word("color")
+        && stream.match_word("identity")
+    {
+        return Ok(ValueAst::CommanderColorIdentityCount);
+    }
+    stream.restore(cp);
+
     // "the number of <noun phrase>"
     if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {
         let np = parse_noun_phrase(stream)?;
@@ -841,6 +997,23 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
             && stream.match_word("turn")
         {
             return Ok(ValueAst::CardsDrawnThisTurn { opponents });
+        }
+    }
+    stream.restore(cp);
+
+    // "your commander's <property>" (rule 903.3e)
+    if stream.match_word("your") && stream.match_word("commander's") {
+        let prop = if stream.match_word("power") {
+            Some(ObjProperty::Power)
+        } else if stream.match_word("toughness") {
+            Some(ObjProperty::Toughness)
+        } else if stream.match_word("mana") && stream.match_word("value") {
+            Some(ObjProperty::ManaValue)
+        } else {
+            None
+        };
+        if let Some(prop) = prop {
+            return Ok(ValueAst::CommanderProperty(prop));
         }
     }
     stream.restore(cp);

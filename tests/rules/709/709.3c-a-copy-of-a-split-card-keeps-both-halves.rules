@@ -1,0 +1,25 @@
+rule 709.3c
+title A copy of a split card that is cast keeps the two halves, and the caster chooses one
+
+card "Test Island" Land - Island
+card "Test Jolt" {R} Instant: ~ deals 2 damage to any target.
+card "Test Soothe" {1}{W} Instant: You gain 3 life.
+card "Test Echo" {U} Sorcery: You may cast a copy of target instant card in your graveyard without paying its mana cost.
+multiface split "Test Jolt // Test Soothe" = "Test Jolt" + "Test Soothe"
+
+test "a copy of a split card is cast as the half the caster chooses"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Echo x1
+    and seat 1 graveyard: Test Jolt // Test Soothe x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Echo targeting seat 1 "Test Jolt // Test Soothe"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 is asked to choose a face
+    when seat 1 chooses the face Test Soothe
+    then the stack has Test Soothe
+    when all pass
+    then seat 1 life is 13
+    and seat 1 graveyard has Test Jolt // Test Soothe x1

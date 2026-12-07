@@ -63,7 +63,9 @@ impl BotSeats {
                 return;
             };
             let Some(seat) = request.seat() else { return };
-            let Some(Some(bot)) = self.bots.get_mut(seat) else {
+            // The controller of a player answers for them (rule 724.5).
+            let decider = game.deciding_seat(seat);
+            let Some(Some(bot)) = self.bots.get_mut(decider) else {
                 return;
             };
             let candidates = candidate_decisions(game);
@@ -163,7 +165,10 @@ fn now_nanos() -> u128 {
 /// Builds a catalog of the given card ids (oracle ids) from the card database.
 fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<SimpleCatalog, String> {
     let mut catalog = SimpleCatalog::new();
-    for id in card_ids {
+    let card_ids = db
+        .with_related_cards(card_ids)
+        .map_err(|e| format!("Card lookup failed: {e}"))?;
+    for id in &card_ids {
         let (def, _status) = db
             .get_or_parse_card_def(id)
             .map_err(|e| format!("Card lookup failed: {e}"))?;
@@ -489,17 +494,25 @@ pub async fn handle_game_ws(
 }
 
 /// The pending request, but only for the seat that has to answer it (or everyone on game over).
-fn request_for(viewer: Viewer, request: Option<&DecisionRequest>) -> Option<DecisionRequest> {
+fn request_for(
+    viewer: Viewer,
+    request: Option<&DecisionRequest>,
+    decider: Option<usize>,
+) -> Option<DecisionRequest> {
     let request = request?;
     match (viewer, request) {
         (Viewer::Full, _) | (_, DecisionRequest::GameOver(_)) => Some(request.clone()),
-        (Viewer::Seat(seat), req) if req.seat() == Some(seat) => Some(request.clone()),
+        (Viewer::Seat(seat), _) if decider == Some(seat) => Some(request.clone()),
         _ => None,
     }
 }
 
 fn message_for(game: &Game, viewer: Viewer) -> ServerMessage {
-    let decision_request = request_for(viewer, game.pending_request.as_ref());
+    let decision_request = request_for(
+        viewer,
+        game.pending_request.as_ref(),
+        game.request_decider(),
+    );
     match viewer {
         Viewer::Full => ServerMessage::FullView {
             view: game.full_view(),
@@ -568,7 +581,7 @@ fn apply_client_message(session: &GameSession, viewer: Viewer, text: &str) -> Re
         if matches!(decision, Decision::Concede { .. }) && !own_concede {
             return Err("A seat can only concede for itself".to_string());
         }
-        let pending = game.pending_request.as_ref().and_then(|r| r.seat());
+        let pending = game.request_decider();
         if !own_concede && pending != Some(seat) {
             return Err("It is not your turn to decide".to_string());
         }

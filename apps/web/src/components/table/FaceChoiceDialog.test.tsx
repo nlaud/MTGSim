@@ -26,6 +26,10 @@ const sampleOptions: FaceOption[] = [
     isPrototyped: false,
     isKicked: false,
     isAlternative: false,
+    isFaceDown: false,
+    isMutate: false,
+    isArrangement: false,
+    isTimestampOrder: false,
   },
   {
     faceIndex: 1,
@@ -36,6 +40,10 @@ const sampleOptions: FaceOption[] = [
     isPrototyped: false,
     isKicked: false,
     isAlternative: false,
+    isFaceDown: false,
+    isMutate: false,
+    isArrangement: false,
+    isTimestampOrder: false,
   },
 ];
 
@@ -87,5 +95,93 @@ describe('FaceChoiceDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe('FaceChoiceDialog for read ahead', () => {
+  it('asks for a chapter when the options are chapter numbers', () => {
+    const onConfirm = vi.fn();
+    const options = ['I', 'II', 'III'].map((name, faceIndex) => ({
+      faceIndex,
+      name,
+      manaCost: null,
+      isLand: false,
+      isFused: false,
+      isPrototyped: false,
+      isKicked: false,
+      isAlternative: false,
+      isFaceDown: false,
+      isMutate: false,
+      isArrangement: false,
+      isTimestampOrder: false,
+    }));
+    render(<FaceChoiceDialog options={options} sourceName="Invented Epic" onConfirm={onConfirm} />);
+    expect(screen.getByText('Choose chapter: Invented Epic')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'II' }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm|choose|ok/i }));
+    expect(onConfirm).toHaveBeenCalledWith(1);
+  });
+});
+
+function sideOption(faceIndex: number, name: string, isArrangement = false): FaceOption {
+  return {
+    faceIndex,
+    name,
+    manaCost: null,
+    isLand: false,
+    isFused: false,
+    isPrototyped: false,
+    isKicked: false,
+    isAlternative: false,
+    isFaceDown: false,
+    isMutate: false,
+    isArrangement,
+    isTimestampOrder: false,
+  };
+}
+
+describe('FaceChoiceDialog for mutate and merged permanents', () => {
+  it('asks whether a mutating creature spell goes over or under the creature', () => {
+    const onConfirm = vi.fn();
+    render(
+      <FaceChoiceDialog
+        options={[sideOption(0, 'Over'), sideOption(1, 'Under')]}
+        sourceName="Invented Mutant"
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Merge: Invented Mutant' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /over the creature/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /under the creature/ }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(onConfirm).toHaveBeenCalledWith(1);
+  });
+
+  it('asks the owner of a merged permanent that left for the next card from the top', () => {
+    const onConfirm = vi.fn();
+    render(
+      <FaceChoiceDialog
+        options={[sideOption(0, 'Invented Bear', true), sideOption(1, 'Invented Mutant', true)]}
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Arrange the cards' })).toBeInTheDocument();
+    expect(screen.getByText(/from the top down/)).toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByRole('radio', { name: /Invented Mutant/ }));
+    expect(onConfirm).toHaveBeenCalledWith(1);
+  });
+
+  it('asks the player who exiled a merged permanent for the timestamp order', () => {
+    const onConfirm = vi.fn();
+    const options = ['Invented Bear', 'Invented Mutant'].map((name, faceIndex) => ({
+      ...sideOption(faceIndex, name, true),
+      isTimestampOrder: true,
+    }));
+    render(<FaceChoiceDialog options={options} onConfirm={onConfirm} />);
+    expect(screen.getByRole('dialog', { name: 'Order the exiled cards' })).toBeInTheDocument();
+    expect(screen.getByText(/from oldest to newest/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Invented Bear/ }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(onConfirm).toHaveBeenCalledWith(0);
   });
 });

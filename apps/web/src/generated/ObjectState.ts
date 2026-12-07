@@ -17,12 +17,45 @@ export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: Playe
  * For the full view only: the object whose art this permanent shows when it copies
  * another. The game never sets it on a real object.
  */
-artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, triggersThisTurn: { [key in number]: number }, isCopy: boolean, chosenModes: Array<number>, xValue: Qty | null, 
+artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
+/**
+ * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
+ */
+sector: number | null, 
+/**
+ * A Siege battle whose defeat has been announced and that waits for its triggered
+ * abilities to leave the stack (rule 704.5v).
+ */
+defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, triggersThisTurn: { [key in number]: number }, isCopy: boolean, chosenModes: Array<number>, xValue: Qty | null, 
 /**
  * How a spell's divided amount is split among its targets, one part per target
  * (rule 601.2d).
  */
 division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, 
+/**
+ * For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
+ * for the right (rule 709.5c).
+ */
+unlocked: number, 
+/**
+ * The level of a Class (rule 717.2b). It is not a copiable value. A permanent with no
+ * level counts as level 1 (rule 717.2d).
+ */
+classLevel: number, 
+/**
+ * The solved designation of a Case (rule 720.3b): it stays until the permanent leaves the
+ * battlefield and is not a copiable value.
+ */
+solved: boolean, 
+/**
+ * The prepared designation of a permanent with a prepare spell (rule 723.3a).
+ */
+prepared: boolean, 
+/**
+ * A copy of a prepare spell that waits in exile for as long as its permanent is prepared
+ * (rule 723.3c).
+ */
+prepareCopy: boolean, 
 /**
  * Which commander this card is (rule 903.3): an index into the commanders of the game.
  * The designation stays with the card through every zone change, and a copy of the card
@@ -33,4 +66,8 @@ commander: number | null,
  * For a dungeon card in the command zone: the room the venture marker is in, as an index
  * into the rooms of the card (rule 309.4).
  */
-ventureRoom: number | null, };
+ventureRoom: number | null, 
+/**
+ * Die roll results stored on this permanent, as `(sides, result)` pairs (rule 706.8a).
+ */
+storedDieRolls: Array<[number, number]>, };

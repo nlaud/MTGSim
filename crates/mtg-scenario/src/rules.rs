@@ -4,15 +4,14 @@ use crate::parser::{
     CardDefLine, ScenarioBlock, ScenarioCmd, TargetArg, parse_activate_args, parse_cast_args,
     parse_color_pairs, parse_repeat_count, parse_scenario_line, parse_zone_items,
 };
-use crate::runner::{dump_board_state, execute_step, format_side_by_side, total_in_zone};
+use crate::runner::{dump_board_state, format_side_by_side, total_in_zone};
+use crate::setup::{Script, check_effects};
 use anyhow::{Result, anyhow};
-use mtg_core::{
-    CardCatalog, CardDef, FormatConfig, FreeMulligan, Game, GameStage, Qty, SimpleCatalog,
-};
+use mtg_core::Game;
 use regex::Regex;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepKind {
@@ -107,12 +106,24 @@ static RE_SICK_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+summoning\s+sick$"#).unwrap()
 });
 static RE_ZONE_HAS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack)\s+has\s+(.+)$"#)
+    Regex::new(
+        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions)\s+has\s+(.+)$"#,
+    )
+    .unwrap()
+});
+static RE_ATTRACTION_DECK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+attraction\s+deck\s+is\s+(not\s+)?legal\s+in\s+(constructed|limited)\s+play$"#)
+        .unwrap()
+});
+static RE_FORMAT_DECK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+(commander|brawl|standard|pioneer|modern|legacy|vintage|pauper)\s+deck\s+is\s+(not\s+)?legal$"#)
         .unwrap()
 });
 static RE_ZONE_EMPTY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack)\s+is\s+empty$"#)
-        .unwrap()
+    Regex::new(
+        r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack|command|attractions)\s+is\s+empty$"#,
+    )
+    .unwrap()
 });
 static RE_COMBAT_STATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -124,6 +135,12 @@ static RE_TAPPED_CARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+tapped$"#).unwrap());
 static RE_UNTAPPED_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+untapped$"#).unwrap()
+});
+static RE_CARD_COLOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+(white|blue|black|red|green|colorless)$"#,
+    )
+    .unwrap()
 });
 static RE_COUNTERS_CARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+has\s+(\d+)\s+([^\s]+)\s+counters$"#)
@@ -191,12 +208,37 @@ static RE_ACTIVATES: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RE_TARGET_ITEM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"seat\s+(\d+)(?:\s+"([^"]+)")?"#).unwrap());
+static RE_SHORTCUT_ANSWER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+(?:accepts the shortcut|shortens the shortcut to\s+(.+?)(?:\s+times)?)$"#)
+        .unwrap()
+});
+static RE_MULLIGAN_ANSWER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^seat\s+(\d+)\s+(keeps the hand|takes a mulligan|puts\s+(\d+)\s+cards? on the bottom)$"#,
+    )
+    .unwrap()
+});
 static RE_RECORDING_REPEATS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the recording repeats\s+(.+?)(?:\s+times)?$"#).unwrap());
 static RE_MANA_HAS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+has\s+(\d+)\s+([a-zA-Z]+)\s+mana$"#).unwrap());
 static RE_PILES_HAS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^seat\s+(\d+)\s+has\s+(\d+)\s+piles?\s+of\s+("([^"]+)"|.+)$"#).unwrap()
+});
+static RE_SEES_CARD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+(can|cannot)\s+see\s+the\s+card\s+of\s+(.+)$"#).unwrap()
+});
+static RE_SEES_FLIPPED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+sees\s+(flipped|unflipped)\s+(.+)$"#).unwrap());
+static RE_LOG_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+log\s+says:\s*(.+)$"#).unwrap());
+static RE_FACE_DOWN_COUNT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+controls\s+(\d+)\s+face-down\s+permanents?$"#).unwrap()
+});
+static RE_FACE_STATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(.+?)\s+is\s+face\s+(up|down)$"#).unwrap());
+static RE_DOOR_STATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^(.+?)\s+has\s+its\s+(left|right)\s+door\s+(locked|unlocked)$"#).unwrap()
 });
 static RE_LEGAL_TARGETS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the legal targets for target\s+(\d+)\s+are\s+(.+)$"#).unwrap());
@@ -342,6 +384,58 @@ fn as_seat(seat: usize, cmd: ScenarioCmd) -> ScenarioCmd {
 
 fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<ScenarioCmd> {
     let default_def = if seat == 1 { 2 } else { 1 };
+    if !body.contains(" and ")
+        && let Some((attacker, battle)) = body.trim().split_once(" against battle ")
+    {
+        return Ok(as_seat(
+            seat,
+            ScenarioCmd::AttackBattle {
+                attacker: bare_name(attacker),
+                battle: bare_name(battle),
+                refused,
+            },
+        ));
+    }
+    let has_permanent_target =
+        body.contains(" against planeswalker ") || body.contains(" against battle ");
+    if has_permanent_target {
+        let mut attacks = Vec::new();
+        for part in body.trim().split(" and ") {
+            let p = part.trim();
+            let (left, target) = if let Some((l, name)) = p.rsplit_once(" against planeswalker ") {
+                (
+                    l.trim(),
+                    crate::parser::ScenarioAttackTarget::Planeswalker(bare_name(name)),
+                )
+            } else if let Some((l, name)) = p.rsplit_once(" against battle ") {
+                (
+                    l.trim(),
+                    crate::parser::ScenarioAttackTarget::Battle(bare_name(name)),
+                )
+            } else if let Some((l, def_str)) = p
+                .rsplit_once(" against seat ")
+                .or_else(|| p.rsplit_once(" defender seat "))
+                .or_else(|| p.rsplit_once(" defender "))
+            {
+                (
+                    l.trim(),
+                    crate::parser::ScenarioAttackTarget::Seat(def_str.trim().parse::<usize>()?),
+                )
+            } else {
+                (p, crate::parser::ScenarioAttackTarget::Seat(default_def))
+            };
+            let (name_part, qty) = if let Some((l, qty_str)) = left.rsplit_once(" x") {
+                (l.trim(), qty_str.trim().parse::<i64>()?)
+            } else {
+                (left, 1i64)
+            };
+            attacks.push((bare_name(name_part), qty, target));
+        }
+        return Ok(as_seat(
+            seat,
+            ScenarioCmd::AttackTargets { attacks, refused },
+        ));
+    }
     let mut attacks = Vec::new();
     for part in body.trim().split(" and ") {
         let mut p = part.trim();
@@ -459,10 +553,40 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if rest == "all pass" || rest == "pass all" {
         return Ok(Some(ScenarioCmd::PassAll));
     }
+    if let Some(caps) = RE_MULLIGAN_ANSWER.captures(rest) {
+        let answer = match caps.get(2).map(|m| m.as_str()) {
+            Some("keeps the hand") => crate::parser::MulliganAnswer::Keep,
+            Some("takes a mulligan") => crate::parser::MulliganAnswer::Mulligan,
+            _ => crate::parser::MulliganAnswer::Bottom(caps[3].parse()?),
+        };
+        return Ok(Some(as_seat(
+            caps[1].parse()?,
+            ScenarioCmd::MulliganAnswer(answer),
+        )));
+    }
+    if rest == "all players keep their hands" {
+        return Ok(Some(ScenarioCmd::KeepHands));
+    }
     if rest == "the recording starts" || rest == "the recording stops" {
         return Ok(Some(ScenarioCmd::Record {
             start: rest.ends_with("starts"),
         }));
+    }
+    if let Some(inner) = rest.strip_prefix("the engine refuses that ") {
+        return match parse_when_sentence(inner.trim())? {
+            Some(cmd) => Ok(Some(ScenarioCmd::ExpectRefused(Box::new(cmd)))),
+            None => Ok(None),
+        };
+    }
+    if let Some(caps) = RE_SHORTCUT_ANSWER.captures(rest) {
+        let shorten = caps
+            .get(2)
+            .map(|m| parse_repeat_count(m.as_str().trim()))
+            .transpose()?;
+        return Ok(Some(as_seat(
+            caps[1].parse()?,
+            ScenarioCmd::AnswerShortcut { shorten },
+        )));
     }
     if let Some(caps) = RE_RECORDING_REPEATS.captures(rest) {
         return Ok(Some(ScenarioCmd::Repeat(parse_repeat_count(&caps[1])?)));
@@ -503,6 +627,9 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         "pays the cost" => Some(ScenarioCmd::ChoosePay(true)),
         "declines to pay the cost" => Some(ScenarioCmd::ChoosePay(false)),
         "declines to copy" => Some(ScenarioCmd::ChooseCopy(None)),
+        "puts the commander into the command zone" => Some(ScenarioCmd::ChooseCommandZone(true)),
+        "leaves the commander where it is" => Some(ScenarioCmd::ChooseCommandZone(false)),
+        "takes the companion" => Some(ScenarioCmd::TakeCompanion),
         _ => None,
     };
     if let Some(cmd) = simple {
@@ -514,6 +641,86 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         ScenarioCmd::PlayLand {
             name: bare_name(name),
         }
+    } else if let Some(list) = with_text("separates into first pile ") {
+        let mut first = Vec::new();
+        for part in list.split(',') {
+            let part = part.trim();
+            if !part.is_empty() && part != "nothing" {
+                first.push(part.parse::<usize>()?);
+            }
+        }
+        ScenarioCmd::SeparatePilesStep(first)
+    } else if let Some(list) = with_text("chooses sectors ") {
+        let mut sectors = Vec::new();
+        for part in list.split(',') {
+            sectors.push(match part.trim() {
+                "alpha" => 0,
+                "beta" => 1,
+                "gamma" => 2,
+                other => return Err(anyhow::anyhow!("Unknown sector '{other}'")),
+            });
+        }
+        ScenarioCmd::ChooseSectorStep(sectors)
+    } else if let Some(list) = with_text("chooses party ") {
+        ScenarioCmd::ChoosePartyStep(
+            list.split(',')
+                .map(|n| bare_name(n.trim()))
+                .filter(|n| n != "nothing")
+                .collect(),
+        )
+    } else if let Some(side) = with_text("chooses the door ") {
+        ScenarioCmd::ChooseDoorStep(usize::from(side == "right"))
+    } else if let Some(body) = with_text("turns ").filter(|b| b.ends_with(" face up")) {
+        ScenarioCmd::SpecialStep {
+            name: bare_name(body.trim_end_matches(" face up")),
+            door: None,
+        }
+    } else if let Some(body) = with_text("unlocks the ") {
+        let (side, name) = body
+            .split_once(" door of ")
+            .ok_or_else(|| anyhow::anyhow!("Expected 'unlocks the left door of NAME'"))?;
+        ScenarioCmd::SpecialStep {
+            name: bare_name(name),
+            door: Some(usize::from(side == "right")),
+        }
+    } else if let Some(name) = with_text("chooses the face ") {
+        ScenarioCmd::ChooseFaceStep(bare_name(name))
+    } else if let Some(n) = with_text("chooses pile ") {
+        ScenarioCmd::ChoosePileStep(n.parse::<usize>()?)
+    } else if let Some(list) = with_text("chooses modes ") {
+        let mut modes = Vec::new();
+        for part in list.split(',') {
+            modes.push(part.trim().parse::<usize>()?);
+        }
+        ScenarioCmd::ChooseModesStep(modes)
+    } else if let Some(side) = with_text("calls ") {
+        ScenarioCmd::CallCoinFlipStep(side.to_string())
+    } else if with_text("skips die modifiers").is_some() || with_text("keeps die roll").is_some() {
+        ScenarioCmd::ModifyDieRollStep {
+            option: None,
+            die_index: 0,
+        }
+    } else if let Some(rest_mod) = with_text("applies die modifier ") {
+        let (opt_str, die_index) = if let Some((l, r)) = rest_mod.split_once(" to die ") {
+            (l.trim(), r.trim().parse::<usize>()?.saturating_sub(1))
+        } else {
+            (rest_mod.trim(), 0)
+        };
+        let opt = opt_str.parse::<usize>()?.saturating_sub(1);
+        ScenarioCmd::ModifyDieRollStep {
+            option: Some(opt),
+            die_index,
+        }
+    } else if let Some(d_str) = with_text("ignores die ") {
+        ScenarioCmd::IgnoreDieRollStep(d_str.trim().parse::<usize>()?.saturating_sub(1))
+    } else if with_text("rerolls no stored dice").is_some() {
+        ScenarioCmd::ChooseStoredDieRollsStep(Vec::new())
+    } else if let Some(list) = with_text("rerolls stored dice ") {
+        let mut indices = Vec::new();
+        for item in list.split(',') {
+            indices.push(item.trim().parse::<usize>()?.saturating_sub(1));
+        }
+        ScenarioCmd::ChooseStoredDieRollsStep(indices)
     } else if let Some(list) = with_text("targets ") {
         ScenarioCmd::ChooseTargets(parse_target_list(list)?)
     } else if let Some(list) = with_text("divides the amount ") {
@@ -598,6 +805,16 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
 
 /// A `then` step in the readable forms that do not fit a single pattern.
 fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
+    if let Some(seat) = rest
+        .strip_prefix("seat ")
+        .and_then(|r| r.strip_suffix(" is the active player"))
+    {
+        return Ok(Some(ScenarioCmd::ExpectActiveSeat(seat.trim().parse()?)));
+    }
+    if let Some(inner) = rest.strip_prefix("the engine refuses that ") {
+        return parse_when_sentence(inner.trim())
+            .map(|c| c.map(|c| ScenarioCmd::ExpectRefused(Box::new(c))));
+    }
     if let Some(caps) = RE_MANA_HAS.captures(rest) {
         return Ok(Some(ScenarioCmd::ExpectMana {
             seat: caps[1].parse()?,
@@ -622,6 +839,63 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         return Ok(Some(ScenarioCmd::ExpectQuestionText {
             source: caps[1].to_string(),
             text: caps[2].trim().to_string(),
+        }));
+    }
+    if let Some(r) = rest.strip_prefix("seat ")
+        && let Some((seat, tail)) = r.split_once(' ')
+        && let Ok(seat) = seat.parse::<usize>()
+        && let Some(of) = tail
+            .strip_prefix("sees the hand of seat ")
+            .map(|o| (o, true))
+            .or_else(|| {
+                tail.strip_prefix("does not see the hand of seat ")
+                    .map(|o| (o, false))
+            })
+        && let Ok(of_seat) = of.0.trim().parse::<usize>()
+    {
+        return Ok(Some(ScenarioCmd::ExpectSeesHand {
+            seat,
+            of_seat,
+            sees: of.1,
+        }));
+    }
+    if let Some(caps) = RE_SEES_CARD.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectSees {
+            seat: caps[1].parse()?,
+            name: bare_name(&caps[3]),
+            sees: &caps[2] == "can",
+        }));
+    }
+    if let Some(caps) = RE_SEES_FLIPPED.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectSeesFlipped {
+            seat: caps[1].parse()?,
+            name: bare_name(&caps[3]),
+            flipped: &caps[2] == "flipped",
+        }));
+    }
+    if let Some(caps) = RE_LOG_LINE.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectLogLine {
+            seat: caps[1].parse()?,
+            text: caps[2].trim().to_string(),
+        }));
+    }
+    if let Some(caps) = RE_FACE_DOWN_COUNT.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectFaceDownCount {
+            seat: caps[1].parse()?,
+            count: caps[2].parse()?,
+        }));
+    }
+    if let Some(caps) = RE_FACE_STATE.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectFaceDown {
+            name: bare_name(&caps[1]),
+            face_down: &caps[2] == "down",
+        }));
+    }
+    if let Some(caps) = RE_DOOR_STATE.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectDoor {
+            name: bare_name(&caps[1]),
+            door: usize::from(&caps[2] == "right"),
+            unlocked: &caps[3] == "unlocked",
         }));
     }
     match rest {
@@ -806,6 +1080,24 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                     seat,
                 });
             }
+            if let Some(list) = rest.strip_prefix("next random results:") {
+                return Ok(ScenarioCmd::Option {
+                    name: "scripted_rolls".to_string(),
+                    value: list.trim().to_string(),
+                });
+            }
+            if let Some(size) = rest.strip_prefix("starting hand size:") {
+                return Ok(ScenarioCmd::Option {
+                    name: "starting_hand_size".to_string(),
+                    value: size.trim().to_string(),
+                });
+            }
+            if let Some(seed_str) = rest.strip_prefix("seed:") {
+                return Ok(ScenarioCmd::Option {
+                    name: "seed".to_string(),
+                    value: seed_str.trim().to_string(),
+                });
+            }
         }
         StepKind::When => {
             if let Some(cmd) = parse_when_sentence(rest)? {
@@ -815,6 +1107,80 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
         StepKind::Then => {
             if let Some(cmd) = parse_then_sentence(rest)? {
                 return Ok(cmd);
+            }
+            if let Some(r) = rest.strip_prefix("seat ")
+                && let Some((n, tail)) = r.split_once(' ')
+                && let Ok(seat) = n.parse::<usize>()
+                && let Some(v) = tail.strip_prefix("speed is ")
+            {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat,
+                    stat: "speed".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if let Some(r) = rest.strip_prefix("seat ")
+                && let Some((n, v)) = r.split_once(" rad counters is ")
+                && let Ok(seat) = n.parse::<usize>()
+            {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat,
+                    stat: "rad counters".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if let Some(v) = rest.strip_prefix("the starting player is seat ") {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "starting player".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if let Some(v) = rest.strip_prefix("the game is in the ")
+                && let Some(stage) = v.strip_suffix(" stage")
+            {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "stage".to_string(),
+                    value: stage.trim().to_string(),
+                });
+            }
+            if rest == "there is no monarch" {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "monarch".to_string(),
+                    value: "none".to_string(),
+                });
+            }
+            if let Some(v) = rest.strip_prefix("the monarch is seat ") {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "monarch".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if let Some(v) = rest.strip_prefix("the designation is ") {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "designation".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if let Some(r) = rest.strip_suffix(" sector")
+                && let Some((name, sector)) = r.rsplit_once(" is in the ")
+            {
+                return Ok(ScenarioCmd::ExpectSector {
+                    name: bare_name(name.trim()),
+                    sector: sector.trim().to_string(),
+                });
+            }
+            if let Some(r) = rest.strip_suffix(" stored die rolls")
+                && let Some((name, n_str)) = r.rsplit_once(" has ")
+            {
+                return Ok(ScenarioCmd::ExpectStoredDieRolls {
+                    name: bare_name(name.trim()),
+                    count: n_str.trim().parse::<usize>()?,
+                });
             }
             if rest == "the game is a draw" {
                 return Ok(ScenarioCmd::ExpectDraw);
@@ -827,6 +1193,17 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
             }
             if let Some(step) = rest.strip_prefix("the step is ") {
                 return Ok(ScenarioCmd::ExpectStep(step.trim().to_string()));
+            }
+            if let Some(r) = rest.strip_prefix("the top card of seat ")
+                && let Some((seat, r)) = r.split_once(' ')
+                && let Some((zone, name)) = r.split_once(" is ")
+                && matches!(zone, "graveyard" | "library")
+            {
+                return Ok(ScenarioCmd::ExpectTopCard {
+                    seat: seat.parse::<usize>()?,
+                    zone: zone.to_string(),
+                    name: bare_name(name.trim()),
+                });
             }
             if let Some(rest_card) = rest.strip_prefix("the stack has ") {
                 return Ok(ScenarioCmd::ExpectStackHas {
@@ -869,6 +1246,20 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let items_str = caps.get(3).unwrap().as_str().trim();
                 let items = parse_zone_items(items_str)?;
                 return Ok(ScenarioCmd::ExpectZone { seat, zone, items });
+            }
+            if let Some(caps) = RE_ATTRACTION_DECK.captures(rest) {
+                return Ok(ScenarioCmd::ExpectAttractionDeck {
+                    seat: caps.get(1).unwrap().as_str().parse::<usize>()?,
+                    limited: caps.get(3).unwrap().as_str() == "limited",
+                    legal: caps.get(2).is_none(),
+                });
+            }
+            if let Some(caps) = RE_FORMAT_DECK.captures(rest) {
+                return Ok(ScenarioCmd::ExpectFormatDeck {
+                    seat: caps.get(1).unwrap().as_str().parse::<usize>()?,
+                    format: caps.get(2).unwrap().as_str().to_lowercase(),
+                    legal: caps.get(3).is_none(),
+                });
             }
             if let Some(caps) = RE_ZONE_EMPTY.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
@@ -927,6 +1318,14 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let name = caps.get(2).unwrap().as_str().trim_matches('"').to_string();
                 return Ok(ScenarioCmd::ExpectCannotBlock { seat, name });
             }
+            if let Some((seat, other)) = rest
+                .strip_prefix("seat ")
+                .and_then(|r| r.split_once(" decides for seat "))
+                && let (Ok(seat), Ok(for_seat)) =
+                    (seat.trim().parse::<usize>(), other.trim().parse::<usize>())
+            {
+                return Ok(ScenarioCmd::ExpectDecider { seat, for_seat });
+            }
             if let Some(caps) = RE_ASKED_TO.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 let kind = caps.get(2).unwrap().as_str().trim().to_string();
@@ -974,6 +1373,15 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                     name,
                     tapped: false,
                 });
+            }
+            if let Some(caps) = RE_CARD_COLOR.captures(rest) {
+                let seat = caps
+                    .get(1)
+                    .map(|m| m.as_str().parse::<usize>())
+                    .transpose()?;
+                let name = caps.get(2).unwrap().as_str().trim_matches('"').to_string();
+                let color = caps.get(4).unwrap().as_str().to_lowercase();
+                return Ok(ScenarioCmd::ExpectCardColor { seat, name, color });
             }
             if let Some(caps) = RE_COUNTERS_CARD.captures(rest) {
                 let seat = caps
@@ -1061,148 +1469,20 @@ pub fn run_rules_file(path: &Path) -> Result<RulesFileResult> {
 }
 
 fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> {
-    let mut catalog = SimpleCatalog::new();
-    let mut max_seat = 2usize;
-
-    for c in &rules_file.cards {
-        let card_id = c.name.to_lowercase().replace(' ', "-");
-        let oracle = c.oracle_text.as_deref().map(|t| t.replace("\\n", "\n"));
-        let face = mtg_text::parse_card(
-            &c.name,
-            c.mana_cost.as_deref(),
-            &c.type_line,
-            oracle.as_deref(),
-            c.power.as_deref(),
-            c.toughness.as_deref(),
-            c.loyalty.as_deref(),
-            c.defense.as_deref(),
-        )
-        .map_err(|e| anyhow!("Failed to parse card '{}': {e}", c.name))?;
-        catalog.add(CardDef::from_face(card_id, face));
-    }
-
-    for mf in &rules_file.multifaces {
-        if let ScenarioCmd::MultiFace {
-            layout,
-            name,
-            faces,
-        } = mf
-        {
-            let card_id = name.to_lowercase().replace(' ', "-");
-            let layout = mtg_ir::CardLayout::from_scryfall_layout(layout);
-            let parts = faces
-                .iter()
-                .map(|f| {
-                    let f_id = f.to_lowercase().replace(' ', "-");
-                    catalog
-                        .get(&f_id)
-                        .map(|d| d.face.clone())
-                        .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let mut def = CardDef::with_faces(card_id, layout, parts);
-            def.name = name.clone();
-            catalog.add(def);
-        }
-    }
-
-    let mut attack_multiple_players = true;
-    let mut free_mulligan = FreeMulligan::Multiplayer;
-
-    for step in &test.steps {
-        match &step.cmd {
-            ScenarioCmd::SetLife { seat, .. }
-            | ScenarioCmd::SetMana { seat, .. }
-            | ScenarioCmd::ZoneSetup { seat, .. }
-            | ScenarioCmd::TurnSetup { seat, .. }
-            | ScenarioCmd::Activate { seat, .. }
-            | ScenarioCmd::ExpectLife { seat, .. }
-            | ScenarioCmd::ExpectCannotCast { seat, .. }
-            | ScenarioCmd::ExpectPiles { seat, .. }
-            | ScenarioCmd::ExpectPowerToughness { seat, .. }
-            | ScenarioCmd::ExpectSummoningSick { seat, .. }
-            | ScenarioCmd::StartOfTurn { seat }
-            | ScenarioCmd::ExpectMana { seat, .. }
-            | ScenarioCmd::ExpectZone { seat, .. }
-            | ScenarioCmd::ExpectZoneEmpty { seat, .. }
-            | ScenarioCmd::Concede { seat }
-            | ScenarioCmd::ExpectPlayerLost { seat }
-            | ScenarioCmd::ExpectDungeon { seat, .. }
-            | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
-            | ScenarioCmd::ExpectCanCast { seat, .. }
-            | ScenarioCmd::ExpectCannotBlock { seat, .. }
-            | ScenarioCmd::ExpectActivation { seat, .. }
-            | ScenarioCmd::ExpectDecisionKind { seat, .. }
-            | ScenarioCmd::As { seat, .. } => {
-                if *seat > max_seat {
-                    max_seat = *seat;
-                }
-            }
-            ScenarioCmd::ExpectCardTapped {
-                seat: Some(seat), ..
-            }
-            | ScenarioCmd::ExpectCounters {
-                seat: Some(seat), ..
-            }
-            | ScenarioCmd::ExpectDamage {
-                seat: Some(seat), ..
-            } => {
-                if *seat > max_seat {
-                    max_seat = *seat;
-                }
-            }
-            ScenarioCmd::Option { name, value } => {
-                if name == "attack_multiple_players" {
-                    attack_multiple_players = value.parse::<bool>()?;
-                } else if name == "free_mulligan" {
-                    free_mulligan = match value.to_lowercase().as_str() {
-                        "never" => FreeMulligan::Never,
-                        "multiplayer" => FreeMulligan::Multiplayer,
-                        "always" => FreeMulligan::Always,
-                        _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
-                    };
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let config = FormatConfig {
-        player_count: max_seat,
-        starting_life: Qty::from(20),
-        starting_hand_size: 0,
-        attack_multiple_players,
-        free_mulligan,
-        ..FormatConfig::default()
+    let script = Script {
+        cards: rules_file.cards.iter().collect(),
+        multifaces: rules_file.multifaces.iter().collect(),
+        steps: test.steps.iter().map(|s| &s.cmd).collect(),
     };
+    let mut game = script.build_game(Vec::new())?;
 
-    let empty_decks = vec![Vec::new(); max_seat];
-    let mut game = Game::new(
-        config,
-        mtg_core::SeatDeck::from_mains(empty_decks),
-        42,
-        Arc::new(catalog),
-    )
-    .map_err(|e| anyhow!("Failed to create game: {e}"))?;
-
-    for p in &mut game.players {
-        p.library.runs.clear();
-        p.hand.groups.clear();
-    }
-    game.stage = GameStage::Play;
-
-    for step in &test.steps {
-        if let Some(mismatch) = game.effect_mismatches.first() {
-            let err = anyhow!("Effect mismatch: {mismatch}");
-            return handle_step_error(&game, test, step, &err);
-        }
-        if let Err(err) = execute_step(&mut game, &step.cmd) {
+    for (idx, step) in test.steps.iter().enumerate() {
+        if let Err(err) = check_effects(&game).and_then(|()| script.run_step(&mut game, idx)) {
             return handle_step_error(&game, test, step, &err);
         }
     }
 
-    if let Some(mismatch) = game.effect_mismatches.first() {
-        let err = anyhow!("Effect mismatch: {mismatch}");
+    if let Err(err) = check_effects(&game) {
         let dummy_step = RulesStep {
             line_num: test.line_num,
             raw_text: "effect mismatch verification".to_string(),
@@ -1282,6 +1562,36 @@ fn compute_expected_actual(
                 format!("Seat {seat} {zone}: {exp_items}"),
                 format!("Seat {seat} {zone} total: {total} ({err})"),
             )
+        }
+        ScenarioCmd::ExpectAttractionDeck {
+            seat,
+            limited,
+            legal,
+        } => {
+            let play = if *limited { "limited" } else { "constructed" };
+            let not = if *legal { "" } else { "not " };
+            (
+                format!("Seat {seat} attraction deck is {not}legal in {play} play"),
+                format!(
+                    "Seat {seat} attraction deck problem: {:?}",
+                    game.attraction_deck_problem_of(seat - 1, *limited)
+                ),
+            )
+        }
+        ScenarioCmd::ExpectFormatDeck {
+            seat,
+            format,
+            legal,
+        } => {
+            let not = if *legal { "" } else { "not " };
+            (
+                format!("Seat {seat} {format} deck is {not}legal"),
+                err.to_string(),
+            )
+        }
+        ScenarioCmd::ExpectCardColor { seat, name, color } => {
+            let seat_str = seat.map(|s| format!("Seat {s} ")).unwrap_or_default();
+            (format!("{seat_str}'{name}' is {color}"), err.to_string())
         }
         ScenarioCmd::ExpectZoneEmpty { seat, zone } => {
             let total = total_in_zone(game, seat - 1, zone);
@@ -1576,6 +1886,7 @@ test "documented steps"
     when seat 1 enchants seat 1 "Test Bear"
     when seat 1 discards Test Card, Test Zap
     when seat 3 concedes
+    when seat 1 takes the companion
     when the recording starts
     when the recording stops
     when the recording repeats 1000000 times
@@ -1599,6 +1910,8 @@ test "documented steps"
     then seat 2 has lost
     then the game is a draw
     then the game is over and seat 2 won
+    then seat 1 commander deck is legal
+    then Test Bear is green
     then every effect did what its text says
     then the legal targets for target 1 are seat 1, seat 2 "Test Bear"
     then the question cannot be cancelled

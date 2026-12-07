@@ -148,6 +148,10 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
                 Some(PriorityAction::TakeCompanion { group_id }) => Decision::TakeCompanion {
                     group_id: *group_id,
                 },
+                Some(PriorityAction::Special { group_id, action }) => Decision::Special {
+                    group_id: *group_id,
+                    special: *action,
+                },
                 Some(PriorityAction::ActivateAbility {
                     group_id,
                     ability_index,
@@ -263,6 +267,33 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseAttackTarget { options, .. } => match options.first() {
             Some(target) => Decision::ChooseAttackTarget { target: *target },
             None => Decision::PassPriority,
+        },
+        DecisionRequest::ShortcutProposal { .. } => Decision::AcceptShortcut,
+        DecisionRequest::SeparatePiles { cards, .. } => Decision::SeparatePiles {
+            first_pile: (0..cards.len() / 2).collect(),
+        },
+        DecisionRequest::ChooseSector { creatures, .. } => Decision::ChooseSector {
+            sectors: creatures.iter().map(|(g, n)| (*g, vec![0; *n])).collect(),
+        },
+        DecisionRequest::ChooseParty { .. } => Decision::ChooseParty {
+            creatures: Vec::new(),
+        },
+        DecisionRequest::ChoosePile { .. } => Decision::ChoosePile { pile: 0 },
+        DecisionRequest::ChooseDoor { doors, .. } => Decision::ChooseDoor {
+            door: doors.first().copied().unwrap_or(0),
+        },
+        DecisionRequest::CallCoinFlip { .. } => Decision::CallCoinFlip {
+            side: mtg_ir::CoinSide::Heads,
+        },
+        DecisionRequest::ModifyDieRoll { .. } => Decision::ModifyDieRoll {
+            option_index: None,
+            die_index: 0,
+        },
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => Decision::IgnoreDieRoll {
+            die_index: tied_indices.first().copied().unwrap_or(0),
+        },
+        DecisionRequest::ChooseStoredDieRolls { .. } => Decision::ChooseStoredDieRolls {
+            indices: Vec::new(),
         },
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },

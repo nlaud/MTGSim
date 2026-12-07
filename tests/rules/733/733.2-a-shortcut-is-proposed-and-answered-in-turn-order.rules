@@ -1,0 +1,144 @@
+rule 733.2
+rule 733.2a
+rule 733.2b
+rule 733.2c
+
+card "Test Mirror Mage" {1}{U} Creature - Wizard 1/1: {T}: Create a token that's a copy of another target nonlegendary creature you control, except it has haste.
+card "Test Restorer" {2}{G} Creature - Elf 2/2: When this creature enters, untap target permanent.
+
+test "the player with priority proposes a shortcut and every other player accepts it"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    then seat 1 battlefield has Test Restorer x2
+    when seat 2 accepts the shortcut
+    then seat 1 battlefield has Test Restorer x12
+
+test "a proposal waits for every other player in turn order"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given seat 3 hand: Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    then seat 2 is asked to accept the shortcut
+    when seat 2 accepts the shortcut
+    then seat 3 is asked to accept the shortcut
+    when seat 3 accepts the shortcut
+    then seat 1 battlefield has Test Restorer x12
+
+test "a player shortens the proposal to a smaller number of repeats"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given seat 3 hand: Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 2 accepts the shortcut
+    then the engine refuses that seat 3 shortens the shortcut to 10
+    when seat 3 shortens the shortcut to 3
+    then seat 1 battlefield has Test Restorer x5
+
+test "after a shortened shortcut the same proposal is refused"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 2 shortens the shortcut to 4
+    then seat 1 battlefield has Test Restorer x6
+    and the engine refuses that the recording repeats 10 times
+    when seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    then seat 1 battlefield has Test Restorer x7
+
+test "a player may shorten the proposal to nothing and act within the first repeat"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 2 shortens the shortcut to 0
+    then seat 1 battlefield has Test Restorer x2
+    and the engine refuses that the recording repeats 10 times
+
+test "a shortcut that is not legal is refused when it is proposed"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    then the engine refuses that the recording repeats 0 times
+    and seat 1 battlefield has Test Restorer x2
+
+test "a player who concedes no longer answers a proposal"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given seat 3 hand: Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 2 concedes
+    then seat 3 is asked to accept the shortcut
+
+test "a proposal with no player left to answer is dropped when the table changed"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given seat 3 hand: Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 2 accepts the shortcut
+    and seat 3 concedes
+    then seat 1 battlefield has Test Restorer x2
+    and seat 1 is asked to priority
+
+test "a proposal is dropped when the proposer concedes"
+    given seat 1 battlefield: Test Mirror Mage x1, Test Restorer x1
+    given seat 3 hand: Test Restorer x1
+    given turn 1 main1, seat 1
+    when the recording starts
+    and seat 1 activates Test Mirror Mage targeting seat 1 "Test Restorer"
+    and all pass
+    and seat 1 targets seat 1 "Test Mirror Mage"
+    and all pass
+    and the recording stops
+    and the recording repeats 10 times
+    and seat 1 concedes
+    then seat 2 is asked to priority
+    and seat 1 has lost

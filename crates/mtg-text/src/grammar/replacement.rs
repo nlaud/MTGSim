@@ -36,6 +36,8 @@ pub(crate) fn parse_enters_counters(
     }
     stream.restore(cp_start);
     let base = parse_value_expression(stream)?;
+    // "enters with two additional counters" (rule 707.9e)
+    let _ = stream.match_word("additional");
     let Some(counter) = parse_counter_kind(stream) else {
         return Err(ParseError::Unparsed(stream.remaining_span()));
     };

@@ -1,0 +1,58 @@
+rule 725.1
+rule 725.1a
+rule 725.1b
+rule 725.1c
+rule 725.1d
+rule 725.1e
+rule 725.1f
+rule 725.2
+rule 725.2a
+rule 725.2b
+rule 725.2c
+rule 725.2d
+rule 725.2e
+rule 725.2f
+rule 725.2g
+title An effect that ends the turn or the combat phase exiles the stack and skips ahead without giving priority
+
+card "Test Plains" Land - Plains
+card "Test Halt" {W} Instant: End the turn.
+card "Test Calm" {W} Instant: End the combat phase.
+card "Test Bear" {1}{W} Creature - Bear 2/2
+card "Test Ping" {W} Instant: You gain 1 life.
+card "Test Clock" {W} Enchantment: At the beginning of each end step, you gain 5 life.
+
+test "ending the turn exiles the spell and the stack and skips the end step"
+    given seat 1 battlefield: Test Plains x3, Test Clock x1
+    and seat 1 hand: Test Halt x1, Test Ping x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ping
+    and seat 1 pays automatically
+    and seat 1 casts Test Halt
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Halt x1, Test Ping x1
+    and seat 1 life is 10
+    and the stack is empty
+
+test "ending the combat phase skips the damage and the rest of combat"
+    given seat 1 battlefield: Test Plains x2, Test Bear x1
+    and seat 1 hand: Test Calm x1
+    and seat 2 life: 20
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 casts Test Calm
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Calm x1
+    and seat 2 life is 20
+
+test "ending the combat phase does nothing outside combat"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Calm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Calm
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Calm x1

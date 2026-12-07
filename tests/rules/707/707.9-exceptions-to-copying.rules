@@ -1,0 +1,36 @@
+rule 707.9
+rule 707.9b
+rule 707.9c
+rule 707.9d
+title A copy effect may set a characteristic of the copy as part of copying
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Shrinker" {1}{U} Sorcery: Create a token that's a copy of target creature, except it's 1/1.
+card "Test Tinter" {1}{U} Sorcery: Create a token that's a copy of target creature, except it's blue.
+card "Test Recolor" {U} Instant: Destroy all blue creatures.
+
+test "a copy effect that sets power and toughness gives the copy those values"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Shrinker x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrinker targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 1/1
+    and seat 2 "Test Bear" is 2/2
+
+test "a copy effect that sets the color gives the copy that color"
+    given seat 1 battlefield: Test Island x3
+    and seat 1 hand: Test Tinter x1, Test Recolor x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tinter targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Recolor targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x0
+    and seat 2 battlefield has Test Bear x1

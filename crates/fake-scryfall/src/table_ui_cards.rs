@@ -523,5 +523,314 @@ Synthetic Mass's power and toughness are each equal to the life paid as it enter
                 "keywords": ["Haste"]
             }),
         ),
+        // M1 table UI cards: piles, party, pawprints, opponent-chosen modes, and sectors.
+        card(
+            301,
+            "Synthetic Fork Rite",
+            "{0}",
+            "Sorcery",
+            "Reveal the top three cards of your library. An opponent splits them into two piles. The picked pile goes to your hand and the rest go to your graveyard.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            302,
+            "Synthetic Roll Call",
+            "{0}",
+            "Sorcery",
+            "Each player keeps a party of creatures they control and sacrifices the others.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            303,
+            "Synthetic Cleric",
+            "{0}",
+            "Creature - Human Cleric",
+            "",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["W"],
+                "color_identity": ["W"]
+            }),
+        ),
+        card(
+            304,
+            "Synthetic Rogue",
+            "{0}",
+            "Creature - Human Rogue",
+            "",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["B"],
+                "color_identity": ["B"]
+            }),
+        ),
+        card(
+            305,
+            "Synthetic Bard",
+            "{0}",
+            "Creature - Human Bard",
+            "",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["G"],
+                "color_identity": ["G"]
+            }),
+        ),
+        card(
+            306,
+            "Synthetic Season",
+            "{0}",
+            "Sorcery",
+            "Choose up to three {P} worth of modes. You may choose the same mode more than once.\n{P} - You gain 2 life.\n{P}{P} - Each opponent loses 3 life.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
+        ),
+        card(
+            307,
+            "Synthetic Verdict Lamp",
+            "{0}",
+            "Artifact",
+            "When Synthetic Verdict Lamp enters, an opponent chooses one -\n* You gain 3 life.\n* Each opponent loses 2 life.",
+            serde_json::json!({}),
+        ),
+        card(
+            308,
+            "Synthetic Surveyor",
+            "{0}",
+            "Creature - Human",
+            "Space sculptor",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["W"],
+                "color_identity": ["W"],
+                "keywords": ["Space sculptor"]
+            }),
+        ),
+        // M2 table UI cards: coin flips and dice.
+        card(
+            309,
+            "Synthetic Coin Call",
+            "{0}",
+            "Sorcery",
+            "Flip a coin. If you win the flip, you gain 4 life. If you lose the flip, you lose 2 life.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            310,
+            "Synthetic Die Cast",
+            "{0}",
+            "Sorcery",
+            "Roll a d20. You gain life equal to the result.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            311,
+            "Synthetic Roll Booster",
+            "{0}",
+            "Artifact",
+            "You may pay {1} to add 3 to the result of a die you roll.",
+            serde_json::json!({}),
+        ),
+        // M3 table UI cards: face-down creatures and levelers.
+        card(
+            500,
+            "Synthetic Maskling",
+            "{0}",
+            "Creature - Beast",
+            "Morph {1}",
+            serde_json::json!({
+                "power": "3",
+                "toughness": "3",
+                "colors": ["G"],
+                "color_identity": ["G"],
+                "keywords": ["Morph"]
+            }),
+        ),
+        card(
+            501,
+            "Synthetic Trainee",
+            "{0}",
+            "Creature - Human",
+            "Level up {0}
+LEVEL 1+
+2/3
+Flying",
+            serde_json::json!({
+                "power": "0",
+                "toughness": "1",
+                "colors": ["W"],
+                "color_identity": ["W"],
+                "keywords": ["Level up"]
+            }),
+        ),
+        // M4 table UI cards: a Class, a Saga with read ahead and a meld pair.
+        card(
+            502,
+            "Synthetic Banner",
+            "{0}",
+            "Enchantment - Class",
+            "Creatures you control get +1/+1.
+{1}: Level 2
+When this Class becomes level 2, you gain 3 life.
+{2}: Level 3
+Creatures you control get +2/+2.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            503,
+            "Synthetic Epic",
+            "{0}",
+            "Enchantment - Saga",
+            "Read ahead
+I - You gain 1 life.
+II - You gain 10 life.
+III - You gain 100 life.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"], "keywords": ["Read ahead"] }),
+        ),
+        card(
+            504,
+            "Synthetic Hound",
+            "{0}",
+            "Creature - Dog",
+            "{0}: Exile Synthetic Hound and Synthetic Hunter, then meld them into Synthetic Chimera.",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["R"],
+                "color_identity": ["R"]
+            }),
+        ),
+        card(
+            505,
+            "Synthetic Hunter",
+            "{0}",
+            "Creature - Human",
+            "",
+            serde_json::json!({
+                "power": "3",
+                "toughness": "3",
+                "colors": ["R"],
+                "color_identity": ["R"]
+            }),
+        ),
+        card(
+            506,
+            "Synthetic Chimera",
+            "",
+            "Creature - Dog Human",
+            "Trample",
+            serde_json::json!({
+                "power": "6",
+                "toughness": "6",
+                "colors": ["R"],
+                "color_identity": ["R"],
+                "keywords": ["Trample"]
+            }),
+        ),
+        // M5 table UI cards: a Case, a Spacecraft with station and a plain creature.
+        card(
+            507,
+            "Synthetic Casebook",
+            "{0}",
+            "Enchantment - Case",
+            "To solve - You control a creature.
+Solved - Creatures you control get +1/+1.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            508,
+            "Synthetic Gunboat",
+            "{0}",
+            "Artifact - Spacecraft",
+            "Station
+2+ | Flying",
+            serde_json::json!({ "power": "2", "toughness": "2" }),
+        ),
+        card(
+            509,
+            "Synthetic Scout",
+            "{0}",
+            "Creature - Human",
+            "",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["W"],
+                "color_identity": ["W"]
+            }),
+        ),
+        // M6 table UI cards: the monarch and day and night.
+        card(
+            510,
+            "Synthetic Crown",
+            "{0}",
+            "Sorcery",
+            "You become the monarch.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            511,
+            "Synthetic Dayfall",
+            "{0}",
+            "Sorcery",
+            "It becomes day.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            513,
+            "Synthetic Reset",
+            "{0}",
+            "Sorcery",
+            "Restart the game.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        // M6 table UI cards: mutate.
+        card(
+            514,
+            "Synthetic Gnawer",
+            "{0}",
+            "Creature - Beast",
+            "",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["G"],
+                "color_identity": ["G"]
+            }),
+        ),
+        card(
+            515,
+            "Synthetic Mutant",
+            "{0}",
+            "Creature - Beast",
+            "Mutate {0}
+Whenever this creature mutates, you gain 2 life.",
+            serde_json::json!({
+                "power": "5",
+                "toughness": "5",
+                "colors": ["G"],
+                "color_identity": ["G"],
+                "keywords": ["Mutate"]
+            }),
+        ),
+        card(
+            516,
+            "Synthetic Vanishing",
+            "{0}",
+            "Instant",
+            "Exile target creature you control, then return it to the battlefield under your control.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            512,
+            "Synthetic Nightfall",
+            "{0}",
+            "Sorcery",
+            "It becomes night.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
     ]
 }

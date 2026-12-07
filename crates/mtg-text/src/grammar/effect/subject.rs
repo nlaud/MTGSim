@@ -14,17 +14,18 @@ pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     }
     stream.restore(cp_its);
 
-    let cp_dp = stream.checkpoint();
-    if stream.match_word("defending") && stream.match_word("player") {
-        return (SubjectAst::DefendingPlayer, true);
-    }
-    stream.restore(cp_dp);
-
     let cp_tp = stream.checkpoint();
     if stream.match_word("that") && stream.match_word("player") {
         return (SubjectAst::ThatPlayer, true);
     }
     stream.restore(cp_tp);
+
+    let cp_dp = stream.checkpoint();
+    let _ = stream.match_word("the");
+    if stream.match_word("defending") && stream.match_word("player") {
+        return (SubjectAst::DefendingPlayer, true);
+    }
+    stream.restore(cp_dp);
 
     let cp_that = stream.checkpoint();
     if stream.match_word("that")

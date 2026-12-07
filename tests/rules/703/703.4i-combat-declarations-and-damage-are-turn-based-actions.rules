@@ -1,0 +1,25 @@
+rule 703.4i
+rule 703.4j
+rule 703.4k
+rule 703.4m
+rule 703.4p
+title Declaring attackers, declaring blockers and dealing combat damage are turn-based actions, and damage wears off at cleanup
+
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "attackers, blockers and damage happen in their steps and the damage is gone after the turn"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declare attackers, seat 1
+    then seat 1 is asked to declare attackers
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is asked to declare blockers
+    when seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then Test Wall has 3 damage
+    and Test Wall is 0/4
+    given turn 1 end, seat 1
+    when all pass
+    then Test Wall has 0 damage

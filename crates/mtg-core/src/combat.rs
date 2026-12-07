@@ -549,6 +549,7 @@ impl Game {
                         defender_seat,
                     });
                 }
+                self.combat_defenders_by_attacker.insert(to, defender_seat);
             }
             let now = match to {
                 CombatMove::To(id) | CombatMove::Left(id) => id,

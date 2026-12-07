@@ -1,3 +1,4 @@
+rule 733.1
 rule 733.1b
 title Shortcut: record one iteration of a loop and repeat it a million times
 
@@ -16,6 +17,7 @@ test "shortcut: record one iteration of a loop and repeat it a million times"
     then seat 1 battlefield has Test Restorer x2
     and seat 1 battlefield has Test Mirror Mage x1 untapped
     when the recording repeats 1000000 times
+    and seat 2 accepts the shortcut
     then seat 1 battlefield has Test Restorer x1000002
     and seat 1 battlefield has Test Mirror Mage x1 untapped
     and seat 1 has 2 piles of Test Restorer

@@ -1,0 +1,109 @@
+rule 731.3
+rule 731.3a
+rule 731.3b
+rule 731.3c
+rule 731.3d
+title A merged permanent that leaves puts each component into the new zone, and replacement effects apply to all of them
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Banish" {U} Instant: Exile target creature.
+card "Test Blink" {U} Instant: Exile target creature you control, then return it to the battlefield under your control.
+card "Test Pyre" {B} Enchantment: If a creature would die, exile it instead.
+
+test "when a merged permanent dies its owner puts every component into the graveyard in an order they choose"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mutant"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 chooses the face Test Bear
+    then seat 1 graveyard has Test Mutant x1
+    and seat 1 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Mutant x0
+    and the top card of seat 1 graveyard is Test Bear
+
+test "the owner may put the cards in the other order"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Mutant"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 chooses the face Test Mutant
+    then the top card of seat 1 graveyard is Test Mutant
+
+test "an exiled merged permanent puts each component into exile"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Banish x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Banish targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Mutant x1
+    and seat 1 exile has Test Bear x1
+    and seat 1 graveyard is empty
+
+test "an effect that returns the exiled permanent returns every component"
+    given seat 1 battlefield: Test Forest x3, Test Island x1, Test Bear x1
+    and seat 1 hand: Test Mutant x1, Test Blink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    and seat 1 casts Test Blink targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Test Bear
+    then seat 1 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Mutant x1
+
+test "a replacement effect that applies to the merged permanent applies to all of its components"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1, Test Pyre x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Mutant x1
+    and seat 1 exile has Test Bear x1
+    and seat 1 graveyard is empty

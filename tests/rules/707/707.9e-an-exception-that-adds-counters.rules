@@ -1,0 +1,32 @@
+rule 707.9e
+title An exception that is an additional effect does not happen if another copy effect applies after it
+
+card "Test Island" Land - Island
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+card "Test Clone" {1}{U} Creature - Shapeshifter 1/1: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Ego" {1}{U} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield, except it enters with two additional +1/+1 counters on it.
+
+test "a copy that does not copy another copy effect gets the counters"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Ego x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ego
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Giant"
+    and all pass
+    then seat 1 "Test Ego" is 6/6
+
+test "copying a permanent that is itself a copy effect, then copying a second creature, loses the counters"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Ego x1
+    and seat 2 battlefield: Test Giant x1, Test Clone x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ego
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 2 "Test Clone"
+    and seat 1 copies seat 2 "Test Giant"
+    and all pass
+    then seat 1 "Test Ego" is 4/4

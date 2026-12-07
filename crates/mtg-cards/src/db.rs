@@ -246,6 +246,66 @@ impl CardDatabase {
         Ok(db)
     }
 
+    /// Opens an in-memory SQLite card database with no filesystem state.
+    pub fn open_in_memory() -> Result<Self, rusqlite::Error> {
+        let conn = Connection::open_in_memory()?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let conn = Arc::new(Mutex::new(conn));
+        Self::create_tables_on(&conn)?;
+        let db = Self {
+            path: PathBuf::from(":memory:"),
+            conn: conn.clone(),
+            reader: conn,
+        };
+        db.prime_subtype_registry();
+        Ok(db)
+    }
+
+    /// Inserts a synthetic [`CardDetail`] (such as from scenario definitions) via `insert_card_json`.
+    pub fn insert_card_detail(&self, detail: &CardDetail) -> Result<(), rusqlite::Error> {
+        let mut obj = serde_json::json!({
+            "id": detail.default_printing_id,
+            "oracle_id": detail.oracle_id,
+            "name": detail.name,
+            "layout": detail.layout,
+            "mana_cost": detail.mana_cost,
+            "cmc": detail.cmc,
+            "type_line": detail.type_line,
+            "oracle_text": detail.oracle_text,
+            "colors": detail.colors,
+            "color_identity": detail.color_identity,
+            "keywords": detail.keywords,
+            "legalities": detail.legalities,
+            "power": detail.power,
+            "toughness": detail.toughness,
+            "loyalty": detail.loyalty,
+            "defense": detail.defense,
+            "set": "scn",
+            "collector_number": detail.oracle_id,
+        });
+        if detail.faces.len() > 1 {
+            let faces: Vec<serde_json::Value> = detail
+                .faces
+                .iter()
+                .map(|f| {
+                    serde_json::json!({
+                        "name": f.name,
+                        "mana_cost": f.mana_cost,
+                        "type_line": f.type_line,
+                        "oracle_text": f.oracle_text,
+                        "power": f.power,
+                        "toughness": f.toughness,
+                    })
+                })
+                .collect();
+            obj.as_object_mut()
+                .unwrap()
+                .insert("card_faces".to_string(), serde_json::Value::Array(faces));
+        }
+        self.insert_card_json(&obj)
+    }
+
     /// Teaches the text parser every subtype word that appears on a type line in the database.
     /// The parser has no committed list of subtypes, so it must be primed before it parses.
     pub fn prime_subtype_registry(&self) {
@@ -858,6 +918,41 @@ impl CardDatabase {
         }
 
         Ok((face, status))
+    }
+
+    /// The cards a game needs besides the ones in the decks: the combined card that a meld
+    /// card melds into (rule 713.1a). The result holds the given ids and those cards.
+    pub fn with_related_cards(
+        &self,
+        card_ids: &std::collections::BTreeSet<String>,
+    ) -> Result<std::collections::BTreeSet<String>, rusqlite::Error> {
+        use mtg_ir::{Ability, Effect};
+        let mut all = card_ids.clone();
+        let mut pending: Vec<String> = card_ids.iter().cloned().collect();
+        while let Some(id) = pending.pop() {
+            let (def, _) = self.get_or_parse_card_def(&id)?;
+            let faces = std::iter::once(&def.face).chain(def.faces.iter());
+            for face in faces {
+                for ability in &face.abilities {
+                    let effects: &[Effect] = match ability {
+                        Ability::Activated { effects, .. } | Ability::Spell(effects) => effects,
+                        Ability::Triggered(t) => &t.effects,
+                        _ => continue,
+                    };
+                    for effect in effects {
+                        let Effect::Meld { into, .. } = effect else {
+                            continue;
+                        };
+                        for related in self.find_by_name(into)? {
+                            if all.insert(related.clone()) {
+                                pending.push(related);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(all)
     }
 
     /// Looks up a card and returns its full engine `CardDef` with all parsed faces and layout.

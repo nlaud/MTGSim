@@ -52,6 +52,14 @@ pub enum ActivationRestriction {
     /// "Activate only as an instant": the timing of an instant spell (rule 602.5e), which is any
     /// time its controller has priority.
     AsInstant,
+    /// "Activate only if this Class is level N" (rule 717.2a).
+    ClassLevelIs(u32),
+    /// An ability that comes with a Class level: it works only at that level or above.
+    ClassLevelAtLeast(u32),
+    /// "Activate only if this Case is solved" (rule 702.169d).
+    Solved,
+    /// A station striation: the permanent needs this many charge counters (rule 722.2a).
+    ChargeAtLeast(u32),
 }
 
 /// A static ability that continuously modifies the game state (rule 113.3d, 604).

@@ -11,6 +11,8 @@ interface TableDialogProps {
   /** The spell or ability that asks, with its rules text, shown under the subtitle. */
   ability?: AskerText | undefined;
   className?: string;
+  /** Lets clicks reach the table behind the dialog, for a choice that needs the board too. */
+  passThrough?: boolean;
   /**
    * Closes the dialog on Escape and on a click outside it.
    * Leave it out for a choice that the game waits for.
@@ -30,6 +32,7 @@ export function TableDialog({
   subtitle,
   ability,
   className,
+  passThrough = false,
   onCancel,
   children,
 }: TableDialogProps) {
@@ -46,7 +49,7 @@ export function TableDialog({
 
   return createPortal(
     <div
-      className="modal-backdrop"
+      className={passThrough ? 'modal-backdrop pass-through' : 'modal-backdrop'}
       onMouseDown={(e) => {
         pressedOutsideRef.current = e.target === e.currentTarget;
       }}

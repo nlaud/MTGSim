@@ -57,6 +57,10 @@ pub enum CounterKind {
     Shield,
     /// If it would become untapped, remove a stun counter instead (rule 122.1d).
     Stun,
+    /// A level counter, counted by the level symbols of a leveler (rule 711).
+    Level,
+    /// A charge counter, counted by the station symbols of a Spacecraft (rule 722).
+    Charge,
 }
 
 /// Measurable characteristics or properties of an object.
@@ -135,6 +139,24 @@ pub enum Value {
     /// The amount the source paid as it entered, as in "the life paid as it entered"
     /// (rule 607.2g).
     ChosenAmount,
+    /// A number the game keeps about a player: devotion, party size, crimes and the like. When
+    /// several players match, the greatest number counts.
+    PlayerStat {
+        stat: crate::player_stat::PlayerStat,
+        player: PlayerRef,
+    },
+    /// The result of the die roll in this resolution (rule 706.4), or sum of kept die results.
+    DieResult,
+    /// The sum of stored die results on the source permanent (rule 706.8).
+    StoredDieSum,
+    /// A characteristic of a player's commander across all zones (rule 903.3e).
+    CommanderProperty {
+        player: PlayerRef,
+        prop: ObjProperty,
+    },
+    /// The number of colors in a player's commander's color identity, or undefined if that player
+    /// has no commander (rules 903.4 and 903.4f).
+    CommanderColorIdentityCount(PlayerRef),
 }
 
 impl Value {

@@ -1,0 +1,37 @@
+rule 707.10e
+title A copy that is given a new target is only made when the target is legal for the spell
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Giant" {3}{G}{G} Creature - Giant 4/4
+card "Test Zap" {U} Instant: ~ deals 2 damage to target creature.
+card "Test Drain" {U} Instant: ~ deals 2 damage to target player.
+card "Test Mimic" {1}{U} Creature - Shapeshifter 1/1: Whenever you cast an instant or sorcery spell, copy that spell. The copy targets target creature an opponent controls.
+
+test "the copy hits the object named for it"
+    given seat 1 battlefield: Test Island x1, Test Mimic x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Giant x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2 "Test Bear"
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 battlefield has Test Bear x0
+    and seat 2 battlefield has Test Giant x1
+
+test "no copy is made when the new target is not legal for the spell"
+    given seat 1 battlefield: Test Island x1, Test Mimic x1
+    and seat 1 hand: Test Drain x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Drain targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and seat 2 battlefield has Test Giant x1

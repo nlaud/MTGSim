@@ -2,11 +2,13 @@
 import type { BattlefieldCharacteristics } from "./BattlefieldCharacteristics";
 import type { CombatDamageEvent } from "./CombatDamageEvent";
 import type { CommanderView } from "./CommanderView";
+import type { DayNight } from "./DayNight";
 import type { DungeonView } from "./DungeonView";
 import type { Group } from "./Group";
 import type { Phase } from "./Phase";
 import type { PlayerFullView } from "./PlayerFullView";
 import type { Qty } from "./Qty";
+import type { RandomResult } from "./RandomResult";
 import type { Step } from "./Step";
 
 /**
@@ -41,4 +43,16 @@ outsideGame: Array<Group>, combatDamageEvents: Array<CombatDamageEvent>,
  * Whether the last change to the stack was an object resolving, rather than an object
  * going on it. A client that passes priority for a player holds it after a resolution.
  */
-stackJustResolved: boolean, log: Array<string>, decisionIndex: number, };
+stackJustResolved: boolean, log: Array<string>, 
+/**
+ * The most recent coin flips and die rolls, newest last, for the table to show.
+ */
+randomResults: Array<RandomResult>, 
+/**
+ * The monarch, when there is one (rule 726.1).
+ */
+monarch: number | null, 
+/**
+ * Whether it is day or night, when it is either (rule 732.1).
+ */
+dayNight: DayNight | null, decisionIndex: number, };

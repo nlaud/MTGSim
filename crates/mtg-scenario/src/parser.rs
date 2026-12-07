@@ -103,7 +103,16 @@ pub struct ZoneItem {
     pub sick: bool,
     /// Set up face down in exile, where its owner may look at it (rule 601.3f).
     pub face_down: bool,
+    /// The seat that owns the card when it is not the seat that holds it (`owned by seat 2`).
+    pub owner: Option<usize>,
     pub counters: Vec<(String, i64)>, // kind, count
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScenarioAttackTarget {
+    Seat(usize),
+    Planeswalker(String),
+    Battle(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -190,11 +199,21 @@ pub enum ScenarioCmd {
     },
     /// One declaration of attackers: each attack names the attacker, how many of its pile
     /// attack, and the seat they attack.
+    /// One attacker attacks a battle, by name; the battle's protector defends.
+    AttackBattle {
+        attacker: String,
+        battle: String,
+        refused: bool,
+    },
     Attack {
         /// Attacker name, quantity, defending seat and, when a planeswalker or battle is attacked,
         /// the name of that permanent.
         attacks: Vec<(String, i64, usize, Option<String>)>,
         /// The engine must refuse this declaration, and the game waits for another one.
+        refused: bool,
+    },
+    AttackTargets {
+        attacks: Vec<(String, i64, ScenarioAttackTarget)>,
         refused: bool,
     },
     /// How the attacking player divides combat damage. Attackers it does not name take the
@@ -255,8 +274,6 @@ pub enum ScenarioCmd {
         owner: usize,
         count: i64,
     },
-    /// The wrapped step is refused by the engine and leaves the question unchanged.
-    ExpectRefused(Box<ScenarioCmd>),
     /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
     /// The value an entering permanent chooses: a color, a card type or a seat, as `chooses the
@@ -324,6 +341,13 @@ pub enum ScenarioCmd {
         seat: usize,
         count: u32,
     },
+    /// Every player keeps their opening hand (rule 103.5).
+    KeepHands,
+    /// The seat whose turn it is now.
+    ExpectActiveSeat(usize),
+    /// One answer of the opening hand choice: keeps, takes a mulligan, or puts cards on the
+    /// bottom of the library (rules 103.5 and 800.6).
+    MulliganAnswer(MulliganAnswer),
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
@@ -380,6 +404,24 @@ pub enum ScenarioCmd {
         seat: usize,
         zone: String,
     },
+    /// `then seat 1 attraction deck is legal in constructed play` (rules 718.2a and 718.2b).
+    ExpectAttractionDeck {
+        seat: usize,
+        limited: bool,
+        legal: bool,
+    },
+    /// `then Test Piper is red` / `then Test Piper is colorless`: checks computed card colors across zones.
+    ExpectCardColor {
+        seat: Option<usize>,
+        name: String,
+        color: String,
+    },
+    /// `then seat 1 commander deck is legal` / `then seat 1 brawl deck is not legal` (rules 903.5, 903.12).
+    ExpectFormatDeck {
+        seat: usize,
+        format: String,
+        legal: bool,
+    },
     ExpectGameOver {
         winner: Option<usize>,
     },
@@ -393,13 +435,120 @@ pub enum ScenarioCmd {
     },
     /// Repeats the recorded decisions this many times (rule 733).
     Repeat(mtg_core::Qty),
+    /// Answers a proposed shortcut: `None` accepts, `Some(n)` shortens it to n repeats (733.2b).
+    AnswerShortcut {
+        shorten: Option<mtg_core::Qty>,
+    },
+    /// The engine must refuse the wrapped step and leave the question as it was.
+    ExpectRefused(Box<ScenarioCmd>),
     /// The game ended in a draw.
     ExpectDraw,
+    /// The player puts these revealed cards in the first pile (positions, may be empty).
+    SeparatePilesStep(Vec<usize>),
+    /// The player picks pile 0 or 1.
+    ChoosePileStep(usize),
+    /// The player picks the face or half to cast by name.
+    ChooseFaceStep(String),
+    /// The player takes a special action of a permanent, named by its card: `door` is `None`
+    /// to turn it face up, or the half to unlock (0 left, 1 right).
+    SpecialStep {
+        name: String,
+        door: Option<usize>,
+    },
+    /// The player picks the half of a Room an effect changes (0 left, 1 right).
+    ChooseDoorStep(usize),
+    /// The permanent of this card is face down (or face up) now.
+    ExpectFaceDown {
+        name: String,
+        face_down: bool,
+    },
+    /// What a seat's view shows of the permanent of this card: its card, or nothing.
+    ExpectSees {
+        seat: usize,
+        name: String,
+        sees: bool,
+    },
+    /// Whether a seat's view shows the hand of another seat (rule 724.4).
+    ExpectSeesHand {
+        seat: usize,
+        of_seat: usize,
+        sees: bool,
+    },
+    /// Whether a seat's view shows the permanent of this card as flipped (rule 710.3).
+    ExpectSeesFlipped {
+        seat: usize,
+        name: String,
+        flipped: bool,
+    },
+    /// The log a seat sees has a line with this text.
+    ExpectLogLine {
+        seat: usize,
+        text: String,
+    },
+    /// The seat controls this many face-down permanents.
+    ExpectFaceDownCount {
+        seat: usize,
+        count: usize,
+    },
+    /// The Room of this card has a half unlocked (or locked) now (0 left, 1 right).
+    ExpectDoor {
+        name: String,
+        door: usize,
+        unlocked: bool,
+    },
+    /// The player gives the creatures of a sector question these sectors in order.
+    ChooseSectorStep(Vec<u8>),
+    /// The creature has this sector (0 alpha, 1 beta, 2 gamma, none when absent).
+    ExpectSector {
+        name: String,
+        sector: String,
+    },
+    /// The player keeps these creatures as their party (names, one entry per creature).
+    ChoosePartyStep(Vec<String>),
+    /// The player answers a pending mode choice of a triggered ability.
+    ChooseModesStep(Vec<usize>),
+    /// Sets the day or night designation (`day`, `night` or `neither`).
+    SetDesignation(String),
+    /// Makes a seat the monarch (rule 726.1).
+    SetMonarch {
+        seat: usize,
+    },
+    /// Gives a seat rad counters (rule 729.1).
+    SetRadCounters {
+        seat: usize,
+        count: u32,
+    },
+    /// A named game number: `speed` of a seat (0 for none) or the day or night designation.
+    ExpectStat {
+        seat: usize,
+        stat: String,
+        value: String,
+    },
+    /// Calls heads or tails for a pending coin flip (rule 705.2).
+    CallCoinFlipStep(String),
+    /// Applies a die roll modifier (0-based option and die index) or skips (rule 706.2).
+    ModifyDieRollStep {
+        option: Option<usize>,
+        die_index: usize,
+    },
+    /// Chooses which tied lowest die roll to ignore (0-based) (rule 706.6).
+    IgnoreDieRollStep(usize),
+    /// Chooses which stored die rolls to reroll (0-based) (rule 706.8b).
+    ChooseStoredDieRollsStep(Vec<usize>),
+    /// Asserts how many stored die rolls a permanent has (rule 706.8a).
+    ExpectStoredDieRolls {
+        name: String,
+        count: usize,
+    },
     /// Sets a configuration option for the scenario.
     Option {
         name: String,
         value: String,
     },
+    /// The owner of a commander answers whether it goes to the command zone (rule 903.9).
+    ChooseCommandZone(bool),
+    /// A player takes their companion from outside the game into their hand (rules 702.139a, 903.11).
+    TakeCompanion,
     /// A player concedes the game (rule 104.3a).
     Concede {
         seat: usize,
@@ -427,6 +576,12 @@ pub enum ScenarioCmd {
     ExpectStackHas {
         name: String,
     },
+    /// The card on top of a graveyard or library has this name.
+    ExpectTopCard {
+        seat: usize,
+        zone: String,
+        name: String,
+    },
     ExpectCanCast {
         seat: usize,
         name: String,
@@ -449,6 +604,12 @@ pub enum ScenarioCmd {
     },
     /// The game is in this step, as `the step is endofcombat`.
     ExpectStep(String),
+    /// "seat 1 decides for seat 2": the player who answers the pending request of
+    /// another player they control (rule 724.5).
+    ExpectDecider {
+        seat: usize,
+        for_seat: usize,
+    },
     ExpectPowerToughnessAnySeat {
         name: String,
         power: i32,
@@ -513,6 +674,28 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                 layout: caps[1].to_string(),
                 name: caps[2].to_string(),
                 faces,
+            });
+            continue;
+        }
+
+        if let Some(v) = line.strip_prefix("the designation: ") {
+            cmds.push(ScenarioCmd::SetDesignation(v.trim().to_string()));
+            continue;
+        }
+
+        if let Some(v) = line.strip_prefix("the monarch: seat ") {
+            cmds.push(ScenarioCmd::SetMonarch {
+                seat: v.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+
+        if let Some(r) = line.strip_prefix("seat ")
+            && let Some((n, v)) = r.split_once(" rad counters: ")
+        {
+            cmds.push(ScenarioCmd::SetRadCounters {
+                seat: n.trim().parse::<usize>()?,
+                count: v.trim().parse::<u32>()?,
             });
             continue;
         }
@@ -1025,6 +1208,15 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
         let mut qty = 1i64;
         let mut counters = Vec::new();
 
+        let mut owner = None;
+        if let Some(pos) = tokens.iter().position(|&t| t == "owned")
+            && tokens.get(pos + 1) == Some(&"by")
+            && tokens.get(pos + 2) == Some(&"seat")
+            && let Some(n) = tokens.get(pos + 3).and_then(|t| t.parse::<usize>().ok())
+        {
+            owner = Some(n);
+            tokens.drain(pos..pos + 4);
+        }
         // Flags after the name: 'tapped', 'untapped' and 'sick'.
         let mut flag = |word: &str| {
             let pos = tokens.iter().position(|&t| t == word);
@@ -1075,6 +1267,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                 untapped,
                 sick,
                 face_down,
+                owner,
                 counters,
             });
         }
@@ -1253,4 +1446,12 @@ mod tests {
         assert_eq!(cmds[2], ScenarioCmd::Record { start: true });
         assert_eq!(cmds[3], ScenarioCmd::Record { start: false });
     }
+}
+
+/// An answer to the opening hand choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MulliganAnswer {
+    Keep,
+    Mulligan,
+    Bottom(usize),
 }

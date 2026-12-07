@@ -1,0 +1,37 @@
+rule 712.8
+rule 712.8a
+title A double-faced card cast transformed is put on the stack with its back face up
+
+card "Test Swamp" Land - Swamp
+card "Test Daywolf" {1}{G} Creature - Human 2/2
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Rite" {B} Sorcery: You may cast a copy of target creature card in your graveyard transformed without paying its mana cost.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "a copy of a double-faced card cast transformed enters with its back face up"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Daywolf // Test Nightwolf"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then the stack has Test Nightwolf
+    when all pass
+    then Test Nightwolf is 4/4
+    and seat 1 graveyard has Test Daywolf // Test Nightwolf x1
+
+test "a card that is not double-faced is cast as usual"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then the stack has Test Bear
+    when all pass
+    then Test Bear is 2/2

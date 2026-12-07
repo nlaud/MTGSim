@@ -135,6 +135,10 @@ fn check_keyword(kw: KeywordId) -> Result<(), Unsupported> {
         KeywordId::Trample => "KeywordId::Trample",
         KeywordId::Vigilance => "KeywordId::Vigilance",
         KeywordId::Fuse => "KeywordId::Fuse",
+        KeywordId::StartYourEngines => "KeywordId::StartYourEngines",
+        KeywordId::SpaceSculptor => "KeywordId::SpaceSculptor",
+        KeywordId::ReadAhead => "KeywordId::ReadAhead",
+        KeywordId::EntersPrepared => "KeywordId::EntersPrepared",
     };
     check_variant(name)
 }
@@ -198,6 +202,10 @@ fn check_activation_restriction(r: ActivationRestriction) -> Result<(), Unsuppor
         ActivationRestriction::OncePerTurn => "ActivationRestriction::OncePerTurn",
         ActivationRestriction::CombatTiming(_) => "ActivationRestriction::CombatTiming",
         ActivationRestriction::AsInstant => "ActivationRestriction::AsInstant",
+        ActivationRestriction::ClassLevelIs(_) => "ActivationRestriction::ClassLevelIs",
+        ActivationRestriction::ClassLevelAtLeast(_) => "ActivationRestriction::ClassLevelAtLeast",
+        ActivationRestriction::ChargeAtLeast(_) => "ActivationRestriction::ChargeAtLeast",
+        ActivationRestriction::Solved => "ActivationRestriction::Solved",
     };
     check_variant(name)
 }
@@ -436,6 +444,16 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::TurnedFaceUp")?;
             check_filter(filter)?;
         }
+        EventPattern::UnlocksDoor { .. } => {
+            check_variant("EventPattern::UnlocksDoor")?;
+        }
+        EventPattern::Mutates { filter } => {
+            check_variant("EventPattern::Mutates")?;
+            check_filter(filter)?;
+        }
+        EventPattern::ClassLevelUp { .. } => {
+            check_variant("EventPattern::ClassLevelUp")?;
+        }
         EventPattern::Attached { attachment, target } => {
             check_variant("EventPattern::Attached")?;
             check_filter(attachment)?;
@@ -504,6 +522,38 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             for p in patterns {
                 check_event_pattern(p)?;
             }
+        }
+        EventPattern::CommitsCrime { player } => {
+            check_variant("EventPattern::CommitsCrime")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::Expends { player, amount: _ } => {
+            check_variant("EventPattern::Expends")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::RollsToVisit { player, .. } => {
+            check_variant("EventPattern::RollsToVisit")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::FacesDilemma { player } => {
+            check_variant("EventPattern::FacesDilemma")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::FlipsCoin { player } => {
+            check_variant("EventPattern::FlipsCoin")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::WinsCoinFlip { player } => {
+            check_variant("EventPattern::WinsCoinFlip")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::LosesCoinFlip { player } => {
+            check_variant("EventPattern::LosesCoinFlip")?;
+            check_player_filter(player)?;
+        }
+        EventPattern::RollsDie { player, .. } => {
+            check_variant("EventPattern::RollsDie")?;
+            check_player_filter(player)?;
         }
     }
     Ok(())
@@ -579,6 +629,11 @@ fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
         }
         Cost::Kicker(_) => check_variant("Cost::Kicker"),
         Cost::Flashback(_) => check_variant("Cost::Flashback"),
+        Cost::Morph(_) => check_variant("Cost::Morph"),
+        Cost::Megamorph(_) => check_variant("Cost::Megamorph"),
+        Cost::Disguise(_) => check_variant("Cost::Disguise"),
+        Cost::Station => check_variant("Cost::Station"),
+        Cost::Mutate(_) => check_variant("Cost::Mutate"),
     }
 }
 
@@ -633,7 +688,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::PutTopOntoBattlefield")?;
             check_player_ref(player)?;
         }
-        Effect::ReturnCard { target, to: _ } => {
+        Effect::ReturnCard { target, .. } => {
             check_variant("Effect::ReturnCard")?;
             check_target_spec(target)?;
         }
@@ -868,6 +923,32 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::Unattach => {
             check_variant("Effect::Unattach")?;
         }
+        Effect::BecomeCopy { .. } => {
+            check_variant("Effect::BecomeCopy")?;
+        }
+        Effect::CopyForEachCouldTarget { spell, .. } => {
+            check_variant("Effect::CopyForEachCouldTarget")?;
+            check_affected(spell)?;
+        }
+        Effect::CopyWithTarget { spell, new_target } => {
+            check_variant("Effect::CopyWithTarget")?;
+            check_affected(spell)?;
+            check_target_spec(new_target)?;
+        }
+        Effect::CastCopy { cards, .. } => {
+            check_variant("Effect::CastCopy")?;
+            check_affected(cards)?;
+        }
+        Effect::NoteCardName { card } => {
+            check_variant("Effect::NoteCardName")?;
+            check_affected(card)?;
+        }
+        Effect::CastNotedCopy { .. } => {
+            check_variant("Effect::CastNotedCopy")?;
+        }
+        Effect::CastCopyByName { .. } => {
+            check_variant("Effect::CastCopyByName")?;
+        }
         Effect::Transform { target } => {
             check_variant("Effect::Transform")?;
             check_affected(target)?;
@@ -876,9 +957,98 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::Flip")?;
             check_affected(target)?;
         }
+        Effect::SetPrepared { target, .. } => {
+            check_variant("Effect::SetPrepared")?;
+            check_affected(target)?;
+        }
+        Effect::ControlPlayer { player } => {
+            check_variant("Effect::ControlPlayer")?;
+            check_player_ref(player)?;
+        }
+        Effect::RestartGame { leave_in_exile, .. } => {
+            check_variant("Effect::RestartGame")?;
+            if let Some(f) = leave_in_exile {
+                check_filter(f)?;
+            }
+        }
+        Effect::BecomeDayNight { .. } => {
+            check_variant("Effect::BecomeDayNight")?;
+        }
+        Effect::BecomeMonarch { player } => {
+            check_variant("Effect::BecomeMonarch")?;
+            check_player_ref(player)?;
+        }
+        Effect::GetRadCounters { count, player } => {
+            check_variant("Effect::GetRadCounters")?;
+            check_value(count)?;
+            check_player_ref(player)?;
+        }
+        Effect::RadiationCheck { player } => {
+            check_variant("Effect::RadiationCheck")?;
+            check_player_ref(player)?;
+        }
+        Effect::EndTurnOrPhase { .. } => {
+            check_variant("Effect::EndTurnOrPhase")?;
+        }
+        Effect::StationCounters => {
+            check_variant("Effect::StationCounters")?;
+        }
+        Effect::BecomeSolved => {
+            check_variant("Effect::BecomeSolved")?;
+        }
+        Effect::ReturnToHand { target } => {
+            check_variant("Effect::ReturnToHand")?;
+            check_affected(target)?;
+        }
+        Effect::PutOnTopOfLibrary { target } => {
+            check_variant("Effect::PutOnTopOfLibrary")?;
+            check_affected(target)?;
+        }
+        Effect::Flicker { target, .. } => {
+            check_variant("Effect::Flicker")?;
+            check_affected(target)?;
+        }
+        Effect::OpenAttraction => {
+            check_variant("Effect::OpenAttraction")?;
+        }
+        Effect::Meld { .. } => {
+            check_variant("Effect::Meld")?;
+        }
+        Effect::SetClassLevel { .. } => {
+            check_variant("Effect::SetClassLevel")?;
+        }
+        Effect::UnlockDoor { target } => {
+            check_variant("Effect::UnlockDoor")?;
+            check_affected(target)?;
+        }
+        Effect::LockDoor { target } => {
+            check_variant("Effect::LockDoor")?;
+            check_affected(target)?;
+        }
+        Effect::Manifest { player, .. } => {
+            check_variant("Effect::Manifest")?;
+            check_player_ref(player)?;
+        }
+        Effect::TurnFaceDown { target } => {
+            check_variant("Effect::TurnFaceDown")?;
+            check_affected(target)?;
+        }
+        Effect::TurnFaceUp { target } => {
+            check_variant("Effect::TurnFaceUp")?;
+            check_affected(target)?;
+        }
+        Effect::EachPlayerChoosesParty => {
+            check_variant("Effect::EachPlayerChoosesParty")?;
+        }
+        Effect::SeparateIntoPiles { .. } => {
+            check_variant("Effect::SeparateIntoPiles")?;
+        }
         Effect::Modal(modes) => {
             check_variant("Effect::Modal")?;
             for m in &modes.modes {
+                for c in &m.costs {
+                    check_cost(c)?;
+                }
                 for target in &m.targets {
                     check_target_spec(target)?;
                 }
@@ -938,6 +1108,45 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::ReselectAttack { target } => {
             check_variant("Effect::ReselectAttack")?;
             check_affected(target)?;
+        }
+        Effect::FlipCoin {
+            player,
+            on_win,
+            on_lose,
+            on_heads,
+            on_tails,
+            ..
+        } => {
+            check_variant("Effect::FlipCoin")?;
+            check_player_ref(player)?;
+            for e in on_win
+                .iter()
+                .chain(on_lose.iter())
+                .chain(on_heads.iter())
+                .chain(on_tails.iter())
+            {
+                check_effect(e)?;
+            }
+        }
+        Effect::RollDie {
+            player,
+            results_table,
+            effects,
+            on_doubles,
+            ..
+        } => {
+            check_variant("Effect::RollDie")?;
+            check_player_ref(player)?;
+            for e in effects
+                .iter()
+                .chain(on_doubles.iter())
+                .chain(results_table.iter().flat_map(|r| r.effects.iter()))
+            {
+                check_effect(e)?;
+            }
+        }
+        Effect::RerollStoredDice { .. } => {
+            check_variant("Effect::RerollStoredDice")?;
         }
     }
     Ok(())
@@ -1041,6 +1250,8 @@ fn check_counter_kind(counter: CounterKind) -> Result<(), Unsupported> {
         CounterKind::Lore => "CounterKind::Lore",
         CounterKind::Shield => "CounterKind::Shield",
         CounterKind::Stun => "CounterKind::Stun",
+        CounterKind::Level => "CounterKind::Level",
+        CounterKind::Charge => "CounterKind::Charge",
     };
     check_variant(name)
 }
@@ -1084,6 +1295,22 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
             check_variant("Condition::LifeTotal")?;
             check_player_ref(player)?;
             check_value(value)?;
+        }
+        Condition::ClassLevel { .. } => {
+            check_variant("Condition::ClassLevel")?;
+        }
+        Condition::Solved => {
+            check_variant("Condition::Solved")?;
+        }
+        Condition::All(all) => {
+            check_variant("Condition::All")?;
+            for c in all {
+                check_condition(c)?;
+            }
+        }
+        Condition::CounterRange { counter, .. } => {
+            check_variant("Condition::CounterRange")?;
+            check_counter_kind(*counter)?;
         }
         Condition::HasCounter { target, counter } => {
             check_variant("Condition::HasCounter")?;
@@ -1132,6 +1359,15 @@ fn check_value(val: &Value) -> Result<(), Unsupported> {
         }
         Value::OtherSpellsCastThisTurn => check_variant("Value::OtherSpellsCastThisTurn"),
         Value::CreaturesAttackedThisTurn => check_variant("Value::CreaturesAttackedThisTurn"),
+        Value::CommanderProperty { player, prop } => {
+            check_variant("Value::CommanderProperty")?;
+            check_player_ref(player)?;
+            check_obj_property(prop)
+        }
+        Value::CommanderColorIdentityCount(player) => {
+            check_variant("Value::CommanderColorIdentityCount")?;
+            check_player_ref(player)
+        }
         Value::CountMatching(filter) => {
             check_variant("Value::CountMatching")?;
             check_filter(filter)
@@ -1160,6 +1396,12 @@ fn check_value(val: &Value) -> Result<(), Unsupported> {
             check_variant("Value::CardsDrawnThisTurn")?;
             check_player_ref(pref)
         }
+        Value::PlayerStat { stat: _, player } => {
+            check_variant("Value::PlayerStat")?;
+            check_player_ref(player)
+        }
+        Value::DieResult => check_variant("Value::DieResult"),
+        Value::StoredDieSum => check_variant("Value::StoredDieSum"),
     }
 }
 
@@ -1236,6 +1478,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         ContinuousModification::SetColors(_) => {
             check_variant("ContinuousModification::SetColors")?;
         }
+        ContinuousModification::ChooseColorBeforeGame => {
+            check_variant("ContinuousModification::ChooseColorBeforeGame")?;
+        }
         ContinuousModification::AddKeyword(kw) => {
             check_variant("ContinuousModification::AddKeyword")?;
             check_keyword(*kw)?;
@@ -1274,6 +1519,13 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::CantAttack => {
             check_variant("ContinuousModification::CantAttack")?;
+        }
+        ContinuousModification::CantAttackAlone => {
+            check_variant("ContinuousModification::CantAttackAlone")?;
+        }
+        ContinuousModification::CantAttackPlayer(p) => {
+            check_variant("ContinuousModification::CantAttackPlayer")?;
+            check_player_ref(p)?;
         }
         ContinuousModification::CantBlock => {
             check_variant("ContinuousModification::CantBlock")?;
@@ -1316,6 +1568,21 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::CostReductionGeneric(_) => {
             check_variant("ContinuousModification::CostReductionGeneric")?;
+        }
+        ContinuousModification::CounterLimit { .. } => {
+            check_variant("ContinuousModification::CounterLimit")?;
+        }
+        ContinuousModification::EntersWithCounters { .. } => {
+            check_variant("ContinuousModification::EntersWithCounters")?;
+        }
+        ContinuousModification::LinkedTrigger { .. } => {
+            check_variant("ContinuousModification::LinkedTrigger")?;
+        }
+        ContinuousModification::IfCopyHasType { modifications, .. } => {
+            check_variant("ContinuousModification::IfCopyHasType")?;
+            for m in modifications {
+                check_continuous_mod(m)?;
+            }
         }
         ContinuousModification::CantBeBlockedByMoreThanOne => {
             check_variant("ContinuousModification::CantBeBlockedByMoreThanOne")?;
@@ -1390,6 +1657,11 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
             if let Some(f) = filter {
                 check_filter(f)?;
             }
+        }
+        ReplacementKind::AsTurnedFaceUp { counter, count } => {
+            check_variant("ReplacementKind::AsTurnedFaceUp")?;
+            check_counter_kind(*counter)?;
+            check_value(count)?;
         }
         ReplacementKind::AsEntersChoose { choice } => {
             check_variant("ReplacementKind::AsEntersChoose")?;
@@ -1473,6 +1745,20 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
             check_player_filter(player)?;
             check_lifegain_modification(modification)?;
         }
+        ReplacementKind::RadiationGain => {
+            check_variant("ReplacementKind::RadiationGain")?;
+        }
+        ReplacementKind::CoinFlip { player, .. } => {
+            check_variant("ReplacementKind::CoinFlip")?;
+            check_player_filter(player)?;
+        }
+        ReplacementKind::DieRoll { player, cost, .. } => {
+            check_variant("ReplacementKind::DieRoll")?;
+            check_player_filter(player)?;
+            for c in cost {
+                check_cost(c)?;
+            }
+        }
     }
     Ok(())
 }
@@ -1555,12 +1841,23 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
             check_target_controller(*ctrl)
         }
         Filter::ControlledByPlayer(_) => check_variant("Filter::ControlledByPlayer"),
+        Filter::OwnedByPlayer(_) => check_variant("Filter::OwnedByPlayer"),
+        Filter::Token => check_variant("Filter::Token"),
+        Filter::Commander => check_variant("Filter::Commander"),
         Filter::Color(_) => check_variant("Filter::Color"),
         Filter::Tapped => check_variant("Filter::Tapped"),
         Filter::Attacking => check_variant("Filter::Attacking"),
         Filter::DealtDamageThisTurn => check_variant("Filter::DealtDamageThisTurn"),
         Filter::ChosenColor => check_variant("Filter::ChosenColor"),
         Filter::CreatedWithSource => check_variant("Filter::CreatedWithSource"),
+        Filter::Modified => check_variant("Filter::Modified"),
+        Filter::Historic => check_variant("Filter::Historic"),
+        Filter::FaceDown => check_variant("Filter::FaceDown"),
+        Filter::HasAdventure => check_variant("Filter::HasAdventure"),
+        Filter::HasOmen => check_variant("Filter::HasOmen"),
+        Filter::HasPrepareSpell => check_variant("Filter::HasPrepareSpell"),
+        Filter::Worthy => check_variant("Filter::Worthy"),
+        Filter::ActivatedThisTurn => check_variant("Filter::ActivatedThisTurn"),
         Filter::PropertyCompare {
             prop,
             cmp: _,
@@ -1668,7 +1965,12 @@ mod tests {
             (Cost::Crew(1), true),
             (Cost::DiscardCard(dummy_val.clone()), false),
             (Cost::Kicker(dummy_mana.clone()), true),
-            (Cost::Flashback(dummy_mana), true),
+            (Cost::Flashback(dummy_mana.clone()), true),
+            (Cost::Morph(dummy_mana.clone()), true),
+            (Cost::Megamorph(dummy_mana.clone()), true),
+            (Cost::Disguise(dummy_mana.clone()), true),
+            (Cost::Station, true),
+            (Cost::Mutate(dummy_mana), true),
         ];
         for (c, implemented) in &costs {
             let name = match c {
@@ -1682,6 +1984,11 @@ mod tests {
                 Cost::DiscardCard(_) => "Cost::DiscardCard",
                 Cost::Kicker(_) => "Cost::Kicker",
                 Cost::Flashback(_) => "Cost::Flashback",
+                Cost::Morph(_) => "Cost::Morph",
+                Cost::Megamorph(_) => "Cost::Megamorph",
+                Cost::Disguise(_) => "Cost::Disguise",
+                Cost::Station => "Cost::Station",
+                Cost::Mutate(_) => "Cost::Mutate",
             };
             assert_classified(name, *implemented);
         }
@@ -1923,6 +2230,14 @@ mod tests {
                 },
                 true,
             ),
+            (EventPattern::UnlocksDoor { fully: false }, true),
+            (
+                EventPattern::Mutates {
+                    filter: dummy_filter.clone(),
+                },
+                true,
+            ),
+            (EventPattern::ClassLevelUp { level: None }, true),
             (
                 EventPattern::Attached {
                     attachment: dummy_filter.clone(),
@@ -2047,6 +2362,9 @@ mod tests {
                 EventPattern::LosesGame { .. } => "EventPattern::LosesGame",
                 EventPattern::Transforms { .. } => "EventPattern::Transforms",
                 EventPattern::TurnedFaceUp { .. } => "EventPattern::TurnedFaceUp",
+                EventPattern::UnlocksDoor { .. } => "EventPattern::UnlocksDoor",
+                EventPattern::Mutates { .. } => "EventPattern::Mutates",
+                EventPattern::ClassLevelUp { .. } => "EventPattern::ClassLevelUp",
                 EventPattern::Attached { .. } => "EventPattern::Attached",
                 EventPattern::Unattached { .. } => "EventPattern::Unattached",
                 EventPattern::ControlLost { .. } => "EventPattern::ControlLost",
@@ -2063,6 +2381,14 @@ mod tests {
                 EventPattern::Proliferate { .. } => "EventPattern::Proliferate",
                 EventPattern::TappedForMana { .. } => "EventPattern::TappedForMana",
                 EventPattern::AnyOf(_) => "EventPattern::AnyOf",
+                EventPattern::CommitsCrime { .. } => "EventPattern::CommitsCrime",
+                EventPattern::Expends { .. } => "EventPattern::Expends",
+                EventPattern::FacesDilemma { .. } => "EventPattern::FacesDilemma",
+                EventPattern::RollsToVisit { .. } => "EventPattern::RollsToVisit",
+                EventPattern::FlipsCoin { .. } => "EventPattern::FlipsCoin",
+                EventPattern::WinsCoinFlip { .. } => "EventPattern::WinsCoinFlip",
+                EventPattern::LosesCoinFlip { .. } => "EventPattern::LosesCoinFlip",
+                EventPattern::RollsDie { .. } => "EventPattern::RollsDie",
             };
             assert_classified(name, *implemented);
         }

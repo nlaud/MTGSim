@@ -1,0 +1,51 @@
+rule 800.4c
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Treason" {2}{R} Sorcery: Gain control of target green creature until end of turn.
+
+test "when a control effect ends and the player who controlled the object by default has left, it is exiled"
+    given seat 1 battlefield: Test Bear x1 owned by seat 3
+    and seat 2 hand: Test Treason x1
+    and seat 2 battlefield: Test Mountain x3
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Treason targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 concedes
+    then seat 2 battlefield has Test Bear x1
+    when all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 battlefield has Test Bear x0
+    and seat 3 exile has Test Bear x1
+
+test "when a control effect ends and the default controller is still in the game, the object returns to them"
+    given seat 1 battlefield: Test Bear x1 owned by seat 3
+    and seat 2 hand: Test Treason x1
+    and seat 2 battlefield: Test Mountain x3
+    and seat 1 library: Test Mountain x5
+    and seat 2 library: Test Mountain x5
+    and seat 3 library: Test Mountain x5
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Treason targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 battlefield has Test Bear x0

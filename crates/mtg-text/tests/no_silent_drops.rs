@@ -539,3 +539,43 @@ fn deckbuilding_abilities_parsed_and_audited_without_error() {
         );
     }
 }
+
+#[test]
+fn defending_player_and_attack_restrictions_parse_and_audit() {
+    let lines = [
+        (
+            "Whenever this creature attacks, defending player loses 3 life.",
+            "Creature - Gremlin",
+        ),
+        ("Creatures can't attack you.", "Enchantment"),
+        ("This creature can't attack alone.", "Creature - Soldier"),
+    ];
+    for (text, ty) in lines {
+        let f = parse("Test Card", Some("{2}{W}"), ty, text, Some(("2", "2")))
+            .expect("should parse 802 clause");
+        let mismatches = mtg_text::audit::audit_face("Test Card", Some(text), &f);
+        assert!(
+            mismatches.is_empty(),
+            "mismatches for text '{text}': {mismatches:?}"
+        );
+    }
+}
+
+#[test]
+fn a_line_with_a_wide_character_where_a_prefix_would_end_is_rejected_not_a_crash() {
+    // The prefixes of the Case lines are 9 and 11 bytes long. Each line has a two-byte
+    // character across one of those offsets.
+    for text in ["~ deals π damage to each creature.", "~ gains ππ life."] {
+        let result = parse("Test Spark", Some("{R}"), "Instant", text, None);
+        assert!(result.is_err(), "{text}: {result:?}");
+    }
+}
+
+#[test]
+fn a_chosen_mode_that_names_the_choosing_player_is_rejected() {
+    // "That player" is the opponent who chose the mode. Nothing can name that player yet, so
+    // reading it as any opponent would be wrong with more than two players.
+    let text = "An opponent chooses one -\n• You gain 3 life.\n• Each creature that player controls gets -1/-1 until end of turn.";
+    let result = parse("Test Gamble", Some("{B}"), "Sorcery", text, None);
+    assert!(result.is_err(), "{result:?}");
+}

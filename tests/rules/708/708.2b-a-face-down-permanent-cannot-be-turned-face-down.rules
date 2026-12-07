@@ -1,0 +1,41 @@
+rule 708.2a
+rule 708.2b
+title An effect can turn a face-up creature face down as a plain 2/2, and a face-down one is not turned again
+
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Mask" {U} Sorcery: Turn target creature face down.
+card "Test Grow" {G} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Ogre" {3}{R}{R} Creature - Ogre 5/5: Haste
+
+test "an effect that lists no characteristics makes the creature a 2/2 with no name or abilities"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Mask x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    then Test Ogre is 5/5
+    when seat 1 casts Test Mask targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then Test Ogre is face down
+    and Test Ogre is 2/2
+    and seat 2 controls 1 face-down permanents
+
+test "turning an already face-down creature face down changes nothing"
+    given seat 1 battlefield: Test Island x2, Test Forest x1
+    and seat 1 hand: Test Mask x2, Test Grow x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mask targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Grow targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then Test Ogre is 3/3
+    when seat 1 casts Test Mask targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then Test Ogre is face down
+    and Test Ogre is 3/3
+    and seat 2 controls 1 face-down permanents

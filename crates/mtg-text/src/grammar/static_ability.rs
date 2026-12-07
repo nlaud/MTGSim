@@ -323,6 +323,31 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     if let Some(ability) = parse_additional_trigger(stream) {
         return Ok(Some(ability));
     }
+    // 1b. "Before the game begins, choose a color for ~." (rule 903.4b)
+    let cp_pregame = stream.checkpoint();
+    if stream.match_word("before")
+        && stream.match_word("the")
+        && stream.match_word("game")
+        && stream.match_word("begins")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if stream.match_word("choose")
+            && (stream.match_word("a") || stream.match_word("one"))
+            && stream.match_word("color")
+        {
+            if stream.match_word("for") {
+                let _ = stream.match_exact_token(&Token::SelfRef) || stream.match_word("this");
+            }
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: vec![ContinuousModificationAst::ChooseColorBeforeGame],
+                condition: None,
+                replacement: None,
+            })));
+        }
+    }
+    stream.restore(cp_pregame);
 
     // 2. "As ~ enters [the battlefield], choose <a color / an opponent / a card type>."
     let cp_as = stream.checkpoint();
@@ -477,6 +502,33 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_as);
 
+    // 2a. "As ~ is turned face up, put N counters on it." (rule 708.11)
+    let cp_up = stream.checkpoint();
+    if stream.match_word("as")
+        && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
+        && stream.match_word("is")
+        && stream.match_word("turned")
+        && stream.match_word("face")
+        && stream.match_word("up")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if stream.match_word("put") {
+            let (counter, count) = parse_enters_counters(stream)?;
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKindAst::AsTurnedFaceUp { counter, count },
+                }),
+            })));
+        }
+    }
+    stream.restore(cp_up);
+
     // 2b. "You may have ~ enter [the battlefield] as a copy of [filter] [except ...]."
     let cp_clone = stream.checkpoint();
     let _ = stream.match_word("you");
@@ -503,8 +555,21 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             {
                 stream.restore(cp_bf);
             }
-            let exceptions = parse_copy_exceptions(stream)?;
+            let mut exceptions = parse_copy_exceptions(stream)?;
             let _ = stream.match_exact_token(&Token::Period);
+            // A triggered ability in the same paragraph is linked to the copy (rule 707.9g).
+            let cp_linked = stream.checkpoint();
+            if stream.match_word("when") {
+                stream.restore(cp_linked);
+                let sentence = crate::grammar::effect::parse_sentence(stream)?;
+                match sentence.verbs.into_iter().next() {
+                    Some(VerbAst::ReflexiveTrigger { ability }) => {
+                        exceptions.push(ContinuousModificationAst::LinkedTrigger { ability });
+                    }
+                    _ => return Err(ParseError::Unparsed(stream.remaining_span())),
+                }
+                let _ = stream.match_exact_token(&Token::Period);
+            }
             return Ok(Some(AbilityAst::Static(StaticAbilityAst {
                 filter: NounPhraseAst::self_ref(),
                 modifications: Vec::new(),
@@ -1078,6 +1143,44 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if6);
+
+        // "If a card would be put into a graveyard from anywhere, exile it instead."
+        let cp_card = stream.checkpoint();
+        if stream.match_word("if")
+            && stream.match_word("a")
+            && stream.match_word("card")
+            && stream.match_word("would")
+            && stream.match_word("be")
+            && stream.match_word("put")
+            && stream.match_word("into")
+            && stream.match_word("a")
+            && stream.match_word("graveyard")
+            && stream.match_word("from")
+            && stream.match_word("anywhere")
+        {
+            let _ = stream.match_exact_token(&Token::Comma);
+            if stream.match_word("exile") && stream.match_word("it") && stream.match_word("instead")
+            {
+                let _ = stream.match_exact_token(&Token::Period);
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: NounPhraseAst::self_ref(),
+                    modifications: Vec::new(),
+                    condition: None,
+                    replacement: Some(ReplacementEffectAst {
+                        is_self: false,
+                        condition: None,
+                        kind: ReplacementKindAst::ZoneChange {
+                            filter: Some(NounPhraseAst::card()),
+                            from: None,
+                            to: ZoneKind::Graveyard,
+                            replacement_to: ZoneKind::Exile,
+                            delayed: None,
+                        },
+                    }),
+                })));
+            }
+        }
+        stream.restore(cp_card);
         let cp_if7 = stream.checkpoint();
         stream.match_word("if");
 
@@ -1113,8 +1216,101 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             }
         }
         stream.restore(cp_if7);
+
+        // "If you/a player would flip a coin, ..." (rule 705.3)
+        let cp_coin = stream.checkpoint();
+        stream.match_word("if");
+        let coin_player = if stream.match_word("you") {
+            Some(SubjectAst::You)
+        } else if stream.match_word("a") && stream.match_word("player") {
+            Some(SubjectAst::EachPlayer)
+        } else {
+            None
+        };
+        if let Some(player) = coin_player
+            && stream.match_word("would")
+            && stream.match_word("flip")
+            && stream.match_word("a")
+            && stream.match_word("coin")
+        {
+            let _ = stream.match_exact_token(&Token::Comma);
+            let mut result = None;
+            let mut win = false;
+            if stream.match_word("it") && stream.match_word("comes") && stream.match_word("up") {
+                if stream.match_word("heads") {
+                    result = Some(mtg_ir::CoinSide::Heads);
+                } else if stream.match_word("tails") {
+                    result = Some(mtg_ir::CoinSide::Tails);
+                }
+                let _ = stream.match_word("and");
+            }
+            if stream.match_word("you")
+                && stream.match_word("win")
+                && (stream.match_word("that") || stream.match_word("the"))
+                && stream.match_word("flip")
+            {
+                win = true;
+            }
+            if (result.is_some() || win) && stream.match_word("instead") {
+                let _ = stream.match_exact_token(&Token::Period);
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: NounPhraseAst::self_ref(),
+                    modifications: Vec::new(),
+                    condition: None,
+                    replacement: Some(ReplacementEffectAst {
+                        is_self: false,
+                        condition: None,
+                        kind: ReplacementKindAst::CoinFlip {
+                            player,
+                            result,
+                            win,
+                        },
+                    }),
+                })));
+            }
+        }
+        stream.restore(cp_coin);
     }
     stream.restore(cp_if);
+
+    // A static line that turns the life lost to rad counters into life gained (rule 729.1a).
+    {
+        let cp_rad = stream.checkpoint();
+        if stream.match_word("you")
+            && stream.match_word("gain")
+            && stream.match_word("life")
+            && ((stream.match_word("rather")
+                && stream.match_word("than")
+                && stream.match_word("lose"))
+                || (stream.match_word("instead")
+                    && stream.match_word("of")
+                    && stream.match_word("losing")))
+            && stream.match_word("life")
+            && stream.match_word("from")
+            && stream.match_word("radiation")
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: false,
+                    condition: None,
+                    kind: ReplacementKindAst::RadiationGain,
+                }),
+            })));
+        }
+        stream.restore(cp_rad);
+    }
+
+    // 3a. Die roll modifiers (rule 706.2, 706.2a, 706.2b):
+    // - "You may [pay {N} to] reroll a die you roll."
+    // - "You may [pay {N} to] add/subtract K to/from the result of a/each die you roll."
+    // - "Add/Subtract K to/from the result of each die you roll."
+    if let Some(ab) = parse_die_modifier_static(stream) {
+        return Ok(Some(ab));
+    }
 
     // 3b. "If X is 2 or less, it enters tapped."
     let cp_cond_tapped = stream.checkpoint();
@@ -1242,6 +1438,18 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         stream.restore(cp_you_ctrl);
     }
 
+    // "As long as you're the monarch, creatures you control get +1/+1."
+    let mut leading_condition = None;
+    let cp_leading = stream.checkpoint();
+    if stream.match_word("as") && stream.match_word("long") && stream.match_word("as") {
+        match parse_condition(stream) {
+            Ok(c) if stream.match_exact_token(&Token::Comma) => leading_condition = Some(c),
+            _ => stream.restore(cp_leading),
+        }
+    } else {
+        stream.restore(cp_leading);
+    }
+
     // Try parsing the subject noun phrase
     let cp_subj = stream.checkpoint();
     let subject = match parse_noun_phrase(stream) {
@@ -1257,7 +1465,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
 
     let mut modifications = Vec::new();
-    let mut condition = None;
+    let mut condition = leading_condition;
 
     // One or more clauses about the subject, joined by commas and "and".
     loop {
@@ -1332,8 +1540,32 @@ pub(crate) fn parse_type_change(
     stream: &mut TokenStream,
 ) -> Result<Option<Vec<ContinuousModificationAst>>, ParseError> {
     let cp = stream.checkpoint();
-    // The article is missing when the subject is plural: "Creatures you control are Newts."
-    let _ = stream.match_word("a") || stream.match_word("an");
+    let cp_article = stream.checkpoint();
+    if !(stream.match_word("a") || stream.match_word("an")) {
+        // "is blue" / "is red and green": the object has just those colors (rule 613.1e).
+        let mut colors = Vec::new();
+        while let Some(word) = stream.peek_word() {
+            let lower = word.to_lowercase();
+            if let Some(color) = crate::registry::parse_color(&lower) {
+                if !colors.contains(&color) {
+                    colors.push(color);
+                }
+                stream.next();
+                let _ = stream.match_exact_token(&Token::Comma);
+                let _ = stream.match_word("and");
+            } else {
+                break;
+            }
+        }
+        if !colors.is_empty()
+            && (stream.peek_word().is_none() || stream.peek_token() == Some(&Token::Period))
+        {
+            return Ok(Some(vec![ContinuousModificationAst::SetColors(colors)]));
+        }
+        // The article is missing when the subject is plural: "Creatures you control are
+        // Newts."
+        stream.restore(cp_article);
+    }
     let mut colors = Vec::new();
     let mut types = Vec::new();
     let mut subtypes: Vec<String> = Vec::new();
@@ -1399,8 +1631,9 @@ pub(crate) fn parse_type_change(
         }
         return Ok(Some(mods));
     }
-    // Setting what an object is needs a card type, so that the old ones are replaced.
-    if types.is_empty() {
+    // Setting what an object is needs a card type, so that the old ones are replaced. Colors
+    // alone ("is blue") set only the colors.
+    if types.is_empty() && (colors.is_empty() || !subtypes.is_empty()) {
         stream.restore(cp);
         return Ok(None);
     }
@@ -1493,7 +1726,13 @@ pub(crate) fn parse_static_clause(
     // "can't" / "cannot"
     if stream.match_word("can't") || stream.match_word("cannot") {
         if stream.match_word("attack") {
-            if (stream.match_word("or") || stream.match_word("and")) && stream.match_word("block") {
+            if stream.match_word("you") {
+                modifications.push(ContinuousModificationAst::CantAttackPlayer(SubjectAst::You));
+            } else if stream.match_word("alone") {
+                modifications.push(ContinuousModificationAst::CantAttackAlone);
+            } else if (stream.match_word("or") || stream.match_word("and"))
+                && stream.match_word("block")
+            {
                 modifications.push(ContinuousModificationAst::CantAttack);
                 modifications.push(ContinuousModificationAst::CantBlock);
             } else {
@@ -1516,6 +1755,26 @@ pub(crate) fn parse_static_clause(
             let _ = stream.match_word("the") && stream.match_word("battlefield");
             modifications.push(ContinuousModificationAst::CantEnterBattlefield);
             return Ok(true);
+        }
+        if stream.match_word("have")
+            && stream.match_word("more")
+            && stream.match_word("than")
+            && let Some(Token::Number(n)) = stream.peek_token().cloned()
+        {
+            stream.next();
+            if let Some(counter) = crate::grammar::object_phrase::parse_counter_kind(stream)
+                && (stream.match_word("counters") || stream.match_word("counter"))
+                && stream.match_word("on")
+                && (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
+            {
+                modifications.push(ContinuousModificationAst::CounterLimit {
+                    counter,
+                    max: n as u32,
+                });
+                return Ok(true);
+            }
+            stream.restore(cp);
+            return Ok(false);
         }
         if stream.match_word("be") && stream.match_word("blocked") {
             let cp_by = stream.checkpoint();
@@ -2261,4 +2520,114 @@ fn parse_replacement_delayed_trigger(stream: &mut TokenStream) -> Option<Box<Tri
     }
     stream.restore(cp);
     None
+}
+/// Parses static die-roll modifiers (rules 706.2, 706.2a, 706.2b):
+/// - "You may [pay {N} to] reroll a die you roll."
+/// - "You may [pay {N} to] add/subtract K to/from the result of a/each die you roll."
+/// - "Add/Subtract K to/from the result of each die you roll."
+fn parse_die_modifier_static(stream: &mut TokenStream) -> Option<AbilityAst> {
+    let cp = stream.checkpoint();
+    let optional = stream.match_word("you") && stream.match_word("may");
+    if !optional {
+        stream.restore(cp);
+    }
+
+    let mut cost = Vec::new();
+    if optional && stream.match_word("pay") {
+        let mut parsed_cost = false;
+        if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+            stream.next();
+            cost.push(CostAst::Mana(mc));
+            parsed_cost = true;
+        } else if let Some(amt) = stream.peek_token().and_then(|t| t.as_amount()) {
+            let cp_life = stream.checkpoint();
+            stream.next();
+            if stream.match_word("life") {
+                cost.push(CostAst::PayLife(ValueAst::Fixed(amt)));
+                parsed_cost = true;
+            } else {
+                stream.restore(cp_life);
+            }
+        }
+        if !parsed_cost || !stream.match_word("to") {
+            stream.restore(cp);
+            return None;
+        }
+    }
+
+    let modifier = if stream.match_word("reroll") {
+        if !((stream.match_word("a") || stream.match_word("each"))
+            && stream.match_word("die")
+            && stream.match_word("you")
+            && stream.match_word("roll"))
+        {
+            stream.restore(cp);
+            return None;
+        }
+        mtg_ir::DieRollModifier::Reroll
+    } else if stream.match_word("add") {
+        let Some(amt) = stream.next().and_then(|t| t.token.as_amount()) else {
+            stream.restore(cp);
+            return None;
+        };
+        let Ok(delta) = i32::try_from(amt) else {
+            stream.restore(cp);
+            return None;
+        };
+        if !(stream.match_word("to")
+            && stream.match_word("the")
+            && stream.match_word("result")
+            && stream.match_word("of")
+            && (stream.match_word("a") || stream.match_word("each"))
+            && stream.match_word("die")
+            && stream.match_word("you")
+            && stream.match_word("roll"))
+        {
+            stream.restore(cp);
+            return None;
+        }
+        mtg_ir::DieRollModifier::Add(delta)
+    } else if stream.match_word("subtract") {
+        let Some(amt) = stream.next().and_then(|t| t.token.as_amount()) else {
+            stream.restore(cp);
+            return None;
+        };
+        let Ok(delta) = i32::try_from(amt) else {
+            stream.restore(cp);
+            return None;
+        };
+        if !(stream.match_word("from")
+            && stream.match_word("the")
+            && stream.match_word("result")
+            && stream.match_word("of")
+            && (stream.match_word("a") || stream.match_word("each"))
+            && stream.match_word("die")
+            && stream.match_word("you")
+            && stream.match_word("roll"))
+        {
+            stream.restore(cp);
+            return None;
+        }
+        mtg_ir::DieRollModifier::Add(-delta)
+    } else {
+        stream.restore(cp);
+        return None;
+    };
+
+    let _ = stream.match_exact_token(&Token::Period);
+    Some(AbilityAst::Static(StaticAbilityAst {
+        filter: NounPhraseAst::self_ref(),
+        modifications: Vec::new(),
+        condition: None,
+        replacement: Some(ReplacementEffectAst {
+            is_self: false,
+            condition: None,
+            kind: ReplacementKindAst::DieRoll {
+                player: SubjectAst::You,
+                modifier,
+                optional,
+                cost,
+            },
+        }),
+    }))
 }

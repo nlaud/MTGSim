@@ -52,6 +52,14 @@ impl Game {
             // Needs the source that chose; callers that know it use `chars_match_filter`.
             Filter::ChosenColor | Filter::CreatedWithSource => false,
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
+            Filter::OwnedByPlayer(p) => state.owner.0 == *p,
+            Filter::Token => matches!(state.kind, ObjectKind::Token(_)),
+            Filter::Commander => !state.commander_ids().is_empty(),
+            Filter::FaceDown => state.face_down,
+            Filter::ActivatedThisTurn => state.activations_this_turn.values().any(|n| *n > 0),
+            // Only a permanent can be modified (rule 700.9); one that left the battlefield is
+            // judged by its last known information instead.
+            Filter::Modified => false,
             Filter::And(filters) => filters
                 .iter()
                 .all(|f| self.state_matches_filter(state, f, viewer)),
@@ -66,6 +74,13 @@ impl Game {
                 let wanted = wanted.to_i64().unwrap_or(0);
                 cmp.compare_i64(self.get_object_property(state, prop.clone()), wanted)
             }
+            Filter::HasPrepareSpell => self
+                .get_card_def(&state.kind)
+                .is_some_and(|d| d.layout == mtg_ir::CardLayout::Prepare),
+            Filter::HasOmen => self.get_card_def(&state.kind).is_some_and(|d| d.has_omen()),
+            Filter::HasAdventure => self
+                .get_card_def(&state.kind)
+                .is_some_and(|d| d.has_adventure()),
             leaf => {
                 let Some(def) = self.get_card_def(&state.kind) else {
                     return false;

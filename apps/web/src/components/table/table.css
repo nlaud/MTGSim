@@ -104,6 +104,42 @@
   display: none;
 }
 
+/* Day or night, shown while the game has either designation (rule 732.1). */
+.second-bar .day-night {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--t-line);
+  border-radius: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+.second-bar .day-night.day {
+  color: #f2d27a;
+  background: #3d3413;
+}
+.second-bar .day-night.night {
+  color: #b9c4ff;
+  background: #1c2142;
+}
+.day-night-icon {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.day-night.day .day-night-icon {
+  background: #f2c94c;
+  box-shadow: 0 0 6px #f2c94c;
+}
+.day-night.night .day-night-icon {
+  background: transparent;
+  box-shadow: inset -3px -1px 0 0 #b9c4ff;
+}
+
 .second-bar .pov-control {
   display: flex;
   align-items: center;
@@ -2735,6 +2771,34 @@ html.vt-pov .hand-dock {
   flex: 1;
 }
 
+.pass-choice.shortcut-answer {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.shortcut-answer .pass-btn {
+  width: 100%;
+  flex: none;
+}
+
+.shortcut-shorten-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shortcut-shorten-row .shortcut-times-input {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.shortcut-shorten-row .pass-alt {
+  flex: none;
+}
+
 .btn2.pass-alt {
   padding: 8px 14px;
   font-size: 13px;
@@ -3422,6 +3486,18 @@ html.vt-pov .hand-dock {
   border: 1px solid #5b4fa8;
 }
 
+.badge-dice {
+  background: #2e2a17;
+  color: #f1dd8c;
+  border: 1px solid #8a7a2b;
+}
+
+.badge-sector {
+  background: #17343a;
+  color: #8ee3ee;
+  border: 1px solid #2b7b89;
+}
+
 /* Prompts for modes, X, triggers and replacement choices */
 .modal.table-dialog.mode-choice-dialog,
 .modal.table-dialog.optional-ability-dialog,
@@ -3482,6 +3558,102 @@ html.vt-pov .hand-dock {
 .choice-detail {
   color: var(--t-muted);
   font-size: 0.9em;
+}
+
+.choice-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.choice-row > .choice-card {
+  flex: 1;
+}
+
+.choice-pawprints,
+.choice-cost,
+.choice-times {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--t-line);
+  background: var(--t-bg);
+  color: var(--t-accent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Pile separation and pile choice dialog */
+.modal.table-dialog.pile-dialog {
+  width: min(560px, 100%);
+}
+
+.pile-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pile-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--t-bg);
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+}
+
+.pile-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t-text);
+}
+
+.pile-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--t-surface);
+  border: 1px solid var(--t-line);
+  color: var(--t-muted);
+  font-size: 11px;
+}
+
+.pile-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pile-card-btn {
+  padding: 8px 10px;
+}
+
+.pile-pick-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-height: 120px;
+}
+
+.pile-pick-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--t-text);
+}
+
+.pile-empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--t-muted);
+  font-size: 12px;
+  font-style: italic;
 }
 
 .table-dialog-input.x-input {
@@ -4524,4 +4696,271 @@ button.dungeon-room.pickable {
   box-shadow:
     0 0 0 2px #f59e0b,
     0 0 12px rgb(245 158 11 / 0.45);
+}
+/* Coin flips and die rolls (rules 705 and 706) */
+.coin-call-row,
+.die-row {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px 0 12px;
+}
+
+.coin-face {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid var(--t-line);
+  background: radial-gradient(circle at 35% 30%, #f4d27a, #b8862a 70%);
+  color: #3a2808;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.coin-face.coin-tails {
+  background: radial-gradient(circle at 35% 30%, #d9dde3, #8a929c 70%);
+  color: #23272d;
+}
+
+.coin-letter {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.coin-caption {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.coin-flipped {
+  cursor: default;
+  width: 44px;
+  height: 44px;
+  animation: coin-spin 700ms ease-out;
+}
+
+.coin-flipped .coin-letter {
+  font-size: 18px;
+}
+
+@keyframes coin-spin {
+  from {
+    transform: rotateY(0deg) scale(0.6);
+  }
+  to {
+    transform: rotateY(1080deg) scale(1);
+  }
+}
+
+.die-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 2px solid var(--t-line);
+  background: var(--t-bg);
+  color: inherit;
+  font: inherit;
+}
+
+button.die-tile {
+  cursor: pointer;
+}
+
+.die-tile.selected {
+  border-color: #6aa9ff;
+  box-shadow: 0 0 0 2px #6aa9ff;
+}
+
+.die-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.die-sides {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.die-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.random-results {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.random-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--t-panel, #1b2230);
+  border: 1px solid var(--t-line);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+  animation: random-result-in 220ms ease-out;
+}
+
+.random-result .die-tile {
+  width: 38px;
+  height: 38px;
+}
+
+.random-result .die-value {
+  font-size: 16px;
+}
+
+@keyframes random-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Rooms: two doors on the tile, unlocked by a click on the locked one (rule 709.5). */
+.bf-doors {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 3;
+}
+.bf-door {
+  font-size: 10px;
+  line-height: 1.2;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border, #555);
+  background: rgb(20 20 24 / 85%);
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-door.unlocked {
+  border-color: #6fbf73;
+}
+.bf-door.can-unlock {
+  cursor: pointer;
+  border-color: #e0b84a;
+  box-shadow: 0 0 6px #e0b84a;
+}
+
+/* A face-down permanent shows a card back to everyone but its controller. */
+.bf-tile.face-down .face .nm {
+  font-style: italic;
+}
+.bf-tile.face-down .facedown-back {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, #c9a24a 0 14%, transparent 15%),
+    repeating-linear-gradient(45deg, #5a3a1e 0 6px, #3f2713 6px 12px);
+  border: 2px solid #1c1208;
+  border-radius: 6px;
+}
+.bf-tile.face-down .facedown-eye {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 3;
+  font-size: 9px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+}
+.badge-facedown {
+  background: #3b3f5c;
+  color: #fff;
+}
+.badge-level {
+  background: #5c4a1f;
+  color: #fff;
+}
+.badge-class {
+  background: #2f5c4a;
+  color: #fff;
+}
+.badge-solved {
+  background: #2f6b3a;
+  color: #fff;
+}
+.badge-charge {
+  background: #2b4f7a;
+  color: #fff;
+}
+.badge-prepared {
+  background: #7a4f2b;
+  color: #fff;
+}
+.seat-tag {
+  padding: 2px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 3px;
+  background: #3a2b52;
+  color: #fff;
+  font:
+    700 9px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.seat-tag.monarch {
+  background: #7a5a14;
+}
+.seat-tag.rad {
+  background: #3f6b1f;
+}
+.seat-tag.initiative {
+  background: #14587a;
+}
+
+/* A flip card that has flipped is shown turned over (rule 710.3). */
+.bf-tile.flipped .face img {
+  transform: rotate(180deg);
+}
+.badge-flipped {
+  background: #6b3f5c;
+  color: #fff;
+}
+.badge-merged {
+  background: #2b6b6b;
+  color: #fff;
+}
+/* A card merged into a permanent peeks out under the tile like an attachment (rule 731.2). */
+.bf-merged-part {
+  border-color: #2b6b6b;
 }

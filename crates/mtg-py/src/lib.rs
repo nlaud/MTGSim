@@ -130,7 +130,7 @@ impl MtgEnv {
         if self.ending != Ending::Running {
             return None;
         }
-        self.game.as_ref()?.pending_request.as_ref()?.seat()
+        self.game.as_ref()?.request_decider()
     }
 
     fn reward(&self, seat: usize) -> f64 {
@@ -163,7 +163,7 @@ impl MtgEnv {
         match &self.ending {
             Ending::Running => {
                 if let Some(request) = &game.pending_request
-                    && request.seat() == Some(seat)
+                    && game.request_decider() == Some(seat)
                 {
                     info.set_item("decision_request", to_py(py, request)?)?;
                 }

@@ -1,0 +1,59 @@
+rule 704.5f
+rule 704.5g
+rule 704.5h
+rule 704.4
+rule 704.5i
+title Creatures die from zero toughness, lethal damage or deathtouch damage, and planeswalkers die at no loyalty
+
+card "Test Mountain" Land - Mountain
+card "Test Shrink" {R} Instant: Target creature gets -5/-4 until end of turn.
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Nudge" {R} Instant: ~ deals 2 damage to any target.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Giant" {4}{G} Creature - Giant 4/4
+card "Test Viper" {B} Creature - Snake 1/1: Deathtouch
+card "Test Walker" {2}{U} Planeswalker loyalty 3
+card "Test Lasher" {2}{R} Planeswalker loyalty 3: -3: ~ deals 1 damage to each opponent.
+
+test "a creature with toughness 0 or less goes to the graveyard"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x1
+    and seat 1 hand: Test Shrink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Shrink targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+
+test "a creature with damage equal to its toughness is destroyed"
+    given seat 1 battlefield: Test Mountain x2, Test Giant x1
+    and seat 1 hand: Test Bolt x1, Test Nudge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Giant has 3 damage
+    and seat 1 battlefield has Test Giant x1
+    when seat 1 casts Test Nudge targeting seat 1 "Test Giant"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Giant x1
+
+test "damage from a deathtouch source destroys a creature"
+    given seat 1 battlefield: Test Viper x1
+    and seat 2 battlefield: Test Giant x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Viper against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Viper with Test Giant
+    and all pass
+    then seat 2 graveyard has Test Giant x1
+    and seat 1 graveyard has Test Viper x1
+
+test "a planeswalker with no loyalty counters is put into the graveyard"
+    given seat 1 battlefield: Test Lasher x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lasher loyalty -3
+    and all pass
+    then seat 1 graveyard has Test Lasher x1
+    and seat 2 life is 19

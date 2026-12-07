@@ -1,0 +1,29 @@
+rule 700.16
+title A worthy creature is legendary, not a Villain, and red and/or white
+
+card "Test Plains" Land - Plains
+card "Test Paladin" {1}{W} Legendary Creature - Human Knight 2/2
+card "Test Duelist" {1}{R} Legendary Creature - Human Warrior 2/2
+card "Test Sunmage" {1}{R}{W} Legendary Creature - Human Wizard 2/2
+card "Test Tyrant" {1}{R} Legendary Creature - Human Villain 2/2
+card "Test Druid" {1}{G} Legendary Creature - Elf Druid 2/2
+card "Test Squire" {1}{W} Creature - Human Knight 1/1
+card "Test Salute" {W} Sorcery: You gain 1 life for each worthy creature you control.
+
+test "legendary red and white creatures that are not Villains are worthy"
+    given seat 1 battlefield: Test Plains x1, Test Paladin x1, Test Duelist x1, Test Sunmage x1
+    and seat 1 hand: Test Salute x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salute
+    and all pass
+    then seat 1 life is 13
+
+test "a Villain, a creature of another color and a creature that is not legendary are not worthy"
+    given seat 1 battlefield: Test Plains x1, Test Paladin x1, Test Tyrant x1, Test Druid x1, Test Squire x1
+    and seat 1 hand: Test Salute x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Salute
+    and all pass
+    then seat 1 life is 11

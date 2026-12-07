@@ -466,30 +466,42 @@ fn check_commander_designations(
     let slots = game.commander_slots();
     let mut found = vec![0usize; slots.len()];
     for (g, loc) in all {
-        let Some(index) = g.state.commander else {
-            continue;
-        };
-        let Some((owner, card_id)) = slots.get(index) else {
-            return Err(InvariantError::CommanderDesignation(format!(
-                "group {} in {loc} is commander {index}, which does not exist",
-                g.id
-            )));
-        };
-        if g.state.owner.0 != *owner
-            || g.state.kind != crate::object::ObjectKind::Card(card_id.clone())
-        {
-            return Err(InvariantError::CommanderDesignation(format!(
-                "group {} in {loc} is commander {index} but is another card or has another owner",
-                g.id
-            )));
+        for index in g.state.commander_ids() {
+            let Some((owner, card_id)) = slots.get(index) else {
+                return Err(InvariantError::CommanderDesignation(format!(
+                    "group {} in {loc} is commander {index}, which does not exist",
+                    g.id
+                )));
+            };
+            let matches_card = if g.state.commander == Some(index) {
+                g.state.kind == crate::object::ObjectKind::Card(card_id.clone())
+            } else if g
+                .state
+                .melded
+                .as_ref()
+                .is_some_and(|m| m.other_commander == Some(index))
+            {
+                g.state.melded.as_ref().is_some_and(|m| m.other == *card_id)
+            } else {
+                g.state.merged.iter().any(|c| {
+                    c.commander == Some(index)
+                        && c.kind == crate::object::ObjectKind::Card(card_id.clone())
+                })
+            };
+            if g.state.owner.0 != *owner || !matches_card {
+                return Err(InvariantError::CommanderDesignation(format!(
+                    "group {} in {loc} is commander {index} but is another card or has another owner",
+                    g.id
+                )));
+            }
+            if g.qty != Qty::ONE {
+                return Err(InvariantError::CommanderDesignation(format!(
+                    "commander {index} is a pile of {} objects in {loc}",
+                    g.qty
+                )));
+            }
+            found[index] += 1;
         }
-        if g.qty != Qty::ONE {
-            return Err(InvariantError::CommanderDesignation(format!(
-                "commander {index} is a pile of {} objects in {loc}",
-                g.qty
-            )));
-        }
-        found[index] += 1;
     }
     for (index, (owner, _)) in slots.iter().enumerate() {
         let expected = usize::from(!game.players[*owner].lost || !game_continues(game));
@@ -918,7 +930,25 @@ pub fn check_decision_request_has_legal_answer(
         | DecisionRequest::OrderLibraryCards { .. }
         | DecisionRequest::ChooseDungeon { .. }
         | DecisionRequest::ChooseRoom { .. }
-        | DecisionRequest::ChooseCommandZone { .. } => Ok(()),
+        | DecisionRequest::SeparatePiles { .. }
+        | DecisionRequest::ChooseParty { .. }
+        | DecisionRequest::ChooseSector { .. }
+        | DecisionRequest::ChoosePile { .. }
+        | DecisionRequest::ChooseDoor { .. }
+        | DecisionRequest::ChooseCommandZone { .. }
+        | DecisionRequest::ShortcutProposal { .. }
+        | DecisionRequest::CallCoinFlip { .. }
+        | DecisionRequest::ModifyDieRoll { .. }
+        | DecisionRequest::ChooseStoredDieRolls { .. } => Ok(()),
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => {
+            if tied_indices.is_empty() {
+                Err(InvariantError::NoLegalDecision(
+                    "IgnoreDieRoll has empty tied_indices".into(),
+                ))
+            } else {
+                Ok(())
+            }
+        }
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -957,9 +987,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
 
             for a in actions {
                 match a {
-                    PriorityAction::CastSpell { .. } | PriorityAction::TakeCompanion { .. } => {
-                        casts.push(a)
-                    }
+                    PriorityAction::CastSpell { .. }
+                    | PriorityAction::TakeCompanion { .. }
+                    | PriorityAction::Special { .. } => casts.push(a),
                     PriorityAction::ActivateAbility { .. } => activates.push(a),
                     PriorityAction::PlayLand { .. } => lands.push(a),
                 }
@@ -991,6 +1021,10 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                     }),
                     PriorityAction::TakeCompanion { group_id } => Some(Decision::TakeCompanion {
                         group_id: *group_id,
+                    }),
+                    PriorityAction::Special { group_id, action } => Some(Decision::Special {
+                        group_id: *group_id,
+                        special: *action,
                     }),
                     PriorityAction::ActivateAbility {
                         group_id,
@@ -1318,8 +1352,46 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             let pick = rng.next_bounded(options.len() as u64) as usize;
             options.get(pick).map(|&room| Decision::ChooseRoom { room })
         }
+        DecisionRequest::ShortcutProposal { .. } => Some(Decision::AcceptShortcut),
         DecisionRequest::ChooseCommandZone { .. } => Some(Decision::ChooseCommandZone {
             move_it: rng.next_bounded(2) == 0,
+        }),
+        DecisionRequest::SeparatePiles { cards, .. } => Some(Decision::SeparatePiles {
+            first_pile: (0..cards.len())
+                .filter(|_| rng.next_bounded(2) == 0)
+                .collect(),
+        }),
+        DecisionRequest::ChooseSector { creatures, .. } => Some(Decision::ChooseSector {
+            sectors: creatures
+                .iter()
+                .map(|(g, n)| (*g, (0..*n).map(|_| rng.next_bounded(3) as u8).collect()))
+                .collect(),
+        }),
+        DecisionRequest::ChooseParty { .. } => Some(Decision::ChooseParty {
+            creatures: Vec::new(),
+        }),
+        DecisionRequest::ChoosePile { .. } => Some(Decision::ChoosePile {
+            pile: rng.next_bounded(2) as usize,
+        }),
+        DecisionRequest::ChooseDoor { doors, .. } => doors
+            .get(rng.next_bounded(doors.len().max(1) as u64) as usize)
+            .map(|d| Decision::ChooseDoor { door: *d }),
+        DecisionRequest::CallCoinFlip { .. } => Some(Decision::CallCoinFlip {
+            side: if rng.next_bounded(2) == 0 {
+                mtg_ir::CoinSide::Heads
+            } else {
+                mtg_ir::CoinSide::Tails
+            },
+        }),
+        DecisionRequest::ModifyDieRoll { .. } => Some(Decision::ModifyDieRoll {
+            option_index: None,
+            die_index: 0,
+        }),
+        DecisionRequest::IgnoreDieRoll { tied_indices, .. } => tied_indices
+            .first()
+            .map(|&die_index| Decision::IgnoreDieRoll { die_index }),
+        DecisionRequest::ChooseStoredDieRolls { .. } => Some(Decision::ChooseStoredDieRolls {
+            indices: Vec::new(),
         }),
         DecisionRequest::GameOver(_) => None,
     }
@@ -1415,6 +1487,8 @@ impl EffectSnapshot {
         let affected = match eff {
             Effect::Destroy { target }
             | Effect::Exile { target, .. }
+            | Effect::ReturnToHand { target }
+            | Effect::PutOnTopOfLibrary { target }
             | Effect::Tap { target }
             | Effect::Untap { target }
             | Effect::PutCounters { target, .. }
@@ -2082,7 +2156,9 @@ pub fn verify_effect(
                 }
             }
         }
-        Effect::ReturnCard { to, .. } => {
+        Effect::ReturnCard {
+            to, transformed, ..
+        } => {
             // A target that is one card of a pile leaves the pile, which keeps its id with
             // fewer cards: then a graveyard holds fewer cards than before.
             let left_its_pile = snap.players.iter().any(|before| {
@@ -2104,13 +2180,17 @@ pub fn verify_effect(
                                 .iter()
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
-                            // Rule 400.4a: an instant or sorcery card stays where it is.
+                            // An instant or sorcery card stays where it is (rule 400.4a), and so
+                            // does a card that cannot enter as instructed (rule 712.11).
                             let cannot_enter = game
                                 .players
                                 .iter()
                                 .filter_map(|p| p.graveyard.find(*gid))
                                 .chain(game.exile.find(*gid))
-                                .any(|g| game.card_cannot_enter_battlefield(&g.state));
+                                .any(|g| {
+                                    game.card_cannot_enter_battlefield(&g.state)
+                                        || !game.card_can_enter_battlefield(&g.state, *transformed)
+                                });
                             if game.battlefield.find(*gid).is_none()
                                 && (still_in_graveyard || still_in_exile)
                                 && !left_its_pile
@@ -2132,7 +2212,16 @@ pub fn verify_effect(
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
                             // A card that changes zones is a new object (rule 400.7).
-                            if !in_hand && (still_in_graveyard || still_in_exile) && !left_its_pile
+                            // A commander's move waits for its owner's answer (rule 903.9b).
+                            let waits = game
+                                .pending_command_zone
+                                .iter()
+                                .chain(&game.queued_command_zone)
+                                .any(|q| q.object == *gid);
+                            if !in_hand
+                                && (still_in_graveyard || still_in_exile)
+                                && !left_its_pile
+                                && !waits
                             {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to hand",
@@ -2424,6 +2513,8 @@ mod tests {
             mana_cost: None,
             source: None,
             copy_art: None,
+            back: None,
+            room: None,
         };
         let state = ObjectState::new_token(def, PlayerId(0));
         let gid = game.gen_group_id();

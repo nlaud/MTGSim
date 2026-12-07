@@ -115,8 +115,6 @@ test "with several combat phases a spell limited to before a point works only be
     and seat 1 can cast Test Early
     when all pass
     and all pass
-    and all pass
-    and seat 2 passes priority
     then the stack has Test Rite
     and seat 1 cannot cast Test Early
     and seat 1 can cast Test Early Strike

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
-import { attackCostOf, boardPickOf, defaultPileQty, pickReady, pickStatus } from './boardPick';
+import {
+  attackCostOf,
+  boardPickOf,
+  canAddPartyMember,
+  defaultPileQty,
+  pickReady,
+  pickStatus,
+  sectorName,
+} from './boardPick';
+import { makeGroupView, makeObjectViewState } from './testGroups';
 
 const sacrifice: DecisionRequest = {
   kind: 'chooseSacrifice',
@@ -29,7 +38,7 @@ const crew: DecisionRequest = {
 };
 
 describe('boardPickOf', () => {
-  it('answers the copy, legend, attachment, sacrifice and crew questions on the board, and no other', () => {
+  it('answers the questions about permanents, players and rooms on the board', () => {
     expect(
       boardPickOf({
         kind: 'chooseCopy',
@@ -86,6 +95,10 @@ describe('boardPickOf', () => {
     ).toEqual({ kind: 'damageSource', candidates: [3, 9] });
     expect(boardPickOf(sacrifice)?.candidates).toEqual([1, 2]);
     expect(boardPickOf(crew)?.candidates).toEqual([1, 2]);
+    expect(boardPickOf({ kind: 'chooseParty', seat: 0, options: [1, 2] })?.kind).toBe('party');
+    expect(boardPickOf({ kind: 'chooseSector', seat: 0, creatures: [[1, 1]] })?.kind).toBe(
+      'sector',
+    );
     expect(boardPickOf({ kind: 'mulligan', seat: 0, mulliganCount: 0 })).toBeNull();
     expect(boardPickOf(null)).toBeNull();
   });
@@ -189,5 +202,63 @@ describe('the order of replacement effects', () => {
     });
     expect(noTile).toBeNull();
     expect(twice).toBeNull();
+  });
+});
+describe('a party picked on the board', () => {
+  const battlefield = [
+    makeGroupView(1, { state: makeObjectViewState({ subtypes: ['Cleric'] }) }),
+    makeGroupView(2, { state: makeObjectViewState({ subtypes: ['Rogue'] }) }),
+    makeGroupView(3, { state: makeObjectViewState({ subtypes: ['Rogue'] }) }),
+    makeGroupView(4, { state: makeObjectViewState({ subtypes: ['Cleric', 'Rogue'] }) }),
+  ];
+  const pick = boardPickOf({ kind: 'chooseParty', seat: 0, options: [1, 2, 3, 4] }, battlefield);
+  if (pick?.kind !== 'party') throw new Error('no party pick');
+
+  it('allows one creature per party type and rejects a duplicate slot', () => {
+    expect(pickReady(pick, new Map())).toBe(true);
+    expect(canAddPartyMember(pick, new Map(), 1)).toBe(true);
+    expect(canAddPartyMember(pick, new Map([[2, '1']]), 3)).toBe(false);
+    // Cleric+Rogue can fill Cleric when Rogue is already taken.
+    expect(canAddPartyMember(pick, new Map([[2, '1']]), 4)).toBe(true);
+    expect(
+      pickStatus(
+        pick,
+        new Map([
+          [1, '1'],
+          [2, '1'],
+        ]),
+      ),
+    ).toBe('Choose your party: click creatures to keep (2/4 chosen)');
+  });
+});
+
+describe('sectors picked on the board', () => {
+  const pick = boardPickOf({
+    kind: 'chooseSector',
+    seat: 0,
+    creatures: [
+      [1, 1],
+      [2, 2],
+    ],
+  });
+  if (pick?.kind !== 'sector') throw new Error('no sector pick');
+
+  it('names sectors and is ready once every creature has one', () => {
+    expect(sectorName(0)).toBe('Alpha');
+    expect(sectorName(1)).toBe('Beta');
+    expect(sectorName(2)).toBe('Gamma');
+    expect(pickReady(pick, new Map([[1, '1']]))).toBe(false);
+    expect(
+      pickReady(
+        pick,
+        new Map([
+          [1, '1'],
+          [2, '2'],
+        ]),
+      ),
+    ).toBe(true);
+    expect(pickStatus(pick, new Map([[1, '1']]))).toBe(
+      'Choose sectors: click each creature for Alpha, Beta, or Gamma (1/2 set)',
+    );
   });
 });

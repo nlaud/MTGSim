@@ -1,0 +1,45 @@
+rule 802.5
+title Combat damage is assigned in APNAP order and proceeds simultaneously across defending players
+
+card "Test Rhino" {3}{G}{G} Creature - Rhino 5/5: Trample
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/2
+card "Test Martyr" {1}{B} Creature - Cleric 3/3: When this creature dies, each opponent loses 4 life.
+
+test "active player divides combat damage for attackers across multiple defending players"
+    given seat 1 battlefield: Test Rhino x1, Test Ogre x1
+    and seat 2 battlefield: Test Wall x2
+    and seat 3 battlefield: Test Wall x2
+    and seat 2 life: 20
+    and seat 3 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Rhino against seat 2 and Test Ogre against seat 3
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Rhino with Test Wall x2
+    and seat 3 blocks Test Ogre with Test Wall x2
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    when seat 1 divides damage "Test Rhino": "Test Wall" 1*2 1*2, player 1 and "Test Ogre": "Test Wall" 1*2 1*1
+    and all pass
+    then seat 2 life is 19
+    and seat 3 life is 20
+    and seat 2 graveyard has Test Wall x2
+    and seat 3 graveyard has Test Wall x1
+
+test "combat damage death triggers go on the stack in APNAP order"
+    given seat 1 battlefield: Test Ogre x2
+    and seat 2 battlefield: Test Martyr x1
+    and seat 3 battlefield: Test Martyr x1
+    and seat 1 life: 20
+    and seat 2 life: 4
+    and seat 3 life: 4
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Ogre against seat 3
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Martyr
+    and seat 3 blocks Test Ogre with Test Martyr
+    and all pass
+    then seat 1 life is 16
+    and seat 2 has lost
+    and seat 3 life is 4

@@ -353,12 +353,22 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
 
-        if auto {
-            self.auto_pay_mana(seat, &cost, &pending.chosen_targets)?;
-        } else if !self.players[seat].mana_pool.pay(&cost) {
-            return Err(DecisionError::InvalidDecision(
-                "Insufficient mana in pool".to_string(),
-            ));
+        let spent = if auto {
+            self.auto_pay_mana_counted(seat, &cost, &pending.chosen_targets)?
+        } else {
+            let before = self.players[seat].mana_pool.total();
+            if !self.players[seat].mana_pool.pay(&cost) {
+                return Err(DecisionError::InvalidDecision(
+                    "Insufficient mana in pool".to_string(),
+                ));
+            }
+            (&before - &self.players[seat].mana_pool.total())
+                .to_i64()
+                .unwrap_or(0)
+                .max(0) as u64
+        };
+        if pending.activation.is_none() {
+            self.note_spell_mana_spent(seat, spent);
         }
 
         self.decision_log.push(Decision::PayMana { auto });
@@ -404,10 +414,14 @@ impl Game {
             // Restored PayUnless / PayWard after choosing mana colors (rule 608.2g).
         } else if self.pending_cast.is_some() {
             self.continue_payment()?;
-        } else if self.pending_resolution.is_some() {
-            // The spell that asked goes on with its next effect.
-            self.continue_resolution();
-            self.release_pins();
+        } else if let Some(ref res) = self.pending_resolution {
+            if res.context.pending_die_roll.is_some() {
+                self.resume_die_roll_after_mana();
+            } else {
+                // The spell that asked goes on with its next effect.
+                self.continue_resolution();
+                self.release_pins();
+            }
         }
         Ok(())
     }

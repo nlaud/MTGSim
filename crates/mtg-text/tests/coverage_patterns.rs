@@ -565,7 +565,7 @@ fn a_creature_card_returns_from_the_graveyard() {
         .expect("parse");
     match &face.abilities[0] {
         Ability::Spell(effs) => match &effs[0] {
-            Effect::ReturnCard { target, to } => {
+            Effect::ReturnCard { target, to, .. } => {
                 assert!(matches!(
                     target.filter,
                     TargetFilter::CardInYourGraveyard(_)

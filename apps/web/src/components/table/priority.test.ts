@@ -56,6 +56,21 @@ describe('manaAbilityActions', () => {
   });
 });
 
+describe('manaAbilityActions while a die roll is modified', () => {
+  it('lists the mana abilities the roll request offers', () => {
+    const request: DecisionRequest = {
+      kind: 'modifyDieRoll',
+      seat: 0,
+      rolls: [[6, 2]],
+      options: [],
+      manaAbilities: [activate(8, true)],
+      sourceName: '',
+      text: '',
+    };
+    expect(manaAbilityActions(request).map((a) => a.groupId)).toEqual([8]);
+  });
+});
+
 describe('activatableAbilityIds', () => {
   it('lists permanents with a non-mana ability, once each', () => {
     const request = priorityWith([

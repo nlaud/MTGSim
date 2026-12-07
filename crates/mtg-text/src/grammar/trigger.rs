@@ -129,6 +129,29 @@ fn parse_loses_game_head(stream: &mut TokenStream) -> Option<TriggerAst> {
     stream.restore(cp);
     None
 }
+/// Runs `f` and puts the stream back where it was when `f` says no.
+fn attempt(stream: &mut TokenStream, f: impl FnOnce(&mut TokenStream) -> bool) -> bool {
+    let cp = stream.checkpoint();
+    if f(stream) {
+        true
+    } else {
+        stream.restore(cp);
+        false
+    }
+}
+
+/// "becomes level N" after "this Class" (rule 717.2).
+fn class_level_trigger(stream: &mut TokenStream) -> Option<u32> {
+    let cp = stream.checkpoint();
+    if stream.match_word("becomes") && stream.match_word("level") {
+        if let Some(Token::Number(n)) = stream.peek_token().cloned() {
+            stream.next();
+            return u32::try_from(n).ok();
+        }
+    }
+    stream.restore(cp);
+    None
+}
 
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let Some(first_word) = stream.peek_word().map(|w| w.to_lowercase()) else {
@@ -147,8 +170,25 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
         "@state" => state_trigger.expect("state trigger"),
         "when" => {
             stream.next();
+            // "you unlock this door" and "you fully unlock this Room" (rules 709.5h, 709.5i)
+            let cp_unlock = stream.checkpoint();
+            let mut unlock_trigger = None;
+            if stream.match_word("you") {
+                let fully = stream.match_word("fully");
+                if stream.match_word("unlock")
+                    && stream.match_word("this")
+                    && (stream.match_word("door") || stream.match_word("room"))
+                {
+                    unlock_trigger = Some(TriggerAst::When(EventPatternAst::UnlocksDoor { fully }));
+                }
+            }
+            if unlock_trigger.is_none() {
+                stream.restore(cp_unlock);
+            }
             let cp_control = stream.checkpoint();
-            if stream.match_word("you")
+            if let Some(trigger) = unlock_trigger {
+                trigger
+            } else if stream.match_word("you")
                 && stream.match_word("lose")
                 && stream.match_word("control")
                 && stream.match_word("of")
@@ -159,7 +199,9 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                 stream.restore(cp_control);
                 // Check for "~ enters the battlefield" or "~ enters"
                 if stream.match_exact_token(&Token::SelfRef) {
-                    if stream.match_word("enters") {
+                    if let Some(level) = class_level_trigger(stream) {
+                        TriggerAst::When(EventPatternAst::ClassLevelUp { level: Some(level) })
+                    } else if stream.match_word("enters") {
                         let _ = stream.match_word("the");
                         let _ = stream.match_word("battlefield");
                         TriggerAst::When(EventPatternAst::ZoneChange {
@@ -187,6 +229,17 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                         })
                     } else if stream.match_word("is") && stream.match_word("defeated") {
                         TriggerAst::When(EventPatternAst::BattleDefeated {
+                            filter: NounPhraseAst::self_ref(),
+                        })
+                    } else if stream.match_word("mutates") {
+                        TriggerAst::When(EventPatternAst::Mutates {
+                            filter: NounPhraseAst::self_ref(),
+                        })
+                    } else if stream.match_word("turned")
+                        && stream.match_word("face")
+                        && stream.match_word("up")
+                    {
+                        TriggerAst::When(EventPatternAst::TurnedFaceUp {
                             filter: NounPhraseAst::self_ref(),
                         })
                     } else {
@@ -258,6 +311,11 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                     if stream.match_word("upkeep") {
                         TriggerAst::At {
                             step: mtg_ir::trigger::StepPattern::BeginningOfUpkeep,
+                            whose: mtg_ir::trigger::PlayerFilter::You,
+                        }
+                    } else if stream.match_word("draw") && stream.match_word("step") {
+                        TriggerAst::At {
+                            step: mtg_ir::trigger::StepPattern::BeginningOfDraw,
                             whose: mtg_ir::trigger::PlayerFilter::You,
                         }
                     } else if stream.match_word("end") && stream.match_word("step") {
@@ -556,6 +614,10 @@ fn parse_whenever_body(
                     alone,
                 }
             }
+        } else if stream.match_word("mutates") {
+            EventPatternAst::Mutates {
+                filter: NounPhraseAst::self_ref(),
+            }
         } else if stream.match_word("blocks") {
             // "blocks a creature" fires once for each attacker it blocks (rule 509.3b).
             let cp_attacker = stream.checkpoint();
@@ -763,12 +825,25 @@ fn parse_whenever_body(
             let mut from_zone = None;
             let cp_fz = stream.checkpoint();
             if stream.match_word("from") {
+                let cp_zone = stream.checkpoint();
                 if stream.match_word("your") && stream.match_word("graveyard") {
                     from_zone = Some(mtg_ir::zone::ZoneKind::Graveyard);
-                } else if stream.match_word("exile") {
-                    from_zone = Some(mtg_ir::zone::ZoneKind::Exile);
                 } else {
-                    stream.restore(cp_fz);
+                    // The failed match above used up "your", so read the zone again.
+                    stream.restore(cp_zone);
+                    if (stream.match_word("your") || stream.match_word("the"))
+                        && stream.match_word("command")
+                        && stream.match_word("zone")
+                    {
+                        from_zone = Some(mtg_ir::zone::ZoneKind::Command);
+                    } else {
+                        stream.restore(cp_zone);
+                        if stream.match_word("exile") {
+                            from_zone = Some(mtg_ir::zone::ZoneKind::Exile);
+                        } else {
+                            stream.restore(cp_fz);
+                        }
+                    }
                 }
             }
 
@@ -798,6 +873,76 @@ fn parse_whenever_body(
             let _ = stream.match_word("card");
             EventPatternAst::Discards {
                 player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if attempt(stream, |s| {
+            (s.match_word("flip") || s.match_word("flips"))
+                && s.match_word("a")
+                && s.match_word("coin")
+        }) {
+            EventPatternAst::FlipsCoin {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if attempt(stream, |s| {
+            (s.match_word("win") || s.match_word("wins"))
+                && s.match_word("a")
+                && s.match_word("coin")
+                && s.match_word("flip")
+        }) {
+            EventPatternAst::WinsCoinFlip {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if attempt(stream, |s| {
+            (s.match_word("lose") || s.match_word("loses"))
+                && s.match_word("a")
+                && s.match_word("coin")
+                && s.match_word("flip")
+        }) {
+            EventPatternAst::LosesCoinFlip {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if attempt(stream, |s| {
+            (s.match_word("roll") || s.match_word("rolls"))
+                && s.match_word("to")
+                && s.match_word("visit")
+        }) {
+            let _ = stream.match_word("your");
+            let _ = stream.match_word("attractions");
+            EventPatternAst::RollsToVisit {
+                player: mtg_ir::trigger::PlayerFilter::You,
+                lit: Vec::new(),
+            }
+        } else if stream.match_word("roll") || stream.match_word("rolls") {
+            let cp_die = stream.checkpoint();
+            if stream.match_word("a") && stream.match_word("die") {
+                EventPatternAst::RollsDie {
+                    player: mtg_ir::trigger::PlayerFilter::You,
+                    result: None,
+                }
+            } else {
+                stream.restore(cp_die);
+                if stream.match_word("one")
+                    && stream.match_word("or")
+                    && stream.match_word("more")
+                    && stream.match_word("dice")
+                {
+                    EventPatternAst::RollsDie {
+                        player: mtg_ir::trigger::PlayerFilter::You,
+                        result: None,
+                    }
+                } else {
+                    stream.restore(cp_die);
+                    if stream.match_word("a")
+                        && let Some(num) = stream.next().and_then(|t| t.token.as_amount())
+                        && let Ok(r) = u32::try_from(num)
+                    {
+                        EventPatternAst::RollsDie {
+                            player: mtg_ir::trigger::PlayerFilter::You,
+                            result: Some(r),
+                        }
+                    } else {
+                        return Ok(None);
+                    }
+                }
             }
         } else if stream.match_word("gain") || stream.match_word("gains") {
             let _ = stream.match_word("life");
@@ -863,6 +1008,32 @@ fn parse_whenever_body(
             EventPatternAst::Proliferate {
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
+        } else if stream.match_word("commit")
+            && stream.match_word("a")
+            && stream.match_word("crime")
+        {
+            EventPatternAst::CommitsCrime {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
+        } else if stream.match_word("expend") {
+            let Some(amt) = stream.next().and_then(|t| t.token.as_amount()) else {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            };
+            let Ok(amount) = u32::try_from(amt) else {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            };
+            EventPatternAst::Expends {
+                player: mtg_ir::trigger::PlayerFilter::You,
+                amount,
+            }
+        } else if attempt(stream, |s| {
+            (s.match_word("face") || s.match_word("faces"))
+                && s.match_word("a")
+                && s.match_word("dilemma")
+        }) {
+            EventPatternAst::FacesDilemma {
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
         } else if stream.match_word("cycle") || stream.match_word("cycles") {
             let np = parse_noun_phrase(stream)?;
             EventPatternAst::Cycle {
@@ -872,10 +1043,48 @@ fn parse_whenever_body(
         } else {
             return Ok(None);
         }
+    } else if stream.match_word("a") && stream.match_word("player") {
+        if stream.match_word("flips") && stream.match_word("a") && stream.match_word("coin") {
+            EventPatternAst::FlipsCoin {
+                player: mtg_ir::trigger::PlayerFilter::Any,
+            }
+        } else if stream.match_word("wins")
+            && stream.match_word("a")
+            && stream.match_word("coin")
+            && stream.match_word("flip")
+        {
+            EventPatternAst::WinsCoinFlip {
+                player: mtg_ir::trigger::PlayerFilter::Any,
+            }
+        } else if stream.match_word("loses")
+            && stream.match_word("a")
+            && stream.match_word("coin")
+            && stream.match_word("flip")
+        {
+            EventPatternAst::LosesCoinFlip {
+                player: mtg_ir::trigger::PlayerFilter::Any,
+            }
+        } else if attempt(stream, |s| {
+            s.match_word("rolls")
+                && ((s.match_word("a") && s.match_word("die"))
+                    || (s.match_word("one")
+                        && s.match_word("or")
+                        && s.match_word("more")
+                        && s.match_word("dice")))
+        }) {
+            EventPatternAst::RollsDie {
+                player: mtg_ir::trigger::PlayerFilter::Any,
+                result: None,
+            }
+        } else {
+            return Ok(None);
+        }
     } else {
         let np = parse_noun_phrase(stream)?;
         if stream.match_word("dies") || stream.match_word("die") {
             EventPatternAst::Dies { filter: np }
+        } else if stream.match_word("mutates") {
+            EventPatternAst::Mutates { filter: np }
         } else if match_leaves_the_battlefield(stream) {
             EventPatternAst::ZoneChange {
                 filter: np,

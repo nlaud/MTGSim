@@ -5,6 +5,7 @@ import type { ChoiceMode } from "./ChoiceMode";
 import type { ChosenValue } from "./ChosenValue";
 import type { Cost } from "./Cost";
 import type { DamageChoice } from "./DamageChoice";
+import type { DieModifierOption } from "./DieModifierOption";
 import type { FaceOption } from "./FaceOption";
 import type { Filter } from "./Filter";
 import type { GameEvent } from "./GameEvent";
@@ -92,7 +93,24 @@ legalModes: Array<number>,
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
-cancellable: boolean, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
+cancellable: boolean, 
+/**
+ * Whether the same mode may be chosen more than once (rule 700.2d).
+ */
+allowRepeat: boolean, 
+/**
+ * The most pawprint symbols the chosen modes may add up to (rule 700.2i).
+ */
+pawprintBudget: number | null, 
+/**
+ * The pawprint symbols of each mode, empty when no mode has any.
+ */
+modePawprints: Array<number>, 
+/**
+ * The mana each mode adds to the cost of the spell, as text, empty when none does
+ * (rule 700.2h).
+ */
+modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<string>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<string>>, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
@@ -186,7 +204,23 @@ commander: number,
 /**
  * The zone it is in now, or is about to go to when it would go to a hand or library.
  */
-zone: ZoneId, } | { "kind": "chooseCopy", seat: number, 
+zone: ZoneId, } | { "kind": "shortcutProposal", 
+/**
+ * The player who answers now.
+ */
+seat: number, 
+/**
+ * The player who proposed the shortcut.
+ */
+proposer: number, 
+/**
+ * How many times the sequence repeats as proposed so far.
+ */
+times: Qty, 
+/**
+ * True when an earlier player already shortened the proposal.
+ */
+shortened: boolean, } | { "kind": "chooseCopy", seat: number, 
 /**
  * The permanent that is entering.
  */
@@ -245,4 +279,4 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "gameOver" } & GameOver;
+text: string, } | { "kind": "callCoinFlip", seat: number, sourceName: string, text: string, } | { "kind": "modifyDieRoll", seat: number, rolls: Array<[number, number]>, options: Array<DieModifierOption>, manaAbilities: Array<PriorityAction>, sourceName: string, text: string, } | { "kind": "ignoreDieRoll", seat: number, rolls: Array<[number, number]>, tiedIndices: Array<number>, sourceName: string, text: string, } | { "kind": "chooseStoredDieRolls", seat: number, object: GroupId, rolls: Array<[number, number]>, sourceName: string, text: string, } | { "kind": "gameOver" } & GameOver;

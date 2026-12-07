@@ -30,5 +30,5 @@ test "an additional main phase is the second main phase and the one after combat
     and all pass
     then the stack is empty
     when all pass
-    and seat 2 passes priority
+    and all pass
     then the stack has Test Second

@@ -1,0 +1,26 @@
+rule 806.3
+title Players in Free-for-All are randomly seated around the table
+
+card "Test Alpha" {2}{W} Legendary Creature - Knight 2/2
+card "Test Beta" {2}{U} Legendary Creature - Wizard 2/2
+card "Test Gamma" {2}{B} Legendary Creature - Rogue 2/2
+
+test "random seating places players around the table according to the game seed"
+    given option random_seating true
+    and seed: 1
+    and seat 1 commander: Test Alpha
+    and seat 2 commander: Test Beta
+    and seat 3 commander: Test Gamma
+    then seat 1 command has Test Alpha x1
+    and seat 2 command has Test Beta x1
+    and seat 3 command has Test Gamma x1
+
+test "a different seed produces a different random seating"
+    given option random_seating true
+    and seed: 2
+    and seat 1 commander: Test Alpha
+    and seat 2 commander: Test Beta
+    and seat 3 commander: Test Gamma
+    then seat 1 command has Test Gamma x1
+    and seat 2 command has Test Beta x1
+    and seat 3 command has Test Alpha x1

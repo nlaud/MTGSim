@@ -161,11 +161,15 @@ export function getGroupCardInfo(
   const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
   const granted = effectiveKeywords.includes('vigilance');
   if (!kind) {
+    // A face-down permanent another player controls is a plain 2/2 creature (rule 708.2a).
+    const power = 'effectivePower' in group.state ? group.state.effectivePower : null;
+    const toughness = 'effectiveToughness' in group.state ? group.state.effectiveToughness : null;
     return {
       name: 'Face-down card',
-      isCreature: false,
+      isCreature: group.state.faceDown,
       isLand: false,
-      powerToughness: null,
+      powerToughness:
+        power !== null && toughness !== null ? `${power.toString()}/${toughness.toString()}` : null,
       printingId: null,
       vigilance: false,
       damage: group.state.markedDamage,
@@ -293,6 +297,10 @@ const KEYWORD_NAMES: Record<KeywordId, string> = {
   shroud: 'Shroud',
   trample: 'Trample',
   vigilance: 'Vigilance',
+  startYourEngines: 'Start your engines!',
+  spaceSculptor: 'Space sculptor',
+  readAhead: 'Read ahead',
+  entersPrepared: 'Enters prepared',
 };
 
 const signed = (n: number) => (n >= 0 ? `+${n.toString()}` : n.toString());

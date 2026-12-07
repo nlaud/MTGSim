@@ -59,6 +59,10 @@ pub struct PendingCast {
     pub is_prototyped: bool,
     /// How the divided amount of the spell is split among its targets (rule 601.2d).
     pub division: Vec<u32>,
+    /// The spell is cast face down (rule 708.4).
+    pub face_down: bool,
+    /// The spell is cast with mutate and targets a creature to merge with (rule 702.140a).
+    pub mutate: bool,
 }
 
 /// Events recorded in the game event log.
@@ -94,6 +98,17 @@ pub enum LogEvent {
     },
     Keep {
         seat: usize,
+    },
+    CoinFlip {
+        seat: usize,
+        result: mtg_ir::CoinSide,
+        won: Option<bool>,
+    },
+    DieRoll {
+        seat: usize,
+        sides: u32,
+        natural: u32,
+        result: u32,
     },
     BottomCards {
         seat: usize,
@@ -148,6 +163,12 @@ pub struct PlayerState {
     pub dungeons_outside: Vec<String>,
     /// How many dungeons the player has completed (rule 309.7).
     pub dungeons_completed: u32,
+    /// What the player did this turn that the player stats count (rule 700).
+    pub tally: crate::player_stats::TurnTally,
+    /// The player's speed; none until a rule sets it (rule 702.179b).
+    pub speed: Option<u32>,
+    /// The rad counters the player has (rule 729.1).
+    pub rad_counters: u32,
 }
 
 impl PlayerState {
@@ -169,6 +190,9 @@ impl PlayerState {
             cards_drawn_this_turn: 0,
             dungeons_outside: Vec::new(),
             dungeons_completed: 0,
+            tally: crate::player_stats::TurnTally::default(),
+            speed: None,
+            rad_counters: 0,
         }
     }
 }
@@ -211,6 +235,9 @@ pub struct Game {
     pub decks: Vec<Vec<String>>,
     /// The commanders each seat started with (rule 903.6).
     pub commanders: Vec<Vec<String>>,
+    /// The Attraction deck of each seat, top card first. It waits in the command zone and is
+    /// not part of the library (rule 718.2).
+    pub attraction_decks: Vec<Vec<ObjectState>>,
     /// The companion each seat has outside the game (rule 702.139a).
     pub companions: Vec<Option<String>>,
     /// The dungeon cards each seat started with outside the game (rule 309.2a).
@@ -253,6 +280,9 @@ pub struct Game {
     pub attacked_this_turn: Vec<usize>,
     /// Which combat steps have begun this turn (rule 506.8).
     pub combat_progress: crate::combat_timing::CombatProgress,
+    /// Defending player each attacking creature attacked this combat, kept even if removed from
+    /// combat so effects referring to defending player still find them (rule 802.2a).
+    pub combat_defenders_by_attacker: std::collections::HashMap<GroupId, usize>,
     pub blocks: Vec<BlockDeclaration>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving.
@@ -313,6 +343,9 @@ pub struct Game {
     pub commander_damage: Vec<Vec<Qty>>,
     /// Commanders in a graveyard or exile whose owner chose to leave them there (rule 903.9a).
     pub commander_declined: Vec<GroupId>,
+    /// Color identity established before the game begins for each seat's commander(s); `None` when
+    /// a seat has no commander (rules 903.4, 903.4a, 903.4f).
+    pub commander_color_identity: Vec<Option<Vec<mtg_ir::mana::Color>>>,
     /// The companions the seats revealed, which are outside the game until their owner pays
     /// {3} to put one into their hand (rules 702.139a and 116.2g).
     pub outside_game: UnorderedZone,
@@ -320,6 +353,8 @@ pub struct Game {
     pub companion_used: Vec<bool>,
     /// A commander that waits for its owner to choose the command zone (rule 903.9).
     pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
+    /// More such questions from the same effect, asked one after the other.
+    pub queued_command_zone: Vec<crate::commander::PendingCommandZone>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
     /// Permanents that have entered at the same time as one that waits for a choice, in the
@@ -335,6 +370,36 @@ pub struct Game {
     /// The permanent each prevention shield made for one of several untargeted creatures
     /// protects, by the id of its replacement record (rule 615.11).
     pub shield_targets: Vec<(u64, GroupId)>,
+    /// The day or night designation, none until a rule gives it (rule 732.1).
+    pub day_night: Option<crate::day_night::DayNight>,
+    /// The monarch, if an effect has made a player the monarch (rule 726.1).
+    pub monarch: Option<usize>,
+    /// A restart that waits for the effect that started it to finish (rule 728.1).
+    pub pending_restart: Option<crate::restart::PendingRestart>,
+    /// A shortcut proposal that other players have not all answered yet (rule 733.2).
+    pub pending_shortcut: Option<crate::loops::PendingShortcut>,
+    /// Set after a shortened shortcut: the same shortcut cannot be proposed again at once.
+    pub shortcut_barred: bool,
+    /// Recent actions, for fragmented loops (rule 733.3).
+    pub choice_trail: Vec<crate::loops::TrailEntry>,
+    /// The cards a restart left in exile, and who puts them onto the battlefield as the first
+    /// turn begins (rule 728.4).
+    pub restart_return: Option<(usize, Vec<GroupId>)>,
+    /// A modal triggered ability waiting for the modes to be chosen (rule 700.2b).
+    pub pending_modal_trigger: Option<crate::triggers::PendingTrigger>,
+    /// A Saga with read ahead whose controller is choosing the chapter to start on
+    /// (rule 715.3b).
+    pub pending_read_ahead: Option<GroupId>,
+    /// A mutating creature spell whose controller is choosing to put it over or under the
+    /// creature it merges with (rule 702.140c).
+    pub pending_mutate: Option<GroupId>,
+    /// Piles of cards from merged permanents that left the battlefield, whose owner arranges
+    /// them (rule 731.3a).
+    pub pending_arrangements: Vec<crate::mutate::Arrangement>,
+    /// Set while an effect moves a card to the battlefield under a player other than its owner.
+    pub(crate) entering_controller: Option<usize>,
+    /// How many spells the last turn's active player cast in that turn (rule 732.2).
+    pub last_turn_spells: usize,
     /// What each copy effect copied, so the table can show the art of the copied object.
     pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
     /// A copy of a spell or ability on the stack whose controller may choose new targets for it
@@ -362,6 +427,10 @@ pub struct Game {
     pub activation_sacrifice: Option<Vec<(GroupId, Qty)>>,
     /// The creatures the player chose to tap to crew in the activation in progress.
     pub activation_crew: Option<Vec<(GroupId, Qty)>>,
+    /// Who controls each player during the turn that is under way (rule 724.1).
+    pub player_control: Vec<Option<usize>>,
+    /// The control of a player that waits for that player's next turn (rule 724.1).
+    pub pending_player_control: Vec<Option<usize>>,
     /// The "you may" ability on the stack that waits for its controller's answer, and the
     /// ability that was answered yes and now resolves.
     pub pending_optional: Option<GroupId>,
@@ -383,6 +452,7 @@ impl Clone for Game {
             config: self.config.clone(),
             decks: self.decks.clone(),
             commanders: self.commanders.clone(),
+            attraction_decks: self.attraction_decks.clone(),
             companions: self.companions.clone(),
             outside: self.outside.clone(),
             seed: self.seed,
@@ -411,6 +481,7 @@ impl Clone for Game {
             pending_combat_entries: self.pending_combat_entries.clone(),
             attacked_this_turn: self.attacked_this_turn.clone(),
             combat_progress: self.combat_progress.clone(),
+            combat_defenders_by_attacker: self.combat_defenders_by_attacker.clone(),
             blocks: self.blocks.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
@@ -447,14 +518,29 @@ impl Clone for Game {
             commander_casts: self.commander_casts.clone(),
             commander_damage: self.commander_damage.clone(),
             commander_declined: self.commander_declined.clone(),
+            commander_color_identity: self.commander_color_identity.clone(),
             outside_game: self.outside_game.clone(),
             companion_used: self.companion_used.clone(),
             pending_command_zone: self.pending_command_zone.clone(),
+            queued_command_zone: self.queued_command_zone.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             enter_queue: self.enter_queue.clone(),
             enter_hold: self.enter_hold,
             shield_sources: self.shield_sources.clone(),
             shield_targets: self.shield_targets.clone(),
+            day_night: self.day_night,
+            monarch: self.monarch,
+            pending_restart: self.pending_restart.clone(),
+            pending_shortcut: self.pending_shortcut.clone(),
+            shortcut_barred: self.shortcut_barred,
+            choice_trail: self.choice_trail.clone(),
+            restart_return: self.restart_return.clone(),
+            pending_modal_trigger: self.pending_modal_trigger.clone(),
+            pending_read_ahead: self.pending_read_ahead,
+            pending_mutate: self.pending_mutate,
+            pending_arrangements: self.pending_arrangements.clone(),
+            entering_controller: self.entering_controller,
+            last_turn_spells: self.last_turn_spells,
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
             target_stage: self.target_stage.clone(),
@@ -469,6 +555,8 @@ impl Clone for Game {
             pending_activation: self.pending_activation.clone(),
             activation_sacrifice: self.activation_sacrifice.clone(),
             activation_crew: self.activation_crew.clone(),
+            player_control: self.player_control.clone(),
+            pending_player_control: self.pending_player_control.clone(),
             pending_optional: self.pending_optional,
             optional_accepted: self.optional_accepted,
             pending_apnap_discard: self.pending_apnap_discard.clone(),
@@ -482,7 +570,7 @@ impl Clone for Game {
 impl Game {
     pub fn new(
         config: FormatConfig,
-        seat_decks: Vec<SeatDeck>,
+        mut seat_decks: Vec<SeatDeck>,
         seed: u64,
         catalog: Arc<dyn CardCatalog>,
     ) -> Result<Self, DecisionError> {
@@ -494,17 +582,31 @@ impl Game {
         }
 
         let mut rng = Rng::seed_from_u64(seed);
+        if config.random_seating && player_count > 1 {
+            for i in (1..player_count).rev() {
+                let j = rng.next_bounded((i + 1) as u64) as usize;
+                seat_decks.swap(i, j);
+            }
+        }
         let starting_player = rng.next_bounded(player_count as u64) as usize;
         let mut players = Vec::with_capacity(player_count);
         let mut next_group_id = 1u64;
 
+        let mut attraction_decks: Vec<Vec<ObjectState>> = Vec::new();
         for (seat, seat_deck) in seat_decks.iter().enumerate() {
             let deck = &seat_deck.main;
             let mut player = PlayerState::new(seat, config.starting_life.clone());
             player.dungeons_outside = seat_deck.outside.clone();
 
+            // Attraction cards do not begin the game in the deck: they form a separate
+            // Attraction deck in the command zone (rule 718.2).
+            let mut attractions = Vec::new();
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for card_id in deck {
+                if catalog.get(card_id).is_some_and(|d| d.is_attraction()) {
+                    attractions.push(ObjectState::new_card(card_id.clone(), PlayerId(seat)));
+                    continue;
+                }
                 let state = ObjectState::new_card(card_id.clone(), PlayerId(seat));
                 if let Some(entry) = counted.iter_mut().find(|(s, _)| *s == state) {
                     entry.1 += &Qty::ONE;
@@ -519,6 +621,19 @@ impl Game {
                 player.library.push_bottom(Group::new(gid, qty, state));
             }
 
+            if attractions.len() > 1 {
+                attractions = rng
+                    .shuffle_multiset(
+                        attractions
+                            .into_iter()
+                            .map(|s| (s, Qty::ONE))
+                            .collect::<Vec<_>>(),
+                    )
+                    .into_iter()
+                    .map(|(s, _)| s)
+                    .collect();
+            }
+            attraction_decks.push(attractions);
             players.push(player);
         }
 
@@ -541,6 +656,7 @@ impl Game {
             config,
             decks: seat_decks.iter().map(|d| d.main.clone()).collect(),
             commanders: seat_decks.iter().map(|d| d.commanders.clone()).collect(),
+            attraction_decks: attraction_decks.clone(),
             companions: seat_decks.iter().map(|d| d.companion.clone()).collect(),
             outside: seat_decks.iter().map(|d| d.outside.clone()).collect(),
             seed,
@@ -569,6 +685,7 @@ impl Game {
             pending_combat_entries: Vec::new(),
             attacked_this_turn: Vec::new(),
             combat_progress: Default::default(),
+            combat_defenders_by_attacker: std::collections::HashMap::new(),
             blocks: Vec::new(),
             combat_damage_events: Vec::new(),
             stack_just_resolved: false,
@@ -605,14 +722,29 @@ impl Game {
             commander_casts: Vec::new(),
             commander_damage: Vec::new(),
             commander_declined: Vec::new(),
+            commander_color_identity: vec![None; player_count],
             outside_game: UnorderedZone::new(),
             companion_used: vec![false; player_count],
             pending_command_zone: None,
+            queued_command_zone: Vec::new(),
             pending_enter_copy: None,
             enter_queue: Vec::new(),
             enter_hold: false,
             shield_sources: Vec::new(),
             shield_targets: Vec::new(),
+            day_night: None,
+            monarch: None,
+            pending_restart: None,
+            pending_shortcut: None,
+            shortcut_barred: false,
+            choice_trail: Vec::new(),
+            restart_return: None,
+            pending_modal_trigger: None,
+            pending_read_ahead: None,
+            pending_mutate: None,
+            pending_arrangements: Vec::new(),
+            entering_controller: None,
+            last_turn_spells: 0,
             copy_art: Vec::new(),
             pending_retarget: None,
             target_stage: None,
@@ -627,6 +759,8 @@ impl Game {
             pending_activation: None,
             activation_sacrifice: None,
             activation_crew: None,
+            player_control: Vec::new(),
+            pending_player_control: Vec::new(),
             pending_optional: None,
             optional_accepted: None,
             pending_apnap_discard: None,
@@ -635,7 +769,7 @@ impl Game {
             log_events: Vec::new(),
         };
 
-        game.place_commanders();
+        game.place_commanders(&seat_decks);
         game.place_companions();
 
         for seat in 0..player_count {
@@ -727,6 +861,16 @@ impl Game {
     /// Computes characteristics for a group applying the Comprehensive Rules layer system (Rule 613).
     /// Uses the characteristics cache for battlefield groups.
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
+        self.with_characteristics(group, ComputedCharacteristics::clone)
+    }
+
+    /// Reads the characteristics of a group where the cache holds them, without a copy. Checks
+    /// that run over every permanent use this.
+    pub(crate) fn with_characteristics<R>(
+        &self,
+        group: &Group,
+        read: impl FnOnce(&ComputedCharacteristics) -> R,
+    ) -> R {
         if self.battlefield.groups.iter().any(|g| g.id == group.id) {
             if let Ok(cache) = self.characteristics_cache.try_borrow() {
                 if cache.generation == self.characteristics_generation
@@ -735,7 +879,7 @@ impl Game {
                     && self.life_matches(&cache.life)
                 {
                     if let Some(cached) = cache.entries.get(&group.id) {
-                        return cached.clone();
+                        return read(cached);
                     }
                 }
             }
@@ -755,6 +899,7 @@ impl Game {
                 self.catalog.as_ref(),
                 &self.life_totals(),
                 &tops,
+                self.monarch,
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -768,15 +913,16 @@ impl Game {
                 cache_mut.entries = all;
             }
 
-            result
+            read(&result)
         } else {
-            crate::layers::compute_characteristics(
+            read(&crate::layers::compute_characteristics(
                 group,
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
                 &self.life_totals(),
-            )
+                self.monarch,
+            ))
         }
     }
 
@@ -808,7 +954,7 @@ impl Game {
     }
 
     pub fn effective_controller(&self, group: &Group) -> usize {
-        self.compute_characteristics(group).controller
+        self.with_characteristics(group, |c| c.controller)
     }
 
     /// The abilities a permanent has now: its printed abilities in order, as a copy effect
@@ -870,9 +1016,35 @@ impl Game {
         self.keywords_of(state).contains(&keyword)
     }
 
+    /// Reads the card definition of an object without a copy of a card from the catalog. None
+    /// when the object has no definition, as with `get_card_def`.
+    pub(crate) fn with_card_def<R>(
+        &self,
+        kind: &ObjectKind,
+        read: impl FnOnce(&crate::catalog::CardDef) -> R,
+    ) -> Option<R> {
+        let card_id = match kind {
+            ObjectKind::Card(id) => Some(id),
+            ObjectKind::Token(t) => t.room.as_ref(),
+            ObjectKind::Ability(ab) => ab.source_card_id.as_ref(),
+        };
+        let Some(card_id) = card_id else {
+            return self.get_card_def(kind).map(|def| read(&def));
+        };
+        let mut read = Some(read);
+        let mut result = None;
+        self.catalog.read(card_id, &mut |def| {
+            result = read.take().map(|read| read(def));
+        });
+        result
+    }
+
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
         match kind {
             ObjectKind::Card(id) => self.catalog.get(id),
+            ObjectKind::Token(t) if t.room.is_some() => {
+                t.room.as_ref().and_then(|id| self.catalog.get(id))
+            }
             ObjectKind::Token(t) => {
                 let face = mtg_ir::CardFace {
                     name: t.name.clone(),
@@ -905,6 +1077,18 @@ impl Game {
 
         if let GameStage::Over(ref go) = self.stage {
             let req = DecisionRequest::GameOver(go.clone());
+            self.pending_request = Some(req.clone());
+            return req;
+        }
+
+        // The game restarts as soon as the effect that restarts it has finished (rule 728.4).
+        if self.pending_restart.is_some() {
+            self.perform_restart();
+        }
+
+        // The owner of a merged permanent that left arranges the cards that were put into a
+        // graveyard or library (rule 731.3a).
+        if let Some(req) = self.advance_arrangements() {
             self.pending_request = Some(req.clone());
             return req;
         }
@@ -1042,8 +1226,11 @@ impl Game {
         let result = self.apply(decision);
         match result {
             Ok(()) => {
+                // A copy choice that asks again (rule 707.9e) and a cost that can be paid again
+                // leave an identical request.
                 if answers_request
                     && self.pending_request == old_req
+                    && self.pending_enter_copy.is_none()
                     && self
                         .pending_resolution
                         .as_ref()
@@ -1066,15 +1253,52 @@ impl Game {
         }
 
         // Only passing priority keeps a chain of automatic steps a mandatory loop (rule 104.4b).
-        if !matches!(decision, Decision::PassPriority) {
+        // Declining to pay for an "unless" effect keeps it a loop too (rule 733.6).
+        if !matches!(
+            decision,
+            Decision::PassPriority | Decision::PayUnless { pay: false }
+        ) {
             self.loop_detector.reset();
         }
+        let trail = self.trail_entry_for(&decision);
+        self.check_shortcut_rules(&decision, trail.as_ref())?;
+        if !matches!(
+            decision,
+            Decision::RepeatRecorded { .. }
+                | Decision::StartRecording
+                | Decision::StopRecording
+                | Decision::AcceptShortcut
+                | Decision::ShortenShortcut { .. }
+                | Decision::Concede { .. }
+        ) {
+            self.shortcut_barred = false;
+        }
+        let conceded = match &decision {
+            Decision::Concede { seat } => Some(*seat),
+            _ => None,
+        };
+        let result = self.apply_decision(decision);
+        if result.is_ok()
+            && let Some(seat) = conceded
+        {
+            self.shortcut_after_concede(seat);
+        }
+        if result.is_ok()
+            && let Some(entry) = trail
+        {
+            self.push_trail(entry);
+        }
+        result
+    }
 
+    fn apply_decision(&mut self, decision: Decision) -> Result<(), DecisionError> {
         match decision {
             Decision::Concede { seat } => self.apply_concede(seat),
             Decision::StartRecording => self.start_recording(),
             Decision::StopRecording => self.stop_recording(),
             Decision::RepeatRecorded { times } => self.repeat_recorded(times),
+            Decision::AcceptShortcut => self.answer_shortcut(None),
+            Decision::ShortenShortcut { times } => self.answer_shortcut(Some(times)),
             Decision::Keep => self.apply_keep(),
             Decision::Mulligan => self.apply_mulligan(),
             Decision::LondonMulliganBottom { card_ids } => {
@@ -1124,6 +1348,8 @@ impl Game {
             Decision::PayWard { pay } => self.apply_pay_ward(pay),
             Decision::PayUnless { pay } => self.apply_pay_unless(pay),
             Decision::TakeCompanion { group_id } => self.apply_take_companion(group_id),
+            Decision::Special { group_id, special } => self.apply_special_action(group_id, special),
+            Decision::ChooseDoor { door } => self.apply_choose_door(door),
             Decision::ChooseCommandZone { move_it } => self.apply_choose_command_zone(move_it),
             Decision::ChooseLegend { keep } => self.apply_choose_legend(keep),
             Decision::ChooseAttachment { target } => self.apply_choose_attachment(target),
@@ -1138,12 +1364,25 @@ impl Game {
                 self.apply_choose_graveyard_cards(choices)
             }
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
+            Decision::SeparatePiles { first_pile } => self.apply_separate_piles(first_pile),
+            Decision::ChoosePile { pile } => self.apply_choose_pile(pile),
+            Decision::ChooseSector { sectors } => self.apply_choose_sector(sectors),
+            Decision::ChooseParty { creatures } => self.apply_choose_party(creatures),
             Decision::ChooseX { x_value } => self.apply_choose_x(x_value),
             Decision::ChooseDivision { parts } => self.apply_choose_division(parts),
             Decision::ChooseSacrifice { choices } => self.apply_choose_sacrifice(choices),
             Decision::ChooseCrew { choices } => self.apply_choose_crew(choices),
             Decision::ChooseOptional { accept } => self.apply_choose_optional(accept),
             Decision::ChooseFace { choice_index } => self.apply_choose_face(choice_index),
+            Decision::CallCoinFlip { side } => self.apply_call_coin_flip(side),
+            Decision::ModifyDieRoll {
+                option_index,
+                die_index,
+            } => self.apply_modify_die_roll(option_index, die_index),
+            Decision::IgnoreDieRoll { die_index } => self.apply_ignore_die_roll(die_index),
+            Decision::ChooseStoredDieRolls { indices } => {
+                self.apply_choose_stored_die_rolls(indices)
+            }
         }
     }
 

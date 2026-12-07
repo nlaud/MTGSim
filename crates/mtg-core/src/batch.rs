@@ -72,6 +72,10 @@ pub fn classify_effect(eff: &Effect, targets: &[TargetChoice]) -> Option<BatchCl
         Effect::AddMana {
             mana: ManaProduction::Fixed(_),
             ..
+        }
+        | Effect::AddMana {
+            mana: ManaProduction::CommanderColorIdentity { .. },
+            ..
         } => Some(BatchClass::AddMana),
         _ => None,
     }

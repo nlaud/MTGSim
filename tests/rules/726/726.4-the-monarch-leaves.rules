@@ -1,0 +1,67 @@
+rule 726.1
+rule 726.3
+rule 726.4
+rule 726.5
+title Only one player is the monarch, the crown passes on when the monarch leaves, and an effect that depends on it waits for a monarch
+
+card "Test Plains" Land - Plains
+card "Test Crown" {W} Sorcery: You become the monarch.
+card "Test Gift Crown" {W} Sorcery: Target player becomes the monarch.
+card "Test Banner" {1}{W} Enchantment: As long as you're the monarch, creatures you control get +1/+1.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "becoming the monarch takes the crown from the current monarch"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Crown x1
+    and the monarch: seat 2
+    given turn 1 main1, seat 1
+    then the monarch is seat 2
+    when seat 1 casts Test Crown
+    and seat 1 pays automatically
+    and all pass
+    then the monarch is seat 1
+
+test "there is no monarch until an effect makes a player the monarch"
+    given seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    then there is no monarch
+
+test "the active player becomes the monarch when the monarch leaves the game"
+    given seat 1 battlefield: Test Plains x1
+    and the monarch: seat 2
+    given turn 1 main1, seat 1
+    when seat 2 concedes
+    then the monarch is seat 1
+
+test "the next player in turn order becomes the monarch when the active player is the monarch and leaves"
+    given seat 1 battlefield: Test Plains x1
+    and seat 3 battlefield: Test Plains x1
+    and the monarch: seat 1
+    given turn 1 main1, seat 1
+    when seat 1 concedes
+    then the monarch is seat 2
+
+test "an effect that depends on the monarch does nothing until a player becomes the monarch"
+    given seat 1 battlefield: Test Banner x1, Test Bear x1
+    and seat 1 hand: Test Crown x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Bear" is 2/2
+    when seat 1 casts Test Crown
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 3/3
+
+test "the effect stops again when another player takes the crown"
+    given seat 1 battlefield: Test Banner x1, Test Bear x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Gift Crown x1
+    and the monarch: seat 1
+    given turn 2 main1, seat 2
+    then seat 1 "Test Bear" is 3/3
+    when seat 2 casts Test Gift Crown targeting seat 2
+    and seat 2 pays automatically
+    and all pass
+    then the monarch is seat 2
+    and seat 1 "Test Bear" is 2/2

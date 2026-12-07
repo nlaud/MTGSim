@@ -14,7 +14,7 @@ test "control comes back when the combat phase ends"
     and seat 1 pays automatically
     and all pass
     then seat 1 battlefield has Test Bear x1
-    when all pass
+    when seat 1 passes priority
     then seat 1 battlefield has Test Bear x1
     when seat 2 passes priority
     then seat 2 battlefield has Test Bear x1

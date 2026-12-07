@@ -13,6 +13,8 @@ interface SecondBarProps {
   pov: PointOfView;
   onPovChange: (pov: PointOfView) => void;
   hidePov?: boolean | undefined;
+  /** Whether it is day or night; none while the game has neither (rule 732.1). */
+  dayNight?: 'day' | 'night' | null | undefined;
 }
 
 export function SecondBar({
@@ -25,6 +27,7 @@ export function SecondBar({
   pov,
   onPovChange,
   hidePov = false,
+  dayNight = null,
 }: SecondBarProps) {
   const activeName = playerNames[activePlayer] ?? `Seat ${(activePlayer + 1).toString()}`;
 
@@ -91,6 +94,22 @@ export function SecondBar({
           )}
         </span>
       </div>
+
+      {dayNight !== null && (
+        <span
+          className={`day-night ${dayNight}`}
+          role="status"
+          aria-label={`It is ${dayNight}`}
+          title={
+            dayNight === 'day'
+              ? 'It is day: it becomes night if the player who just had a turn cast no spells'
+              : 'It is night: it becomes day if the player who just had a turn cast two or more spells'
+          }
+        >
+          <span className="day-night-icon" aria-hidden="true" />
+          {dayNight === 'day' ? 'Day' : 'Night'}
+        </span>
+      )}
 
       <div className="bar-spacer" />
 

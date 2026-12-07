@@ -77,6 +77,8 @@ fn test_modal_spell_choose_mode_and_resolve() {
             abilities: vec![Ability::Spell(vec![Effect::Modal(Modes {
                 selection: ModeSelection::Exact(1),
                 kicked_selection: None,
+                allow_repeat: false,
+                chooser: mtg_ir::mode::ModeChooser::Controller,
                 modes: vec![
                     Mode {
                         description: "Deal 3 damage to target player".to_string(),
@@ -87,6 +89,8 @@ fn test_modal_spell_choose_mode_and_resolve() {
                             amount: Value::Fixed(Qty::from(3)),
                         }],
                         targets: vec![TargetSpec::single(TargetFilter::Player)],
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                     Mode {
                         description: "Gain 4 life".to_string(),
@@ -95,6 +99,8 @@ fn test_modal_spell_choose_mode_and_resolve() {
                             player: PlayerRef::You,
                         }],
                         targets: Vec::new(),
+                        costs: Vec::new(),
+                        pawprints: 0,
                     },
                 ],
             })])],

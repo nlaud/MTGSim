@@ -1,0 +1,59 @@
+rule 800.4
+rule 800.4a
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Zap" {R} Instant: Test Zap deals 2 damage to any target.
+card "Test Treason" {2}{R} Sorcery: Gain control of target green creature until end of turn.
+card "Test Grip" {2}{U}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+
+test "every object a player owns leaves the game with them"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Zap x1
+    and seat 2 graveyard: Test Zap x1
+    and seat 3 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 2 concedes
+    then seat 2 battlefield is empty
+    and seat 2 hand is empty
+    and seat 2 graveyard is empty
+    and seat 1 battlefield has Test Bear x1
+    and seat 3 battlefield has Test Bear x1
+
+test "an effect that gave the leaving player control of an object ends"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Treason x1
+    and seat 2 battlefield: Test Mountain x3
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Treason targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when seat 2 concedes
+    then seat 1 battlefield has Test Bear x1
+
+test "an Aura the leaving player owns leaves and the creature is controlled as before"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 hand: Test Grip x1
+    and seat 2 battlefield: Test Island x4
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Grip targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    when seat 2 concedes
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 battlefield is empty
+
+test "a creature the leaving player owns leaves the game even under another player control"
+    given seat 1 battlefield: Test Bear x1
+    and seat 3 hand: Test Treason x1
+    and seat 3 battlefield: Test Mountain x3
+    given turn 3 main1, seat 3
+    when seat 3 casts Test Treason targeting seat 1 "Test Bear"
+    and seat 3 pays automatically
+    and all pass
+    and seat 1 concedes
+    then seat 3 battlefield has Test Bear x0

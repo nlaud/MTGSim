@@ -24,7 +24,6 @@ test "an additional combat phase begins directly after the phase and has its own
     when all pass
     then seat 1 life is 23
     when all pass
-    and seat 2 passes priority
     then the stack has Test Rite
     when all pass
     then seat 1 life is 26

@@ -160,6 +160,7 @@ impl FormatKey {
                     free_mulligan: mtg_core::FreeMulligan::Multiplayer,
                     attack_multiple_players: true,
                     commander: Some(mtg_core::CommanderRules::default()),
+                    random_seating: false,
                 },
                 players: 2..=6,
                 deck: DeckRules {
@@ -188,6 +189,7 @@ impl FormatKey {
                         tax_per_cast: mtg_core::Qty::from(2),
                         damage_to_lose: None,
                     }),
+                    random_seating: false,
                 },
                 players: 2..=6,
                 deck: DeckRules {
@@ -218,6 +220,7 @@ impl FormatKey {
                     free_mulligan: mtg_core::FreeMulligan::Multiplayer,
                     attack_multiple_players: true,
                     commander: None,
+                    random_seating: false,
                 },
                 players: 2..=6,
                 deck: DeckRules {
@@ -239,6 +242,7 @@ impl FormatKey {
                     free_mulligan: mtg_core::FreeMulligan::Multiplayer,
                     attack_multiple_players: true,
                     commander: None,
+                    random_seating: false,
                 },
                 players: 1..=8,
                 deck: DeckRules {

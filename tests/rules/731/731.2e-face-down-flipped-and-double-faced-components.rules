@@ -1,0 +1,140 @@
+rule 731.2e
+rule 731.2f
+rule 731.2g
+rule 731.2h
+rule 731.2i
+rule 731.2j
+title A merged permanent takes its face-down status from its top component, and flipping, transforming and turning it face down act on each component
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Sprout" {3}{G}{G} Creature - Plant 1/1: Morph {1}{G}\nWhen ~ is turned face up, you gain 2 life.
+card "Test Growler" {3}{G} Creature - Beast 2/2: Morph {1}{G}\nOther creatures you control get +1/+1.
+card "Test Mask" {U} Sorcery: Turn target creature face down.
+card "Test Reveal" {U} Sorcery: Turn target creature face up.
+card "Test Seer" {1}{U} Sorcery: Manifest the top card of your library.
+card "Test Zap" {R} Instant: Test Zap deals 3 damage to target creature.
+card "Test Sprite" {1}{R} Creature - Spirit 1/1: {1}: Flip ~.
+card "Test Dragonling" Creature - Dragon 3/3: Other creatures you control get +1/+1.
+card "Test Daywolf" {1}{G} Creature - Wolf 2/2
+card "Test Nightwolf" Creature - Werewolf 4/4: Other creatures you control get +1/+1.
+card "Test Swap" {G} Sorcery: Transform target creature.
+multiface flip "Test Sprite" = "Test Sprite" + "Test Dragonling"
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "a spell merged over a face-down permanent makes it face up without turning it face up"
+    given seat 1 battlefield: Test Forest x7
+    and seat 1 hand: Test Sprout x1, Test Mutant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Sprout"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then Test Mutant is face up
+    and seat 1 life is 10
+
+test "a spell merged under a face-down permanent leaves the permanent face down"
+    given seat 1 battlefield: Test Forest x7
+    and seat 1 hand: Test Sprout x1, Test Mutant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Sprout"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    then Test Sprout is face down
+    and Test Sprout is 2/2
+
+test "turning a merged permanent face down turns every component down and turning it up turns them all up"
+    given seat 1 battlefield: Test Forest x7, Test Island x2, Test Bear x1
+    and seat 1 hand: Test Growler x1, Test Mutant x1, Test Mask x1, Test Reveal x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growler (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Growler"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then Test Bear is 2/2
+    when seat 1 casts Test Mask targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Mutant is face down
+    when seat 1 casts Test Reveal targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Mutant is face up
+    and Test Bear is 3/3
+
+test "a face-down merged permanent with an instant card in it cannot be turned face up"
+    given seat 1 battlefield: Test Forest x5, Test Island x4
+    and seat 1 hand: Test Seer x1, Test Mutant x1, Test Mask x1, Test Reveal x1
+    and seat 1 library: Test Zap x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Seer
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and seat 1 casts Test Mask targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Reveal targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Mutant is face down
+
+test "a flipped merged permanent uses the flipped characteristics of the flip card in it"
+    given seat 1 battlefield: Test Forest x4, Test Bear x1, Test Sprite x1
+    and seat 1 hand: Test Mutant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Sprite"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then Test Bear is 2/2
+    when seat 1 activates Test Mutant ability 0
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    and Test Mutant is 5/5
+
+test "transforming a merged permanent turns each double-faced component over"
+    given seat 1 battlefield: Test Forest x5, Test Bear x1, Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Mutant x1, Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Daywolf"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then Test Bear is 2/2
+    when seat 1 casts Test Swap targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+    and Test Mutant is 5/5
+
+test "a face-up merged permanent with a double-faced component is not turned face down"
+    given seat 1 battlefield: Test Forest x4, Test Island x1, Test Daywolf // Test Nightwolf x1
+    and seat 1 hand: Test Mutant x1, Test Mask x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Daywolf"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and seat 1 casts Test Mask targeting seat 1 "Test Mutant"
+    and seat 1 pays automatically
+    and all pass
+    then Test Mutant is face up
+    and Test Mutant is 5/5

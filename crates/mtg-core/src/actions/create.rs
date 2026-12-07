@@ -98,6 +98,8 @@ impl Game {
                         ObjectKind::Ability(ab) => ab.source_card_id.clone(),
                     }),
                 copy_art: None,
+                back: None,
+                room: None,
             };
             let ev_start = self.game_events.len();
             let before = self.battlefield_group_ids();
@@ -152,6 +154,19 @@ impl Game {
         if let Some(tgid) = target_gid {
             if let Some(copiable) = self.copiable_values_of(tgid) {
                 let copied_art = self.art_source_of_object(tgid);
+                // Both halves of a Room are part of its copiable values (rule 709.5b).
+                let room_card = self
+                    .battlefield
+                    .find(tgid)
+                    .and_then(|g| match &g.state.kind {
+                        ObjectKind::Card(id)
+                            if self.catalog.get(id).is_some_and(|d| d.is_room()) =>
+                        {
+                            Some(id.clone())
+                        }
+                        ObjectKind::Token(t) => t.room.clone(),
+                        _ => None,
+                    });
                 let mut final_copiable = copiable;
                 for ex in exceptions {
                     match ex {
@@ -175,6 +190,14 @@ impl Game {
                         }
                         mtg_ir::ContinuousModification::AddAbility(ability) => {
                             final_copiable.abilities.push((**ability).clone());
+                        }
+                        mtg_ir::ContinuousModification::SetColors(colors) => {
+                            final_copiable.colors = colors.clone();
+                        }
+                        mtg_ir::ContinuousModification::AddColor(c) => {
+                            if !final_copiable.colors.contains(c) {
+                                final_copiable.colors.push(*c);
+                            }
                         }
                         mtg_ir::ContinuousModification::SetPt { power, toughness } => {
                             if let Value::Fixed(p) = power {
@@ -207,6 +230,8 @@ impl Game {
                             }
                         }),
                         copy_art: copied_art.clone().map(Box::new),
+                        back: None,
+                        room: room_card.clone(),
                     };
                     let ev_start = self.game_events.len();
                     let before = self.battlefield_group_ids();

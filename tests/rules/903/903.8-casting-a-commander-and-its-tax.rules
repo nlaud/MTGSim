@@ -1,0 +1,68 @@
+rule 903.8
+title A commander cast from the command zone costs two more for each earlier cast from there
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Swamp" Land - Swamp
+card "Test General" {2}{W} Legendary Creature - Human Soldier 3/3
+card "Test Doom" {B} Instant: Destroy target creature.
+card "Test Recall" {U} Instant: Return target creature to its owner's hand.
+
+test "the second cast from the command zone costs two more"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x8
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Plains x5 untapped, Test Plains x3 tapped
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test General x1
+    and Test Plains is tapped
+
+test "without the two extra mana the commander cannot be cast again"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x7
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 puts the commander into the command zone
+    given turn 1 main1, seat 1
+    then the engine refuses that seat 1 casts Test General
+
+test "a commander cast from the hand pays no tax"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Plains x6
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Recall targeting seat 1 "Test General"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 leaves the commander where it is
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test General x1

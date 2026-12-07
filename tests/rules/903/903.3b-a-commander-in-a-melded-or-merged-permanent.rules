@@ -1,0 +1,154 @@
+rule 903.3b
+rule 903.3c
+rule 903.9c
+title A melded or merged permanent that holds a commander card is a commander, and only that card goes to the command zone
+
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Hound" {2} Legendary Creature - Dog 2/2: {1}: Exile this creature and Test Hunter, then meld them into Test Chimera.
+card "Test Hunter" {3} Legendary Creature - Human 3/3
+card "Test Chimera" Legendary Creature - Dog Human 6/6: Trample
+card "Test Bear" {1}{G} Legendary Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Banner" {1} Enchantment: Commanders you control get +1/+1.
+card "Test Recall" {U} Instant: Return target creature to its owner's hand.
+card "Test Doom" {B} Instant: Destroy target creature.
+
+test "a permanent melded from a commander and another card is a commander"
+    given seat 1 commander: Test Hound
+    and seat 1 battlefield: Test Plains x3, Test Hunter x1, Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hound
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    then Test Chimera is 7/7
+
+test "it is a commander when the commander is the second card of the pair"
+    given seat 1 commander: Test Hunter
+    and seat 1 battlefield: Test Plains x4, Test Hound x1, Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hunter
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    then Test Chimera is 7/7
+
+test "combat damage of a melded commander counts as commander damage"
+    given option commander_damage 6
+    and seat 1 library: Test Plains x9
+    and seat 2 library: Test Plains x9
+    and seat 1 commander: Test Hound
+    and seat 1 battlefield: Test Plains x3, Test Hunter x1
+    and seat 2 life: 40
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hound
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    given turn 2 end, seat 2
+    when all pass
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test Chimera against seat 2
+    and all pass
+    then seat 2 life is 34
+    and seat 2 has lost
+
+test "a melded commander bound for a hand splits: the commander card to the command zone, the other card to the hand"
+    given seat 1 commander: Test Hound
+    and seat 1 battlefield: Test Plains x3, Test Hunter x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hound
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Recall targeting seat 1 "Test Chimera"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test Hound x1
+    and seat 1 command has Test Hunter x0
+    and seat 1 hand has Test Hunter x1
+    and seat 1 hand has Test Hound x0
+
+test "a permanent with a commander card under another card is a commander"
+    given seat 1 commander: Test Bear
+    and seat 1 battlefield: Test Forest x5, Test Banner x1
+    and seat 1 hand: Test Mutant x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    then Test Mutant is 6/6
+
+test "a merged commander bound for a hand splits the same way"
+    given seat 1 commander: Test Bear
+    and seat 1 battlefield: Test Forest x5
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Recall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Recall targeting seat 1 "Test Mutant"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test Bear x1
+    and seat 1 command has Test Mutant x0
+    and seat 1 hand has Test Mutant x1
+    and seat 1 hand has Test Bear x0
+
+test "a merged commander that dies sends only the commander card to the command zone"
+    given seat 1 commander: Test Bear
+    and seat 1 battlefield: Test Forest x5
+    and seat 1 hand: Test Mutant x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 chooses the face Test Mutant
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test Bear x1
+    and seat 1 graveyard has Test Mutant x1

@@ -33,6 +33,12 @@ pub enum PriorityAction {
     /// Pay {3} to put the companion from outside the game into the hand (rules 702.139a and
     /// 116.2g). This is a special action: it does not use the stack.
     TakeCompanion { group_id: GroupId },
+    /// A special action that does not use the stack (rule 116): unlocking a door of a Room or
+    /// turning a face-down permanent face up.
+    Special {
+        group_id: GroupId,
+        action: SpecialActionKind,
+    },
     /// Activate an ability on a permanent (rules 602, 605).
     ActivateAbility {
         group_id: GroupId,
@@ -41,6 +47,22 @@ pub enum PriorityAction {
         /// True for a mana ability (rule 605), which never needs a decision from the player.
         is_mana_ability: bool,
     },
+}
+
+/// A special action of a permanent (rule 116.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SpecialActionKind {
+    /// Pays the unlock cost of a locked half of a Room (rule 709.5e). `door` is 0 for the left
+    /// half and 1 for the right half.
+    UnlockDoor { door: usize },
+    /// Turns the face-down permanent face up by paying its turn-up cost (rule 708.7).
+    TurnFaceUp,
 }
 
 /// Why a card in the hand cannot be played or cast now. The variants run from the thing that
@@ -204,6 +226,50 @@ pub enum DecisionRequest {
         /// Whether the player may cancel (undo the cast or activation) instead of choosing.
         #[serde(default)]
         cancellable: bool,
+        /// Whether the same mode may be chosen more than once (rule 700.2d).
+        #[serde(default)]
+        allow_repeat: bool,
+        /// The most pawprint symbols the chosen modes may add up to (rule 700.2i).
+        #[serde(default)]
+        pawprint_budget: Option<u32>,
+        /// The pawprint symbols of each mode, empty when no mode has any.
+        #[serde(default)]
+        mode_pawprints: Vec<u32>,
+        /// The mana each mode adds to the cost of the spell, as text, empty when none does
+        /// (rule 700.2h).
+        #[serde(default)]
+        mode_costs: Vec<String>,
+    },
+    /// A player separates revealed cards into two piles (rule 700.3). The answer names the
+    /// cards of the first pile by position, and the rest make up the second pile.
+    SeparatePiles {
+        seat: usize,
+        cards: Vec<String>,
+    },
+    /// A player chooses the creatures of their party (rule 700.8d). `options` are the creatures
+    /// that can be in it.
+    ChooseParty {
+        seat: usize,
+        options: Vec<GroupId>,
+    },
+    /// A player chooses a sector designation for each creature in these groups (rule 704.5u).
+    /// Each entry is a group and how many creatures it holds.
+    ChooseSector {
+        seat: usize,
+        creatures: Vec<(GroupId, usize)>,
+    },
+    /// A player picks which half of a Room an effect unlocks or locks (rules 709.5f and
+    /// 709.5g). `doors` are the halves that can be chosen: 0 for left and 1 for right.
+    ChooseDoor {
+        seat: usize,
+        group_id: GroupId,
+        doors: Vec<usize>,
+        unlock: bool,
+    },
+    /// A player picks one of two piles (rule 700.3).
+    ChoosePile {
+        seat: usize,
+        piles: Vec<Vec<String>>,
     },
     /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {
@@ -365,6 +431,18 @@ pub enum DecisionRequest {
         /// The zone it is in now, or is about to go to when it would go to a hand or library.
         zone: crate::zone::ZoneId,
     },
+    /// Another player proposes to repeat a recorded sequence of choices; this player accepts
+    /// it or shortens it to fewer repeats (rules 733.2a to 733.2c).
+    ShortcutProposal {
+        /// The player who answers now.
+        seat: usize,
+        /// The player who proposed the shortcut.
+        proposer: usize,
+        /// How many times the sequence repeats as proposed so far.
+        times: Qty,
+        /// True when an earlier player already shortened the proposal.
+        shortened: bool,
+    },
     /// A permanent that enters as a copy may copy one of these permanents, or none (rule 614.12).
     ChooseCopy {
         seat: usize,
@@ -440,7 +518,58 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
+    /// Calls heads or tails for a coin flip (rule 705.2).
+    CallCoinFlip {
+        seat: usize,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    /// Modifies a die roll with reroll or add/subtract effects (rules 706.2a, 706.2b).
+    ModifyDieRoll {
+        seat: usize,
+        rolls: Vec<(u32, i32)>,
+        options: Vec<DieModifierOption>,
+        mana_abilities: Vec<PriorityAction>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    /// Chooses which tied lowest die roll to ignore (rule 706.6).
+    IgnoreDieRoll {
+        seat: usize,
+        rolls: Vec<(u32, i32)>,
+        tied_indices: Vec<usize>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
+    /// Chooses which stored die rolls on a permanent to reroll (rule 706.8b).
+    ChooseStoredDieRolls {
+        seat: usize,
+        object: GroupId,
+        rolls: Vec<(u32, u32)>,
+        #[serde(default)]
+        source_name: String,
+        #[serde(default)]
+        text: String,
+    },
     GameOver(GameOver),
+}
+
+/// An available die-roll modifier presented to the rolling player (rule 706.2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DieModifierOption {
+    pub description: String,
+    pub source_name: String,
+    pub is_reroll: bool,
+    pub cost: Vec<mtg_ir::cost::Cost>,
+    pub can_pay: bool,
 }
 
 /// An available option when choosing which face or characteristics to cast or play.
@@ -458,6 +587,19 @@ pub struct FaceOption {
     pub is_kicked: bool,
     #[serde(default)]
     pub is_alternative: bool,
+    /// Cast face down for {3} (rules 702.37 and 702.168).
+    #[serde(default)]
+    pub is_face_down: bool,
+    /// Cast with mutate for its mutate cost (rule 702.140a).
+    #[serde(default)]
+    pub is_mutate: bool,
+    /// Picks the next card of a pile that the owner of a merged permanent that left the
+    /// battlefield arranges (rule 731.3a).
+    #[serde(default)]
+    pub is_arrangement: bool,
+    /// The order chosen is the timestamp order of exiled cards (rule 731.3b).
+    #[serde(default)]
+    pub is_timestamp_order: bool,
 }
 
 impl DecisionRequest {
@@ -476,6 +618,11 @@ impl DecisionRequest {
             DecisionRequest::OrderTriggers { seat, .. } => Some(*seat),
             DecisionRequest::ChooseReplacement { seat, .. } => Some(*seat),
             DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
+            DecisionRequest::SeparatePiles { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseSector { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseParty { seat, .. } => Some(*seat),
+            DecisionRequest::ChoosePile { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseDoor { seat, .. } => Some(*seat),
             DecisionRequest::ChooseX { seat, .. } => Some(*seat),
             DecisionRequest::ChooseDivision { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
@@ -493,8 +640,13 @@ impl DecisionRequest {
             DecisionRequest::ChooseCommandZone { seat, .. } => Some(*seat),
             DecisionRequest::ChooseDungeon { seat, .. } => Some(*seat),
             DecisionRequest::ChooseRoom { seat, .. } => Some(*seat),
+            DecisionRequest::ShortcutProposal { seat, .. } => Some(*seat),
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
+            DecisionRequest::CallCoinFlip { seat, .. } => Some(*seat),
+            DecisionRequest::ModifyDieRoll { seat, .. } => Some(*seat),
+            DecisionRequest::IgnoreDieRoll { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseStoredDieRolls { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
         }
     }
@@ -534,6 +686,18 @@ impl DecisionRequest {
                 source_name, text, ..
             }
             | DecisionRequest::ChooseGraveyardCards {
+                source_name, text, ..
+            } => Some((source_name, text)),
+            DecisionRequest::CallCoinFlip {
+                source_name, text, ..
+            }
+            | DecisionRequest::ModifyDieRoll {
+                source_name, text, ..
+            }
+            | DecisionRequest::IgnoreDieRoll {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseStoredDieRolls {
                 source_name, text, ..
             } => Some((source_name, text)),
             _ => None,
@@ -638,6 +802,15 @@ pub enum Decision {
     TakeCompanion {
         group_id: GroupId,
     },
+    /// Takes a special action of a permanent (rule 116.2).
+    Special {
+        group_id: GroupId,
+        special: SpecialActionKind,
+    },
+    /// Picks the half of a Room an unlock or lock effect changes (rules 709.5f and 709.5g).
+    ChooseDoor {
+        door: usize,
+    },
     ActivateAbility {
         group_id: GroupId,
         ability_index: usize,
@@ -695,6 +868,22 @@ pub enum Decision {
     /// Chooses modes for a modal spell or ability (rule 700.2).
     ChooseModes {
         modes: Vec<usize>,
+    },
+    /// Puts the cards at these positions in the first pile and the rest in the second (rule 700.3).
+    SeparatePiles {
+        first_pile: Vec<usize>,
+    },
+    /// Names the creatures of the party, one entry per creature (rule 700.8d).
+    ChooseParty {
+        creatures: Vec<GroupId>,
+    },
+    /// Gives each creature of each group a sector: 0 alpha, 1 beta, 2 gamma (rule 704.5u).
+    ChooseSector {
+        sectors: Vec<(GroupId, Vec<u8>)>,
+    },
+    /// Picks pile 0 or pile 1 (rule 700.3).
+    ChoosePile {
+        pile: usize,
     },
     /// Announces X value for a spell or ability (rule 107.3).
     ChooseX {
@@ -781,6 +970,29 @@ pub enum Decision {
     ChooseRoom {
         room: usize,
     },
+    /// Accepts a proposed shortcut (rule 733.2b).
+    AcceptShortcut,
+    /// Shortens a proposed shortcut to this many repeats (rule 733.2b).
+    ShortenShortcut {
+        times: Qty,
+    },
+    /// Calls heads or tails for a coin flip (rule 705.2).
+    CallCoinFlip {
+        side: mtg_ir::CoinSide,
+    },
+    /// Applies a die roll modifier (or `None` to skip this modifier phase) (rule 706.2).
+    ModifyDieRoll {
+        option_index: Option<usize>,
+        die_index: usize,
+    },
+    /// Chooses which tied lowest die roll to ignore (rule 706.6).
+    IgnoreDieRoll {
+        die_index: usize,
+    },
+    /// Chooses which stored die rolls to reroll (rule 706.8b).
+    ChooseStoredDieRolls {
+        indices: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
@@ -836,6 +1048,10 @@ mod tests {
                 modes: Vec::new(),
                 legal_modes: Vec::new(),
                 cancellable: true,
+                allow_repeat: false,
+                pawprint_budget: None,
+                mode_pawprints: Vec::new(),
+                mode_costs: Vec::new(),
             },
             DecisionRequest::ChooseX {
                 seat: 0,
@@ -951,6 +1167,12 @@ mod tests {
                 ability: gid(1),
                 source_name: String::new(),
                 text: String::new(),
+            },
+            DecisionRequest::ChooseDoor {
+                seat: 0,
+                group_id: gid(1),
+                doors: vec![0, 1],
+                unlock: true,
             },
             DecisionRequest::ChooseReplacement {
                 seat: 0,

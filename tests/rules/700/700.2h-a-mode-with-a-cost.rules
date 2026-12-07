@@ -1,0 +1,31 @@
+rule 700.2h
+title A mode with a cost adds that cost to the spell when it is chosen
+
+card "Test Plains" Land - Plains
+card "Test Menu" {1} Sorcery: Spree\n+ {1} - You gain 2 life.\n+ {2} - Each opponent loses 3 life.
+
+test "only the chosen modes add their cost"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Menu x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Menu modes 0
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 10
+    and seat 1 battlefield has Test Plains x2 tapped, Test Plains x2 untapped
+
+test "choosing both modes adds both costs"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Menu x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Menu modes 0,1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 2 life is 7
+    and seat 1 battlefield has Test Plains x4 tapped

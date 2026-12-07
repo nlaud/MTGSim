@@ -33,7 +33,7 @@ test "an additional main phase is a postcombat main phase"
     and all pass
     and all pass
     when all pass
-    and seat 2 passes priority
+    and all pass
     then the stack has Test Chime
     when seat 1 passes priority
     and seat 2 passes priority

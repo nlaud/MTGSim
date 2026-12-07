@@ -48,7 +48,7 @@ impl Game {
             if self.intercept_commander_zone_change(event).is_some() {
                 self.draw_plain(seat, 1);
             } else {
-                if let Some(pending) = self.pending_command_zone.as_mut() {
+                if let Some(pending) = self.last_command_zone_question_mut() {
                     pending.draw_remaining = Some(remaining - 1);
                 }
                 return;

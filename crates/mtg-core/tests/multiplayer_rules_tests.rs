@@ -45,8 +45,15 @@ fn catalog() -> Arc<SimpleCatalog> {
     let pw = CardDef::new("test-walker", "Test Walker", vec![CardType::Planeswalker]);
     catalog.add(pw);
 
-    let battle = CardDef::new("test-battle", "Test Battle", vec![CardType::Battle]);
-    catalog.add(battle);
+    catalog.add(CardDef::from_face(
+        "test-battle",
+        CardFace {
+            name: "Test Battle".to_string(),
+            card_types: vec![CardType::Battle],
+            subtypes: vec!["Siege".to_string()],
+            ..Default::default()
+        },
+    ));
 
     Arc::new(catalog)
 }
@@ -66,6 +73,7 @@ fn make_game(players: usize, free_mulligan: FreeMulligan, attack_multiple: bool)
         free_mulligan,
         attack_multiple_players: attack_multiple,
         commander: None,
+        random_seating: false,
     };
     Game::new(
         config,

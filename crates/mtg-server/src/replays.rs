@@ -99,6 +99,15 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::TakeCompanion { group_id } => {
             format!("Take companion {}", game.group_name(*group_id))
         }
+        Decision::Special { group_id, special } => match special {
+            mtg_core::decision::SpecialActionKind::UnlockDoor { .. } => {
+                format!("Unlock a door of {}", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::TurnFaceUp => {
+                format!("Turn {} face up", game.group_name(*group_id))
+            }
+        },
+        Decision::ChooseDoor { .. } => "Choose a door".to_string(),
         Decision::ActivateAbility { group_id, .. } => {
             format!("Activate {}", game.group_name(*group_id))
         }
@@ -136,6 +145,19 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::OrderTriggers { .. } => "Order triggers".to_string(),
         Decision::ChooseReplacement { .. } => "Choose replacement".to_string(),
         Decision::ChooseModes { .. } => "Choose modes".to_string(),
+        Decision::SeparatePiles { .. } => "Separate piles".to_string(),
+        Decision::ChoosePile { .. } => "Choose a pile".to_string(),
+        Decision::ChooseParty { .. } => "Choose a party".to_string(),
+        Decision::ChooseSector { .. } => "Choose sectors".to_string(),
+        Decision::CallCoinFlip { side } => format!("Call coin flip: {side:?}"),
+        Decision::ModifyDieRoll { option_index, .. } => match option_index {
+            Some(i) => format!("Modify die roll (option {i})"),
+            None => "Keep die roll".to_string(),
+        },
+        Decision::IgnoreDieRoll { die_index } => format!("Ignore die roll {die_index}"),
+        Decision::ChooseStoredDieRolls { indices } => {
+            format!("Reroll {} stored dice", indices.len())
+        }
         Decision::ChooseX { x_value } => format!("Choose X = {x_value}"),
         Decision::ChooseDivision { .. } => "Divide among targets".to_string(),
         Decision::ChooseSacrifice { .. } => "Sacrifice permanents".to_string(),
@@ -180,6 +202,8 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
         Decision::RepeatRecorded { times } => format!("Repeat {times} times"),
+        Decision::AcceptShortcut => "Accept the shortcut".to_string(),
+        Decision::ShortenShortcut { times } => format!("Shorten the shortcut to {times}"),
     }
 }
 
@@ -228,7 +252,7 @@ impl ReplaySession {
                 label,
             });
 
-            game.submit(decision.clone())
+            game.submit_replayed(decision.clone())
                 .map_err(|e| format!("Invalid decision at step {k}: {e}"))?;
             game.advance();
 
@@ -270,7 +294,7 @@ impl ReplaySession {
         drop(checkpoints);
 
         for i in checkpoint_step..at {
-            game.submit(self.replay.decisions[i].clone())
+            game.submit_replayed(self.replay.decisions[i].clone())
                 .map_err(|e| format!("Decision error at step {i}: {e}"))?;
             game.advance();
         }
@@ -353,7 +377,10 @@ pub fn build_catalog(
     card_ids: &BTreeSet<String>,
 ) -> Result<SimpleCatalog, String> {
     let mut catalog = SimpleCatalog::new();
-    for id in card_ids {
+    let card_ids = db
+        .with_related_cards(card_ids)
+        .map_err(|e| format!("Card lookup failed: {e}"))?;
+    for id in &card_ids {
         let (def, _status) = db
             .get_or_parse_card_def(id)
             .map_err(|e| format!("Card lookup failed: {e}"))?;

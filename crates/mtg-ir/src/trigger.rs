@@ -151,6 +151,22 @@ pub enum Condition {
     /// "you paid as it entered": the cost of its "as this enters, you may pay" ability was paid
     /// (rule 607.2g).
     PaidAsEntered,
+    /// The source has at least `min` and, when `max` is set, at most `max` counters of a kind
+    /// (the level symbols of a leveler, rule 711.2).
+    CounterRange {
+        counter: CounterKind,
+        min: u32,
+        max: Option<u32>,
+    },
+    /// The source is a permanent whose level is at least `min`: the level of a Class (rule
+    /// 717.2a). A permanent with no level is treated as level 1 (rule 717.2d).
+    ClassLevel {
+        min: u32,
+    },
+    /// The source has the solved designation (rule 720.3b).
+    Solved,
+    /// Every condition holds.
+    All(Vec<Condition>),
 }
 
 /// Pattern matching a game event.
@@ -286,6 +302,10 @@ pub enum EventPattern {
         saga: Filter,
         chapter: Option<u32>,
     },
+    /// This Class becomes a level, or any level when none is named (rule 717.2).
+    ClassLevelUp {
+        level: Option<u32>,
+    },
     BattleDefeated {
         filter: Filter,
     },
@@ -333,6 +353,46 @@ pub enum EventPattern {
     },
     /// A spell finishes resolving (rule 608.2p).
     SpellResolved,
+    CommitsCrime {
+        player: PlayerFilter,
+    },
+    Expends {
+        player: PlayerFilter,
+        amount: u32,
+    },
+    FacesDilemma {
+        player: PlayerFilter,
+    },
+    /// The player rolls to visit their Attractions (rule 701.52). `lit` lists the lit-up
+    /// numbers of a visit ability; no numbers means every roll counts (rule 718.5).
+    RollsToVisit {
+        player: PlayerFilter,
+        #[serde(default)]
+        lit: Vec<u32>,
+    },
+    FlipsCoin {
+        player: PlayerFilter,
+    },
+    WinsCoinFlip {
+        player: PlayerFilter,
+    },
+    LosesCoinFlip {
+        player: PlayerFilter,
+    },
+    RollsDie {
+        player: PlayerFilter,
+        #[serde(default)]
+        result: Option<u32>,
+    },
+    /// The controller unlocks the half of a Room that has this ability, or "fully unlocks" the
+    /// Room (rules 709.5h and 709.5i).
+    UnlocksDoor {
+        fully: bool,
+    },
+    /// A creature mutates: a mutating creature spell merges with it (rule 702.140d).
+    Mutates {
+        filter: Filter,
+    },
 }
 
 /// Target of damage in a damage event filter.

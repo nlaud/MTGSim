@@ -1,0 +1,25 @@
+rule 707.10g
+title A copy of a double-faced permanent spell is a double-faced token with both faces
+
+card "Test Daywolf" {1}{G} Creature - Human 2/2: {1}: Transform ~.
+card "Test Nightwolf" Creature - Werewolf 4/4
+card "Test Island" Land - Island
+card "Test Forest" Land - Forest
+card "Test Twin" {U}{U} Instant: Copy target spell.
+multiface transform "Test Daywolf // Test Nightwolf" = "Test Daywolf" + "Test Nightwolf"
+
+test "the token made from the copy can transform to the back face"
+    given seat 1 battlefield: Test Island x5, Test Forest x2
+    and seat 1 hand: Test Daywolf // Test Nightwolf x1, Test Twin x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Daywolf
+    and seat 1 pays automatically
+    and seat 1 casts Test Twin targeting seat 1 "Test Daywolf"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Daywolf x2
+    when seat 1 activates Test Daywolf
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Nightwolf" is 4/4

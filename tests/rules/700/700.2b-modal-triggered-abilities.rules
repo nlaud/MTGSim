@@ -1,0 +1,47 @@
+rule 700.2b
+title The controller of a modal triggered ability chooses its modes as it goes on the stack
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Lamp" {2} Artifact: When ~ enters, choose one -\n• You gain 3 life.\n• Each opponent loses 2 life.
+card "Test Hunter Lamp" {2} Artifact: When ~ enters, choose one -\n• Destroy target creature.\n• You gain 3 life.
+card "Test Twin Hunter" {2} Artifact: When ~ enters, choose one -\n• Destroy target creature.\n• Exile target creature.
+
+test "the controller chooses a mode when the trigger goes on the stack"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Lamp x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lamp
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose modes
+    when seat 1 chooses modes 1
+    and all pass
+    then seat 2 life is 8
+    and seat 1 life is 10
+
+test "a mode that has no legal target cannot be chosen"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Hunter Lamp x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hunter Lamp
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose modes
+    when seat 1 chooses modes 1
+    and all pass
+    then seat 1 life is 13
+
+test "with no legal mode the ability is removed from the stack"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Twin Hunter x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Hunter
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 battlefield has Test Twin Hunter x1

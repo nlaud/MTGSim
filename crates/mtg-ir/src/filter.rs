@@ -64,6 +64,30 @@ pub enum Filter {
     Not(Box<Filter>),
     /// A spell cast matching the inner filter (rules 400.7b, 611.3d).
     SpellCast(Box<Filter>),
+    /// A modified permanent: one with a counter, equipped, or enchanted by an Aura its
+    /// controller controls (rule 700.9).
+    Modified,
+    /// A historic permanent: legendary, an artifact, or a Saga (rule 700.6).
+    Historic,
+    /// A face-down permanent (rule 708.2).
+    FaceDown,
+    /// An object that has the alternative characteristics of an Adventure (rule 716.2a).
+    HasAdventure,
+    /// An object that has the alternative characteristics of an Omen (rule 721.2a).
+    HasOmen,
+    /// An object that has the alternative characteristics of a prepare spell (rule 723.2a).
+    HasPrepareSpell,
+    /// A worthy creature: legendary, not a Villain, and red and/or white (rule 700.16).
+    Worthy,
+    /// A permanent that was the source of an activated ability this turn (rule 700.10).
+    ActivatedThisTurn,
+    /// An object whose owner is this player (used for the target of a mutating creature spell,
+    /// rule 702.140a).
+    OwnedByPlayer(usize),
+    /// The object is a token (rule 111.1).
+    Token,
+    /// The object is a commander (rule 903.3).
+    Commander,
 }
 
 impl Filter {
@@ -95,10 +119,29 @@ impl Filter {
             Self::SubtypeBatch(SubtypeBatchKind::Outlaw) => is_outlaw(subtypes),
             Self::Controller(TargetController::You) => is_owned_by_viewer,
             Self::Controller(TargetController::Opponent) => !is_owned_by_viewer,
-            Self::ControlledByPlayer(_) => true,
+            Self::ControlledByPlayer(_)
+            | Self::OwnedByPlayer(_)
+            | Self::Token
+            | Self::Commander => true,
             Self::Color(c) => colors.contains(c),
             Self::Tapped => is_tapped,
-            Self::PropertyCompare { .. } => true, // Resolved in engine
+            Self::PropertyCompare { .. }
+            | Self::Modified
+            | Self::FaceDown
+            | Self::HasAdventure
+            | Self::HasOmen
+            | Self::HasPrepareSpell
+            | Self::ActivatedThisTurn => true, // Resolved in engine
+            Self::Worthy => {
+                supertypes.contains(&SuperType::Legendary)
+                    && !subtypes.iter().any(|s| s.eq_ignore_ascii_case("Villain"))
+                    && (colors.contains(&Color::Red) || colors.contains(&Color::White))
+            }
+            Self::Historic => {
+                supertypes.contains(&SuperType::Legendary)
+                    || card_types.contains(&CardType::Artifact)
+                    || subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga"))
+            }
             Self::And(filters) => filters.iter().all(|f| {
                 f.matches_static(
                     card_types,

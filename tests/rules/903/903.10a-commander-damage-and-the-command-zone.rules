@@ -1,0 +1,48 @@
+rule 704.6
+rule 704.6c
+rule 704.6d
+rule 903.9a
+rule 903.10a
+title A player dealt enough combat damage by one commander loses, and a commander that dies may go to the command zone
+
+card "Test Mountain" Land - Mountain
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+
+test "combat damage from one commander at the limit makes a player lose"
+    given option commander_damage 3
+    and seat 1 library: Test Mountain x9
+    and seat 2 library: Test Mountain x9
+    and seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x3
+    and seat 2 life: 40
+    then seat 1 command has Test General x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    given turn 2 end, seat 2
+    when all pass
+    given turn 3 declareattackers, seat 1
+    when seat 1 attacks with Test General against seat 2
+    and all pass
+    then seat 2 life is 37
+    and seat 2 has lost
+
+test "a commander that dies may be put into the command zone"
+    given seat 1 commander: Test General
+    and seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Bolt x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test General
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 1 "Test General"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to command zone
+    when seat 1 puts the commander into the command zone
+    then seat 1 command has Test General x1
+    and seat 1 graveyard has Test General x0
