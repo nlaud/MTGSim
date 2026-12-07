@@ -14,7 +14,7 @@ use mtg_ir::filter::{Filter, TargetController};
 use mtg_ir::obj_ref::{ObjRef, PlayerRef, Value};
 use mtg_ir::trigger::{
     AttackTargetFilter, Condition, DamageTargetFilter, EventPattern, PlayerFilter, StepPattern,
-    Trigger, TriggerLimit, TriggeredAbility,
+    Trigger, TriggeredAbility,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,11 @@ pub struct DelayedTrigger {
     pub ability: TriggeredAbility,
     pub one_shot: bool,
     pub until_end_of_turn: bool,
+    /// The object that "that creature" names in the ability, as it was when the delayed
+    /// ability was created (rule 603.7c). It only counts while that same object is still on
+    /// the battlefield: an object that left and came back is a new one.
+    #[serde(default)]
+    pub object: Option<Box<ObjectSnapshot>>,
 }
 
 /// A granted triggered ability given to a permanent (until end of turn or permanent).
@@ -65,11 +70,19 @@ impl Game {
 
     /// Collects all triggers that match recent game events and step transitions.
     pub fn collect_triggers(&mut self) {
+        self.check_state_triggers();
+        self.detect_control_changes();
+        self.release_held_exiles();
         if self.game_events.is_empty() {
             return;
         }
 
         let events = std::mem::take(&mut self.game_events);
+        if self.turn_events.0 != self.turn_number {
+            self.turn_events.0 = self.turn_number;
+            self.turn_events.1.clear();
+        }
+        self.turn_events.1.extend(events.iter().cloned());
         // Permanents that left the battlefield together see each other leave (rule 603.10a).
         let mut left: Vec<GroupId> = Vec::new();
         for event in &events {
@@ -85,6 +98,118 @@ impl Game {
         }
         for event in &events {
             self.collect_event_triggers(event, &left);
+        }
+    }
+
+    /// Notices permanents that changed controller since triggers were last collected and
+    /// records an event for each (rule 603.10d).
+    fn detect_control_changes(&mut self) {
+        let mut now: std::collections::HashMap<GroupId, usize> = std::collections::HashMap::new();
+        for g in &self.battlefield.groups {
+            now.insert(g.id, self.effective_controller(g));
+        }
+        let mut changed: Vec<(GroupId, usize, usize)> = Vec::new();
+        for (id, to) in &now {
+            if let Some(from) = self.controllers_seen.get(id)
+                && from != to
+            {
+                changed.push((*id, *from, *to));
+            }
+        }
+        changed.sort();
+        for (object, from, to) in changed {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::ControlLost { object, from, to },
+                qty: Qty::ONE,
+            });
+        }
+        self.controllers_seen = now;
+    }
+
+    /// Resolves at once the triggered mana abilities that a mana ability has just set off,
+    /// without waiting for priority and without the stack (rules 605.4a, 605.1b). Other
+    /// triggers stay pending for the next time a player would receive priority.
+    pub(crate) fn resolve_mana_triggers(&mut self) {
+        self.collect_triggers();
+        let mut index = 0;
+        while index < self.pending_triggers.len() {
+            let pt = &self.pending_triggers[index];
+            let is_mana_trigger = !pt.ability.effects.is_empty()
+                && pt
+                    .ability
+                    .effects
+                    .iter()
+                    .all(|e| matches!(e, Effect::AddMana { .. }) && e.target_spec().is_none());
+            if !is_mana_trigger {
+                index += 1;
+                continue;
+            }
+            let pt = self.pending_triggers.remove(index);
+            // Several identical triggers were merged into one with a count.
+            let times = pt.qty.to_i64().unwrap_or(1).max(1);
+            for _ in 0..times {
+                let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
+                ctx.trigger_context = Some(pt.trigger_context.clone());
+                for eff in &pt.ability.effects {
+                    self.execute_effect(eff, pt.controller, &mut ctx);
+                }
+            }
+        }
+    }
+
+    /// Triggers the state triggers whose game state is true now (rule 603.8). One that is
+    /// already waiting or on the stack does not trigger again until it has left them.
+    fn check_state_triggers(&mut self) {
+        for g_idx in 0..self.battlefield.groups.len() {
+            let (gid, ctrl, card_id) = {
+                let g = &self.battlefield.groups[g_idx];
+                let cid = match &g.state.kind {
+                    ObjectKind::Card(id) => Some(id.clone()),
+                    _ => None,
+                };
+                (g.id, self.effective_controller(g), cid)
+            };
+            let abilities = self.battlefield_abilities(g_idx);
+            for (ab_idx, ab) in abilities.iter().enumerate() {
+                let mtg_ir::Ability::Triggered(ta) = ab else {
+                    continue;
+                };
+                let Trigger::State(cond) = &ta.trigger else {
+                    continue;
+                };
+                let waiting =
+                    self.pending_triggers
+                        .iter()
+                        .any(|pt| pt.source_group_id == gid && pt.ability_index == ab_idx)
+                        || self.pending_trigger.as_ref().is_some_and(|pt| {
+                            pt.source_group_id == gid && pt.ability_index == ab_idx
+                        })
+                        || self.stack.runs.iter().any(|run| match &run.state.kind {
+                            ObjectKind::Ability(a) => {
+                                a.source_group_id == gid && a.ability_index == Some(ab_idx)
+                            }
+                            _ => false,
+                        });
+                if waiting
+                    || !self.evaluate_condition_from(
+                        cond,
+                        ctrl,
+                        Some(gid),
+                        &TriggerContext::default(),
+                    )
+                {
+                    continue;
+                }
+                self.try_add_pending_trigger(
+                    gid,
+                    card_id.clone(),
+                    ab_idx,
+                    ta.clone(),
+                    ctrl,
+                    TriggerContext::default(),
+                    Qty::ONE,
+                );
+            }
         }
     }
 
@@ -173,13 +298,14 @@ impl Game {
             if dt.one_shot {
                 self.delayed_triggers.remove(idx);
             }
+            let ctx = self.delayed_trigger_context(&dt);
             self.try_add_pending_trigger(
                 dt.source,
                 None,
                 0,
                 dt.ability,
                 dt.controller,
-                TriggerContext::default(),
+                ctx,
                 Qty::ONE,
             );
         }
@@ -219,6 +345,18 @@ impl Game {
         }
     }
 
+    /// The context a delayed triggered ability fires with: the object it was made for, when
+    /// that object is still the same permanent (rule 603.7c).
+    fn delayed_trigger_context(&self, dt: &DelayedTrigger) -> TriggerContext {
+        let mut ctx = TriggerContext::default();
+        if let Some(snapshot) = &dt.object
+            && self.battlefield.find(snapshot.old_group_id).is_some()
+        {
+            ctx.triggering_object = Some(snapshot.clone());
+        }
+        ctx
+    }
+
     /// Evaluates game events against battlefield, graveyard, delayed, and granted triggers.
     fn collect_event_triggers(&mut self, event: &GameEvent, left: &[GroupId]) {
         // 1. Permanents on the battlefield
@@ -229,13 +367,13 @@ impl Game {
                     ObjectKind::Card(id) => Some(id.clone()),
                     _ => None,
                 };
-                (
-                    g.id,
-                    self.effective_controller(g),
-                    cid,
-                    self.state_in_play(g),
-                    g.qty.clone(),
-                )
+                // A permanent that changed controller looks back to who had it before
+                // (rule 603.10d).
+                let ctrl = match &event.kind {
+                    GameEventKind::ControlLost { object, from, .. } if *object == g.id => *from,
+                    _ => self.effective_controller(g),
+                };
+                (g.id, ctrl, cid, self.state_in_play(g), g.qty.clone())
             };
 
             let abilities = self.battlefield_abilities(g_idx);
@@ -258,6 +396,13 @@ impl Game {
                         // Multiplied by the permanent's quantity if it represents a pile
                         &qty * &event.qty
                     };
+                    // Effects that make it trigger an additional time (rule 603.2d).
+                    let extra = self.additional_trigger_times(
+                        self.battlefield.groups.get(g_idx),
+                        &state,
+                        event,
+                    );
+                    let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
 
                     self.try_add_pending_trigger(
                         gid,
@@ -298,12 +443,15 @@ impl Game {
                     _ => None,
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
-                    for (ab_idx, ab) in def
-                        .active_face(&snapshot.state)
-                        .abilities
-                        .iter()
-                        .enumerate()
-                    {
+                    // Abilities that effects gave it count, as it last had them (rule 603.10a).
+                    let abilities: Vec<mtg_ir::Ability> =
+                        if snapshot.state.applied_effects.is_empty() {
+                            def.active_face(&snapshot.state).abilities.clone()
+                        } else {
+                            let group = Group::new(object, Qty::ONE, snapshot.state.clone());
+                            self.compute_characteristics(&group).abilities
+                        };
+                    for (ab_idx, ab) in abilities.iter().enumerate() {
                         let mtg_ir::Ability::Triggered(ta) = ab else {
                             continue;
                         };
@@ -323,6 +471,8 @@ impl Game {
                             } else {
                                 event.qty.clone()
                             };
+                            let extra = self.additional_trigger_times(None, &snapshot.state, event);
+                            let trigger_qty = &trigger_qty * &Qty::from(i64::from(1 + extra));
 
                             let pt = PendingTrigger {
                                 source_group_id: snapshot.old_group_id,
@@ -380,41 +530,8 @@ impl Game {
                 Qty::ONE,
             );
         }
-
-        // 4. Granted triggers
-        let mut fired_granted = Vec::new();
-        for gt in &self.granted_triggers {
-            if let Some(g) = self.battlefield.find(gt.target) {
-                let ctrl = self.effective_controller(g);
-                let cid = match &g.state.kind {
-                    ObjectKind::Card(id) => Some(id.clone()),
-                    _ => None,
-                };
-                if let Some(ctx) =
-                    self.matches_event_trigger(&gt.ability, gt.target, ctrl, &g.state, event)
-                {
-                    let trigger_qty = if match &gt.ability.trigger {
-                        Trigger::Event { one_or_more, .. } => *one_or_more,
-                        _ => false,
-                    } {
-                        Qty::ONE
-                    } else {
-                        g.qty.clone()
-                    };
-                    fired_granted.push((
-                        gt.target,
-                        cid,
-                        gt.ability.clone(),
-                        ctrl,
-                        ctx,
-                        trigger_qty,
-                    ));
-                }
-            }
-        }
-        for (target, cid, ability, ctrl, ctx, trigger_qty) in fired_granted {
-            self.try_add_pending_trigger(target, cid, 1000, ability, ctrl, ctx, trigger_qty);
-        }
+        // Granted triggered abilities are part of the computed abilities checked above, so
+        // they are not checked a second time here.
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -441,7 +558,7 @@ impl Game {
         }
 
         // Frequency limit check (e.g. once each turn)
-        if let Some(TriggerLimit::OnceEachTurn) = ability.limit {
+        if ability.limit.is_some_and(|l| l.is_once_each_turn()) {
             if let Some(g) = self.battlefield.find(source_group_id) {
                 let times = g
                     .state
@@ -498,7 +615,7 @@ impl Game {
         ta: &TriggeredAbility,
         source_gid: GroupId,
         source_controller: usize,
-        _source_state: &ObjectState,
+        source_state: &ObjectState,
         event: &GameEvent,
     ) -> Option<TriggerContext> {
         let Trigger::Event {
@@ -507,7 +624,17 @@ impl Game {
         else {
             return None;
         };
+        self.matches_event_pattern(pattern, source_gid, source_controller, source_state, event)
+    }
 
+    fn matches_event_pattern(
+        &self,
+        pattern: &EventPattern,
+        source_gid: GroupId,
+        source_controller: usize,
+        _source_state: &ObjectState,
+        event: &GameEvent,
+    ) -> Option<TriggerContext> {
         match pattern {
             EventPattern::ZoneChange { filter, from, to } => {
                 let GameEventKind::ZoneChange {
@@ -535,7 +662,15 @@ impl Game {
                 let snapshot = if *ev_from == ZoneId::Battlefield {
                     self.lki.get(*object).cloned()
                 } else {
-                    self.snapshot_object(*object, *ev_to)
+                    // A card that changed zones is a new object (rule 400.7); the event names
+                    // the old one, so follow it to where it landed.
+                    let landed = self
+                        .lki
+                        .moved_to(*object)
+                        .filter(|(zone, _)| zone == ev_to)
+                        .map(|(_, group)| group)
+                        .unwrap_or(*object);
+                    self.snapshot_object(landed, *ev_to)
                 };
 
                 let snap = snapshot?;
@@ -912,6 +1047,37 @@ impl Game {
                     _ => None,
                 }
             }
+            EventPattern::DamagePrevented { target } => {
+                let GameEventKind::DamagePrevented {
+                    target: hit,
+                    amount,
+                    ..
+                } = &event.kind
+                else {
+                    return None;
+                };
+                let matches_target = match (target, hit) {
+                    (DamageTargetFilter::Any, _) => true,
+                    (DamageTargetFilter::Player(pf), TargetChoice::Player(p)) => {
+                        self.matches_player_filter(pf, source_controller, p.0)
+                    }
+                    (DamageTargetFilter::PlayerOrPlaneswalker, TargetChoice::Player(_)) => true,
+                    (DamageTargetFilter::Creature(_), TargetChoice::Object(_)) => true,
+                    _ => false,
+                };
+                if !matches_target {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: match hit {
+                        TargetChoice::Player(p) => Some(p.0),
+                        TargetChoice::Object(_) => None,
+                    },
+                    amount: Some(amount.clone()),
+                    damaged_object: None,
+                })
+            }
             EventPattern::LifeGained { player } => {
                 let GameEventKind::LifeChange { player: p, delta } = &event.kind else {
                     return None;
@@ -994,6 +1160,24 @@ impl Game {
                     {
                         return None;
                     }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::TappedForMana { filter } => {
+                let GameEventKind::TappedForMana { object } = &event.kind else {
+                    return None;
+                };
+                if let Some(g) = self.battlefield.find(*object)
+                    && !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                {
+                    return None;
                 }
                 Some(TriggerContext {
                     triggering_object: self
@@ -1431,6 +1615,31 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::ControlLost { filter } => {
+                let GameEventKind::ControlLost { object, from, .. } = &event.kind else {
+                    return None;
+                };
+                if *from != source_controller {
+                    return None;
+                }
+                if matches!(filter, Filter::SelfRef) {
+                    if *object != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*object)
+                    && !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
+                {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
             EventPattern::SagaChapter { saga, chapter } => {
                 let GameEventKind::SagaChapter {
                     saga: s,
@@ -1704,6 +1913,20 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::SpellResolved => {
+                let GameEventKind::SpellResolved { controller, .. } = &event.kind else {
+                    return None;
+                };
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(*controller),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
+            EventPattern::AnyOf(patterns) => patterns.iter().find_map(|p| {
+                self.matches_event_pattern(p, source_gid, source_controller, _source_state, event)
+            }),
         }
     }
 
@@ -1734,6 +1957,21 @@ impl Game {
         self.evaluate_condition_from(cond, controller, None, ctx)
     }
 
+    /// Whether a permanent matches the filter of a condition. "Another creature" is judged
+    /// against the source of the ability, when it has one.
+    fn matches_condition_filter(
+        &self,
+        group: &Group,
+        filter: &Filter,
+        controller: usize,
+        source: Option<GroupId>,
+    ) -> bool {
+        match source {
+            Some(src) => self.matches_static_ability_filter(group, filter, src, controller),
+            None => self.matches_filter_static(group, filter, controller),
+        }
+    }
+
     /// Evaluates a condition for an ability whose source is `source`, so that "it has a
     /// counter on it" can look at that source.
     pub fn evaluate_condition_from(
@@ -1750,7 +1988,7 @@ impl Game {
                 let opponents = names_opponent(filter);
                 self.battlefield.groups.iter().any(|g| {
                     (g.state.controller.0 == controller) != opponents
-                        && self.matches_filter_static(g, filter, controller)
+                        && self.matches_condition_filter(g, filter, controller, source)
                 })
             }
             Condition::ControlCount { filter, cmp, count } => {
@@ -1758,7 +1996,7 @@ impl Game {
                 let mut total = 0i64;
                 for g in &self.battlefield.groups {
                     if (g.state.controller.0 == controller) != opponents
-                        && self.matches_filter_static(g, filter, controller)
+                        && self.matches_condition_filter(g, filter, controller, source)
                     {
                         if let Some(n) = g.qty.to_i64() {
                             total += n;
@@ -1811,6 +2049,83 @@ impl Game {
                     .or_else(|| self.lki.get(id).map(|s| s.state.had_to_attack))
                     .unwrap_or(false)
             }),
+            Condition::AllTriggerConditionsThisTurn => {
+                if self.turn_events.0 != self.turn_number {
+                    return false;
+                }
+                let Some(stack_gid) = source else {
+                    return false;
+                };
+                let Some(run) = self.stack.find(stack_gid) else {
+                    return false;
+                };
+                let ObjectKind::Ability(ab) = &run.state.kind else {
+                    return false;
+                };
+                let Some(mtg_ir::Ability::Triggered(ta)) = &ab.ability else {
+                    return false;
+                };
+                let branches: &[EventPattern] = match &ta.trigger {
+                    Trigger::Event {
+                        event: EventPattern::AnyOf(list),
+                        ..
+                    } => list,
+                    Trigger::Event { event, .. } => std::slice::from_ref(event),
+                    _ => return false,
+                };
+                let dummy = ObjectState::new_token(
+                    crate::catalog::TokenDef::new("Trigger", vec![], None, None),
+                    PlayerId(controller),
+                );
+                branches.iter().all(|branch| {
+                    self.turn_events.1.iter().any(|ev| {
+                        self.matches_event_pattern(
+                            branch,
+                            ab.source_group_id,
+                            controller,
+                            &dummy,
+                            ev,
+                        )
+                        .is_some()
+                    })
+                })
+            }
+            Condition::ChoseWord(word) => source.is_some_and(|id| {
+                self.battlefield
+                    .find(id)
+                    .map(|g| &g.state)
+                    .or_else(|| self.lki.get(id).map(|s| &s.state))
+                    .is_some_and(|state| self.chose_word(state, word))
+            }),
+            Condition::PaidAsEntered => source.is_some_and(|id| {
+                self.battlefield
+                    .find(id)
+                    .map(|g| &g.state)
+                    .or_else(|| self.lki.get(id).map(|s| &s.state))
+                    .is_some_and(|state| {
+                        matches!(state.chosen, Some(mtg_ir::ChosenValue::Paid { paid: true }))
+                    })
+            }),
+            Condition::AbilityResolvedThisTurn(n) => {
+                if self.ability_resolutions_this_turn.0 != self.turn_number {
+                    return false;
+                }
+                let Some(stack_gid) = source else {
+                    return false;
+                };
+                let Some(run) = self.stack.find(stack_gid) else {
+                    return false;
+                };
+                let ObjectKind::Ability(ab) = &run.state.kind else {
+                    return false;
+                };
+                let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
+                self.ability_resolutions_this_turn
+                    .1
+                    .get(&key)
+                    .copied()
+                    .is_some_and(|count| count == *n)
+            }
         }
     }
 
@@ -1845,7 +2160,9 @@ impl Game {
             Value::Property { .. }
             | Value::Count(_)
             | Value::OtherSpellsCastThisTurn
+            | Value::CreaturesAttackedThisTurn
             | Value::GreatestPower(_)
+            | Value::ChosenAmount
             | Value::CardsDrawnThisTurn(_) => 0,
         }
     }
@@ -1860,6 +2177,8 @@ impl Game {
             supertypes: chars.supertypes,
             subtypes: chars.subtypes,
             colors: chars.colors,
+            power: chars.power,
+            toughness: chars.toughness,
         })
     }
 
@@ -1954,6 +2273,41 @@ impl Game {
                 .any(|f| self.snapshot_matches_filter(snapshot, f, source_gid, source_controller)),
             Filter::Not(inner) => {
                 !self.snapshot_matches_filter(snapshot, inner, source_gid, source_controller)
+            }
+            Filter::CreatedWithSource => snapshot.state.put_with == Some(source_gid),
+            Filter::ChosenColor => {
+                match self
+                    .battlefield
+                    .find(source_gid)
+                    .and_then(|g| g.state.chosen)
+                {
+                    Some(mtg_ir::ChosenValue::Color { color: c }) => self.snapshot_matches_filter(
+                        snapshot,
+                        &Filter::Color(c),
+                        source_gid,
+                        source_controller,
+                    ),
+                    _ => false,
+                }
+            }
+            // The power and toughness the object had in play, after every layer (rule 611.3c).
+            Filter::PropertyCompare { prop, cmp, value }
+                if snapshot.types.as_ref().is_some_and(|t| {
+                    matches!(prop, mtg_ir::obj_ref::ObjProperty::Power) && t.power.is_some()
+                        || matches!(prop, mtg_ir::obj_ref::ObjProperty::Toughness)
+                            && t.toughness.is_some()
+                }) =>
+            {
+                let types = snapshot.types.as_ref();
+                let actual = match prop {
+                    mtg_ir::obj_ref::ObjProperty::Power => types.and_then(|t| t.power),
+                    _ => types.and_then(|t| t.toughness),
+                }
+                .unwrap_or(0);
+                let mtg_ir::obj_ref::Value::Fixed(wanted) = &**value else {
+                    return false;
+                };
+                cmp.compare_i64(i64::from(actual), wanted.to_i64().unwrap_or(0))
             }
             Filter::PropertyCompare { .. }
             | Filter::DealtDamageThisTurn
@@ -2119,7 +2473,11 @@ impl Game {
             }
 
             // Auto-pick only when there is exactly one legal choice and the ability is not optional
-            if !pt.ability.optional && legal_choices.iter().all(|c| c.len() == 1) {
+            let opponent_picks = target_specs
+                .iter()
+                .any(|s| s.chooser != mtg_ir::target::TargetChooser::Controller);
+            if !opponent_picks && !pt.ability.optional && legal_choices.iter().all(|c| c.len() == 1)
+            {
                 let chosen_targets: Vec<TargetChoice> =
                     legal_choices.into_iter().map(|c| c[0]).collect();
                 self.put_triggered_ability_on_stack_with_targets(pt, chosen_targets);
@@ -2127,16 +2485,18 @@ impl Game {
             }
 
             // Otherwise, controller must choose targets
-            let req = DecisionRequest::ChooseTargets {
-                seat: pt.controller,
-                spell_group_id: pt.source_group_id,
-                targets: target_specs,
-                legal_choices,
-                current: Vec::new(),
-                cancellable: false,
+            let asker = crate::target_choice::Asker {
                 source_name: self.pending_trigger_source_name(&pt),
                 text: self.pending_trigger_text(&pt),
             };
+            let req = self.targets_request(
+                pt.controller,
+                pt.source_group_id,
+                target_specs,
+                legal_choices,
+                false,
+                asker,
+            );
             self.pending_trigger = Some(pt);
             self.pending_request = Some(req.clone());
             return Some(req);
@@ -2194,7 +2554,11 @@ impl Game {
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
         self.consecutive_passes = 0;
-        self.priority_player = Some(self.active_player);
+        // Triggers go on the stack as a player would receive priority, and that player still
+        // receives it afterwards (rule 117.5).
+        if self.priority_player.is_none() {
+            self.priority_player = Some(self.active_player);
+        }
     }
 
     /// Puts a single triggered ability onto the stack (rules 603.3, 603.3d, 605.1b).

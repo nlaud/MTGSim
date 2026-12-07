@@ -1,0 +1,45 @@
+rule 605.1b
+rule 605.3a
+rule 605.3b
+rule 605.4a
+rule 605.5a
+title A triggered mana ability resolves at once, a targeted ability that makes mana is not a mana ability, and mana abilities can be used while paying
+
+card "Test Forest" Land - Forest
+card "Test Boost" {1}{G} Enchantment: Whenever you tap a land for mana, add {G}.
+card "Test Sprite" {G} Creature - Sprite 1/1
+card "Test Sapling" {G}{G} Creature - Treefolk 2/2
+card "Test Spring" {1} Artifact: {T}: Add {C}. Target creature gets +5/+2 until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a triggered mana ability adds its mana at once, without using the stack"
+    given seat 1 battlefield: Test Boost x1, Test Forest x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Forest
+    then the stack is empty
+    and seat 1 has 2 green mana
+
+test "a triggered mana ability adds mana when lands are tapped to pay for a spell"
+    given seat 1 battlefield: Test Boost x1, Test Forest x2
+    and seat 1 hand: Test Sapling x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sapling
+    and seat 1 pays automatically
+    then seat 1 has 2 green mana
+    when all pass
+    then seat 1 battlefield has Test Sapling x1
+
+test "a mana ability can be used while a spell is being paid for, and cannot be responded to"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear without paying
+    and seat 1 activates Test Forest
+    then the stack is empty
+    and seat 1 has 1 green mana
+
+test "an ability with a target is not a mana ability even if it makes mana"
+    given seat 1 battlefield: Test Spring x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spring targeting seat 1 "Test Bear"
+    then the stack has Test Spring

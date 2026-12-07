@@ -38,7 +38,7 @@ pub use mode::{Mode, ModeSelection, Modes};
 pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 pub use qty::Qty;
 pub use replacement::{
-    AsEntersChoice, DamageModification, DrawReplacementAction, LifeGainModification,
+    AsEntersChoice, ChosenValue, DamageModification, DrawReplacementAction, LifeGainModification,
     ReplacementEffect, ReplacementKind,
 };
 pub use target::{TargetFilter, TargetSpec};

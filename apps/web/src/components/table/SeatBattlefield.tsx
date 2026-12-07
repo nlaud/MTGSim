@@ -20,6 +20,8 @@ import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler, PendingPart } from './types';
+import { DivisionStepper } from './DivisionStepper';
+import type { DivisionControl } from './DivisionStepper';
 
 interface SeatBattlefieldProps {
   seatIndex: number;
@@ -54,6 +56,10 @@ interface SeatBattlefieldProps {
   /** The permanents picked for a cost on the board, each pile with how many of it. */
   pickedQty?: ReadonlyMap<GroupId, Qty> | undefined;
   clickableManaSourceIds?: GroupId[] | undefined;
+  /** The parts of a division among targets, on the tiles of the permanents that are targets. */
+  divisionByGroup?: ReadonlyMap<GroupId, DivisionControl> | undefined;
+  /** The part of a division that this seat takes as a target. */
+  seatDivision?: DivisionControl | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
@@ -116,6 +122,8 @@ export function SeatBattlefield({
   legalBlockerIds,
   selectedBlockerId,
   pickedQty,
+  divisionByGroup,
+  seatDivision,
   clickableManaSourceIds,
   activatableIds,
   attackTargetIds,
@@ -322,6 +330,7 @@ export function SeatBattlefield({
       tabIndex={isTarget ? 0 : undefined}
     >
       <b>{seatName}</b>
+      {seatDivision && <DivisionStepper control={seatDivision} />}
       {lifeDisplay}
       {manaPoolDisplay}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
@@ -365,6 +374,7 @@ export function SeatBattlefield({
           {isActivePlayer && <span className="sr-only">Active player</span>}
           {isMustDecide && <span className="sr-only">Must decide</span>}
           {leftBadge}
+          {seatDivision && <DivisionStepper control={seatDivision} />}
         </div>
         <div className="seat-stats">
           {lifeDisplay}
@@ -410,6 +420,7 @@ export function SeatBattlefield({
       isSelectedBlocker={selectedBlockerId === g.id && part === null}
       pickedQty={part === null ? pickedQty?.get(g.id) : undefined}
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
+      division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}

@@ -75,6 +75,15 @@ describe('boardPickOf', () => {
     expect(roomPick).toEqual({ kind: 'room', candidates: [], dungeon: 3, rooms: [1, 2] });
     if (!roomPick) throw new Error('no pick');
     expect(pickStatus(roomPick, new Map())).toBe('Choose the next room of the dungeon');
+    expect(
+      boardPickOf({
+        kind: 'chooseDamageSource',
+        seat: 0,
+        options: [3, 9],
+        sourceName: '',
+        text: '',
+      }),
+    ).toEqual({ kind: 'damageSource', candidates: [3, 9] });
     expect(boardPickOf(sacrifice)?.candidates).toEqual([1, 2]);
     expect(boardPickOf(crew)?.candidates).toEqual([1, 2]);
     expect(boardPickOf({ kind: 'mulligan', seat: 0, mulliganCount: 0 })).toBeNull();
@@ -132,5 +141,53 @@ describe('attackCostOf', () => {
     ]);
     expect(attackCostOf(costs, attacks)).toBe(4);
     expect(attackCostOf([], attacks)).toBe(0);
+  });
+});
+describe('the order of replacement effects', () => {
+  const event = { kind: 'draw', player: 0, count: '1' } as unknown as Extract<
+    DecisionRequest,
+    { kind: 'chooseReplacement' }
+  >['event'];
+  const option = (effectId: bigint, source: number | null) => ({
+    effectId,
+    description: 'The damage is doubled',
+    sourceName: 'Test Amplifier',
+    source,
+  });
+
+  it('is picked by clicking the sources when each effect has its own permanent', () => {
+    const pick = boardPickOf({
+      kind: 'chooseReplacement',
+      seat: 0,
+      event,
+      options: [option(1n, 7), option(2n, 9)],
+    });
+    expect(pick).toEqual({
+      kind: 'replacement',
+      candidates: [7, 9],
+      optionOf: new Map([
+        [7, 0],
+        [9, 1],
+      ]),
+    });
+    if (pick === null) throw new Error('expected a pick');
+    expect(pickStatus(pick, new Map())).toContain('click the permanent');
+  });
+
+  it('is listed in a dialog when a source has no tile or has two of the effects', () => {
+    const noTile = boardPickOf({
+      kind: 'chooseReplacement',
+      seat: 0,
+      event,
+      options: [option(1n, 7), option(2n, null)],
+    });
+    const twice = boardPickOf({
+      kind: 'chooseReplacement',
+      seat: 0,
+      event,
+      options: [option(1n, 7), option(2n, 7)],
+    });
+    expect(noTile).toBeNull();
+    expect(twice).toBeNull();
   });
 });

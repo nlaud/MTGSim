@@ -57,6 +57,8 @@ pub struct PendingCast {
     pub face_index: Option<usize>,
     pub is_fused: bool,
     pub is_prototyped: bool,
+    /// How the divided amount of the spell is split among its targets (rule 601.2d).
+    pub division: Vec<u32>,
 }
 
 /// Events recorded in the game event log.
@@ -256,6 +258,20 @@ pub struct Game {
     /// Whether the last change to the stack was an object resolving.
     pub stack_just_resolved: bool,
     pub game_events: Vec<GameEvent>,
+    /// Events seen during the current turn `(turn_number, events)`, for rule 603.1b.
+    pub turn_events: (u32, Vec<GameEvent>),
+    /// Who controlled each permanent when triggers were last collected, to notice a change of
+    /// control (rule 603.10d).
+    pub controllers_seen: std::collections::HashMap<GroupId, usize>,
+    /// While an "exile until" effect exiles its objects: the permanent that holds them
+    /// (rule 610.3).
+    pub exile_hold: Option<GroupId>,
+    /// Cost changes that wait for the next spell their player casts: the seat and the
+    /// continuous effect (rule 611.2f).
+    pub next_spell_effects: Vec<(usize, crate::continuous::EffectId)>,
+    /// How many times each ability `(source_group_id, ability_index)` has resolved in the current
+    /// turn `(turn_number, counts)`, for rule 603.7h.
+    pub ability_resolutions_this_turn: (u32, std::collections::HashMap<(GroupId, usize), u32>),
     pub declared_attackers_this_step: bool,
     pub declared_blockers_this_step: bool,
     /// The defending players who have declared their blockers this combat, in the order they
@@ -283,6 +299,9 @@ pub struct Game {
     pub next_effect_id: u64,
     pub next_replacement_id: u64,
     pub next_timestamp: u64,
+    /// While set, permanents that need a timestamp wait, so that several that get one at the same
+    /// moment are ordered together (rule 613.7m).
+    pub stamping_held: bool,
     pub characteristics_generation: u64,
     pub characteristics_cache: std::cell::RefCell<CharacteristicsCache>,
     pub pending_replacement: Option<crate::replacement::PendingReplacementChoice>,
@@ -303,11 +322,26 @@ pub struct Game {
     pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
+    /// Permanents that have entered at the same time as one that waits for a choice, in the
+    /// order their replacement effects are applied (rule 614.12b).
+    pub enter_queue: Vec<(GroupId, usize)>,
+    /// While true, entering permanents wait in `enter_queue`, so that every permanent of an
+    /// effect that moves several at once has left its old zone before any choice is asked
+    /// (rule 614.13a).
+    pub enter_hold: bool,
+    /// The source each prevention shield with a chosen source of damage applies to, by the id of
+    /// its replacement record (rule 609.7a).
+    pub shield_sources: Vec<(u64, crate::replacement::ShieldSource)>,
+    /// The permanent each prevention shield made for one of several untargeted creatures
+    /// protects, by the id of its replacement record (rule 615.11).
+    pub shield_targets: Vec<(u64, GroupId)>,
     /// What each copy effect copied, so the table can show the art of the copied object.
     pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
     /// A copy of a spell or ability on the stack whose controller may choose new targets for it
     /// (rule 707.10c).
     pub pending_retarget: Option<GroupId>,
+    /// A target choice that an opponent finishes (rules 601.7 and 602.3).
+    pub target_stage: Option<crate::target_choice::TargetStage>,
     pub blocked_attackers: std::collections::HashSet<GroupId>,
 
     /// Loop recording state for decision shortcuts (rule 733).
@@ -332,6 +366,12 @@ pub struct Game {
     /// ability that was answered yes and now resolves.
     pub pending_optional: Option<GroupId>,
     pub optional_accepted: Option<GroupId>,
+    /// Multi-player simultaneous discard queued during resolution (rule 608.2e).
+    pub pending_apnap_discard: Option<crate::resolution::PendingApnapDiscard>,
+    /// An exiled card offered to be cast during resolution (rule 608.2g).
+    pub pending_resolution_cast: Option<(usize, GroupId, bool)>,
+    /// A pending PayUnless or PayWard request saved while choosing mana colors (rule 608.2g).
+    pub pending_after_color: Option<Box<DecisionRequest>>,
     pub log_events: Vec<LogEvent>,
 }
 
@@ -375,6 +415,11 @@ impl Clone for Game {
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
             game_events: self.game_events.clone(),
+            turn_events: self.turn_events.clone(),
+            controllers_seen: self.controllers_seen.clone(),
+            exile_hold: self.exile_hold,
+            next_spell_effects: self.next_spell_effects.clone(),
+            ability_resolutions_this_turn: self.ability_resolutions_this_turn.clone(),
             declared_attackers_this_step: self.declared_attackers_this_step,
             declared_blockers_this_step: self.declared_blockers_this_step,
             blockers_declared_by: self.blockers_declared_by.clone(),
@@ -395,6 +440,7 @@ impl Clone for Game {
             next_effect_id: self.next_effect_id,
             next_replacement_id: self.next_replacement_id,
             next_timestamp: self.next_timestamp,
+            stamping_held: self.stamping_held,
             characteristics_generation: self.characteristics_generation,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: self.pending_replacement.clone(),
@@ -405,8 +451,13 @@ impl Clone for Game {
             companion_used: self.companion_used.clone(),
             pending_command_zone: self.pending_command_zone.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
+            enter_queue: self.enter_queue.clone(),
+            enter_hold: self.enter_hold,
+            shield_sources: self.shield_sources.clone(),
+            shield_targets: self.shield_targets.clone(),
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
+            target_stage: self.target_stage.clone(),
             blocked_attackers: self.blocked_attackers.clone(),
             loop_recorder: self.loop_recorder.clone(),
             loop_detector: self.loop_detector.clone(),
@@ -420,6 +471,9 @@ impl Clone for Game {
             activation_crew: self.activation_crew.clone(),
             pending_optional: self.pending_optional,
             optional_accepted: self.optional_accepted,
+            pending_apnap_discard: self.pending_apnap_discard.clone(),
+            pending_resolution_cast: self.pending_resolution_cast,
+            pending_after_color: self.pending_after_color.clone(),
             log_events: self.log_events.clone(),
         }
     }
@@ -519,6 +573,11 @@ impl Game {
             combat_damage_events: Vec::new(),
             stack_just_resolved: false,
             game_events: Vec::new(),
+            turn_events: (0, Vec::new()),
+            controllers_seen: std::collections::HashMap::new(),
+            exile_hold: None,
+            next_spell_effects: Vec::new(),
+            ability_resolutions_this_turn: (0, std::collections::HashMap::new()),
             declared_attackers_this_step: false,
             declared_blockers_this_step: false,
             blockers_declared_by: Vec::new(),
@@ -539,6 +598,7 @@ impl Game {
             next_effect_id: 1,
             next_replacement_id: 1,
             next_timestamp: 1,
+            stamping_held: false,
             characteristics_generation: 1,
             characteristics_cache: std::cell::RefCell::new(CharacteristicsCache::default()),
             pending_replacement: None,
@@ -549,8 +609,13 @@ impl Game {
             companion_used: vec![false; player_count],
             pending_command_zone: None,
             pending_enter_copy: None,
+            enter_queue: Vec::new(),
+            enter_hold: false,
+            shield_sources: Vec::new(),
+            shield_targets: Vec::new(),
             copy_art: Vec::new(),
             pending_retarget: None,
+            target_stage: None,
             blocked_attackers: std::collections::HashSet::new(),
             loop_recorder: crate::loops::LoopRecorder::default(),
             loop_detector: crate::loops::MandatoryLoopDetector::new(),
@@ -564,6 +629,9 @@ impl Game {
             activation_crew: None,
             pending_optional: None,
             optional_accepted: None,
+            pending_apnap_discard: None,
+            pending_resolution_cast: None,
+            pending_after_color: None,
             log_events: Vec::new(),
         };
 
@@ -608,9 +676,36 @@ impl Game {
     }
 
     pub fn bump_characteristics_generation(&mut self) {
+        if !self.stamping_held {
+            self.stamp_new_permanents();
+        }
         self.characteristics_generation = self.characteristics_generation.wrapping_add(1);
         if let Ok(mut cache) = self.characteristics_cache.try_borrow_mut() {
             cache.entries.clear();
+        }
+    }
+
+    /// Gives each permanent that has no place in the timestamp order yet one (rule 613.7d).
+    /// Permanents that arrive at the same time are ordered by the active player first and the
+    /// others in turn order (rule 613.7m).
+    fn stamp_new_permanents(&mut self) {
+        let players = self.players.len().max(1);
+        let active = self.active_player;
+        let mut fresh: Vec<(usize, usize)> = self
+            .battlefield
+            .groups
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| g.state.timestamp.0 == 0)
+            .map(|(i, g)| {
+                let owner = self.effective_controller(g);
+                ((owner + players - active % players) % players, i)
+            })
+            .collect();
+        fresh.sort();
+        for (_, index) in fresh {
+            let stamp = self.gen_timestamp();
+            self.battlefield.groups[index].state.timestamp = crate::object::Stamp(stamp);
         }
     }
 
@@ -645,11 +740,21 @@ impl Game {
                 }
             }
 
-            let all = crate::layers::compute_battlefield_characteristics(
+            let tops: Vec<Option<ComputedCharacteristics>> = self
+                .players
+                .iter()
+                .map(|p| {
+                    p.graveyard.runs.first().map(|g| {
+                        ComputedCharacteristics::from_base(&g.state, self.catalog.as_ref())
+                    })
+                })
+                .collect();
+            let all = crate::layers::compute_battlefield_characteristics_with(
                 &self.battlefield.groups,
                 &self.continuous_effects,
                 self.catalog.as_ref(),
                 &self.life_totals(),
+                &tops,
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -890,6 +995,18 @@ impl Game {
         }
     }
 
+    /// The player who cast a spell or activated an ability receives priority again (rule 117.3c).
+    /// An action taken while a spell or ability resolves leaves it to the active player, who
+    /// receives priority when that resolution is over (rule 117.3b).
+    pub(crate) fn give_priority_after_action(&mut self, seat: usize) {
+        self.consecutive_passes = 0;
+        self.priority_player = Some(if self.pending_resolution.is_some() {
+            self.active_player
+        } else {
+            seat
+        });
+    }
+
     pub fn pin(&mut self, zone: ZoneId, group_id: GroupId) -> Option<GroupId> {
         let new_id = self.gen_group_id();
         let pinned = match zone {
@@ -910,14 +1027,28 @@ impl Game {
         let saved_log_len = self.log_events.len();
         let old_req = self.pending_request.clone();
         // Recording decisions and concessions do not answer the pending request.
-        let answers_request = !matches!(
-            decision,
-            Decision::StartRecording | Decision::StopRecording | Decision::Concede { .. }
-        );
+        // A mana ability activated while a player decides whether to pay leaves that question
+        // pending (rule 608.2g).
+        let keeps_question = matches!(decision, Decision::ActivateAbility { .. })
+            && matches!(
+                old_req,
+                Some(DecisionRequest::PayUnless { .. } | DecisionRequest::PayWard { .. })
+            );
+        let answers_request = !keeps_question
+            && !matches!(
+                decision,
+                Decision::StartRecording | Decision::StopRecording | Decision::Concede { .. }
+            );
         let result = self.apply(decision);
         match result {
             Ok(()) => {
-                if answers_request && self.pending_request == old_req {
+                if answers_request
+                    && self.pending_request == old_req
+                    && self
+                        .pending_resolution
+                        .as_ref()
+                        .is_none_or(|r| r.context.pending_repeat.is_none())
+                {
                     self.pending_request = None;
                 }
             }
@@ -967,7 +1098,13 @@ impl Game {
             Decision::AssignCombatDamage { assignments } => {
                 self.apply_assign_combat_damage(assignments)
             }
-            Decision::Discard { card_ids } => self.apply_discard(card_ids),
+            Decision::Discard { card_ids } => {
+                if self.pending_apnap_discard.is_some() {
+                    self.apply_resolution_discard(card_ids)
+                } else {
+                    self.apply_discard(card_ids)
+                }
+            }
             Decision::CreateTokens {
                 seat,
                 definition,
@@ -995,8 +1132,14 @@ impl Game {
             Decision::ChooseDungeon { card_id } => self.apply_choose_dungeon(card_id),
             Decision::ChooseRoom { room } => self.apply_choose_room(room),
             Decision::ChooseCopy { choice } => self.apply_choose_copy(choice),
+            Decision::ChooseDamageSource { source } => self.apply_choose_damage_source(source),
+            Decision::ChooseNamed { choice } => self.apply_choose_named(choice),
+            Decision::ChooseGraveyardCards { choices } => {
+                self.apply_choose_graveyard_cards(choices)
+            }
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
             Decision::ChooseX { x_value } => self.apply_choose_x(x_value),
+            Decision::ChooseDivision { parts } => self.apply_choose_division(parts),
             Decision::ChooseSacrifice { choices } => self.apply_choose_sacrifice(choices),
             Decision::ChooseCrew { choices } => self.apply_choose_crew(choices),
             Decision::ChooseOptional { accept } => self.apply_choose_optional(accept),

@@ -15,6 +15,7 @@ pub(crate) fn parse_pump_and_keywords(
     let mut toughness_mod = 0i32;
     let mut keywords = Vec::new();
     let mut has_duration = false;
+    let mut x_pt: Option<(i32, bool, i32, bool)> = None;
 
     while stream.has_more() {
         if stream.match_word("until") && stream.match_word("end") {
@@ -26,6 +27,17 @@ pub(crate) fn parse_pump_and_keywords(
         let _ = stream.match_word("and");
 
         if stream.match_word("gets") || stream.match_word("get") {
+            if let Some(Token::PtX {
+                power,
+                power_is_x,
+                toughness,
+                toughness_is_x,
+            }) = stream.peek_token()
+            {
+                x_pt = Some((*power, *power_is_x, *toughness, *toughness_is_x));
+                stream.next();
+                continue;
+            }
             if let Some(Token::Pt(p, t)) = stream.peek_token() {
                 power_mod = *p;
                 toughness_mod = *t;
@@ -98,6 +110,21 @@ pub(crate) fn parse_pump_and_keywords(
             format!("pump without \"until end of turn\": \"{clause}\"")
         };
         return Err(ParseError::Unparsed(msg));
+    }
+
+    if let Some((power, power_is_x, toughness, toughness_is_x)) = x_pt {
+        if !keywords.is_empty() || power_mod != 0 || toughness_mod != 0 {
+            return Err(ParseError::Unparsed(
+                "pump with X and other changes".to_string(),
+            ));
+        }
+        return Ok(VerbAst::PumpByX {
+            target,
+            power,
+            power_is_x,
+            toughness,
+            toughness_is_x,
+        });
     }
 
     Ok(VerbAst::PumpAndKeywords {

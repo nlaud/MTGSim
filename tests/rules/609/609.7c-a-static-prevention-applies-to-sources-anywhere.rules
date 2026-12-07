@@ -1,0 +1,38 @@
+rule 609.7c
+title A static prevention of damage from sources with a property applies to permanents and to sources that are not on the battlefield
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Blue Bolt" {U} Instant: ~ deals 3 damage to any target.
+card "Test Aegis" {W} Enchantment: Prevent all damage that red sources would deal to you.
+card "Test Red Imp" {R} Creature - Imp 2/2: Haste
+
+test "damage from a red spell on the stack is prevented"
+    given seat 1 battlefield: Test Aegis x1
+    and seat 2 hand: Test Red Bolt x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Bolt targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "damage from a spell that is not red is not prevented"
+    given seat 1 battlefield: Test Aegis x1
+    and seat 2 hand: Test Blue Bolt x1
+    and seat 2 battlefield: Test Island x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Blue Bolt targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 17
+
+test "combat damage from a red permanent is prevented"
+    given seat 1 battlefield: Test Aegis x1
+    and seat 2 battlefield: Test Red Imp x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Red Imp against seat 1
+    and all pass
+    and all pass
+    then seat 1 life is 20

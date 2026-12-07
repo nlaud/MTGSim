@@ -62,6 +62,8 @@ pub enum CastBlock {
     NoLegalTargets,
     /// An additional cost, such as a sacrifice, cannot be paid.
     CannotPayCost,
+    /// A rule or effect prohibits casting this spell (rule 601.3).
+    Prohibited,
 }
 
 /// A card in the hand that cannot be played or cast now, and why.
@@ -126,6 +128,10 @@ pub enum DecisionRequest {
         /// chosen mode a line, so the player sees what the targets are for. Empty when unknown.
         #[serde(default)]
         text: String,
+        /// The controller of the spell or ability, when the question is put to an opponent
+        /// who picks some of its targets (rules 601.7 and 602.3).
+        #[serde(default)]
+        asked_for: Option<usize>,
     },
     PayMana {
         seat: usize,
@@ -213,6 +219,26 @@ pub enum DecisionRequest {
         source_name: String,
         /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
         /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+        /// Whether the amount is life that a permanent pays as it enters the battlefield
+        /// (rule 607.2g), not a value of X.
+        #[serde(default)]
+        pays_life: bool,
+    },
+    /// Division of an amount among the targets of a spell as it is cast: damage or counters
+    /// split so that each target gets at least 1 (rule 601.2d).
+    ChooseDivision {
+        seat: usize,
+        spell_group_id: GroupId,
+        /// The amount to divide.
+        total: u32,
+        /// The targets that share it, in the order of the parts of the answer.
+        targets: Vec<TargetChoice>,
+        #[serde(default)]
+        cancellable: bool,
+        #[serde(default)]
+        source_name: String,
         #[serde(default)]
         text: String,
     },
@@ -366,6 +392,54 @@ pub enum DecisionRequest {
         dungeon: GroupId,
         options: Vec<usize>,
     },
+    /// An effect needs a source of damage chosen as it is created: a permanent, or a spell on
+    /// the stack (rule 609.7a). The player clicks it on the table.
+    ChooseDamageSource {
+        seat: usize,
+        /// The permanents and spells that can be chosen.
+        options: Vec<GroupId>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        #[serde(default)]
+        text: String,
+    },
+    /// A permanent that enters with an "as this enters, choose" ability: its controller picks
+    /// one of the options, and the permanent's linked abilities refer to it (rule 607.2d).
+    ChooseNamed {
+        seat: usize,
+        /// The permanent that is entering.
+        object: GroupId,
+        options: Vec<mtg_ir::ChosenValue>,
+        /// The words of a choice between words, in the order of the options (rule 607.2f).
+        #[serde(default)]
+        words: Vec<String>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
+    /// A permanent that enters exiles cards of its choice from its controller's graveyard: any
+    /// number of the options (rule 614.13a). The cards have no tile on the table, so a dialog
+    /// lists them.
+    ChooseGraveyardCards {
+        seat: usize,
+        /// The permanent that is entering.
+        object: GroupId,
+        /// The cards that can be chosen: never one that enters the battlefield with it.
+        options: Vec<GroupId>,
+        /// The name of the spell, or of the source of the ability, that asks.
+        #[serde(default)]
+        source_name: String,
+        /// The rules text of the spell or ability that asks, one ability or chosen mode a line.
+        /// Empty when unknown.
+        #[serde(default)]
+        text: String,
+    },
     GameOver(GameOver),
 }
 
@@ -403,11 +477,15 @@ impl DecisionRequest {
             DecisionRequest::ChooseReplacement { seat, .. } => Some(*seat),
             DecisionRequest::ChooseModes { seat, .. } => Some(*seat),
             DecisionRequest::ChooseX { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseDivision { seat, .. } => Some(*seat),
             DecisionRequest::ChooseSacrifice { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCrew { seat, .. } => Some(*seat),
             DecisionRequest::ChooseOptional { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseNamed { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseGraveyardCards { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseDamageSource { seat, .. } => Some(*seat),
             DecisionRequest::ChooseLegend { seat, .. } => Some(*seat),
             DecisionRequest::ChooseAttachment { seat, .. } => Some(*seat),
             DecisionRequest::ChooseAttackTarget { seat, .. } => Some(*seat),
@@ -431,6 +509,9 @@ impl DecisionRequest {
             | DecisionRequest::ChooseX {
                 source_name, text, ..
             }
+            | DecisionRequest::ChooseDivision {
+                source_name, text, ..
+            }
             | DecisionRequest::ChooseSacrifice {
                 source_name, text, ..
             }
@@ -445,6 +526,15 @@ impl DecisionRequest {
             }
             | DecisionRequest::ChooseCopy {
                 source_name, text, ..
+            }
+            | DecisionRequest::ChooseDamageSource {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseNamed {
+                source_name, text, ..
+            }
+            | DecisionRequest::ChooseGraveyardCards {
+                source_name, text, ..
             } => Some((source_name, text)),
             _ => None,
         }
@@ -457,6 +547,7 @@ impl DecisionRequest {
             | DecisionRequest::PayMana { cancellable, .. }
             | DecisionRequest::ChooseModes { cancellable, .. }
             | DecisionRequest::ChooseX { cancellable, .. }
+            | DecisionRequest::ChooseDivision { cancellable, .. }
             | DecisionRequest::ChooseSacrifice { cancellable, .. }
             | DecisionRequest::ChooseCrew { cancellable, .. }
             | DecisionRequest::ChooseFace { cancellable, .. } => *cancellable,
@@ -509,6 +600,10 @@ pub struct ReplacementOption {
     pub effect_id: u64,
     pub description: String,
     pub source_name: String,
+    /// The permanent or object that generates the effect when it is on the table, so that the
+    /// player picks it there (rule 616.1). Empty for an emblem or an effect of a resolved spell.
+    #[serde(default)]
+    pub source: Option<GroupId>,
 }
 
 /// A decision submitted by a player or sandbox tool.
@@ -605,6 +700,10 @@ pub enum Decision {
     ChooseX {
         x_value: Qty,
     },
+    /// Divides the amount of a spell among its targets, one part for each (rule 601.2d).
+    ChooseDivision {
+        parts: Vec<u32>,
+    },
     /// Chooses permanents to sacrifice for a sacrifice cost.
     ChooseSacrifice {
         choices: Vec<(GroupId, Qty)>,
@@ -628,6 +727,21 @@ pub enum Decision {
     /// Chooses the permanent a copy enters as, or `None` to enter as itself (rule 614.12).
     ChooseCopy {
         choice: Option<GroupId>,
+    },
+    /// The source of damage an effect asks for, a permanent or a spell on the stack
+    /// (rule 609.7a).
+    ChooseDamageSource {
+        source: GroupId,
+    },
+    /// The cards a `ChooseGraveyardCards` request exiles: none, or any of its options
+    /// (rule 614.13a).
+    ChooseGraveyardCards {
+        choices: Vec<GroupId>,
+    },
+    /// Picks one of the options of a `ChooseNamed` request, by its place in the list
+    /// (rule 607.2d).
+    ChooseNamed {
+        choice: usize,
     },
     /// The legendary permanent to keep: one object of this pile stays (rule 704.5j).
     ChooseLegend {
@@ -712,6 +826,7 @@ mod tests {
                 cancellable: true,
                 source_name: String::new(),
                 text: String::new(),
+                asked_for: None,
             },
             DecisionRequest::ChooseModes {
                 seat: 0,
@@ -727,6 +842,16 @@ mod tests {
                 spell_group_id: gid(1),
                 min: Qty::ZERO,
                 max: None,
+                cancellable: true,
+                source_name: String::new(),
+                text: String::new(),
+                pays_life: false,
+            },
+            DecisionRequest::ChooseDivision {
+                seat: 0,
+                spell_group_id: gid(1),
+                total: 2,
+                targets: Vec::new(),
                 cancellable: true,
                 source_name: String::new(),
                 text: String::new(),
@@ -767,6 +892,7 @@ mod tests {
             cancellable: false,
             source_name: String::new(),
             text: String::new(),
+            asked_for: None,
         };
         assert!(!mandatory_targets.cancellable());
     }
@@ -856,6 +982,21 @@ mod tests {
                 seat: 0,
                 object: gid(1),
                 candidates: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseNamed {
+                seat: 0,
+                object: gid(1),
+                options: Vec::new(),
+                words: Vec::new(),
+                source_name: String::new(),
+                text: String::new(),
+            },
+            DecisionRequest::ChooseGraveyardCards {
+                seat: 0,
+                object: gid(1),
+                options: Vec::new(),
                 source_name: String::new(),
                 text: String::new(),
             },

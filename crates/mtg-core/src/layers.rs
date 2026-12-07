@@ -35,7 +35,22 @@ pub fn compute_battlefield_characteristics(
     catalog: &dyn CardCatalog,
     life: &[i64],
 ) -> HashMap<GroupId, ComputedCharacteristics> {
+    compute_battlefield_characteristics_with(battlefield, continuous_effects, catalog, life, &[])
+}
+
+/// Like [`compute_battlefield_characteristics`], and also knows the card on top of each player's
+/// graveyard (in seat order), which effects that give "the full text" of it need (rule 612.6).
+pub fn compute_battlefield_characteristics_with(
+    battlefield: &[Group],
+    continuous_effects: &[ContinuousEffectRecord],
+    catalog: &dyn CardCatalog,
+    life: &[i64],
+    graveyard_tops: &[Option<ComputedCharacteristics>],
+) -> HashMap<GroupId, ComputedCharacteristics> {
     let mut current_chars = HashMap::new();
+    // Records that came from a static ability that is replaced in an early layer, but whose
+    // effect on later layers stays (rule 612.6).
+    let mut deferred: Vec<ContinuousEffectRecord> = Vec::new();
 
     // Initialize base values (Layer 1 base)
     for g in battlefield {
@@ -50,7 +65,7 @@ pub fn compute_battlefield_characteristics(
             effect_id: None,
             source_group: Some(g.id),
             source_name: Some(chars.name.clone()),
-            timestamp: g.state.timestamp,
+            timestamp: g.state.timestamp.0,
             characteristic: "base".to_string(),
             value_after: base_summary,
             duration: None,
@@ -86,7 +101,16 @@ pub fn compute_battlefield_characteristics(
         for src in battlefield {
             if let Some(src_chars) = current_chars.get(&src.id) {
                 let src_ctrl = src_chars.controller;
-                for ab in &src_chars.abilities {
+                for (ability_index, ab) in src_chars.abilities.iter().enumerate() {
+                    // A granted ability has the timestamp of the effect that granted it when that
+                    // is later than the object's own (rule 613.7a).
+                    let ability_stamp = src.state.timestamp.0.max(
+                        src_chars
+                            .ability_stamps
+                            .get(ability_index)
+                            .copied()
+                            .unwrap_or(0),
+                    );
                     if let Ability::Static(sa) = ab {
                         if let Some(ref cond) = sa.condition {
                             if !eval_condition(
@@ -100,11 +124,55 @@ pub fn compute_battlefield_characteristics(
                                 continue;
                             }
                         }
+                        let mut mods: Vec<ContinuousModification> = Vec::new();
                         for m in &sa.modifications {
+                            if matches!(m, ContinuousModification::FullTextOfTopGraveyardCreature) {
+                                // The full text of the creature card on top of the graveyard:
+                                // name, mana value, colors, power and toughness, and abilities.
+                                if layer == Layer::Text
+                                    && let Some(Some(top)) = graveyard_tops.get(src_ctrl)
+                                    && top.card_types.contains(&CardType::Creature)
+                                {
+                                    let ts = ability_stamp;
+                                    let mk = |modification| ContinuousEffectRecord {
+                                        id: EffectId(u64::MAX),
+                                        timestamp: ts,
+                                        source: src.id,
+                                        controller: src_ctrl,
+                                        duration: EffectDuration::WhileSourceOnBattlefield,
+                                        modification,
+                                        filter: Some(sa.filter.clone()),
+                                        condition: None,
+                                    };
+                                    layer_records.push(mk(ContinuousModification::SetName(
+                                        top.name.clone(),
+                                    )));
+                                    layer_records.push(mk(
+                                        ContinuousModification::ReplaceRulesText(
+                                            top.abilities.clone(),
+                                        ),
+                                    ));
+                                    deferred.push(mk(ContinuousModification::SetColors(
+                                        top.colors.clone(),
+                                    )));
+                                    if let (Some(p), Some(t)) = (top.power, top.toughness) {
+                                        deferred.push(mk(ContinuousModification::SetPt {
+                                            power: Value::Fixed(mtg_ir::Qty::from(i64::from(p))),
+                                            toughness: Value::Fixed(mtg_ir::Qty::from(i64::from(
+                                                t,
+                                            ))),
+                                        }));
+                                    }
+                                }
+                            } else {
+                                mods.push(m.clone());
+                            }
+                        }
+                        for m in &mods {
                             if m.layer() == layer {
                                 layer_records.push(ContinuousEffectRecord {
                                     id: EffectId(0),
-                                    timestamp: src.state.timestamp,
+                                    timestamp: ability_stamp,
                                     source: src.id,
                                     controller: src_ctrl,
                                     duration: EffectDuration::WhileSourceOnBattlefield,
@@ -124,49 +192,65 @@ pub fn compute_battlefield_characteristics(
             }
         }
 
-        // Apply layer records according to Rule 613.8 dependency resolution
-        let mut remaining = layer_records;
-        if remaining.len() == 1 {
-            apply_layer_record(&remaining[0], &mut current_chars, battlefield);
-        } else {
-            while !remaining.is_empty() {
-                let mut independent = Vec::new();
-                for (i, b) in remaining.iter().enumerate() {
-                    let mut depends = false;
-                    for (j, a) in remaining.iter().enumerate() {
-                        if i != j && effect_depends_on(b, a, &current_chars, battlefield, catalog) {
-                            depends = true;
-                            break;
+        for rec in &deferred {
+            if rec.modification.layer() == layer {
+                layer_records.push(rec.clone());
+            }
+        }
+
+        // Characteristic-defining abilities apply first in layers 2 to 6 (rule 613.3); the rest
+        // follow, each group in timestamp order with dependencies applied (rule 613.8).
+        let (defining, others): (Vec<_>, Vec<_>) = layer_records
+            .into_iter()
+            .partition(is_characteristic_defining);
+        for mut remaining in [defining, others] {
+            if remaining.is_empty() {
+                continue;
+            }
+            if remaining.len() == 1 {
+                apply_layer_record(&remaining[0], &mut current_chars, battlefield);
+            } else {
+                while !remaining.is_empty() {
+                    let mut independent = Vec::new();
+                    for (i, b) in remaining.iter().enumerate() {
+                        let mut depends = false;
+                        for (j, a) in remaining.iter().enumerate() {
+                            if i != j
+                                && effect_depends_on(b, a, &current_chars, battlefield, catalog)
+                            {
+                                depends = true;
+                                break;
+                            }
+                        }
+                        if !depends {
+                            independent.push(i);
                         }
                     }
-                    if !depends {
-                        independent.push(i);
+
+                    // Fast path: if all remaining effects are independent, apply in timestamp order (613.8b)
+                    if independent.len() == remaining.len() {
+                        remaining.sort_by_key(|rec| rec.timestamp);
+                        for rec in remaining {
+                            apply_layer_record(&rec, &mut current_chars, battlefield);
+                        }
+                        break;
                     }
+
+                    let chosen_idx = if !independent.is_empty() {
+                        *independent
+                            .iter()
+                            .min_by_key(|&&idx| remaining[idx].timestamp)
+                            .unwrap()
+                    } else {
+                        // Dependency loop: break with earliest timestamp (Rule 613.8b)
+                        (0..remaining.len())
+                            .min_by_key(|&idx| remaining[idx].timestamp)
+                            .unwrap()
+                    };
+
+                    let chosen_rec = remaining.remove(chosen_idx);
+                    apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
                 }
-
-                // Fast path: if all remaining effects are independent, apply in timestamp order (613.8b)
-                if independent.len() == remaining.len() {
-                    remaining.sort_by_key(|rec| rec.timestamp);
-                    for rec in remaining {
-                        apply_layer_record(&rec, &mut current_chars, battlefield);
-                    }
-                    break;
-                }
-
-                let chosen_idx = if !independent.is_empty() {
-                    *independent
-                        .iter()
-                        .min_by_key(|&&idx| remaining[idx].timestamp)
-                        .unwrap()
-                } else {
-                    // Dependency loop: break with earliest timestamp (Rule 613.8b)
-                    (0..remaining.len())
-                        .min_by_key(|&idx| remaining[idx].timestamp)
-                        .unwrap()
-                };
-
-                let chosen_rec = remaining.remove(chosen_idx);
-                apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
             }
         }
 
@@ -197,7 +281,7 @@ pub fn compute_battlefield_characteristics(
                                 effect_id: None,
                                 source_group: Some(g.id),
                                 source_name: Some("Counters".to_string()),
-                                timestamp: g.state.timestamp,
+                                timestamp: g.state.timestamp.0,
                                 characteristic: "Counters (+1/+1 / -1/-1)".to_string(),
                                 value_after: after_str,
                                 duration: None,
@@ -261,6 +345,17 @@ pub fn compute_characteristics(
         }
         chars
     }
+}
+
+/// Whether a record comes from a characteristic-defining ability that defines a type or a color
+/// (rule 604.3): a static ability that is about its own object and says what that object is.
+fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
+    rec.id.0 == 0
+        && matches!(rec.filter, Some(Filter::SelfRef))
+        && matches!(
+            rec.modification,
+            ContinuousModification::AddAllCreatureTypes | ContinuousModification::SetColors(_)
+        )
 }
 
 fn apply_layer_record(
@@ -333,6 +428,14 @@ fn apply_layer_record(
                 let chars = current_chars.get_mut(&g.id).unwrap();
                 let keywords_before = chars.keywords.clone();
                 apply_continuous_modification(chars, &chosen_rec.modification, eval_p, eval_t);
+                chars.ability_stamps.truncate(chars.abilities.len());
+                if matches!(
+                    chosen_rec.modification,
+                    ContinuousModification::AddAbility(_)
+                ) {
+                    chars.ability_stamps.resize(chars.abilities.len() - 1, 0);
+                    chars.ability_stamps.push(chosen_rec.timestamp);
+                }
                 let granted_keywords = chars
                     .keywords
                     .iter()
@@ -535,15 +638,33 @@ pub fn apply_continuous_modification(
         ContinuousModification::ChangeController(p) => {
             chars.controller = *p;
         }
+        ContinuousModification::SetName(name) => {
+            chars.name = name.clone();
+            chars.all_creature_names = false;
+        }
+        ContinuousModification::AddAllCreatureNames => {
+            chars.all_creature_names = true;
+        }
+        ContinuousModification::ReplaceRulesText(abilities) => {
+            chars.abilities = abilities.clone();
+            chars.keywords = abilities
+                .iter()
+                .filter_map(|a| match a {
+                    Ability::Keyword(k) => Some(*k),
+                    _ => None,
+                })
+                .collect();
+        }
+        ContinuousModification::FullTextOfTopGraveyardCreature
+        | ContinuousModification::SpellsCastGainKeyword(_)
+        | ContinuousModification::CastFromGraveyard { .. } => {}
         ContinuousModification::TextChange { from, to } => {
-            if chars.name.contains(from) {
-                chars.name = chars.name.replace(from, to);
-            }
             for st in &mut chars.subtypes {
                 if st == from {
                     *st = to.clone();
                 }
             }
+            change_words_in_abilities(&mut chars.abilities, from, to);
         }
         ContinuousModification::AddType(t) => {
             if !chars.card_types.contains(t) {
@@ -674,7 +795,18 @@ pub fn apply_continuous_modification(
         // limit is read from the ability when blockers are declared.
         ContinuousModification::CostReduction(_)
         | ContinuousModification::CostIncrease(_)
-        | ContinuousModification::CostReductionGeneric(_) => {}
+        | ContinuousModification::CostReductionGeneric(_)
+        | ContinuousModification::CantCastSpells(_)
+        | ContinuousModification::CastAsThoughFlash
+        | ContinuousModification::CastOnlyDuring(_)
+        | ContinuousModification::CastFromFaceDownExile
+        | ContinuousModification::DelayedWhenCastFromFaceDownExile(_)
+        | ContinuousModification::ActivationCostChange { .. }
+        | ContinuousModification::LoyaltyCostChange { .. }
+        | ContinuousModification::CantEnterBattlefield
+        | ContinuousModification::SpendManaAsAnyType
+        | ContinuousModification::TriggersAdditionalTime { .. }
+        | ContinuousModification::CantActivateAbilities { .. } => {}
         ContinuousModification::CantBeBlockedByMoreThanOne => {
             chars.cant_be_blocked_by_more_than_one = true;
         }
@@ -753,7 +885,16 @@ fn eval_val(
         | Value::EventAmount
         | Value::Property { .. }
         | Value::OtherSpellsCastThisTurn
+        | Value::CreaturesAttackedThisTurn
         | Value::CardsDrawnThisTurn(_) => 0,
+        Value::ChosenAmount => battlefield
+            .iter()
+            .find(|g| g.id == source)
+            .and_then(|g| match g.state.chosen {
+                Some(mtg_ir::ChosenValue::Amount { amount }) => Some(amount as i32),
+                _ => None,
+            })
+            .unwrap_or(0),
     }
 }
 
@@ -795,6 +936,17 @@ pub fn chars_match_filter(
         Filter::SelfRef => group.id == source_id,
         Filter::Attacking => group.state.attacking.is_some(),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
+        // The color the source chose as it entered (rule 607.2d); with no choice, nothing
+        // matches (rule 607.5a).
+        Filter::ChosenColor => match battlefield
+            .iter()
+            .find(|g| g.id == source_id)
+            .and_then(|s| s.state.chosen)
+        {
+            Some(mtg_ir::ChosenValue::Color { color: c }) => chars.colors.contains(&c),
+            _ => false,
+        },
+        Filter::CreatedWithSource => group.state.put_with == Some(source_id),
         Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::AttachedToSelf => {
             let src_attached = battlefield
@@ -820,11 +972,13 @@ pub fn chars_match_filter(
                 | Value::Property { .. }
                 | Value::Count(_)
                 | Value::OtherSpellsCastThisTurn
+                | Value::CreaturesAttackedThisTurn
                 | Value::CountMatching(_)
                 | Value::Sum(_, _)
                 | Value::Product(_, _)
                 | Value::Difference(_, _)
                 | Value::GreatestPower(_)
+                | Value::ChosenAmount
                 | Value::CardsDrawnThisTurn(_) => 0,
             };
             let actual = match prop {
@@ -925,6 +1079,10 @@ pub fn eval_condition(
         Condition::WasKicked => crate::game::Game::static_was_kicked(cond, source, battlefield),
         // Both depend on this turn's combat, which a static ability does not see.
         Condition::AttackedThisTurn | Condition::HadToAttack => false,
+        Condition::AllTriggerConditionsThisTurn
+        | Condition::AbilityResolvedThisTurn(_)
+        | Condition::PaidAsEntered
+        | Condition::ChoseWord(_) => false,
     }
 }
 
@@ -953,5 +1111,59 @@ fn char_summary(chars: &ComputedCharacteristics, layer: Layer) -> String {
             "cant_attack: {}, cant_block: {}",
             chars.cant_attack, chars.cant_block
         ),
+    }
+}
+
+/// Replaces a color word or a land type word that the abilities use as such, and no other
+/// use of the same letters (rule 612.2). Mana symbols and words used in another way stay.
+fn change_words_in_abilities(abilities: &mut Vec<mtg_ir::Ability>, from: &str, to: &str) {
+    fn same(value: &str, from: &str) -> bool {
+        value.eq_ignore_ascii_case(from)
+    }
+    fn walk(value: &mut serde_json::Value, from: &str, to: &str) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, inner) in map.iter_mut() {
+                    match (key.as_str(), &mut *inner) {
+                        ("color" | "hasSubtype", serde_json::Value::String(word))
+                            if same(word, from) =>
+                        {
+                            *word = if key == "color" {
+                                to.to_ascii_lowercase()
+                            } else {
+                                to.to_string()
+                            };
+                        }
+                        ("colors" | "subtypes", serde_json::Value::Array(items)) => {
+                            for item in items.iter_mut() {
+                                if let serde_json::Value::String(word) = item
+                                    && same(word, from)
+                                {
+                                    *word = if key == "colors" {
+                                        to.to_ascii_lowercase()
+                                    } else {
+                                        to.to_string()
+                                    };
+                                }
+                            }
+                        }
+                        _ => walk(inner, from, to),
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    walk(item, from, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(mut value) = serde_json::to_value(&*abilities) else {
+        return;
+    };
+    walk(&mut value, from, to);
+    if let Ok(changed) = serde_json::from_value(value) {
+        *abilities = changed;
     }
 }

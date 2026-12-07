@@ -1,0 +1,73 @@
+rule 603.2d
+title An effect can make a triggered ability trigger an additional time, once for each such effect
+
+card "Test Plains" Land - Plains
+card "Test Watcher" {1} Creature - Elf 1/1: Whenever a creature you control enters, you gain 2 life.
+card "Test Cub" {1} Creature - Bear 1/1
+card "Test Echo" {2} Artifact: If a creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.
+card "Test Lens" {2} Artifact: If a triggered ability of a creature you control triggers, that ability triggers an additional time.
+card "Test Ring" {2} Artifact: If a triggered ability of a land you control triggers, that ability triggers an additional time.
+card "Test Mourner" {1} Creature - Human 1/1: Whenever a creature you control dies, you gain 1 life.
+card "Test Smite" {W} Instant: Destroy target creature.
+card "Test Dirge" {2} Artifact: If a creature dying causes a triggered ability of a creature you control to trigger, that ability triggers an additional time.
+
+test "a trigger caused by a creature entering triggers once without any such effect"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x1
+    and seat 1 hand: Test Cub
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+
+test "an effect for entering creatures makes the trigger happen twice"
+    given seat 1 battlefield: Test Watcher x1, Test Echo x1, Test Plains x1
+    and seat 1 hand: Test Cub
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 14
+
+test "two such effects add two more times and do not count each other"
+    given seat 1 battlefield: Test Watcher x1, Test Echo x1, Test Lens x1, Test Plains x1
+    and seat 1 hand: Test Cub
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 16
+
+test "an effect that is about other permanents does not change this trigger"
+    given seat 1 battlefield: Test Watcher x1, Test Ring x1, Test Plains x1
+    and seat 1 hand: Test Cub
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+
+test "an effect for dying creatures does not change a trigger that was caused by entering"
+    given seat 1 battlefield: Test Watcher x1, Test Dirge x1, Test Plains x1
+    and seat 1 hand: Test Cub
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+
+test "an effect for dying creatures makes a dies trigger happen twice"
+    given seat 1 battlefield: Test Mourner x1, Test Cub x1, Test Dirge x1, Test Plains x1
+    and seat 1 hand: Test Smite
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Smite targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 life is 12

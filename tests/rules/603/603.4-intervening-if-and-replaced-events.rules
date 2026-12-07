@@ -1,0 +1,78 @@
+rule 603.4
+rule 603.12
+rule 603.2g
+rule 603.3
+title An intervening if is checked twice, a reflexive trigger follows its action, and a replaced event triggers nothing
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Rat" {B} Creature - Rat 1/1
+card "Test Warden" {1}{B} Creature - Human 2/2: When this creature enters the battlefield, if you control another creature, you gain 3 life.
+card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
+card "Test Pledge" {1} Creature - Human 1/1: When this creature enters the battlefield, you gain 2 life. When you do, draw a card.
+card "Test Card" {0} Artifact - Token
+card "Test Drought" {1} Enchantment: If a card would be put into a graveyard from anywhere, exile it instead.
+card "Test Mourner" {1} Enchantment: Whenever a creature dies, you gain 1 life.
+
+test "an intervening if that is true when the trigger event happens puts the ability on the stack"
+    given seat 1 battlefield: Test Swamp x2, Test Rat x1
+    and seat 1 hand: Test Warden x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 13
+
+test "an intervening if that is false when the trigger event happens does nothing"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Warden x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+
+test "an intervening if is checked again as the ability resolves"
+    given seat 1 battlefield: Test Swamp x2, Test Rat x1
+    and seat 1 hand: Test Warden x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Rat"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Rat x1
+    and seat 1 life is 10
+
+test "a reflexive trigger follows the action that creates it"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Pledge x1
+    and seat 1 library: Test Card x5
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pledge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+    and seat 1 hand has Test Card x1
+
+test "an event that is replaced triggers nothing, and the event that replaces it does"
+    given seat 1 battlefield: Test Rat x1, Test Drought x1, Test Mourner x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Rat"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 exile has Test Rat x1
+    and seat 1 life is 10

@@ -1,0 +1,18 @@
+rule 612.5
+title Two objects trade their rules text and keep their other characteristics
+
+card "Test Island" Land - Island
+card "Test Swap" {U} Instant: Exchange the text boxes of two target creatures.
+card "Test Gleaner" {G} Creature - Elf 1/1: Whenever this creature enters, you gain 3 life.
+card "Test Brute" {R} Creature - Ogre 3/3: Trample
+card "Test Gift" {U} Instant: Target creature gains "Whenever a creature you control enters, you gain 2 life." until end of turn.
+
+test "the Ogre keeps its size and gets the Elf's trample-free text"
+    given seat 1 battlefield: Test Island x2, Test Gleaner x1, Test Brute x1
+    and seat 1 hand: Test Swap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swap targeting seat 1 "Test Gleaner" and seat 1 "Test Brute"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Brute" is 3/3
+    and seat 1 "Test Gleaner" is 1/1

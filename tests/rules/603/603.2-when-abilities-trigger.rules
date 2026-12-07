@@ -1,0 +1,77 @@
+rule 603.1
+rule 603.2
+rule 603.2a
+rule 603.2e
+rule 603.2f
+rule 603.2h
+rule 603.6d
+title When a triggered ability can trigger, and what does not count as a trigger event
+
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Quiet" {1} Enchantment: Players can't cast spells.
+card "Test Lantern" {1} Enchantment: Whenever a land enters the battlefield, you gain 1 life.
+card "Test Tap Ward" {1} Enchantment: Whenever a creature becomes tapped, you gain 1 life.
+card "Test Slug" {1} Creature - Slug 1/1: This creature enters the battlefield tapped.
+card "Test Runner" {1} Creature - Elf 1/1: {T}: Draw a card.
+card "Test Grower" {1} Enchantment: Whenever you gain life, draw a card. This ability triggers only once each turn.
+card "Test Tonic" {W} Instant: You gain 1 life.
+card "Test Card" {0} Artifact - Token
+card "Test Idle Seer" {1} Creature - Elf 1/1: Whenever you gain life, draw a card.
+
+test "a triggered ability triggers even while casting spells is not allowed"
+    given seat 1 battlefield: Test Quiet x1, Test Lantern x1
+    and seat 1 hand: Test Forest x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    and all pass
+    then seat 1 life is 11
+
+test "an object that enters tapped does not trigger a becomes-tapped ability"
+    given seat 1 battlefield: Test Tap Ward x1, Test Plains x2
+    and seat 1 hand: Test Slug x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slug
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Slug x1 tapped
+    and seat 1 life is 10
+
+test "tapping a creature after it entered does trigger a becomes-tapped ability"
+    given seat 1 battlefield: Test Tap Ward x1, Test Runner x1
+    and seat 1 library: Test Card x3
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Runner
+    and all pass
+    then seat 1 life is 11
+
+test "a once-each-turn trigger triggers for the first event only"
+    given seat 1 battlefield: Test Grower x1, Test Plains x2
+    and seat 1 hand: Test Tonic x2
+    and seat 1 library: Test Card x5
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Card x1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Card x1
+    and seat 1 life is 12
+
+test "a card in a hand cannot trigger from its own printed ability"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Idle Seer x1, Test Tonic x1
+    and seat 1 library: Test Card x5
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Idle Seer x1
+    and seat 1 hand has Test Card x0

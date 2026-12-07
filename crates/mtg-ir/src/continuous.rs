@@ -158,6 +158,88 @@ pub enum ContinuousModification {
     RevealTopOfLibrary,
     /// Rules: Its controller may cast spells from the top of their library (rule 401.5).
     MayCastFromLibraryTop,
+    /// Rules: the players in the scope can't cast the spells the filter matches (rule 601.3).
+    CantCastSpells(CastScope),
+    /// Rules: the controller may cast the spells the filter matches as though they had flash
+    /// (rule 601.3b).
+    CastAsThoughFlash,
+    /// Rules: the spell can be cast only at this time ("Cast this spell only during combat",
+    /// rule 604.6). It works from the hand.
+    CastOnlyDuring(CastTiming),
+    /// Rules: the controller may cast the spells the filter matches from among the face-down
+    /// cards they exiled (rule 601.3f).
+    CastFromFaceDownExile,
+    /// Rules: when the controller casts a spell this way, a delayed triggered ability is
+    /// created. Its source is the object with this static ability and its controller is that
+    /// object's controller when the spell was cast (rule 603.7g).
+    DelayedWhenCastFromFaceDownExile(Box<crate::trigger::TriggeredAbility>),
+    /// Rules: the activated abilities of the permanents the filter matches can't be activated
+    /// (rule 602.5). `except_mana` leaves their mana abilities alone.
+    CantActivateAbilities { except_mana: bool },
+    /// Rules: the activated abilities of the permanents the filter matches cost this much
+    /// generic mana more or less to activate (rules 602.1e and 602.4). A reduction never takes
+    /// the mana in the cost below one mana when `floor_one` is set.
+    ActivationCostChange {
+        generic: u32,
+        increase: bool,
+        floor_one: bool,
+        except_mana: bool,
+    },
+    /// Rules: a triggered ability of the permanents the filter matches triggers an additional
+    /// time when `cause` set it off (rule 603.2d).
+    TriggersAdditionalTime { cause: TriggerCause },
+    /// Rules: loyalty abilities of the permanents the filter matches have an additional loyalty
+    /// counter cost `delta` (rules 606.5 and 606.6).
+    LoyaltyCostChange { delta: i64 },
+    /// Rules: permanents matching the filter can't enter the battlefield (rule 608.3e).
+    CantEnterBattlefield,
+    /// Rules: the controller may spend mana as though it were mana of any type to cast the
+    /// spells the filter matches (rule 609.4b). It changes how the cost is paid, not the cost.
+    SpendManaAsAnyType,
+    /// Layer 3: the object's name becomes this, and it loses any other name (rule 612.8).
+    SetName(String),
+    /// Layer 3: the object has all names of the nonlegendary creature cards, in addition to its
+    /// own (rule 612.7).
+    AddAllCreatureNames,
+    /// Layer 3: the object's rules text is this text, in place of its own (rule 612.5). The
+    /// abilities other effects grant it later stay.
+    ReplaceRulesText(Vec<Ability>),
+    /// Layer 3: the object has the full text of the card on top of its controller's graveyard,
+    /// while that card is a creature card (rule 612.6).
+    FullTextOfTopGraveyardCreature,
+    /// Rules: the spells the filter matches that the controller casts gain this keyword as they
+    /// are cast (rule 610.5). It is a one-shot effect that starts when the spell is cast.
+    SpellsCastGainKeyword(KeywordId),
+    /// Rules: the controller may cast the spells the filter matches from their graveyard. A
+    /// spell cast this way gains the abilities listed, which work on the battlefield and last
+    /// until the end of the game (rule 611.3d).
+    CastFromGraveyard { gains: Vec<Ability> },
+}
+
+/// When a spell that can be cast only at some times may be cast (rule 604.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CastTiming {
+    /// During the caster's own turn.
+    YourTurn,
+    /// During an opponent's turn.
+    OpponentsTurn,
+    /// During the combat phase.
+    Combat,
+}
+
+/// Which players a prohibition on casting spells applies to (rule 601.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CastScope {
+    /// Every player.
+    Players,
+    /// The controller of the ability only.
+    Controller,
+    /// The opponents of the controller of the ability.
+    Opponents,
 }
 
 impl ContinuousModification {
@@ -166,7 +248,11 @@ impl ContinuousModification {
         match self {
             Self::Copy { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
-            Self::TextChange { .. } => Layer::Text,
+            Self::TextChange { .. }
+            | Self::SetName(_)
+            | Self::AddAllCreatureNames
+            | Self::ReplaceRulesText(_)
+            | Self::FullTextOfTopGraveyardCreature => Layer::Text,
             Self::AddType(_)
             | Self::SetType(_)
             | Self::AddSubtype(_)
@@ -188,6 +274,19 @@ impl ContinuousModification {
             | Self::AttacksEachCombatIfAble
             | Self::CostReduction(_)
             | Self::CostReductionGeneric(_)
+            | Self::CantCastSpells(_)
+            | Self::CastAsThoughFlash
+            | Self::CastOnlyDuring(_)
+            | Self::CastFromFaceDownExile
+            | Self::DelayedWhenCastFromFaceDownExile(_)
+            | Self::CantActivateAbilities { .. }
+            | Self::ActivationCostChange { .. }
+            | Self::TriggersAdditionalTime { .. }
+            | Self::LoyaltyCostChange { .. }
+            | Self::CantEnterBattlefield
+            | Self::SpendManaAsAnyType
+            | Self::SpellsCastGainKeyword(_)
+            | Self::CastFromGraveyard { .. }
             | Self::CostIncrease(_)
             | Self::DoesntUntap
             | Self::AdditionalLandPlays(_)
@@ -199,4 +298,18 @@ impl ContinuousModification {
             | Self::MayCastFromLibraryTop => Layer::Rules,
         }
     }
+}
+
+/// What has to set off a triggered ability for an effect that makes it trigger an additional
+/// time (rule 603.2d).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TriggerCause {
+    /// Any event.
+    Any,
+    /// A permanent that matches the filter entering the battlefield.
+    Enters(crate::filter::Filter),
+    /// A creature that matches the filter dying.
+    Dies(crate::filter::Filter),
 }

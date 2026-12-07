@@ -5,13 +5,71 @@ use crate::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
 /// What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-#[ts(export, rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AsEntersChoice {
     Color,
     Opponent,
     CardType,
+    /// One of several words that have no rules meaning of their own, as in "choose Khans or
+    /// Dragons" (rule 607.2f). The words are in the order the card lists them.
+    Words {
+        words: Vec<String>,
+    },
+    /// "As this enters, you may pay N life" and optionally "If you don't, it enters tapped".
+    /// Its other abilities can ask whether the cost was paid as it entered (rule 607.2g).
+    MayPayLife {
+        amount: u32,
+        tapped_if_unpaid: bool,
+    },
+    /// "As this enters, pay any amount of life." Its other abilities can refer to the life
+    /// paid (rule 607.2g).
+    PayAnyLife,
+    /// "As this enters, exile any number of <cards> from your graveyard": other objects change
+    /// zones as it enters (rule 614.13).
+    ExileFromGraveyard {
+        filter: Filter,
+    },
+}
+
+/// A value an object remembers from an "as this enters, choose ..." ability, which linked
+/// abilities of the same object refer to (rule 607.2d).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ChosenValue {
+    Color {
+        color: crate::mana::Color,
+    },
+    CardType {
+        card_type: crate::card_type::CardType,
+    },
+    /// A seat.
+    Player {
+        seat: usize,
+    },
+    /// The word at this place in the list of the "choose <word> or <word>" ability (rule 607.2f).
+    Word {
+        index: usize,
+    },
+    /// Whether the cost of an "as this enters, you may pay" ability was paid (rule 607.2g).
+    Paid {
+        paid: bool,
+    },
+    /// The amount a player paid as the object entered, as in "pay any amount of life"
+    /// (rule 607.2g).
+    Amount {
+        amount: u32,
+    },
 }
 
 /// What happens instead of drawing a card.
@@ -30,8 +88,18 @@ pub enum DrawReplacementAction {
 pub enum DamageModification {
     Double,
     PreventAll,
+    /// "Prevent that damage. You gain life equal to the damage prevented this way": the
+    /// additional effect happens as the prevention does (rule 615.5).
+    PreventAllThenGainLife,
+    /// "All damage that would be dealt to you is dealt to the source of the effect instead": the damage
+    /// goes to the source of the effect while that is still a creature, planeswalker or battle
+    /// (rule 614.9).
+    RedirectToSource,
     PreventNext(Value),
     Add(Value),
+    /// A static "prevent N of that damage": it prevents at most N of each damage event and is
+    /// never used up (rule 615.10).
+    Reduce(Value),
 }
 
 /// Modification applied to life gain.
@@ -41,6 +109,33 @@ pub enum DamageModification {
 pub enum LifeGainModification {
     Add(Value),
     Double,
+    /// "you draw that many cards instead": the life gain becomes a draw (rule 616.2).
+    DrawThatMany,
+}
+
+/// How a replacement effect changes the number of counters put on a permanent (rule 614.16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CounterModification {
+    /// "that many plus N"
+    Add {
+        amount: u32,
+    },
+    Double,
+}
+
+/// An event that a "can't" effect stops from happening (rule 614.17).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ProhibitedEvent {
+    GainLife,
+    PayLife,
+    /// A card of this type in a graveyard can't enter the battlefield (rule 614.17d).
+    CardEntersFromGraveyard {
+        card_type: crate::card_type::CardType,
+    },
 }
 
 /// Category of replacement or prevention effect (rules 614-616).
@@ -70,6 +165,11 @@ pub enum ReplacementKind {
         from: Option<ZoneKind>,
         to: ZoneKind,
         replacement_to: ZoneKind,
+        /// A delayed triggered ability that applying the replacement creates. Its source is the
+        /// object with the static ability and its controller is that object's controller when
+        /// the replacement applied (rule 603.7f).
+        #[serde(default)]
+        delayed: Option<Box<crate::trigger::TriggeredAbility>>,
     },
     /// Draw replacement (e.g. skip draw, or exile top card instead)
     Draw {
@@ -86,6 +186,14 @@ pub enum ReplacementKind {
     },
     /// "Damage can't be prevented" (rule 615.12)
     DamageCantBePrevented,
+    /// "If a creature would enter under an opponent's control, it enters under your control
+    /// instead": changes under whose control a permanent enters (rule 616.1b).
+    EntersUnderControl {
+        filter: Option<Filter>,
+        /// Whose control the entering permanent would otherwise enter under, relative to the
+        /// controller of the effect.
+        from: PlayerFilter,
+    },
     /// Token creation replacement (e.g. "twice that many tokens instead")
     TokenCreation {
         player: PlayerFilter,
@@ -96,6 +204,22 @@ pub enum ReplacementKind {
         player: PlayerFilter,
         modification: LifeGainModification,
     },
+    /// "If one or more counters would be put on a permanent you control, ..." It applies to
+    /// counters an effect puts on a permanent, and to counters a permanent enters with
+    /// (rule 614.16).
+    Counters {
+        player: PlayerFilter,
+        modification: CounterModification,
+    },
+    /// "Players can't gain life": an event of this kind never happens, and no replacement or
+    /// prevention effect can change it (rule 614.17).
+    CantHappen {
+        player: PlayerFilter,
+        event: ProhibitedEvent,
+    },
+    /// "If you would pay life while your library has at least that many cards in it, exile that
+    /// many cards from the top of your library instead": the life is not paid.
+    PayLifeExileTop { player: PlayerFilter },
 }
 
 /// A replacement or prevention effect (rules 614-616).

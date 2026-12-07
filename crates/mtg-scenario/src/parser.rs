@@ -101,6 +101,8 @@ pub struct ZoneItem {
     pub untapped: bool,
     /// Set up as having come under its controller's control this turn (rule 302.6).
     pub sick: bool,
+    /// Set up face down in exile, where its owner may look at it (rule 601.3f).
+    pub face_down: bool,
     pub counters: Vec<(String, i64)>, // kind, count
 }
 
@@ -257,6 +259,17 @@ pub enum ScenarioCmd {
     ExpectRefused(Box<ScenarioCmd>),
     /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
+    /// The value an entering permanent chooses: a color, a card type or a seat, as `chooses the
+    /// option red` or `chooses the option seat 2` (rule 607.2d).
+    ChooseNamed(String),
+    /// The cards of the seat's graveyard that an entering permanent exiles, by name: none or
+    /// more, as `chooses the cards "A", "B"` (rule 614.13a).
+    ChooseGraveyardCards(Vec<String>),
+    /// Applies first the replacement or prevention effect whose source has this name (rule 616.1).
+    ChooseReplacement(String),
+    /// The source of damage a shield applies to: a permanent of the seat, or a spell on the
+    /// stack, as `chooses the source seat 2 "Name"` (rule 609.7a).
+    ChooseDamageSource(usize, String),
     /// The legendary permanent to keep under the legend rule, as `keep legend 2`: the second
     /// pile the question offers, counting from 1.
     KeepLegend(usize),
@@ -314,6 +327,9 @@ pub enum ScenarioCmd {
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
+    /// Divides the amount of the spell being cast among its targets, as `divides the amount
+    /// 2, 1`: one part for each target in order (rule 601.2d).
+    DivideAmount(Vec<u32>),
     /// Answers an "unless you pay" effect: pay the cost or not.
     ChoosePay(bool),
     /// The player who must discard picks these cards from their hand.
@@ -414,6 +430,14 @@ pub enum ScenarioCmd {
     ExpectCanCast {
         seat: usize,
         name: String,
+    },
+    /// The seat has (or has not) a legal action to activate an ability of a permanent it
+    /// controls, the ability being the one with this index (any ability when none is named).
+    ExpectActivation {
+        seat: usize,
+        name: String,
+        ability_index: Option<usize>,
+        can: bool,
     },
     ExpectCannotBlock {
         seat: usize,
@@ -1012,6 +1036,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
         let tapped = flag("tapped");
         let untapped = flag("untapped");
         let sick = flag("sick");
+        let face_down = flag("facedown");
 
         // Check for 'counters +1/+1: 2'
         let mut i = 0;
@@ -1049,6 +1074,7 @@ pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
                 tapped,
                 untapped,
                 sick,
+                face_down,
                 counters,
             });
         }

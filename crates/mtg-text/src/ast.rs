@@ -94,6 +94,8 @@ pub enum QualifierAst {
     YouControl,
     AnOpponentControls,
     YouDontControl,
+    /// "of an opponent's choice": an opponent picks the target (rules 601.7 and 602.3).
+    OfAnOpponentsChoice,
     WithKeyword(KeywordId),
     WithoutKeyword(KeywordId),
     PropertyCompare {
@@ -106,6 +108,10 @@ pub enum QualifierAst {
     AttachedToIt,
     /// "that was dealt damage this turn".
     DealtDamageThisTurn,
+    /// "of the chosen color": the color the source chose as it entered (rule 607.2d).
+    OfTheChosenColor,
+    /// "created with this <noun>" (rule 607.2c)
+    CreatedWithSource,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,11 +191,19 @@ pub enum ValueAst {
     CardsDrawnThisTurn {
         opponents: bool,
     },
+    /// "the number of creatures you attacked with this turn" (rule 608.2i)
+    CreaturesAttackedThisTurn,
+    /// "the life paid as it entered" (rule 607.2g)
+    ChosenAmount,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ManaProductionAst {
     Fixed(ManaCost),
+    /// "one mana of the chosen color" (rule 607.2d).
+    ChosenColor {
+        amount: ValueAst,
+    },
     Flexible {
         amount: ValueAst,
         options: Vec<ManaColor>,
@@ -213,8 +227,15 @@ pub enum VerbAst {
     },
     Exile {
         target: NounPhraseAst,
+        until: Option<mtg_ir::effect::ExileUntil>,
     },
     DealDamage {
+        source: SubjectAst,
+        amount: ValueAst,
+        target: NounPhraseAst,
+    },
+    /// "deals N damage divided as you choose among two target creatures" (rule 601.2d).
+    DealDamageDivided {
         source: SubjectAst,
         amount: ValueAst,
         target: NounPhraseAst,
@@ -222,6 +243,9 @@ pub enum VerbAst {
     Draw {
         player: SubjectAst,
         count: ValueAst,
+    },
+    DrawRevealDiscardUnlessLand {
+        player: SubjectAst,
     },
     GainLife {
         player: SubjectAst,
@@ -280,6 +304,41 @@ pub enum VerbAst {
         keywords: Vec<KeywordId>,
         duration: DurationAst,
     },
+    /// "Change the text of <np> by replacing all instances of one <kind> with another."
+    ChangeText {
+        target: NounPhraseAst,
+        kind: mtg_ir::effect::TextWordKind,
+        to: Option<String>,
+    },
+    /// "Exchange the text boxes of <np>." (rule 612.5)
+    ExchangeText {
+        target: NounPhraseAst,
+    },
+    /// "<np> becomes 0/1 until end of turn" or "<np> has base power and toughness 0/1 until end
+    /// of turn" (rule 613.4b).
+    SetBasePt {
+        target: NounPhraseAst,
+        power: i32,
+        toughness: i32,
+    },
+    /// "<np> becomes named <Name> [until end of turn]" (rule 612.8).
+    SetName {
+        target: NounPhraseAst,
+        name: String,
+        until_end_of_turn: bool,
+    },
+    /// "The next spell you cast this turn costs {N} less to cast."
+    NextSpellCostReduction {
+        reduction: mtg_ir::mana::ManaCost,
+    },
+    /// "<np> gets +X/+X until end of turn".
+    PumpByX {
+        target: NounPhraseAst,
+        power: i32,
+        power_is_x: bool,
+        toughness: i32,
+        toughness_is_x: bool,
+    },
     Tap {
         target: NounPhraseAst,
     },
@@ -302,6 +361,30 @@ pub enum VerbAst {
     },
     ReflexiveTrigger {
         ability: Box<TriggeredAbilityAst>,
+    },
+    /// "choose a color" (rule 607.1c)
+    ChooseColor,
+    /// "note <value>" (rule 607.2e)
+    NoteAmount {
+        value: ValueAst,
+    },
+    /// A prevention shield for damage from a source its controller chooses (rule 609.7)
+    PreventFromChosenSource {
+        source_filter: Option<mtg_ir::Filter>,
+        target: mtg_ir::trigger::DamageTargetFilter,
+        amount: Option<ValueAst>,
+    },
+    /// "you may pay <cost> any number of times"
+    PayAnyNumberOfTimes {
+        cost: Vec<CostAst>,
+    },
+    /// "[then] if <condition>, <sentence>"
+    Conditional {
+        condition: ConditionAst,
+        sentence: Box<SentenceAst>,
+        /// "... instead": the sentence replaces the one before it, a self-replacement effect of
+        /// the same spell or ability (rule 614.15).
+        instead: bool,
     },
     CreateReplacement {
         replacement: ReplacementEffectAst,
@@ -351,6 +434,12 @@ pub enum VerbAst {
     SwitchPt {
         target: NounPhraseAst,
     },
+    /// "It's a Zombie in addition to its other types": a lasting characteristic from a
+    /// resolving spell or ability (rule 611.2e).
+    BecomeTypes {
+        target: NounPhraseAst,
+        modifications: Vec<ContinuousModificationAst>,
+    },
     /// "creatures can't be blocked this turn": rules restrictions for the turn.
     Restrict {
         target: NounPhraseAst,
@@ -394,6 +483,19 @@ pub enum VerbAst {
         target: NounPhraseAst,
         duration: DurationAst,
     },
+    /// "exile the top [N] card[s] of <player's> library" (rule 608.2g)
+    ExileTopOfLibrary {
+        count: ValueAst,
+        player: SubjectAst,
+    },
+    /// "put the top card of your library onto the battlefield"
+    PutTopOntoBattlefield {
+        player: SubjectAst,
+    },
+    /// "you may cast it / that card [without paying its mana cost]" (rule 608.2g)
+    MayCastResult {
+        without_paying: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -401,6 +503,8 @@ pub enum ForEachAst {
     Trailing(NounPhraseAst),
     /// "for each other spell cast this turn"
     SpellsCastThisTurn,
+    /// "for each creature you attacked with this turn"
+    CreaturesAttackedThisTurn,
     Leading(SubjectAst),
 }
 
@@ -475,6 +579,11 @@ pub struct ReplacementEffectAst {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplacementKindAst {
+    /// "Prevent all damage that <sources> would deal to you." The sources are described by an
+    /// object filter and may be anywhere, not only on the battlefield (rule 609.7c).
+    PreventDamageFromSources {
+        filter: mtg_ir::Filter,
+    },
     EntersTapped {
         filter: Option<NounPhraseAst>,
     },
@@ -486,6 +595,10 @@ pub enum ReplacementKindAst {
     AsEntersChoose {
         choice: AsEntersChoice,
     },
+    /// "As ~ enters, exile any number of <cards> from your graveyard" (rule 614.13a)
+    AsEntersExileFromGraveyard {
+        cards: NounPhraseAst,
+    },
     EntersAsCopy {
         filter: Option<NounPhraseAst>,
         exceptions: Vec<ContinuousModificationAst>,
@@ -495,6 +608,8 @@ pub enum ReplacementKindAst {
         from: Option<ZoneKind>,
         to: ZoneKind,
         replacement_to: ZoneKind,
+        /// "At the beginning of the next end step, ..." that follows the replacement.
+        delayed: Option<Box<TriggeredAbilityAst>>,
     },
     Draw {
         player: SubjectAst,
@@ -508,6 +623,10 @@ pub enum ReplacementKindAst {
         modification: DamageModificationAst,
     },
     DamageCantBePrevented,
+    /// "If <np> would enter under an opponent's control, it enters under your control instead."
+    EntersUnderYourControl {
+        filter: Option<NounPhraseAst>,
+    },
     TokenCreation {
         player: SubjectAst,
         multiplier: u32,
@@ -515,6 +634,19 @@ pub enum ReplacementKindAst {
     LifeGain {
         player: SubjectAst,
         modification: LifeGainModificationAst,
+    },
+    Counters {
+        player: SubjectAst,
+        modification: mtg_ir::replacement::CounterModification,
+    },
+    CantHappen {
+        player: SubjectAst,
+        event: mtg_ir::replacement::ProhibitedEvent,
+    },
+    /// A replacement of paying life by exiling as many cards from the top of the library, when
+    /// the library has that many (rule 614.13b).
+    PayLifeExileTop {
+        player: SubjectAst,
     },
 }
 
@@ -532,13 +664,18 @@ pub enum DamageModificationAst {
     Double,
     Add(ValueAst),
     PreventAll,
+    PreventAllThenGainLife,
+    RedirectToSource,
     PreventNext(ValueAst),
+    /// "Prevent N of that damage" from a static ability (rule 615.10).
+    Reduce(ValueAst),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LifeGainModificationAst {
     Add(ValueAst),
     Double,
+    DrawThatMany,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -601,7 +738,50 @@ pub enum ContinuousModificationAst {
         per: ValueAst,
     },
     AllCreatureTypes,
+    /// "has the full text of the creature card on top of your graveyard" (rule 612.6)
+    FullTextOfTopGraveyardCreature,
+    /// "<spells> you cast have <keyword>" (rule 610.5)
+    SpellsCastGainKeyword(mtg_ir::KeywordId),
+    /// "You may cast <spells> from your graveyard. If you do, it gains <ability>." (rule 611.3d)
+    CastFromGraveyard {
+        gains: Vec<TriggeredAbilityAst>,
+    },
+    /// "has all names of nonlegendary creature cards in addition to its name" (rule 612.7)
+    AllCreatureNames,
     CantBeBlockedByMoreThanOne,
+    /// "<players> can't cast <spells>"
+    CantCastSpells(mtg_ir::continuous::CastScope),
+    /// "you may cast <spells> as though they had flash"
+    CastAsThoughFlash,
+    /// "Cast this spell only during <timing>"
+    CastOnlyDuring(mtg_ir::continuous::CastTiming),
+    /// "you may cast <spells> from among face-down cards you exiled"
+    CastFromFaceDownExile,
+    /// "If you do, at the beginning of the next end step, ..." after a cast permission.
+    DelayedWhenCastFromFaceDownExile(Box<TriggeredAbilityAst>),
+    /// "activated abilities of <permanents> can't be activated"
+    CantActivateAbilities {
+        except_mana: bool,
+    },
+    /// "if a triggered ability of <permanents> triggers, that ability triggers an additional time"
+    TriggersAdditionalTime {
+        cause: TriggerCauseAst,
+    },
+    /// "activated abilities of <permanents> cost {N} less/more to activate"
+    ActivationCostChange {
+        generic: u32,
+        increase: bool,
+        floor_one: bool,
+        except_mana: bool,
+    },
+    /// "loyalty abilities of <permanents> cost an additional [+N]/[-N] to activate"
+    LoyaltyCostChange {
+        delta: i64,
+    },
+    /// "<permanents> can't enter the battlefield"
+    CantEnterBattlefield,
+    /// "you may spend mana as though it were mana of any type to cast <spells>"
+    SpendManaAsAnyType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -660,6 +840,14 @@ pub enum ConditionAst {
     AttackedThisTurn,
     /// "it had to attack" (rule 506.7).
     HadToAttack,
+    /// "all of those conditions occurred this turn" (rule 603.1b)
+    AllTriggerConditionsThisTurn,
+    /// "this is the Nth time this ability has resolved this turn" (rule 603.7h)
+    AbilityResolvedThisTurn(u32),
+    /// "you chose <word>" (rule 607.2f)
+    ChoseWord(String),
+    /// "you paid as it entered" (rule 607.2g)
+    PaidAsEntered,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -710,6 +898,9 @@ pub enum EventPatternAst {
     DealtDamage {
         target: NounPhraseAst,
         combat_only: bool,
+    },
+    DamagePrevented {
+        target: mtg_ir::trigger::DamageTargetFilter,
     },
     LifeGained {
         player: mtg_ir::trigger::PlayerFilter,
@@ -784,6 +975,9 @@ pub enum EventPatternAst {
     Unattached {
         attachment: NounPhraseAst,
     },
+    ControlLost {
+        filter: NounPhraseAst,
+    },
     SagaChapter {
         saga: NounPhraseAst,
         chapter: Option<u32>,
@@ -816,4 +1010,18 @@ pub enum EventPatternAst {
     Proliferate {
         player: mtg_ir::trigger::PlayerFilter,
     },
+    TappedForMana {
+        filter: NounPhraseAst,
+    },
+    AnyOf(Vec<EventPatternAst>),
+    /// "whenever a spell resolves" (rule 608.2p)
+    SpellResolved,
+}
+
+/// What sets off a triggered ability that an effect makes trigger an additional time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TriggerCauseAst {
+    Any,
+    Enters(NounPhraseAst),
+    Dies(NounPhraseAst),
 }

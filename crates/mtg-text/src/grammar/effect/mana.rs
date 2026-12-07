@@ -85,6 +85,19 @@ pub(crate) fn parse_add_mana(
     let amount = parse_value(stream)?;
     let _ = stream.match_word("mana");
 
+    let cp_chosen = stream.checkpoint();
+    if stream.match_word("of")
+        && stream.match_word("the")
+        && stream.match_word("chosen")
+        && stream.match_word("color")
+    {
+        return Ok(VerbAst::AddMana {
+            player,
+            production: ManaProductionAst::ChosenColor { amount },
+        });
+    }
+    stream.restore(cp_chosen);
+
     if stream.match_word("of") && stream.match_word("any") {
         let mode = if stream.match_exact_token(&Token::Number(1)) {
             ChoiceMode::Same

@@ -1,0 +1,12 @@
+rule 613.11
+title An effect that changes the rules applies after the layers, so it reaches a permanent that became a creature by an effect
+
+card "Test Meadow" Land 3/3
+card "Test Chain" {0} Enchantment: Creatures you control can't attack.
+card "Test Awakening" {0} Enchantment: Lands you control are creatures in addition to their other types.
+
+test "the land is a creature by the time the restriction applies"
+    given seat 1 battlefield: Test Chain x1, Test Awakening x1, Test Meadow x1
+    and seat 2 life: 20
+    given turn 3 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Meadow against seat 2

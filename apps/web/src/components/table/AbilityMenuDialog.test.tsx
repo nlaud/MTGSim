@@ -44,7 +44,7 @@ function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): Gr
               {
                 dealDamage: {
                   amount: { fixed: '2' },
-                  target: { target: { filter: 'anyTarget', count: 1 } },
+                  target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
                 },
               },
             ],

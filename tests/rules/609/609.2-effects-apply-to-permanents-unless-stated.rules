@@ -1,0 +1,47 @@
+rule 609.2
+rule 609.3
+title Effects apply only to permanents unless they say otherwise, and an impossible instruction does as much as possible
+
+card "Test Forest" Land - Forest
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Sweep" {2}{B} Sorcery: Destroy all creatures.
+card "Test Cleanse" {B} Sorcery: Return target Bear card from your graveyard to your hand.
+card "Test Pinch" {1}{B} Sorcery: Target opponent discards three cards.
+card "Test Relic" {1} Artifact
+
+test "an instruction about all creatures leaves creature cards in other zones alone"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Sweep x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 hand: Test Bear x1
+    and seat 2 graveyard: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield is empty
+    and seat 2 hand has Test Bear x1
+    and seat 2 graveyard has Test Bear x2
+
+test "an instruction that names a zone other than the battlefield applies there"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Cleanse x1
+    and seat 1 graveyard: Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cleanse targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Bear x1
+    and seat 1 graveyard has Test Bear x1
+
+test "when an effect asks for more than is possible it does as much as it can"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Pinch x1
+    and seat 2 hand: Test Relic x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pinch targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 hand is empty
+    and seat 2 graveyard has Test Relic x1, Test Bear x1

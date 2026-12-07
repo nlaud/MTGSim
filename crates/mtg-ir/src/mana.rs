@@ -92,6 +92,24 @@ pub struct ManaCost {
 }
 
 impl ManaCost {
+    /// The same cost with every colored, colorless and hybrid symbol paid by mana of any type:
+    /// what the player owes when mana can be spent as though it were mana of any type
+    /// (rule 609.4b). The amount of mana stays the same.
+    pub fn payable_with_any_type(&self) -> ManaCost {
+        ManaCost {
+            generic: self.generic
+                + self.white
+                + self.blue
+                + self.black
+                + self.red
+                + self.green
+                + self.colorless
+                + self.hybrid.len() as u32,
+            x: self.x,
+            ..ManaCost::default()
+        }
+    }
+
     pub const EMPTY: Self = Self {
         generic: 0,
         white: 0,

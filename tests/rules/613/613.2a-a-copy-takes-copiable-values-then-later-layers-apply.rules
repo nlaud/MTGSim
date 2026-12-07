@@ -1,0 +1,23 @@
+rule 613.2a
+rule 613.2c
+title A copy effect applies first and gives the copiable values, and the effects of later layers apply on top of them
+
+card "Test Ogre" {2} Creature - Ogre 2/2
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+card "Test Boost" {0} Instant: Target creature gets +0/+2 until end of turn.
+card "Test Bulwark" {0} Enchantment: Creatures you control get +0/+2.
+
+test "a copy does not copy the boost, and the later layer applies to the copy"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 1 hand: Test Mimic x1, Test Boost x1, Test Bulwark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Ogre"
+    and all pass
+    then seat 1 "Test Ogre" is 2/4
+    when seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 1 "Test Ogre"
+    then seat 1 "Test Mimic" is 2/2
+    when seat 1 casts Test Bulwark
+    and all pass
+    then seat 1 "Test Mimic" is 2/4

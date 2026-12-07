@@ -1,0 +1,17 @@
+rule 613.7a
+title A static ability granted by an effect has the timestamp of that effect when it is later than the permanent's own
+
+card "Test Bat" {1} Creature - Bat 2/2
+card "Test Small Banner" {0} Enchantment: Creatures you control have base power and toughness 1/1.
+card "Test Island" Land - Island
+card "Test Gift" {1} Enchantment - Aura: Enchant creature\nEnchanted creature has "Creatures you control have base power and toughness 5/5."
+
+test "the granted ability is as new as the aura, so it beats the older banner"
+    given seat 1 battlefield: Test Island x2, Test Bat x1, Test Small Banner x1
+    and seat 1 hand: Test Gift x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Bat" is 1/1
+    when seat 1 casts Test Gift targeting seat 1 "Test Bat"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bat" is 5/5

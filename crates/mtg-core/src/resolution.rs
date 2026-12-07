@@ -12,6 +12,16 @@ use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use mtg_ir::effect::{Affected, Effect};
 use mtg_ir::mana_production::ManaProduction;
 use mtg_ir::obj_ref::{CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
+use serde::{Deserialize, Serialize};
+
+/// Queued multi-player discard during spell/ability resolution (rule 608.2e).
+/// Choices are collected in APNAP order before any cards leave hands simultaneously.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingApnapDiscard {
+    pub remaining_seats: Vec<usize>,
+    pub wanted: usize,
+    pub chosen: Vec<(usize, Vec<(GroupId, Qty)>)>,
+}
 
 /// An object or group acted upon in a resolution step.
 #[derive(Clone, Debug)]
@@ -49,9 +59,30 @@ pub struct ResolutionContext {
     pub current_targets: Vec<TargetChoice>,
     /// The effect that happens unless the controller pays, while they are asked.
     pub pending_unless: Option<Effect>,
+    /// The cost of an effect that may be paid any number of times, and how many times it was
+    /// paid so far, while the controller is asked (rule 603.12a).
+    pub pending_repeat: Option<(Vec<mtg_ir::cost::Cost>, u32)>,
+    /// Set when the rest of the effects of the ability do not happen.
+    pub stop: bool,
     /// For each of `targets`, whether it was an illegal target when the spell or ability began
     /// to resolve. Such a target is not affected and gives no information (rule 608.2b).
     pub illegal_targets: Vec<bool>,
+    /// How the divided amount of the spell was split among its targets (rule 601.2d).
+    pub division: Vec<u32>,
+    /// A prevention shield that waits for its controller to choose the source of damage it
+    /// applies to (rule 609.7a).
+    pub pending_shield: Option<PendingShield>,
+}
+
+/// A prevention shield that is made once its source of damage is chosen (rule 609.7a).
+#[derive(Clone, Debug)]
+pub struct PendingShield {
+    pub source_filter: Option<Filter>,
+    pub target: mtg_ir::trigger::DamageTargetFilter,
+    /// How much damage it prevents, or `None` for all of the next damage.
+    pub amount: Option<Qty>,
+    pub source_name: String,
+    pub creator: GroupId,
 }
 
 impl ResolutionContext {
@@ -69,7 +100,11 @@ impl ResolutionContext {
             target_base: 0,
             current_targets: Vec::new(),
             pending_unless: None,
+            pending_repeat: None,
+            stop: false,
             illegal_targets: Vec::new(),
+            division: Vec::new(),
+            pending_shield: None,
         }
     }
 
@@ -136,7 +171,9 @@ impl ResolutionContext {
             Value::CountMatching(_) => Qty::from(count_matching),
             // The engine stream evaluates these two.
             Value::OtherSpellsCastThisTurn
+            | Value::CreaturesAttackedThisTurn
             | Value::GreatestPower(_)
+            | Value::ChosenAmount
             | Value::CardsDrawnThisTurn(_) => Qty::ZERO,
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
@@ -219,6 +256,9 @@ impl Game {
             return;
         };
         self.stack_just_resolved = true;
+        // Whatever this resolution asks for, the active player receives priority after it
+        // (rule 117.3b).
+        self.priority_player = Some(self.active_player);
 
         // Ability on the stack resolution (rules 113.7, 608.2)
         if let ObjectKind::Ability(ref ab) = spell_group.state.kind {
@@ -266,6 +306,13 @@ impl Game {
                 });
                 return;
             }
+
+            if self.ability_resolutions_this_turn.0 != self.turn_number {
+                self.ability_resolutions_this_turn.0 = self.turn_number;
+                self.ability_resolutions_this_turn.1.clear();
+            }
+            let key = (ab.source_group_id, ab.ability_index.unwrap_or(0));
+            *self.ability_resolutions_this_turn.1.entry(key).or_insert(0) += 1;
 
             let mut context = ResolutionContext::new(spell_group.id, targets);
             context.illegal_targets = illegal_targets;
@@ -350,6 +397,23 @@ impl Game {
                 }
             }
 
+            if self.cant_enter_battlefield(&spell_group) {
+                // Rule 608.3e: permanent spell resolves, but cannot enter the battlefield.
+                self.stack.pop_top_group();
+                if !spell_group.state.is_copy {
+                    let owner = spell_group.state.owner.0;
+                    let new_gid = self.gen_group_id();
+                    let mut state = spell_group.state;
+                    state.become_new_object();
+                    self.players[owner].graveyard.push_top(Group::new(
+                        new_gid,
+                        spell_group.qty,
+                        state,
+                    ));
+                }
+                return;
+            }
+
             self.stack.pop_top_group();
             let mut state = spell_group.state;
             state.controller = PlayerId(controller);
@@ -405,6 +469,14 @@ impl Game {
                     qty: Qty::ONE,
                 });
             }
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::SpellResolved {
+                    spell: actual_gid,
+                    card_id: Some(card_id),
+                    controller,
+                },
+                qty: Qty::ONE,
+            });
             return;
         }
 
@@ -442,6 +514,7 @@ impl Game {
         context.illegal_targets = illegal_targets;
         context.batch_qty = spell_group.qty.clone();
         context.x_value = spell_group.state.x_value.clone();
+        context.division = spell_group.state.division.clone();
         context.chosen_modes = spell_group.state.chosen_modes.clone();
         context.source_snapshot = Some(ObjectSnapshot {
             old_group_id: spell_group.id,
@@ -492,9 +565,15 @@ impl Game {
             return;
         };
         let asked = self.pending_request.clone();
+        if res.context.stop {
+            res.next = effects.len();
+        }
         while let Some(eff) = effects.get(res.next) {
             res.next += 1;
             self.execute_effect(eff, res.controller, &mut res.context);
+            if res.context.stop {
+                res.next = effects.len();
+            }
             if self.pending_request != asked {
                 self.pending_resolution = Some(res);
                 return;
@@ -502,27 +581,51 @@ impl Game {
         }
 
         // Spell finishes resolving and goes to graveyard (abilities cease to exist)
-        let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) else {
-            return;
-        };
-        let spell_group = self.stack.runs.remove(pos);
-        if !spell_group.state.is_copy && !matches!(spell_group.state.kind, ObjectKind::Ability(_)) {
-            let owner = spell_group.state.owner.0;
-            let new_gid = self.gen_group_id();
-            let adventure = spell_group.state.cast_as_adventure;
-            let mut state = spell_group.state;
-            let flashback = state.cast_with_flashback;
-            state.become_new_object();
-            if flashback {
-                self.exile.insert(state, spell_group.qty, false, new_gid);
-            } else if adventure {
-                state.on_an_adventure = true;
-                self.exile.insert(state, spell_group.qty, false, new_gid);
-            } else {
-                self.players[owner]
-                    .graveyard
-                    .push_top(Group::new(new_gid, spell_group.qty, state));
+        let is_spell_card = !res.card_id.is_empty();
+        if let Some(pos) = self.stack.runs.iter().position(|g| g.id == res.spell) {
+            let spell_group = self.stack.runs.remove(pos);
+            let removed_is_copy = spell_group.state.is_copy;
+            let removed_is_ability = matches!(spell_group.state.kind, ObjectKind::Ability(_));
+            if !removed_is_copy && !removed_is_ability {
+                let owner = spell_group.state.owner.0;
+                let new_gid = self.gen_group_id();
+                let adventure = spell_group.state.cast_as_adventure;
+                let mut state = spell_group.state;
+                let flashback = state.cast_with_flashback;
+                state.become_new_object();
+                if flashback {
+                    self.exile.insert(state, spell_group.qty, false, new_gid);
+                } else if adventure {
+                    state.on_an_adventure = true;
+                    self.exile.insert(state, spell_group.qty, false, new_gid);
+                } else {
+                    self.players[owner].graveyard.push_top(Group::new(
+                        new_gid,
+                        spell_group.qty,
+                        state,
+                    ));
+                }
             }
+            if !removed_is_ability {
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::SpellResolved {
+                        spell: res.spell,
+                        card_id: Some(res.card_id),
+                        controller: res.controller,
+                    },
+                    qty: Qty::ONE,
+                });
+            }
+        } else if is_spell_card {
+            // Spell already left the stack during resolution (rule 608.2m, 608.2p).
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::SpellResolved {
+                    spell: res.spell,
+                    card_id: Some(res.card_id),
+                    controller: res.controller,
+                },
+                qty: Qty::ONE,
+            });
         }
     }
 
@@ -548,9 +651,47 @@ impl Game {
 
         let snap = crate::invariants::EffectSnapshot::take(self, eff, controller, context);
 
-        let handled = self.execute_action(eff, controller, context, &mut step_res);
+        // Multi-player simultaneous discard in APNAP order (rule 608.2e).
+        let handled_special = match eff {
+            Effect::Discard { count, player } => {
+                let seats = self.eval_context_player(player, controller, context);
+                if seats.len() > 1 {
+                    let total = &self.eval_context_value(count, context) * &context.batch_qty;
+                    let wanted = total.to_usize().unwrap_or(usize::MAX);
+                    self.discard_apnap(seats, wanted);
+                    true
+                } else {
+                    false
+                }
+            }
+            Effect::Exile {
+                target: Affected::Filtered(Filter::SelfRef) | Affected::Ref(ObjRef::Source),
+                until: None,
+            } if self
+                .stack
+                .find(context.source)
+                .is_some_and(|g| !matches!(g.state.kind, ObjectKind::Ability(_))) =>
+            {
+                // Resolving spell exiles itself from the stack mid-resolution (rule 608.2m).
+                if let Some(pos) = self.stack.runs.iter().position(|g| g.id == context.source) {
+                    let removed = self.stack.runs.remove(pos);
+                    if !removed.state.is_copy {
+                        let new_gid = self.gen_group_id();
+                        let mut state = removed.state;
+                        state.become_new_object();
+                        self.exile.insert(state, removed.qty, false, new_gid);
+                    }
+                }
+                true
+            }
+            _ => false,
+        };
+
+        let handled =
+            handled_special || self.execute_action(eff, controller, context, &mut step_res);
 
         match eff {
+            _ if handled_special => {}
             Effect::DealDamage { target, amount } => {
                 let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
                 let source = context.source_permanent();
@@ -562,6 +703,77 @@ impl Game {
                         is_combat: false,
                         qty,
                     });
+                }
+            }
+            Effect::DealDamageDivided { target, .. } => {
+                // Each legal target takes its own part; a target that became illegal takes
+                // none and the others keep theirs (rules 601.2d, 608.2b).
+                let slots = target.count.max(1) as usize;
+                let start = context.target_cursor.saturating_sub(slots);
+                let source = context.source_permanent();
+                for part in 0..slots {
+                    let position = start + part;
+                    let (Some(target), Some(&share)) =
+                        (context.targets.get(position), context.division.get(part))
+                    else {
+                        continue;
+                    };
+                    if context.is_illegal_target(position) {
+                        continue;
+                    }
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
+                        source,
+                        target: *target,
+                        amount: &Qty::from(u64::from(share)) * &context.batch_qty,
+                        is_combat: false,
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::DrawRevealDiscardUnlessLand { player } => {
+                for p in self.eval_context_player(player, controller, context) {
+                    let drawn_before = self.players[p].cards_drawn_this_turn;
+                    self.draw_cards(p, 1);
+                    // Only a card that was drawn is revealed and maybe discarded (rule 614.11b).
+                    if self.players[p].cards_drawn_this_turn == drawn_before {
+                        continue;
+                    }
+                    let Some(card_id) = self.log_events.iter().rev().find_map(|e| match e {
+                        LogEvent::Draw { seat, card_ids, .. } if *seat == p => {
+                            card_ids.first().cloned()
+                        }
+                        _ => None,
+                    }) else {
+                        continue;
+                    };
+                    let is_land = self
+                        .catalog
+                        .get(&card_id)
+                        .is_some_and(|def| def.face.is_land());
+                    if is_land {
+                        continue;
+                    }
+                    let found = self.players[p].hand.groups.iter().find_map(|g| {
+                        matches!(&g.state.kind, ObjectKind::Card(id) if *id == card_id)
+                            .then(|| g.id)
+                    });
+                    if let Some(gid) = found {
+                        self.apply_and_execute_event(
+                            crate::replacement::PendingEvent::ZoneChange {
+                                object: gid,
+                                from: ZoneId::Hand(p),
+                                to: ZoneId::Graveyard(p),
+                                qty: Qty::ONE,
+                            },
+                        );
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::Discard {
+                                player: p,
+                                card: Some(gid),
+                            },
+                            qty: Qty::ONE,
+                        });
+                    }
                 }
             }
             Effect::Draw { count, player } => {
@@ -617,6 +829,66 @@ impl Game {
                         object: gid,
                         from: ZoneId::Graveyard(owner),
                         to: destination,
+                        qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::ReturnAllFromGraveyard { filter, to } => {
+                let seat = controller;
+                let ids: Vec<GroupId> = self.players[seat]
+                    .graveyard
+                    .runs
+                    .iter()
+                    .filter(|g| {
+                        matches!(g.state.kind, ObjectKind::Card(_))
+                            && self.state_matches_filter(&g.state, filter, seat)
+                    })
+                    .map(|g| g.id)
+                    .collect();
+                let destination = match to {
+                    mtg_ir::zone::ZoneKind::Battlefield => ZoneId::Battlefield,
+                    _ => ZoneId::Hand(seat),
+                };
+                // The cards enter at the same time: all of them leave the graveyard before any
+                // replacement effect asks a question (rules 614.12b and 614.13a).
+                self.enter_hold = destination == ZoneId::Battlefield;
+                for gid in ids {
+                    let Some((qty, state)) = self.players[seat]
+                        .graveyard
+                        .find(gid)
+                        .map(|g| (g.qty.clone(), g.state.clone()))
+                    else {
+                        continue;
+                    };
+                    step_res.objects.push(StepResultItem {
+                        group_id: gid,
+                        qty: qty.clone(),
+                        snapshot: ObjectSnapshot {
+                            old_group_id: gid,
+                            state,
+                            zone: ZoneId::Graveyard(seat),
+                            types: None,
+                        },
+                    });
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: gid,
+                        from: ZoneId::Graveyard(seat),
+                        to: destination,
+                        qty,
+                    });
+                }
+                self.enter_hold = false;
+                self.resume_entering();
+            }
+            Effect::PutTopOntoBattlefield { player } => {
+                for p in self.eval_context_player(player, controller, context) {
+                    let Some(top) = self.players[p].library.runs.first().map(|g| g.id) else {
+                        continue;
+                    };
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                        object: top,
+                        from: ZoneId::Library(p),
+                        to: ZoneId::Battlefield,
                         qty: Qty::ONE,
                     });
                 }
@@ -685,20 +957,65 @@ impl Game {
             } => {
                 let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
                 for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
-                    if self
-                        .modify_battlefield_state(gid, &qty, |state| {
-                            *state.counters.entry(*counter).or_insert(Qty::ZERO) += &cnt;
-                        })
-                        .is_some()
-                    {
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::Counters {
-                                object: gid,
-                                counter: *counter,
-                                count: cnt.clone(),
-                            },
-                            qty,
-                        });
+                    let holder = self
+                        .battlefield
+                        .find(gid)
+                        .map(|g| self.effective_controller(g))
+                        .unwrap_or(controller);
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::PutCounters {
+                        object: gid,
+                        controller: holder,
+                        counter: *counter,
+                        count: cnt.clone(),
+                        qty,
+                    });
+                }
+            }
+            Effect::PayAnyNumberOfTimes { cost } => {
+                if self.can_pay_ward_cost(controller, cost) {
+                    context.pending_repeat = Some((cost.clone(), 0));
+                    let asker = self.stack_group_asker(context.source);
+                    self.pending_request = Some(DecisionRequest::PayUnless {
+                        seat: controller,
+                        source: context.source_permanent(),
+                        cost: cost.clone(),
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    });
+                } else {
+                    context.stop = true;
+                }
+            }
+            Effect::IfElse {
+                condition,
+                effects,
+                otherwise,
+            } => {
+                let tc = context.trigger_context.clone().unwrap_or_default();
+                let branch = if self.evaluate_condition_from(
+                    condition,
+                    controller,
+                    Some(context.source),
+                    &tc,
+                ) {
+                    effects
+                } else {
+                    otherwise
+                };
+                // Both branches refer to the target of the replaced effect.
+                let after = context.target_cursor;
+                let start = after.saturating_sub(effect_target_slots(eff, self.players.len()));
+                for sub in branch {
+                    context.target_cursor = start;
+                    self.execute_effect(sub, controller, context);
+                }
+                context.target_cursor = after;
+            }
+            Effect::Conditional { condition, effects } => {
+                let tc = context.trigger_context.clone().unwrap_or_default();
+                if self.evaluate_condition_from(condition, controller, Some(context.source), &tc) {
+                    for sub in effects {
+                        self.execute_effect(sub, controller, context);
                     }
                 }
             }
@@ -767,6 +1084,18 @@ impl Game {
                 modifications,
                 duration,
             } => {
+                // Rule 611.2b: a "for as long as" duration that is over before the effect
+                // would begin means the effect does nothing.
+                if matches!(
+                    duration,
+                    EffectDuration::WhileSourceOnBattlefield | EffectDuration::UntilSourceLeaves
+                ) && self
+                    .battlefield
+                    .find(context.source_permanent())
+                    .is_none_or(|g| self.effective_controller(g) != controller)
+                {
+                    return;
+                }
                 let target_groups = self.get_affected_groups(affected, controller, context);
                 let ts = self.gen_timestamp();
                 let source_gid = context.source;
@@ -809,6 +1138,16 @@ impl Game {
                                 .mana_pool
                                 .add_cost_times(cost, &context.batch_qty);
                         }
+                        ManaProduction::ChosenColor { amount } => {
+                            if let Some(mtg_ir::ChosenValue::Color { color }) =
+                                self.source_chosen(context)
+                                && let Some(mana_color) = color.to_mana_color()
+                            {
+                                let total =
+                                    &self.eval_context_value(amount, context) * &context.batch_qty;
+                                self.players[p].mana_pool.add(mana_color, &total);
+                            }
+                        }
                         ManaProduction::Flexible {
                             amount,
                             options,
@@ -833,7 +1172,14 @@ impl Game {
                 until_end_of_turn,
             } => {
                 let id = self.gen_group_id().0;
+                let object = context.targets.iter().find_map(|t| match t {
+                    TargetChoice::Object(gid) => self
+                        .snapshot_object(*gid, ZoneId::Battlefield)
+                        .map(Box::new),
+                    TargetChoice::Player(_) => None,
+                });
                 self.delayed_triggers.push(crate::triggers::DelayedTrigger {
+                    object,
                     id,
                     source: context.source,
                     controller,
@@ -882,10 +1228,23 @@ impl Game {
                 }
             }
             Effect::ReflexiveTrigger { ability } => {
+                let (source_group_id, source_card_id, source_snapshot) =
+                    match self.stack.find(context.source).map(|g| &g.state.kind) {
+                        Some(ObjectKind::Ability(ab)) => (
+                            ab.source_group_id,
+                            ab.source_card_id.clone(),
+                            ab.source_snapshot.clone(),
+                        ),
+                        _ => (
+                            context.source_permanent(),
+                            None,
+                            context.source_snapshot.clone().map(Box::new),
+                        ),
+                    };
                 self.pending_triggers.push(crate::triggers::PendingTrigger {
-                    source_group_id: context.source,
-                    source_card_id: None,
-                    source_snapshot: None,
+                    source_group_id,
+                    source_card_id,
+                    source_snapshot,
                     ability_index: 0,
                     ability: (**ability).clone(),
                     controller,
@@ -919,15 +1278,56 @@ impl Game {
                             .unwrap_or_default(),
                     })
                     .unwrap_or_default();
-                self.add_replacement_effect(crate::replacement::ReplacementEffectRecord {
-                    id: rep_id,
-                    source: context.source,
-                    source_name: src_name,
-                    controller,
-                    effect: (**replacement).clone(),
-                    duration: *duration,
-                    remaining_shield: initial_shield,
-                });
+                // "Prevent the next N damage that would be dealt to each creature ...": every
+                // creature that matches when this resolves gets a shield of its own (rule 615.11).
+                if let mtg_ir::replacement::ReplacementKind::Damage {
+                    target_filter: Some(mtg_ir::DamageTargetFilter::Creature(Some(filter))),
+                    modification: mtg_ir::replacement::DamageModification::PreventNext(_),
+                    ..
+                } = &replacement.kind
+                {
+                    let creatures: Vec<GroupId> = self
+                        .battlefield
+                        .groups
+                        .iter()
+                        .filter(|g| {
+                            let chars = self.compute_characteristics(g);
+                            chars.card_types.contains(&mtg_ir::CardType::Creature)
+                                && crate::layers::chars_match_filter(
+                                    &chars,
+                                    g,
+                                    filter,
+                                    context.source,
+                                    controller,
+                                    &self.battlefield.groups,
+                                )
+                        })
+                        .map(|g| g.id)
+                        .collect();
+                    for creature in creatures {
+                        let id = self.gen_replacement_id();
+                        self.shield_targets.push((id, creature));
+                        self.add_replacement_effect(crate::replacement::ReplacementEffectRecord {
+                            id,
+                            source: context.source,
+                            source_name: src_name.clone(),
+                            controller,
+                            effect: (**replacement).clone(),
+                            duration: *duration,
+                            remaining_shield: initial_shield.clone(),
+                        });
+                    }
+                } else {
+                    self.add_replacement_effect(crate::replacement::ReplacementEffectRecord {
+                        id: rep_id,
+                        source: context.source,
+                        source_name: src_name,
+                        controller,
+                        effect: (**replacement).clone(),
+                        duration: *duration,
+                        remaining_shield: initial_shield,
+                    });
+                }
             }
             Effect::Modal(modes) => {
                 let outer_base = context.target_base;
@@ -968,6 +1368,289 @@ impl Game {
             }
             Effect::PreventAllDamageFrom { duration, .. } => {
                 self.execute_prevent_all_damage_from(*duration, controller, context);
+            }
+            Effect::ExileTopOfLibrary { count, player } => {
+                let cnt = self
+                    .eval_context_value(count, context)
+                    .to_usize()
+                    .unwrap_or(1);
+                let total = cnt * context.batch_qty.to_usize().unwrap_or(1);
+                for p in self.eval_context_player(player, controller, context) {
+                    let mut next_gid = self.next_group_id;
+                    let popped = self.players[p].library.pop_top(total, || {
+                        let id = GroupId(next_gid);
+                        next_gid += 1;
+                        id
+                    });
+                    self.next_group_id = next_gid;
+                    for group in popped {
+                        let new_gid = self.gen_group_id();
+                        let snap_state = group.state.clone();
+                        let actual =
+                            self.exile
+                                .insert(group.state, group.qty.clone(), false, new_gid);
+                        step_res.objects.push(StepResultItem {
+                            group_id: actual,
+                            qty: group.qty.clone(),
+                            snapshot: ObjectSnapshot {
+                                old_group_id: actual,
+                                state: snap_state,
+                                zone: ZoneId::Exile,
+                                types: None,
+                            },
+                        });
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::ZoneChange {
+                                object: actual,
+                                from: ZoneId::Library(p),
+                                to: ZoneId::Exile,
+                            },
+                            qty: group.qty,
+                        });
+                    }
+                }
+            }
+            Effect::MayCastResult {
+                step,
+                without_paying,
+            } => {
+                if let Some(res_step) = context.steps.get(*step)
+                    && let Some(item) = res_step.objects.first()
+                    && let Some(exiled) = self.exile.find(item.group_id)
+                    && let ObjectKind::Card(ref cid) = exiled.state.kind
+                    && let Some(def) = self.catalog.get(cid)
+                    && !def.face.is_land()
+                {
+                    let targets =
+                        self.expand_target_slots(controller, def.face.targets_for_modes(&[]));
+                    let has_targets = targets.iter().all(|spec| {
+                        !self
+                            .get_legal_target_choices(controller, &spec.filter)
+                            .is_empty()
+                    });
+                    if has_targets {
+                        self.pending_resolution_cast =
+                            Some((controller, exiled.id, *without_paying));
+                        let asker = self.stack_group_asker(context.source);
+                        self.pending_request = Some(DecisionRequest::ChooseOptional {
+                            seat: controller,
+                            ability: exiled.id,
+                            source_name: asker.source_name,
+                            text: format!("Cast {}?", def.face.name),
+                        });
+                    }
+                }
+            }
+            Effect::PreventDamageFromChosenSource {
+                source_filter,
+                target,
+                amount,
+            } => {
+                let options = self.damage_source_options(source_filter.as_ref());
+                if !options.is_empty() {
+                    let amount = amount
+                        .as_ref()
+                        .map(|v| &self.eval_context_value(v, context) * &context.batch_qty);
+                    let asker = self.stack_group_asker(context.source);
+                    context.pending_shield = Some(PendingShield {
+                        source_filter: source_filter.clone(),
+                        target: target.clone(),
+                        amount,
+                        source_name: asker.source_name.clone(),
+                        creator: context.source,
+                    });
+                    self.pending_request = Some(DecisionRequest::ChooseDamageSource {
+                        seat: controller,
+                        options,
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    });
+                }
+            }
+            Effect::ChangeText {
+                target,
+                kind,
+                from,
+                to,
+            } => {
+                let mut found: Vec<String> = Vec::new();
+                let all: Vec<&str> = match kind {
+                    mtg_ir::effect::TextWordKind::Color => {
+                        vec!["white", "blue", "black", "red", "green"]
+                    }
+                    mtg_ir::effect::TextWordKind::BasicLandType => {
+                        vec!["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                    }
+                    mtg_ir::effect::TextWordKind::CreatureType => {
+                        // The creature types the text of the chosen objects uses.
+                        for (gid, _, _) in self.get_affected_groups(target, controller, context) {
+                            if let Some(g) = self.battlefield.find(gid) {
+                                let chars = self.compute_characteristics(g);
+                                for t in chars.subtypes.iter() {
+                                    if !found.contains(t) {
+                                        found.push(t.clone());
+                                    }
+                                }
+                                collect_text_subtypes(&chars.abilities, &mut found);
+                            }
+                        }
+                        found.iter().map(String::as_str).collect()
+                    }
+                };
+                match (from, to) {
+                    (Some(from), Some(to)) => {
+                        let groups = self.get_affected_groups(target, controller, context);
+                        let ts = self.gen_timestamp();
+                        let id = self.gen_effect_id();
+                        self.continuous_effects.push(ContinuousEffectRecord {
+                            id,
+                            timestamp: ts,
+                            source: context.source,
+                            controller,
+                            duration: EffectDuration::Indefinite,
+                            modification: ContinuousModification::TextChange {
+                                from: from.clone(),
+                                to: to.clone(),
+                            },
+                            filter: None,
+                            condition: None,
+                        });
+                        // The objects it changes are fixed now (rule 611.2c).
+                        for (gid, qty, _) in &groups {
+                            let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                                state.applied_effects.push(id);
+                            });
+                        }
+                        self.bump_characteristics_generation();
+                    }
+                    _ => {
+                        // Ask for the word to replace, then for the word to put in its place.
+                        // The answer is written into this effect, which then runs again.
+                        let words: Vec<String> = all
+                            .iter()
+                            .filter(|w| from.as_deref().is_none_or(|f| !f.eq_ignore_ascii_case(w)))
+                            .map(|w| {
+                                let mut c = w.chars();
+                                c.next()
+                                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                                    .unwrap_or_default()
+                            })
+                            .collect();
+                        let asker = self.stack_group_asker(context.source);
+                        let slots = effect_target_slots(eff, self.players.len());
+                        context.target_cursor = context.target_cursor.saturating_sub(slots);
+                        self.pending_request = Some(DecisionRequest::ChooseNamed {
+                            seat: controller,
+                            object: context.source,
+                            options: (0..words.len())
+                                .map(|index| mtg_ir::ChosenValue::Word { index })
+                                .collect(),
+                            words,
+                            source_name: asker.source_name,
+                            text: asker.text,
+                        });
+                    }
+                }
+            }
+            Effect::ExchangeText { target } => {
+                // Each of two objects gets the other's rules text (rule 612.5). The text of
+                // an object is what is printed on it, not what other effects gave it.
+                let groups = self.get_affected_groups(target, controller, context);
+                if groups.len() == 2 {
+                    let texts: Vec<Vec<mtg_ir::Ability>> = groups
+                        .iter()
+                        .map(|(gid, _, _)| {
+                            self.battlefield
+                                .find(*gid)
+                                .map(|g| printed_abilities(self, g))
+                                .unwrap_or_default()
+                        })
+                        .collect();
+                    for (i, (gid, qty, _)) in groups.iter().enumerate() {
+                        let ts = self.gen_timestamp();
+                        let id = self.gen_effect_id();
+                        self.continuous_effects.push(ContinuousEffectRecord {
+                            id,
+                            timestamp: ts,
+                            source: context.source,
+                            controller,
+                            duration: EffectDuration::Indefinite,
+                            modification: ContinuousModification::ReplaceRulesText(
+                                texts[1 - i].clone(),
+                            ),
+                            filter: None,
+                            condition: None,
+                        });
+                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
+                            state.applied_effects.push(id);
+                        });
+                    }
+                    self.bump_characteristics_generation();
+                }
+            }
+            Effect::NextSpellCostReduction { reduction } => {
+                let id = self.gen_effect_id();
+                let ts = self.gen_timestamp();
+                self.continuous_effects.push(ContinuousEffectRecord {
+                    id,
+                    timestamp: ts,
+                    source: context.source,
+                    controller,
+                    duration: EffectDuration::UntilEndOfTurn,
+                    modification: ContinuousModification::CostReduction(reduction.clone()),
+                    // A filter makes the change the controller's alone.
+                    filter: Some(mtg_ir::filter::Filter::SelfRef),
+                    condition: None,
+                });
+                self.next_spell_effects.push((controller, id));
+            }
+            Effect::PumpByValue {
+                affected,
+                power,
+                toughness,
+            } => {
+                // The amounts are fixed now, on resolution, and stay as they are (rule 611.2d).
+                let power_mod = self
+                    .eval_context_value(power, context)
+                    .to_i64()
+                    .unwrap_or(0);
+                let toughness_mod = self
+                    .eval_context_value(toughness, context)
+                    .to_i64()
+                    .unwrap_or(0);
+                let fixed = Effect::ContinuousMod {
+                    affected: affected.clone(),
+                    power_mod: i32::try_from(power_mod).unwrap_or(0),
+                    toughness_mod: i32::try_from(toughness_mod).unwrap_or(0),
+                    keywords: Vec::new(),
+                };
+                // The fixed effect owns the same targets again.
+                let slots = effect_target_slots(&fixed, self.players.len());
+                context.target_cursor = context.target_cursor.saturating_sub(slots);
+                self.execute_effect(&fixed, controller, context);
+            }
+            Effect::NoteAmount { value } => {
+                let amount = self.eval_context_value(value, context);
+                let noted = u32::try_from(amount.to_i64().unwrap_or(0).max(0)).unwrap_or(u32::MAX);
+                let source = context.source_permanent();
+                self.modify_battlefield_state(source, &Qty::ONE, |state| {
+                    state.chosen = Some(mtg_ir::ChosenValue::Amount { amount: noted });
+                });
+            }
+            Effect::ChooseColor => {
+                let options = self.as_enters_choice_options(
+                    &mtg_ir::replacement::AsEntersChoice::Color,
+                    controller,
+                );
+                let asker = self.stack_group_asker(context.source);
+                self.pending_request = Some(DecisionRequest::ChooseNamed {
+                    seat: controller,
+                    object: context.source,
+                    options,
+                    words: Vec::new(),
+                    source_name: asker.source_name,
+                    text: asker.text,
+                });
             }
             _ => debug_assert!(handled, "an effect has no resolver"),
         }
@@ -1020,8 +1703,22 @@ impl Game {
         let Some(pos) = self.stack.runs.iter().position(|r| r.id == gid) else {
             return;
         };
+        if let ObjectKind::Ability(ref ab) = self.stack.runs[pos].state.kind
+            && let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+            && ta.limit.is_some_and(|l| l.is_cant_be_countered())
+        {
+            return;
+        }
         let object = self.stack.runs.remove(pos);
-        if object.state.is_copy || matches!(object.state.kind, ObjectKind::Ability(_)) {
+        if matches!(object.state.kind, ObjectKind::Ability(_)) {
+            return;
+        }
+        // Abilities that watch for a countered spell trigger from this event (rule 603.10e).
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::CounterSpell { spell: gid },
+            qty: Qty::ONE,
+        });
+        if object.state.is_copy {
             return;
         }
         let owner = object.state.owner.0;
@@ -1193,6 +1890,7 @@ impl Game {
             cancellable: false,
             source_name: asker.source_name,
             text: asker.text,
+            asked_for: None,
         });
     }
 
@@ -1333,6 +2031,10 @@ impl Game {
                 &self.eval_context_value(a, context) - &self.eval_context_value(b, context)
             }
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CreaturesAttackedThisTurn => {
+                let controller = self.context_controller(context);
+                self.creatures_attacked_this_turn(controller)
+            }
             Value::CardsDrawnThisTurn(player) => {
                 let controller = self.context_controller(context);
                 self.most_cards_drawn_this_turn(player, controller)
@@ -1341,6 +2043,10 @@ impl Game {
                 let controller = self.context_controller(context);
                 self.greatest_power(filter, controller, context.source_permanent())
             }
+            Value::ChosenAmount => match self.source_chosen(context) {
+                Some(mtg_ir::ChosenValue::Amount { amount }) => Qty::from(i64::from(amount)),
+                _ => Qty::ZERO,
+            },
             Value::Fixed(_)
             | Value::X
             | Value::EventAmount
@@ -1435,6 +2141,10 @@ impl Game {
             Value::OtherSpellsCastThisTurn => {
                 self.other_spells_cast_this_turn().to_i64().unwrap_or(0)
             }
+            Value::CreaturesAttackedThisTurn => self
+                .creatures_attacked_this_turn(viewer)
+                .to_i64()
+                .unwrap_or(0),
             Value::Sum(a, b) => {
                 self.eval_board_value(a, viewer, source) + self.eval_board_value(b, viewer, source)
             }
@@ -1447,6 +2157,14 @@ impl Game {
             Value::CardsDrawnThisTurn(player) => self
                 .most_cards_drawn_this_turn(player, viewer)
                 .to_i64()
+                .unwrap_or(0),
+            Value::ChosenAmount => self
+                .battlefield
+                .find(source)
+                .and_then(|g| match g.state.chosen {
+                    Some(mtg_ir::ChosenValue::Amount { amount }) => Some(i64::from(amount)),
+                    _ => None,
+                })
                 .unwrap_or(0),
             Value::X | Value::EventAmount | Value::Property { .. } | Value::Count(_) => 0,
         }
@@ -1601,7 +2319,9 @@ impl Game {
             return self.defending_player_ref(pref, context);
         }
         if let PlayerRef::Each(filter) = pref {
-            return (0..self.players.len())
+            let n = self.players.len();
+            return (0..n)
+                .map(|offset| (self.active_player + offset) % n)
                 .filter(|&seat| !self.players[seat].lost)
                 .filter(|&seat| match filter {
                     Filter::Controller(mtg_ir::filter::TargetController::Opponent) => {
@@ -1823,6 +2543,17 @@ impl Game {
                         .and_then(|tc| tc.triggering_object.as_ref())
                         .map(|snap| snap.old_group_id),
                 };
+                // An object that changed zones is a new object (rule 400.7); "it" follows a
+                // card that a step of this ability put onto the battlefield.
+                let gid = gid.map(|gid| {
+                    if self.battlefield.find(gid).is_none()
+                        && let Some((ZoneId::Battlefield, now)) = self.lki.moved_to(gid)
+                    {
+                        now
+                    } else {
+                        gid
+                    }
+                });
                 gid.and_then(|gid| {
                     self.battlefield
                         .find(gid)
@@ -1962,6 +2693,36 @@ impl Game {
         self.decision_log.push(Decision::PayUnless { pay });
         self.pending_request = None;
         if let Some(mut res) = self.pending_resolution.take() {
+            // A cost that may be paid any number of times asks again after each payment, and
+            // the effects that follow see how many times it was paid (rule 603.12a).
+            if let Some((again, times)) = res.context.pending_repeat.take() {
+                let times = times + u32::from(pay);
+                if pay && self.can_pay_ward_cost(seat, &again) {
+                    res.context.pending_repeat = Some((again.clone(), times));
+                    let asker = self.stack_group_asker(res.context.source);
+                    self.pending_request = Some(DecisionRequest::PayUnless {
+                        seat,
+                        source: res.context.source_permanent(),
+                        cost: again,
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    });
+                    self.pending_resolution = Some(res);
+                    return Ok(());
+                }
+                if times == 0 {
+                    res.context.stop = true;
+                } else {
+                    let mut trigger_context =
+                        res.context.trigger_context.take().unwrap_or_default();
+                    trigger_context.amount = Some(Qty::from(i64::from(times)));
+                    res.context.trigger_context = Some(trigger_context);
+                }
+                self.pending_resolution = Some(res);
+                self.continue_resolution();
+                self.release_pins();
+                return Ok(());
+            }
             // Not paying lets the effect happen, then the ability goes on.
             if let Some(effect) = res.context.pending_unless.take()
                 && !pay
@@ -1982,6 +2743,39 @@ impl Game {
                 "Not expecting ChooseOptional".to_string(),
             ));
         };
+        if let Some((seat, exiled_gid, without_paying)) = self.pending_resolution_cast.take() {
+            self.pending_request = None;
+            self.decision_log.push(Decision::ChooseOptional { accept });
+            if accept {
+                self.pending_cast = Some(crate::game::PendingCast {
+                    seat,
+                    spell_group_id: exiled_gid,
+                    chosen_targets: Vec::new(),
+                    chosen_modes: Vec::new(),
+                    x_value: None,
+                    is_flashback: false,
+                    kicker_paid: false,
+                    sacrifice_done: false,
+                    modes_chosen: false,
+                    alternative_cost: if without_paying {
+                        Some(mtg_ir::mana::ManaCost::default())
+                    } else {
+                        None
+                    },
+                    cost: mtg_ir::mana::ManaCost::default(),
+                    activation: None,
+                    face_index: Some(0),
+                    is_fused: false,
+                    is_prototyped: false,
+                    division: Vec::new(),
+                });
+                self.advance_cast(seat)?;
+            } else {
+                self.continue_resolution();
+            }
+            self.release_pins();
+            return Ok(());
+        }
         self.pending_optional = None;
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
@@ -1995,5 +2789,223 @@ impl Game {
         }
         self.release_pins();
         Ok(())
+    }
+
+    /// Number of creatures `seat` attacked with this turn, looking back through the turn's
+    /// attack events even if those creatures left the battlefield or changed types (rule 608.2i).
+    pub(crate) fn creatures_attacked_this_turn(&self, seat: usize) -> Qty {
+        let mut total = Qty::ZERO;
+        let turn_slice: &[GameEvent] = if self.turn_events.0 == self.turn_number {
+            &self.turn_events.1
+        } else {
+            &[]
+        };
+        for ev in turn_slice.iter().chain(self.game_events.iter()) {
+            if let GameEventKind::Attacks { attacker, .. } = &ev.kind {
+                let owner_or_ctrl = self
+                    .battlefield
+                    .find(*attacker)
+                    .map(|g| self.effective_controller(g))
+                    .or_else(|| self.lki.get(*attacker).map(|s| s.state.controller.0))
+                    .unwrap_or(self.active_player);
+                if owner_or_ctrl == seat {
+                    total += &ev.qty;
+                }
+            }
+        }
+        total
+    }
+
+    /// Whether any static ability or continuous effect prohibits `spell_group` from entering
+    /// the battlefield (rule 608.3e).
+    fn cant_enter_battlefield(&self, spell_group: &Group) -> bool {
+        let chars = crate::continuous::ComputedCharacteristics::from_base(
+            &spell_group.state,
+            &*self.catalog,
+        );
+        for source in &self.battlefield.groups {
+            let controller = self.effective_controller(source);
+            for ability in &self.abilities_in_play(source) {
+                let mtg_ir::Ability::Static(sa) = ability else {
+                    continue;
+                };
+                if !sa
+                    .modifications
+                    .contains(&ContinuousModification::CantEnterBattlefield)
+                {
+                    continue;
+                }
+                if !sa
+                    .condition
+                    .as_ref()
+                    .is_none_or(|c| self.eval_condition(c, controller))
+                {
+                    continue;
+                }
+                if crate::layers::chars_match_filter(
+                    &chars,
+                    spell_group,
+                    &sa.filter,
+                    source.id,
+                    controller,
+                    &self.battlefield.groups,
+                ) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Starts collecting discard choices in APNAP order before discarding them simultaneously
+    /// (rule 608.2e).
+    pub(crate) fn discard_apnap(&mut self, seats: Vec<usize>, wanted: usize) {
+        let mut pending = PendingApnapDiscard {
+            remaining_seats: seats,
+            wanted,
+            chosen: Vec::new(),
+        };
+        self.advance_apnap_discard(&mut pending);
+        if pending.remaining_seats.is_empty() && self.pending_request.is_none() {
+            self.finish_apnap_discard(pending.chosen);
+        } else {
+            self.pending_apnap_discard = Some(pending);
+        }
+    }
+
+    fn advance_apnap_discard(&mut self, pending: &mut PendingApnapDiscard) {
+        while let Some(&seat) = pending.remaining_seats.first() {
+            let in_hand = self.players[seat]
+                .hand
+                .total_count()
+                .to_usize()
+                .unwrap_or(usize::MAX);
+            if pending.wanted == 0 || in_hand == 0 {
+                pending.remaining_seats.remove(0);
+                continue;
+            }
+            let groups: Vec<(GroupId, Qty)> = self.players[seat]
+                .hand
+                .groups
+                .iter()
+                .map(|g| (g.id, g.qty.clone()))
+                .collect();
+            if in_hand <= pending.wanted {
+                pending.remaining_seats.remove(0);
+                pending.chosen.push((seat, groups));
+            } else {
+                self.pending_request = Some(DecisionRequest::DiscardToHandSize {
+                    seat,
+                    count: pending.wanted,
+                    cards: groups.into_iter().map(|(gid, _)| gid).collect(),
+                });
+                return;
+            }
+        }
+    }
+
+    fn finish_apnap_discard(&mut self, chosen: Vec<(usize, Vec<(GroupId, Qty)>)>) {
+        for (seat, cards) in chosen {
+            for (gid, qty) in cards {
+                self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                    object: gid,
+                    from: ZoneId::Hand(seat),
+                    to: ZoneId::Graveyard(seat),
+                    qty: qty.clone(),
+                });
+                self.game_events.push(GameEvent {
+                    kind: GameEventKind::Discard {
+                        player: seat,
+                        card: Some(gid),
+                    },
+                    qty,
+                });
+            }
+        }
+    }
+
+    pub(crate) fn apply_resolution_discard(
+        &mut self,
+        card_ids: Vec<GroupId>,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::DiscardToHandSize { seat, count, cards }) =
+            self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not expecting a discard choice".to_string(),
+            ));
+        };
+        self.validate_hand_picks(seat, &card_ids, &cards, count)?;
+        let Some(mut pending) = self.pending_apnap_discard.take() else {
+            return Err(DecisionError::InvalidDecision(
+                "No pending multi-player discard".to_string(),
+            ));
+        };
+        if pending.remaining_seats.first().copied() == Some(seat) {
+            pending.remaining_seats.remove(0);
+        }
+        let mut counts: std::collections::HashMap<GroupId, Qty> = std::collections::HashMap::new();
+        for gid in &card_ids {
+            let entry = counts.entry(*gid).or_insert(Qty::ZERO);
+            *entry += &Qty::ONE;
+        }
+        pending
+            .chosen
+            .push((seat, counts.into_iter().collect::<Vec<_>>()));
+        self.decision_log.push(Decision::Discard { card_ids });
+        self.pending_request = None;
+        self.advance_apnap_discard(&mut pending);
+        if pending.remaining_seats.is_empty() && self.pending_request.is_none() {
+            self.finish_apnap_discard(pending.chosen);
+            self.continue_resolution();
+            self.release_pins();
+        } else {
+            self.pending_apnap_discard = Some(pending);
+        }
+        Ok(())
+    }
+}
+
+/// The abilities printed on an object, before any effect changed them.
+fn printed_abilities(game: &Game, group: &crate::object::Group) -> Vec<mtg_ir::Ability> {
+    match game.get_card_def(&group.state.kind) {
+        Some(_) => {
+            crate::continuous::ComputedCharacteristics::from_base(
+                &group.state,
+                game.catalog.as_ref(),
+            )
+            .abilities
+        }
+        None => game.compute_characteristics(group).abilities,
+    }
+}
+
+/// Adds the creature types that abilities name, such as the types of a token they create.
+fn collect_text_subtypes(abilities: &[mtg_ir::Ability], out: &mut Vec<String>) {
+    fn walk(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, inner) in map {
+                    if key == "subtypes"
+                        && let serde_json::Value::Array(items) = inner
+                    {
+                        for item in items {
+                            if let serde_json::Value::String(word) = item
+                                && !out.contains(word)
+                            {
+                                out.push(word.clone());
+                            }
+                        }
+                    } else {
+                        walk(inner, out);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|i| walk(i, out)),
+            _ => {}
+        }
+    }
+    if let Ok(value) = serde_json::to_value(abilities) {
+        walk(&value, out);
     }
 }

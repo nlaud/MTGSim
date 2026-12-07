@@ -1,0 +1,13 @@
+rule 613.8b
+title Effects that depend on each other in a loop are applied in timestamp order
+
+card "Test Idol" {0} Artifact: Artifacts you control have base power and toughness 2/2.
+card "Test Bat" {1} Creature - Bat 1/1
+card "Test Maker" {0} Enchantment: Artifacts you control are creatures.
+card "Test Smith" {0} Enchantment: Creatures you control are artifacts.
+card "Test Brace" {0} Enchantment: Artifact creatures you control get +1/+1.
+
+test "the effects form a loop and the older one goes first"
+    given seat 1 battlefield: Test Idol x1, Test Bat x1, Test Maker x1, Test Smith x1, Test Brace x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Bat" is 2/2

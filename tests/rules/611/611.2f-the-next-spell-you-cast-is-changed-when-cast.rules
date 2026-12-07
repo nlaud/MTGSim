@@ -1,0 +1,23 @@
+rule 611.2f
+title An effect aimed at the next spell cast applies when that spell is cast, and only to it
+
+card "Test Plains" Land - Plains
+card "Test Boon" {W} Instant: The next spell you cast this turn costs {1} less to cast.
+card "Test Cube" {1}{W} Artifact: {T}: Add {C}.
+card "Test Idol" {1}{W} Artifact: {T}: Add {C}.
+
+test "the next spell is cheaper and the one after it is not"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Boon x1, Test Cube x1, Test Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boon
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Cube
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cube x1
+    when seat 1 casts Test Idol
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Idol x1

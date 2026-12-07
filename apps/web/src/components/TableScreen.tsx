@@ -61,6 +61,8 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
+import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
+import { NamedChoiceDialog } from './table/NamedChoiceDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { CommandZoneDialog } from './table/CommandZoneDialog';
 import { DungeonChoiceDialog } from './table/DungeonChoiceDialog';
@@ -71,6 +73,13 @@ import { FaceChoiceDialog } from './table/FaceChoiceDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import { OptionalAbilityDialog } from './table/OptionalAbilityDialog';
 import { XValueDialog } from './table/XValueDialog';
+import {
+  buildDivisionControls,
+  divisionPickOf,
+  divisionStatus,
+  evenDivision,
+  isValidDivision,
+} from './table/divisionPlan';
 import { keepSingleChoices, slotChoices, targetPromptText } from './table/targetPrompt';
 import { canCancel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
@@ -167,6 +176,8 @@ function choiceText(
       return `${name} chooses modes`;
     case 'chooseX':
       return `${name} chooses X`;
+    case 'chooseDivision':
+      return `${name} divides the amount among the targets`;
     case 'chooseSacrifice':
       return `${name} chooses what to sacrifice`;
     case 'chooseCrew':
@@ -187,6 +198,12 @@ function choiceText(
       return `${name} chooses a dungeon`;
     case 'chooseRoom':
       return `${name} chooses the next room`;
+    case 'chooseDamageSource':
+      return `${name} chooses a source of damage`;
+    case 'chooseNamed':
+      return `${name} chooses a value as ${request.sourceName} enters`;
+    case 'chooseGraveyardCards':
+      return `${name} chooses cards to exile as ${request.sourceName} enters`;
     case 'chooseLegend':
       return `${name} chooses which ${request.name} to keep`;
     case 'chooseCommandZone':
@@ -355,6 +372,11 @@ function ActiveGameScreen({
   const [pickedFor, setPickedFor] = useState<{ index: number; picked: Map<GroupId, Qty> }>({
     index: -1,
     picked: new Map(),
+  });
+  // How a spell divides its amount among the targets, for one question (rule 601.2d).
+  const [divisionFor, setDivisionFor] = useState<{ index: number; parts: number[] }>({
+    index: -1,
+    parts: [],
   });
   // The pile that is choosing how many of its objects a sacrifice or crew cost takes.
   const [pickPile, setPickPile] = useState<{
@@ -1535,6 +1557,15 @@ function ActiveGameScreen({
     }
     // The rooms of a dungeon are chosen on its card, not on a permanent.
     if (boardPick.kind === 'room') return;
+    if (boardPick.kind === 'damageSource') {
+      sendDecision({ action: 'chooseDamageSource', source: group.id });
+      return;
+    }
+    if (boardPick.kind === 'replacement') {
+      const optionIndex = boardPick.optionOf.get(group.id);
+      if (optionIndex !== undefined) sendDecision({ action: 'chooseReplacement', optionIndex });
+      return;
+    }
     const next = new Map(picked);
     if (next.has(group.id)) {
       next.delete(group.id);
@@ -1640,6 +1671,51 @@ function ActiveGameScreen({
     return found ? getGroupCardInfo(found, cardCache, tokenArt).name : undefined;
   };
 
+  // A spell that divides damage or counters among its targets: each chosen target shows its
+  // part with plus and minus on the table, and the prompt panel confirms (rule 601.2d).
+  const divisionRequest = canViewerAct ? divisionPickOf(activeRequest) : null;
+  const divisionParts = divisionRequest
+    ? divisionFor.index === currentView.decisionIndex &&
+      divisionFor.parts.length === divisionRequest.targets.length
+      ? divisionFor.parts
+      : (evenDivision(divisionRequest.total, divisionRequest.targets.length) ??
+        divisionRequest.targets.map(() => 1))
+    : [];
+  const division = divisionRequest
+    ? buildDivisionControls({
+        total: divisionRequest.total,
+        targets: divisionRequest.targets,
+        parts: divisionParts,
+        playerNames,
+        battlefield: currentView.battlefield,
+        stack: currentView.stack,
+        viewerHand,
+        graveyards: currentView.players.map((p) => p.graveyard),
+        cardCache,
+        tokenArt,
+        onChange: (nextParts) => {
+          setDivisionFor({ index: currentView.decisionIndex, parts: nextParts });
+        },
+      })
+    : null;
+  const confirmDivision = () => {
+    if (!divisionRequest || !isValidDivision(divisionRequest.total, divisionParts)) return;
+    sendDecision({ action: 'chooseDivision', parts: divisionParts });
+  };
+  const activeBoardPick =
+    divisionRequest && division
+      ? {
+          status: divisionStatus(divisionRequest.total, divisionParts),
+          ability: asker,
+          confirm: {
+            label: 'Confirm',
+            ready: isValidDivision(divisionRequest.total, divisionParts),
+            onConfirm: confirmDivision,
+          },
+          ...(division.extras.length > 0 ? { extraParts: division.extras } : {}),
+        }
+      : boardPickPanel;
+
   const renderSeat = (seatIdx: number, isViewer: boolean) => {
     const player = currentView.players[seatIdx];
     if (!player) {
@@ -1669,6 +1745,8 @@ function ActiveGameScreen({
         tokenArt={tokenArt}
         legalTargetIds={boardPick ? boardPick.candidates : legalTargetGroupIds}
         pickedQty={picked}
+        divisionByGroup={division?.byGroup}
+        seatDivision={division?.bySeat.get(seatIdx)}
         isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
         isAttackCandidate={
           (aimingAttack &&
@@ -1858,8 +1936,18 @@ function ActiveGameScreen({
                 cardCache={cardCache}
                 playerNames={playerNames}
                 onHoverEntry={setHoveredStackGroup}
-                legalTargetIds={canViewerAct ? legalTargetGroupIds : []}
+                legalTargetIds={
+                  boardPick?.kind === 'damageSource'
+                    ? boardPick.candidates
+                    : canViewerAct
+                      ? legalTargetGroupIds
+                      : []
+                }
                 onTargetEntry={(group) => {
+                  if (boardPick?.kind === 'damageSource') {
+                    handleBoardPick(group);
+                    return;
+                  }
                   handleSelectTargetChoice({ kind: 'object', value: group.id });
                 }}
               />
@@ -1946,11 +2034,15 @@ function ActiveGameScreen({
                         chosenTargets.length,
                         playerNames,
                         activeRequest.current.length > 0,
+                        activeRequest.askedFor === null
+                          ? null
+                          : (playerNames[activeRequest.askedFor] ??
+                              `Seat ${(activeRequest.askedFor + 1).toString()}`),
                       )
                     : undefined
                 }
                 targetAbility={targetAbility}
-                boardPick={boardPickPanel}
+                boardPick={activeBoardPick}
               />
             )}
           </aside>
@@ -2141,6 +2233,41 @@ function ActiveGameScreen({
         />
       )}
 
+      {activeRequest?.kind === 'chooseNamed' && canViewerAct && (
+        <NamedChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          words={activeRequest.words}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
+          ability={asker}
+          playerNames={playerNames}
+          onChoose={(choice) => {
+            sendDecision({ action: 'chooseNamed', choice });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseGraveyardCards' && canViewerAct && (
+        <GraveyardCardsDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options.map((id) => {
+            const found = currentView.players
+              .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
+              .find((g) => g.id === id);
+            return {
+              id,
+              name: nameOfGroup(id) ?? 'Card',
+              qty: found ? Number(found.qty) : 1,
+            };
+          })}
+          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
+          ability={asker}
+          onConfirm={(choices) => {
+            sendDecision({ action: 'chooseGraveyardCards', choices });
+          }}
+        />
+      )}
+
       {activeRequest?.kind === 'chooseModes' && canViewerAct && (
         <ModeChoiceDialog
           key={currentView.decisionIndex}
@@ -2163,6 +2290,7 @@ function ActiveGameScreen({
           max={activeRequest.max}
           sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
           ability={asker}
+          paysLife={activeRequest.paysLife}
           onConfirm={(xValue) => {
             sendDecision({ action: 'chooseX', xValue });
           }}
@@ -2243,7 +2371,7 @@ function ActiveGameScreen({
         />
       )}
 
-      {activeRequest?.kind === 'chooseReplacement' && (
+      {activeRequest?.kind === 'chooseReplacement' && !boardPick && (
         <ReplacementChoiceDialog
           options={activeRequest.options}
           onChoose={(optionIndex) => {

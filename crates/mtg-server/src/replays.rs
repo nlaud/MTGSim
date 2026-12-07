@@ -137,6 +137,7 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::ChooseReplacement { .. } => "Choose replacement".to_string(),
         Decision::ChooseModes { .. } => "Choose modes".to_string(),
         Decision::ChooseX { x_value } => format!("Choose X = {x_value}"),
+        Decision::ChooseDivision { .. } => "Divide among targets".to_string(),
         Decision::ChooseSacrifice { .. } => "Sacrifice permanents".to_string(),
         Decision::ChooseCrew { .. } => "Crew vehicle".to_string(),
         Decision::ChooseOptional { accept } => {
@@ -173,6 +174,9 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         }
         .to_string(),
         Decision::ChooseCopy { .. } => "Choose copy".to_string(),
+        Decision::ChooseDamageSource { .. } => "Choose a source of damage".to_string(),
+        Decision::ChooseNamed { .. } => "Choose an option".to_string(),
+        Decision::ChooseGraveyardCards { .. } => "Choose cards from the graveyard".to_string(),
         Decision::StartRecording => "Start recording".to_string(),
         Decision::StopRecording => "Stop recording".to_string(),
         Decision::RepeatRecorded { times } => format!("Repeat {times} times"),

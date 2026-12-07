@@ -58,6 +58,8 @@ impl Game {
                             .unwrap_or(target_gid);
                         self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
                             state.attached_to = Some(actual_target);
+                            // It gets a new place in the timestamp order (rule 613.7e).
+                            state.timestamp = crate::object::Stamp(0);
                         });
                         self.bump_characteristics_generation();
                         self.game_events.push(GameEvent {

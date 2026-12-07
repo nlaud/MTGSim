@@ -1,0 +1,83 @@
+rule 602.1a
+rule 602.1b
+rule 602.2a
+rule 602.5a
+rule 602.5b
+rule 602.5c
+title The parts of an activated ability, and the restrictions that keep applying to it
+
+card "Test Plains" Land - Plains
+card "Test Rod" {1} Artifact: {1}: You gain 1 life. Activate only as a sorcery.
+card "Test Idol" {1} Creature - Construct 1/1: {1}: You gain 1 life. Activate only once each turn.
+card "Test Seize" {0} Instant: Gain control of target creature.
+card "Test Runner" {1} Creature - Elf 1/1: {T}: You gain 1 life.
+card "Test Dasher" {1} Creature - Elf 1/1: Haste\n{T}: You gain 1 life.
+card "Test Gift" {0} Enchantment - Aura: Enchant creature\nEnchanted creature has "{1}: You gain 2 life. Activate only once each turn."
+card "Test Hound" {1} Creature - Dog 1/1: {1}: You gain 1 life. Activate only once each turn.
+
+test "the cost before the colon is paid and the ability goes on the stack"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+    when seat 1 activates Test Rod
+    then the stack has Test Rod
+    and seat 1 life is 10
+    when all pass
+    then seat 1 life is 11
+
+test "text after the colon can limit the timing of an ability"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+    given turn 2 main1, seat 2
+    then seat 1 cannot activate Test Rod
+
+test "a sorcery-speed ability waits for an empty stack"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rod
+    then seat 1 cannot activate Test Rod
+
+test "a creature cannot use a tap ability in the turn it came under its controller's control"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Runner x1, Test Dasher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Runner
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 cannot activate Test Runner
+
+test "haste lets a creature use a tap ability in the turn it came under its controller's control"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Dasher x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dasher
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 can activate Test Dasher
+
+test "a restriction on use keeps applying after control of the object changes"
+    given seat 1 battlefield: Test Idol x1, Test Plains x2
+    and seat 1 life: 10
+    and seat 2 hand: Test Seize x1
+    and seat 2 battlefield: Test Plains x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Idol
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Seize targeting seat 1 "Test Idol"
+    and all pass
+    then seat 2 cannot activate Test Idol
+
+test "an identical restricted ability gained from another object has its own restriction"
+    given seat 1 battlefield: Test Hound x1, Test Plains x2
+    and seat 1 hand: Test Gift x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hound
+    and all pass
+    and seat 1 casts Test Gift targeting seat 1 "Test Hound"
+    and all pass
+    then seat 1 can activate Test Hound

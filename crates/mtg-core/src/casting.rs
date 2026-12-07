@@ -313,6 +313,9 @@ impl Game {
 
         total = total.add(&increases);
         total = total.reduce(&reductions);
+        if cast_face.is_some_and(|face| self.spends_mana_as_any_type(seat, face, x_val)) {
+            total = total.payable_with_any_type();
+        }
         total
     }
 
@@ -505,6 +508,7 @@ impl Game {
                     cancellable: true,
                     source_name: asker.source_name,
                     text: asker.text,
+                    pays_life: false,
                 });
                 return Ok(());
             }
@@ -527,16 +531,19 @@ impl Game {
                     &activation.ability,
                     &pending.chosen_modes,
                 );
-                self.pending_request = Some(DecisionRequest::ChooseTargets {
+                let group_id = pending.spell_group_id;
+                let request = self.targets_request(
                     seat,
-                    spell_group_id: pending.spell_group_id,
+                    group_id,
                     targets,
                     legal_choices,
-                    current: Vec::new(),
-                    cancellable: true,
-                    source_name: asker.source_name,
-                    text: asker.text,
-                });
+                    true,
+                    crate::target_choice::Asker {
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    },
+                );
+                self.pending_request = Some(request);
                 return Ok(());
             }
 
@@ -758,6 +765,7 @@ impl Game {
             def.faces.get(chosen_face_idx).unwrap_or(&def.face)
         };
 
+        let cancellable = self.pending_resolution.is_none();
         // 1. Check modes
         if let Some(modes) = active_face.modal_modes() {
             if !pending.modes_chosen {
@@ -771,7 +779,7 @@ impl Game {
                         max_modes: max_m,
                         modes: modes.modes.iter().map(|m| m.description.clone()).collect(),
                         legal_modes: self.legal_mode_indices(seat, modes),
-                        cancellable: true,
+                        cancellable,
                     });
                     return Ok(());
                 }
@@ -786,9 +794,10 @@ impl Game {
                 spell_group_id: group_id,
                 min: Qty::ZERO,
                 max: None,
-                cancellable: true,
+                cancellable,
                 source_name: asker.source_name,
                 text: asker.text,
+                pays_life: false,
             });
             return Ok(());
         }
@@ -809,17 +818,31 @@ impl Game {
                 legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
             }
             let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
-            self.pending_request = Some(DecisionRequest::ChooseTargets {
+            let request = self.targets_request(
                 seat,
-                spell_group_id: group_id,
+                group_id,
                 targets,
                 legal_choices,
-                current: Vec::new(),
-                cancellable: true,
-                source_name: asker.source_name,
-                text: asker.text,
-            });
+                cancellable,
+                crate::target_choice::Asker {
+                    source_name: asker.source_name,
+                    text: asker.text,
+                },
+            );
+            self.pending_request = Some(request);
             return Ok(());
+        }
+
+        // 3b. Divide the amount among the targets (rule 601.2d)
+        if !pending.division.is_empty() {
+        } else if !targets.is_empty() {
+            let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+            if let Some(request) =
+                self.division_request(seat, active_face, asker.source_name, asker.text)
+            {
+                self.pending_request = Some(request);
+                return Ok(());
+            }
         }
 
         // 4. Check sacrifice cost
@@ -843,7 +866,7 @@ impl Game {
                         filter: filter.clone(),
                         count: count_qty,
                         options,
-                        cancellable: true,
+                        cancellable,
                         source_name: asker.source_name,
                         text: asker.text,
                     });
@@ -910,6 +933,10 @@ impl Game {
             }
             self.pending_cast = None;
             self.pending_request = None;
+            if self.pending_resolution.is_some() {
+                self.continue_resolution();
+                self.release_pins();
+            }
             return Ok(());
         }
         let can_auto = self.can_auto_pay(seat, &cost);
@@ -920,7 +947,7 @@ impl Game {
             mana_pool: Box::new(self.players[seat].mana_pool.clone()),
             can_auto_pay: can_auto,
             mana_abilities: self.mana_ability_actions(seat),
-            cancellable: true,
+            cancellable: self.pending_resolution.is_none(),
         });
         Ok(())
     }
@@ -990,6 +1017,26 @@ impl Game {
                 };
                 let mana = match mana {
                     ManaProduction::Fixed(cost) => SourceMana::Fixed(cost.clone()),
+                    ManaProduction::ChosenColor { amount } => {
+                        let context = self.ability_context(g.id, &g.state);
+                        let amount = self.eval_context_value(amount, &context);
+                        let (Some(n), Some(mtg_ir::ChosenValue::Color { color })) =
+                            (amount.to_usize(), self.ability_chosen(g.id, &g.state))
+                        else {
+                            continue;
+                        };
+                        let mut cost = ManaCost::default();
+                        for _ in 0..n {
+                            match color {
+                                mtg_ir::Color::White => cost.white += 1,
+                                mtg_ir::Color::Blue => cost.blue += 1,
+                                mtg_ir::Color::Black => cost.black += 1,
+                                mtg_ir::Color::Red => cost.red += 1,
+                                mtg_ir::Color::Green => cost.green += 1,
+                            }
+                        }
+                        SourceMana::Fixed(cost)
+                    }
                     ManaProduction::Flexible {
                         amount,
                         options,
@@ -1088,10 +1135,16 @@ impl Game {
             let keep_id = split.id;
             self.battlefield
                 .insert(split.state, Qty::ONE, targeted_land, keep_id);
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::TappedForMana { object: keep_id },
+                qty: Qty::ONE,
+            });
             for color in tap.mana {
                 self.players[seat].mana_pool.add(color, &Qty::ONE);
             }
         }
+        // Triggered mana abilities of the taps add their mana before the cost is paid (rule 605.4a).
+        self.resolve_mana_triggers();
         if !self.players[seat].mana_pool.pay(cost) {
             return Err(DecisionError::InvalidDecision(
                 "Could not pay mana cost".to_string(),
@@ -1171,6 +1224,7 @@ impl Game {
             .record(spell_group_id, split_group.state.clone(), from_zone);
 
         let mut stack_state = split_group.state;
+        let cast_from_face_down_exile = from_zone == ZoneId::Exile && stack_state.face_down;
         if from_zone == ZoneId::Command
             && let Some(commander) = stack_state.commander
         {
@@ -1187,10 +1241,11 @@ impl Game {
         if let Some(ref pending) = self.pending_cast {
             stack_state.chosen_modes = pending.chosen_modes.clone();
             stack_state.x_value = pending.x_value.clone();
+            stack_state.division = pending.division.clone();
             // Only a card cast for its flashback cost is exiled afterwards (rule 702.34a).
             stack_state.cast_with_flashback = pending.is_flashback
-                && self.catalog.get(&card_id).is_some_and(|d| {
-                    d.face
+                && self.catalog.get(&card_id).is_some_and(|def| {
+                    def.face
                         .alternative_costs
                         .iter()
                         .any(|c| matches!(c, Cost::Flashback(_)))
@@ -1200,6 +1255,8 @@ impl Game {
             stack_state.is_fused = pending.is_fused;
             stack_state.half_chosen = !pending.is_fused;
             stack_state.on_an_adventure = false;
+            stack_state.face_down = false;
+            stack_state.face_down_viewer = None;
             stack_state.cast_prototyped = pending.is_prototyped;
             if let Some(def) = self.catalog.get(&card_id) {
                 if def.layout == mtg_ir::CardLayout::Adventure && pending.face_index == Some(1) {
@@ -1209,15 +1266,21 @@ impl Game {
         }
 
         let stack_cast_as_adventure = stack_state.cast_as_adventure;
+        if cast_from_face_down_exile {
+            self.create_delayed_triggers_for_face_down_cast(seat);
+        }
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
         self.apply_spell_cast_static_grants(new_gid);
+        self.grant_keywords_to_cast_spell(new_gid, &card_id, seat);
+        if matches!(from_zone, ZoneId::Graveyard(_)) {
+            self.grant_abilities_to_graveyard_cast(new_gid, &card_id, seat);
+        }
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
 
-        self.consecutive_passes = 0;
-        self.priority_player = Some(self.active_player);
+        self.give_priority_after_action(seat);
         let face_name = self.adventure_face_name(&card_id, stack_cast_as_adventure);
         self.log_events.push(LogEvent::CastSpell {
             seat,
@@ -1225,6 +1288,17 @@ impl Game {
             face_name,
         });
         self.players[seat].spells_cast_this_turn += 1;
+        // A cost change that waited for the next spell is used up (rule 611.2f).
+        let used: Vec<_> = self
+            .next_spell_effects
+            .iter()
+            .filter(|(s, _)| *s == seat)
+            .map(|(_, id)| *id)
+            .collect();
+        if !used.is_empty() {
+            self.next_spell_effects.retain(|(s, _)| *s != seat);
+            self.continuous_effects.retain(|e| !used.contains(&e.id));
+        }
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::SpellCast {
                 spell: new_gid,
@@ -1243,6 +1317,88 @@ impl Game {
             qty: Qty::ONE,
         });
         Ok(())
+    }
+
+    /// Static abilities such as "creature spells you cast have haste" give the spell the ability
+    /// as it is cast (rule 610.5).
+    fn grant_keywords_to_cast_spell(&mut self, spell: GroupId, card_id: &str, seat: usize) {
+        let Some(def) = self.catalog.get(card_id) else {
+            return;
+        };
+        let face = &def.face;
+        let mut gained: Vec<(GroupId, mtg_ir::KeywordId)> = Vec::new();
+        for g in &self.battlefield.groups {
+            let ctrl = self.effective_controller(g);
+            if ctrl != seat {
+                continue;
+            }
+            for ab in &self.abilities_in_play(g) {
+                let Ability::Static(sa) = ab else {
+                    continue;
+                };
+                for m in &sa.modifications {
+                    if let ContinuousModification::SpellsCastGainKeyword(k) = m
+                        && sa.filter.matches_static(
+                            &face.card_types,
+                            &face.supertypes,
+                            &face.subtypes,
+                            &face.colors(),
+                            false,
+                            true,
+                        )
+                    {
+                        gained.push((g.id, *k));
+                    }
+                }
+            }
+        }
+        for (source, keyword) in gained {
+            let id = self.gen_effect_id();
+            let timestamp = self.gen_timestamp();
+            self.continuous_effects.push(crate::ContinuousEffectRecord {
+                id,
+                timestamp,
+                source,
+                controller: seat,
+                duration: mtg_ir::EffectDuration::Indefinite,
+                modification: ContinuousModification::AddKeyword(keyword),
+                filter: None,
+                condition: None,
+            });
+            if let Some(group) = self.stack.find_mut(spell) {
+                group.state.applied_effects.push(id);
+            }
+        }
+    }
+
+    /// A spell cast from the graveyard under an effect gains the abilities that effect gives,
+    /// which stay with the permanent until the game ends (rule 611.3d).
+    fn grant_abilities_to_graveyard_cast(&mut self, spell: GroupId, card_id: &str, seat: usize) {
+        let Some(def) = self.catalog.get(card_id) else {
+            return;
+        };
+        let Some(found) = self.graveyard_cast_gains(seat, &def.face) else {
+            return;
+        };
+        for (source, gains) in found {
+            for ability in gains {
+                let id = self.gen_effect_id();
+                let timestamp = self.gen_timestamp();
+                self.continuous_effects.push(crate::ContinuousEffectRecord {
+                    id,
+                    timestamp,
+                    source,
+                    controller: seat,
+                    duration: mtg_ir::EffectDuration::Indefinite,
+                    modification: ContinuousModification::AddAbility(Box::new(ability)),
+                    filter: None,
+                    condition: None,
+                });
+                if let Some(group) = self.stack.find_mut(spell) {
+                    group.state.applied_effects.push(id);
+                }
+            }
+        }
     }
 
     pub(crate) fn finish_activation(
@@ -1282,6 +1438,9 @@ impl Game {
             ));
         };
 
+        // The cost with the effects that make activated abilities cost more or less (rule 602.1e).
+        let costs = self.activation_costs(group, &costs, is_mana_ability);
+
         // Split off qty for this activation
         let new_split_id = self.gen_group_id();
         let mut split_group = self
@@ -1300,6 +1459,7 @@ impl Game {
         let mut sacrificed = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         let mut crew_power: Option<u32> = None;
+        let mut tapped_for_cost = false;
 
         // Track activation on this permanent
         *split_group
@@ -1312,6 +1472,7 @@ impl Game {
             match cost {
                 Cost::Tap => {
                     split_group.state.tapped = true;
+                    tapped_for_cost = true;
                 }
                 Cost::Loyalty(delta) => {
                     split_group.state.loyalty_activated_this_turn = true;
@@ -1321,17 +1482,27 @@ impl Game {
                         .get(&CounterKind::Loyalty)
                         .cloned()
                         .unwrap_or(Qty::ZERO);
-                    if *delta >= 0 {
+                    if *delta > 0 {
                         split_group
                             .state
                             .counters
                             .insert(CounterKind::Loyalty, &current + &Qty::Small(*delta));
-                    } else {
-                        let minus = -*delta;
-                        split_group
-                            .state
-                            .counters
-                            .insert(CounterKind::Loyalty, &current - &Qty::Small(minus));
+                    } else if *delta < 0 {
+                        let minus = Qty::Small(-*delta);
+                        if current < minus {
+                            return Err(DecisionError::InvalidDecision(
+                                "Not enough loyalty counters".to_string(),
+                            ));
+                        }
+                        let remaining = &current - &minus;
+                        if remaining.is_positive() {
+                            split_group
+                                .state
+                                .counters
+                                .insert(CounterKind::Loyalty, remaining);
+                        } else {
+                            split_group.state.counters.remove(&CounterKind::Loyalty);
+                        }
                     }
                 }
                 Cost::SacrificeSelf => {
@@ -1371,6 +1542,13 @@ impl Game {
         let actual = self
             .battlefield
             .insert(split_group.state, qty.clone(), false, keep_id);
+        // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
+        if tapped_for_cost {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesTapped { object: actual },
+                qty: qty.clone(),
+            });
+        }
         if let Some(power) = crew_power {
             self.pay_crew(seat, actual, power)?;
         }
@@ -1425,6 +1603,7 @@ impl Game {
                 face_index: None,
                 is_fused: false,
                 is_prototyped: false,
+                division: Vec::new(),
             });
         }
 
@@ -1725,8 +1904,7 @@ impl Game {
             .push_top(Group::new(new_gid, activation.qty.clone(), stack_state));
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
-        self.consecutive_passes = 0;
-        self.priority_player = Some(self.active_player);
+        self.give_priority_after_action(seat);
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::AbilityActivated {
                 source: activation.source_group_id,
@@ -1811,8 +1989,10 @@ impl Game {
                 .find(group_id)
                 .or_else(|| {
                     self.exile.find(group_id).filter(|g| {
-                        (g.state.on_an_adventure && g.state.owner == PlayerId(seat))
-                            || g.state.may_cast_by == Some(seat)
+                        g.state.may_cast_by == Some(seat)
+                            || (g.state.owner == PlayerId(seat)
+                                && (g.state.on_an_adventure
+                                    || g.state.face_down_viewer == Some(PlayerId(seat))))
                     })
                 })
                 // A commander is cast from the command zone (rule 903.8).
@@ -1864,6 +2044,7 @@ impl Game {
             face_index: None,
             is_fused: false,
             is_prototyped: false,
+            division: Vec::new(),
         });
         self.advance_cast(seat)?;
         self.decision_log.push(Decision::CastSpell { group_id });
@@ -1890,7 +2071,7 @@ impl Game {
                 "Not choosing targets".to_string(),
             ));
         };
-        let seat = *seat;
+        let mut seat = *seat;
         let spell_group_id = *spell_group_id;
 
         if targets.len() != specs.len() {
@@ -1927,6 +2108,15 @@ impl Game {
         self.decision_log.push(Decision::ChooseTargets {
             targets: targets.clone(),
         });
+        // Some of the targets are an opponent's choice (rules 601.7 and 602.3).
+        let targets = match self.advance_target_stage(&targets) {
+            crate::target_choice::StageOutcome::NotStaged => targets,
+            crate::target_choice::StageOutcome::Asked => return Ok(()),
+            crate::target_choice::StageOutcome::Done(controller, all) => {
+                seat = controller;
+                all
+            }
+        };
         if let Some(copy) = self.pending_retarget.take() {
             // New targets for a copy of a spell or ability (rule 707.10c).
             if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
@@ -2010,6 +2200,10 @@ impl Game {
     }
 
     pub(crate) fn apply_choose_x(&mut self, x_value: crate::qty::Qty) -> Result<(), DecisionError> {
+        // The amount of life a permanent pays as it enters (rule 607.2g).
+        if self.pending_enter_copy.is_some() {
+            return self.apply_enter_pay_amount(x_value);
+        }
         let req = self
             .pending_request
             .as_ref()
@@ -2025,6 +2219,13 @@ impl Game {
         if &x_value < min || max.as_ref().is_some_and(|m| &x_value > m) {
             return Err(DecisionError::InvalidDecision(
                 "X value out of bounds".to_string(),
+            ));
+        }
+        if let Some(x) = x_value.to_i64()
+            && self.cast_prohibited_with_x(u32::try_from(x).unwrap_or(u32::MAX))
+        {
+            return Err(DecisionError::InvalidDecision(
+                "An effect prevents casting this spell with that X".to_string(),
             ));
         }
         if let Some(ref mut pending) = self.pending_cast {

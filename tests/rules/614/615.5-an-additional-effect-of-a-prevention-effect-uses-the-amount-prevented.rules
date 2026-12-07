@@ -1,0 +1,29 @@
+rule 615.5
+rule 615.12a
+title The rest of a prevention effect happens right after the prevention and counts the damage that was prevented
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Scorch" {R} Instant: ~ deals 3 damage to target player.
+card "Test Angel" {2}{W} Creature - Angel 1/1: Flying\nNoncombat damage that would be dealt to you is prevented. You gain life equal to the amount of damage prevented.
+card "Test Spoiler" {1} Artifact: Damage can't be prevented.
+
+test "the damage is prevented and its amount is gained as life"
+    given seat 1 battlefield: Test Angel x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 23
+
+test "damage that cannot be prevented is dealt and the prevention effect gains nothing"
+    given seat 1 battlefield: Test Angel x1
+    and seat 2 battlefield: Test Spoiler x1, Test Mountain x1
+    and seat 2 hand: Test Scorch x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 17

@@ -227,6 +227,8 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Tapped => "tapped".into(),
         Filter::Attacking => "attacking".into(),
         Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
+        Filter::ChosenColor => "of the chosen color".into(),
+        Filter::CreatedWithSource => "created with ~".into(),
         Filter::PropertyCompare { prop, cmp, value } => {
             format!(
                 "with {} {}",
@@ -339,6 +341,10 @@ pub fn render_value(v: &Value) -> String {
         Value::Difference(a, b) => format!("{} minus {}", render_value(a), render_value(b)),
         Value::GreatestPower(f) => format!("greatest power among {}", render_filter(f)),
         Value::OtherSpellsCastThisTurn => "foreach other spell cast this turn".into(),
+        Value::ChosenAmount => "the life paid as it entered".into(),
+        Value::CreaturesAttackedThisTurn => {
+            "the number of creatures you attacked with this turn".into()
+        }
         Value::CardsDrawnThisTurn(p) => format!(
             "greatest number of card {} have drawn this turn",
             match p {
@@ -413,6 +419,9 @@ fn render_keywords(kws: &[KeywordId]) -> String {
 fn render_mana_production(m: &ManaProduction) -> String {
     match m {
         ManaProduction::Fixed(mc) => render_mana(mc),
+        ManaProduction::ChosenColor { amount } => {
+            format!("{} mana of the chosen color", render_value(amount))
+        }
         ManaProduction::Flexible {
             amount,
             options,
@@ -501,6 +510,27 @@ pub fn render_effect(e: &Effect) -> String {
             render_value(amount),
             render_affected(target)
         ),
+        Effect::DealDamageDivided { target, amount } => format!(
+            "~ deals {} damage divided as you choose among {}",
+            render_value(amount),
+            render_target_spec(target)
+        ),
+        Effect::ExileTopOfLibrary { count, player } => format!(
+            "exile the top {} cards of {}'s library",
+            render_value(count),
+            render_player(player)
+        ),
+        Effect::MayCastResult { without_paying, .. } => {
+            if *without_paying {
+                "you may cast it without paying its mana cost".into()
+            } else {
+                "you may cast it".into()
+            }
+        }
+        Effect::DrawRevealDiscardUnlessLand { player } => format!(
+            "{} draw a card and reveal it. If it isn't a land card, discard it",
+            render_player(player)
+        ),
         Effect::Draw { count, player } => format!(
             "{} draw {} card",
             render_player(player),
@@ -521,7 +551,14 @@ pub fn render_effect(e: &Effect) -> String {
             )
         }
         Effect::Destroy { target } => format!("destroy {}", render_affected(target)),
-        Effect::Exile { target } => format!("exile {}", render_affected(target)),
+        Effect::Exile { target, until } => format!(
+            "exile {}{}",
+            render_affected(target),
+            match until {
+                Some(mtg_ir::effect::ExileUntil::SourceLeaves) => " until ~ leaves the battlefield",
+                None => "",
+            }
+        ),
         Effect::CreateToken {
             count,
             power,
@@ -593,6 +630,15 @@ pub fn render_effect(e: &Effect) -> String {
             "{} discard {} card",
             render_player(player),
             render_value(count)
+        ),
+        Effect::ReturnAllFromGraveyard { filter, to } => format!(
+            "return all {} from graveyard to {}",
+            render_filter(filter),
+            render_zone(*to)
+        ),
+        Effect::PutTopOntoBattlefield { player } => format!(
+            "put the top card of {}'s library onto the battlefield",
+            render_player(player)
         ),
         Effect::ReturnCard { target, to } => format!(
             "return {} from graveyard to {}",
@@ -690,8 +736,70 @@ pub fn render_effect(e: &Effect) -> String {
             render_affected(target),
             render_ability(&Ability::Triggered((**ability).clone()))
         ),
+        Effect::ChooseColor => "choose a color".into(),
+        Effect::PreventDamageFromChosenSource {
+            source_filter,
+            amount,
+            ..
+        } => format!(
+            "prevent {} damage from a {}source of your choice",
+            amount.as_ref().map_or("all".to_string(), render_value),
+            source_filter
+                .as_ref()
+                .map_or(String::new(), |f| format!("{} ", render_filter(f)))
+        ),
+        Effect::ChangeText { target, kind, .. } => format!(
+            "change the text of {} by replacing all instances of one {} with another",
+            render_affected(target),
+            match kind {
+                mtg_ir::effect::TextWordKind::Color => "color word",
+                mtg_ir::effect::TextWordKind::BasicLandType => "basic land type",
+                mtg_ir::effect::TextWordKind::CreatureType => "creature type",
+            }
+        ),
+        Effect::ExchangeText { target } => {
+            format!("exchange the text boxes of {}", render_affected(target))
+        }
+        Effect::NextSpellCostReduction { reduction } => format!(
+            "the next spell you cast this turn costs {} less to cast",
+            render_mana(reduction)
+        ),
+        Effect::PumpByValue {
+            affected,
+            power,
+            toughness,
+        } => format!(
+            "{} gets {}/{} until end of turn",
+            render_affected(affected),
+            render_value(power),
+            render_value(toughness)
+        ),
+        Effect::NoteAmount { value } => format!("note {}", render_value(value)),
         Effect::ReflexiveTrigger { ability } => {
             format!("when you do, {}", render_triggered_body(ability))
+        }
+        Effect::PayAnyNumberOfTimes { cost } => {
+            let costs: Vec<String> = cost.iter().map(render_cost).collect();
+            format!("you may pay {} any number of times", costs.join(", "))
+        }
+        Effect::Conditional { condition, effects } => {
+            format!(
+                "if {}, {}",
+                render_condition(condition),
+                render_effects(effects)
+            )
+        }
+        Effect::IfElse {
+            condition,
+            effects,
+            otherwise,
+        } => {
+            format!(
+                "{}. if {}, {} instead",
+                render_effects(otherwise),
+                render_condition(condition),
+                render_effects(effects)
+            )
         }
         Effect::CreateReplacement {
             replacement,
@@ -941,6 +1049,50 @@ fn render_modification(m: &ContinuousModification) -> String {
             "can't be blocked by more than one creature".into()
         }
         ContinuousModification::AddAllCreatureTypes => "be every creature type".into(),
+        ContinuousModification::CastFromGraveyard { .. } => {
+            "be cast from the graveyard".to_string()
+        }
+        ContinuousModification::SetName(name) => format!("be named {name}"),
+        ContinuousModification::SpellsCastGainKeyword(k) => {
+            format!("have {} as they are cast", k.name())
+        }
+        ContinuousModification::AddAllCreatureNames => {
+            "have all names of nonlegendary creature cards in addition to its name".into()
+        }
+        ContinuousModification::ReplaceRulesText(_) => "have another object's rules text".into(),
+        ContinuousModification::FullTextOfTopGraveyardCreature => {
+            "have the full text of the creature card on top of your graveyard".into()
+        }
+        ContinuousModification::CantCastSpells(_) => "can't cast".into(),
+        ContinuousModification::CastAsThoughFlash => "may be cast as though it had flash".into(),
+        ContinuousModification::CastOnlyDuring(_) => "can be cast only at some times".into(),
+        ContinuousModification::CantActivateAbilities { .. } => {
+            "abilities can't be activated".into()
+        }
+        ContinuousModification::CastFromFaceDownExile => {
+            "may be cast from among face-down exiled cards".into()
+        }
+        ContinuousModification::DelayedWhenCastFromFaceDownExile(ability) => format!(
+            "if you do, at the beginning of the next end step, {}",
+            render_triggered_body(ability)
+        ),
+        ContinuousModification::TriggersAdditionalTime { .. } => {
+            "triggered abilities trigger an additional time".into()
+        }
+        ContinuousModification::ActivationCostChange { increase, .. } => {
+            if *increase {
+                "activated abilities cost more to activate".into()
+            } else {
+                "activated abilities cost less to activate".into()
+            }
+        }
+        ContinuousModification::LoyaltyCostChange { delta } => {
+            format!("loyalty abilities cost an additional {delta:+} to activate")
+        }
+        ContinuousModification::CantEnterBattlefield => "can't enter the battlefield".into(),
+        ContinuousModification::SpendManaAsAnyType => {
+            "may spend mana as though it were mana of any type".into()
+        }
     }
 }
 
@@ -1016,9 +1168,17 @@ fn render_condition(c: &Condition) -> String {
         Condition::HasCounter { counter, .. } => {
             format!("that have {} counter on that", counter_word(*counter))
         }
-        Condition::WasKicked => "it was kicked".into(),
         Condition::AttackedThisTurn => "you attacked this turn".into(),
         Condition::HadToAttack => "it had to attack".into(),
+        Condition::AllTriggerConditionsThisTurn => {
+            "all of those conditions happened this turn".into()
+        }
+        Condition::WasKicked => "it was kicked".into(),
+        Condition::PaidAsEntered => "you paid as it entered".into(),
+        Condition::ChoseWord(word) => format!("you chose {word}"),
+        Condition::AbilityResolvedThisTurn(n) => {
+            format!("this is the {n}th time this ability has resolved this turn")
+        }
     }
 }
 
@@ -1155,6 +1315,12 @@ fn render_event(e: &EventPattern) -> String {
             render_filter(target),
             if *combat_only { "combat " } else { "" }
         ),
+        EventPattern::DamagePrevented { target } => {
+            format!(
+                "damage that would be dealt {} is prevented",
+                render_damage_target(target)
+            )
+        }
         EventPattern::LifeGained { player } => {
             format!("{} gain life", render_player_filter(player))
         }
@@ -1243,6 +1409,10 @@ fn render_event(e: &EventPattern) -> String {
         EventPattern::Unattached { attachment } => {
             format!("{} becomes unattached", render_filter(attachment))
         }
+        EventPattern::ControlLost { filter } => {
+            format!("you lose control of {}", render_filter(filter))
+        }
+        EventPattern::SpellResolved => "a spell resolves".into(),
         EventPattern::SagaChapter { chapter, .. } => match chapter {
             Some(n) => ["", "I", "II", "III", "IV", "V", "VI", "VII"]
                 .get(*n as usize)
@@ -1270,6 +1440,14 @@ fn render_event(e: &EventPattern) -> String {
         EventPattern::Proliferate { player } => {
             format!("{} proliferate", render_player_filter(player))
         }
+        EventPattern::TappedForMana { filter } => {
+            format!("{} tapped for mana", render_filter(filter))
+        }
+        EventPattern::AnyOf(patterns) => patterns
+            .iter()
+            .map(render_event)
+            .collect::<Vec<_>>()
+            .join(" or whenever "),
     }
 }
 
@@ -1334,8 +1512,13 @@ fn render_triggered_body(t: &TriggeredAbility) -> String {
         s.push_str("you may ");
     }
     s.push_str(&render_effects(&t.effects));
-    if t.limit.is_some() {
-        s.push_str(". this ability triggers only once each turn");
+    if let Some(limit) = t.limit {
+        if limit.is_once_each_turn() {
+            s.push_str(". this ability triggers only once each turn");
+        }
+        if limit.is_cant_be_countered() {
+            s.push_str(". this ability can't be countered");
+        }
     }
     s
 }
@@ -1365,9 +1548,14 @@ fn render_replacement(r: &ReplacementEffect) -> String {
         ReplacementKind::AsEntersChoose { choice } => format!(
             "as ~ enters choose {}",
             match choice {
-                AsEntersChoice::Color => "color",
-                AsEntersChoice::Opponent => "opponent",
-                AsEntersChoice::CardType => "type",
+                AsEntersChoice::Color => "color".to_string(),
+                AsEntersChoice::Opponent => "opponent".to_string(),
+                AsEntersChoice::CardType => "type".to_string(),
+                AsEntersChoice::ExileFromGraveyard { filter } =>
+                    format!("exile {} from graveyard", render_filter(filter)),
+                AsEntersChoice::Words { words } => words.join(" or "),
+                AsEntersChoice::MayPayLife { amount, .. } => format!("pay {amount} life"),
+                AsEntersChoice::PayAnyLife => "pay any amount of life".to_string(),
             }
         ),
         ReplacementKind::EntersAsCopy { filter, exceptions } => {
@@ -1383,6 +1571,7 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             from,
             to,
             replacement_to,
+            delayed,
         } => {
             let what = match (from, to) {
                 (Some(ZoneKind::Battlefield), ZoneKind::Graveyard) => "would die".to_string(),
@@ -1399,10 +1588,17 @@ fn render_replacement(r: &ReplacementEffect) -> String {
                 Some(f) => render_filter(f),
                 None => "~".to_string(),
             };
-            format!(
+            let mut text = format!(
                 "if {who} {what}, {} that instead",
                 render_zone(*replacement_to)
-            )
+            );
+            if let Some(ability) = delayed {
+                text.push_str(&format!(
+                    ". at the beginning of the next end step, {}",
+                    render_triggered_body(ability)
+                ));
+            }
+            text
         }
         ReplacementKind::Draw {
             player,
@@ -1466,12 +1662,37 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             s.push_str(match modification {
                 DamageModification::Double => ", that deals double that damage instead",
                 DamageModification::PreventAll => ", prevent that damage",
+                DamageModification::PreventAllThenGainLife => {
+                    ", prevent that damage. you gain life equal to the damage prevented this way"
+                }
+                DamageModification::RedirectToSource => ", that damage is dealt to ~ instead",
                 DamageModification::PreventNext(_) => ", prevent next damage",
                 DamageModification::Add(_) => ", that deals that damage plus instead",
+                DamageModification::Reduce(_) => ", prevent some of that damage",
             });
             s
         }
         ReplacementKind::DamageCantBePrevented => "damage can't be prevented".into(),
+        ReplacementKind::EntersUnderControl { filter, .. } => format!(
+            "if {} would enter under an opponent's control, it enters under your control instead",
+            filter.as_ref().map(render_filter).unwrap_or_default()
+        ),
+        ReplacementKind::PayLifeExileTop { .. } => {
+            "if you would pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead".to_string()
+        }
+        ReplacementKind::CantHappen { event, .. } => match event {
+            mtg_ir::replacement::ProhibitedEvent::GainLife => "players can't gain life".to_string(),
+            mtg_ir::replacement::ProhibitedEvent::PayLife => "players can't pay life".to_string(),
+            mtg_ir::replacement::ProhibitedEvent::CardEntersFromGraveyard { .. } => {
+                "cards in graveyards can't enter the battlefield".to_string()
+            }
+        },
+        ReplacementKind::Counters { modification, .. } => match modification {
+            mtg_ir::replacement::CounterModification::Add { amount } => format!(
+                "if one or more counters would be put on a permanent you control, that many plus {amount} of those counters are put on it instead"
+            ),
+            mtg_ir::replacement::CounterModification::Double => "if one or more counters would be put on a permanent you control, twice that many of those counters are put on it instead".to_string(),
+        },
         ReplacementKind::TokenCreation { multiplier, .. } => format!(
             "if 1 or more tokens would be created, {} that many tokens are created instead",
             if *multiplier == 2 { "twice" } else { "more" }
@@ -1486,6 +1707,9 @@ fn render_replacement(r: &ReplacementEffect) -> String {
                     "if you would gain life, you gain that much life plus {} instead",
                     render_value(v)
                 ),
+                LifeGainModification::DrawThatMany => {
+                    "if you would gain life, you draw that many cards instead".into()
+                }
                 LifeGainModification::Double => {
                     "if you would gain life, you gain twice that much life instead".into()
                 }
@@ -1642,6 +1866,7 @@ pub fn render_ability(a: &Ability) -> String {
                     let words = match r {
                         ActivationRestriction::SorcerySpeed => " as a sorcery".to_string(),
                         ActivationRestriction::OncePerTurn => " once each turn".to_string(),
+                        ActivationRestriction::AsInstant => " as an instant".to_string(),
                         ActivationRestriction::CombatTiming(t) => render_combat_timing(t),
                     };
                     s.push_str(&words);

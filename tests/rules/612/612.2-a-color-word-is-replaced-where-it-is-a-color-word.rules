@@ -1,0 +1,41 @@
+rule 612.2
+rule 612.1
+title A text-changing effect replaces the color word where the text uses it as a color word
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Dye" {U} Instant: Change the text of target permanent by replacing all instances of one color word with another.
+card "Test Charm" {1} Enchantment: Whenever a red creature you control enters, you gain 2 life.
+card "Test Imp" {R} Creature - Imp 1/1
+card "Test Fish" {U} Creature - Fish 1/1
+
+test "the charm now pays for blue creatures and no longer for red ones"
+    given seat 1 battlefield: Test Island x3, Test Mountain x2, Test Charm x1
+    and seat 1 hand: Test Dye x1, Test Imp x1, Test Fish x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dye targeting seat 1 "Test Charm"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option red
+    and seat 1 chooses the option blue
+    and seat 1 casts Test Imp
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 10
+    when seat 1 casts Test Fish
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 12
+
+test "the player is asked for the old word and then for the new one"
+    given seat 1 battlefield: Test Island x3, Test Charm x1
+    and seat 1 hand: Test Dye x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dye targeting seat 1 "Test Charm"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose a value
+    when seat 1 chooses the option red
+    then seat 1 is asked to choose a value

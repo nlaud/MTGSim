@@ -1,0 +1,34 @@
+rule 607.1c
+title An ability that makes a choice and refers to it is linked to itself
+
+card "Test Forest" Land - Forest
+card "Test Red Imp" {R} Creature - Imp 2/2: Haste
+card "Test Green Imp" {G} Creature - Imp 3/3: Vigilance
+card "Test Purge" {G} Sorcery: Choose a color. Destroy all creatures of the chosen color.
+
+test "the spell asks for a color as it resolves and destroys only creatures of that color"
+    given seat 1 hand: Test Purge x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 battlefield: Test Red Imp
+    and seat 2 battlefield: Test Green Imp
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option green
+    then seat 1 battlefield has Test Red Imp x1
+    and seat 2 battlefield has Test Green Imp x0
+    and seat 1 graveyard has Test Purge x1
+
+test "a different choice destroys the other creatures"
+    given seat 1 hand: Test Purge x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 battlefield: Test Red Imp
+    and seat 2 battlefield: Test Green Imp
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Purge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option red
+    then seat 1 battlefield has Test Red Imp x0
+    and seat 2 battlefield has Test Green Imp x1

@@ -1,0 +1,29 @@
+rule 614.11
+rule 614.11a
+rule 614.1a
+title A replaced draw is still replaced when the library is empty, and each draw of a sequence is replaced in turn
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Watcher" {W} Artifact: If you would draw a card, exile the top card of your library instead.
+card "Test Study" {1} Sorcery: Draw two cards.
+
+test "a draw from an empty library is replaced and the player does not lose"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x1
+    and seat 1 hand: Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "each card of a sequence of draws is exiled in turn"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Bear x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 exile has Test Bear x2
+    and seat 1 life is 20

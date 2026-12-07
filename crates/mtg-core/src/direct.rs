@@ -90,6 +90,8 @@ impl Game {
                 supertypes: chars.supertypes,
                 subtypes: chars.subtypes,
                 colors: chars.colors,
+                power: chars.power,
+                toughness: chars.toughness,
             }
         });
         self.lki

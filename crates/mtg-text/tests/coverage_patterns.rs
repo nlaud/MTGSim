@@ -545,8 +545,18 @@ fn a_targeted_opponent_discards_cards() {
 }
 
 #[test]
-fn every_player_discarding_is_not_read() {
-    assert!(sorcery("Each player discards a card.").is_err());
+fn every_player_discarding_is_read_as_one_discard_for_all() {
+    // The players choose in turn order and discard together (rule 608.2e).
+    let face = sorcery("Each player discards a card.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::Discard { player, .. } => {
+                assert!(matches!(player, mtg_ir::PlayerRef::Each(_)));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]

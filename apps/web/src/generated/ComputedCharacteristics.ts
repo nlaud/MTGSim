@@ -37,4 +37,8 @@ blockTax: number,
 /**
  * It must block if able (rule 509.1c).
  */
-blocksEachCombatIfAble: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };
+blocksEachCombatIfAble: boolean, attacksEachCombatIfAble: boolean, 
+/**
+ * It has the name of every nonlegendary creature card besides its own (rule 612.7).
+ */
+allCreatureNames: boolean, trace: Array<LayerTraceStep>, };

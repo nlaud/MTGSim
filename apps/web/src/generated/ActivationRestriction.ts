@@ -4,4 +4,4 @@ import type { CombatTiming } from "./CombatTiming";
 /**
  * Restrictions on when an activated ability can be activated.
  */
-export type ActivationRestriction = "sorcerySpeed" | "oncePerTurn" | { "combatTiming": CombatTiming };
+export type ActivationRestriction = "sorcerySpeed" | "oncePerTurn" | { "combatTiming": CombatTiming } | "asInstant";

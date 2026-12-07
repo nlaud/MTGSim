@@ -1,0 +1,70 @@
+rule 603.7
+rule 603.10
+rule 603.7c
+rule 603.7d
+rule 603.7e
+rule 603.10e
+title A delayed triggered ability keeps its source and controller, and affects the object it names only while that object is where it was
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Doom Mark" {B} Instant: Target creature gets +2/+3 until end of turn. At the beginning of the next end step, destroy that creature.
+card "Test Parting Gift" {1}{B} Creature - Imp 1/1: {1}, Sacrifice ~: At the beginning of the next end step, you gain 2 life.
+card "Test Reaper" {B} Instant: Destroy target creature. At the beginning of the next end step, you gain 2 life.
+card "Test Deny" {U} Instant: Counter target spell.
+card "Test Island" Land - Island
+card "Test Mourner" {1} Enchantment: Whenever a spell is countered, you gain 1 life.
+card "Test Zap" {R} Instant: ~ deals 1 damage to any target.
+
+test "a delayed trigger of a spell is controlled by whoever controlled the spell"
+    given seat 1 battlefield: Test Cub x1
+    and seat 2 battlefield: Test Swamp x1
+    and seat 2 hand: Test Reaper x1
+    and seat 2 life: 10
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Reaper targeting seat 1 "Test Cub"
+    and seat 2 pays automatically
+    and all pass
+    given turn 2 end, seat 2
+    when all pass
+    then seat 2 life is 12
+    and seat 1 life is 10
+
+test "a delayed trigger of an ability still works after the source is sacrificed"
+    given seat 1 battlefield: Test Parting Gift x1, Test Swamp x2
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Parting Gift
+    and all pass
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 12
+
+test "a delayed trigger names the creature it was made for even after the creature changed"
+    given seat 1 battlefield: Test Cub x1, Test Swamp x1
+    and seat 1 hand: Test Doom Mark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom Mark targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then Test Cub is 4/5
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 graveyard has Test Cub x1
+
+test "an ability that triggers when a spell is countered still sees the countered spell"
+    given seat 1 battlefield: Test Mourner x1, Test Island x1
+    and seat 1 hand: Test Deny x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Deny targeting seat 2 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 11

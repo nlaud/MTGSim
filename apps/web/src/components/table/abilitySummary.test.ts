@@ -49,19 +49,19 @@ describe('abilitySummary', () => {
       summarizeEffect({
         dealDamage: {
           amount: { fixed: '3' },
-          target: { target: { filter: 'anyTarget', count: 1 } },
+          target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
         },
       }),
     ).toBe('Deal 3 damage');
     expect(
       summarizeEffect({
-        destroy: { target: { target: { filter: 'anyTarget', count: 1 } } },
+        destroy: { target: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } } },
       }),
     ).toBe('Destroy target');
     expect(summarizeEffect('unattach')).toBe('Unattach');
     expect(
       summarizeEffect({
-        attach: { target: { filter: 'anyTarget', count: 1 } },
+        attach: { target: { filter: 'anyTarget', count: 1, chooser: 'controller' } },
       }),
     ).toBe('Attach to target');
     expect(

@@ -60,6 +60,33 @@ describe('OutsideHandArea', () => {
     expect(onCastSpell).toHaveBeenCalledWith(4);
   });
 
+  it('shows a face-down exiled card to the player who may look at it, and casts it', () => {
+    const onCastSpell = vi.fn();
+    const hidden = makeGroupView(7, {
+      state: makeObjectViewState({
+        faceDown: true,
+        kind: { kind: 'card', value: 'test-flare-id' },
+      }),
+    });
+    render(
+      <OutsideHandArea
+        seat={0}
+        cards={[{ group: hidden, zone: 'exile' }]}
+        cardCache={cardCache}
+        decisionRequest={priority({ actions: [{ kind: 'castSpell', groupId: 7 }] })}
+        canAct
+        onPlayLand={vi.fn()}
+        onCastSpell={onCastSpell}
+      />,
+    );
+    const card = screen.getByRole('button', {
+      name: 'Test Flare, in Exile (click to cast spell)',
+    });
+    expect(card).toHaveClass('castable');
+    fireEvent.click(card);
+    expect(onCastSpell).toHaveBeenCalledWith(7);
+  });
+
   it('says why a card cannot be cast now', () => {
     const { onCastSpell } = renderArea(
       priority({ blocked: [{ groupId: 4, reason: 'notEnoughMana' }] }),

@@ -181,6 +181,11 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                     CardType::Dungeon => None,
                 },
                 AdjectiveAst::Subtype(st) => Some(HeadNounAst::Subtype(st)),
+                // "all tokens created with this": the qualifier says it is a token, and a token
+                // is a permanent.
+                AdjectiveAst::Token if stream.peek_word() == Some("created") => {
+                    Some(HeadNounAst::Permanent)
+                }
                 other => {
                     adjectives.push(other);
                     None
@@ -445,6 +450,16 @@ fn is_qualifier_start(stream: &mut TokenStream) -> bool {
         stream.restore(cp);
         return true;
     }
+    stream.restore(cp);
+    if stream.match_word("of")
+        && stream.match_word("an")
+        && stream.match_word("opponent's")
+        && stream.match_word("choice")
+    {
+        stream.restore(cp);
+        return true;
+    }
+    stream.restore(cp);
     if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls") {
         stream.restore(cp);
         return true;
@@ -490,6 +505,20 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             qualifiers.push(QualifierAst::AnOpponentControls);
             continue;
         }
+        // "of an opponent's choice [they control]": an opponent picks the target.
+        let cp_choice = stream.checkpoint();
+        if stream.match_word("of")
+            && stream.match_word("an")
+            && stream.match_word("opponent's")
+            && stream.match_word("choice")
+        {
+            qualifiers.push(QualifierAst::OfAnOpponentsChoice);
+            if stream.match_word("they") && stream.match_word("control") {
+                qualifiers.push(QualifierAst::AnOpponentControls);
+            }
+            continue;
+        }
+        stream.restore(cp_choice);
         let cp_dealt = stream.checkpoint();
         if stream.match_word("that")
             && stream.match_word("was")
@@ -502,6 +531,29 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             continue;
         }
         stream.restore(cp_dealt);
+        let cp_chosen = stream.checkpoint();
+        if stream.match_word("of")
+            && stream.match_word("the")
+            && stream.match_word("chosen")
+            && stream.match_word("color")
+        {
+            qualifiers.push(QualifierAst::OfTheChosenColor);
+            continue;
+        }
+        stream.restore(cp_chosen);
+        // "created with this enchantment" / "created with ~" (rule 607.2c)
+        let cp_created = stream.checkpoint();
+        if stream.match_word("created") && stream.match_word("with") {
+            if stream.match_exact_token(&Token::SelfRef) {
+                qualifiers.push(QualifierAst::CreatedWithSource);
+                continue;
+            }
+            if stream.match_word("this") && stream.next().is_some() {
+                qualifiers.push(QualifierAst::CreatedWithSource);
+                continue;
+            }
+        }
+        stream.restore(cp_created);
 
         if stream.match_word("that") && stream.match_word("player") && stream.match_word("controls")
         {
@@ -710,6 +762,45 @@ pub fn parse_value_expression(stream: &mut TokenStream) -> Result<ValueAst, Pars
 
 fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp = stream.checkpoint();
+
+    // "the number of creatures you attacked with this turn" (rule 608.2i)
+    if stream.match_word("the")
+        && stream.match_word("number")
+        && stream.match_word("of")
+        && stream.match_word("creatures")
+        && stream.match_word("you")
+        && stream.match_word("attacked")
+        && stream.match_word("with")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        return Ok(ValueAst::CreaturesAttackedThisTurn);
+    }
+    stream.restore(cp);
+
+    // "the noted number" (rule 607.2e)
+    if stream.match_word("the") && stream.match_word("noted") && stream.match_word("number") {
+        return Ok(ValueAst::ChosenAmount);
+    }
+    stream.restore(cp);
+
+    // "the life paid as it entered" (rule 607.2g)
+    if stream.match_word("the")
+        && stream.match_word("life")
+        && stream.match_word("paid")
+        && stream.match_word("as")
+    {
+        let _ = stream.match_word("it")
+            || stream.match_exact_token(&Token::SelfRef)
+            || (stream.match_word("this") && stream.peek_word().is_some() && {
+                stream.next();
+                true
+            });
+        if stream.match_word("entered") {
+            return Ok(ValueAst::ChosenAmount);
+        }
+    }
+    stream.restore(cp);
 
     // "the number of <noun phrase>"
     if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {

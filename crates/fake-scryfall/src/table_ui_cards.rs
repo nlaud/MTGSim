@@ -131,6 +131,15 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
             "You gain 3 life.",
             serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
         ),
+        // Damage divided among two targets, to divide it while casting (rule 601.2d).
+        card(
+            85,
+            "Synthetic Splitting Flare",
+            "{R}",
+            "Instant",
+            "Synthetic Splitting Flare deals 4 damage divided as you choose among two target creatures.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
         card(
             49,
             "Synthetic Flare",
@@ -421,6 +430,82 @@ Synthetic Depths: You gain 4 life.",
             "The top card of your library is revealed.
 You may cast spells from the top of your library.",
             serde_json::json!({}),
+        ),
+        // An artifact that chooses a color as it enters, for the dialog that asks for it.
+        card(
+            185,
+            "Synthetic Prism",
+            "{0}",
+            "Artifact",
+            "As Synthetic Prism enters, choose a color.\n{T}: Add one mana of the chosen color.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        // An enchantment that chooses between two words as it enters (rule 607.2f).
+        card(
+            186,
+            "Synthetic Banner",
+            "{0}",
+            "Enchantment",
+            "As Synthetic Banner enters, choose Sun or Moon.
+Whenever you cast a spell, if you chose Sun, you gain 2 life.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        // A creature that exiles creature cards of its controller's graveyard as it enters
+        // (rule 614.13a), and a plain creature card for it to exile.
+        card(
+            404,
+            "Synthetic Ghoul",
+            "{0}",
+            "Creature - Zombie",
+            "As Synthetic Ghoul enters, exile any number of creature cards from your graveyard.",
+            serde_json::json!({ "color_identity": [], "power": "1", "toughness": "1" }),
+        ),
+        card(
+            405,
+            "Synthetic Cub",
+            "{0}",
+            "Creature - Bear",
+            "",
+            serde_json::json!({ "color_identity": [], "power": "2", "toughness": "2" }),
+        ),
+        // A land that may be paid for with life as it enters (rule 607.2g).
+        card(
+            400,
+            "Synthetic Grotto",
+            "",
+            "Land",
+            "As Synthetic Grotto enters, you may pay 2 life. If you don't, it enters tapped.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        // A creature as large as the life paid as it enters (rule 607.2g).
+        card(
+            401,
+            "Synthetic Mass",
+            "{0}",
+            "Creature - Golem",
+            "As Synthetic Mass enters, pay any amount of life.
+Synthetic Mass's power and toughness are each equal to the life paid as it entered.",
+            serde_json::json!({ "color_identity": [], "power": "0", "toughness": "0" }),
+        ),
+        // An instant that shields its controller from a source of damage they choose, which
+        // they click on the table (rule 609.7a).
+        card(
+            402,
+            "Synthetic Screen",
+            "{0}",
+            "Instant",
+            "Prevent the next 2 damage that a source of your choice would deal to you this turn.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        // A sorcery that changes the text of a permanent: the player picks the word to replace
+        // and then the word to put in its place (rule 612.2).
+        card(
+            403,
+            "Synthetic Dye",
+            "{0}",
+            "Sorcery",
+            "Change the text of target permanent by replacing all instances of one color word with another.",
+            serde_json::json!({ "color_identity": [] }),
         ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(

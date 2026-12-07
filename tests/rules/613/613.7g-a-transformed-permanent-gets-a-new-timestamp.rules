@@ -1,0 +1,17 @@
+rule 613.7g
+title A permanent gets a new timestamp each time it transforms
+
+card "Test Honor" {1} Enchantment: White creatures you control get +1/+1.
+card "Test Bat" {1} Creature - Bat 2/2
+card "Test Red Banner" {0} Enchantment: Creatures you control are red.
+card "Test Dawn Banner" {0} Enchantment: Creatures you control are white.\n{0}: Transform ~.
+card "Test Dusk Banner" Enchantment: Creatures you control are white.\n{0}: Transform ~.
+multiface transform "Test Dawn Banner // Test Dusk Banner" = "Test Dawn Banner" + "Test Dusk Banner"
+
+test "the banner that transformed last decides the color"
+    given seat 1 battlefield: Test Honor x1, Test Bat x1, Test Dawn Banner // Test Dusk Banner x1, Test Red Banner x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Bat" is 2/2
+    when seat 1 activates Test Dawn Banner ability 1
+    and all pass
+    then seat 1 "Test Bat" is 3/3

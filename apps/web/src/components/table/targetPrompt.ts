@@ -22,6 +22,10 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.adjectives.push('tapped');
   } else if (filter === 'attacking') {
     parts.adjectives.push('attacking');
+  } else if (filter === 'chosenColor') {
+    parts.suffixes.push('of the chosen color');
+  } else if (filter === 'createdWithSource') {
+    parts.suffixes.push('created with this');
   } else if (filter === 'dealtDamageThisTurn') {
     parts.suffixes.push('that was dealt damage this turn');
   } else if (filter === 'triggeredAbility') {
@@ -89,10 +93,13 @@ export function targetPromptText(
   index: number,
   names: readonly string[] = [],
   copy = false,
+  askedFor: string | null = null,
 ): string {
   const spec = specs[index];
   const place = specs.length > 1 ? ` (${(index + 1).toString()}/${specs.length.toString()})` : '';
-  const verb = copy ? 'Choose a new target for the copy' : 'Choose target';
+  const base = copy ? 'Choose a new target for the copy' : 'Choose target';
+  // An opponent picks some targets of a spell or ability (rules 601.7 and 602.3).
+  const verb = askedFor ? `${base} for ${askedFor}` : base;
   if (!spec) return `${verb}${place}`;
   const text = `${verb}${place}: ${describeTargetFilter(spec.filter, names)}`;
   return copy ? `${text}. Choose the current target to keep it` : text;

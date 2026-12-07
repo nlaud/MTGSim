@@ -44,6 +44,8 @@ pub enum PendingEvent {
         tapped: bool,
         counters: Vec<(CounterKind, Qty)>,
         as_enters_choice: Option<AsEntersChoice>,
+        /// What the controller chose for `as_enters_choice` (rule 607.2d).
+        chosen: Option<mtg_ir::ChosenValue>,
         copy_of: Option<(
             mtg_ir::CopiableValues,
             Vec<mtg_ir::ContinuousModification>,
@@ -79,6 +81,14 @@ pub enum PendingEvent {
         player: usize,
         amount: Qty,
     },
+    /// Counters an effect puts on a permanent (rule 614.16).
+    PutCounters {
+        object: GroupId,
+        controller: usize,
+        counter: CounterKind,
+        count: Qty,
+        qty: Qty,
+    },
 }
 
 impl PendingEvent {
@@ -102,6 +112,7 @@ impl PendingEvent {
             },
             Self::CreateTokens { seat, .. } => *seat,
             Self::LifeGain { player, .. } => *player,
+            Self::PutCounters { controller, .. } => *controller,
         }
     }
 
@@ -164,6 +175,20 @@ impl PendingEvent {
                 },
                 qty: Qty::ONE,
             },
+            Self::PutCounters {
+                object,
+                counter,
+                count,
+                qty,
+                ..
+            } => GameEvent {
+                kind: GameEventKind::Counters {
+                    object: *object,
+                    counter: *counter,
+                    count: count.clone(),
+                },
+                qty: qty.clone(),
+            },
         }
     }
 }
@@ -174,6 +199,9 @@ pub struct PendingEnterCopy {
     pub event: PendingEvent,
     pub exceptions: Vec<mtg_ir::ContinuousModification>,
     pub candidates: Vec<GroupId>,
+    /// The values its controller may choose for an "as this enters, choose" ability instead of
+    /// a copy (rule 607.2d). Empty while it chooses what to copy.
+    pub choice_options: Vec<mtg_ir::ChosenValue>,
 }
 
 /// State stored on the game while waiting for a player choice under Rule 616.1.
@@ -279,16 +307,20 @@ pub fn replacement_applies_to_event(
         (
             ReplacementKind::EntersTapped { filter },
             PendingEvent::EntersBattlefield {
-                object,
-                controller: _,
-                ..
+                object, controller, ..
             },
         ) => {
             if rec.effect.is_self {
                 *object == rec.source
+            } else if *object == rec.source {
+                // The effect of a permanent that is not about itself does not affect that
+                // permanent as it enters: it was not on the battlefield yet (rule 614.12).
+                false
             } else if let Some(f) = filter {
                 if let Some(g) = game.battlefield.find(*object) {
-                    let chars = game.compute_characteristics(g);
+                    // The permanent enters under the control the event says (rule 614.12).
+                    let mut chars = game.compute_characteristics(g);
+                    chars.controller = *controller;
                     crate::layers::chars_match_filter(
                         &chars,
                         g,
@@ -307,16 +339,20 @@ pub fn replacement_applies_to_event(
         (
             ReplacementKind::EntersWithCounters { filter, .. },
             PendingEvent::EntersBattlefield {
-                object,
-                controller: _,
-                ..
+                object, controller, ..
             },
         ) => {
             if rec.effect.is_self {
                 *object == rec.source
+            } else if *object == rec.source {
+                // The effect of a permanent that is not about itself does not affect that
+                // permanent as it enters: it was not on the battlefield yet (rule 614.12).
+                false
             } else if let Some(f) = filter {
                 if let Some(g) = game.battlefield.find(*object) {
-                    let chars = game.compute_characteristics(g);
+                    // The permanent enters under the control the event says (rule 614.12).
+                    let mut chars = game.compute_characteristics(g);
+                    chars.controller = *controller;
                     crate::layers::chars_match_filter(
                         &chars,
                         g,
@@ -330,6 +366,31 @@ pub fn replacement_applies_to_event(
                 }
             } else {
                 true
+            }
+        }
+        (
+            ReplacementKind::EntersUnderControl { filter, from },
+            PendingEvent::EntersBattlefield {
+                object, controller, ..
+            },
+        ) => {
+            if !player_matches(rec.controller, from, *controller) {
+                return false;
+            }
+            match filter {
+                Some(f) => game.battlefield.find(*object).is_some_and(|g| {
+                    let mut chars = game.compute_characteristics(g);
+                    chars.controller = *controller;
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        g,
+                        f,
+                        rec.source,
+                        rec.controller,
+                        &game.battlefield.groups,
+                    )
+                }),
+                None => true,
             }
         }
         (
@@ -360,6 +421,10 @@ pub fn replacement_applies_to_event(
             }
             if rec.effect.is_self {
                 *object == rec.source
+            } else if *object == rec.source {
+                // The effect of a permanent that is not about itself does not affect that
+                // permanent as it enters: it was not on the battlefield yet (rule 614.12).
+                false
             } else if let Some(f) = filter {
                 if let Some(g) = game.battlefield.find(*object) {
                     let chars = game.compute_characteristics(g);
@@ -418,7 +483,9 @@ pub fn replacement_applies_to_event(
             if is_damage_prevention_disabled(game)
                 && matches!(
                     modification,
-                    DamageModification::PreventAll | DamageModification::PreventNext(_)
+                    DamageModification::PreventAll
+                        | DamageModification::PreventAllThenGainLife
+                        | DamageModification::PreventNext(_)
                 )
             {
                 return false;
@@ -428,10 +495,38 @@ pub fn replacement_applies_to_event(
                     return false;
                 }
             }
-            if rec.effect.is_self && target_is_object(target, rec.source) {
-                return true;
+            // A shield that is used up or has nothing left prevents nothing (rule 609.7b).
+            if matches!(
+                modification,
+                DamageModification::PreventAll | DamageModification::PreventNext(_)
+            ) && rec.remaining_shield.as_ref() == Some(&Qty::ZERO)
+                && game.shield_sources.iter().any(|(id, _)| *id == rec.id)
+            {
+                return false;
+            }
+            // A shield for a source its controller chose applies only to that source
+            // (rule 609.7a). A permanent spell and the permanent it becomes are one source.
+            if let Some((_, chosen)) = game.shield_sources.iter().find(|(id, _)| *id == rec.id) {
+                let same_card = chosen.card_id.as_ref().is_some_and(|card| {
+                    game.battlefield.find(*source).is_some_and(|g| {
+                        matches!(&g.state.kind, crate::object::ObjectKind::Card(id) if id == card)
+                    })
+                });
+                if *source != chosen.group && !same_card {
+                    return false;
+                }
+            }
+            // A shield made for one of several creatures protects only that creature (rule 615.11).
+            if let Some((_, protected)) = game.shield_targets.iter().find(|(id, _)| *id == rec.id)
+                && !target_is_object(target, *protected)
+            {
+                return false;
+            }
+            if rec.effect.is_self {
+                return target_is_object(target, rec.source);
             }
             if let Some(f) = source_filter {
+                // The source may be a permanent or a spell on the stack (rule 609.7c).
                 if let Some(src_g) = game
                     .battlefield
                     .find(*source)
@@ -512,7 +607,31 @@ pub fn replacement_applies_to_event(
                 player: ev_player, ..
             },
         ) => player_matches(rec.controller, player, *ev_player),
+        (
+            ReplacementKind::Counters { player, .. },
+            PendingEvent::PutCounters { controller, .. },
+        ) => player_matches(rec.controller, player, *controller),
+        (
+            ReplacementKind::Counters { player, .. },
+            PendingEvent::EntersBattlefield {
+                controller,
+                counters,
+                ..
+            },
+        ) => !counters.is_empty() && player_matches(rec.controller, player, *controller),
         _ => false,
+    }
+}
+
+fn change_counter_count(
+    count: &Qty,
+    modification: mtg_ir::replacement::CounterModification,
+) -> Qty {
+    match modification {
+        mtg_ir::replacement::CounterModification::Add { amount } => {
+            count.clone() + Qty::from(amount as i64)
+        }
+        mtg_ir::replacement::CounterModification::Double => count.clone() * Qty::from(2),
     }
 }
 
@@ -521,6 +640,14 @@ fn target_is_object(target: &TargetChoice, gid: GroupId) -> bool {
         TargetChoice::Object(id) => *id == gid,
         _ => false,
     }
+}
+
+pub(crate) fn player_filter_matches(
+    source_controller: usize,
+    filter: &PlayerFilter,
+    candidate_seat: usize,
+) -> bool {
+    player_matches(source_controller, filter, candidate_seat)
 }
 
 fn player_matches(source_controller: usize, filter: &PlayerFilter, candidate_seat: usize) -> bool {
@@ -534,12 +661,78 @@ fn player_matches(source_controller: usize, filter: &PlayerFilter, candidate_sea
     }
 }
 
+/// A short phrase for what a replacement or prevention effect does, for the player who orders
+/// the effects (rule 616.1).
+fn describe_replacement(kind: &ReplacementKind) -> String {
+    match kind {
+        ReplacementKind::EntersTapped { .. } => "Permanents enter tapped".into(),
+        ReplacementKind::EntersWithCounters { .. } => "Permanents enter with counters".into(),
+        ReplacementKind::AsEntersChoose { .. } => "A choice as the permanent enters".into(),
+        ReplacementKind::EntersAsCopy { .. } => "The permanent enters as a copy".into(),
+        ReplacementKind::EntersUnderControl { .. } => {
+            "The permanent enters under another player's control".into()
+        }
+        ReplacementKind::ZoneChange { .. } => "The object goes to another zone instead".into(),
+        ReplacementKind::Draw { .. } => "A draw is replaced".into(),
+        ReplacementKind::Damage { modification, .. } => match modification {
+            DamageModification::Double => "The damage is doubled".into(),
+            DamageModification::Add(_) => "The damage is increased".into(),
+            DamageModification::PreventAll | DamageModification::PreventAllThenGainLife => {
+                "All of the damage is prevented".into()
+            }
+            DamageModification::RedirectToSource => "The damage is dealt to another object".into(),
+            DamageModification::PreventNext(_) => "Some of the damage is prevented".into(),
+            DamageModification::Reduce(_) => "Some of the damage is prevented".into(),
+        },
+        ReplacementKind::DamageCantBePrevented => "The damage can't be prevented".into(),
+        ReplacementKind::TokenCreation { .. } => "More tokens are created".into(),
+        ReplacementKind::LifeGain { .. } => "The life gained changes".into(),
+        ReplacementKind::Counters { .. } => "The number of counters changes".into(),
+        ReplacementKind::CantHappen { .. } => "Something can't happen".into(),
+        ReplacementKind::PayLifeExileTop { .. } => "Life is not paid".into(),
+    }
+}
+
+/// Where an effect comes in the order of rule 616.1 for a permanent that enters: effects that
+/// replace themselves, then those that change who controls it, then those that make it a copy,
+/// then all others.
+fn enter_tier(rec: &ReplacementEffectRecord) -> u8 {
+    if rec.effect.is_self && !matches!(rec.effect.kind, ReplacementKind::EntersAsCopy { .. }) {
+        return 0;
+    }
+    match rec.effect.kind {
+        ReplacementKind::EntersUnderControl { .. } => 1,
+        ReplacementKind::EntersAsCopy { .. } => 2,
+        _ => 3,
+    }
+}
+
 /// Applies a single chosen replacement effect to mutate the pending event (Rule 614.5).
 pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut PendingEvent) {
     let active = collect_active_replacement_effects(game, None);
     let Some(rec) = active.into_iter().find(|r| r.id == rec_id) else {
         return;
     };
+
+    // A life gain that is replaced by drawing becomes a draw, which other effects may then
+    // replace in turn (rule 616.2).
+    if let (
+        ReplacementKind::LifeGain {
+            modification: LifeGainModification::DrawThatMany,
+            ..
+        },
+        PendingEvent::LifeGain { player, amount },
+    ) = (&rec.effect.kind, &*event)
+    {
+        let draw = PendingEvent::Draw {
+            player: *player,
+            count: amount.to_usize().unwrap_or(0),
+            step: None,
+            action: None,
+        };
+        *event = draw;
+        return;
+    }
 
     match (&rec.effect.kind, event) {
         (ReplacementKind::EntersTapped { .. }, PendingEvent::EntersBattlefield { tapped, .. }) => {
@@ -560,15 +753,40 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 as_enters_choice, ..
             },
         ) => {
-            *as_enters_choice = Some(*choice);
+            *as_enters_choice = Some(choice.clone());
+        }
+        (
+            ReplacementKind::EntersUnderControl { .. },
+            PendingEvent::EntersBattlefield { controller, .. },
+        ) => {
+            *controller = rec.controller;
         }
         // What an entering permanent copies is chosen by its controller, not applied here
         // (see `apply_enters_battlefield_replacements`).
         (ReplacementKind::EntersAsCopy { .. }, PendingEvent::EntersBattlefield { .. }) => {}
         (
-            ReplacementKind::ZoneChange { replacement_to, .. },
+            ReplacementKind::ZoneChange {
+                replacement_to,
+                delayed,
+                ..
+            },
             PendingEvent::ZoneChange { object, to, .. },
         ) => {
+            if let Some(ability) = delayed {
+                let id = game.gen_group_id().0;
+                let snapshot = game
+                    .snapshot_object(*object, ZoneId::Battlefield)
+                    .map(Box::new);
+                game.delayed_triggers.push(crate::triggers::DelayedTrigger {
+                    id,
+                    source: rec.source,
+                    controller: rec.controller,
+                    ability: (**ability).clone(),
+                    one_shot: true,
+                    until_end_of_turn: true,
+                    object: snapshot,
+                });
+            }
             let owner = match *to {
                 ZoneId::Graveyard(s) | ZoneId::Hand(s) | ZoneId::Library(s) => s,
                 _ => game
@@ -597,7 +815,17 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         ) => {
             *ev_action = Some(*action);
         }
-        (ReplacementKind::Damage { modification, .. }, PendingEvent::Damage { amount, .. }) => {
+        (
+            ReplacementKind::Damage { modification, .. },
+            PendingEvent::Damage {
+                amount,
+                source,
+                target,
+                ..
+            },
+        ) => {
+            let before = amount.clone();
+            let (hit_source, hit_target) = (*source, *target);
             match modification {
                 DamageModification::Double => {
                     *amount = amount.clone() * Qty::from(2);
@@ -609,8 +837,44 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                     };
                     *amount = amount.clone() + add_amt;
                 }
-                DamageModification::PreventAll => {
+                DamageModification::RedirectToSource => {
+                    // The effect does nothing when its source can no longer take the damage
+                    // (rule 614.9).
+                    let can_take = game.battlefield.find(rec.source).is_some_and(|g| {
+                        let chars = game.compute_characteristics(g);
+                        [CardType::Creature, CardType::Planeswalker, CardType::Battle]
+                            .iter()
+                            .any(|t| chars.card_types.contains(t))
+                    });
+                    if can_take {
+                        *target = TargetChoice::Object(rec.source);
+                    }
+                }
+                DamageModification::PreventAll | DamageModification::PreventAllThenGainLife => {
+                    // A shield for the next time a source deals damage is then used up.
+                    let single = game
+                        .shield_sources
+                        .iter()
+                        .any(|(id, s)| *id == rec_id && s.single_use);
+                    if single && *amount > Qty::ZERO {
+                        if let Some(r) =
+                            game.replacement_effects.iter_mut().find(|r| r.id == rec_id)
+                        {
+                            r.remaining_shield = Some(Qty::ZERO);
+                        }
+                    }
                     *amount = Qty::ZERO;
+                }
+                DamageModification::Reduce(val) => {
+                    let cut = match val {
+                        Value::Fixed(q) => q.clone(),
+                        _ => Qty::from(game.eval_board_value(val, rec.controller, rec.source)),
+                    };
+                    *amount = if *amount > cut {
+                        amount.clone() - cut
+                    } else {
+                        Qty::ZERO
+                    };
                 }
                 DamageModification::PreventNext(val) => {
                     let shield_cap = match val {
@@ -634,12 +898,51 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                     }
                 }
             }
+            // Damage that a prevention effect stops is an event of its own (rule 615.13).
+            let prevents = matches!(
+                modification,
+                DamageModification::PreventAll
+                    | DamageModification::PreventAllThenGainLife
+                    | DamageModification::PreventNext(_)
+                    | DamageModification::Reduce(_)
+            );
+            if prevents && *amount < before {
+                game.game_events.push(GameEvent {
+                    kind: GameEventKind::DamagePrevented {
+                        source: hit_source,
+                        target: hit_target,
+                        amount: before.clone() - amount.clone(),
+                    },
+                    qty: Qty::ONE,
+                });
+                // The additional effect takes place right after the prevention (rule 615.5).
+                if matches!(modification, DamageModification::PreventAllThenGainLife) {
+                    game.apply_and_execute_event(PendingEvent::LifeGain {
+                        player: rec.controller,
+                        amount: before.clone() - amount.clone(),
+                    });
+                }
+            }
         }
         (
             ReplacementKind::TokenCreation { multiplier, .. },
             PendingEvent::CreateTokens { qty, .. },
         ) => {
             *qty = qty.clone() * Qty::from(*multiplier as i64);
+        }
+        (
+            ReplacementKind::Counters { modification, .. },
+            PendingEvent::PutCounters { count, .. },
+        ) => {
+            *count = change_counter_count(count, *modification);
+        }
+        (
+            ReplacementKind::Counters { modification, .. },
+            PendingEvent::EntersBattlefield { counters, .. },
+        ) => {
+            for (_, n) in counters.iter_mut() {
+                *n = change_counter_count(n, *modification);
+            }
         }
         (ReplacementKind::LifeGain { modification, .. }, PendingEvent::LifeGain { amount, .. }) => {
             match modification {
@@ -653,6 +956,8 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 LifeGainModification::Double => {
                     *amount = amount.clone() * Qty::from(2);
                 }
+                // Turned into a draw before this match.
+                LifeGainModification::DrawThatMany => {}
             }
         }
         _ => {}
@@ -708,39 +1013,123 @@ pub fn apply_replacement_chain(
     }
 }
 
+/// Applies every replacement and prevention effect that applies to an event, in the order they
+/// were made, when the event cannot wait for a player to order them (combat damage, rule 616.1).
+pub fn apply_replacement_chain_in_order(game: &mut Game, event: PendingEvent) -> PendingEvent {
+    let mut applied_ids = Vec::new();
+    let mut event = event;
+    loop {
+        match apply_replacement_chain(game, event, applied_ids) {
+            Ok(done) => return done,
+            Err(choice) => {
+                let first = choice.candidate_ids[0];
+                event = choice.event;
+                applied_ids = choice.applied_ids;
+                applied_ids.push(first);
+                apply_replacement_to_event(game, first, &mut event);
+            }
+        }
+    }
+}
+
 impl Game {
+    /// The permanent on the table that generates a replacement or prevention effect, if any
+    /// (rule 616.1): the player picks it there.
+    fn replacement_source_tile(&self, source: GroupId) -> Option<GroupId> {
+        self.battlefield.find(source).map(|g| g.id)
+    }
+
+    /// Asks the affected player which of several replacement or prevention effects applies
+    /// first (rule 616.1).
+    fn ask_replacement_choice(&mut self, choice: PendingReplacementChoice) {
+        let active = collect_active_replacement_effects(self, None);
+        let options = choice
+            .candidate_ids
+            .iter()
+            .map(|&cid| {
+                let rec = active.iter().find(|r| r.id == cid);
+                crate::decision::ReplacementOption {
+                    effect_id: cid,
+                    description: rec
+                        .map(|r| describe_replacement(&r.effect.kind))
+                        .unwrap_or_default(),
+                    source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
+                    source: rec.and_then(|r| self.replacement_source_tile(r.source)),
+                }
+            })
+            .collect();
+        let seat = choice.seat;
+        let event = choice.event.to_game_event();
+        self.pending_replacement = Some(choice);
+        self.pending_request = Some(DecisionRequest::ChooseReplacement {
+            seat,
+            event,
+            options,
+        });
+    }
+
     /// Applies replacement effects (Rule 616.1) to an event and executes the final result.
     pub fn apply_and_execute_event(&mut self, event: PendingEvent) {
+        // An event that can't happen is not replaced either (rule 614.17c).
+        if let PendingEvent::LifeGain { player, .. } = &event
+            && self.event_is_prohibited(mtg_ir::replacement::ProhibitedEvent::GainLife, *player)
+        {
+            return;
+        }
+        // A card in a graveyard that can't enter the battlefield stays where it is (rule 614.17d).
+        if let PendingEvent::ZoneChange {
+            object,
+            from: ZoneId::Graveyard(owner),
+            to: ZoneId::Battlefield,
+            ..
+        } = &event
+            && self.card_cant_enter_from_graveyard(*object, *owner)
+        {
+            return;
+        }
         match apply_replacement_chain(self, event, Vec::new()) {
             Ok(final_ev) => {
                 self.execute_final_event(final_ev);
             }
-            Err(pending_choice) => {
-                let active = collect_active_replacement_effects(self, None);
-                let options = pending_choice
-                    .candidate_ids
-                    .iter()
-                    .map(|&cid| {
-                        let rec = active.iter().find(|r| r.id == cid);
-                        crate::decision::ReplacementOption {
-                            effect_id: cid,
-                            description: rec
-                                .map(|r| format!("{:?}", r.effect.kind))
-                                .unwrap_or_default(),
-                            source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
-                        }
-                    })
-                    .collect();
-                let seat = pending_choice.seat;
-                let game_ev = pending_choice.event.to_game_event();
-                self.pending_replacement = Some(*pending_choice);
-                self.pending_request = Some(DecisionRequest::ChooseReplacement {
-                    seat,
-                    event: game_ev,
-                    options,
-                });
-            }
+            Err(pending_choice) => self.ask_replacement_choice(*pending_choice),
         }
+    }
+
+    /// Whether a "can't" effect stops this player from gaining life or paying life (rule 614.17).
+    pub(crate) fn event_is_prohibited(
+        &self,
+        event: mtg_ir::replacement::ProhibitedEvent,
+        seat: usize,
+    ) -> bool {
+        collect_active_replacement_effects(self, None)
+            .iter()
+            .any(|r| match &r.effect.kind {
+                ReplacementKind::CantHappen { player, event: e } => {
+                    *e == event && player_matches(r.controller, player, seat)
+                }
+                _ => false,
+            })
+    }
+
+    /// Whether a "can't enter the battlefield" effect covers this card of a graveyard.
+    fn card_cant_enter_from_graveyard(&self, object: GroupId, owner: usize) -> bool {
+        let Some(group) = self.players[owner].graveyard.find(object) else {
+            return false;
+        };
+        let Some(def) = self.get_card_def(&group.state.kind) else {
+            return false;
+        };
+        let types = def.active_face(&group.state).card_types.clone();
+        collect_active_replacement_effects(self, None)
+            .iter()
+            .any(|r| match &r.effect.kind {
+                ReplacementKind::CantHappen {
+                    event:
+                        mtg_ir::replacement::ProhibitedEvent::CardEntersFromGraveyard { card_type },
+                    ..
+                } => types.contains(card_type),
+                _ => false,
+            })
     }
 
     /// Executes an event after all applicable replacement effects have been applied.
@@ -760,40 +1149,42 @@ impl Game {
                 controller,
                 tapped,
                 counters,
+                chosen,
                 copy_of,
                 ..
             } => {
-                if let Some((copiable, exceptions, art)) = copy_of {
-                    let eid = self.gen_effect_id();
-                    let ts = self.gen_timestamp();
-                    self.continuous_effects.push(ContinuousEffectRecord {
-                        id: eid,
-                        timestamp: ts,
-                        source: object,
-                        controller,
-                        duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
-                        modification: mtg_ir::continuous::ContinuousModification::Copy {
-                            values: Box::new(copiable),
-                            exceptions,
-                        },
-                        filter: None,
-                        condition: None,
-                    });
-                    if let Some(art) = art {
-                        self.copy_art.push((eid, art));
-                    }
-                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
-                        state.applied_effects.push(eid);
+                // A pile of identical tokens that enter together all get the same changes.
+                let pile = self
+                    .battlefield
+                    .find(object)
+                    .map(|g| g.qty.clone())
+                    .unwrap_or(Qty::ONE);
+                // A replacement effect may change under whose control it enters (rule 616.1b).
+                if self
+                    .battlefield
+                    .find(object)
+                    .is_some_and(|g| g.state.controller.0 != controller)
+                {
+                    self.modify_battlefield_state(object, &pile, |state| {
+                        state.controller.0 = controller;
                     });
                     self.bump_characteristics_generation();
                 }
+                if let Some((copiable, exceptions, art)) = copy_of {
+                    self.install_enter_copy(object, controller, copiable, exceptions, art);
+                }
                 if tapped {
-                    self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                    self.modify_battlefield_state(object, &pile, |state| {
                         state.tapped = true;
                     });
                 }
-                for (counter_kind, count) in counters {
+                if let Some(value) = chosen {
                     self.modify_battlefield_state(object, &Qty::ONE, |state| {
+                        state.chosen = Some(value);
+                    });
+                }
+                for (counter_kind, count) in counters {
+                    self.modify_battlefield_state(object, &pile, |state| {
                         let cur = state
                             .counters
                             .get(&counter_kind)
@@ -807,7 +1198,7 @@ impl Game {
                             counter: counter_kind,
                             count: count.clone(),
                         },
-                        qty: Qty::ONE,
+                        qty: pile.clone(),
                     });
                 }
             }
@@ -868,6 +1259,7 @@ impl Game {
                     match to {
                         ZoneId::Exile => {
                             let exile_gid = self.gen_group_id();
+                            group.state.held_by = self.exile_hold;
                             landed =
                                 Some(self.exile.insert(group.state, group.qty, false, exile_gid));
                         }
@@ -1118,6 +1510,29 @@ impl Game {
                     qty,
                 });
             }
+            PendingEvent::PutCounters {
+                object,
+                counter,
+                count,
+                qty,
+                ..
+            } => {
+                if self
+                    .modify_battlefield_state(object, &qty, |state| {
+                        *state.counters.entry(counter).or_insert(Qty::ZERO) += &count;
+                    })
+                    .is_some()
+                {
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Counters {
+                            object,
+                            counter,
+                            count,
+                        },
+                        qty,
+                    });
+                }
+            }
             PendingEvent::LifeGain { player, amount } => {
                 self.players[player].life += &amount;
                 self.game_events.push(GameEvent {
@@ -1142,6 +1557,13 @@ impl Game {
                 .and_then(|g| g.state.x_value.clone())
                 .unwrap_or(Qty::ZERO),
             Value::OtherSpellsCastThisTurn => self.other_spells_cast_this_turn(),
+            Value::CreaturesAttackedThisTurn => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.creatures_attacked_this_turn(controller)
+            }
             Value::CardsDrawnThisTurn(player) => {
                 let controller = self
                     .battlefield
@@ -1173,36 +1595,49 @@ impl Game {
                 let diff = &self.eval_enters_count(a, object) - &self.eval_enters_count(b, object);
                 if diff < Qty::ZERO { Qty::ZERO } else { diff }
             }
+            Value::ChosenAmount => Qty::ZERO,
             Value::EventAmount | Value::Property { .. } | Value::Count(_) => Qty::ONE,
         }
     }
 
     /// Evaluates entering-the-battlefield replacement effects (enters tapped, enters with counters, etc.)
     pub fn apply_enters_battlefield_replacements(&mut self, gid: GroupId, controller: usize) {
+        // Permanents that enter together are asked one after the other (rule 614.12b), and
+        // only once all of them have left their old zones (rule 614.13a).
+        if self.enter_hold || self.pending_enter_copy.is_some() {
+            self.enter_queue.push((gid, controller));
+            return;
+        }
         let mut ev = PendingEvent::EntersBattlefield {
             object: gid,
             controller,
             tapped: false,
             counters: Vec::new(),
             as_enters_choice: None,
+            chosen: None,
             copy_of: None,
         };
 
-        let active = collect_active_replacement_effects(self, None);
+        let mut active = collect_active_replacement_effects(self, None);
+        // Rule 616.1a-c: effects that replace themselves, then those that change who controls
+        // the permanent, then those that make it a copy, apply before the others.
+        active.sort_by_key(enter_tier);
 
         let mut copy_choice = None;
         for r in active {
-            if replacement_applies_to_event(self, &r, &ev) {
-                if let ReplacementKind::EntersAsCopy { filter, exceptions } = &r.effect.kind {
-                    copy_choice = Some((filter.clone(), exceptions.clone()));
-                    continue;
-                }
-                apply_replacement_to_event(self, r.id, &mut ev);
+            if enter_tier(&r) == 3 || !replacement_applies_to_event(self, &r, &ev) {
+                continue;
             }
+            if let ReplacementKind::EntersAsCopy { filter, exceptions } = &r.effect.kind {
+                copy_choice = Some((filter.clone(), exceptions.clone()));
+                continue;
+            }
+            apply_replacement_to_event(self, r.id, &mut ev);
         }
 
         // "You may have this enter as a copy of a permanent": its controller chooses which
-        // one, or declines (rule 614.12).
+        // one, or declines (rule 614.12). The copy comes before the other effects, which then
+        // see what it copies (rule 616.1c).
         if let Some((filter, exceptions)) = copy_choice {
             let candidates = self.enter_copy_candidates(gid, controller, filter.as_ref());
             if !candidates.is_empty() {
@@ -1222,6 +1657,230 @@ impl Game {
                     event: ev,
                     exceptions,
                     candidates,
+                    choice_options: Vec::new(),
+                });
+                return;
+            }
+        }
+        self.continue_enters(ev);
+    }
+
+    /// Applies the replacement effects of the next permanent that entered together with one
+    /// that has been answered, until one asks a question or none are left (rule 614.12b).
+    pub(crate) fn resume_entering(&mut self) {
+        while self.pending_enter_copy.is_none() && !self.enter_hold && !self.enter_queue.is_empty()
+        {
+            let (gid, controller) = self.enter_queue.remove(0);
+            if self.battlefield.find(gid).is_some() {
+                self.apply_enters_battlefield_replacements(gid, controller);
+            }
+        }
+    }
+
+    /// What follows the answer to a question that an entering permanent asked: the other
+    /// permanents that entered with it, then the effect that moved them.
+    pub(crate) fn after_enter_answer(&mut self) {
+        if self.pending_request.is_none() {
+            self.resume_entering();
+        }
+        if self.pending_request.is_none() && self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+        }
+    }
+
+    /// Answers "exile any number of cards from your graveyard" as a permanent enters. A card
+    /// is named once for each of the pile that goes (rule 614.13a).
+    pub(crate) fn apply_choose_graveyard_cards(
+        &mut self,
+        choices: Vec<GroupId>,
+    ) -> Result<(), crate::decision::DecisionError> {
+        let Some(pending) = self.pending_enter_copy.as_ref() else {
+            return Err(crate::decision::DecisionError::InvalidDecision(
+                "No choice of cards is pending".into(),
+            ));
+        };
+        let PendingEvent::EntersBattlefield { controller, .. } = pending.event else {
+            return Err(crate::decision::DecisionError::InvalidDecision(
+                "No choice of cards is pending".into(),
+            ));
+        };
+        let candidates = pending.candidates.clone();
+        let mut wanted: Vec<(GroupId, usize)> = Vec::new();
+        for id in &choices {
+            if !candidates.contains(id) {
+                return Err(crate::decision::DecisionError::InvalidDecision(
+                    "That card cannot be chosen".into(),
+                ));
+            }
+            match wanted.iter_mut().find(|(g, _)| g == id) {
+                Some((_, n)) => *n += 1,
+                None => wanted.push((*id, 1)),
+            }
+        }
+        for (id, n) in &wanted {
+            let have = self.players[controller]
+                .graveyard
+                .find(*id)
+                .and_then(|g| g.qty.to_usize())
+                .unwrap_or(0);
+            if *n > have {
+                return Err(crate::decision::DecisionError::InvalidDecision(
+                    "The graveyard has fewer of that card".into(),
+                ));
+            }
+        }
+        let pending = self.pending_enter_copy.take().ok_or_else(|| {
+            crate::decision::DecisionError::InvalidDecision("No choice is pending".into())
+        })?;
+        self.pending_request = None;
+        for (id, n) in wanted {
+            self.apply_and_execute_event(PendingEvent::ZoneChange {
+                object: id,
+                from: ZoneId::Graveyard(controller),
+                to: ZoneId::Exile,
+                qty: Qty::from(n),
+            });
+        }
+        self.execute_final_event(pending.event);
+        self.after_enter_answer();
+        self.decision_log
+            .push(crate::decision::Decision::ChooseGraveyardCards { choices });
+        self.priority_player = Some(self.active_player);
+        self.consecutive_passes = 0;
+        Ok(())
+    }
+
+    /// Applies the effects that come after a copy (rule 616.1e), asks what the permanent
+    /// asks as it enters, and lets it enter.
+    fn continue_enters(&mut self, mut ev: PendingEvent) {
+        let PendingEvent::EntersBattlefield {
+            object: gid,
+            controller,
+            ..
+        } = ev
+        else {
+            return;
+        };
+        let mut active = collect_active_replacement_effects(self, None);
+        active.sort_by_key(enter_tier);
+        for r in active {
+            if enter_tier(&r) == 3 && replacement_applies_to_event(self, &r, &ev) {
+                apply_replacement_to_event(self, r.id, &mut ev);
+            }
+        }
+
+        // "As this enters, pay any amount of life": its controller names the amount (rule 607.2g).
+        if matches!(
+            &ev,
+            PendingEvent::EntersBattlefield {
+                as_enters_choice: Some(AsEntersChoice::PayAnyLife),
+                ..
+            }
+        ) {
+            let life = self.players[controller].life.to_i64().unwrap_or(0).max(0);
+            let asker = self
+                .battlefield
+                .find(gid)
+                .map(|g| self.enters_choose_asker(&g.state))
+                .unwrap_or_default();
+            self.pending_request = Some(DecisionRequest::ChooseX {
+                seat: controller,
+                spell_group_id: gid,
+                min: Qty::ZERO,
+                max: Some(Qty::from(life)),
+                cancellable: false,
+                source_name: asker.source_name,
+                text: asker.text,
+                pays_life: true,
+            });
+            self.pending_enter_copy = Some(PendingEnterCopy {
+                event: ev,
+                exceptions: Vec::new(),
+                candidates: Vec::new(),
+                choice_options: Vec::new(),
+            });
+            return;
+        }
+
+        // "As this enters, exile any number of cards from your graveyard": its controller picks
+        // them. A card that enters at the same time cannot be picked (rule 614.13a), and those
+        // already left the graveyard.
+        if let PendingEvent::EntersBattlefield {
+            as_enters_choice: Some(AsEntersChoice::ExileFromGraveyard { filter }),
+            ..
+        } = &ev
+        {
+            let options: Vec<GroupId> = self.players[controller]
+                .graveyard
+                .runs
+                .iter()
+                .filter(|g| {
+                    matches!(g.state.kind, crate::ObjectKind::Card(_))
+                        && self.state_matches_filter(&g.state, filter, controller)
+                })
+                .map(|g| g.id)
+                .collect();
+            if !options.is_empty() {
+                let asker = self
+                    .battlefield
+                    .find(gid)
+                    .map(|g| self.enters_choose_asker(&g.state))
+                    .unwrap_or_default();
+                self.pending_request = Some(DecisionRequest::ChooseGraveyardCards {
+                    seat: controller,
+                    object: gid,
+                    options: options.clone(),
+                    source_name: asker.source_name,
+                    text: asker.text,
+                });
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    exceptions: Vec::new(),
+                    candidates: options,
+                    choice_options: Vec::new(),
+                });
+                return;
+            }
+        }
+
+        // "As this enters, choose a color": its controller chooses before it enters, and its
+        // other abilities refer to the choice (rule 607.2d).
+        if let PendingEvent::EntersBattlefield {
+            as_enters_choice: Some(choice),
+            ..
+        } = &ev
+        {
+            let options = self.as_enters_choice_options(choice, controller);
+            // A cost that cannot be paid is not paid, and nobody is asked.
+            if matches!(choice, AsEntersChoice::MayPayLife { .. }) && options.len() == 1 {
+                let value = options[0];
+                self.record_enter_choice(&mut ev, value);
+                self.execute_final_event(ev);
+                return;
+            }
+            if !options.is_empty() {
+                let asker = self
+                    .battlefield
+                    .find(gid)
+                    .map(|g| self.enters_choose_asker(&g.state))
+                    .unwrap_or_default();
+                self.pending_request = Some(DecisionRequest::ChooseNamed {
+                    seat: controller,
+                    object: gid,
+                    options: options.clone(),
+                    words: match choice {
+                        AsEntersChoice::Words { words } => words.clone(),
+                        _ => Vec::new(),
+                    },
+                    source_name: asker.source_name,
+                    text: asker.text,
+                });
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    exceptions: Vec::new(),
+                    candidates: Vec::new(),
+                    choice_options: options,
                 });
                 return;
             }
@@ -1259,6 +1918,39 @@ impl Game {
             .collect()
     }
 
+    /// Makes an entering permanent a copy (rule 614.12).
+    fn install_enter_copy(
+        &mut self,
+        object: GroupId,
+        controller: usize,
+        copiable: mtg_ir::CopiableValues,
+        exceptions: Vec<mtg_ir::ContinuousModification>,
+        art: Option<crate::copy::ArtSource>,
+    ) {
+        let eid = self.gen_effect_id();
+        let ts = self.gen_timestamp();
+        self.continuous_effects.push(ContinuousEffectRecord {
+            id: eid,
+            timestamp: ts,
+            source: object,
+            controller,
+            duration: mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield,
+            modification: mtg_ir::continuous::ContinuousModification::Copy {
+                values: Box::new(copiable),
+                exceptions,
+            },
+            filter: None,
+            condition: None,
+        });
+        if let Some(art) = art {
+            self.copy_art.push((eid, art));
+        }
+        self.modify_battlefield_state(object, &Qty::ONE, |state| {
+            state.applied_effects.push(eid);
+        });
+        self.bump_characteristics_generation();
+    }
+
     /// Finishes an entering permanent once its controller has said what it copies.
     pub(crate) fn finish_enter_copy(
         &mut self,
@@ -1267,13 +1959,14 @@ impl Game {
         let pending = self.pending_enter_copy.take().ok_or_else(|| {
             crate::decision::DecisionError::InvalidDecision("No copy choice is pending".into())
         })?;
-        let mut ev = pending.event;
+        let ev = pending.event;
         if let Some(chosen) = choice {
             if !pending.candidates.contains(&chosen) {
                 let back = PendingEnterCopy {
                     event: ev,
                     exceptions: pending.exceptions,
                     candidates: pending.candidates,
+                    choice_options: pending.choice_options,
                 };
                 self.pending_enter_copy = Some(back);
                 return Err(crate::decision::DecisionError::InvalidDecision(
@@ -1281,14 +1974,20 @@ impl Game {
                 ));
             }
             let art = self.art_source_of_object(chosen);
-            if let (Some(copiable), PendingEvent::EntersBattlefield { copy_of, .. }) =
-                (self.copiable_values_of(chosen), &mut ev)
+            if let (
+                Some(copiable),
+                PendingEvent::EntersBattlefield {
+                    object, controller, ..
+                },
+            ) = (self.copiable_values_of(chosen), &ev)
             {
-                *copy_of = Some((copiable, pending.exceptions, art));
+                let (object, controller) = (*object, *controller);
+                self.install_enter_copy(object, controller, copiable, pending.exceptions, art);
             }
         }
-        self.execute_final_event(ev);
         self.pending_request = None;
+        self.continue_enters(ev);
+        self.after_enter_answer();
         // The spell that made the permanent has resolved, so its controller gets priority.
         self.priority_player = Some(self.active_player);
         self.consecutive_passes = 0;
@@ -1325,33 +2024,125 @@ impl Game {
                 Ok(())
             }
             Err(next_choice) => {
-                let active = crate::replacement::collect_active_replacement_effects(self, None);
-                let options = next_choice
-                    .candidate_ids
-                    .iter()
-                    .map(|&cid| {
-                        let rec = active.iter().find(|r| r.id == cid);
-                        crate::decision::ReplacementOption {
-                            effect_id: cid,
-                            description: rec
-                                .map(|r| format!("{:?}", r.effect.kind))
-                                .unwrap_or_default(),
-                            source_name: rec.map(|r| r.source_name.clone()).unwrap_or_default(),
-                        }
-                    })
-                    .collect();
-                let seat = next_choice.seat;
-                let game_ev = next_choice.event.to_game_event();
-                self.pending_replacement = Some(*next_choice);
-                self.pending_request = Some(DecisionRequest::ChooseReplacement {
-                    seat,
-                    event: game_ev,
-                    options,
-                });
+                self.ask_replacement_choice(*next_choice);
                 self.decision_log
                     .push(Decision::ChooseReplacement { option_index });
                 Ok(())
             }
         }
+    }
+}
+
+/// What a prevention shield with a chosen source of damage applies to (rule 609.7a).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShieldSource {
+    /// The permanent or spell that was chosen.
+    pub group: GroupId,
+    /// The card of a chosen permanent spell, so that the permanent it becomes is the same source.
+    pub card_id: Option<String>,
+    /// The shield is used up by the first damage it prevents ("the next time ...").
+    pub single_use: bool,
+}
+
+impl Game {
+    /// The permanents and the spells on the stack that can be chosen as a source of damage, with
+    /// the properties a shield asks for (rule 609.7a). A source need not be able to deal damage.
+    pub(crate) fn damage_source_options(&self, filter: Option<&Filter>) -> Vec<GroupId> {
+        let mut options = Vec::new();
+        let candidates = self.battlefield.groups.iter().chain(
+            self.stack
+                .runs
+                .iter()
+                .filter(|g| !matches!(g.state.kind, crate::object::ObjectKind::Ability(_))),
+        );
+        for group in candidates {
+            let matches = match filter {
+                None => true,
+                Some(f) => {
+                    let chars = self.compute_characteristics(group);
+                    crate::layers::chars_match_filter(
+                        &chars,
+                        group,
+                        f,
+                        group.id,
+                        chars.controller,
+                        &self.battlefield.groups,
+                    )
+                }
+            };
+            if matches {
+                options.push(group.id);
+            }
+        }
+        options
+    }
+
+    /// Answers the question about which source of damage a shield applies to, and makes the
+    /// shield (rule 609.7a).
+    pub(crate) fn apply_choose_damage_source(
+        &mut self,
+        source: GroupId,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseDamageSource { seat, options, .. }) =
+            self.pending_request.clone()
+        else {
+            return Err(DecisionError::InvalidDecision(
+                "Not choosing a source of damage".to_string(),
+            ));
+        };
+        if !options.contains(&source) {
+            return Err(DecisionError::InvalidDecision(
+                "That is not a source that can be chosen".to_string(),
+            ));
+        }
+        let Some(mut res) = self.pending_resolution.take() else {
+            return Err(DecisionError::InvalidDecision(
+                "No effect is waiting for a source".to_string(),
+            ));
+        };
+        if let Some(shield) = res.context.pending_shield.take() {
+            let card_id = self.stack.find(source).and_then(|g| match &g.state.kind {
+                crate::object::ObjectKind::Card(id) => Some(id.clone()),
+                _ => None,
+            });
+            let id = self.gen_replacement_id();
+            let single_use = shield.amount.is_none();
+            self.add_replacement_effect(ReplacementEffectRecord {
+                id,
+                source: shield.creator,
+                source_name: shield.source_name,
+                controller: seat,
+                effect: mtg_ir::replacement::ReplacementEffect {
+                    is_self: false,
+                    condition: None,
+                    kind: ReplacementKind::Damage {
+                        source_filter: shield.source_filter,
+                        target_filter: Some(shield.target),
+                        is_combat: None,
+                        modification: match &shield.amount {
+                            Some(q) => DamageModification::PreventNext(Value::Fixed(q.clone())),
+                            None => DamageModification::PreventAll,
+                        },
+                    },
+                },
+                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                remaining_shield: shield.amount,
+            });
+            self.shield_sources.push((
+                id,
+                ShieldSource {
+                    group: source,
+                    card_id,
+                    single_use,
+                },
+            ));
+        }
+        self.pending_request = None;
+        self.decision_log
+            .push(Decision::ChooseDamageSource { source });
+        self.pending_resolution = Some(res);
+        self.continue_resolution();
+        self.release_pins();
+        Ok(())
     }
 }

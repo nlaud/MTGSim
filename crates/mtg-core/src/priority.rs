@@ -1,7 +1,7 @@
 use crate::decision::{BlockedCard, CastBlock, PriorityAction};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::{Game, GameStage};
-use crate::object::{GroupId, ObjectKind};
+use crate::object::{GroupId, ObjectKind, PlayerId};
 use crate::turn::Step;
 use mtg_ir::Ability;
 use mtg_ir::CardFace;
@@ -64,10 +64,16 @@ impl Game {
         face: &CardFace,
         costs: &[ManaCost],
     ) -> Option<CastBlock> {
+        // A prohibition on casting (rule 601.3), and permission to cast as though with flash
+        // (rule 601.3b).
+        let (prohibited, flash_allowed) = self.cast_permissions(seat, face);
+        if prohibited {
+            return Some(CastBlock::Prohibited);
+        }
         // Timing check
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         let sorcery_timing = main_phase && seat == self.active_player && self.stack.runs.is_empty();
-        let is_instant_speed = face.is_instant() || face.has_flash();
+        let is_instant_speed = face.is_instant() || face.has_flash() || flash_allowed;
         if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
         }
@@ -159,6 +165,25 @@ impl Game {
                 });
             }
         }
+        // A face-down card the seat exiled and may look at, when an effect lets it cast spells
+        // like it from among those cards (rule 601.3f).
+        for group in &self.exile.groups {
+            if group.state.face_down
+                && group.state.face_down_viewer == Some(PlayerId(seat))
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+                && self.may_cast_from_face_down_exile(seat, &def.face)
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
+                });
+            }
+        }
         // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
         for group in &self.command.groups {
             if group.state.owner.0 == seat
@@ -234,6 +259,24 @@ impl Game {
                     card_id: card_id.clone(),
                     face: def.face.clone(),
                     costs: vec![flashback],
+                });
+            }
+        }
+        // A card an effect lets the seat cast from its graveyard (rule 611.3d). A card with
+        // flashback is listed above.
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && !cards.iter().any(|c| c.group_id == group.id)
+                && let Some(cost) = def.face.mana_cost.as_ref()
+                && self.graveyard_cast_gains(seat, &def.face).is_some()
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
                 });
             }
         }
@@ -450,6 +493,13 @@ impl Game {
                 if *is_mana_ability && !is_loyalty {
                     continue;
                 }
+                // Effects that make activated abilities cost more or less (rule 602.1e).
+                let adjusted = self.activation_costs(group, costs, false);
+                let costs = &adjusted;
+                // A player can't begin to activate a prohibited ability (rule 602.5).
+                if self.activation_prohibited(group, false) {
+                    continue;
+                }
 
                 // Restriction checks
                 let sorcery_speed = is_loyalty
@@ -514,7 +564,11 @@ impl Game {
                         }
                         Cost::PayLife(val) => {
                             if let Value::Fixed(q) = val
-                                && self.players[seat].life < *q
+                                && (self.players[seat].life < *q
+                                    || self.event_is_prohibited(
+                                        mtg_ir::replacement::ProhibitedEvent::PayLife,
+                                        seat,
+                                    ))
                             {
                                 can_pay = false;
                                 break;
@@ -620,6 +674,7 @@ impl Game {
                         is_mana_ability: true,
                         ..
                     } = ab
+                        && !self.activation_prohibited(group, true)
                     {
                         let mut can_pay = true;
                         for cost in costs {
@@ -639,7 +694,11 @@ impl Game {
                                 }
                                 Cost::PayLife(val) => {
                                     if let Value::Fixed(q) = val
-                                        && self.players[seat].life < *q
+                                        && (self.players[seat].life < *q
+                                            || self.event_is_prohibited(
+                                                mtg_ir::replacement::ProhibitedEvent::PayLife,
+                                                seat,
+                                            ))
                                     {
                                         can_pay = false;
                                         break;

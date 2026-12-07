@@ -224,6 +224,10 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseX { min, .. } => Decision::ChooseX {
             x_value: min.clone(),
         },
+        DecisionRequest::ChooseDivision { total, targets, .. } => Decision::ChooseDivision {
+            parts: mtg_core::casting_division::even_division(*total, targets.len())
+                .unwrap_or_default(),
+        },
         DecisionRequest::ChooseOptional { .. } => Decision::ChooseOptional { accept: false },
         DecisionRequest::ChooseFace { options, .. } => Decision::ChooseFace {
             choice_index: options.first().map_or(0, |o| o.face_index),
@@ -231,6 +235,13 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::PayWard { .. } => Decision::PayWard { pay: false },
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
         DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },
+        DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
+            source: options.first().copied().unwrap_or(GroupId(0)),
+        },
+        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed { choice: 0 },
+        DecisionRequest::ChooseGraveyardCards { .. } => Decision::ChooseGraveyardCards {
+            choices: Vec::new(),
+        },
         DecisionRequest::ChooseCommandZone { .. } => Decision::ChooseCommandZone { move_it: true },
         DecisionRequest::ChooseDungeon { options, .. } => match options.first() {
             Some(card_id) => Decision::ChooseDungeon {

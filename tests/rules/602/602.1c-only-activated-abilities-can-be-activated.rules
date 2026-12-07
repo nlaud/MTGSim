@@ -1,0 +1,27 @@
+rule 602.1c
+rule 602.2
+title Only an activated ability can be activated, and only by the player who controls its source
+
+card "Test Plains" Land - Plains
+card "Test Watcher" {1} Creature - Elf 1/1: Whenever you gain life, draw a card.
+card "Test Rod" {1} Artifact: {1}: You gain 1 life.
+card "Test Seize" {0} Instant: Gain control of target artifact.
+
+test "a permanent with only a triggered ability offers nothing to activate"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Watcher
+
+test "a permanent with an activated ability offers it to its controller"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    given turn 1 main1, seat 1
+    then seat 1 can activate Test Rod
+
+test "the player who gains control of the source is the one who can activate"
+    given seat 1 battlefield: Test Rod x1, Test Plains x2
+    and seat 2 battlefield: Test Plains x2
+    and seat 2 hand: Test Seize
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seize targeting seat 1 "Test Rod"
+    and all pass
+    then seat 2 can activate Test Rod

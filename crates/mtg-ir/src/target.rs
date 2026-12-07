@@ -25,6 +25,18 @@ pub enum TargetFilter {
     PerOpponent(Box<TargetFilter>),
 }
 
+/// Who picks the target of a spell or ability (rules 601.7 and 602.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TargetChooser {
+    /// The controller of the spell or ability.
+    #[default]
+    Controller,
+    /// One of the controller's opponents ("of an opponent's choice").
+    Opponent,
+}
+
 /// A target specification for a spell or ability.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -32,15 +44,28 @@ pub enum TargetFilter {
 pub struct TargetSpec {
     pub filter: TargetFilter,
     pub count: u32,
+    /// Who picks this target; an opponent when the text says "of an opponent's choice".
+    #[serde(default)]
+    pub chooser: TargetChooser,
 }
 
 impl TargetSpec {
     pub fn new(filter: TargetFilter, count: u32) -> Self {
-        Self { filter, count }
+        Self {
+            filter,
+            count,
+            chooser: TargetChooser::Controller,
+        }
     }
 
     pub fn single(filter: TargetFilter) -> Self {
-        Self { filter, count: 1 }
+        Self::new(filter, 1)
+    }
+
+    /// The same spec, picked by `chooser`.
+    pub fn chosen_by(mut self, chooser: TargetChooser) -> Self {
+        self.chooser = chooser;
+        self
     }
 
     /// One slot per target a player must choose: a spec that asks for several targets
@@ -52,7 +77,9 @@ impl TargetSpec {
             .into_iter()
             .flat_map(|spec| {
                 let count = spec.count.max(1);
-                (0..count).map(move |_| TargetSpec::new(spec.filter.clone(), count))
+                (0..count).map(move |_| {
+                    TargetSpec::new(spec.filter.clone(), count).chosen_by(spec.chooser)
+                })
             })
             .collect()
     }

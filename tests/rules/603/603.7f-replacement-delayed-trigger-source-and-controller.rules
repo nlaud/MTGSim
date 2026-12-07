@@ -1,0 +1,42 @@
+rule 603.7f
+title A delayed triggered ability made by a replacement effect of a static ability has that object as its source and its controller at the time of the replacement
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Pyre" {1} Enchantment: If a creature would die, exile it instead. At the beginning of the next end step, you gain 2 life.
+card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
+card "Test Seize" {0} Sorcery: Gain control of target enchantment.
+
+test "the controller of the replacing permanent gets the delayed trigger, not the owner of the creature"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 2 battlefield: Test Bear x1, Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 exile has Test Bear x1
+    and seat 1 life is 10
+    given turn 2 end, seat 2
+    when all pass
+    then seat 1 life is 12
+    and seat 2 life is 10
+
+test "after control of the permanent changes, its new controller gets the delayed trigger"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 2 battlefield: Test Bear x1, Test Mountain x1
+    and seat 2 hand: Test Zap x1, Test Seize x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Seize targeting seat 1 "Test Pyre"
+    and all pass
+    and seat 2 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    given turn 2 end, seat 2
+    when all pass
+    then seat 2 life is 12
+    and seat 1 life is 10

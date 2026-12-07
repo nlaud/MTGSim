@@ -1,0 +1,60 @@
+rule 604.2
+rule 604.3
+rule 604.3a
+rule 604.4
+rule 604.5
+rule 604.6
+rule 604.7
+title Static abilities work while their source is where they work, define characteristics, and follow an Equipment when it moves
+
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Banner" {1} Enchantment: Creatures you control get +1/+1.
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Cloud" {2}{G} Creature - Elemental */*: ~'s power and toughness are each equal to the number of lands you control.
+card "Test Brace" {1} Artifact - Equipment: Equipped creature gets +2/+2.\nEquip {1}
+card "Test Bruin" {1}{G} Creature - Bear 2/2
+card "Test Wipe" {W} Instant: Destroy target enchantment.
+card "Test Sudden Strike" {R} Instant: Cast ~ only during an opponent's turn.\n~ deals 1 damage to any target.
+card "Test Mountain" Land - Mountain
+
+test "a static ability stops the moment its source leaves the battlefield"
+    given seat 1 battlefield: Test Banner x1, Test Cub x1, Test Plains x1
+    and seat 1 hand: Test Wipe x1
+    given turn 1 main1, seat 1
+    then Test Cub is 3/3
+    when seat 1 casts Test Wipe targeting seat 1 "Test Banner"
+    and seat 1 pays automatically
+    and all pass
+    then Test Cub is 2/2
+
+test "a characteristic-defining ability sets power and toughness from the game"
+    given seat 1 battlefield: Test Cloud x1, Test Forest x3
+    given turn 1 main1, seat 1
+    then Test Cloud is 3/3
+
+test "a characteristic-defining ability follows the count as it changes"
+    given seat 1 battlefield: Test Cloud x1, Test Forest x3, Test Plains x2
+    given turn 1 main1, seat 1
+    then Test Cloud is 5/5
+
+test "a static ability of an Equipment moves to the new creature when it is moved"
+    given seat 1 battlefield: Test Brace x1, Test Cub x1, Test Bruin x1, Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Brace ability 1 targeting seat 1 "Test Cub"
+    and all pass
+    then Test Cub is 4/4
+    and Test Bruin is 2/2
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Brace ability 1 targeting seat 1 "Test Bruin"
+    and all pass
+    then Test Cub is 2/2
+    and Test Bruin is 4/4
+
+test "a spell that can be cast only at some times is stopped from the hand"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Sudden Strike x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Sudden Strike
+    given turn 2 main1, seat 2
+    then seat 1 can cast Test Sudden Strike

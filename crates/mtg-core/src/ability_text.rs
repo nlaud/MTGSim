@@ -72,7 +72,7 @@ impl Game {
     }
 
     /// The name of a permanent for a question about its ability: the name of the face it shows.
-    fn permanent_name(&self, state: &ObjectState) -> String {
+    pub(crate) fn permanent_name(&self, state: &ObjectState) -> String {
         match &state.kind {
             ObjectKind::Card(id) => self
                 .catalog

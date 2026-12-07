@@ -114,12 +114,77 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
 
-    // "it was kicked" / "~ was kicked"
-    if (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
+    // "all of those [conditions] happened/occurred this turn" (rule 603.1b)
+    if stream.match_word("all") && stream.match_word("of") && stream.match_word("those") {
+        let _ = stream.match_word("conditions");
+        if (stream.match_word("happened") || stream.match_word("occurred"))
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            return Ok(ConditionAst::AllTriggerConditionsThisTurn);
+        }
+    }
+    stream.restore(cp);
+
+    // "it was kicked" / "this spell was kicked" (rule 607.2i)
+    if (stream.match_exact_token(&Token::SelfRef)
+        || stream.match_word("it")
+        || (stream.match_word("this")
+            && (stream.match_word("spell") || stream.match_word("permanent"))))
         && stream.match_word("was")
         && stream.match_word("kicked")
     {
         return Ok(ConditionAst::WasKicked);
+    }
+    stream.restore(cp);
+
+    // "you paid as it entered" (rule 607.2g)
+    if stream.match_word("you")
+        && stream.match_word("paid")
+        && stream.match_word("as")
+        && (stream.match_word("it")
+            || stream.match_word("this")
+            || stream.match_exact_token(&Token::SelfRef))
+        && stream.match_word("entered")
+    {
+        return Ok(ConditionAst::PaidAsEntered);
+    }
+    stream.restore(cp);
+
+    // "you chose <word>" (rule 607.2f)
+    if stream.match_word("you")
+        && stream.match_word("chose")
+        && let Some(word) = stream.peek_word().map(str::to_string)
+    {
+        stream.next();
+        return Ok(ConditionAst::ChoseWord(word));
+    }
+    stream.restore(cp);
+
+    // "this is the first/second/third time this ability has resolved this turn" (rule 603.7h)
+    if stream.match_word("this") && stream.match_word("is") && stream.match_word("the") {
+        let nth = if stream.match_word("first") {
+            Some(1)
+        } else if stream.match_word("second") {
+            Some(2)
+        } else if stream.match_word("third") {
+            Some(3)
+        } else if stream.match_word("fourth") {
+            Some(4)
+        } else {
+            None
+        };
+        if let Some(n) = nth
+            && stream.match_word("time")
+            && stream.match_word("this")
+            && stream.match_word("ability")
+            && stream.match_word("has")
+            && stream.match_word("resolved")
+            && stream.match_word("this")
+            && stream.match_word("turn")
+        {
+            return Ok(ConditionAst::AbilityResolvedThisTurn(n));
+        }
     }
     stream.restore(cp);
 

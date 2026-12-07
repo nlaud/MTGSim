@@ -1,0 +1,16 @@
+rule 611.2d
+title A variable in a continuous effect is determined once, on resolution
+
+card "Test Forest" Land - Forest
+card "Test Surge" {X}{G} Instant: Target Elf you control gets +X/+X until end of turn.
+card "Test Elf" {G} Creature - Elf 1/1
+card "Test Bolt" {R} Instant: ~ deals 1 damage to any target.
+
+test "the bonus is X as the spell resolved"
+    given seat 1 battlefield: Test Forest x3, Test Elf x1
+    and seat 1 hand: Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surge x 2 targeting seat 1 "Test Elf"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Elf" is 3/3

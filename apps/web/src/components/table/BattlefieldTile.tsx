@@ -14,6 +14,8 @@ import {
 import { activeEffects, getGroupCardInfo, zoomUrls } from './types';
 import { tileBadges } from './tileBadges';
 import { kindKey } from './zoneAnimation';
+import { DivisionStepper } from './DivisionStepper';
+import type { DivisionControl } from './DivisionStepper';
 import type { CardZoomHandler, PendingPart } from './types';
 
 /** How long the picked part of a pile takes to slide out of it. */
@@ -37,6 +39,8 @@ interface BattlefieldTileProps {
   /** How many objects of this pile are picked for a cost on the board, if any. */
   pickedQty?: Qty | undefined;
   isManaClickable?: boolean | undefined;
+  /** This tile is a chosen target of a spell that divides an amount: its part and buttons. */
+  division?: DivisionControl | undefined;
   /** The player can activate a non-mana ability of this permanent now. */
   canActivate?: boolean | undefined;
   /** The attacker being placed can attack this planeswalker or battle. */
@@ -85,6 +89,7 @@ export function BattlefieldTile({
   isSelectedBlocker = false,
   pickedQty,
   isManaClickable = false,
+  division,
   canActivate = false,
   isAttackTarget = false,
   attachments = [],
@@ -203,6 +208,7 @@ export function BattlefieldTile({
     isLegalBlocker ? 'legal-blocker' : '',
     isSelectedBlocker ? 'selected-blocker' : '',
     pickedQty !== undefined ? 'picked' : '',
+    division ? 'has-division' : '',
     part?.role === 'block' ? 'pending-block' : '',
     isManaClickable ? 'mana-clickable' : '',
     canActivate ? 'can-activate' : '',
@@ -245,6 +251,7 @@ export function BattlefieldTile({
         } as CSSProperties
       }
     >
+      {division && <DivisionStepper control={division} />}
       {showCount && <span className="count">x{formatQty(group.qty)}</span>}
       <div className="rot">
         {attachments.length > 0 && (

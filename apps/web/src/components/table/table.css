@@ -4462,3 +4462,66 @@ button.dungeon-room.pickable {
   bottom: 100%;
   margin: 0 0 4px;
 }
+/* The amount a chosen target takes while a spell divides damage or counters among targets. */
+.division-stepper {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(10, 14, 22, 0.92);
+  border: 1px solid #f59e0b;
+  z-index: 6;
+}
+
+.division-step {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid #f59e0b;
+  background: #2a2014;
+  color: #fde7b0;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.division-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.division-amount {
+  min-width: 1.4em;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.1em;
+  color: #fff;
+}
+
+.who .division-stepper,
+.seat-header .division-stepper,
+.division-extra .division-stepper {
+  position: static;
+  transform: none;
+  display: inline-flex;
+  margin-left: 8px;
+}
+
+.division-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t-muted);
+}
+
+.bf-tile.has-division .face {
+  box-shadow:
+    0 0 0 2px #f59e0b,
+    0 0 12px rgb(245 158 11 / 0.45);
+}

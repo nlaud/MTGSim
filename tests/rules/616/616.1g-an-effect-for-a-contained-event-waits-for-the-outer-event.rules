@@ -1,0 +1,16 @@
+rule 616.1g
+title The effect for entering the battlefield is applied after the effect for creating the token, with no choice between them
+
+card "Test Plains" Land - Plains
+card "Test Pair Maker" {W} Instant: Create two 1/1 white Knight creature tokens.
+card "Test Token Mirror" {W} Enchantment: If one or more tokens would be created, twice that many tokens are created instead.
+card "Test Orb" {2} Artifact: Permanents enter tapped.
+
+test "all the doubled tokens enter tapped and the player is not asked in which order"
+    given seat 1 battlefield: Test Token Mirror x1, Test Orb x1, Test Plains x1
+    and seat 1 hand: Test Pair Maker x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pair Maker
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Knight x4 tapped, Test Token Mirror x1, Test Orb x1, Test Plains x1 tapped

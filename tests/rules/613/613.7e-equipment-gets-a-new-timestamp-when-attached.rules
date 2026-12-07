@@ -1,0 +1,19 @@
+rule 613.7e
+title An Equipment gets a new timestamp each time it becomes attached, so the one attached last wins
+
+card "Test Honor" {1} Enchantment: White creatures you control get +1/+1.
+card "Test Bat" {1} Creature - Bat 2/2
+card "Test White Rod" {0} Artifact - Equipment: Equipped creature is white.\nEquip {0}
+card "Test Red Rod" {0} Artifact - Equipment: Equipped creature is red.\nEquip {0}
+
+test "re-attaching an equipment makes its effect the latest one"
+    given seat 1 battlefield: Test Honor x1, Test Bat x1, Test White Rod x1, Test Red Rod x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Red Rod ability 1 targeting seat 1 "Test Bat"
+    and all pass
+    and seat 1 activates Test White Rod ability 1 targeting seat 1 "Test Bat"
+    and all pass
+    then seat 1 "Test Bat" is 3/3
+    when seat 1 activates Test Red Rod ability 1 targeting seat 1 "Test Bat"
+    and all pass
+    then seat 1 "Test Bat" is 2/2

@@ -1,0 +1,26 @@
+rule 601.3a
+title A prohibition that depends on mana value lets a spell with X begin to be cast, and the chosen X decides
+
+card "Test Mountain" Land - Mountain
+card "Test Hush" {1} Enchantment: Your opponents can't cast spells with mana value 3 or greater.
+card "Test Blast" {X}{R} Sorcery: ~ deals X damage to any target.
+card "Test Big Blast" {3}{R} Sorcery: ~ deals 4 damage to any target.
+
+test "a spell with X can be started while the prohibition could stop it"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Mountain x5
+    and seat 2 hand: Test Blast x1, Test Big Blast x1
+    given turn 2 main1, seat 2
+    then seat 2 can cast Test Blast
+    and seat 2 cannot cast Test Big Blast
+
+test "a small enough X keeps the spell below the prohibited mana value"
+    given seat 1 battlefield: Test Hush x1
+    and seat 2 battlefield: Test Mountain x5
+    and seat 2 hand: Test Blast x1
+    and seat 1 life: 20
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Blast x 1 targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 19

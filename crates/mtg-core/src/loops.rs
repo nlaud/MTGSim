@@ -148,6 +148,12 @@ fn remap_decision(
             card_id: card_id.clone(),
         },
         Decision::ChooseRoom { room } => Decision::ChooseRoom { room: *room },
+        Decision::ChooseDamageSource { source } => {
+            Decision::ChooseDamageSource { source: id(source) }
+        }
+        Decision::ChooseGraveyardCards { choices } => Decision::ChooseGraveyardCards {
+            choices: choices.iter().map(id).collect(),
+        },
         Decision::Discard { card_ids } => Decision::Discard {
             card_ids: card_ids.iter().map(id).collect(),
         },

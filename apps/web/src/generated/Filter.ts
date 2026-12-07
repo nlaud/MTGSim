@@ -11,4 +11,4 @@ import type { Value } from "./Value";
 /**
  * Object filter expression.
  */
-export type Filter = "selfRef" | "triggeredAbility" | "activatedAbility" | "attachedToSelf" | { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "controlledByPlayer": number } | { "color": Color } | "tapped" | "attacking" | "dealtDamageThisTurn" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter } | { "spellCast": Filter };
+export type Filter = "selfRef" | "triggeredAbility" | "activatedAbility" | "attachedToSelf" | { "hasType": CardType } | { "hasSupertype": SuperType } | { "hasSubtype": string } | { "subtypeBatch": SubtypeBatchKind } | { "controller": TargetController } | { "controlledByPlayer": number } | { "color": Color } | "tapped" | "attacking" | "dealtDamageThisTurn" | "chosenColor" | "createdWithSource" | { "propertyCompare": { prop: ObjProperty, cmp: Cmp, value: Value, } } | { "and": Array<Filter> } | { "or": Array<Filter> } | { "not": Filter } | { "spellCast": Filter };

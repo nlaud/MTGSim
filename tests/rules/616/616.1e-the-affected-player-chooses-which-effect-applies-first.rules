@@ -1,0 +1,47 @@
+rule 616.1
+rule 616.1e
+rule 616.1f
+title The affected player chooses the order of two effects, then the rest apply in turn
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Ward" {W} Instant: Prevent the next 2 damage that would be dealt to you this turn.
+card "Test Amplifier" {W} Artifact: If a source would deal damage to you, it deals double that damage instead.
+card "Test Padding" {W} Artifact: If a source would deal damage to you, prevent one of that damage.
+
+test "preventing first and doubling after leaves less damage"
+    given seat 1 battlefield: Test Plains x3, Test Amplifier x1
+    and seat 1 hand: Test Ward x1
+    and seat 2 hand: Test Red Bolt x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Bolt targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and all pass
+    then seat 1 is asked to choose replacement
+    when seat 1 applies first the effect of "Test Ward"
+    then seat 1 life is 18
+
+test "doubling first and preventing after leaves more damage"
+    given seat 1 battlefield: Test Plains x3, Test Amplifier x1
+    and seat 1 hand: Test Ward x1
+    and seat 2 hand: Test Red Bolt x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Red Bolt targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and all pass
+    then seat 1 is asked to choose replacement
+    when seat 1 applies first the effect of "Test Amplifier"
+    then seat 1 life is 16

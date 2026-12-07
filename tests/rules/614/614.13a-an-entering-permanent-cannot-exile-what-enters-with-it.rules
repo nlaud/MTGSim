@@ -1,0 +1,55 @@
+rule 614.13a
+title A replacement effect that has a player choose other objects to change zones cannot choose objects that enter at the same time
+
+card "Test Plains" Land - Plains
+card "Test Ghoul" {2} Creature - Zombie 1/1: As Test Ghoul enters, exile any number of creature cards from your graveyard.
+card "Test Bear" Creature - Bear 2/2
+card "Test Cat" Creature - Cat 1/1
+card "Test Revival" {W} Sorcery: Return each creature card from your graveyard to the battlefield.
+
+test "the player picks the creature cards to exile and they leave the graveyard"
+    given seat 1 hand: Test Ghoul x1
+    and seat 1 graveyard: Test Bear x1, Test Cat x1
+    and seat 1 battlefield: Test Plains x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghoul
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose cards
+    when seat 1 chooses the cards Test Bear
+    then seat 1 exile has Test Bear x1
+    and seat 1 graveyard has Test Cat x1
+    and seat 1 battlefield has Test Plains x2 tapped, Test Ghoul x1
+
+test "the player may exile none of them"
+    given seat 1 hand: Test Ghoul x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 battlefield: Test Plains x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghoul
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses no cards
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 battlefield has Test Plains x2 tapped, Test Ghoul x1
+
+test "a card that enters at the same time is not offered and stays on the battlefield"
+    given seat 1 hand: Test Revival x1
+    and seat 1 graveyard: Test Ghoul x1, Test Bear x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revival
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Plains x1 tapped, Test Ghoul x1, Test Bear x1
+    and seat 1 graveyard has Test Revival x1
+
+test "all the creature cards enter together and none of them is exiled by the one that asks"
+    given seat 1 hand: Test Revival x1
+    and seat 1 graveyard: Test Ghoul x1, Test Bear x1, Test Cat x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Revival
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Plains x1 tapped, Test Ghoul x1, Test Bear x1, Test Cat x1

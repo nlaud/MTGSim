@@ -1,0 +1,29 @@
+rule 610.3
+rule 610.3a
+rule 610.3b
+rule 610.3c
+rule 610.3d
+rule 610.2
+title A card exiled until a permanent leaves comes back when it leaves, under its owner's control
+
+card "Test Swamp" Land - Swamp
+card "Test Warden" {1}{B} Creature - Human 2/2: When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {B} Instant: Destroy target creature.
+
+test "the exiled creature returns when the warden dies"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Warden x1, Test Doom x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 2 exile has Test Bear x1
+    when seat 1 casts Test Doom targeting seat 1 "Test Warden"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Warden x1
+    and seat 2 battlefield has Test Bear x1
+    and seat 2 exile is empty

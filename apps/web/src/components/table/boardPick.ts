@@ -12,10 +12,12 @@ import { describeFilter } from './targetPrompt';
  */
 export type BoardPick =
   | { kind: 'copy'; candidates: GroupId[] }
+  | { kind: 'damageSource'; candidates: GroupId[] }
   | { kind: 'legend'; candidates: GroupId[]; name: string }
   | { kind: 'attachment'; candidates: GroupId[] }
   | { kind: 'attackTarget'; candidates: GroupId[]; seats: number[] }
   | { kind: 'room'; candidates: GroupId[]; dungeon: GroupId; rooms: number[] }
+  | { kind: 'replacement'; candidates: GroupId[]; optionOf: Map<GroupId, number> }
   | { kind: 'sacrifice'; candidates: GroupId[]; max: Map<GroupId, Qty>; count: Qty; what: string }
   | {
       kind: 'crew';
@@ -33,6 +35,8 @@ export function boardPickOf(request: DecisionRequest | null | undefined): BoardP
   switch (request?.kind) {
     case 'chooseCopy':
       return { kind: 'copy', candidates: request.candidates };
+    case 'chooseDamageSource':
+      return { kind: 'damageSource', candidates: request.options };
     case 'chooseLegend':
       return { kind: 'legend', candidates: request.options, name: request.name };
     case 'chooseAttachment':
@@ -47,6 +51,18 @@ export function boardPickOf(request: DecisionRequest | null | undefined): BoardP
     case 'chooseRoom':
       // The rooms are on the dungeon card, not battlefield permanents, so nothing is a candidate.
       return { kind: 'room', candidates: [], dungeon: request.dungeon, rooms: request.options };
+    case 'chooseReplacement': {
+      // The effects are picked by clicking their sources on the table (rule 616.1). A source with
+      // no tile, or one source that has two of the effects, is listed in a dialog instead.
+      const sources = request.options.map((option) => option.source);
+      const tiles = sources.filter((source): source is GroupId => source != null);
+      if (tiles.length !== sources.length || new Set(tiles).size !== tiles.length) return null;
+      return {
+        kind: 'replacement',
+        candidates: tiles,
+        optionOf: new Map(tiles.map((id, index) => [id, index])),
+      };
+    }
     case 'chooseSacrifice':
       return {
         kind: 'sacrifice',
@@ -132,6 +148,10 @@ export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): st
       return 'Choose a player or permanent for the creature to attack';
     case 'room':
       return 'Choose the next room of the dungeon';
+    case 'damageSource':
+      return `Choose a source of damage for ${sourceName || 'it'}: click a permanent or a spell`;
+    case 'replacement':
+      return 'Several effects apply to this event: click the permanent whose effect applies first';
     case 'legend':
       return `Legend rule: choose the ${pick.name} to keep`;
     case 'sacrifice':

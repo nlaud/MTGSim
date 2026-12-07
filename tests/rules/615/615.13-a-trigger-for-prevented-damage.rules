@@ -1,0 +1,36 @@
+rule 615.6
+rule 615.13
+title An ability triggers each time damage is prevented, and damage that is prevented never happens
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Red Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Ward" {W} Instant: Prevent the next 2 damage that would be dealt to you this turn.
+card "Test Sponge" {1}{W} Creature - Sponge 1/1: Whenever damage that would be dealt to you is prevented, put that many +1/+1 counters on ~.
+card "Test Lifelinker" {2}{R} Creature - Warrior 3/3: Whenever this creature deals damage to a player, you gain 1 life.
+
+test "the amount that is prevented is counted by the ability that triggers"
+    given seat 1 hand: Test Ward x1, Test Red Bolt x1
+    and seat 1 battlefield: Test Plains x1, Test Mountain x1, Test Sponge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Red Bolt targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 19
+    and seat 1 "Test Sponge" is 3/3
+
+test "damage that is prevented completely is not dealt, so nothing that depends on it happens"
+    given seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 2 battlefield: Test Lifelinker x1
+    given turn 2 declareattackers, seat 2
+    when seat 2 attacks with Test Lifelinker against seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 19
+    and seat 2 life is 21

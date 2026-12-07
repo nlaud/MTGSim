@@ -76,12 +76,32 @@ pub enum PlayerFilter {
     ControllerOf(ObjRef),
 }
 
-/// Frequency limits on triggering.
+/// Frequency limits and stack instructions on a triggered ability (rules 603.1a, 603.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum TriggerLimit {
     OnceEachTurn,
+    /// Rule 603.1a: "This ability can't be countered."
+    CantBeCountered,
+    /// Both once each turn and can't be countered.
+    OnceEachTurnAndCantBeCountered,
+}
+
+impl TriggerLimit {
+    pub fn is_once_each_turn(self) -> bool {
+        matches!(
+            self,
+            Self::OnceEachTurn | Self::OnceEachTurnAndCantBeCountered
+        )
+    }
+
+    pub fn is_cant_be_countered(self) -> bool {
+        matches!(
+            self,
+            Self::CantBeCountered | Self::OnceEachTurnAndCantBeCountered
+        )
+    }
 }
 
 /// An intervening "if" or state trigger condition (rules 603.4, 603.8).
@@ -114,13 +134,23 @@ pub enum Condition {
         target: ObjRef,
         counter: CounterKind,
     },
-    /// "if it was kicked" (rules 400.7d, 702.33).
+    /// "if it was kicked" (rules 400.7d, 607.2i and 702.33).
     WasKicked,
     /// "if you attacked this turn": the controller declared attackers this turn (rule 508.6).
     AttackedThisTurn,
     /// "if it had to attack": an effect required the source to attack when attackers were
     /// declared (rule 506.7).
     HadToAttack,
+    /// All trigger conditions of the current ability occurred this turn (rule 603.1b).
+    AllTriggerConditionsThisTurn,
+    /// This ability is resolving for the N-th time this turn (rule 603.7h).
+    AbilityResolvedThisTurn(u32),
+    /// The source permanent's as-enters choice between words was this word, as in "if you
+    /// chose Khans" (rule 607.2f). The word is compared without regard to case.
+    ChoseWord(String),
+    /// "you paid as it entered": the cost of its "as this enters, you may pay" ability was paid
+    /// (rule 607.2g).
+    PaidAsEntered,
 }
 
 /// Pattern matching a game event.
@@ -177,6 +207,11 @@ pub enum EventPattern {
     DealtDamage {
         target: Filter,
         combat_only: bool,
+    },
+    /// "Whenever damage that would be dealt to you is prevented": each time a prevention effect
+    /// prevents some damage (rule 615.13). The amount is what was prevented.
+    DamagePrevented {
+        target: DamageTargetFilter,
     },
     LifeGained {
         player: PlayerFilter,
@@ -286,6 +321,18 @@ pub enum EventPattern {
         attacker: PlayerFilter,
         defender: Option<PlayerFilter>,
     },
+    /// A permanent is tapped for mana (rule 605.1b).
+    TappedForMana {
+        filter: Filter,
+    },
+    /// Any of several trigger conditions (rule 603.1b).
+    AnyOf(Vec<EventPattern>),
+    /// A player loses control of a permanent (rule 603.10d); looks back in time.
+    ControlLost {
+        filter: Filter,
+    },
+    /// A spell finishes resolving (rule 608.2p).
+    SpellResolved,
 }
 
 /// Target of damage in a damage event filter.

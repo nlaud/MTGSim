@@ -18,8 +18,8 @@ test "a vehicle crewed at the start of combat can block, and it deals and takes 
     and seat 2 life: 20
     given turn 1 beginningofcombat, seat 2
     when seat 2 activates Test Rig
-    and seat 1 passes priority
     and seat 2 passes priority
+    and seat 1 passes priority
     given turn 1 declareattackers, seat 1
     when seat 1 attacks with Test Bear against seat 2
     given turn 1 declareblockers, seat 2

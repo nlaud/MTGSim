@@ -1,0 +1,47 @@
+rule 614.13b
+title A card that enters the battlefield from a library is not among the cards another replacement effect exiles from the top
+
+card "Test Pool" Land: As this land enters, you may pay 2 life. If you don't, it enters tapped.
+card "Test Warden" {1} Enchantment: If you would pay life while your library has at least that many cards in it, exile that many cards from the top of that library instead.
+card "Test Dig" {W} Sorcery: Put the top card of your library onto the battlefield.
+card "Test Plains" Land - Plains
+card "Test Alpha" Creature - Bear 1/1
+card "Test Beta" Creature - Bear 1/1
+card "Test Gamma" Creature - Bear 1/1
+
+test "the card that enters is not exiled and the next two cards are"
+    given seat 1 hand: Test Dig x1
+    and seat 1 battlefield: Test Plains x1, Test Warden x1
+    and seat 1 library: Test Alpha x1, Test Beta x1, Test Gamma x1, Test Pool x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option pay
+    then seat 1 life is 20
+    and seat 1 exile has Test Beta x1, Test Gamma x1
+    and seat 1 library has Test Alpha x1
+    and seat 1 battlefield has Test Plains x1 tapped, Test Warden x1, Test Pool x1
+
+test "without the other effect the life is paid and nothing is exiled"
+    given seat 1 hand: Test Dig x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 1 library: Test Alpha x1, Test Beta x1, Test Pool x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option pay
+    then seat 1 life is 18
+    and seat 1 battlefield has Test Plains x1 tapped, Test Pool x1
+
+test "a library with too few cards left makes the player pay the life"
+    given seat 1 hand: Test Dig x1
+    and seat 1 battlefield: Test Plains x1, Test Warden x1
+    and seat 1 library: Test Alpha x1, Test Pool x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dig
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option pay
+    then seat 1 life is 18

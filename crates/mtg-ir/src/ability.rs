@@ -49,6 +49,9 @@ pub enum ActivationRestriction {
     OncePerTurn,
     /// "Activate only during combat before blockers are declared" and the like (rule 506.8g).
     CombatTiming(CombatTiming),
+    /// "Activate only as an instant": the timing of an instant spell (rule 602.5e), which is any
+    /// time its controller has priority.
+    AsInstant,
 }
 
 /// A static ability that continuously modifies the game state (rule 113.3d, 604).

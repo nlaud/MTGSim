@@ -26,6 +26,7 @@ impl Game {
             .pending_request
             .as_ref()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        let mut resume_request: Option<DecisionRequest> = None;
         let seat = match req {
             DecisionRequest::Priority { seat, actions, .. } => {
                 if !actions.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
@@ -42,6 +43,17 @@ impl Game {
                     return Err(DecisionError::InvalidDecision("Cannot activate ability".to_string()));
                 }
                 *seat
+            }
+            // A player given the option to pay mana during resolution may activate mana
+            // abilities before taking that action (rule 608.2g).
+            DecisionRequest::PayUnless { seat, .. } | DecisionRequest::PayWard { seat, .. } => {
+                let seat = *seat;
+                let mana_abilities = self.mana_ability_actions(seat);
+                if !mana_abilities.iter().any(|a| matches!(a, PriorityAction::ActivateAbility { group_id: g, ability_index: idx, .. } if *g == group_id && *idx == ability_index)) {
+                    return Err(DecisionError::InvalidDecision("Only mana abilities can be activated now".to_string()));
+                }
+                resume_request = Some(req.clone());
+                seat
             }
             _ => {
                 return Err(DecisionError::InvalidDecision(
@@ -80,6 +92,14 @@ impl Game {
         // A loyalty ability is never a mana ability (rule 605.1a).
         let is_mana_ability =
             is_mana_ability && !costs.iter().any(|c| matches!(c, Cost::Loyalty(_)));
+        // Effects that make activated abilities cost more or less change the cost now, and
+        // only for this activation (rules 602.1e and 602.4).
+        let costs = self.activation_costs(&group, &costs, is_mana_ability);
+        let mut changed = ability.clone();
+        if let Ability::Activated { costs: own, .. } = &mut changed {
+            own.clone_from(&costs);
+        }
+        let ability = &changed;
 
         // A sacrifice cost asks which permanent to sacrifice before anything is paid.
         let again = Decision::ActivateAbility {
@@ -154,17 +174,20 @@ impl Game {
                     face_index: None,
                     is_fused: false,
                     is_prototyped: false,
+                    division: Vec::new(),
                 });
-                self.pending_request = Some(DecisionRequest::ChooseTargets {
+                let request = self.targets_request(
                     seat,
-                    spell_group_id: group_id,
+                    group_id,
                     targets,
                     legal_choices,
-                    current: Vec::new(),
-                    cancellable: true,
-                    source_name: asker.source_name,
-                    text: asker.text,
-                });
+                    true,
+                    crate::target_choice::Asker {
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    },
+                );
+                self.pending_request = Some(request);
                 self.decision_log.push(Decision::ActivateAbility {
                     group_id,
                     ability_index,
@@ -205,6 +228,7 @@ impl Game {
                 face_index: None,
                 is_fused: false,
                 is_prototyped: false,
+                division: Vec::new(),
             });
             self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
             self.decision_log.push(Decision::ActivateAbility {
@@ -246,11 +270,13 @@ impl Game {
 
         // Pay costs
         let mut sacrificed = false;
+        let mut tapped_for_cost = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         for cost in costs {
             match cost {
                 Cost::Tap => {
                     split_group.state.tapped = true;
+                    tapped_for_cost = true;
                 }
                 Cost::SacrificeSelf => {
                     sacrificed = true;
@@ -314,6 +340,19 @@ impl Game {
         let source_now = self
             .battlefield
             .insert(split_group.state, qty.clone(), false, keep_id);
+        // Tapping a permanent for a cost makes it become tapped (rule 603.2e).
+        if tapped_for_cost {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesTapped { object: source_now },
+                qty: qty.clone(),
+            });
+            if is_mana_ability {
+                self.game_events.push(crate::events::GameEvent {
+                    kind: crate::events::GameEventKind::TappedForMana { object: source_now },
+                    qty: qty.clone(),
+                });
+            }
+        }
         for (gid, q) in sacrifices {
             self.sacrifice_permanent(gid, &q);
         }
@@ -330,6 +369,17 @@ impl Game {
                     match mana {
                         ManaProduction::Fixed(cost) => {
                             self.players[seat].mana_pool.add_cost_times(cost, &qty);
+                        }
+                        ManaProduction::ChosenColor { amount } => {
+                            // Mana of the color this permanent chose as it entered (rule
+                            // 607.2d); with no choice made it makes none (rule 607.5a).
+                            if let Some(mtg_ir::ChosenValue::Color { color }) =
+                                self.ability_chosen(group_id, &source_state)
+                                && let Some(mana_color) = color.to_mana_color()
+                            {
+                                let total = &self.eval_context_value(amount, &context) * &qty;
+                                self.players[seat].mana_pool.add(mana_color, &total);
+                            }
                         }
                         ManaProduction::Flexible {
                             amount,
@@ -364,7 +414,17 @@ impl Game {
             qty,
             color_choices,
         });
+        if is_mana_ability && color_request.is_none() {
+            self.resolve_mana_triggers();
+        }
         self.pending_request = color_request;
+        if let Some(prev) = resume_request {
+            if self.pending_request.is_some() {
+                self.pending_after_color = Some(Box::new(prev));
+            } else {
+                self.pending_request = Some(prev);
+            }
+        }
         // Mana added while paying counts toward the spell.
         if self.pending_request.is_none() && self.pending_cast.is_some() {
             self.continue_payment()?;

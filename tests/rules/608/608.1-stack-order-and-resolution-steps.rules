@@ -1,0 +1,110 @@
+rule 608.1
+rule 608.2
+rule 608.2a
+rule 608.2m
+rule 608.2p
+title Stack resolution order, intervening if, leaving stack mid-resolution, and resolution triggers
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Balm" {W} Instant: You gain 3 life.
+card "Test Prism" {1}{R} Instant: Add two mana in any combination of colors. Draw a card.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Scout" {G} Creature - Elf 1/1: When ~ enters, if you control an artifact, draw a card and you gain 2 life.
+card "Test Idol" {1} Artifact
+card "Test Smash" {R} Instant: Destroy target artifact.
+card "Test Spark" {R} Instant: Exile ~. You gain 4 life.
+card "Test Watcher" {1}{W} Enchantment: Whenever a spell resolves, you gain 1 life.
+
+test "only the top object on the stack resolves when all players pass"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Plains x1
+    and seat 2 hand: Test Balm x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    when seat 1 passes
+    and seat 2 casts Test Balm
+    and seat 2 pays automatically
+    and seat 2 passes
+    and seat 1 passes
+    then seat 2 life is 23
+    and the stack has Test Zap
+    when seat 1 passes
+    and seat 2 passes
+    then seat 2 life is 20
+    and the stack is empty
+
+test "a resolving spell stays on the stack while waiting for a resolution choice"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Prism x1
+    and seat 1 library: Test Bear x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    then the stack has Test Prism
+    and seat 1 hand is empty
+    when seat 1 chooses the colors red:1 green:1
+    then the stack is empty
+    and seat 1 hand has Test Bear x1
+    and seat 1 graveyard has Test Prism x1
+
+test "an intervening if clause that is false on resolution removes the trigger with no effect"
+    given seat 1 battlefield: Test Forest x1, Test Idol x1
+    and seat 1 hand: Test Scout x1
+    and seat 1 library: Test Bear x2
+    and seat 1 life: 20
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scout
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then the stack has Test Scout
+    when seat 1 passes
+    and seat 2 casts Test Smash targeting seat 1 "Test Idol"
+    and seat 2 pays automatically
+    and seat 2 passes
+    and seat 1 passes
+    then seat 1 graveyard has Test Idol x1
+    and the stack has Test Scout
+    when seat 1 passes
+    and seat 2 passes
+    then the stack is empty
+    and seat 1 hand is empty
+    and seat 1 life is 20
+
+test "a spell that leaves the stack mid-resolution continues to carry out its remaining effects"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 exile has Test Spark x1
+    and seat 1 graveyard is empty
+    and seat 1 life is 24
+
+test "an ability that triggers when a spell resolves fires after the spell finishes resolving"
+    given seat 1 battlefield: Test Watcher x1, Test Plains x1
+    and seat 1 hand: Test Balm x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Balm
+    and seat 1 pays automatically
+    and seat 1 passes
+    and seat 2 passes
+    then seat 1 graveyard has Test Balm x1
+    and the stack has Test Watcher
+    when seat 1 passes
+    and seat 2 passes
+    then seat 1 life is 24
+    and the stack is empty

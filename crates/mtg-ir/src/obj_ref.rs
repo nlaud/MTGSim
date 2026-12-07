@@ -130,6 +130,11 @@ pub enum Value {
     GreatestPower(Filter),
     /// The greatest number of cards one of these players has drawn this turn.
     CardsDrawnThisTurn(PlayerRef),
+    /// The number of creatures the controller attacked with this turn (rule 608.2i).
+    CreaturesAttackedThisTurn,
+    /// The amount the source paid as it entered, as in "the life paid as it entered"
+    /// (rule 607.2g).
+    ChosenAmount,
 }
 
 impl Value {

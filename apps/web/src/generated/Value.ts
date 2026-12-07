@@ -8,4 +8,4 @@ import type { Qty } from "./Qty";
 /**
  * A value evaluated dynamically during resolution.
  */
-export type Value = { "fixed": Qty } | "x" | "eventAmount" | { "property": { of: ObjRef, prop: ObjProperty, } } | { "count": ObjRef } | "otherSpellsCastThisTurn" | { "countMatching": Filter } | { "sum": [Value, Value] } | { "product": [Value, Value] } | { "difference": [Value, Value] } | { "greatestPower": Filter } | { "cardsDrawnThisTurn": PlayerRef };
+export type Value = { "fixed": Qty } | "x" | "eventAmount" | { "property": { of: ObjRef, prop: ObjProperty, } } | { "count": ObjRef } | "otherSpellsCastThisTurn" | { "countMatching": Filter } | { "sum": [Value, Value] } | { "product": [Value, Value] } | { "difference": [Value, Value] } | { "greatestPower": Filter } | { "cardsDrawnThisTurn": PlayerRef } | "creaturesAttackedThisTurn" | "chosenAmount";

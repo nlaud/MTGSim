@@ -1,0 +1,45 @@
+rule 603.12a
+title Paying a cost several times for one reflexive triggered ability makes it trigger once
+
+card "Test Plains" Land - Plains
+card "Test Spawner" {W} Creature - Elf 1/1: When this creature enters, you may pay {1} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature.
+card "Test Mint" {W} Creature - Elf 1/1: When this creature enters, you may pay {1} any number of times. When you pay this cost one or more times, you gain 3 life.
+
+test "paying twice puts both payments into one reflexive trigger"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Spawner
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spawner
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 pays the cost
+    and seat 1 pays the cost
+    and seat 1 declines to pay the cost
+    and all pass
+    then Test Spawner has 2 +1/+1 counters
+
+test "the reflexive ability triggers once even when the cost was paid three times"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Mint
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mint
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 pays the cost
+    and seat 1 pays the cost
+    and seat 1 pays the cost
+    and all pass
+    then seat 1 life is 13
+
+test "paying nothing does not trigger the reflexive ability"
+    given seat 1 battlefield: Test Plains x4
+    and seat 1 hand: Test Mint
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mint
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 declines to pay the cost
+    and all pass
+    then seat 1 life is 10

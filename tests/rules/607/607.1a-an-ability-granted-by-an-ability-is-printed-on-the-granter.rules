@@ -1,0 +1,18 @@
+rule 607.1a
+title An ability that an ability grants counts as printed on the object that grants it
+
+card "Test Forest" Land - Forest
+card "Test Slab" {1} Creature - Golem 1/1: Vigilance
+card "Test Charm" {G} Enchantment - Aura: Enchant creature\nAs this Aura enters, choose a color.\nEnchanted creature has "{T}: Add one mana of the chosen color."
+
+test "the granted mana ability reads the color the aura chose as it entered"
+    given seat 1 hand: Test Charm x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 battlefield: Test Slab
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Slab"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option blue
+    and seat 1 activates Test Slab ability 1
+    then seat 1 has 1 blue mana

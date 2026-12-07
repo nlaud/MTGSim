@@ -78,6 +78,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                         target: mtg_ir::effect::Affected::Target(TargetSpec {
                             filter: TargetFilter::AnyTarget,
                             count: 1,
+                            chooser: Default::default(),
                         }),
                         amount: Value::Fixed(Qty::from(2)),
                     }],

@@ -107,6 +107,9 @@ impl Game {
         if self.pending_enter_copy.is_some() {
             return None;
         }
+        // What happened before this check triggers abilities now, while the permanents that
+        // saw it are still there (rule 603.2), not after the checks have removed them.
+        self.collect_triggers();
         let player_count = self.players.len();
 
         loop {
@@ -707,6 +710,12 @@ impl Game {
                 attached_targets.insert(target);
             }
         }
+        // A permanent that holds exiled cards stays one object (rule 610.3).
+        for g in &self.exile.groups {
+            if let Some(holder) = g.state.held_by {
+                attached_targets.insert(holder);
+            }
+        }
         for g in &mut self.battlefield.groups {
             if !attached_targets.contains(&g.id) {
                 g.pinned = false;
@@ -718,6 +727,14 @@ impl Game {
     /// Handles a player leaving the game (rules 800.4a-m).
     pub(crate) fn player_leaves_game(&mut self, seat: usize) {
         let owner = PlayerId(seat);
+
+        // Abilities that watch for a player losing look back at the game as it was before that
+        // player's objects left (rules 603.9, 603.10f).
+        self.game_events.push(crate::events::GameEvent {
+            kind: crate::events::GameEventKind::LosesGame { player: seat },
+            qty: Qty::ONE,
+        });
+        self.collect_triggers();
 
         // Rule 800.4a, Step 1: All objects owned by that player leave the game.
         self.remove_player_objects(seat);

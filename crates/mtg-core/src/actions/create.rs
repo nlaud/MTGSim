@@ -9,6 +9,30 @@ use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::Value;
 
 impl Game {
+    /// The ids of the groups on the battlefield now.
+    fn battlefield_group_ids(&self) -> std::collections::HashSet<crate::object::GroupId> {
+        self.battlefield.groups.iter().map(|g| g.id).collect()
+    }
+
+    /// Remembers that the tokens that are new on the battlefield were created with this
+    /// source, so that "tokens created with this" finds them (rule 607.2c).
+    fn mark_created_with(
+        &mut self,
+        before: &std::collections::HashSet<crate::object::GroupId>,
+        source: crate::object::GroupId,
+    ) {
+        // Only a permanent can be "this" source; a spell on the stack is left out so that
+        // batched copies of one spell keep creating one run of tokens.
+        if !before.contains(&source) && !self.battlefield.groups.iter().any(|g| g.id == source) {
+            return;
+        }
+        for group in &mut self.battlefield.groups {
+            if !before.contains(&group.id) && matches!(group.state.kind, ObjectKind::Token(_)) {
+                group.state.put_with = Some(source);
+            }
+        }
+    }
+
     pub(crate) fn action_create_token(
         &mut self,
         eff: &Effect,
@@ -76,6 +100,7 @@ impl Game {
                 copy_art: None,
             };
             let ev_start = self.game_events.len();
+            let before = self.battlefield_group_ids();
             self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                 seat: p,
                 definition: token_def,
@@ -97,6 +122,7 @@ impl Game {
                     });
                 }
             }
+            self.mark_created_with(&before, context.source_permanent());
         }
     }
 
@@ -183,6 +209,7 @@ impl Game {
                         copy_art: copied_art.clone().map(Box::new),
                     };
                     let ev_start = self.game_events.len();
+                    let before = self.battlefield_group_ids();
                     self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                         seat: p,
                         definition: token_def,
@@ -204,6 +231,7 @@ impl Game {
                             });
                         }
                     }
+                    self.mark_created_with(&before, context.source_permanent());
                 }
             }
         }

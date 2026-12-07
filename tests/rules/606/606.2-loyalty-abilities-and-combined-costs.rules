@@ -1,0 +1,53 @@
+rule 606.2
+rule 606.5
+rule 606.6
+title Loyalty abilities on any permanent, combined loyalty costs, and counter requirements
+
+card "Test Card" {0} Artifact - Token
+card "Test Relic" {2} Artifact: [+1]: Draw a card.
+card "Test Dualist" {2} Legendary Planeswalker - Dualist loyalty 2: [+1], [-2]: You gain 2 life.\n[-3]: ~ deals 3 damage to any target.
+card "Test Mentor" {2} Artifact: Loyalty abilities of planeswalkers you control cost an additional [+1] to activate.
+card "Test Taxer" {2} Artifact: Loyalty abilities of planeswalkers you control cost an additional [-1] to activate.
+card "Test Shard" {2} Legendary Planeswalker - Shard loyalty 2: [-2]: You gain 2 life.\n[-3]: ~ deals 3 damage to any target.
+
+test "a non-planeswalker permanent with a loyalty ability still follows loyalty rules"
+    given seat 1 battlefield: Test Relic x1
+    and seat 1 library: Test Card x4
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Relic ability 0
+    and all pass
+    then seat 1 hand has Test Card x1
+    and Test Relic has 1 loyalty counters
+    and seat 1 cannot activate Test Relic ability 0
+    given turn 2 main1, seat 2
+    when seat 2 passes priority
+    then seat 1 cannot activate Test Relic ability 0
+
+test "multiple loyalty costs on an ability combine into a single net loyalty cost"
+    given seat 1 battlefield: Test Dualist x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Dualist ability 0
+    and all pass
+    then seat 1 life is 22
+    and Test Dualist has 1 loyalty counters
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Dualist ability 0
+    and all pass
+    then seat 1 life is 24
+    and seat 1 graveyard has Test Dualist x1
+
+test "a negative net loyalty cost cannot be paid without enough counters, taking additional costs into account"
+    given seat 1 battlefield: Test Shard x1, Test Taxer x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Shard ability 0
+    and seat 1 cannot activate Test Shard ability 1
+
+test "an additional positive loyalty cost combines with a negative cost so fewer counters are needed"
+    given seat 1 battlefield: Test Shard x1, Test Mentor x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shard ability 1 targeting seat 2
+    and all pass
+    then seat 2 life is 17
+    and seat 1 graveyard has Test Shard x1

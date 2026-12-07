@@ -953,6 +953,7 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
         },
         one_shot: true,
         until_end_of_turn: true,
+        object: None,
     });
 
     game.submit(Decision::Concede { seat: 2 }).expect("concede");

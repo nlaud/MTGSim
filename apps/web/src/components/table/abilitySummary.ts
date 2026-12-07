@@ -85,6 +85,9 @@ export function summarizeEffect(eff: Effect): string {
   if (eff === 'venture') {
     return 'Venture into the dungeon';
   }
+  if (eff === 'chooseColor') {
+    return 'Choose a color';
+  }
   if ('dealDamage' in eff) {
     return `Deal ${formatValue(eff.dealDamage.amount)} damage`;
   }
@@ -170,6 +173,12 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('reflexiveTrigger' in eff) {
     return 'When you do, triggered ability';
+  }
+  if ('noteAmount' in eff) {
+    return 'Note an amount';
+  }
+  if ('preventDamageFromChosenSource' in eff) {
+    return 'Prevent damage from a source of your choice';
   }
   if ('modal' in eff) {
     return `Choose modes (${eff.modal.modes.length.toString()} options)`;

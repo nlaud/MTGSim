@@ -14,6 +14,8 @@ interface XValueDialogProps {
   sourceName?: string | undefined;
   /** The spell or ability that asks, with its rules text. */
   ability?: AskerText | undefined;
+  /** The amount is life that a permanent pays as it enters, not a value of X (rule 607.2g). */
+  paysLife?: boolean | undefined;
   onConfirm: (x: Qty) => void;
   /** Stops casting the spell. */
   onCancel?: (() => void) | undefined;
@@ -28,6 +30,7 @@ export function XValueDialog({
   max,
   sourceName,
   ability,
+  paysLife = false,
   onConfirm,
   onCancel,
 }: XValueDialogProps) {
@@ -49,15 +52,23 @@ export function XValueDialog({
 
   return (
     <TableDialog
-      title={sourceName ? `Choose X: ${sourceName}` : 'Choose X'}
-      subtitle="The value of X in the cost."
+      title={
+        paysLife
+          ? sourceName
+            ? `Pay life: ${sourceName}`
+            : 'Pay life'
+          : sourceName
+            ? `Choose X: ${sourceName}`
+            : 'Choose X'
+      }
+      subtitle={paysLife ? 'How much life to pay as it enters.' : 'The value of X in the cost.'}
       ability={ability}
       className="x-value-dialog"
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
         <label className="table-dialog-label" htmlFor="x-value">
-          X
+          {paysLife ? 'Life' : 'X'}
         </label>
         <input
           id="x-value"
@@ -76,7 +87,7 @@ export function XValueDialog({
         />
         {/* A long number is shown with digit grouping, wrapped to fit the window. */}
         <output className="x-preview" htmlFor="x-value">
-          {valid ? `X = ${formatQty(value.toString())}` : range}
+          {valid ? `${paysLife ? 'Pay' : 'X ='} ${formatQty(value.toString())}` : range}
         </output>
         <div className="modal-foot">
           <span className="table-dialog-buttons">

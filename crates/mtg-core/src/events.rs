@@ -59,6 +59,12 @@ pub enum GameEventKind {
         player: usize,
         delta: i64,
     },
+    /// A prevention effect prevented damage that would have been dealt (rule 615.13).
+    DamagePrevented {
+        source: GroupId,
+        target: TargetChoice,
+        amount: Qty,
+    },
     Counters {
         object: GroupId,
         counter: CounterKind,
@@ -162,6 +168,12 @@ pub enum GameEventKind {
     Unattached {
         attachment: GroupId,
     },
+    /// A permanent changed controller from `from` to `to` (rule 603.10d).
+    ControlLost {
+        object: GroupId,
+        from: usize,
+        to: usize,
+    },
     SagaChapter {
         saga: GroupId,
         chapter: Option<u32>,
@@ -193,6 +205,16 @@ pub enum GameEventKind {
     },
     Proliferate {
         player: usize,
+    },
+    /// A permanent was tapped for mana (rule 605.1b).
+    TappedForMana {
+        object: GroupId,
+    },
+    /// A spell finished resolving (rule 608.2p).
+    SpellResolved {
+        spell: GroupId,
+        card_id: Option<String>,
+        controller: usize,
     },
 }
 

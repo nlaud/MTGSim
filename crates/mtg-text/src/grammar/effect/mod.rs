@@ -66,13 +66,29 @@ pub(crate) fn parse_restrictions(
         if stream.match_word("only") {
             let mut matched_any = false;
             loop {
-                if let Some(timing) = combat_timing::parse_combat_timing(stream) {
+                let cp_as = stream.checkpoint();
+                let as_instant = stream.match_word("as")
+                    && stream.match_word("an")
+                    && stream.match_word("instant");
+                let as_sorcery = !as_instant && {
+                    stream.restore(cp_as);
+                    stream.match_word("as")
+                        && stream.match_word("a")
+                        && stream.match_word("sorcery")
+                };
+                if !as_instant
+                    && !as_sorcery
+                    && let Some(timing) = {
+                        stream.restore(cp_as);
+                        combat_timing::parse_combat_timing(stream)
+                    }
+                {
                     restrictions.push(mtg_ir::ability::ActivationRestriction::CombatTiming(timing));
                     matched_any = true;
-                } else if stream.match_word("as")
-                    && stream.match_word("a")
-                    && stream.match_word("sorcery")
-                {
+                } else if as_instant {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::AsInstant);
+                    matched_any = true;
+                } else if as_sorcery {
                     restrictions.push(mtg_ir::ability::ActivationRestriction::SorcerySpeed);
                     matched_any = true;
                 } else if stream.match_word("once")
@@ -267,9 +283,43 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_next);
 
-    // 4. Check for "When you do, <effects>"
+    // 3z. "You may pay <cost> any number of times." (rule 603.12a)
+    let cp_any = stream.checkpoint();
+    if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
+        if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+            stream.next();
+            if stream.match_word("any")
+                && stream.match_word("number")
+                && stream.match_word("of")
+                && stream.match_word("times")
+            {
+                let _ = stream.match_exact_token(&Token::Period);
+                verbs.push(VerbAst::PayAnyNumberOfTimes {
+                    cost: vec![CostAst::Mana(mc)],
+                });
+                return Ok(SentenceAst {
+                    verbs,
+                    for_each: None,
+                    where_x: None,
+                });
+            }
+        }
+    }
+    stream.restore(cp_any);
+
+    // 4. Check for "When you do, <effects>" and "When you pay this cost one or more times, ..."
     let cp_ref = stream.checkpoint();
-    if stream.match_word("when") && stream.match_word("you") && stream.match_word("do") {
+    let reflexive_start = stream.match_word("when")
+        && stream.match_word("you")
+        && (stream.match_word("do")
+            || (stream.match_word("pay")
+                && stream.match_word("this")
+                && stream.match_word("cost")
+                && (stream.match_exact_token(&Token::Number(1)) || stream.match_word("one"))
+                && stream.match_word("or")
+                && stream.match_word("more")
+                && stream.match_word("times")));
+    if reflexive_start {
         let _ = stream.match_exact_token(&Token::Comma);
         let inner_sentence = parse_sentence(stream)?;
         let ability = TriggeredAbilityAst {
@@ -292,6 +342,29 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         });
     }
     stream.restore(cp_ref);
+
+    // 4b. Check for "[Then] if <condition>, <sentence>"
+    let cp_cond = stream.checkpoint();
+    let _ = stream.match_word("then");
+    if stream.match_word("if") {
+        if let Ok(cond) = crate::grammar::condition::parse_condition(stream)
+            && stream.match_exact_token(&Token::Comma)
+        {
+            let inner = parse_sentence(stream)?;
+            let instead = stream.match_word("instead");
+            verbs.push(VerbAst::Conditional {
+                condition: cond,
+                sentence: Box::new(inner),
+                instead,
+            });
+            return Ok(SentenceAst {
+                verbs,
+                for_each: None,
+                where_x: None,
+            });
+        }
+    }
+    stream.restore(cp_cond);
 
     // Check for leading "For each opponent," or "For each player,"
     let cp_lead = stream.checkpoint();
@@ -381,6 +454,17 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
                 continue;
             }
             stream.restore(cp_spells);
+            if stream.match_word("creature")
+                && stream.match_word("you")
+                && stream.match_word("attacked")
+                && stream.match_word("with")
+                && stream.match_word("this")
+                && stream.match_word("turn")
+            {
+                for_each = Some(ForEachAst::CreaturesAttackedThisTurn);
+                continue;
+            }
+            stream.restore(cp_spells);
             let np = parse_noun_phrase(stream)?;
             for_each = Some(ForEachAst::Trailing(np));
             continue;
@@ -414,6 +498,16 @@ pub fn parse_for_each_value(stream: &mut TokenStream) -> Result<ValueAst, ParseE
         && stream.match_word("turn")
     {
         return Ok(ValueAst::SpellsCastThisTurn);
+    }
+    stream.restore(cp);
+    if stream.match_word("creature")
+        && stream.match_word("you")
+        && stream.match_word("attacked")
+        && stream.match_word("with")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        return Ok(ValueAst::CreaturesAttackedThisTurn);
     }
     stream.restore(cp);
     Ok(ValueAst::Count(Box::new(parse_noun_phrase(stream)?)))

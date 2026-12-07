@@ -1,4 +1,6 @@
 import type { ManaCost } from '../../generated/ManaCost';
+import { DivisionStepper } from './DivisionStepper';
+import type { DivisionControl } from './DivisionStepper';
 import type { ManaPool } from '../../generated/ManaPool';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
@@ -64,6 +66,8 @@ interface PassPriorityControlProps {
         ability?: AskerText | undefined;
         confirm?: { label: string; ready: boolean; onConfirm: () => void };
         decline?: { label: string; onDecline: () => void };
+        /** The parts of a division whose target has no tile on the table, shown here. */
+        extraParts?: DivisionControl[] | undefined;
       }
     | undefined;
 }
@@ -152,6 +156,12 @@ export function PassPriorityControl({
       </span>
       {isTargeting && targetAbility && <AbilityTextBlock asker={targetAbility} />}
       {boardPick?.ability && <AbilityTextBlock asker={boardPick.ability} />}
+      {boardPick?.extraParts?.map((part, index) => (
+        <span key={index} className="division-extra">
+          {part.name}
+          <DivisionStepper control={part} />
+        </span>
+      ))}
 
       {isPayMana && (
         <div className="pay-panel-group">

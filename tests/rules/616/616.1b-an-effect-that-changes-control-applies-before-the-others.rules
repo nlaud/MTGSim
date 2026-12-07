@@ -1,0 +1,19 @@
+rule 616.1b
+title An effect that changes who controls an entering permanent is applied before other effects
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Forest" Land - Forest
+card "Test Chill" {W} Enchantment: Creatures you control enter tapped.
+card "Test Usurper" {W} Enchantment: If a creature would enter the battlefield under an opponent's control, it enters under your control instead.
+
+test "the creature enters under the other player's control and the effects of that player apply"
+    given seat 1 battlefield: Test Chill x1, Test Usurper x1
+    and seat 2 hand: Test Bear x1
+    and seat 2 battlefield: Test Forest x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bear
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1 tapped
+    and seat 2 battlefield has Test Forest x2 tapped

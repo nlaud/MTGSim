@@ -176,6 +176,7 @@ fn test_invented_exile_with_lki_power_life() {
                 target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
                     Filter::HasType(CardType::Creature),
                 ))),
+                until: None,
             },
             Effect::GainLife {
                 amount: Value::Property {
@@ -398,6 +399,7 @@ fn test_invented_non_power_property() {
                 target: Affected::Target(TargetSpec::single(TargetFilter::Permanent(
                     Filter::HasType(CardType::Artifact)
                 ))),
+                until: None,
             },
             Effect::Draw {
                 count: Value::Property {
@@ -1582,6 +1584,7 @@ fn test_phase4_replacement_ability_parsing() {
                     from: Some(mtg_ir::zone::ZoneKind::Battlefield),
                     to: mtg_ir::zone::ZoneKind::Graveyard,
                     replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                    delayed: None,
                 }
             );
         }
@@ -1611,6 +1614,7 @@ fn test_phase4_replacement_ability_parsing() {
                     from: Some(mtg_ir::zone::ZoneKind::Battlefield),
                     to: mtg_ir::zone::ZoneKind::Graveyard,
                     replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                    delayed: None,
                 }
             ));
         }
@@ -1640,6 +1644,7 @@ fn test_phase4_replacement_ability_parsing() {
                     from: None,
                     to: mtg_ir::zone::ZoneKind::Graveyard,
                     replacement_to: mtg_ir::zone::ZoneKind::Exile,
+                    delayed: None,
                 }
             );
         }

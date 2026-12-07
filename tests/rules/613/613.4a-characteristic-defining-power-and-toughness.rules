@@ -1,0 +1,19 @@
+rule 613.4a
+title A characteristic-defining power and toughness applies before a set effect and a modification
+
+card "Test Forest" Land - Forest
+card "Test Cloud" {2}{G} Creature - Elemental */*: ~'s power and toughness are each equal to the number of lands you control.
+card "Test Shrink" {0} Instant: Target creature has base power and toughness 2/2 until end of turn.
+card "Test Surge" {0} Instant: Target creature gets +2/+2 and gains vigilance until end of turn.
+
+test "the defined size is replaced by the set size, then modified"
+    given seat 1 battlefield: Test Forest x3, Test Cloud x1
+    and seat 1 hand: Test Shrink x1, Test Surge x1
+    given turn 1 main1, seat 1
+    then seat 1 "Test Cloud" is 3/3
+    when seat 1 casts Test Surge targeting seat 1 "Test Cloud"
+    and all pass
+    then seat 1 "Test Cloud" is 5/5
+    when seat 1 casts Test Shrink targeting seat 1 "Test Cloud"
+    and all pass
+    then seat 1 "Test Cloud" is 4/4

@@ -1,0 +1,20 @@
+rule 614.5
+rule 614.6
+title Each replacement effect applies once and the replaced event never happens
+
+card "Test Mountain" Land - Mountain
+card "Test Scorch" {R} Instant: ~ deals 2 damage to target player.
+card "Test Amplifier" {W} Artifact: If a source would deal damage to you, it deals double that damage instead.
+card "Test Twin Amplifier" {W} Artifact: If a source would deal damage to you, it deals double that damage instead.
+
+test "two doublers quadruple the damage and nothing more"
+    given seat 1 battlefield: Test Amplifier x1, Test Twin Amplifier x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 is asked to choose replacement
+    when seat 1 applies first the effect of "Test Amplifier"
+    then seat 1 life is 12

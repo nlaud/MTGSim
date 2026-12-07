@@ -1,0 +1,30 @@
+rule 608.2e
+title Multi-player resolution steps ask choices in APNAP order and apply each action simultaneously
+
+card "Test Swamp" Land - Swamp
+card "Test Dual Discard" {1}{B} Sorcery: Each player discards a card. Each player draws a card.
+card "Test Card A" {1} Artifact
+card "Test Card B" {1} Artifact
+card "Test Card C" {1} Artifact
+card "Test Card D" {1} Artifact
+
+test "each player chooses in APNAP order before cards are discarded simultaneously, then the next step runs"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Dual Discard x1, Test Card A x1, Test Card B x1
+    and seat 1 library: Test Card A x2
+    and seat 2 hand: Test Card C x1, Test Card D x1
+    and seat 2 library: Test Card C x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dual Discard
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to discard
+    when seat 1 discards Test Card A
+    then seat 2 is asked to discard
+    and seat 1 hand has Test Card A x1, Test Card B x1
+    and seat 1 graveyard is empty
+    when seat 2 discards Test Card C
+    then seat 1 graveyard has Test Card A x1, Test Dual Discard x1
+    and seat 2 graveyard has Test Card C x1
+    and seat 1 hand has Test Card B x1, Test Card A x1
+    and seat 2 hand has Test Card D x1, Test Card C x1

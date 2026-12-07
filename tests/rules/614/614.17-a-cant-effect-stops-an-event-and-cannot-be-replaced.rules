@@ -1,0 +1,51 @@
+rule 614.17
+rule 614.17a
+rule 614.17b
+rule 614.17c
+title An event that cannot happen does not happen, cannot be paid as a cost, and no replacement effect changes it
+
+card "Test Cavern" Land: As this land enters, you may pay 2 life. If you don't, it enters tapped.
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Sieve" {1} Enchantment: Players can't gain life.
+card "Test Leech" {1} Enchantment: Players can't pay life.
+card "Test Booster" {W} Artifact: If you would gain life, you gain that much life plus 2 instead.
+card "Test Tonic" {W} Instant: You gain 3 life.
+
+test "life that cannot be gained is not gained and a replacement effect for gaining it does nothing"
+    given seat 1 battlefield: Test Sieve x1, Test Booster x1, Test Plains x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "the replacement effect works when nothing stops the event"
+    given seat 1 battlefield: Test Booster x1, Test Plains x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+
+test "a player cannot choose to pay life that cannot be paid"
+    given seat 1 battlefield: Test Leech x1
+    and seat 1 hand: Test Cavern x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Cavern
+    then seat 1 life is 20
+    and Test Cavern is tapped
+
+test "a can't effect that comes after the event cannot undo it"
+    given seat 1 hand: Test Tonic x1, Test Sieve x1
+    and seat 1 battlefield: Test Plains x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Sieve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23

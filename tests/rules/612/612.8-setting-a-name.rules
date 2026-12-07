@@ -1,0 +1,15 @@
+rule 612.8
+title An effect that sets a name replaces the old name
+
+card "Test Island" Land - Island
+card "Test Rename" {U} Instant: Target creature becomes named Zorp until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "the creature has the new name only until the turn ends"
+    given seat 1 battlefield: Test Island x2, Test Bear x1
+    and seat 1 hand: Test Rename x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rename targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 1 pile of Zorp

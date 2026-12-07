@@ -1,0 +1,64 @@
+rule 607.2d
+rule 607.4
+rule 607.5a
+title A choice made as a permanent enters is what its other abilities refer to
+
+card "Test Forest" Land - Forest
+card "Test Prism" {2} Artifact: As this artifact enters, choose a color.\n{T}: Add one mana of the chosen color.
+card "Test Standard" {2} Artifact: As this artifact enters, choose a color.\nEach creature you control of the chosen color gets +1/+1.\n{T}: Add one mana of the chosen color.
+card "Test Red Imp" {R} Creature - Imp 2/2: Haste
+card "Test Green Imp" {G} Creature - Imp 2/2: Vigilance
+card "Test Slab" {1} Creature - Golem 1/1: Vigilance
+card "Test Mantle" {G} Enchantment - Aura: Enchant creature\nEnchanted creature has "{T}: Add one mana of the chosen color."
+
+test "the controller chooses a color as the artifact enters and its mana ability makes that color"
+    given seat 1 hand: Test Prism x1
+    and seat 1 battlefield: Test Forest x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option red
+    then seat 1 battlefield has Test Prism x1
+    when seat 1 activates Test Prism ability 1
+    then seat 1 has 1 red mana
+
+test "a different choice makes a different color of mana"
+    given seat 1 hand: Test Prism x1
+    and seat 1 battlefield: Test Forest x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Prism
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option green
+    when seat 1 activates Test Prism ability 1
+    then seat 1 has 1 green mana
+
+test "two abilities of one permanent both refer to the same choice"
+    given seat 1 hand: Test Standard x1
+    and seat 1 battlefield: Test Forest x2
+    and seat 1 battlefield: Test Red Imp, Test Green Imp
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Standard
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the option red
+    then Test Red Imp is 3/3
+    and Test Green Imp is 2/2
+    when seat 1 activates Test Standard ability 2
+    then seat 1 has 1 red mana
+
+test "an ability that refers to a choice makes no mana when its object never made that choice"
+    given seat 1 hand: Test Mantle x1
+    and seat 1 battlefield: Test Forest x1
+    and seat 1 battlefield: Test Slab
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mantle targeting seat 1 "Test Slab"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 activates Test Slab ability 1
+    then seat 1 has 0 red mana
+    and seat 1 has 0 green mana
+    and seat 1 has 0 white mana
+    and seat 1 has 0 blue mana
+    and seat 1 has 0 black mana

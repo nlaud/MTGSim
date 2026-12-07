@@ -1,0 +1,24 @@
+rule 613.10
+title An effect on players is worked out after the characteristics of objects, so it sees a land that an effect made a creature
+
+card "Test Meadow" Land 3/3
+card "Test Island" Land - Island
+card "Test Silence" {0} Enchantment: Your opponents can't cast spells as long as you control a creature.
+card "Test Awakening" {0} Enchantment: Lands you control are creatures in addition to their other types.
+card "Test Zap" {U} Instant: Test Zap deals 1 damage to any target.
+
+test "the opponent cannot cast while the land is a creature"
+    given seat 1 battlefield: Test Silence x1, Test Awakening x1, Test Meadow x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    then seat 2 cannot cast Test Zap
+
+test "without the awakening the opponent can cast"
+    given seat 1 battlefield: Test Silence x1, Test Meadow x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    then seat 2 can cast Test Zap

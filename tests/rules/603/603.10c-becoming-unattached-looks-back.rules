@@ -1,0 +1,21 @@
+rule 603.10c
+title An ability that triggers when an Equipment becomes unattached still triggers when the creature it was on leaves
+
+card "Test Mountain" Land - Mountain
+card "Test Cub" {1}{G} Creature - Bear 2/2
+card "Test Rope" {1} Artifact - Equipment: Whenever this Equipment becomes unattached from a permanent, you gain 2 life.\nEquipped creature gets +1/+1.\nEquip {1}
+card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
+
+test "an Equipment trigger for becoming unattached fires when the equipped creature dies"
+    given seat 1 battlefield: Test Cub x1, Test Rope x1, Test Mountain x2
+    and seat 1 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rope ability 2 targeting seat 1 "Test Cub"
+    and all pass
+    then Test Cub is 3/3
+    when seat 1 casts Test Zap targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 life is 12

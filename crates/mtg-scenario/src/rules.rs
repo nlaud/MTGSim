@@ -139,6 +139,12 @@ static RE_CAN_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+can\s+cast\s+("([^"]+)"|.+)$"#).unwrap());
 static RE_CANNOT_CAST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+cannot\s+cast\s+("([^"]+)"|.+)$"#).unwrap());
+static RE_CAN_ACTIVATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^seat\s+(\d+)\s+(can|cannot)\s+activate\s+("([^"]+)"|.+?)(?:\s+ability\s+(\d+))?$"#,
+    )
+    .unwrap()
+});
 static RE_CANNOT_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^seat\s+(\d+)\s+cannot\s+block\s+with\s+("([^"]+)"|.+)$"#).unwrap()
 });
@@ -510,12 +516,37 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         }
     } else if let Some(list) = with_text("targets ") {
         ScenarioCmd::ChooseTargets(parse_target_list(list)?)
+    } else if let Some(list) = with_text("divides the amount ") {
+        ScenarioCmd::DivideAmount(
+            list.split(',')
+                .map(|part| part.trim().parse::<u32>())
+                .collect::<std::result::Result<Vec<_>, _>>()?,
+        )
     } else if let Some(text) = with_text("divides damage ") {
         parse_scenario_line(&format!("damage {text}"))?
             .ok_or_else(|| anyhow!("Bad damage division"))?
     } else if let Some(text) = with_text("orders triggers ") {
         parse_scenario_line(&format!("order triggers {text}"))?
             .ok_or_else(|| anyhow!("Bad trigger order"))?
+    } else if verb.trim() == "chooses no cards" {
+        ScenarioCmd::ChooseGraveyardCards(Vec::new())
+    } else if let Some(names) = with_text("chooses the cards ") {
+        ScenarioCmd::ChooseGraveyardCards(
+            names
+                .split(',')
+                .map(|name| bare_name(name.trim()))
+                .collect(),
+        )
+    } else if let Some(option) = with_text("chooses the option ") {
+        ScenarioCmd::ChooseNamed(option.to_lowercase())
+    } else if let Some(name) = with_text("applies first the effect of ") {
+        ScenarioCmd::ChooseReplacement(bare_name(name))
+    } else if let Some(text) = with_text("chooses the source ") {
+        let (targets, _) = parse_cast_args(&format!("target {text}"))?;
+        match targets.into_iter().next() {
+            Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChooseDamageSource(seat, name),
+            _ => return Err(anyhow!("Expected `chooses the source seat N \"Name\"`")),
+        }
     } else if let Some(color) = with_text("chooses the color ") {
         ScenarioCmd::ChooseColor(bare_name(color))
     } else if let Some(text) = with_text("chooses the colors ") {
@@ -876,6 +907,21 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let name = caps.get(2).unwrap().as_str().trim_matches('"').to_string();
                 return Ok(ScenarioCmd::ExpectCannotCast { seat, name });
             }
+            if let Some(caps) = RE_CAN_ACTIVATE.captures(rest) {
+                let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
+                let can = caps.get(2).unwrap().as_str() == "can";
+                let name = caps.get(3).unwrap().as_str().trim_matches('"').to_string();
+                let ability_index = match caps.get(5) {
+                    Some(n) => Some(n.as_str().parse::<usize>()?),
+                    None => None,
+                };
+                return Ok(ScenarioCmd::ExpectActivation {
+                    seat,
+                    name,
+                    ability_index,
+                    can,
+                });
+            }
             if let Some(caps) = RE_CANNOT_BLOCK.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 let name = caps.get(2).unwrap().as_str().trim_matches('"').to_string();
@@ -1085,6 +1131,7 @@ fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> 
             | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
             | ScenarioCmd::ExpectCanCast { seat, .. }
             | ScenarioCmd::ExpectCannotBlock { seat, .. }
+            | ScenarioCmd::ExpectActivation { seat, .. }
             | ScenarioCmd::ExpectDecisionKind { seat, .. }
             | ScenarioCmd::As { seat, .. } => {
                 if *seat > max_seat {

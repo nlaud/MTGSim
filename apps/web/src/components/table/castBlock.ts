@@ -8,6 +8,7 @@ const BLOCK_TEXT: Record<CastBlock, string> = {
   noLegalModes: 'Not enough modes have a legal target',
   noLegalTargets: 'No legal target',
   cannotPayCost: 'An additional cost cannot be paid',
+  prohibited: 'An effect prevents you from casting this spell',
 };
 
 /** Shown when the seat does not hold priority, so it cannot play or cast anything. */

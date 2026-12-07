@@ -16,9 +16,13 @@ impl Game {
             return;
         };
         let affected = self.get_affected_groups(target, controller, context);
+        // The permanents that transform together get their new timestamps together (rule 613.7m).
+        self.stamping_held = true;
         for (gid, _qty, _state) in affected {
             let _ = crate::multiface::transform_permanent(self, gid);
         }
+        self.stamping_held = false;
+        self.bump_characteristics_generation();
     }
 
     pub(crate) fn action_flip(

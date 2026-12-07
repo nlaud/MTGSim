@@ -1,0 +1,31 @@
+rule 610.5
+title A static ability gives spells an ability as the player casts them
+
+card "Test Mountain" Land - Mountain
+card "Test Rally" {1} Enchantment: Creature spells you cast have haste.
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Wisp" {R} Instant: Test Wisp deals 1 damage to target player.
+
+test "a creature cast while the static ability is there has haste"
+    given seat 1 battlefield: Test Mountain x2, Test Rally x1
+    and seat 2 life: 20
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18
+
+test "a creature cast before it has no haste"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Bear x1, Test Rally x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Bear against seat 2

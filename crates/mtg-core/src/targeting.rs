@@ -49,6 +49,8 @@ impl Game {
         match filter {
             Filter::SelfRef => true,
             Filter::DealtDamageThisTurn => state.marked_damage > 0,
+            // Needs the source that chose; callers that know it use `chars_match_filter`.
+            Filter::ChosenColor | Filter::CreatedWithSource => false,
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
             Filter::And(filters) => filters
                 .iter()

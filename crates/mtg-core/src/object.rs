@@ -105,6 +105,25 @@ pub enum TargetChoice {
     Player(PlayerId),
 }
 
+/// When an object got its place in the timestamp order (rule 613.7). Zero means it has not got
+/// one yet. Two objects that differ only in their timestamp are still identical for merging into
+/// one pile, so the stamp never takes part in equality; a pile keeps the earliest one.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Stamp(pub u64);
+
+impl PartialEq for Stamp {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Stamp {}
+
+impl std::hash::Hash for Stamp {
+    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
+}
+
 /// The full state that decides whether two objects are identical.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +140,10 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub control_shifted: bool,
+    /// The player who exiled this card face down and may look at it there (rule 601.3f).
+    #[serde(default)]
+    #[ts(skip)]
+    pub face_down_viewer: Option<PlayerId>,
     /// For the full view only: the object whose art this permanent shows when it copies
     /// another. The game never sets it on a real object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -132,7 +155,8 @@ pub struct ObjectState {
     #[serde(default)]
     pub applied_effects: Vec<EffectId>,
     #[serde(default)]
-    pub timestamp: u64,
+    #[ts(type = "number")]
+    pub timestamp: Stamp,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
     /// The seat of the defending player this creature attacked this combat, kept after it
@@ -161,6 +185,10 @@ pub struct ObjectState {
     pub chosen_modes: Vec<usize>,
     #[serde(default)]
     pub x_value: Option<Qty>,
+    /// How a spell's divided amount is split among its targets, one part per target
+    /// (rule 601.2d).
+    #[serde(default)]
+    pub division: Vec<u32>,
     #[serde(default)]
     pub cast_with_flashback: bool,
     #[serde(default)]
@@ -203,6 +231,21 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub may_cast_by: Option<usize>,
+    /// What this permanent chose as it entered, for its linked abilities (rule 607.2d). A
+    /// new object remembers no choice (rule 400.7).
+    #[serde(default)]
+    #[ts(skip)]
+    pub chosen: Option<mtg_ir::ChosenValue>,
+    /// The permanent whose ability put this permanent onto the battlefield or created it
+    /// (rule 607.2c).
+    #[serde(default)]
+    #[ts(skip)]
+    pub put_with: Option<GroupId>,
+    /// An exiled card that returns to the battlefield when this permanent leaves it
+    /// ("exile ... until ~ leaves the battlefield", rule 610.3).
+    #[serde(default)]
+    #[ts(skip)]
+    pub held_by: Option<GroupId>,
 }
 
 impl ObjectState {
@@ -237,12 +280,13 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
+            face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: 0,
+            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -256,6 +300,7 @@ impl ObjectState {
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
+            division: Vec::new(),
             cast_with_flashback: false,
             kicker_paid: false,
             current_face: 0,
@@ -264,6 +309,9 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            chosen: None,
+            put_with: None,
+            held_by: None,
             commander: None,
             venture_room: None,
             exiled_with: None,
@@ -280,12 +328,13 @@ impl ObjectState {
             face_down: false,
             summoning_sick: true,
             control_shifted: false,
+            face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: 0,
+            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -299,6 +348,7 @@ impl ObjectState {
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
+            division: Vec::new(),
             cast_with_flashback: false,
             kicker_paid: false,
             current_face: 0,
@@ -307,6 +357,9 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            chosen: None,
+            put_with: None,
+            held_by: None,
             commander: None,
             venture_room: None,
             exiled_with: None,
@@ -323,12 +376,13 @@ impl ObjectState {
             face_down: false,
             summoning_sick: false,
             control_shifted: false,
+            face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
-            timestamp: 0,
+            timestamp: Stamp(0),
             targets: Vec::new(),
             attacking: None,
             last_defender: None,
@@ -342,6 +396,7 @@ impl ObjectState {
             is_copy: false,
             chosen_modes: Vec::new(),
             x_value: None,
+            division: Vec::new(),
             cast_with_flashback: false,
             kicker_paid: false,
             current_face: 0,
@@ -350,6 +405,9 @@ impl ObjectState {
             on_an_adventure: false,
             is_fused: false,
             half_chosen: false,
+            chosen: None,
+            put_with: None,
+            held_by: None,
             commander: None,
             venture_room: None,
             exiled_with: None,

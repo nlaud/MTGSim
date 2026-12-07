@@ -1,0 +1,50 @@
+rule 603.7h
+title A delayed trigger tied to a resolution count is created only on that resolution
+
+card "Test Plains" Land - Plains
+card "Test Bell" {1} Artifact: {1}: You gain 1 life. If this is the second time this ability has resolved this turn, at the beginning of the next end step, you gain 5 life.
+
+test "one resolution does not create the delayed trigger"
+    given seat 1 battlefield: Test Bell, Test Plains x3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 21
+
+test "two resolutions create the delayed trigger once"
+    given seat 1 battlefield: Test Bell, Test Plains x3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 27
+
+test "a third resolution does not create another delayed trigger"
+    given seat 1 battlefield: Test Bell, Test Plains x3
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Bell
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    given turn 1 end, seat 1
+    when all pass
+    then seat 1 life is 28

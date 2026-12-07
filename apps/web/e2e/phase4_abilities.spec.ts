@@ -485,7 +485,9 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(dialog).toBeHidden();
   });
 
-  test('replacement choice dialog confirms selection on Space key', async ({ page }) => {
+  test('the order of two replacement effects is picked by clicking their permanents', async ({
+    page,
+  }) => {
     const { me } = await startTableSandbox(page, ['Replacement Deck', 'Combat Deck 2'], {
       needs: [CARD.void, CARD.purifier, CARD.raider, CARD.sage],
     });
@@ -535,15 +537,20 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     });
     await passOnce(page);
 
-    // Raider dies from 2 lethal damage, triggering replacement choice between Void and Purifier
-    const repDialog = page.locator('.replacement-choice-dialog');
-    await expect(repDialog).toBeVisible({ timeout: 5000 });
-    await expect(repDialog.getByText('Choose Replacement Effect')).toBeVisible();
+    // Raider dies from 2 lethal damage. Two effects replace that, and the player picks which
+    // applies first by clicking the permanent that has it (rule 616.1), not in a dialog.
+    await expect(page.locator('.replacement-choice-dialog')).toHaveCount(0);
+    await expect(page.locator('.pass-status')).toContainText('click the permanent', {
+      timeout: 5000,
+    });
+    const voidTile = page.locator('.bf-tile.target-legal', { hasText: 'Synthetic Void' });
+    await expect(voidTile).toBeVisible();
+    await expect(
+      page.locator('.bf-tile.target-legal', { hasText: 'Synthetic Purifier' }),
+    ).toBeVisible();
+    await takeScreenshot(page, 'replacement-order-pick.png');
 
-    await takeScreenshot(page, 'phase4-replacement-dialog.png');
-
-    // Confirm replacement choice via Space key
-    await page.keyboard.press('Space');
-    await expect(repDialog).toBeHidden({ timeout: 5000 });
+    await voidTile.click();
+    await expect(page.locator('.pass-status')).not.toContainText('click the permanent');
   });
 });

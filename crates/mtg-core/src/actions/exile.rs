@@ -16,11 +16,22 @@ impl Game {
         context: &mut ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        let (target, face_down) = match eff {
-            Effect::Exile { target } => (target, false),
-            Effect::ExileFaceDown { target } => (target, true),
+        let (target, until, face_down) = match eff {
+            Effect::Exile { target, until } => (target, until.as_ref(), false),
+            Effect::ExileFaceDown { target } => (target, None, true),
             _ => return,
         };
+        // Rules 610.3a and 610.3b: if the event the exile waits for already happened, the
+        // object is not exiled at all.
+        if until.is_some() {
+            if self.battlefield.find(context.source_permanent()).is_none() {
+                return;
+            }
+            // The holder is pinned so that it stays one object when identical permanents
+            // merge into one group.
+            let holder = context.source_permanent();
+            self.exile_hold = self.pin(ZoneId::Battlefield, holder).or(Some(holder));
+        }
         let followed = matches!(target, Affected::Ref(ObjRef::Triggering))
             && self.exile_triggering_object_from_its_new_zone(context, step_res);
         let affected = if followed {
@@ -52,6 +63,32 @@ impl Game {
                 qty: qty.clone(),
             });
             self.mark_exiled(gid, &qty, face_down, context.source_permanent());
+        }
+        self.exile_hold = None;
+    }
+
+    /// Returns the cards that an "exile until ~ leaves the battlefield" effect holds, once
+    /// the permanent that held them is gone. They return under their owner's control, all at
+    /// once (rules 610.3, 610.3c, 610.3d).
+    pub(crate) fn release_held_exiles(&mut self) {
+        let released: Vec<_> = self
+            .exile
+            .groups
+            .iter()
+            .filter(|g| {
+                g.state
+                    .held_by
+                    .is_some_and(|holder| self.battlefield.find(holder).is_none())
+            })
+            .map(|g| (g.id, g.qty.clone()))
+            .collect();
+        for (object, qty) in released {
+            self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
+                object,
+                from: ZoneId::Exile,
+                to: ZoneId::Battlefield,
+                qty,
+            });
         }
     }
 

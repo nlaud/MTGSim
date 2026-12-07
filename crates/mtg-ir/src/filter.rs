@@ -48,6 +48,12 @@ pub enum Filter {
     Attacking,
     /// The object was dealt damage this turn.
     DealtDamageThisTurn,
+    /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
+    /// nothing when no color was chosen (rule 607.5a).
+    ChosenColor,
+    /// The object is a token the source of this ability created, as in "all tokens created
+    /// with this enchantment" (rule 607.2c).
+    CreatedWithSource,
     PropertyCompare {
         prop: ObjProperty,
         cmp: Cmp,
@@ -77,6 +83,8 @@ impl Filter {
             Self::TriggeredAbility
             | Self::ActivatedAbility
             | Self::Attacking
+            | Self::ChosenColor
+            | Self::CreatedWithSource
             | Self::DealtDamageThisTurn => true, // Resolved in engine
             Self::SpellCast(_) => false,
             Self::HasType(t) => card_types.contains(t),

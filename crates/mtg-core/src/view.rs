@@ -374,7 +374,14 @@ impl Game {
                 .exile
                 .groups
                 .iter()
-                .map(GroupView::from_group)
+                .map(|g| {
+                    let mut view = GroupView::from_group(g);
+                    // The player who exiled a card face down may look at it (rule 601.3f).
+                    if g.state.face_down_viewer.map(|p| p.0) == Some(viewer_seat) {
+                        view.state.kind = Some(g.state.kind.clone());
+                    }
+                    view
+                })
                 .collect(),
             command: self
                 .command

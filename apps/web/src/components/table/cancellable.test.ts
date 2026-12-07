@@ -25,7 +25,7 @@ const noPool: ManaPool = {
 };
 
 /** A question whose spell or ability text is unknown. */
-const NO_TEXT = { sourceName: '', text: '' };
+const NO_TEXT = { sourceName: '', text: '', askedFor: null };
 
 /** One request of every kind the table answers, with whether Cancel may show for it. */
 const requests: [string, DecisionRequest, boolean][] = [
@@ -122,6 +122,7 @@ const requests: [string, DecisionRequest, boolean][] = [
       min: '0',
       max: null,
       cancellable: true,
+      paysLife: false,
       ...NO_TEXT,
     },
     true,

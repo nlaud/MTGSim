@@ -1,0 +1,31 @@
+rule 614.9
+title Damage that would be dealt to a player is dealt to another object instead, unless that object is no longer able to take it
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Scorch" {R} Instant: ~ deals 3 damage to target player.
+card "Test Guardian" {2}{W} Creature - Angel 1/4: All damage that would be dealt to you is dealt to ~ instead.
+card "Test Shatter" {R} Instant: Destroy target creature.
+
+test "the guardian takes the damage that would be dealt to its controller"
+    given seat 1 battlefield: Test Guardian x1
+    and seat 2 hand: Test Scorch x1
+    and seat 2 battlefield: Test Mountain x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and Test Guardian has 3 damage
+
+test "when the object is no longer on the battlefield the damage is dealt to the player"
+    given seat 1 battlefield: Test Guardian x1
+    and seat 2 hand: Test Scorch x1, Test Shatter x1
+    and seat 2 battlefield: Test Mountain x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Scorch targeting seat 1
+    and seat 2 pays automatically
+    and seat 2 casts Test Shatter targeting seat 1 "Test Guardian"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 17

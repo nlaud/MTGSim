@@ -441,6 +441,7 @@ impl Game {
             g.state.blocking = None;
             g.state.triggers_this_turn.clear();
         }
+        self.next_spell_effects.clear();
         self.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
         self.granted_triggers.retain(|gt| !gt.until_end_of_turn);
         self.battlefield.merge_equal_unpinned();

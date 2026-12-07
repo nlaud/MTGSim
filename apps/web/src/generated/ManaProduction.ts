@@ -7,4 +7,4 @@ import type { Value } from "./Value";
 /**
  * Specification of mana produced by an effect (rules 106, 605).
  */
-export type ManaProduction = { "fixed": ManaCost } | { "flexible": { amount: Value, options: Array<ManaColor>, mode: ChoiceMode, } };
+export type ManaProduction = { "fixed": ManaCost } | { "chosenColor": { amount: Value, } } | { "flexible": { amount: Value, options: Array<ManaColor>, mode: ChoiceMode, } };

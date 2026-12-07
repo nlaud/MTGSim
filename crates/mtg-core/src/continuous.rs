@@ -92,6 +92,14 @@ pub struct ComputedCharacteristics {
     #[serde(default)]
     pub blocks_each_combat_if_able: bool,
     pub attacks_each_combat_if_able: bool,
+    /// It has the name of every nonlegendary creature card besides its own (rule 612.7).
+    #[serde(default)]
+    pub all_creature_names: bool,
+    /// The timestamp of the effect that gave each ability in `abilities`, by index; missing or
+    /// zero means the ability is the object's own (rule 613.7a).
+    #[serde(skip)]
+    #[ts(skip)]
+    pub ability_stamps: Vec<u64>,
     #[serde(default)]
     pub trace: Vec<LayerTraceStep>,
 }
@@ -124,6 +132,8 @@ impl ComputedCharacteristics {
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
                 attacks_each_combat_if_able: false,
+                all_creature_names: false,
+                ability_stamps: Vec::new(),
                 trace: Vec::new(),
             };
         }
@@ -200,6 +210,8 @@ impl ComputedCharacteristics {
                         block_tax: 0,
                         blocks_each_combat_if_able: false,
                         attacks_each_combat_if_able: false,
+                        all_creature_names: false,
+                        ability_stamps: Vec::new(),
                         trace: Vec::new(),
                     }
                 } else {
@@ -244,6 +256,8 @@ impl ComputedCharacteristics {
                     block_tax: 0,
                     blocks_each_combat_if_able: false,
                     attacks_each_combat_if_able: false,
+                    all_creature_names: false,
+                    ability_stamps: Vec::new(),
                     trace: Vec::new(),
                 }
             }
@@ -270,6 +284,8 @@ impl ComputedCharacteristics {
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
                 attacks_each_combat_if_able: false,
+                all_creature_names: false,
+                ability_stamps: Vec::new(),
                 trace: Vec::new(),
             },
         }
@@ -299,6 +315,8 @@ impl ComputedCharacteristics {
             block_tax: 0,
             blocks_each_combat_if_able: false,
             attacks_each_combat_if_able: false,
+            all_creature_names: false,
+            ability_stamps: Vec::new(),
             trace: Vec::new(),
         }
     }

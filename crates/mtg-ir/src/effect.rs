@@ -10,6 +10,29 @@ use crate::target::TargetSpec;
 use crate::trigger::TriggeredAbility;
 use serde::{Deserialize, Serialize};
 
+/// The kind of word a text-changing effect replaces (rule 612.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TextWordKind {
+    /// A color word such as "red".
+    Color,
+    /// A basic land type word such as "Forest".
+    BasicLandType,
+    /// A creature type word such as "Elf", which also changes the name of a token that is
+    /// named for its creature types (rule 612.2a).
+    CreatureType,
+}
+
+/// The event that ends an "exile until" effect (rule 610.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ExileUntil {
+    /// "until ~ leaves the battlefield".
+    SourceLeaves,
+}
+
 /// The set of objects affected by an effect (rule 611.2c).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +81,12 @@ pub enum Effect {
         count: Value,
         player: PlayerRef,
     },
+    /// "Draw a card and reveal it. If it isn't a land card, discard it." The additional action
+    /// is done only to a card that was drawn: a draw that a replacement effect changed gives
+    /// no card to reveal or discard (rule 614.11b).
+    DrawRevealDiscardUnlessLand {
+        player: PlayerRef,
+    },
     GainLife {
         amount: Value,
         player: PlayerRef,
@@ -86,6 +115,9 @@ pub enum Effect {
     },
     Exile {
         target: Affected,
+        /// "Exile ... until <event>": the object comes back when the event happens (610.3).
+        #[serde(default)]
+        until: Option<ExileUntil>,
     },
     CreateToken {
         count: Value,
@@ -167,6 +199,25 @@ pub enum Effect {
     },
     ReflexiveTrigger {
         ability: Box<TriggeredAbility>,
+    },
+    /// "You may pay <cost> any number of times." The controller decides how many times, and
+    /// a reflexive triggered ability that follows triggers once, however often the cost was
+    /// paid (rule 603.12a). "That many" in it counts the payments.
+    PayAnyNumberOfTimes {
+        cost: Vec<crate::cost::Cost>,
+    },
+    /// Executes `effects` only if `condition` holds when this effect resolves (rules 603.1b, 603.7h).
+    Conditional {
+        condition: crate::trigger::Condition,
+        effects: Vec<Effect>,
+    },
+    /// Executes `effects` if `condition` holds when this effect resolves, `otherwise` if not.
+    /// The effects of a self-replacement effect: "If <condition>, <effect> instead"
+    /// replaces the effect before it (rule 614.15).
+    IfElse {
+        condition: crate::trigger::Condition,
+        effects: Vec<Effect>,
+        otherwise: Vec<Effect>,
     },
     CreateReplacement {
         replacement: Box<ReplacementEffect>,
@@ -254,6 +305,78 @@ pub enum Effect {
     ReselectAttack {
         target: Affected,
     },
+    /// Damage the caster divides among the targets as the spell is cast; each target gets at
+    /// least 1 (rule 601.2d). The target spec holds the exact number of targets.
+    DealDamageDivided {
+        target: TargetSpec,
+        amount: Value,
+    },
+    /// Exiles the top `count` cards of `player`'s library (rule 608.2g).
+    ExileTopOfLibrary {
+        count: Value,
+        player: PlayerRef,
+    },
+    /// Offers to cast a card put in exile by `step` during resolution (rule 608.2g).
+    MayCastResult {
+        step: usize,
+        without_paying: bool,
+    },
+    /// "Choose a color." The rest of the ability refers to the choice as "the chosen color".
+    /// The ability is linked to itself (rule 607.1c).
+    ChooseColor,
+    /// "Note the number of ...": the source remembers the amount for its other abilities
+    /// (rule 607.2e).
+    NoteAmount {
+        value: Value,
+    },
+    /// "The next spell you cast this turn costs {N} less to cast." It does not begin at
+    /// once: it applies to the next spell the controller puts on the stack (rule 611.2f).
+    NextSpellCostReduction {
+        reduction: crate::mana::ManaCost,
+    },
+    /// "Change the text of <object> by replacing all instances of one <kind> word with
+    /// another." Its controller names the word to replace, then the new word, as the effect
+    /// happens; `from` and `to` are filled in by those answers (rule 612.2).
+    ChangeText {
+        target: Affected,
+        kind: TextWordKind,
+        #[serde(default)]
+        from: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+    },
+    /// "Exchange the text boxes of two target creatures" (rule 612.5): each of the two objects
+    /// has the rules text of the other from now on.
+    ExchangeText {
+        target: Affected,
+    },
+    /// "<Objects> get +X/+X until end of turn". The amounts are worked out once, as the effect
+    /// happens (rule 611.2d).
+    PumpByValue {
+        affected: Affected,
+        power: Value,
+        toughness: Value,
+    },
+    /// "Prevent the next N damage that a source of your choice would deal to you this turn" and
+    /// "The next time a red source of your choice would deal damage to you this turn, prevent
+    /// that damage". The source is chosen as the effect is created (rule 609.7a) and must have
+    /// the properties of `source_filter` when it deals damage (rule 609.7b). Without an
+    /// `amount` the shield prevents all of the next damage and is then used up.
+    PreventDamageFromChosenSource {
+        source_filter: Option<Filter>,
+        target: crate::trigger::DamageTargetFilter,
+        amount: Option<Value>,
+    },
+    /// "Return all <cards> from your graveyard to the battlefield / your hand": every matching
+    /// card moves at the same time (rules 614.12b and 614.13a).
+    ReturnAllFromGraveyard {
+        filter: Filter,
+        to: crate::zone::ZoneKind,
+    },
+    /// "Put the top card of your library onto the battlefield."
+    PutTopOntoBattlefield {
+        player: PlayerRef,
+    },
 }
 
 /// How a permanent joins combat without being declared (rules 506.3 and 508.4).
@@ -335,6 +458,7 @@ impl Effect {
             | Self::PutInLibrary { target, .. }
             | Self::PreventAllDamageFrom { target, .. }
             | Self::Attach { target }
+            | Self::DealDamageDivided { target, .. }
             | Self::AttachEntering { target, .. }
             | Self::EnterCombat {
                 entry: CombatEntry::Blocking { attacker: target },
@@ -346,7 +470,7 @@ impl Effect {
             | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
-            | Self::Exile { target }
+            | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
             | Self::Tap { target }
@@ -356,11 +480,18 @@ impl Effect {
             | Self::ContinuousMod {
                 affected: target, ..
             }
+            | Self::PumpByValue {
+                affected: target, ..
+            }
+            | Self::ChangeText { target, .. }
+            | Self::ExchangeText { target }
             | Self::Continuous {
                 affected: target, ..
             }
             | Self::ReselectAttack { target }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
+            // The effect that is replaced names the target; the replacement refers to it.
+            Self::IfElse { otherwise, .. } => otherwise.iter().find_map(Effect::target_spec),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
             | Self::Mill { player, .. }
@@ -382,6 +513,7 @@ impl Effect {
             | Self::PutInLibrary { target, .. }
             | Self::PreventAllDamageFrom { target, .. }
             | Self::Attach { target }
+            | Self::DealDamageDivided { target, .. }
             | Self::AttachEntering { target, .. }
             | Self::EnterCombat {
                 entry: CombatEntry::Blocking { attacker: target },
@@ -393,7 +525,7 @@ impl Effect {
             | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
-            | Self::Exile { target }
+            | Self::Exile { target, .. }
             | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
             | Self::Tap { target }
@@ -403,11 +535,19 @@ impl Effect {
             | Self::ContinuousMod {
                 affected: target, ..
             }
+            | Self::PumpByValue {
+                affected: target, ..
+            }
+            | Self::ChangeText { target, .. }
+            | Self::ExchangeText { target }
             | Self::Continuous {
                 affected: target, ..
             }
             | Self::ReselectAttack { target }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
+            Self::IfElse { otherwise, .. } => {
+                otherwise.iter_mut().find_map(Effect::target_spec_mut)
+            }
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
             | Self::Mill { player, .. }
@@ -424,6 +564,7 @@ impl Effect {
     pub fn references_x(&self) -> bool {
         match self {
             Self::DealDamage { amount, .. }
+            | Self::DealDamageDivided { amount, .. }
             | Self::Draw { count: amount, .. }
             | Self::GainLife { amount, .. }
             | Self::LoseLife { amount, .. }
@@ -431,6 +572,7 @@ impl Effect {
             | Self::Discard { count: amount, .. }
             | Self::CreateToken { count: amount, .. }
             | Self::PutCounters { count: amount, .. }
+            | Self::ExileTopOfLibrary { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),
             Self::Modal(modes) => modes
                 .modes

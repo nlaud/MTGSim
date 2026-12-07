@@ -20,6 +20,9 @@ pub enum ChoiceMode {
 pub enum ManaProduction {
     /// Fixed concrete symbols, e.g. {B}{B}{B} or {G}.
     Fixed(ManaCost),
+    /// Mana of the color the source chose as it entered (rule 607.2d). It makes no mana when
+    /// no color was chosen (rule 607.5a).
+    ChosenColor { amount: Value },
     /// General production: an amount, the symbols the player may choose from, and whether each
     /// mana is chosen on its own or all must match.
     /// Build it with [`ManaProduction::flexible`], which keeps `options` sorted and unique.

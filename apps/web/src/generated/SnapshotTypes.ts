@@ -6,4 +6,8 @@ import type { SuperType } from "./SuperType";
 /**
  * The types and colors an object had when its snapshot was taken (rule 113.7a).
  */
-export type SnapshotTypes = { cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, };
+export type SnapshotTypes = { cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, 
+/**
+ * The power and toughness it had, after every layer (rule 613.4).
+ */
+power?: number, toughness?: number, };

@@ -1,0 +1,55 @@
+rule 607.2i
+rule 607.2j
+title An ability that asks whether the additional cost was paid refers only to the intent declared as the spell was cast
+
+card "Test Mountain" Land - Mountain
+card "Test Tonic" {G} Instant: Kicker {1}\nYou gain 1 life.\nIf ~ was kicked, you gain 4 life.
+card "Test Sprout" {G} Creature - Plant 1/1: Kicker {1}\nWhen ~ enters, if it was kicked, you gain 3 life.
+card "Test Forest" Land - Forest
+card "Test Swell" {X}{G} Creature - Plant 0/0: ~ enters with X +1/+1 counters on it.
+
+test "a spell that was not kicked does not do the kicked part"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+
+test "a kicked spell does the kicked part as well"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic (Kicked)
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 25
+
+test "a trigger on the permanent still sees that it was kicked"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout (Kicked)
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "a permanent that was not kicked does not trigger the kicked part"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Sprout x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sprout
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "the value chosen for X as the spell was cast is the one the permanent enters with"
+    given seat 1 battlefield: Test Forest x3
+    and seat 1 hand: Test Swell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swell x 2
+    and seat 1 pays automatically
+    and all pass
+    then Test Swell has 2 +1/+1 counters

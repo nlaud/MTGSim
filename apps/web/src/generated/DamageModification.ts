@@ -4,4 +4,4 @@ import type { Value } from "./Value";
 /**
  * Modification or prevention applied to damage (rules 614, 615).
  */
-export type DamageModification = { "kind": "double" } | { "kind": "preventAll" } | { "kind": "preventNext" } & Value | { "kind": "add" } & Value;
+export type DamageModification = { "kind": "double" } | { "kind": "preventAll" } | { "kind": "preventAllThenGainLife" } | { "kind": "redirectToSource" } | { "kind": "preventNext" } & Value | { "kind": "add" } & Value | { "kind": "reduce" } & Value;

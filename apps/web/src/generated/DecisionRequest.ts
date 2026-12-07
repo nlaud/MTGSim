@@ -2,6 +2,7 @@
 import type { AttackTarget } from "./AttackTarget";
 import type { BlockedCard } from "./BlockedCard";
 import type { ChoiceMode } from "./ChoiceMode";
+import type { ChosenValue } from "./ChosenValue";
 import type { Cost } from "./Cost";
 import type { DamageChoice } from "./DamageChoice";
 import type { FaceOption } from "./FaceOption";
@@ -47,7 +48,12 @@ sourceName: string,
  * The rules text of the spell or ability that asks for the targets, one ability or
  * chosen mode a line, so the player sees what the targets are for. Empty when unknown.
  */
-text: string, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
+text: string, 
+/**
+ * The controller of the spell or ability, when the question is put to an opponent
+ * who picks some of its targets (rules 601.7 and 602.3).
+ */
+askedFor: number | null, } | { "kind": "payMana", seat: number, cost: ManaCost, manaPool: ManaPool, 
 /**
  * The part of `cost` that the mana pool does not cover yet.
  */
@@ -99,7 +105,20 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
+text: string, 
+/**
+ * Whether the amount is life that a permanent pays as it enters the battlefield
+ * (rule 607.2g), not a value of X.
+ */
+paysLife: boolean, } | { "kind": "chooseDivision", seat: number, spellGroupId: GroupId, 
+/**
+ * The amount to divide.
+ */
+total: number, 
+/**
+ * The targets that share it, in the order of the parts of the answer.
+ */
+targets: Array<TargetChoice>, cancellable: boolean, sourceName: string, text: string, } | { "kind": "chooseSacrifice", seat: number, filter: Filter, count: Qty, options: Array<[GroupId, Qty]>, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
@@ -180,4 +199,50 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseDungeon", seat: number, options: Array<string>, } | { "kind": "chooseRoom", seat: number, dungeon: GroupId, options: Array<number>, } | { "kind": "gameOver" } & GameOver;
+text: string, } | { "kind": "chooseDungeon", seat: number, options: Array<string>, } | { "kind": "chooseRoom", seat: number, dungeon: GroupId, options: Array<number>, } | { "kind": "chooseDamageSource", seat: number, 
+/**
+ * The permanents and spells that can be chosen.
+ */
+options: Array<GroupId>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ */
+text: string, } | { "kind": "chooseNamed", seat: number, 
+/**
+ * The permanent that is entering.
+ */
+object: GroupId, options: Array<ChosenValue>, 
+/**
+ * The words of a choice between words, in the order of the options (rule 607.2f).
+ */
+words: Array<string>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "chooseGraveyardCards", seat: number, 
+/**
+ * The permanent that is entering.
+ */
+object: GroupId, 
+/**
+ * The cards that can be chosen: never one that enters the battlefield with it.
+ */
+options: Array<GroupId>, 
+/**
+ * The name of the spell, or of the source of the ability, that asks.
+ */
+sourceName: string, 
+/**
+ * The rules text of the spell or ability that asks, one ability or chosen mode a line.
+ * Empty when unknown.
+ */
+text: string, } | { "kind": "gameOver" } & GameOver;

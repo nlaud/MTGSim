@@ -399,8 +399,10 @@ impl Game {
         }
         self.decision_log
             .push(Decision::ChooseColorChoice { choices });
-        self.pending_request = None;
-        if self.pending_cast.is_some() {
+        self.pending_request = self.pending_after_color.take().map(|r| *r);
+        if self.pending_request.is_some() {
+            // Restored PayUnless / PayWard after choosing mana colors (rule 608.2g).
+        } else if self.pending_cast.is_some() {
             self.continue_payment()?;
         } else if self.pending_resolution.is_some() {
             // The spell that asked goes on with its next effect.

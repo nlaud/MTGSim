@@ -359,7 +359,8 @@ pub fn parse_line(
             has_colon = true;
             break;
         }
-        if tok.token == Token::Period {
+        // A colon inside a quoted ability belongs to that ability, not to this line.
+        if tok.token == Token::Period || tok.token == Token::Symbol('"') {
             break;
         }
         peek_idx += 1;
@@ -427,6 +428,23 @@ pub fn parse_line(
             let mut all = vec![first];
             while stream.has_more() {
                 let cp_next = stream.checkpoint();
+                // A triggered ability in the same paragraph as a static ability is linked to it
+                // (rule 607.2h).
+                if matches!(
+                    stream.peek_word().map(str::to_lowercase).as_deref(),
+                    Some("when" | "whenever" | "at")
+                ) {
+                    match parse_triggered_line(stream) {
+                        Ok(Some(ab)) => {
+                            all.push(ab);
+                            break;
+                        }
+                        _ => {
+                            stream.restore(cp_next);
+                            break;
+                        }
+                    }
+                }
                 match parse_static_line(stream) {
                     Ok(Some(next)) if stream.pos() > cp_next => all.push(next),
                     _ => {

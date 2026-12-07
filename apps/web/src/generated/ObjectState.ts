@@ -17,7 +17,12 @@ export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: Playe
  * For the full view only: the object whose art this permanent shows when it copies
  * another. The game never sets it on a real object.
  */
-artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: bigint, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, triggersThisTurn: { [key in number]: number }, isCopy: boolean, chosenModes: Array<number>, xValue: Qty | null, castWithFlashback: boolean, kickerPaid: boolean, 
+artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, activationsThisTurn: { [key in number]: number }, loyaltyActivatedThisTurn: boolean, triggersThisTurn: { [key in number]: number }, isCopy: boolean, chosenModes: Array<number>, xValue: Qty | null, 
+/**
+ * How a spell's divided amount is split among its targets, one part per target
+ * (rule 601.2d).
+ */
+division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, 
 /**
  * Which commander this card is (rule 903.3): an index into the commanders of the game.
  * The designation stays with the card through every zone change, and a copy of the card

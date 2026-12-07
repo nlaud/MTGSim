@@ -539,6 +539,19 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::CancelCast);
             }
         }
+        DecisionRequest::ChooseDivision {
+            total,
+            targets,
+            cancellable,
+            ..
+        } => {
+            if let Some(parts) = mtg_core::casting_division::even_division(*total, targets.len()) {
+                raw.push(Decision::ChooseDivision { parts });
+            }
+            if *cancellable {
+                raw.push(Decision::CancelCast);
+            }
+        }
         DecisionRequest::ChooseSacrifice {
             count,
             options,
@@ -614,10 +627,28 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             raw.push(Decision::PayUnless { pay: true });
             raw.push(Decision::PayUnless { pay: false });
         }
+        DecisionRequest::ChooseNamed { options, .. } => {
+            for choice in 0..options.len() {
+                raw.push(Decision::ChooseNamed { choice });
+            }
+        }
         DecisionRequest::ChooseCopy { candidates, .. } => {
             raw.push(Decision::ChooseCopy { choice: None });
             for &c in candidates {
                 raw.push(Decision::ChooseCopy { choice: Some(c) });
+            }
+        }
+        DecisionRequest::ChooseGraveyardCards { options, .. } => {
+            raw.push(Decision::ChooseGraveyardCards {
+                choices: Vec::new(),
+            });
+            raw.push(Decision::ChooseGraveyardCards {
+                choices: options.clone(),
+            });
+        }
+        DecisionRequest::ChooseDamageSource { options, .. } => {
+            for &source in options {
+                raw.push(Decision::ChooseDamageSource { source });
             }
         }
         DecisionRequest::ChooseLegend { options, .. } => {
@@ -677,6 +708,9 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             | DecisionRequest::ChooseRoom { .. }
             | DecisionRequest::ChooseCommandZone { .. }
             | DecisionRequest::ChooseCopy { .. }
+            | DecisionRequest::ChooseNamed { .. }
+            | DecisionRequest::ChooseGraveyardCards { .. }
+            | DecisionRequest::ChooseDamageSource { .. }
     );
     let mut verified: Vec<Decision> = if legal_by_construction {
         raw
@@ -1042,6 +1076,21 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             }
             Box::new(list.into_iter())
         }
+        DecisionRequest::ChooseDivision {
+            total,
+            targets,
+            cancellable,
+            ..
+        } => {
+            let mut list = Vec::new();
+            if let Some(parts) = mtg_core::casting_division::even_division(*total, targets.len()) {
+                list.push(Decision::ChooseDivision { parts });
+            }
+            if *cancellable {
+                list.push(Decision::CancelCast);
+            }
+            Box::new(list.into_iter())
+        }
         DecisionRequest::ChooseSacrifice {
             count,
             options,
@@ -1131,6 +1180,30 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 Decision::PayUnless { pay: false },
             ]
             .into_iter(),
+        ),
+        DecisionRequest::ChooseNamed { options, .. } => Box::new(
+            (0..options.len())
+                .map(|choice| Decision::ChooseNamed { choice })
+                .collect::<Vec<_>>()
+                .into_iter(),
+        ),
+        DecisionRequest::ChooseGraveyardCards { options, .. } => Box::new(
+            vec![
+                Decision::ChooseGraveyardCards {
+                    choices: Vec::new(),
+                },
+                Decision::ChooseGraveyardCards {
+                    choices: options.clone(),
+                },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ChooseDamageSource { options, .. } => Box::new(
+            options
+                .iter()
+                .map(|&source| Decision::ChooseDamageSource { source })
+                .collect::<Vec<_>>()
+                .into_iter(),
         ),
         DecisionRequest::ChooseCopy { candidates, .. } => {
             let mut list = vec![Decision::ChooseCopy { choice: None }];

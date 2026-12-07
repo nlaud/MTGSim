@@ -804,28 +804,45 @@ impl Game {
                 }
                 CombatDamageTarget::Group(gid) => crate::object::TargetChoice::Object(gid),
             };
-            let pending = crate::replacement::PendingEvent::Damage {
-                source: evt.source,
-                target: pending_target,
-                amount: evt.amount.clone(),
-                is_combat: true,
-                qty: Qty::ONE,
-            };
-            if let Ok(crate::replacement::PendingEvent::Damage {
-                amount: mod_amount, ..
-            }) = crate::replacement::apply_replacement_chain(self, pending, Vec::new())
-            {
-                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &mod_amount;
-                if mod_amount > Qty::ZERO {
-                    final_events.push(CombatDamageEvent {
-                        source: evt.source,
-                        target: evt.target,
-                        amount: mod_amount,
-                    });
-                }
+            // Every object of a pile of identical attackers is a source of its own, so the effects
+            // apply to its damage one object at a time (rules 614.5, 615.10).
+            let objects = self
+                .battlefield
+                .find(evt.source)
+                .and_then(|g| g.qty.to_usize())
+                .filter(|n| (2..=64).contains(n))
+                .filter(|n| evt.amount.to_i64().is_some_and(|a| a % *n as i64 == 0))
+                .unwrap_or(1);
+            let each_amount = Qty::from(evt.amount.to_i64().unwrap_or(0) / objects as i64);
+            let each_amount = if objects == 1 {
+                evt.amount.clone()
             } else {
-                *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &evt.amount;
-                final_events.push(evt);
+                each_amount
+            };
+            let mut total = Qty::ZERO;
+            for _ in 0..objects {
+                let pending = crate::replacement::PendingEvent::Damage {
+                    source: evt.source,
+                    target: pending_target,
+                    amount: each_amount.clone(),
+                    is_combat: true,
+                    qty: Qty::ONE,
+                };
+                // Combat damage is dealt at once, so the effects that apply to it are put in
+                // order without a question.
+                if let crate::replacement::PendingEvent::Damage { amount, .. } =
+                    crate::replacement::apply_replacement_chain_in_order(self, pending)
+                {
+                    total += &amount;
+                }
+            }
+            *new_total_for_target.entry(evt.target).or_insert(Qty::ZERO) += &total;
+            if total > Qty::ZERO {
+                final_events.push(CombatDamageEvent {
+                    source: evt.source,
+                    target: evt.target,
+                    amount: total,
+                });
             }
         }
 

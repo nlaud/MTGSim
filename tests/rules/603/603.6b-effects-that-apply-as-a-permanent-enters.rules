@@ -1,0 +1,49 @@
+rule 603.6
+rule 603.6b
+rule 603.6e
+title A permanent is never on the battlefield without the effects that modify it, and an Aura trigger can see the permanent leave
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Mist" {1} Enchantment: Creatures get -1/-1.
+card "Test Gnat" {B} Creature - Insect 1/1: When this creature enters the battlefield, you gain 1 life.
+card "Test Cub" {B} Creature - Bear 2/2
+card "Test Charm" {B} Enchantment - Aura: Enchant creature\nWhen enchanted creature dies, you gain 3 life.
+card "Test Zap" {R} Instant: ~ deals 5 damage to any target.
+
+test "a creature that the effect shrinks to nothing still entered the battlefield"
+    given seat 1 battlefield: Test Mist x1, Test Swamp x1
+    and seat 1 hand: Test Gnat x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gnat
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Gnat x1
+    and seat 1 life is 11
+
+test "a creature enters already modified"
+    given seat 1 battlefield: Test Mist x1, Test Swamp x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then Test Cub is 1/1
+
+test "an Aura trigger about the enchanted creature leaving still triggers when the Aura goes with it"
+    given seat 1 battlefield: Test Cub x1, Test Swamp x1
+    and seat 1 hand: Test Charm x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1 "Test Cub"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub x1, Test Charm x1
+    and seat 1 life is 13
