@@ -161,6 +161,11 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             }
         }
         Decision::ChooseLegend { .. } => "Legend rule choice".to_string(),
+        Decision::ChooseAttachment { .. } => "Aura attachment choice".to_string(),
+        Decision::ChooseAttackTarget { .. } => "Attack target choice".to_string(),
+        Decision::OrderLibraryCards { .. } => "Library order".to_string(),
+        Decision::ChooseDungeon { .. } => "Dungeon choice".to_string(),
+        Decision::ChooseRoom { .. } => "Dungeon room choice".to_string(),
         Decision::ChooseCommandZone { move_it } => if *move_it {
             "Commander to the command zone"
         } else {

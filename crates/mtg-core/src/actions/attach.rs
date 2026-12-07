@@ -22,13 +22,34 @@ impl Game {
         if let Some(TargetChoice::Object(target_gid)) = context.current_targets.first().cloned() {
             if let Some(target_group) = self.battlefield.find(target_gid) {
                 let chars = self.compute_characteristics(target_group);
-                if chars.card_types.contains(&CardType::Creature) && chars.controller == controller
-                {
-                    let source_gid = context
-                        .source_snapshot
-                        .as_ref()
-                        .map(|s| s.old_group_id)
-                        .unwrap_or(context.source);
+                let source_gid = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|s| s.old_group_id)
+                    .unwrap_or(context.source);
+                // Rule 301.6: a Fortification attaches to a land, other attachments to a creature.
+                let fortification = self.battlefield.find(source_gid).is_some_and(|g| {
+                    self.compute_characteristics(g)
+                        .subtypes
+                        .iter()
+                        .any(|s| s.eq_ignore_ascii_case("Fortification"))
+                });
+                // Rule 301.5c: an Equipment that is also a creature cannot equip a creature.
+                let creature_equipment = !fortification
+                    && self.battlefield.find(source_gid).is_some_and(|g| {
+                        self.compute_characteristics(g)
+                            .card_types
+                            .contains(&CardType::Creature)
+                    });
+                if creature_equipment {
+                    return;
+                }
+                let wanted = if fortification {
+                    CardType::Land
+                } else {
+                    CardType::Creature
+                };
+                if chars.card_types.contains(&wanted) && chars.controller == controller {
                     if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
                         let new_pin_id = self.gen_group_id();
                         let actual_target = self

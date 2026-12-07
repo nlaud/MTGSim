@@ -1,0 +1,96 @@
+rule 509.2
+rule 509.2a
+rule 509.3
+rule 509.3a
+rule 509.3b
+rule 509.3c
+rule 509.3d
+rule 509.3g
+rule 510.2
+rule 510.3
+rule 510.3a
+rule 511.1
+rule 511.2
+title Triggers of blockers being declared wait for priority, each trigger kind fires as many times as its wording counts, and damage and end of combat happen in their own steps
+
+card "Test Mountain" Land - Mountain
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Squire" {W} Creature - Human 1/1
+card "Test Guard" {1}{W} Creature - Human 0/4: Whenever Test Guard blocks, you gain 1 life.
+card "Test Pikeman" {1}{W} Creature - Human 1/4: Whenever Test Pikeman blocks a creature, you gain 1 life.
+card "Test Bully" {2}{R} Creature - Ogre 3/4: Whenever Test Bully becomes blocked, you gain 1 life.
+card "Test Jouster" {2}{R} Creature - Ogre 3/4: Whenever Test Jouster becomes blocked by a creature, you gain 1 life.
+card "Test Sneak" {2}{R} Creature - Rogue 2/2: Whenever Test Sneak attacks and isn't blocked, you gain 3 life.
+card "Test Pyre" {1}{R} Creature - Human 2/2: At the end of combat, you gain 4 life.
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "a blocking trigger waits until blockers are declared and then goes on the stack"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Guard x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 life is 20
+    when seat 2 blocks Test Ogre with Test Guard
+    when all pass
+    then seat 2 life is 21
+
+test "a blocks a creature trigger happens for the attacker the creature blocks"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Pikeman x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Pikeman
+    and all pass
+    then seat 2 life is 21
+
+test "an attacker blocked by two creatures triggers once for becoming blocked"
+    given seat 1 battlefield: Test Bully x1
+    and seat 2 battlefield: Test Squire x2
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bully against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bully with Test Squire x2
+    and all pass
+    then seat 1 life is 21
+
+test "an attacker blocked by two creatures triggers once for each creature that blocks it"
+    given seat 1 battlefield: Test Jouster x1
+    and seat 2 battlefield: Test Squire x2
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Jouster against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Jouster with Test Squire x2
+    and all pass
+    then seat 1 life is 22
+
+test "an attacker that is not blocked triggers its not blocked ability"
+    given seat 1 battlefield: Test Sneak x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Sneak against seat 2
+    and all pass
+    then seat 1 life is 23
+
+test "combat damage is dealt all at once and an end of combat trigger happens after the damage step"
+    given seat 1 battlefield: Test Pyre x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Pyre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Pyre with Test Wall
+    and all pass
+    then seat 1 life is 20
+    when all pass
+    then the stack has Test Pyre
+    when all pass
+    then seat 1 life is 24
+    and seat 1 battlefield has Test Pyre x1

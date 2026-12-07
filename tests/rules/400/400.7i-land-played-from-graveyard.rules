@@ -1,0 +1,21 @@
+rule 400.7i
+title A land card played from the graveyard because of an effect becomes a new object on the battlefield
+
+card "Test Plains" Land - Plains
+card "Test Gate" {1} Artifact: You may play land cards from your graveyard.
+
+test "a static effect lets its controller play a land card from the graveyard"
+    given seat 1 battlefield: Test Gate x1
+    and seat 1 graveyard: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Plains
+    then seat 1 battlefield has Test Plains x1, Test Gate x1
+    and seat 1 graveyard has Test Plains x0
+
+test "without the effect a land card in the graveyard cannot be played"
+    given seat 1 battlefield: Test Gate x1
+    and seat 1 hand: Test Plains x1
+    and seat 1 graveyard: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Plains
+    then seat 1 graveyard has Test Plains x1

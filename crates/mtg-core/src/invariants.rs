@@ -900,6 +900,11 @@ pub fn check_decision_request_has_legal_answer(
         | DecisionRequest::PayUnless { .. }
         | DecisionRequest::ChooseCopy { .. }
         | DecisionRequest::ChooseLegend { .. }
+        | DecisionRequest::ChooseAttachment { .. }
+        | DecisionRequest::ChooseAttackTarget { .. }
+        | DecisionRequest::OrderLibraryCards { .. }
+        | DecisionRequest::ChooseDungeon { .. }
+        | DecisionRequest::ChooseRoom { .. }
         | DecisionRequest::ChooseCommandZone { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
@@ -1242,6 +1247,37 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             options
                 .get(pick)
                 .map(|&keep| Decision::ChooseLegend { keep })
+        }
+        DecisionRequest::ChooseAttachment { options, .. } => {
+            let pick = rng.next_bounded(options.len() as u64) as usize;
+            options
+                .get(pick)
+                .map(|&target| Decision::ChooseAttachment { target })
+        }
+        DecisionRequest::ChooseAttackTarget { options, .. } => {
+            let pick = rng.next_bounded(options.len() as u64) as usize;
+            options
+                .get(pick)
+                .map(|&target| Decision::ChooseAttackTarget { target })
+        }
+        DecisionRequest::OrderLibraryCards { cards, .. } => {
+            let mut order = cards.clone();
+            let n = order.len();
+            for i in (1..n).rev() {
+                let j = rng.next_bounded(i as u64 + 1) as usize;
+                order.swap(i, j);
+            }
+            Some(Decision::OrderLibraryCards { order })
+        }
+        DecisionRequest::ChooseDungeon { options, .. } => {
+            let pick = rng.next_bounded(options.len() as u64) as usize;
+            options.get(pick).map(|card_id| Decision::ChooseDungeon {
+                card_id: card_id.clone(),
+            })
+        }
+        DecisionRequest::ChooseRoom { options, .. } => {
+            let pick = rng.next_bounded(options.len() as u64) as usize;
+            options.get(pick).map(|&room| Decision::ChooseRoom { room })
         }
         DecisionRequest::ChooseCommandZone { .. } => Some(Decision::ChooseCommandZone {
             move_it: rng.next_bounded(2) == 0,
@@ -2023,9 +2059,17 @@ pub fn verify_effect(
                                 .iter()
                                 .any(|p| p.graveyard.find(*gid).is_some());
                             let still_in_exile = game.exile.find(*gid).is_some();
+                            // Rule 400.4a: an instant or sorcery card stays where it is.
+                            let cannot_enter = game
+                                .players
+                                .iter()
+                                .filter_map(|p| p.graveyard.find(*gid))
+                                .chain(game.exile.find(*gid))
+                                .any(|g| game.card_cannot_enter_battlefield(&g.state));
                             if game.battlefield.find(*gid).is_none()
                                 && (still_in_graveyard || still_in_exile)
                                 && !left_its_pile
+                                && !cannot_enter
                             {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to battlefield",

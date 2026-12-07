@@ -73,6 +73,24 @@ pub struct ComputedCharacteristics {
     /// It can be blocked by at most one creature (rule 509.1b).
     #[serde(default)]
     pub cant_be_blocked_by_more_than_one: bool,
+    /// It does not untap during its controller's untap step (rule 502.3).
+    #[serde(default)]
+    pub doesnt_untap: bool,
+    /// How many more lands its controller may play each turn (rule 305.2).
+    #[serde(default)]
+    pub extra_land_plays: u32,
+    /// Generic mana each creature must cost to attack its controller (rule 508.1h).
+    #[serde(default)]
+    pub attack_tax_players: u32,
+    /// Generic mana each creature must cost to attack its controller's planeswalkers.
+    #[serde(default)]
+    pub attack_tax_walkers: u32,
+    /// Generic mana each creature must cost to block (rule 509.1d).
+    #[serde(default)]
+    pub block_tax: u32,
+    /// It must block if able (rule 509.1c).
+    #[serde(default)]
+    pub blocks_each_combat_if_able: bool,
     pub attacks_each_combat_if_able: bool,
     #[serde(default)]
     pub trace: Vec<LayerTraceStep>,
@@ -99,6 +117,12 @@ impl ComputedCharacteristics {
                 cant_block: false,
                 cant_be_blocked: false,
                 cant_be_blocked_by_more_than_one: false,
+                doesnt_untap: false,
+                extra_land_plays: 0,
+                attack_tax_players: 0,
+                attack_tax_walkers: 0,
+                block_tax: 0,
+                blocks_each_combat_if_able: false,
                 attacks_each_combat_if_able: false,
                 trace: Vec::new(),
             };
@@ -169,6 +193,12 @@ impl ComputedCharacteristics {
                         cant_block: false,
                         cant_be_blocked: false,
                         cant_be_blocked_by_more_than_one: false,
+                        doesnt_untap: false,
+                        extra_land_plays: 0,
+                        attack_tax_players: 0,
+                        attack_tax_walkers: 0,
+                        block_tax: 0,
+                        blocks_each_combat_if_able: false,
                         attacks_each_combat_if_able: false,
                         trace: Vec::new(),
                     }
@@ -207,6 +237,12 @@ impl ComputedCharacteristics {
                     cant_block: false,
                     cant_be_blocked: false,
                     cant_be_blocked_by_more_than_one: false,
+                    doesnt_untap: false,
+                    extra_land_plays: 0,
+                    attack_tax_players: 0,
+                    attack_tax_walkers: 0,
+                    block_tax: 0,
+                    blocks_each_combat_if_able: false,
                     attacks_each_combat_if_able: false,
                     trace: Vec::new(),
                 }
@@ -227,6 +263,12 @@ impl ComputedCharacteristics {
                 cant_block: false,
                 cant_be_blocked: false,
                 cant_be_blocked_by_more_than_one: false,
+                doesnt_untap: false,
+                extra_land_plays: 0,
+                attack_tax_players: 0,
+                attack_tax_walkers: 0,
+                block_tax: 0,
+                blocks_each_combat_if_able: false,
                 attacks_each_combat_if_able: false,
                 trace: Vec::new(),
             },
@@ -250,6 +292,12 @@ impl ComputedCharacteristics {
             cant_block: false,
             cant_be_blocked: false,
             cant_be_blocked_by_more_than_one: false,
+            doesnt_untap: false,
+            extra_land_plays: 0,
+            attack_tax_players: 0,
+            attack_tax_walkers: 0,
+            block_tax: 0,
+            blocks_each_combat_if_able: false,
             attacks_each_combat_if_able: false,
             trace: Vec::new(),
         }

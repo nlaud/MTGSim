@@ -194,6 +194,7 @@ impl ResolutionContext {
             PlayerRef::Controller(obj_ref) => controller_lookup(obj_ref),
             PlayerRef::Owner(obj_ref) => owner_lookup(obj_ref),
             PlayerRef::Each(_) => vec![], // Resolved by game loop over players
+            PlayerRef::DefendingPlayer(_) => vec![], // Resolved by the game, which knows combat
         }
     }
 }
@@ -307,7 +308,7 @@ impl Game {
         // Permanent spells enter the battlefield
         let face = def.active_face(&spell_group.state).clone();
         if face.is_permanent() {
-            let controller = spell_group.state.controller.0;
+            let controller = self.compute_characteristics(&spell_group).controller;
             let is_aura = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
                 || face.enchant_filter.is_some();
 
@@ -351,6 +352,7 @@ impl Game {
 
             self.stack.pop_top_group();
             let mut state = spell_group.state;
+            state.controller = PlayerId(controller);
             let aura_target = if is_aura {
                 state.targets.first().and_then(|t| match t {
                     TargetChoice::Object(gid) => Some(*gid),
@@ -380,6 +382,7 @@ impl Game {
             let actual_gid =
                 self.battlefield
                     .insert(state, spell_group.qty.clone(), false, new_gid);
+            self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
             self.bump_characteristics_generation();
             self.apply_enters_battlefield_replacements(actual_gid, controller);
             self.game_events.push(GameEvent {
@@ -739,9 +742,7 @@ impl Game {
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
-                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
-                            state.applied_effects.push(eff_id);
-                        });
+                        self.apply_eff_to_stack_or_battlefield(*gid, qty, eff_id, false);
                     }
                 }
                 for kw in keywords {
@@ -757,9 +758,7 @@ impl Game {
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
-                        let _ = self.modify_battlefield_state(*gid, qty, |state| {
-                            state.applied_effects.push(eff_id);
-                        });
+                        self.apply_eff_to_stack_or_battlefield(*gid, qty, eff_id, false);
                     }
                 }
             }
@@ -792,21 +791,12 @@ impl Game {
                         condition: None,
                     });
                     for (gid, qty, _) in &target_groups {
-                        let changed = self.modify_battlefield_state(*gid, qty, |state| {
-                            state.applied_effects.push(eff_id);
-                            if is_control_change {
-                                state.summoning_sick = true;
-                            }
-                        });
-                        // The permanents that changed hands stay in a group of their own, which
-                        // is the group modifying them returned, not the pile they came from.
-                        if is_control_change
-                            && let Some(new_gid) = changed
-                            && let Some(g) =
-                                self.battlefield.groups.iter_mut().find(|g| g.id == new_gid)
-                        {
-                            g.pinned = true;
-                        }
+                        self.apply_eff_to_stack_or_battlefield(
+                            *gid,
+                            qty,
+                            eff_id,
+                            is_control_change,
+                        );
                     }
                 }
             }
@@ -951,6 +941,33 @@ impl Game {
                     }
                 }
                 context.target_base = outer_base;
+            }
+            Effect::Venture => self.venture(controller),
+            Effect::TurnStructure { change } => self.apply_turn_change(controller, *change),
+            Effect::DiscardHand { player } => {
+                for p in self.eval_context_player(player, controller, context) {
+                    let in_hand = self.players[p]
+                        .hand
+                        .total_count()
+                        .to_usize()
+                        .unwrap_or(usize::MAX);
+                    self.discard_from_hand(p, in_hand);
+                }
+            }
+            Effect::PutInLibrary { position, .. } => {
+                self.put_targets_in_library(*position, context);
+            }
+            Effect::AttachEntering { object, target: _ } => {
+                self.execute_attach_entering(object, context);
+            }
+            Effect::EnterCombat { object, entry } => {
+                self.execute_enter_combat(object, entry, controller, context);
+            }
+            Effect::ReselectAttack { target } => {
+                self.execute_reselect_attack(target, controller, context);
+            }
+            Effect::PreventAllDamageFrom { duration, .. } => {
+                self.execute_prevent_all_damage_from(*duration, controller, context);
             }
             _ => debug_assert!(handled, "an effect has no resolver"),
         }
@@ -1344,6 +1361,7 @@ impl Game {
             PlayerRef::Target(_)
             | PlayerRef::Controller(_)
             | PlayerRef::Owner(_)
+            | PlayerRef::DefendingPlayer(_)
             | PlayerRef::TriggeringPlayer => Vec::new(),
         };
         let most = seats
@@ -1579,6 +1597,9 @@ impl Game {
             }
         };
 
+        if let PlayerRef::DefendingPlayer(_) = pref {
+            return self.defending_player_ref(pref, context);
+        }
         if let PlayerRef::Each(filter) = pref {
             return (0..self.players.len())
                 .filter(|&seat| !self.players[seat].lost)
@@ -1761,15 +1782,17 @@ impl Game {
                 // what the pile still holds.
                 let mut list: Vec<(GroupId, Qty, ObjectState)> = Vec::new();
                 for t in &context.current_targets {
-                    if let TargetChoice::Object(gid) = t
-                        && let Some(g) = self.battlefield.find(*gid)
-                    {
-                        if let Some(entry) = list.iter_mut().find(|(id, _, _)| *id == g.id) {
-                            if entry.1 < g.qty {
-                                entry.1 = &entry.1 + &Qty::ONE;
+                    if let TargetChoice::Object(gid) = t {
+                        if let Some(g) = self.battlefield.find(*gid) {
+                            if let Some(entry) = list.iter_mut().find(|(id, _, _)| *id == g.id) {
+                                if entry.1 < g.qty {
+                                    entry.1 = &entry.1 + &Qty::ONE;
+                                }
+                            } else {
+                                list.push((g.id, Qty::ONE, g.state.clone()));
                             }
-                        } else {
-                            list.push((g.id, Qty::ONE, g.state.clone()));
+                        } else if let Some(entry) = self.get_stack_target_group(*gid) {
+                            list.push(entry);
                         }
                     }
                 }
@@ -1800,9 +1823,13 @@ impl Game {
                         .and_then(|tc| tc.triggering_object.as_ref())
                         .map(|snap| snap.old_group_id),
                 };
-                gid.and_then(|gid| self.battlefield.find(gid))
-                    .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
-                    .unwrap_or_default()
+                gid.and_then(|gid| {
+                    self.battlefield
+                        .find(gid)
+                        .map(|g| vec![(g.id, Qty::ONE, g.state.clone())])
+                        .or_else(|| self.get_stack_target_group(gid).map(|e| vec![e]))
+                })
+                .unwrap_or_default()
             }
             // Players are not permanents.
             Affected::Players(_) => Vec::new(),

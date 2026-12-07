@@ -1,0 +1,46 @@
+rule 304.2
+rule 304.4
+rule 304.5
+rule 400.4a
+title An instant resolves and goes to the graveyard, it cannot enter the battlefield, and an instant-speed timing needs only priority
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Zap" {U} Instant: Test Zap deals 2 damage to target player.
+card "Test Rite" {1}{U} Sorcery: Return target instant card from your graveyard to the battlefield.
+card "Test Drum" {2} Artifact: {1}: You gain 1 life.
+
+test "an instant spell is cast with priority in any step, does what it says and then goes to the graveyard"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 life: 20
+    given turn 1 beginningofcombat, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then the stack has Test Zap
+    when all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Zap x1
+
+test "an instant card that would enter the battlefield stays in its previous zone"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 graveyard: Test Zap x1
+    and seat 1 hand: Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite targeting seat 1 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Zap x1, Test Rite x1
+    and seat 1 battlefield has Test Island x2
+
+test "an ability with instant timing can be activated by a player with priority while the stack is not empty"
+    given seat 1 battlefield: Test Island x2, Test Drum x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 activates Test Drum
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 18

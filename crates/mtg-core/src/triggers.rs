@@ -100,6 +100,18 @@ impl Game {
             Step::EndStep => StepPattern::BeginningOfEndStep,
             _ => return,
         };
+        // Rule 505.1b: the ordinal of a main phase counts the main phases of this turn.
+        let ordinal_pattern = if matches!(step, Step::PreCombatMain | Step::PostCombatMain) {
+            self.turn_plan.main_phases += 1;
+            match self.turn_plan.main_phases {
+                1 => Some(StepPattern::BeginningOfFirstMain),
+                2 => Some(StepPattern::BeginningOfSecondMain),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let step_matches = |p: StepPattern| p == step_pattern || Some(p) == ordinal_pattern;
 
         // Check battlefield permanents
         for g_idx in 0..self.battlefield.groups.len() {
@@ -124,7 +136,7 @@ impl Game {
                     whose,
                 } = &ta.trigger
                 {
-                    if *p_step == step_pattern
+                    if step_matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         self.try_add_pending_trigger(
@@ -149,7 +161,7 @@ impl Game {
                 whose,
             } = &dt.ability.trigger
             {
-                if *p_step == step_pattern
+                if step_matches(*p_step)
                     && self.matches_player_filter(whose, dt.controller, self.active_player)
                 {
                     fired_delayed.push((idx, dt.clone()));
@@ -186,7 +198,7 @@ impl Game {
                     whose,
                 } = &gt.ability.trigger
                 {
-                    if *p_step == step_pattern
+                    if step_matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
                         fired_granted.push((gt.target, cid, gt.ability.clone(), ctrl));
@@ -1186,6 +1198,33 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::AttackDeclared { attacker, defender } => {
+                let GameEventKind::AttackDeclared {
+                    attacking_player,
+                    defender: attacked,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(attacker, source_controller, *attacking_player) {
+                    return None;
+                }
+                match (defender, attacked) {
+                    (None, None) => {}
+                    (Some(pf), Some(seat)) => {
+                        if !self.matches_player_filter(pf, source_controller, *seat) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                Some(TriggerContext {
+                    triggering_object: None,
+                    triggering_player: Some(attacked.unwrap_or(*attacking_player)),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
             EventPattern::Unblocked { attacker } => {
                 let GameEventKind::Unblocked { attacker: att } = &event.kind else {
                     return None;
@@ -1603,7 +1642,68 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::BecomesBlocked { .. } => None,
+            EventPattern::BecomesBlocked {
+                attacker,
+                blocker,
+                count,
+            } => {
+                let GameEventKind::BecomesBlocked {
+                    attacker: att,
+                    blocker: blk,
+                    first,
+                    blockers: blocker_total,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                // Rule 509.3c: without a named blocker, once for the attacker; with one (rule
+                // 509.3d), once for each creature that blocks it.
+                if blocker.is_none() != *first {
+                    return None;
+                }
+                // Rule 509.3e: a count of blockers is read from the declaration (the quantity
+                // of the first event).
+                if let Some(c) = count {
+                    let n = i64::from(*blocker_total);
+                    if n < i64::from(c.min) || c.max.is_some_and(|m| n > i64::from(m)) {
+                        return None;
+                    }
+                }
+                if matches!(attacker, Filter::SelfRef) {
+                    if *att != source_gid {
+                        return None;
+                    }
+                } else if let Some(g) = self.battlefield.find(*att) {
+                    if !self.matches_static_ability_filter(
+                        g,
+                        attacker,
+                        source_gid,
+                        source_controller,
+                    ) {
+                        return None;
+                    }
+                }
+                if let Some(blocker_filter) = blocker {
+                    if let Some(g) = self.battlefield.find(*blk) {
+                        if !self.matches_static_ability_filter(
+                            g,
+                            blocker_filter,
+                            source_gid,
+                            source_controller,
+                        ) {
+                            return None;
+                        }
+                    }
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*att, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: None,
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
         }
     }
 
@@ -1702,6 +1802,15 @@ impl Game {
                     .and_then(|c| c.get(counter).cloned())
                     .is_some_and(|q| q.to_i64().unwrap_or(0) > 0)
             }
+            Condition::WasKicked => self.source_was_kicked(source),
+            Condition::AttackedThisTurn => self.attacked_this_turn.contains(&controller),
+            Condition::HadToAttack => source.is_some_and(|id| {
+                self.battlefield
+                    .find(id)
+                    .map(|g| g.state.had_to_attack)
+                    .or_else(|| self.lki.get(id).map(|s| s.state.had_to_attack))
+                    .unwrap_or(false)
+            }),
         }
     }
 
@@ -2134,6 +2243,8 @@ fn step_label(step: mtg_ir::trigger::StepPattern) -> &'static str {
         EndOfCombat => "end of combat",
         BeginningOfPostCombatMain => "beginning of the postcombat main phase",
         BeginningOfEndStep => "beginning of the end step",
+        BeginningOfFirstMain => "beginning of the first main phase",
+        BeginningOfSecondMain => "beginning of the second main phase",
     }
 }
 

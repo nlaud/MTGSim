@@ -311,7 +311,7 @@ fn test_equipment_attach_and_unattach_on_death_and_control_change() {
         .state
         .attached_to = Some(bear2_id);
 
-    // 6. Change control of bear2 to player 1 (rule 301.5c)
+    // 6. Change control of bear2 to player 1 (rule 301.5d): equipment stays attached and keeps its controller.
     game.battlefield
         .find_mut(bear2_id)
         .unwrap()
@@ -321,9 +321,11 @@ fn test_equipment_attach_and_unattach_on_death_and_control_change() {
 
     let equip_after = game.battlefield.find(equip_id).unwrap();
     assert_eq!(
-        equip_after.state.attached_to, None,
-        "Rule 301.5c: equipment unattached when control changes"
+        equip_after.state.attached_to,
+        Some(bear2_id),
+        "Rule 301.5d: equipment stays attached when the equipped creature changes controller"
     );
+    assert_eq!(equip_after.state.controller, PlayerId(0));
 }
 
 #[test]

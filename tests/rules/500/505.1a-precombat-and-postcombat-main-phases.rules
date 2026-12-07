@@ -1,0 +1,40 @@
+rule 505.1a
+title Only the first main phase of the turn is a precombat main phase, so a main phase after a skipped combat is postcombat
+
+card "Test Island" Land - Island
+card "Test Skip" {U} Instant: Skip your next combat phase.
+card "Test Chime" {1} Artifact: At the beginning of your postcombat main phase, you gain 3 life.
+card "Test Round" {U} Instant: After this phase, there is an additional combat phase followed by an additional main phase.
+card "Test Filler" {0} Artifact - Token
+
+test "the second main phase of a turn with no combat is a postcombat main phase"
+    given seat 1 battlefield: Test Island x1, Test Chime x1
+    and seat 1 hand: Test Skip x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Skip
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack has Test Chime
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 23
+
+test "an additional main phase is a postcombat main phase"
+    given seat 1 battlefield: Test Island x1, Test Chime x1
+    and seat 1 hand: Test Round x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Round
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    when all pass
+    and seat 2 passes priority
+    then the stack has Test Chime
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 23

@@ -27,6 +27,7 @@ impl LoadedDeck {
             main: self.cards.clone(),
             commanders: self.commanders.clone(),
             companion: self.companion.clone(),
+            outside: Vec::new(),
         }
     }
 

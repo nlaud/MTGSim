@@ -45,7 +45,6 @@ impl std::error::Error for Unsupported {}
 pub const UNSUPPORTED_IR_VARIANTS: &[&str] = &[
     "Cost::DiscardCard",
     "Trigger::State",
-    "EventPattern::BecomesBlocked",
     "PlayerFilter::ControllerOf",
     "AttackTargetFilter::Planeswalker",
     "AttackTargetFilter::Battle",
@@ -173,6 +172,12 @@ fn check_ability(ability: &Ability) -> Result<(), Unsupported> {
             check_variant("Ability::Keyword")?;
             check_keyword(*kw)?;
         }
+        Ability::CastOnlyAtCombatTiming(_) => {
+            check_variant("Ability::CastOnlyAtCombatTiming")?;
+        }
+        Ability::CastOnlyAfterUpkeep { .. } => {
+            check_variant("Ability::CastOnlyAfterUpkeep")?;
+        }
         Ability::Ward(costs) => {
             check_variant("Ability::Ward")?;
             for cost in costs {
@@ -191,6 +196,7 @@ fn check_activation_restriction(r: ActivationRestriction) -> Result<(), Unsuppor
     let name = match r {
         ActivationRestriction::SorcerySpeed => "ActivationRestriction::SorcerySpeed",
         ActivationRestriction::OncePerTurn => "ActivationRestriction::OncePerTurn",
+        ActivationRestriction::CombatTiming(_) => "ActivationRestriction::CombatTiming",
     };
     check_variant(name)
 }
@@ -251,6 +257,8 @@ fn check_step_pattern(step: StepPattern) -> Result<(), Unsupported> {
         StepPattern::EndOfCombat => "StepPattern::EndOfCombat",
         StepPattern::BeginningOfPostCombatMain => "StepPattern::BeginningOfPostCombatMain",
         StepPattern::BeginningOfEndStep => "StepPattern::BeginningOfEndStep",
+        StepPattern::BeginningOfFirstMain => "StepPattern::BeginningOfFirstMain",
+        StepPattern::BeginningOfSecondMain => "StepPattern::BeginningOfSecondMain",
     };
     check_variant(name)
 }
@@ -306,7 +314,9 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
                 check_filter(att)?;
             }
         }
-        EventPattern::BecomesBlocked { attacker, blocker } => {
+        EventPattern::BecomesBlocked {
+            attacker, blocker, ..
+        } => {
             check_variant("EventPattern::BecomesBlocked")?;
             check_filter(attacker)?;
             if let Some(blk) = blocker {
@@ -385,6 +395,13 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_filter(target)?;
             if let Some(t) = targeter {
                 check_filter(t)?;
+            }
+        }
+        EventPattern::AttackDeclared { attacker, defender } => {
+            check_variant("EventPattern::AttackDeclared")?;
+            check_player_filter(attacker)?;
+            if let Some(d) = defender {
+                check_player_filter(d)?;
             }
         }
         EventPattern::Unblocked { attacker } => {
@@ -760,6 +777,58 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
                 }
             }
         }
+        Effect::Venture => {
+            check_variant("Effect::Venture")?;
+        }
+        Effect::ExileFaceDown { target } => {
+            check_variant("Effect::ExileFaceDown")?;
+            check_affected(target)?;
+        }
+        Effect::MayCastExiled { object } => {
+            check_variant("Effect::MayCastExiled")?;
+            check_obj_ref(object)?;
+        }
+        Effect::ReturnExiledWith { .. } => {
+            check_variant("Effect::ReturnExiledWith")?;
+        }
+        Effect::TurnStructure { .. } => {
+            check_variant("Effect::TurnStructure")?;
+        }
+        Effect::DiscardHand { player } => {
+            check_variant("Effect::DiscardHand")?;
+            check_player_ref(player)?;
+        }
+        Effect::PutInLibrary { target, .. } => {
+            check_variant("Effect::PutInLibrary")?;
+            check_target_spec(target)?;
+        }
+        Effect::AttachEntering { object, target } => {
+            check_variant("Effect::AttachEntering")?;
+            check_obj_ref(object)?;
+            check_target_spec(target)?;
+        }
+        Effect::PreventAllDamageFrom { target, .. } => {
+            check_variant("Effect::PreventAllDamageFrom")?;
+            check_target_spec(target)?;
+        }
+        Effect::EnterCombat { object, entry } => {
+            check_variant("Effect::EnterCombat")?;
+            check_affected(object)?;
+            match entry {
+                mtg_ir::effect::CombatEntry::Attacking { defender, .. } => {
+                    if let mtg_ir::effect::DefenderSpec::Player(player) = defender {
+                        check_player_ref(player)?;
+                    }
+                }
+                mtg_ir::effect::CombatEntry::Blocking { attacker } => {
+                    check_target_spec(attacker)?;
+                }
+            }
+        }
+        Effect::ReselectAttack { target } => {
+            check_variant("Effect::ReselectAttack")?;
+            check_affected(target)?;
+        }
     }
     Ok(())
 }
@@ -837,6 +906,10 @@ fn check_player_ref(pref: &PlayerRef) -> Result<(), Unsupported> {
             check_filter(f)
         }
         PlayerRef::TriggeringPlayer => check_variant("PlayerRef::TriggeringPlayer"),
+        PlayerRef::DefendingPlayer(obj) => {
+            check_variant("PlayerRef::DefendingPlayer")?;
+            check_obj_ref(obj)
+        }
     }
 }
 
@@ -906,6 +979,15 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
             check_variant("Condition::HasCounter")?;
             check_obj_ref(target)?;
             check_counter_kind(*counter)?;
+        }
+        Condition::WasKicked => {
+            check_variant("Condition::WasKicked")?;
+        }
+        Condition::AttackedThisTurn => {
+            check_variant("Condition::AttackedThisTurn")?;
+        }
+        Condition::HadToAttack => {
+            check_variant("Condition::HadToAttack")?;
         }
     }
     Ok(())
@@ -1053,6 +1135,30 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::CantBlock => {
             check_variant("ContinuousModification::CantBlock")?;
+        }
+        ContinuousModification::DoesntUntap => {
+            check_variant("ContinuousModification::DoesntUntap")?;
+        }
+        ContinuousModification::RevealTopOfLibrary => {
+            check_variant("ContinuousModification::RevealTopOfLibrary")?;
+        }
+        ContinuousModification::MayCastFromLibraryTop => {
+            check_variant("ContinuousModification::MayCastFromLibraryTop")?;
+        }
+        ContinuousModification::MayCastFromGraveyard(_) => {
+            check_variant("ContinuousModification::MayCastFromGraveyard")?;
+        }
+        ContinuousModification::BlockTax { .. } => {
+            check_variant("ContinuousModification::BlockTax")?;
+        }
+        ContinuousModification::BlocksEachCombatIfAble => {
+            check_variant("ContinuousModification::BlocksEachCombatIfAble")?;
+        }
+        ContinuousModification::AttackTax { .. } => {
+            check_variant("ContinuousModification::AttackTax")?;
+        }
+        ContinuousModification::AdditionalLandPlays(_) => {
+            check_variant("ContinuousModification::AdditionalLandPlays")?;
         }
         ContinuousModification::CantBeBlocked => {
             check_variant("ContinuousModification::CantBeBlocked")?;
@@ -1268,6 +1374,10 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
             check_variant("Filter::Not")?;
             check_filter(inner)
         }
+        Filter::SpellCast(inner) => {
+            check_variant("Filter::SpellCast")?;
+            check_filter(inner)
+        }
     }
 }
 
@@ -1454,8 +1564,9 @@ mod tests {
                 EventPattern::BecomesBlocked {
                     attacker: dummy_filter.clone(),
                     blocker: None,
+                    count: None,
                 },
-                false,
+                true,
             ),
             (
                 EventPattern::DealsDamage {
@@ -1546,6 +1657,13 @@ mod tests {
                 EventPattern::BecomesTarget {
                     target: dummy_filter.clone(),
                     targeter: None,
+                },
+                true,
+            ),
+            (
+                EventPattern::AttackDeclared {
+                    attacker: PlayerFilter::You,
+                    defender: None,
                 },
                 true,
             ),
@@ -1692,6 +1810,7 @@ mod tests {
                 EventPattern::Sacrificed { .. } => "EventPattern::Sacrificed",
                 EventPattern::LandPlayed { .. } => "EventPattern::LandPlayed",
                 EventPattern::BecomesTarget { .. } => "EventPattern::BecomesTarget",
+                EventPattern::AttackDeclared { .. } => "EventPattern::AttackDeclared",
                 EventPattern::Unblocked { .. } => "EventPattern::Unblocked",
                 EventPattern::CounterSpell { .. } => "EventPattern::CounterSpell",
                 EventPattern::SearchesLibrary { .. } => "EventPattern::SearchesLibrary",

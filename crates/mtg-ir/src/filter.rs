@@ -56,6 +56,8 @@ pub enum Filter {
     And(Vec<Filter>),
     Or(Vec<Filter>),
     Not(Box<Filter>),
+    /// A spell cast matching the inner filter (rules 400.7b, 611.3d).
+    SpellCast(Box<Filter>),
 }
 
 impl Filter {
@@ -76,6 +78,7 @@ impl Filter {
             | Self::ActivatedAbility
             | Self::Attacking
             | Self::DealtDamageThisTurn => true, // Resolved in engine
+            Self::SpellCast(_) => false,
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),
             Self::HasSubtype(st) => subtypes

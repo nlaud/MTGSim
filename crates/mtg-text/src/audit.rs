@@ -141,6 +141,8 @@ fn type_word(t: CardType) -> &'static str {
         CardType::Instant => "instant",
         CardType::Sorcery => "sorcery",
         CardType::Battle => "battle",
+        CardType::Kindred => "kindred",
+        CardType::Dungeon => "dungeon",
     }
 }
 
@@ -288,6 +290,7 @@ pub fn render_filter(f: &Filter) -> String {
         },
         Filter::TriggeredAbility => "triggered".into(),
         Filter::ActivatedAbility => "activated".into(),
+        Filter::SpellCast(inner) => format!("{} spell", render_filter(inner)),
     }
 }
 
@@ -307,6 +310,7 @@ fn render_player(p: &PlayerRef) -> String {
         PlayerRef::Each(Filter::Controller(TargetController::Opponent)) => "each opponent".into(),
         PlayerRef::Each(_) => "each player".into(),
         PlayerRef::TriggeringPlayer => "that".into(),
+        PlayerRef::DefendingPlayer(_) => "defending player".into(),
     }
 }
 
@@ -394,6 +398,7 @@ fn render_affected(a: &Affected) -> String {
 fn render_duration(d: EffectDuration) -> &'static str {
     match d {
         EffectDuration::UntilEndOfTurn => "until end of turn",
+        EffectDuration::UntilEndOfCombat => "until end of combat",
         EffectDuration::UntilYourNextTurn => "until your next turn",
         EffectDuration::WhileSourceOnBattlefield => "for as long as you control ~",
         EffectDuration::UntilSourceLeaves => "until ~ leaves",
@@ -734,6 +739,38 @@ pub fn render_effect(e: &Effect) -> String {
         }
         Effect::Sacrifice { target } => format!("sacrifice {}", render_affected(target)),
         Effect::Attach { target } => format!("attach ~ to {}", render_target_spec(target)),
+        Effect::AttachEntering { target, .. } => {
+            format!("attach it to {}", render_target_spec(target))
+        }
+        Effect::Venture => "venture into the dungeon".into(),
+        Effect::EnterCombat { object, entry } => match entry {
+            mtg_ir::effect::CombatEntry::Attacking { tapped, .. } => format!(
+                "put {} onto the battlefield {}attacking",
+                render_affected(object),
+                if *tapped { "tapped and " } else { "" }
+            ),
+            mtg_ir::effect::CombatEntry::Blocking { attacker } => format!(
+                "put {} onto the battlefield blocking {}",
+                render_affected(object),
+                render_target_spec(attacker)
+            ),
+        },
+        Effect::ReselectAttack { target } => {
+            format!("reselect what {} is attacking", render_affected(target))
+        }
+        Effect::ExileFaceDown { target } => format!("exile {} face down", render_affected(target)),
+        Effect::ReturnExiledWith { to } => format!("return cards exiled with this to {to:?}"),
+        Effect::MayCastExiled { .. } => "may cast the exiled card".into(),
+        Effect::TurnStructure { change } => format!("turn structure {change:?}"),
+        Effect::DiscardHand { player } => format!("{} discard hand", render_player(player)),
+        Effect::PutInLibrary { target, position } => format!(
+            "put {} into library {:?}",
+            render_target_spec(target),
+            position
+        ),
+        Effect::PreventAllDamageFrom { target, .. } => {
+            format!("prevent all damage from {}", render_target_spec(target))
+        }
         Effect::Unattach => "unattach ~".into(),
         Effect::Transform { target } => format!("transform {}", render_affected(target)),
         Effect::Flip { target } => format!("flip {}", render_affected(target)),
@@ -870,6 +907,26 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::CantAttack => "can't attack".into(),
         ContinuousModification::CantBlock => "can't block".into(),
         ContinuousModification::CantBeBlocked => "can't be blocked".into(),
+        ContinuousModification::DoesntUntap => "doesn't untap during your untap step".into(),
+        ContinuousModification::BlockTax { generic } => {
+            format!("creatures can't block unless their controller pays {generic} for each")
+        }
+        ContinuousModification::BlocksEachCombatIfAble => "blocks each combat if able".into(),
+        ContinuousModification::AttackTax { generic, .. } => {
+            format!("creatures can't attack you unless their controller pays {generic} for each")
+        }
+        ContinuousModification::AdditionalLandPlays(n) => {
+            format!("you may play {n} additional lands on each of your turns")
+        }
+        ContinuousModification::RevealTopOfLibrary => {
+            "play with the top card of your library revealed".into()
+        }
+        ContinuousModification::MayCastFromLibraryTop => {
+            "you may cast spells from the top of your library".into()
+        }
+        ContinuousModification::MayCastFromGraveyard(t) => {
+            format!("you may cast {t:?} cards from your graveyard")
+        }
         ContinuousModification::AttacksEachCombatIfAble => "attacks each combat if able".into(),
         ContinuousModification::CostReduction(mc) => {
             format!("costs {} less to cast", render_mana(mc))
@@ -959,6 +1016,9 @@ fn render_condition(c: &Condition) -> String {
         Condition::HasCounter { counter, .. } => {
             format!("that have {} counter on that", counter_word(*counter))
         }
+        Condition::WasKicked => "it was kicked".into(),
+        Condition::AttackedThisTurn => "you attacked this turn".into(),
+        Condition::HadToAttack => "it had to attack".into(),
     }
 }
 
@@ -1060,8 +1120,18 @@ fn render_event(e: &EventPattern) -> String {
             }
             s
         }
-        EventPattern::BecomesBlocked { attacker, blocker } => {
+        EventPattern::BecomesBlocked {
+            attacker,
+            blocker,
+            count,
+        } => {
             let mut s = format!("{} becomes blocked", render_filter(attacker));
+            if let Some(c) = count {
+                match c.max {
+                    Some(m) if m == c.min => s.push_str(&format!(" by exactly {m} creatures")),
+                    _ => s.push_str(&format!(" by {} or more creatures", c.min)),
+                }
+            }
             if let Some(b) = blocker {
                 s.push_str(&format!(" by {}", render_filter(b)));
             }
@@ -1136,6 +1206,14 @@ fn render_event(e: &EventPattern) -> String {
             }
             s
         }
+        EventPattern::AttackDeclared { attacker, defender } => match defender {
+            Some(d) => format!(
+                "{} attack {}",
+                render_player_filter(attacker),
+                render_player_filter(d)
+            ),
+            None => format!("{} attack", render_player_filter(attacker)),
+        },
         EventPattern::Unblocked { attacker } => {
             format!("{} becomes unblocked", render_filter(attacker))
         }
@@ -1234,6 +1312,12 @@ fn render_trigger(t: &Trigger) -> String {
                 }
                 StepPattern::BeginningOfEndStep => {
                     format!("at the beginning of {} end step", who(whose))
+                }
+                StepPattern::BeginningOfFirstMain => {
+                    format!("at the beginning of {} first main phase", who(whose))
+                }
+                StepPattern::BeginningOfSecondMain => {
+                    format!("at the beginning of {} second main phase", who(whose))
                 }
             }
         }
@@ -1501,6 +1585,16 @@ pub fn render_ability(a: &Ability) -> String {
             "ward {}",
             costs.iter().map(render_cost).collect::<Vec<_>>().join(" ")
         ),
+        Ability::CastOnlyAtCombatTiming(t) => {
+            format!("cast this spell only{}", render_combat_timing(t))
+        }
+        Ability::CastOnlyAfterUpkeep { opponents_turn } => {
+            if *opponents_turn {
+                "cast this spell only during an opponent's turn after their upkeep step".to_string()
+            } else {
+                "cast this spell only after your upkeep step".to_string()
+            }
+        }
         Ability::Static(s) => render_static(s),
         Ability::Triggered(t) => format!(
             "{}, {}",
@@ -1545,15 +1639,39 @@ pub fn render_ability(a: &Ability) -> String {
                     if n > 0 {
                         s.push_str(" and only");
                     }
-                    s.push_str(match r {
-                        ActivationRestriction::SorcerySpeed => " as a sorcery",
-                        ActivationRestriction::OncePerTurn => " once each turn",
-                    });
+                    let words = match r {
+                        ActivationRestriction::SorcerySpeed => " as a sorcery".to_string(),
+                        ActivationRestriction::OncePerTurn => " once each turn".to_string(),
+                        ActivationRestriction::CombatTiming(t) => render_combat_timing(t),
+                    };
+                    s.push_str(&words);
                 }
             }
             s
         }
     }
+}
+
+fn render_combat_timing(t: &mtg_ir::ability::CombatTiming) -> String {
+    use mtg_ir::ability::CombatPoint;
+    let point = |p: &CombatPoint| match p {
+        CombatPoint::AttackersDeclared => "attackers are declared",
+        CombatPoint::BlockersDeclared => "blockers are declared",
+        CombatPoint::CombatDamage => "the combat damage step",
+        CombatPoint::EndOfCombat => "the end of combat step",
+        CombatPoint::CombatPhase => "the combat phase",
+    };
+    let mut s = String::new();
+    if t.only_during_combat {
+        s.push_str(" during combat");
+    }
+    if let Some(p) = &t.before {
+        s.push_str(&format!(" before {}", point(p)));
+    }
+    if let Some(p) = &t.after {
+        s.push_str(&format!(" after {}", point(p)));
+    }
+    s
 }
 
 // ---------------------------------------------------------------------------------------------

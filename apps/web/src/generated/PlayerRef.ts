@@ -6,4 +6,4 @@ import type { TargetSpec } from "./TargetSpec";
 /**
  * Identifies a player or set of players referenced in an ability.
  */
-export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "target": TargetSpec } | { "each": Filter } | "triggeringPlayer";
+export type PlayerRef = "you" | { "controller": ObjRef } | { "owner": ObjRef } | { "target": TargetSpec } | { "each": Filter } | "triggeringPlayer" | { "defendingPlayer": ObjRef };

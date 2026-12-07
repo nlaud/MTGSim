@@ -1,0 +1,25 @@
+rule 304.3
+rule 307.3
+title Instants and sorceries share spell subtypes and can have multiple subtypes
+
+card "Test Island" Land - Island
+card "Test Charm" {U} Instant - Arcane Lesson: You gain 1 life.
+card "Test Ritual" {U} Sorcery - Arcane Lesson: You gain 1 life.
+card "Test Arcane Beacon" {1}{U} Enchantment: Whenever you cast an Arcane spell, you gain 2 life.
+card "Test Lesson Beacon" {1}{U} Enchantment: Whenever you cast a Lesson spell, you gain 3 life.
+
+test "an instant and a sorcery with multiple shared spell types trigger checks for each subtype"
+    given seat 1 battlefield: Test Island x6, Test Arcane Beacon x1, Test Lesson Beacon x1
+    and seat 1 hand: Test Charm x1, Test Ritual x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Charm
+    and seat 1 pays automatically
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 life is 26
+    when seat 1 casts Test Ritual
+    and seat 1 pays automatically
+    and seat 1 orders triggers 0, 1
+    and all pass
+    then seat 1 life is 32

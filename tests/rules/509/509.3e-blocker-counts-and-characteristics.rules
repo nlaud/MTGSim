@@ -1,0 +1,117 @@
+rule 509.3e
+rule 509.3f
+rule 509.4
+rule 509.4a
+rule 509.4b
+rule 509.1
+title A count of blockers is read when blockers are declared, characteristics are read at that point, and a creature put onto the battlefield blocking is never declared as a blocker
+
+card "Test Mountain" Land - Mountain
+card "Test Bully" {2}{R} Creature - Ogre 3/4: Whenever Test Bully becomes blocked by two or more creatures, you gain 5 life.
+card "Test Brute" {2}{R} Creature - Ogre 3/4: Whenever Test Brute becomes blocked by exactly one creature, you gain 3 life.
+card "Test Squire" {W} Creature - Human 1/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Jackal" {1}{R} Creature - Goblin 2/2
+card "Test Hunter" {1}{W} Creature - Human 1/4: Whenever Test Hunter blocks a Goblin, you gain 4 life.
+card "Test Rescue" {R} Instant: Return target creature card from your graveyard to the battlefield blocking target attacking creature.
+card "Test Sentry" {1}{W} Creature - Human 0/4: Whenever Test Sentry blocks, you gain 6 life.
+card "Test Plain" {1}{W} Creature - Human 1/4: Test Plain can't block.
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+
+test "an ability that counts the creatures blocking an attacker triggers when enough block it"
+    given seat 1 battlefield: Test Bully x1
+    and seat 2 battlefield: Test Squire x2
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bully against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bully with Test Squire x2
+    and all pass
+    then seat 1 life is 25
+
+test "an ability that counts the creatures blocking an attacker does not trigger when fewer block it"
+    given seat 1 battlefield: Test Bully x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bully against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bully with Test Wall
+    and all pass
+    then seat 1 life is 20
+
+test "an ability for exactly one blocker triggers for one blocker and not for two"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Brute with Test Wall
+    and all pass
+    then seat 1 life is 23
+
+test "an ability for exactly one blocker does not trigger for two blockers"
+    given seat 1 battlefield: Test Brute x1
+    and seat 2 battlefield: Test Squire x2
+    and seat 1 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Brute against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Brute with Test Squire x2
+    and all pass
+    then seat 1 life is 20
+
+test "a blocks ability for a kind of creature triggers only when the attacker has that kind when blockers are declared"
+    given seat 1 battlefield: Test Jackal x1, Test Ogre x1
+    and seat 2 battlefield: Test Hunter x2
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Jackal against seat 2 and Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Jackal with Test Hunter and Test Ogre with Test Hunter
+    and all pass
+    then seat 2 life is 24
+
+test "a creature put onto the battlefield blocking never blocked, so its blocks ability does not trigger"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Rescue x1
+    and seat 2 graveyard: Test Sentry x1
+    and seat 1 battlefield: Test Ogre x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Rescue targeting seat 2 "Test Sentry" and seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Sentry is blocking
+    and seat 2 life is 20
+
+test "a creature put onto the battlefield blocking ignores a restriction on blocking"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Rescue x1
+    and seat 2 graveyard: Test Plain x1
+    and seat 1 battlefield: Test Ogre x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Rescue targeting seat 2 "Test Plain" and seat 1 "Test Ogre"
+    and seat 2 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then Test Plain is blocking
+    and Test Ogre is blocked
+
+test "a declaration the blocker cannot make is illegal and leaves the question open"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Plain x1, Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 is refused blocking Test Ogre with Test Plain
+    and seat 2 is asked to declareblockers
+    when seat 2 blocks Test Ogre with Test Wall
+    then Test Ogre is blocked

@@ -142,6 +142,10 @@ pub struct PlayerState {
     pub bottom_done: bool,
     pub spells_cast_this_turn: usize,
     pub cards_drawn_this_turn: usize,
+    /// The dungeon cards the player owns outside the game, by card id (rule 309.2a).
+    pub dungeons_outside: Vec<String>,
+    /// How many dungeons the player has completed (rule 309.7).
+    pub dungeons_completed: u32,
 }
 
 impl PlayerState {
@@ -161,6 +165,8 @@ impl PlayerState {
             bottom_done: false,
             spells_cast_this_turn: 0,
             cards_drawn_this_turn: 0,
+            dungeons_outside: Vec::new(),
+            dungeons_completed: 0,
         }
     }
 }
@@ -205,6 +211,8 @@ pub struct Game {
     pub commanders: Vec<Vec<String>>,
     /// The companion each seat has outside the game (rule 702.139a).
     pub companions: Vec<Option<String>>,
+    /// The dungeon cards each seat started with outside the game (rule 309.2a).
+    pub outside: Vec<Vec<String>>,
     pub seed: u64,
     pub rng: Rng,
     pub catalog: Arc<dyn CardCatalog>,
@@ -232,8 +240,17 @@ pub struct Game {
     pub lands_arrived_this_turn: Vec<(String, usize, Qty)>,
     pub has_drawn_this_turn: bool,
     pub has_discarded_in_cleanup: bool,
+    /// Players hold priority in this cleanup step (rule 514.3a).
+    pub cleanup_priority: bool,
 
     pub attacks: Vec<AttackDeclaration>,
+    /// Creatures put onto the battlefield attacking, and attackers that reselect, waiting for
+    /// their controller to choose what they attack (rules 508.4 and 508.7).
+    pub pending_combat_entries: Vec<crate::combat_entry::PendingCombatEntry>,
+    /// The seats that declared attackers this turn (rule 508.6).
+    pub attacked_this_turn: Vec<usize>,
+    /// Which combat steps have begun this turn (rule 506.8).
+    pub combat_progress: crate::combat_timing::CombatProgress,
     pub blocks: Vec<BlockDeclaration>,
     pub combat_damage_events: Vec<CombatDamageEvent>,
     /// Whether the last change to the stack was an object resolving.
@@ -256,6 +273,12 @@ pub struct Game {
     pub pending_trigger: Option<crate::triggers::PendingTrigger>,
     pub continuous_effects: Vec<ContinuousEffectRecord>,
     pub effect_mismatches: Vec<String>,
+    /// Added and skipped turns, phases and steps (rules 500.7 to 500.11).
+    pub turn_plan: crate::turn_extra::TurnPlan,
+    /// For each seat, whether its top library card was revealed at the last check (rule 401.6).
+    pub top_was_revealed: Vec<bool>,
+    /// Cards just put into a library as one block, still to be arranged (rule 401.4).
+    pub pending_library_order: Option<(usize, Vec<GroupId>)>,
     pub replacement_effects: Vec<crate::replacement::ReplacementEffectRecord>,
     pub next_effect_id: u64,
     pub next_replacement_id: u64,
@@ -321,6 +344,7 @@ impl Clone for Game {
             decks: self.decks.clone(),
             commanders: self.commanders.clone(),
             companions: self.companions.clone(),
+            outside: self.outside.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
             catalog: Arc::clone(&self.catalog),
@@ -342,7 +366,11 @@ impl Clone for Game {
             lands_arrived_this_turn: self.lands_arrived_this_turn.clone(),
             has_drawn_this_turn: self.has_drawn_this_turn,
             has_discarded_in_cleanup: self.has_discarded_in_cleanup,
+            cleanup_priority: self.cleanup_priority,
             attacks: self.attacks.clone(),
+            pending_combat_entries: self.pending_combat_entries.clone(),
+            attacked_this_turn: self.attacked_this_turn.clone(),
+            combat_progress: self.combat_progress.clone(),
             blocks: self.blocks.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
@@ -360,6 +388,9 @@ impl Clone for Game {
             pending_trigger: self.pending_trigger.clone(),
             continuous_effects: self.continuous_effects.clone(),
             effect_mismatches: self.effect_mismatches.clone(),
+            turn_plan: self.turn_plan.clone(),
+            top_was_revealed: self.top_was_revealed.clone(),
+            pending_library_order: self.pending_library_order.clone(),
             replacement_effects: self.replacement_effects.clone(),
             next_effect_id: self.next_effect_id,
             next_replacement_id: self.next_replacement_id,
@@ -416,6 +447,7 @@ impl Game {
         for (seat, seat_deck) in seat_decks.iter().enumerate() {
             let deck = &seat_deck.main;
             let mut player = PlayerState::new(seat, config.starting_life.clone());
+            player.dungeons_outside = seat_deck.outside.clone();
 
             let mut counted: Vec<(ObjectState, Qty)> = Vec::new();
             for card_id in deck {
@@ -456,6 +488,7 @@ impl Game {
             decks: seat_decks.iter().map(|d| d.main.clone()).collect(),
             commanders: seat_decks.iter().map(|d| d.commanders.clone()).collect(),
             companions: seat_decks.iter().map(|d| d.companion.clone()).collect(),
+            outside: seat_decks.iter().map(|d| d.outside.clone()).collect(),
             seed,
             rng,
             catalog,
@@ -477,7 +510,11 @@ impl Game {
             lands_arrived_this_turn: Vec::new(),
             has_drawn_this_turn: false,
             has_discarded_in_cleanup: false,
+            cleanup_priority: false,
             attacks: Vec::new(),
+            pending_combat_entries: Vec::new(),
+            attacked_this_turn: Vec::new(),
+            combat_progress: Default::default(),
             blocks: Vec::new(),
             combat_damage_events: Vec::new(),
             stack_just_resolved: false,
@@ -495,6 +532,9 @@ impl Game {
             pending_trigger: None,
             continuous_effects: Vec::new(),
             effect_mismatches: Vec::new(),
+            turn_plan: Default::default(),
+            top_was_revealed: Vec::new(),
+            pending_library_order: None,
             replacement_effects: Vec::new(),
             next_effect_id: 1,
             next_replacement_id: 1,
@@ -792,6 +832,7 @@ impl Game {
                 }
             }
 
+            self.note_combat_progress();
             let step_request = match self.step {
                 Step::Untap => self.step_untap(),
                 Step::Upkeep => self.step_upkeep(),
@@ -948,6 +989,11 @@ impl Game {
             Decision::TakeCompanion { group_id } => self.apply_take_companion(group_id),
             Decision::ChooseCommandZone { move_it } => self.apply_choose_command_zone(move_it),
             Decision::ChooseLegend { keep } => self.apply_choose_legend(keep),
+            Decision::ChooseAttachment { target } => self.apply_choose_attachment(target),
+            Decision::ChooseAttackTarget { target } => self.apply_choose_attack_target(target),
+            Decision::OrderLibraryCards { order } => self.apply_order_library_cards(order),
+            Decision::ChooseDungeon { card_id } => self.apply_choose_dungeon(card_id),
+            Decision::ChooseRoom { room } => self.apply_choose_room(room),
             Decision::ChooseCopy { choice } => self.apply_choose_copy(choice),
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
             Decision::ChooseX { x_value } => self.apply_choose_x(x_value),

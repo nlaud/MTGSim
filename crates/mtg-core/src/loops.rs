@@ -127,6 +127,27 @@ fn remap_decision(
             choice: choice.as_ref().map(id),
         },
         Decision::ChooseLegend { keep } => Decision::ChooseLegend { keep: id(keep) },
+        Decision::ChooseAttachment { target } => Decision::ChooseAttachment { target: id(target) },
+        Decision::ChooseAttackTarget { target } => Decision::ChooseAttackTarget {
+            target: match target {
+                crate::combat::AttackTarget::Player(seat) => {
+                    crate::combat::AttackTarget::Player(*seat)
+                }
+                crate::combat::AttackTarget::Planeswalker(g) => {
+                    crate::combat::AttackTarget::Planeswalker(id(g))
+                }
+                crate::combat::AttackTarget::Battle(g) => {
+                    crate::combat::AttackTarget::Battle(id(g))
+                }
+            },
+        },
+        Decision::OrderLibraryCards { order } => Decision::OrderLibraryCards {
+            order: order.iter().map(&id).collect(),
+        },
+        Decision::ChooseDungeon { card_id } => Decision::ChooseDungeon {
+            card_id: card_id.clone(),
+        },
+        Decision::ChooseRoom { room } => Decision::ChooseRoom { room: *room },
         Decision::Discard { card_ids } => Decision::Discard {
             card_ids: card_ids.iter().map(id).collect(),
         },

@@ -419,8 +419,10 @@ impl Game {
                 Some(g)
             } else if let Some(g) = self.command.find(group_id) {
                 Some(g)
+            } else if let Some(g) = self.players[seat].hand.find(group_id) {
+                Some(g)
             } else {
-                self.players[seat].hand.find(group_id)
+                self.players[seat].library.find(group_id)
             }?;
             let ObjectKind::Card(card_id) = &group.state.kind else {
                 return None;
@@ -605,8 +607,10 @@ impl Game {
             Some(g)
         } else if let Some(g) = self.command.find(group_id) {
             Some(g)
+        } else if let Some(g) = self.players[seat].hand.find(group_id) {
+            Some(g)
         } else {
-            self.players[seat].hand.find(group_id)
+            self.players[seat].library.find(group_id)
         }
         .ok_or(DecisionError::ObjectNotFound(group_id.0))?;
 
@@ -645,7 +649,7 @@ impl Game {
                                 && main_phase
                                 && is_active
                                 && stack_empty
-                                && self.lands_played_this_turn < 1;
+                                && self.lands_played_this_turn < self.land_plays_allowed(seat);
                         }
                         let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
                         let is_instant = face.is_instant() || face.has_flash();
@@ -1139,6 +1143,13 @@ impl Game {
                 .split_off(spell_group_id, &Qty::ONE, new_split_id)
                 .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
             (sg, ZoneId::Command)
+        } else if self.players[seat].hand.find(spell_group_id).is_none() {
+            // The top card of the library, cast because of an effect (rule 401.5).
+            let sg = self.players[seat]
+                .library
+                .split_off(spell_group_id, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(spell_group_id.0))?;
+            (sg, ZoneId::Library(seat))
         } else {
             let sg = self.players[seat]
                 .hand
@@ -1166,10 +1177,24 @@ impl Game {
             self.record_commander_cast(seat, commander, &card_id);
         }
         stack_state.targets = targets;
+        // The card turns face up as it is cast, and the exile links no longer apply (rules
+        // 406.3a and 400.7).
+        stack_state.face_down = false;
+        // The caster controls the spell, whoever owns the card (rule 601.2a).
+        stack_state.controller = PlayerId(seat);
+        stack_state.exiled_with = None;
+        stack_state.may_cast_by = None;
         if let Some(ref pending) = self.pending_cast {
             stack_state.chosen_modes = pending.chosen_modes.clone();
             stack_state.x_value = pending.x_value.clone();
-            stack_state.cast_with_flashback = pending.is_flashback;
+            // Only a card cast for its flashback cost is exiled afterwards (rule 702.34a).
+            stack_state.cast_with_flashback = pending.is_flashback
+                && self.catalog.get(&card_id).is_some_and(|d| {
+                    d.face
+                        .alternative_costs
+                        .iter()
+                        .any(|c| matches!(c, Cost::Flashback(_)))
+                });
             stack_state.kicker_paid = pending.kicker_paid;
             stack_state.current_face = pending.face_index.unwrap_or(0);
             stack_state.is_fused = pending.is_fused;
@@ -1187,6 +1212,7 @@ impl Game {
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
+        self.apply_spell_cast_static_grants(new_gid);
         self.trigger_ward(new_gid);
         self.stack_just_resolved = false;
 
@@ -1784,15 +1810,24 @@ impl Game {
                 .hand
                 .find(group_id)
                 .or_else(|| {
-                    self.exile
-                        .find(group_id)
-                        .filter(|g| g.state.on_an_adventure && g.state.owner == PlayerId(seat))
+                    self.exile.find(group_id).filter(|g| {
+                        (g.state.on_an_adventure && g.state.owner == PlayerId(seat))
+                            || g.state.may_cast_by == Some(seat)
+                    })
                 })
                 // A commander is cast from the command zone (rule 903.8).
                 .or_else(|| {
                     self.command
                         .find(group_id)
                         .filter(|g| g.state.commander.is_some() && g.state.owner == PlayerId(seat))
+                })
+                // The top card of the library, when an effect lets the seat cast it (rule 401.5).
+                .or_else(|| {
+                    self.players[seat]
+                        .library
+                        .runs
+                        .first()
+                        .filter(|g| g.id == group_id)
                 })
                 .and_then(|g| match &g.state.kind {
                     ObjectKind::Card(id) => Some(id.clone()),

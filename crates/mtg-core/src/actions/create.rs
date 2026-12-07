@@ -14,7 +14,7 @@ impl Game {
         eff: &Effect,
         controller: usize,
         context: &mut ResolutionContext,
-        _step_res: &mut StepResult,
+        step_res: &mut StepResult,
     ) {
         let Effect::CreateToken {
             count,
@@ -75,11 +75,28 @@ impl Game {
                     }),
                 copy_art: None,
             };
+            let ev_start = self.game_events.len();
             self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                 seat: p,
                 definition: token_def,
                 qty: cnt.clone(),
             });
+            for ev in &self.game_events[ev_start..] {
+                if let crate::events::GameEventKind::TokenCreated { object, .. } = ev.kind
+                    && let Some(g) = self.battlefield.find(object)
+                {
+                    step_res.objects.push(crate::resolution::StepResultItem {
+                        group_id: object,
+                        qty: ev.qty.clone(),
+                        snapshot: crate::zone::ObjectSnapshot {
+                            old_group_id: object,
+                            state: g.state.clone(),
+                            zone: crate::zone::ZoneId::Battlefield,
+                            types: None,
+                        },
+                    });
+                }
+            }
         }
     }
 
@@ -88,7 +105,7 @@ impl Game {
         eff: &Effect,
         controller: usize,
         context: &mut ResolutionContext,
-        _step_res: &mut StepResult,
+        step_res: &mut StepResult,
     ) {
         let Effect::CreateTokenCopy {
             target: _,
@@ -165,11 +182,28 @@ impl Game {
                         }),
                         copy_art: copied_art.clone().map(Box::new),
                     };
+                    let ev_start = self.game_events.len();
                     self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                         seat: p,
                         definition: token_def,
                         qty: total_cnt.clone(),
                     });
+                    for ev in &self.game_events[ev_start..] {
+                        if let crate::events::GameEventKind::TokenCreated { object, .. } = ev.kind
+                            && let Some(g) = self.battlefield.find(object)
+                        {
+                            step_res.objects.push(crate::resolution::StepResultItem {
+                                group_id: object,
+                                qty: ev.qty.clone(),
+                                snapshot: crate::zone::ObjectSnapshot {
+                                    old_group_id: object,
+                                    state: g.state.clone(),
+                                    zone: crate::zone::ZoneId::Battlefield,
+                                    types: None,
+                                },
+                            });
+                        }
+                    }
                 }
             }
         }

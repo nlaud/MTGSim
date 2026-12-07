@@ -421,3 +421,18 @@ impl OrderedZone {
         result
     }
 }
+
+impl crate::game::Game {
+    /// Rule 400.4a: an instant or sorcery card (a kindred one too) can never enter the
+    /// battlefield, so an effect that would put it there leaves it in its previous zone.
+    pub fn card_cannot_enter_battlefield(&self, state: &ObjectState) -> bool {
+        use mtg_ir::card_type::CardType;
+        self.get_card_def(&state.kind).is_some_and(|def| {
+            let types = &def.active_face(state).card_types;
+            (types.contains(&CardType::Instant) || types.contains(&CardType::Sorcery))
+                && types
+                    .iter()
+                    .all(|t| matches!(t, CardType::Instant | CardType::Sorcery | CardType::Kindred))
+        })
+    }
+}

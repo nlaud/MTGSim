@@ -262,6 +262,35 @@ impl Game {
                 }
             }
 
+            // Rule 309.6: a dungeon whose marker is on its bottommost room is removed.
+            if self.remove_finished_dungeons() {
+                changed = true;
+            }
+
+            // Rule 303.4f: an Aura that entered without being cast is attached as it enters.
+            if self.settle_unattached_aura() {
+                if self.pending_request.is_some() {
+                    return None;
+                }
+                changed = true;
+            }
+
+            // Rules 508.4 and 508.7: creatures put onto the battlefield attacking, and
+            // attackers that reselect, choose what they attack.
+            if self.settle_combat_entries() {
+                if self.pending_request.is_some() {
+                    return None;
+                }
+                changed = true;
+            }
+
+            self.settle_library_top_identity();
+
+            // Rule 401.4: the owner arranges cards put into a library together.
+            if self.settle_library_order() {
+                return None;
+            }
+
             // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
                 let is_aura = self
@@ -302,29 +331,78 @@ impl Game {
                 }
             }
 
-            // Rule 704.5n & Rule 301.5c: Equipment attached to illegal permanent or controller changed becomes unattached
+            // Rule 303.7a: if a permanent has more than one Role controlled by the
+            // same player attached to it, each except the newest goes to the graveyard.
+            {
+                let mut roles: Vec<(GroupId, GroupId, usize)> = Vec::new();
+                for group in &self.battlefield.groups {
+                    if let Some(target) = group.state.attached_to
+                        && self
+                            .compute_characteristics(group)
+                            .subtypes
+                            .iter()
+                            .any(|s| s.eq_ignore_ascii_case("Role"))
+                    {
+                        roles.push((group.id, target, self.effective_controller(group)));
+                    }
+                }
+                for &(id, target, controller) in &roles {
+                    let newer_exists =
+                        roles
+                            .iter()
+                            .any(|&(other, other_target, other_controller)| {
+                                other > id
+                                    && other_target == target
+                                    && other_controller == controller
+                            });
+                    if newer_exists && let Some(group) = self.battlefield.find(id) {
+                        dead_groups.push((group.id, group.qty.clone(), group.state.clone()));
+                    }
+                }
+            }
+
+            // Rule 704.5n & Rule 301.5c: Equipment attached to an illegal permanent becomes unattached
             let mut unattach_equip = Vec::new();
             for group in &self.battlefield.groups {
-                let is_equipment = self
-                    .compute_characteristics(group)
-                    .subtypes
+                let group_chars = self.compute_characteristics(group);
+                let subtypes = group_chars.subtypes;
+                let is_equipment = subtypes.iter().any(|s| s.eq_ignore_ascii_case("Equipment"));
+                let is_fortification = subtypes
                     .iter()
-                    .any(|s| s.eq_ignore_ascii_case("Equipment"));
-                if is_equipment {
+                    .any(|s| s.eq_ignore_ascii_case("Fortification"));
+                if is_equipment || is_fortification {
                     if let Some(target_gid) = group.state.attached_to {
+                        // Rule 301.5c: an Equipment that is also a creature cannot stay attached.
                         let unattach = match self.battlefield.find(target_gid) {
                             None => true,
+                            Some(_)
+                                if is_equipment
+                                    && group_chars.card_types.contains(&CardType::Creature) =>
+                            {
+                                true
+                            }
                             Some(target_group) => {
                                 let chars = self.compute_characteristics(target_group);
-                                let eq_chars = self.compute_characteristics(group);
-                                !chars.card_types.contains(&CardType::Creature)
-                                    || chars.controller != eq_chars.controller
+                                // Rule 301.5d: a change of control of either object keeps the attachment.
+                                !chars.card_types.contains(&if is_fortification {
+                                    CardType::Land
+                                } else {
+                                    CardType::Creature
+                                })
                             }
                         };
                         if unattach {
                             unattach_equip.push((group.id, group.qty.clone()));
                         }
                     }
+                } else if group.state.attached_to.is_some()
+                    && !subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
+                    && self
+                        .get_card_def(&group.state.kind)
+                        .is_none_or(|d| d.active_face(&group.state).enchant_filter.is_none())
+                {
+                    // Rule 704.5n / 303.4h: non-Aura/Equipment/Fortification permanent cannot stay attached.
+                    unattach_equip.push((group.id, group.qty.clone()));
                 }
             }
             for (eq_id, qty) in unattach_equip {
@@ -572,8 +650,42 @@ impl Game {
     /// Rule 511.3: as the combat phase ends, creatures stop attacking and blocking, and the
     /// combat damage of this combat is history.
     pub(crate) fn end_combat(&mut self) {
+        // Effects that last until end of combat end with the combat phase (rule 500.5a).
+        use mtg_ir::continuous::{ContinuousModification, EffectDuration};
+        let expired: Vec<(crate::continuous::EffectId, bool)> = self
+            .continuous_effects
+            .iter()
+            .filter(|e| e.duration == EffectDuration::UntilEndOfCombat)
+            .map(|e| {
+                (
+                    e.id,
+                    matches!(e.modification, ContinuousModification::ChangeController(_)),
+                )
+            })
+            .collect();
+        self.continuous_effects
+            .retain(|e| e.duration != EffectDuration::UntilEndOfCombat);
+        self.replacement_effects
+            .retain(|e| e.duration != EffectDuration::UntilEndOfCombat);
+        if !expired.is_empty() {
+            for g in &mut self.battlefield.groups {
+                if g.state
+                    .applied_effects
+                    .iter()
+                    .any(|id| expired.iter().any(|(e, control)| e == id && *control))
+                {
+                    g.state.summoning_sick = true;
+                }
+                g.state
+                    .applied_effects
+                    .retain(|id| !expired.iter().any(|(e, _)| e == id));
+            }
+            self.bump_characteristics_generation();
+        }
         for g in &mut self.battlefield.groups {
             g.state.attacking = None;
+            g.state.last_defender = None;
+            g.state.had_to_attack = false;
             g.state.blocking = None;
         }
         self.attacks.clear();
@@ -823,6 +935,7 @@ impl Game {
             seat: att_seat,
             legal_attackers,
             mut defenders,
+            mut attack_costs,
         }) = self.pending_request.take()
         {
             defenders.retain(|d| match d {
@@ -837,10 +950,12 @@ impl Game {
                     .and_then(|g| g.state.protector)
                     .is_some_and(|p| p != seat),
             });
+            attack_costs.retain(|(d, _)| defenders.contains(d));
             self.pending_request = Some(DecisionRequest::DeclareAttackers {
                 seat: att_seat,
                 legal_attackers,
                 defenders,
+                attack_costs,
             });
         }
 

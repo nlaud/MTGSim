@@ -7,7 +7,12 @@ import type { Qty } from "./Qty";
 /**
  * A player's state visible from a specific seat.
  */
-export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, graveyard: Array<GroupView>, 
+export type PlayerSeatView = { seat: number, life: Qty, manaPool: ManaPool, handCount: Qty, hand: Array<GroupView> | null, libraryCount: Qty, 
+/**
+ * The top card of the library when an effect has its player play with it revealed
+ * (rule 401.5).
+ */
+libraryTop: GroupView | null, graveyard: Array<GroupView>, 
 /**
  * The cards outside the hand this player has a way to cast, such as a card with flashback
  * in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it

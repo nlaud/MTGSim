@@ -1,0 +1,24 @@
+rule 510.1
+rule 510.1e
+title The damage assignment of every attacker is checked together, so one illegal division makes the whole assignment illegal
+
+card "Test Ogre" {2}{R} Creature - Ogre 4/4
+card "Test Troll" {2}{G} Creature - Troll 3/3
+card "Test Squire" {W} Creature - Human 2/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Pup" {G} Creature - Hound 1/1
+card "Test Rock" {1} Creature - Golem 0/5
+
+test "one illegal division among legal ones refuses the whole assignment and leaves the question unchanged"
+    given seat 1 battlefield: Test Ogre x1, Test Troll x1
+    and seat 2 battlefield: Test Squire x1, Test Wall x1, Test Pup x1, Test Rock x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2 and Test Troll against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Squire and Test Ogre with Test Wall and Test Troll with Test Pup and Test Troll with Test Rock
+    then seat 1 is refused dividing damage "Test Ogre": "Test Squire" 1*0, "Test Wall" 1*4 and "Test Troll": "Test Pup" 1*0, "Test Rock" 1*2
+    when seat 1 divides damage "Test Ogre": "Test Squire" 1*0, "Test Wall" 1*4 and "Test Troll": "Test Pup" 1*1, "Test Rock" 1*2
+    and all pass
+    then seat 2 graveyard has Test Pup x1
+    and seat 2 battlefield has Test Rock x1

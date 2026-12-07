@@ -189,7 +189,9 @@ pub enum ScenarioCmd {
     /// One declaration of attackers: each attack names the attacker, how many of its pile
     /// attack, and the seat they attack.
     Attack {
-        attacks: Vec<(String, i64, usize)>,
+        /// Attacker name, quantity, defending seat and, when a planeswalker or battle is attacked,
+        /// the name of that permanent.
+        attacks: Vec<(String, i64, usize, Option<String>)>,
         /// The engine must refuse this declaration, and the game waits for another one.
         refused: bool,
     },
@@ -232,11 +234,83 @@ pub enum ScenarioCmd {
     },
     /// The engine must refuse to cancel the pending question: it is a mandatory choice.
     ExpectCancelRefused,
+    /// What a seat sees of another seat's hand: `Some(n)` for n hidden cards, or the card names.
+    ExpectSeenHand {
+        viewer: usize,
+        owner: usize,
+        hidden: Option<i64>,
+        names: Vec<String>,
+    },
+    /// What a seat sees of the exile zone: card names, and "a face-down card" for each card
+    /// that is exiled face down.
+    ExpectSeenExile {
+        viewer: usize,
+        names: Vec<String>,
+    },
+    /// What a seat sees of a library: only its size.
+    ExpectSeenLibrary {
+        viewer: usize,
+        owner: usize,
+        count: i64,
+    },
+    /// The wrapped step is refused by the engine and leaves the question unchanged.
+    ExpectRefused(Box<ScenarioCmd>),
     /// What an entering permanent copies: a permanent of the seat, or nothing.
     ChooseCopy(Option<(usize, String)>),
     /// The legendary permanent to keep under the legend rule, as `keep legend 2`: the second
     /// pile the question offers, counting from 1.
     KeepLegend(usize),
+    /// The permanent an Aura that entered without being cast enchants, as
+    /// `enchants seat 1 "Name"`.
+    ChooseAttachment(usize, String),
+    /// What a creature put onto the battlefield attacking attacks: a seat, or a planeswalker or
+    /// battle of that seat, as `chooses to attack seat 2 "Name"`.
+    ChooseAttackTarget(usize, Option<String>),
+    /// A permanent's place in combat, as `Name is attacking seat 2`, `is not attacking`,
+    /// `is blocking`, `is blocked` or `is unblocked`.
+    ExpectCombatState {
+        name: String,
+        state: String,
+        defender: Option<usize>,
+    },
+    /// The order of cards put into a library together, top first, as
+    /// `arranges the library as "A", "B"` (rule 401.4).
+    OrderLibrary(Vec<String>),
+    /// The top cards of a library, in order, as `seat 1 library starts with "A", "B"`.
+    ExpectLibraryTop {
+        seat: usize,
+        names: Vec<String>,
+    },
+    /// Notes which object is on top of a library, as `remember seat 1 library top`.
+    RememberLibraryTop(usize),
+    /// Whether the top of a library is the object noted before, as
+    /// `seat 1 library top is the same object` or `is a new object`.
+    ExpectLibraryTopObject {
+        seat: usize,
+        same: bool,
+    },
+    /// What a seat sees of the top card of a library: its name when it is revealed, or
+    /// nothing, as `seat 2 sees seat 1 library top as "Name"` or `as hidden`.
+    ExpectSeenLibraryTop {
+        viewer: usize,
+        owner: usize,
+        name: Option<String>,
+    },
+    /// The dungeon card to bring into the game, by name.
+    ChooseDungeon(String),
+    /// The room to move the venture marker into, by name.
+    ChooseRoom(String),
+    /// A seat owns a dungeon card in the command zone with its marker in a room (dungeon name,
+    /// room name), or owns none.
+    ExpectDungeon {
+        seat: usize,
+        dungeon: Option<(String, String)>,
+    },
+    /// A seat has completed this many dungeons (rule 309.7).
+    ExpectDungeonsCompleted {
+        seat: usize,
+        count: u32,
+    },
     ChooseColor(String),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
@@ -349,6 +423,8 @@ pub enum ScenarioCmd {
         seat: usize,
         kind: String,
     },
+    /// The game is in this step, as `the step is endofcombat`.
+    ExpectStep(String),
     ExpectPowerToughnessAnySeat {
         name: String,
         power: i32,
@@ -519,7 +595,7 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
                     .map(|m| m.as_str().parse::<usize>())
                     .transpose()?
                     .unwrap_or(2);
-                attacks.push((name, qty, defender_seat));
+                attacks.push((name, qty, defender_seat, None));
             }
             cmds.push(ScenarioCmd::Attack { attacks, refused });
             continue;

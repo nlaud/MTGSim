@@ -23,4 +23,9 @@ artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: n
  * The designation stays with the card through every zone change, and a copy of the card
  * never has it (rule 903.3d).
  */
-commander: number | null, };
+commander: number | null, 
+/**
+ * For a dungeon card in the command zone: the room the venture marker is in, as an index
+ * into the rooms of the card (rule 309.4).
+ */
+ventureRoom: number | null, };

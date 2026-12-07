@@ -1,0 +1,14 @@
+rule 513.1a
+title An ability printed with the old at end of turn wording triggers at the beginning of the end step
+
+card "Test Dusk" {1} Artifact: At end of turn, you gain 2 life.
+
+test "an ability that says at end of turn triggers at the beginning of the end step"
+    given seat 1 battlefield: Test Dusk x1
+    and seat 1 life: 20
+    given turn 1 main2, seat 1
+    when all pass
+    then seat 1 life is 20
+    and the step is endstep
+    when all pass
+    then seat 1 life is 22

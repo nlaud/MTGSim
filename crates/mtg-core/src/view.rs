@@ -165,6 +165,10 @@ pub struct PlayerSeatView {
     pub hand_count: Qty,
     pub hand: Option<Vec<GroupView>>,
     pub library_count: Qty,
+    /// The top card of the library when an effect has its player play with it revealed
+    /// (rule 401.5).
+    #[serde(default)]
+    pub library_top: Option<GroupView>,
     pub graveyard: Vec<GroupView>,
     /// The cards outside the hand this player has a way to cast, such as a card with flashback
     /// in the graveyard or an Adventure card on an adventure in exile (rule 601.2a), whether it
@@ -200,6 +204,9 @@ pub struct SeatView {
     /// format has that rule.
     #[serde(default)]
     pub commander_damage_limit: Option<Qty>,
+    /// The dungeon cards in the command zone with their venture markers (rule 309.4).
+    #[serde(default)]
+    pub dungeons: Vec<crate::dungeon::DungeonView>,
     /// The revealed companions that wait outside the game (rule 702.139a).
     #[serde(default)]
     pub outside_game: Vec<GroupView>,
@@ -277,6 +284,9 @@ pub struct FullView {
     /// format has that rule.
     #[serde(default)]
     pub commander_damage_limit: Option<Qty>,
+    /// The dungeon cards in the command zone with their venture markers (rule 309.4).
+    #[serde(default)]
+    pub dungeons: Vec<crate::dungeon::DungeonView>,
     /// The revealed companions that wait outside the game (rule 702.139a).
     #[serde(default)]
     pub outside_game: Vec<Group>,
@@ -331,6 +341,7 @@ impl Game {
                     None
                 },
                 library_count: p.library.total_count(),
+                library_top: self.revealed_library_top(p.seat).map(GroupView::from_group),
                 graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
@@ -373,6 +384,7 @@ impl Game {
                 .collect(),
             commanders: self.commander_views(),
             commander_damage_limit: self.commander_damage_limit(),
+            dungeons: self.dungeon_views(),
             outside_game: self
                 .outside_game
                 .groups
@@ -446,6 +458,7 @@ impl Game {
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
             commander_damage_limit: self.commander_damage_limit(),
+            dungeons: self.dungeon_views(),
             outside_game: self.outside_game.groups.clone(),
             combat_damage_events: self.combat_damage_events.clone(),
             stack_just_resolved: self.stack_just_resolved,
@@ -624,6 +637,7 @@ impl Game {
             decks: self.decks.clone(),
             commanders: self.commanders.clone(),
             companions: self.companions.clone(),
+            outside: self.outside.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),
         }

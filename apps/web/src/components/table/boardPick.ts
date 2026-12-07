@@ -1,3 +1,4 @@
+import type { AttackTarget } from '../../generated/AttackTarget';
 import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { Qty } from '../../generated/Qty';
@@ -12,6 +13,9 @@ import { describeFilter } from './targetPrompt';
 export type BoardPick =
   | { kind: 'copy'; candidates: GroupId[] }
   | { kind: 'legend'; candidates: GroupId[]; name: string }
+  | { kind: 'attachment'; candidates: GroupId[] }
+  | { kind: 'attackTarget'; candidates: GroupId[]; seats: number[] }
+  | { kind: 'room'; candidates: GroupId[]; dungeon: GroupId; rooms: number[] }
   | { kind: 'sacrifice'; candidates: GroupId[]; max: Map<GroupId, Qty>; count: Qty; what: string }
   | {
       kind: 'crew';
@@ -31,6 +35,18 @@ export function boardPickOf(request: DecisionRequest | null | undefined): BoardP
       return { kind: 'copy', candidates: request.candidates };
     case 'chooseLegend':
       return { kind: 'legend', candidates: request.options, name: request.name };
+    case 'chooseAttachment':
+      return { kind: 'attachment', candidates: request.options };
+    case 'chooseAttackTarget':
+      // The players are picked on their own panels, the planeswalkers and battles on the table.
+      return {
+        kind: 'attackTarget',
+        candidates: request.options.flatMap((o) => (o.kind === 'player' ? [] : [o.value])),
+        seats: request.options.flatMap((o) => (o.kind === 'player' ? [o.value] : [])),
+      };
+    case 'chooseRoom':
+      // The rooms are on the dungeon card, not battlefield permanents, so nothing is a candidate.
+      return { kind: 'room', candidates: [], dungeon: request.dungeon, rooms: request.options };
     case 'chooseSacrifice':
       return {
         kind: 'sacrifice',
@@ -51,6 +67,25 @@ export function boardPickOf(request: DecisionRequest | null | undefined): BoardP
       return null;
   }
 }
+
+/**
+ * The generic mana the declared attackers cost in all: each creature pays what attacking its
+ * defender asks (rules 508.1h to 508.1j).
+ */
+export function attackCostOf(
+  costs: readonly (readonly [AttackTarget, number])[],
+  attacks: ReadonlyMap<GroupId, { qty: Qty; defender: AttackTarget }>,
+): number {
+  let total = 0;
+  for (const { qty, defender } of attacks.values()) {
+    const each = costs.find(([target]) => sameTarget(target, defender))?.[1] ?? 0;
+    total += each * Number(qty);
+  }
+  return total;
+}
+
+const sameTarget = (a: AttackTarget, b: AttackTarget): boolean =>
+  a.kind === b.kind && a.value === b.value;
 
 const sum = (picked: Picked, weight: (id: GroupId) => bigint = () => 1n): bigint =>
   [...picked].reduce((total, [id, qty]) => total + BigInt(qty) * weight(id), 0n);
@@ -91,6 +126,12 @@ export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): st
   switch (pick.kind) {
     case 'copy':
       return `Choose a permanent for ${sourceName || 'it'} to copy`;
+    case 'attachment':
+      return 'Choose what the Aura enchants';
+    case 'attackTarget':
+      return 'Choose a player or permanent for the creature to attack';
+    case 'room':
+      return 'Choose the next room of the dungeon';
     case 'legend':
       return `Legend rule: choose the ${pick.name} to keep`;
     case 'sacrifice':

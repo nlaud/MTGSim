@@ -4,6 +4,15 @@ use crate::obj_ref::{Cmp, CounterKind, ObjRef, PlayerRef, Value};
 use crate::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
+/// The number of creatures that block an attacker, for abilities that count them (rule 509.3e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct BlockerCount {
+    pub min: u32,
+    pub max: Option<u32>,
+}
+
 /// A triggered ability (rule 603).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +57,10 @@ pub enum StepPattern {
     EndOfCombat,
     BeginningOfPostCombatMain,
     BeginningOfEndStep,
+    /// The first main phase of the turn, counting every main phase of the turn (rule 505.1b).
+    BeginningOfFirstMain,
+    /// The second main phase of the turn, counting every main phase of the turn (rule 505.1b).
+    BeginningOfSecondMain,
 }
 
 /// Filter on a player for triggers.
@@ -101,6 +114,13 @@ pub enum Condition {
         target: ObjRef,
         counter: CounterKind,
     },
+    /// "if it was kicked" (rules 400.7d, 702.33).
+    WasKicked,
+    /// "if you attacked this turn": the controller declared attackers this turn (rule 508.6).
+    AttackedThisTurn,
+    /// "if it had to attack": an effect required the source to attack when attackers were
+    /// declared (rule 506.7).
+    HadToAttack,
 }
 
 /// Pattern matching a game event.
@@ -145,6 +165,9 @@ pub enum EventPattern {
     BecomesBlocked {
         attacker: Filter,
         blocker: Option<Filter>,
+        /// How many creatures must block it for the ability to trigger (rule 509.3e).
+        #[serde(default)]
+        count: Option<BlockerCount>,
     },
     DealsDamage {
         source: Filter,
@@ -255,6 +278,13 @@ pub enum EventPattern {
     },
     Proliferate {
         player: PlayerFilter,
+    },
+    /// Attackers were declared (rules 508.3b to 508.3e). It happens once for each declaration
+    /// that has an attacker of a matching player, and once for each matching defending player
+    /// when `defender` is set.
+    AttackDeclared {
+        attacker: PlayerFilter,
+        defender: Option<PlayerFilter>,
     },
 }
 

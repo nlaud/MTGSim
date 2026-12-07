@@ -175,6 +175,38 @@ describe('PassPriorityControl', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('shows what the declared attackers cost to attack', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareAttackers
+        attackCount="2"
+        attackCost={4}
+        onConfirmAttackers={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Declare attackers (pay 4)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Attack (2) and pay 4' })).toBeTruthy();
+  });
+
+  it('shows what the declared blockers cost to block', () => {
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isDeclareBlockers
+        blockCount="1"
+        blockCost={1}
+        onConfirmBlockers={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Declare blockers (pay 1)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Block (1) and pay 1' })).toBeTruthy();
+  });
+
   it('shows Keep and Mulligan in place of Pass priority, and keeps on Space', () => {
     const onKeep = vi.fn();
     const onMulligan = vi.fn();

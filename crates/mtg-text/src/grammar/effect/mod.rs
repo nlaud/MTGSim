@@ -3,12 +3,17 @@
 //! The verb families live in the sibling files.
 
 pub mod clause;
+pub mod combat_entry;
+pub mod combat_timing;
 pub mod counters;
+pub mod exile_link;
 pub mod grant;
+pub mod library;
 pub mod mana;
 pub mod pump;
 pub mod subject;
 pub mod token;
+pub mod turn_structure;
 
 use crate::ast::*;
 use crate::error::ParseError;
@@ -61,7 +66,12 @@ pub(crate) fn parse_restrictions(
         if stream.match_word("only") {
             let mut matched_any = false;
             loop {
-                if stream.match_word("as") && stream.match_word("a") && stream.match_word("sorcery")
+                if let Some(timing) = combat_timing::parse_combat_timing(stream) {
+                    restrictions.push(mtg_ir::ability::ActivationRestriction::CombatTiming(timing));
+                    matched_any = true;
+                } else if stream.match_word("as")
+                    && stream.match_word("a")
+                    && stream.match_word("sorcery")
                 {
                     restrictions.push(mtg_ir::ability::ActivationRestriction::SorcerySpeed);
                     matched_any = true;

@@ -625,6 +625,33 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseLegend { keep });
             }
         }
+        DecisionRequest::ChooseAttachment { options, .. } => {
+            for &target in options {
+                raw.push(Decision::ChooseAttachment { target });
+            }
+        }
+        DecisionRequest::ChooseAttackTarget { options, .. } => {
+            for &target in options {
+                raw.push(Decision::ChooseAttackTarget { target });
+            }
+        }
+        DecisionRequest::OrderLibraryCards { cards, .. } => {
+            raw.push(Decision::OrderLibraryCards {
+                order: cards.clone(),
+            });
+        }
+        DecisionRequest::ChooseDungeon { options, .. } => {
+            for card_id in options {
+                raw.push(Decision::ChooseDungeon {
+                    card_id: card_id.clone(),
+                });
+            }
+        }
+        DecisionRequest::ChooseRoom { options, .. } => {
+            for &room in options {
+                raw.push(Decision::ChooseRoom { room });
+            }
+        }
         DecisionRequest::ChooseCommandZone { .. } => {
             raw.push(Decision::ChooseCommandZone { move_it: true });
             raw.push(Decision::ChooseCommandZone { move_it: false });
@@ -643,6 +670,11 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             | DecisionRequest::ChooseReplacement { .. }
             | DecisionRequest::OrderTriggers { .. }
             | DecisionRequest::ChooseLegend { .. }
+            | DecisionRequest::ChooseAttachment { .. }
+            | DecisionRequest::ChooseAttackTarget { .. }
+            | DecisionRequest::OrderLibraryCards { .. }
+            | DecisionRequest::ChooseDungeon { .. }
+            | DecisionRequest::ChooseRoom { .. }
             | DecisionRequest::ChooseCommandZone { .. }
             | DecisionRequest::ChooseCopy { .. }
     );
@@ -1111,6 +1143,41 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             let list: Vec<Decision> = options
                 .iter()
                 .map(|&keep| Decision::ChooseLegend { keep })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::OrderLibraryCards { cards, .. } => {
+            Box::new(std::iter::once(Decision::OrderLibraryCards {
+                order: cards.clone(),
+            }))
+        }
+        DecisionRequest::ChooseAttachment { options, .. } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|&target| Decision::ChooseAttachment { target })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseAttackTarget { options, .. } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|&target| Decision::ChooseAttackTarget { target })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseDungeon { options, .. } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|card_id| Decision::ChooseDungeon {
+                    card_id: card_id.clone(),
+                })
+                .collect();
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseRoom { options, .. } => {
+            let list: Vec<Decision> = options
+                .iter()
+                .map(|&room| Decision::ChooseRoom { room })
                 .collect();
             Box::new(list.into_iter())
         }

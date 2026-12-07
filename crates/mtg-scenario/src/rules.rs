@@ -114,6 +114,12 @@ static RE_ZONE_EMPTY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^seat\s+(\d+)\s+(battlefield|hand|graveyard|library|exile|stack)\s+is\s+empty$"#)
         .unwrap()
 });
+static RE_COMBAT_STATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^("[^"]+"|.+?)\s+is\s+(not\s+)?(attacking|blocking|blocked|unblocked)(?:\s+seat\s+(\d+))?$"#,
+    )
+    .unwrap()
+});
 static RE_TAPPED_CARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^(?:seat\s+(\d+)\s+)?("([^"]+)"|.+?)\s+is\s+tapped$"#).unwrap());
 static RE_UNTAPPED_CARD: LazyLock<Regex> = LazyLock::new(|| {
@@ -138,6 +144,13 @@ static RE_CANNOT_BLOCK: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RE_ASKED_TO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+is\s+asked\s+to\s+(.+)$"#).unwrap());
+static RE_DUNGEON_IS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat\s+(\d+)\s+dungeon is\s+(.+?)\s+in room\s+(.+)$"#).unwrap()
+});
+static RE_NO_DUNGEON: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+has no dungeon$"#).unwrap());
+static RE_COMPLETED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+has completed\s+(\d+)\s+dungeons?$"#).unwrap());
 static RE_LOST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+has\s+lost$"#).unwrap());
 static RE_SUBJECT: LazyLock<Regex> =
@@ -327,20 +340,28 @@ fn parse_attack_sentence(seat: usize, body: &str, refused: bool) -> Result<Scena
     for part in body.trim().split(" and ") {
         let mut p = part.trim();
         let mut defender = default_def;
+        let mut defender_object = None;
         if let Some((left, def_str)) = p
             .rsplit_once(" against seat ")
             .or_else(|| p.rsplit_once(" defender seat "))
             .or_else(|| p.rsplit_once(" defender "))
         {
             p = left.trim();
-            defender = def_str.trim().parse::<usize>()?;
+            // `against seat 2 "Test Walker"` attacks a planeswalker or battle of that seat.
+            let def_str = def_str.trim();
+            let (seat_text, object) = match def_str.split_once(' ') {
+                Some((seat_text, object)) => (seat_text, Some(bare_name(object.trim()))),
+                None => (def_str, None),
+            };
+            defender = seat_text.parse::<usize>()?;
+            defender_object = object;
         }
         let (name_part, qty) = if let Some((left, qty_str)) = p.rsplit_once(" x") {
             (left.trim(), qty_str.trim().parse::<i64>()?)
         } else {
             (p, 1i64)
         };
-        attacks.push((bare_name(name_part), qty, defender));
+        attacks.push((bare_name(name_part), qty, defender, defender_object));
     }
     Ok(as_seat(seat, ScenarioCmd::Attack { attacks, refused }))
 }
@@ -448,6 +469,15 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(cmd) = parse_cast_sentence(seat, verb)? {
         return Ok(Some(cmd));
     }
+    if verb == "declares no attackers" {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::Attack {
+                attacks: Vec::new(),
+                refused: false,
+            },
+        )));
+    }
     if let Some(caps) = RE_ATTACKS.captures(verb) {
         return Ok(Some(parse_attack_sentence(seat, &caps[1], false)?));
     }
@@ -496,6 +526,29 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChooseCopy(Some((seat, name))),
             _ => return Err(anyhow!("Expected `copies seat N \"Name\"`")),
         }
+    } else if let Some(text) = with_text("enchants ") {
+        let (targets, _) = parse_cast_args(&format!("target {text}"))?;
+        match targets.into_iter().next() {
+            Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChooseAttachment(seat, name),
+            _ => return Err(anyhow!("Expected `enchants seat N \"Name\"`")),
+        }
+    } else if let Some(text) = with_text("chooses to attack ") {
+        let (targets, _) = parse_cast_args(&format!("target {text}"))?;
+        match targets.into_iter().next() {
+            Some(TargetArg::Object { seat, name }) => {
+                ScenarioCmd::ChooseAttackTarget(seat, Some(name))
+            }
+            Some(TargetArg::Player(seat)) => ScenarioCmd::ChooseAttackTarget(seat, None),
+            None => return Err(anyhow!("Expected `chooses to attack seat N [\"Name\"]`")),
+        }
+    } else if with_text("remembers the library top").is_some() {
+        ScenarioCmd::RememberLibraryTop(seat)
+    } else if let Some(text) = with_text("arranges the library as ") {
+        ScenarioCmd::OrderLibrary(text.split(',').map(bare_name).collect())
+    } else if let Some(name) = with_text("chooses the dungeon ") {
+        ScenarioCmd::ChooseDungeon(bare_name(name))
+    } else if let Some(name) = with_text("chooses the room ") {
+        ScenarioCmd::ChooseRoom(bare_name(name))
     } else if let Some(n) = with_text("keeps legend ") {
         ScenarioCmd::KeepLegend(n.parse::<usize>()?)
     } else if let Some(names) = with_text("discards ") {
@@ -556,6 +609,69 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         return Ok(None);
     };
     let seat = caps[1].parse::<usize>()?;
+    // `seat 1 sees seat 2 hand as 3 hidden cards`, `... as Test Bear, Test Wall` and
+    // `seat 1 sees seat 2 library as 5 hidden cards` (rules 400.2, 401.3 and 402.3).
+    if let Some(what) = caps[2].trim().strip_prefix("library top is ") {
+        return Ok(Some(ScenarioCmd::ExpectLibraryTopObject {
+            seat,
+            same: what.trim() == "the same object",
+        }));
+    }
+    if let Some(seen) = caps[2].trim().strip_prefix("sees seat ")
+        && let Some((owner_text, what)) = seen.split_once(" library top as ")
+    {
+        let what = what.trim();
+        return Ok(Some(ScenarioCmd::ExpectSeenLibraryTop {
+            viewer: seat,
+            owner: owner_text.trim().parse::<usize>()?,
+            name: if what == "hidden" {
+                None
+            } else {
+                Some(bare_name(what))
+            },
+        }));
+    }
+    if let Some(what) = caps[2].trim().strip_prefix("library starts with ") {
+        return Ok(Some(ScenarioCmd::ExpectLibraryTop {
+            seat,
+            names: what.split(',').map(bare_name).collect(),
+        }));
+    }
+    if let Some(what) = caps[2].trim().strip_prefix("sees exile as ") {
+        return Ok(Some(ScenarioCmd::ExpectSeenExile {
+            viewer: seat,
+            names: what.split(',').map(bare_name).collect(),
+        }));
+    }
+    if let Some(seen) = caps[2].trim().strip_prefix("sees seat ") {
+        let (owner_text, rest_text) = seen
+            .split_once(' ')
+            .ok_or_else(|| anyhow!("Bad `sees` step"))?;
+        let owner = owner_text.parse::<usize>()?;
+        let (zone, what) = rest_text
+            .split_once(" as ")
+            .ok_or_else(|| anyhow!("Bad `sees` step"))?;
+        let hidden = what
+            .trim()
+            .strip_suffix(" hidden cards")
+            .or_else(|| what.trim().strip_suffix(" hidden card"))
+            .map(|n| n.trim().parse::<i64>())
+            .transpose()?;
+        return Ok(Some(match (zone.trim(), hidden) {
+            ("library", Some(count)) => ScenarioCmd::ExpectSeenLibrary {
+                viewer: seat,
+                owner,
+                count,
+            },
+            ("hand", hidden) => ScenarioCmd::ExpectSeenHand {
+                viewer: seat,
+                owner,
+                hidden,
+                names: what.split(',').map(bare_name).collect(),
+            },
+            _ => return Err(anyhow!("Bad `sees` step")),
+        }));
+    }
     let Some(verb) = caps[2].trim().strip_prefix("is refused ") else {
         return Ok(None);
     };
@@ -571,11 +687,42 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
                 .map(|c| as_seat(seat, c)),
         );
     }
+    // A cast, an activation or a land play that the engine refuses.
+    let refused_inner = if let Some(text) = verb.strip_prefix("casting ") {
+        parse_cast_sentence(seat, &format!("casts {text}"))?
+    } else if let Some(text) = verb.strip_prefix("activating ") {
+        parse_activate_sentence(seat, &format!("activates {text}"))?
+    } else {
+        verb.strip_prefix("playing the land ").map(|name| {
+            as_seat(
+                seat,
+                ScenarioCmd::PlayLand {
+                    name: bare_name(name),
+                },
+            )
+        })
+    };
+    if let Some(inner) = refused_inner {
+        return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(inner))));
+    }
     if let Some(list) = verb.strip_prefix("targeting ") {
         return Ok(Some(as_seat(
             seat,
             ScenarioCmd::ExpectRefusedTargets(parse_target_list(list)?),
         )));
+    }
+    if let Some(text) = verb.strip_prefix("choosing to attack ") {
+        let (targets, _) = parse_cast_args(&format!("target {text}"))?;
+        let inner = match targets.into_iter().next() {
+            Some(TargetArg::Object { seat, name }) => {
+                ScenarioCmd::ChooseAttackTarget(seat, Some(name))
+            }
+            Some(TargetArg::Player(seat)) => ScenarioCmd::ChooseAttackTarget(seat, None),
+            None => return Err(anyhow!("Expected `choosing to attack seat N`")),
+        };
+        return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(as_seat(
+            seat, inner,
+        )))));
     }
     Ok(None)
 }
@@ -647,6 +794,9 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                     zone: "stack".to_string(),
                 });
             }
+            if let Some(step) = rest.strip_prefix("the step is ") {
+                return Ok(ScenarioCmd::ExpectStep(step.trim().to_string()));
+            }
             if let Some(rest_card) = rest.strip_prefix("the stack has ") {
                 return Ok(ScenarioCmd::ExpectStackHas {
                     name: rest_card.trim().trim_matches('"').to_string(),
@@ -694,6 +844,24 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let zone = caps.get(2).unwrap().as_str().to_lowercase();
                 return Ok(ScenarioCmd::ExpectZoneEmpty { seat, zone });
             }
+            if let Some(caps) = RE_DUNGEON_IS.captures(rest) {
+                return Ok(ScenarioCmd::ExpectDungeon {
+                    seat: caps[1].parse::<usize>()?,
+                    dungeon: Some((bare_name(&caps[2]), bare_name(&caps[3]))),
+                });
+            }
+            if let Some(caps) = RE_NO_DUNGEON.captures(rest) {
+                return Ok(ScenarioCmd::ExpectDungeon {
+                    seat: caps[1].parse::<usize>()?,
+                    dungeon: None,
+                });
+            }
+            if let Some(caps) = RE_COMPLETED.captures(rest) {
+                return Ok(ScenarioCmd::ExpectDungeonsCompleted {
+                    seat: caps[1].parse::<usize>()?,
+                    count: caps[2].parse::<u32>()?,
+                });
+            }
             if let Some(caps) = RE_LOST.captures(rest) {
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 return Ok(ScenarioCmd::ExpectPlayerLost { seat });
@@ -717,6 +885,25 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 let seat = caps.get(1).unwrap().as_str().parse::<usize>()?;
                 let kind = caps.get(2).unwrap().as_str().trim().to_string();
                 return Ok(ScenarioCmd::ExpectDecisionKind { seat, kind });
+            }
+            if let Some(caps) = RE_COMBAT_STATE.captures(rest) {
+                let name = caps.get(1).unwrap().as_str().trim_matches('"').to_string();
+                let negated = caps.get(2).is_some();
+                let word = caps.get(3).unwrap().as_str();
+                let defender = caps
+                    .get(4)
+                    .map(|m| m.as_str().parse::<usize>())
+                    .transpose()?;
+                let state = if negated {
+                    format!("not {word}")
+                } else {
+                    word.to_string()
+                };
+                return Ok(ScenarioCmd::ExpectCombatState {
+                    name,
+                    state,
+                    defender,
+                });
             }
             if let Some(caps) = RE_TAPPED_CARD.captures(rest) {
                 let seat = caps
@@ -894,6 +1081,8 @@ fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> 
             | ScenarioCmd::ExpectZoneEmpty { seat, .. }
             | ScenarioCmd::Concede { seat }
             | ScenarioCmd::ExpectPlayerLost { seat }
+            | ScenarioCmd::ExpectDungeon { seat, .. }
+            | ScenarioCmd::ExpectDungeonsCompleted { seat, .. }
             | ScenarioCmd::ExpectCanCast { seat, .. }
             | ScenarioCmd::ExpectCannotBlock { seat, .. }
             | ScenarioCmd::ExpectDecisionKind { seat, .. }
@@ -1337,6 +1526,7 @@ test "documented steps"
     when seat 1 copies seat 1 "Test Bear"
     when seat 1 declines to copy
     when seat 1 keeps legend 2
+    when seat 1 enchants seat 1 "Test Bear"
     when seat 1 discards Test Card, Test Zap
     when seat 3 concedes
     when the recording starts

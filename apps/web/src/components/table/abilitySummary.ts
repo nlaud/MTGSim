@@ -82,6 +82,9 @@ export function summarizeEffect(eff: Effect): string {
   if (eff === 'unattach') {
     return 'Unattach';
   }
+  if (eff === 'venture') {
+    return 'Venture into the dungeon';
+  }
   if ('dealDamage' in eff) {
     return `Deal ${formatValue(eff.dealDamage.amount)} damage`;
   }

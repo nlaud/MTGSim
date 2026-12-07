@@ -556,6 +556,12 @@ pub fn apply_continuous_modification(
         ContinuousModification::AddSubtype(st) => {
             if !chars.subtypes.contains(st) {
                 chars.subtypes.push(st.clone());
+                // A land that gets a basic land type has its mana ability (rule 305.6).
+                if chars.card_types.contains(&CardType::Land)
+                    && let Some(ability) = mtg_ir::basic_land_mana_ability(st)
+                {
+                    chars.abilities.push(ability);
+                }
             }
         }
         ContinuousModification::AddAllCreatureTypes => {
@@ -566,6 +572,14 @@ pub fn apply_continuous_modification(
         }
         ContinuousModification::SetSubtype(st) => {
             chars.subtypes = vec![st.clone()];
+            // Setting a land's type to a basic land type removes the abilities of its rules
+            // text and its old land types, and gives it that type's mana ability (rule 305.7).
+            if chars.card_types.contains(&CardType::Land)
+                && let Some(ability) = mtg_ir::basic_land_mana_ability(st)
+            {
+                chars.abilities = vec![ability];
+                chars.keywords.clear();
+            }
         }
         ContinuousModification::AddColor(c) => {
             if !chars.colors.contains(c) {
@@ -628,6 +642,28 @@ pub fn apply_continuous_modification(
         ContinuousModification::CantBlock => {
             chars.cant_block = true;
         }
+        ContinuousModification::DoesntUntap => {
+            chars.doesnt_untap = true;
+        }
+        ContinuousModification::BlockTax { generic } => {
+            chars.block_tax += generic;
+        }
+        ContinuousModification::BlocksEachCombatIfAble => {
+            chars.blocks_each_combat_if_able = true;
+        }
+        ContinuousModification::AttackTax { generic, walkers } => {
+            chars.attack_tax_players += generic;
+            if *walkers {
+                chars.attack_tax_walkers += generic;
+            }
+        }
+        ContinuousModification::AdditionalLandPlays(n) => {
+            chars.extra_land_plays += n;
+        }
+        // Read from the registered effects when casting and playing from a graveyard.
+        ContinuousModification::MayCastFromGraveyard(_)
+        | ContinuousModification::RevealTopOfLibrary
+        | ContinuousModification::MayCastFromLibraryTop => {}
         ContinuousModification::CantBeBlocked => {
             chars.cant_be_blocked = true;
         }
@@ -804,6 +840,7 @@ pub fn chars_match_filter(
             };
             cmp.compare_i64(actual, wanted)
         }
+        Filter::SpellCast(_) => false,
         other => other.matches_static(
             &chars.card_types,
             &chars.supertypes,
@@ -885,6 +922,9 @@ pub fn eval_condition(
                 .is_some_and(|q| q.to_i64().unwrap_or(0) > 0),
             _ => false,
         },
+        Condition::WasKicked => crate::game::Game::static_was_kicked(cond, source, battlefield),
+        // Both depend on this turn's combat, which a static ability does not see.
+        Condition::AttackedThisTurn | Condition::HadToAttack => false,
     }
 }
 

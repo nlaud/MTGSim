@@ -60,6 +60,8 @@ pub enum EffectDuration {
     /// Lasts until the cleanup step of the current turn (Rule 514.2).
     #[default]
     UntilEndOfTurn,
+    /// Lasts until the combat phase ends (rule 500.5a).
+    UntilEndOfCombat,
     /// Lasts until the start of the source controller's next turn.
     UntilYourNextTurn,
     /// Static effect: applies for as long as the source object remains on the battlefield.
@@ -136,6 +138,26 @@ pub enum ContinuousModification {
     /// Rules: The spell costs this many generic mana less ("costs {X} less to cast, where X is
     /// the greatest power among creatures you control").
     CostReductionGeneric(Value),
+    /// Rules: Object does not untap during its controller's untap step (rule 502.3).
+    DoesntUntap,
+    /// Rules: Its controller may play this many additional lands each turn (rule 305.2).
+    AdditionalLandPlays(u32),
+    /// Rules: creatures can't attack its controller (and, when `walkers` is set, the
+    /// planeswalkers they control) unless their controller pays this much generic mana for each
+    /// of them (rules 508.1h to 508.1j).
+    AttackTax { generic: u32, walkers: bool },
+    /// Rules: creatures can't block unless their controller pays this much generic mana for
+    /// each of them (rules 509.1d to 509.1f).
+    BlockTax { generic: u32 },
+    /// Rules: Object blocks each combat if able (rule 509.1c).
+    BlocksEachCombatIfAble,
+    /// Rules: Its controller may cast spells of this type from their graveyard, or play
+    /// lands from it when the type is land (rules 400.7g and 400.7i).
+    MayCastFromGraveyard(CardType),
+    /// Rules: Its controller plays with the top card of their library revealed (rule 401.5).
+    RevealTopOfLibrary,
+    /// Rules: Its controller may cast spells from the top of their library (rule 401.5).
+    MayCastFromLibraryTop,
 }
 
 impl ContinuousModification {
@@ -166,7 +188,15 @@ impl ContinuousModification {
             | Self::AttacksEachCombatIfAble
             | Self::CostReduction(_)
             | Self::CostReductionGeneric(_)
-            | Self::CostIncrease(_) => Layer::Rules,
+            | Self::CostIncrease(_)
+            | Self::DoesntUntap
+            | Self::AdditionalLandPlays(_)
+            | Self::AttackTax { .. }
+            | Self::BlockTax { .. }
+            | Self::BlocksEachCombatIfAble
+            | Self::MayCastFromGraveyard(_)
+            | Self::RevealTopOfLibrary
+            | Self::MayCastFromLibraryTop => Layer::Rules,
         }
     }
 }

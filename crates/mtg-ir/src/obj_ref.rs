@@ -35,6 +35,10 @@ pub enum PlayerRef {
     Each(Filter),
     /// The player that triggered the ability.
     TriggeringPlayer,
+    /// The defending player of an attacking creature: the player it attacks, the controller of
+    /// the planeswalker or the protector of the battle it attacks. After the creature leaves
+    /// combat, it is the one it was attacking (rule 508.5).
+    DefendingPlayer(ObjRef),
 }
 
 /// Kinds of counters on objects (rule 122).

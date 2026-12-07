@@ -6,4 +6,8 @@
  * Commanders start in the command zone (rule 903.6) and the companion starts outside the game
  * (rule 702.139a). Neither is part of the main deck.
  */
-export type SeatDeck = { main: Array<string>, commanders: Array<string>, companion: string | null, };
+export type SeatDeck = { main: Array<string>, commanders: Array<string>, companion: string | null, 
+/**
+ * The dungeon cards the seat owns outside the game (rule 309.2a), by card id.
+ */
+outside: Array<string>, };

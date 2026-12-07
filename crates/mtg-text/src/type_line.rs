@@ -50,6 +50,12 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
             card_types.push(CardType::Sorcery);
         } else if word_clean.eq_ignore_ascii_case("battle") {
             card_types.push(CardType::Battle);
+        } else if word_clean.eq_ignore_ascii_case("kindred")
+            || word_clean.eq_ignore_ascii_case("tribal")
+        {
+            card_types.push(CardType::Kindred);
+        } else if word_clean.eq_ignore_ascii_case("dungeon") {
+            card_types.push(CardType::Dungeon);
         }
     }
 

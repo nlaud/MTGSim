@@ -102,6 +102,15 @@ impl Game {
             .filter(|g| self.effective_controller(g) == active)
             .map(|g| g.id)
             .collect();
+        let doesnt_untap: Vec<GroupId> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| {
+                matching_ids.contains(&g.id) && self.compute_characteristics(g).doesnt_untap
+            })
+            .map(|g| g.id)
+            .collect();
         for group in &mut self.battlefield.groups {
             if matching_ids.contains(&group.id) {
                 // A stun counter is removed instead of untapping (rule 122.1d).
@@ -125,16 +134,20 @@ impl Game {
                                 .insert(mtg_ir::obj_ref::CounterKind::Stun, next);
                         }
                     }
+                    // Rule 502.3: an effect can keep a permanent from untapping.
+                    _ if doesnt_untap.contains(&group.id) => {}
                     _ => group.state.tapped = false,
                 }
                 group.state.summoning_sick = false;
             }
         }
         self.battlefield.merge_equal_unpinned();
-        self.step = Step::Upkeep;
-        self.phase = Phase::Beginning;
-        self.check_step_triggers(Step::Upkeep);
-        self.priority_player = Some(self.active_player);
+        // The upkeep step is skipped when an effect says so (rule 500.11).
+        let next = self.next_step_after(Step::Untap).unwrap_or(Step::Upkeep);
+        self.step = next;
+        self.phase = next.phase();
+        self.check_step_triggers(next);
+        self.priority_player = next.receives_priority().then_some(self.active_player);
         self.consecutive_passes = 0;
         None
     }
@@ -242,10 +255,16 @@ impl Game {
                 }
             }
 
+            let attack_costs: Vec<(crate::combat::AttackTarget, u32)> = defenders
+                .iter()
+                .map(|d| (*d, self.attack_tax(*d)))
+                .filter(|(_, tax)| *tax > 0)
+                .collect();
             let req = DecisionRequest::DeclareAttackers {
                 seat: self.active_player,
                 legal_attackers,
                 defenders,
+                attack_costs,
             };
             self.pending_request = Some(req.clone());
             return Some(req);
@@ -264,6 +283,7 @@ impl Game {
                 return Some(req);
             }
             self.declared_blockers_this_step = true;
+            self.emit_unblocked_attackers();
             self.priority_player = Some(self.active_player);
             return None;
         }
@@ -322,6 +342,14 @@ impl Game {
     }
 
     pub(crate) fn step_cleanup(&mut self) -> Option<DecisionRequest> {
+        // Rule 514.3a: players hold priority in this cleanup step only when something happened
+        // in it, and another cleanup step begins once they all pass with an empty stack.
+        if self.cleanup_priority
+            && let Some(seat) = self.priority_player
+        {
+            return Some(self.priority_request_or_triggers(seat));
+        }
+        self.cleanup_priority = false;
         let hand_count = if self.players[self.active_player].lost {
             0
         } else {
@@ -408,6 +436,8 @@ impl Game {
                 .applied_effects
                 .retain(|id| !expired_ids.contains(id));
             g.state.attacking = None;
+            g.state.last_defender = None;
+            g.state.had_to_attack = false;
             g.state.blocking = None;
             g.state.triggers_this_turn.clear();
         }
@@ -418,6 +448,29 @@ impl Game {
         self.blocks.clear();
         self.blocked_attackers.clear();
 
+        // Rule 514.3a: state-based actions are checked and triggered abilities are put on the
+        // stack. If any happened, the active player gets priority and another cleanup step
+        // begins afterwards.
+        let carried_events = self.game_events.len();
+        if let Some(go) = self.check_state_based_actions() {
+            self.stage = GameStage::Over(go.clone());
+            let req = DecisionRequest::GameOver(go);
+            self.pending_request = Some(req.clone());
+            return Some(req);
+        }
+        if let Some(req) = self.pending_request.clone() {
+            return Some(req);
+        }
+        let performed = self.game_events.len() > carried_events;
+        self.collect_triggers();
+        if performed || !self.pending_triggers.is_empty() {
+            self.has_discarded_in_cleanup = false;
+            self.cleanup_priority = true;
+            let seat = self.first_priority_player();
+            self.priority_player = Some(seat);
+            return Some(self.priority_request_or_triggers(seat));
+        }
+
         // Empty all mana pools and reset per-turn counters
         for p in &mut self.players {
             p.mana_pool.empty();
@@ -427,7 +480,7 @@ impl Game {
 
         // Turn transition
         let old_active = self.active_player;
-        let new_active = self.next_alive(old_active);
+        let new_active = self.seat_of_next_turn(old_active);
         self.active_player = new_active;
 
         // Rule 800.4m: Expire UntilYourNextTurn effects for skipped players who left, and for the new active player
@@ -467,6 +520,8 @@ impl Game {
         self.step = Step::Untap;
         self.phase = Phase::Beginning;
         self.lands_played_this_turn = 0;
+        self.attacked_this_turn.clear();
+        self.combat_progress = Default::default();
         self.lands_arrived_this_turn.clear();
         self.has_drawn_this_turn = false;
         self.has_discarded_in_cleanup = false;

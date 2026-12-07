@@ -6,10 +6,13 @@ pub mod ability_text;
 pub mod actions;
 pub mod activation;
 pub mod attachments;
+pub mod aura_attach;
 pub mod casting;
 pub mod catalog;
 pub mod combat;
 pub mod combat_decisions;
+pub mod combat_entry;
+pub mod combat_timing;
 pub mod commander;
 pub mod continuous;
 pub mod copy;
@@ -17,12 +20,15 @@ pub mod decision;
 pub mod determinize;
 pub mod direct;
 pub mod draw;
+pub mod dungeon;
 pub mod events;
 pub mod game;
 pub mod invariants;
 pub mod keywords;
 pub mod land;
 pub mod layers;
+mod library_order;
+mod library_put;
 pub mod mana_payment;
 pub mod mana_pool;
 pub mod mulligan;
@@ -30,6 +36,7 @@ pub mod multiface;
 pub mod object;
 pub mod priority;
 pub mod protocol;
+mod turn_extra;
 pub mod qty {
     pub use mtg_ir::Qty;
 }
@@ -47,6 +54,7 @@ pub mod turn;
 pub mod turn_steps;
 pub mod view;
 pub mod zone;
+mod zone_continuity;
 
 pub use catalog::{CardCatalog, CardDef, CardType, SimpleCatalog, TokenDef};
 pub use combat::{

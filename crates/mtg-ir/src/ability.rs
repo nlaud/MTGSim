@@ -10,6 +10,34 @@ pub use crate::trigger::{
 };
 use serde::{Deserialize, Serialize};
 
+/// A point in the combat phase that a spell or ability may be restricted to (rule 506.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CombatPoint {
+    /// The turn-based action of declaring attackers: the declare attackers step begins.
+    AttackersDeclared,
+    /// The turn-based action of declaring blockers: the declare blockers step begins.
+    BlockersDeclared,
+    /// The combat damage step begins.
+    CombatDamage,
+    /// The end of combat step begins.
+    EndOfCombat,
+    /// The combat phase begins.
+    CombatPhase,
+}
+
+/// "Cast this spell only [during combat] [before / after <point>]" (rule 506.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct CombatTiming {
+    /// "during combat" or "during a certain player's combat phase" (rule 506.8c).
+    pub only_during_combat: bool,
+    pub before: Option<CombatPoint>,
+    pub after: Option<CombatPoint>,
+}
+
 /// Restrictions on when an activated ability can be activated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +47,8 @@ pub enum ActivationRestriction {
     SorcerySpeed,
     /// "Activate only once each turn."
     OncePerTurn,
+    /// "Activate only during combat before blockers are declared" and the like (rule 506.8g).
+    CombatTiming(CombatTiming),
 }
 
 /// A static ability that continuously modifies the game state (rule 113.3d, 604).
@@ -62,6 +92,10 @@ pub enum Ability {
     Ward(Vec<Cost>),
     /// Static ability that generates continuous effects (rule 113.3d, 604).
     Static(StaticAbility),
+    /// "Cast this spell only after your upkeep step" and its opponent's-turn form (rule 503.2).
+    CastOnlyAfterUpkeep { opponents_turn: bool },
+    /// "Cast this spell only before attackers are declared" and the like (rule 506.8).
+    CastOnlyAtCombatTiming(CombatTiming),
 }
 
 impl Ability {

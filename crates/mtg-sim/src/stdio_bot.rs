@@ -232,6 +232,27 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
         DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },
         DecisionRequest::ChooseCommandZone { .. } => Decision::ChooseCommandZone { move_it: true },
+        DecisionRequest::ChooseDungeon { options, .. } => match options.first() {
+            Some(card_id) => Decision::ChooseDungeon {
+                card_id: card_id.clone(),
+            },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseRoom { options, .. } => match options.first() {
+            Some(&room) => Decision::ChooseRoom { room },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::OrderLibraryCards { cards, .. } => Decision::OrderLibraryCards {
+            order: cards.clone(),
+        },
+        DecisionRequest::ChooseAttachment { options, .. } => match options.first() {
+            Some(target) => Decision::ChooseAttachment { target: *target },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseAttackTarget { options, .. } => match options.first() {
+            Some(target) => Decision::ChooseAttackTarget { target: *target },
+            None => Decision::PassPriority,
+        },
         DecisionRequest::ChooseLegend { options, .. } => match options.first() {
             Some(keep) => Decision::ChooseLegend { keep: *keep },
             None => Decision::PassPriority,

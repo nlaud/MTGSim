@@ -52,6 +52,10 @@ pub struct PackHeader {
     /// packs without companions.
     #[serde(default)]
     pub companion_table: Vec<Option<String>>,
+    /// The dungeon cards outside the game for every deck of `deck_table` (rule 309.2a). Empty
+    /// for packs without outside-the-game dungeon cards.
+    #[serde(default)]
+    pub outside_table: Vec<Vec<String>>,
 }
 
 impl PackHeader {
@@ -69,6 +73,7 @@ impl PackHeader {
             deck_names: Vec::new(),
             commander_table: Vec::new(),
             companion_table: Vec::new(),
+            outside_table: Vec::new(),
         }
     }
 
@@ -519,6 +524,21 @@ impl PackReader {
                 .collect()
         };
 
+        let outside = if self.header.outside_table.is_empty() {
+            Vec::new()
+        } else {
+            meta.decks
+                .iter()
+                .map(|&i| {
+                    self.header
+                        .outside_table
+                        .get(i as usize)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .collect()
+        };
+
         let mut config = self.header.format_config.clone();
         if !meta.decks.is_empty() {
             config.player_count = meta.decks.len();
@@ -531,6 +551,7 @@ impl PackReader {
             decks,
             commanders,
             companions,
+            outside,
             seed: meta.seed,
             decisions,
         })

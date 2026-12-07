@@ -1,0 +1,130 @@
+rule 506.8
+rule 506.8a
+rule 506.8b
+rule 506.8c
+rule 506.8d
+rule 506.8e
+rule 506.8f
+rule 506.8g
+title A spell or ability limited to a point of the combat phase can be cast before or after the turn-based action that is named, whether or not creatures take part, and only during combat when it says so
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Early" {U} Instant: Cast this spell only before the attackers are declared.\nYou gain 3 life.
+card "Test Late" {U} Instant: Cast this spell only after attackers are declared.\nYou gain 3 life.
+card "Test Unblocked" {U} Instant: Cast this spell only before the blockers are declared.\nYou gain 3 life.
+card "Test Blocked" {U} Instant: Cast this spell only after blockers are declared.\nYou gain 3 life.
+card "Test Early Strike" {U} Instant: Cast this spell only during combat before attackers are declared.\nYou gain 3 life.
+card "Test Clash" {U} Instant: Cast this spell only during combat.\nYou gain 3 life.
+card "Test Parry" {U} Instant: Cast this spell only during combat after the blockers are declared.\nYou gain 3 life.
+card "Test Ring" {U} Instant: After this step, there is an additional combat phase.
+card "Test Rite" {1} Enchantment: At the beginning of combat on your turn, you gain 3 life.
+card "Test Pump Rig" {1} Artifact: {U}: You gain 1 life. Activate only before blockers are declared.
+
+test "a spell that may be cast only before attackers are declared is cast before the declare attackers step begins"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Early x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Early
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 can cast Test Early
+    given turn 1 declareattackers, seat 1
+    then seat 1 cannot cast Test Early
+
+test "a spell that may be cast only after attackers are declared waits for the declare attackers step even with no attackers"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Late x1
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 cannot cast Test Late
+    given turn 1 declareattackers, seat 1
+    then seat 1 can cast Test Late
+    given turn 1 main2, seat 1
+    then seat 1 can cast Test Late
+
+test "a spell that may be cast only before blockers are declared is cast until the declare blockers step begins"
+    given seat 1 battlefield: Test Island x1, Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Unblocked x1, Test Blocked x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 can cast Test Unblocked
+    and seat 1 cannot cast Test Blocked
+    given turn 1 declareblockers, seat 2
+    then seat 1 cannot cast Test Unblocked
+    and seat 1 can cast Test Blocked
+
+test "when no attackers are declared a spell that may be cast only before blockers are declared must be cast before the declare attackers step ends"
+    given seat 1 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Unblocked x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 declares no attackers
+    then seat 1 cannot cast Test Unblocked
+    given turn 1 main2, seat 1
+    then seat 1 cannot cast Test Unblocked
+
+test "a spell that may be cast only during combat cannot be cast in a main phase"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Clash x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Clash
+    given turn 1 declareattackers, seat 1
+    then seat 1 can cast Test Clash
+    given turn 1 main2, seat 1
+    then seat 1 cannot cast Test Clash
+
+test "a spell that may be cast only during combat after blockers are declared cannot be cast when the declare blockers step is skipped"
+    given seat 1 battlefield: Test Island x1, Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 1 hand: Test Parry x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 cannot cast Test Parry
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 1 can cast Test Parry
+
+test "a spell that may be cast only during combat after blockers are declared is refused when there are no attackers"
+    given seat 1 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Parry x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 declares no attackers
+    then seat 1 cannot cast Test Parry
+
+test "an ability follows the same combat timing as a spell"
+    given seat 1 battlefield: Test Island x1, Test Pump Rig x1
+    given turn 1 beginningofcombat, seat 1
+    when seat 1 activates Test Pump Rig
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 life is 21
+    given turn 1 declareblockers, seat 2
+    then seat 1 is refused activating Test Pump Rig
+
+test "with several combat phases a spell limited to before a point works only before it in the first one unless it says during combat"
+    given seat 1 battlefield: Test Island x2, Test Rite x1
+    and seat 1 hand: Test Ring x1, Test Early x1, Test Early Strike x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Early
+    when seat 1 casts Test Ring
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack has Test Rite
+    and seat 1 can cast Test Early Strike
+    and seat 1 can cast Test Early
+    when all pass
+    and all pass
+    and all pass
+    and seat 2 passes priority
+    then the stack has Test Rite
+    and seat 1 cannot cast Test Early
+    and seat 1 can cast Test Early Strike
+
+test "when the combat phase is skipped a spell limited to before a point is cast only before the first main phase ends"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Early x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Early
+    given turn 1 main2, seat 1
+    then seat 1 cannot cast Test Early

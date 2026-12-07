@@ -1,0 +1,19 @@
+rule 400.7f
+title An ability of an Aura that triggers when the enchanted permanent leaves finds the new object the Aura became
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wake" {1}{B} Enchantment - Aura: Enchant creature\nWhen enchanted creature dies, you gain 3 life.
+card "Test Doom" {W} Instant: Destroy target creature.
+
+test "the aura goes to the graveyard with the creature and its trigger still happens"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Wake x1
+    and seat 1 hand: Test Doom x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 graveyard has Test Bear x1, Test Wake x1
+    and seat 1 life is 13

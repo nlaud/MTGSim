@@ -25,6 +25,7 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
         | VerbAst::Sacrifice { player, .. }
         | VerbAst::Mill { player, .. }
         | VerbAst::Discard { player, .. }
+        | VerbAst::DiscardHand { player }
         | VerbAst::AddMana { player, .. }
         | VerbAst::CreateToken { player, .. } => Some(player.clone()),
         VerbAst::DealDamage { source, .. } => Some(source.clone()),
@@ -44,6 +45,9 @@ pub fn parse_verb_clause_for(
     let (mut subject, has_explicit_subject) = try_parse_subject(stream);
     if !has_explicit_subject && let Some(inherited) = inherited {
         subject = inherited;
+    }
+    if crate::grammar::effect::exile_link::parse_may_cast_exiled(stream) {
+        return Ok(VerbAst::MayCastExiled);
     }
     // "may" makes the effect optional. Only a triggered ability records that, so anywhere else
     // the clause does not parse.
@@ -78,7 +82,22 @@ pub fn parse_verb_clause_for(
 
     if stream.match_word("exile") {
         let target = parse_noun_phrase(stream)?;
+        if crate::grammar::effect::exile_link::match_face_down(stream) {
+            return Ok(VerbAst::ExileFaceDown { target });
+        }
         return Ok(VerbAst::Exile { target });
+    }
+
+    if let Some(verb) = crate::grammar::effect::combat_entry::parse_reselect(stream)? {
+        return Ok(verb);
+    }
+
+    if stream.match_word("venture") {
+        if !(stream.match_word("into") && stream.match_word("the") && stream.match_word("dungeon"))
+        {
+            return Err(ParseError::Unparsed("venture".to_string()));
+        }
+        return Ok(VerbAst::Venture);
     }
 
     if stream.match_word("transform") {
@@ -197,12 +216,22 @@ pub fn parse_verb_clause_for(
             }
             let _ = stream.match_word("of");
             let target = parse_noun_phrase(stream)?;
-            let duration = if stream.match_word("until")
+            let cp_duration = stream.checkpoint();
+            let ends_turn = stream.match_word("until")
                 && stream.match_word("end")
                 && stream.match_word("of")
-                && stream.match_word("turn")
-            {
+                && stream.match_word("turn");
+            let ends_combat = !ends_turn && {
+                stream.restore(cp_duration);
+                stream.match_word("until")
+                    && stream.match_word("end")
+                    && stream.match_word("of")
+                    && stream.match_word("combat")
+            };
+            let duration = if ends_turn {
                 DurationAst::UntilEndOfTurn
+            } else if ends_combat {
+                DurationAst::UntilEndOfCombat
             } else if stream.match_word("for")
                 && stream.match_word("as")
                 && stream.match_word("long")
@@ -236,7 +265,16 @@ pub fn parse_verb_clause_for(
         });
     }
 
+    if let Some(change) = crate::grammar::effect::turn_structure::parse_turn_structure(stream) {
+        return Ok(VerbAst::TurnStructure { change });
+    }
+
     if stream.match_word("discard") || stream.match_word("discards") {
+        if let Some(verb) =
+            crate::grammar::effect::library::parse_discard_hand(stream, subject.clone())
+        {
+            return Ok(verb);
+        }
         let count = parse_value(stream)?;
         if !(stream.match_word("cards") || stream.match_word("card")) {
             return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -248,6 +286,9 @@ pub fn parse_verb_clause_for(
     }
 
     if stream.match_word("return") {
+        if let Some(verb) = crate::grammar::effect::exile_link::parse_return_exiled_with(stream) {
+            return Ok(verb);
+        }
         let target = parse_noun_phrase(stream)?;
         if stream.match_word("from")
             && stream.match_word("your")
@@ -262,7 +303,24 @@ pub fn parse_verb_clause_for(
                 None
             };
             if let Some(to) = to {
-                return Ok(VerbAst::ReturnFromGraveyard { target, to });
+                let mut attach_to = None;
+                let mut combat = None;
+                if to == mtg_ir::zone::ZoneKind::Battlefield {
+                    combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
+                    let cp_att = stream.checkpoint();
+                    let _ = stream.match_exact_token(&Token::Comma);
+                    if stream.match_word("attached") && stream.match_word("to") {
+                        attach_to = Some(parse_noun_phrase(stream)?);
+                    } else {
+                        stream.restore(cp_att);
+                    }
+                }
+                return Ok(VerbAst::ReturnFromGraveyard {
+                    target,
+                    to,
+                    attach_to,
+                    combat,
+                });
             }
         }
         return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -296,6 +354,11 @@ pub fn parse_verb_clause_for(
     }
 
     if stream.match_word("put") || stream.match_word("puts") {
+        let cp = stream.checkpoint();
+        if let Ok(verb) = crate::grammar::effect::library::parse_put_in_library(stream) {
+            return Ok(verb);
+        }
+        stream.restore(cp);
         return parse_put_counters(stream);
     }
 
@@ -322,6 +385,26 @@ pub fn parse_verb_clause_for(
     }
 
     if stream.match_word("prevent") || stream.match_word("prevents") {
+        let cp_prev = stream.checkpoint();
+        if stream.match_word("all") && stream.match_word("damage") {
+            let _ = (stream.match_word("that")
+                && stream.match_word("would")
+                && stream.match_word("be")
+                && stream.match_word("dealt"))
+                || stream.match_word("dealt");
+            let _ = stream.match_word("this") && stream.match_word("turn");
+            if stream.match_word("by") {
+                let target = parse_noun_phrase(stream)?;
+                let _ = stream.match_word("this") && stream.match_word("turn");
+                return Ok(VerbAst::PreventAllDamageFrom {
+                    target,
+                    duration: DurationAst::UntilEndOfTurn,
+                });
+            }
+            stream.restore(cp_prev);
+        } else {
+            stream.restore(cp_prev);
+        }
         if stream.match_word("all") && stream.match_word("combat") && stream.match_word("damage") {
             let _ = (stream.match_word("that")
                 && stream.match_word("would")
@@ -411,6 +494,29 @@ pub fn parse_verb_clause_for(
                     modifications,
                 });
             }
+            // "<noun phrase> becomes an attacking creature"
+            if let Some(entry) =
+                crate::grammar::effect::combat_entry::parse_becomes_attacking(stream)
+            {
+                return Ok(VerbAst::EnterCombat { target: np, entry });
+            }
+            // "<noun phrase> becomes <type change> until end of turn"
+            let cp_become = stream.checkpoint();
+            if (stream.match_word("becomes") || stream.match_word("become"))
+                && let Some(modifications) =
+                    crate::grammar::static_ability::parse_type_change(stream)?
+                && ((stream.match_word("until")
+                    && stream.match_word("end")
+                    && stream.match_word("of")
+                    && stream.match_word("turn"))
+                    || (stream.match_word("this") && stream.match_word("turn")))
+            {
+                return Ok(VerbAst::Restrict {
+                    target: np,
+                    modifications,
+                });
+            }
+            stream.restore(cp_become);
         }
     }
 

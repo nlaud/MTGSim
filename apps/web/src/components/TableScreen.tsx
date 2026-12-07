@@ -63,6 +63,8 @@ import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { CommandZoneDialog } from './table/CommandZoneDialog';
+import { DungeonChoiceDialog } from './table/DungeonChoiceDialog';
+import { LibraryOrderDialog } from './table/LibraryOrderDialog';
 import { ConcedeDialog } from './table/ConcedeDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
@@ -98,7 +100,13 @@ import {
 import type { PendingBlock } from './table/blockPlan';
 import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
 import { askerText } from './table/askerText';
-import { boardPickOf, defaultPileQty, pickReady, pickStatus } from './table/boardPick';
+import {
+  attackCostOf,
+  boardPickOf,
+  defaultPileQty,
+  pickReady,
+  pickStatus,
+} from './table/boardPick';
 import type { Picked } from './table/boardPick';
 import { opponentSeatsInTurnOrder } from './table/multiplayerLayout';
 import './table/table.css';
@@ -169,6 +177,16 @@ function choiceText(
       return `${name} chooses a face`;
     case 'chooseCopy':
       return `${name} chooses what to copy`;
+    case 'chooseAttachment':
+      return `${name} chooses what the Aura enchants`;
+    case 'chooseAttackTarget':
+      return `${name} chooses what the creature attacks`;
+    case 'orderLibraryCards':
+      return `${name} arranges the cards put into the library`;
+    case 'chooseDungeon':
+      return `${name} chooses a dungeon`;
+    case 'chooseRoom':
+      return `${name} chooses the next room`;
     case 'chooseLegend':
       return `${name} chooses which ${request.name} to keep`;
     case 'chooseCommandZone':
@@ -1136,6 +1154,12 @@ function ActiveGameScreen({
   };
 
   const handleTargetPlayer = (seat: number) => {
+    // A creature that enters attacking, or reselects, attacks the player clicked.
+    if (activeRequest?.kind === 'chooseAttackTarget') {
+      const option = activeRequest.options.find((o) => o.kind === 'player' && o.value === seat);
+      if (option) sendDecision({ action: 'chooseAttackTarget', target: option });
+      return;
+    }
     // A creature in hand attacks the player clicked.
     if (activeRequest?.kind === 'declareAttackers' && aimingAttackerId !== null) {
       const match = activeRequest.defenders.find((d) => d.kind === 'player' && d.value === seat);
@@ -1465,8 +1489,12 @@ function ActiveGameScreen({
 
   // Priority and decision active flags
   const priorityPlayerIndex = currentView.priorityPlayer;
+  // Arranging cards put into a library is asked of its owner, who is not necessarily the
+  // player the view still names as holding priority.
   const priorityPlayerName =
-    priorityPlayerIndex !== null ? (playerNames[priorityPlayerIndex] ?? null) : null;
+    priorityPlayerIndex !== null && activeRequest?.kind !== 'orderLibraryCards'
+      ? (playerNames[priorityPlayerIndex] ?? null)
+      : null;
   const canViewerAct =
     !readOnly &&
     (pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat);
@@ -1489,10 +1517,24 @@ function ActiveGameScreen({
       sendDecision({ action: 'chooseCopy', choice: group.id });
       return;
     }
+    if (boardPick.kind === 'attackTarget') {
+      const option =
+        activeRequest?.kind === 'chooseAttackTarget'
+          ? activeRequest.options.find((o) => o.kind !== 'player' && o.value === group.id)
+          : undefined;
+      if (option) sendDecision({ action: 'chooseAttackTarget', target: option });
+      return;
+    }
+    if (boardPick.kind === 'attachment') {
+      sendDecision({ action: 'chooseAttachment', target: group.id });
+      return;
+    }
     if (boardPick.kind === 'legend') {
       sendDecision({ action: 'chooseLegend', keep: group.id });
       return;
     }
+    // The rooms of a dungeon are chosen on its card, not on a permanent.
+    if (boardPick.kind === 'room') return;
     const next = new Map(picked);
     if (next.has(group.id)) {
       next.delete(group.id);
@@ -1575,7 +1617,9 @@ function ActiveGameScreen({
   const attackTargetIds =
     aimingAttack && activeRequest?.kind === 'declareAttackers'
       ? activeRequest.defenders.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
-      : [];
+      : canViewerAct && activeRequest?.kind === 'chooseAttackTarget'
+        ? activeRequest.options.flatMap((d) => (d.kind === 'player' ? [] : [d.value]))
+        : [];
 
   // Targets that are cards in a graveyard have no tile on the board, so they are chosen from a list.
   const offBoardTargetIds = legalTargetGroupIds.filter(
@@ -1602,6 +1646,7 @@ function ActiveGameScreen({
       return null;
     }
     const libraryCount = 'libraryCount' in player ? player.libraryCount : sumQty(player.library);
+    const libraryTop = 'libraryTop' in player ? player.libraryTop : null;
     const handCount = 'handCount' in player ? player.handCount : sumQty(player.hand);
     const revealedHand =
       pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand) ? player.hand : null;
@@ -1618,6 +1663,7 @@ function ActiveGameScreen({
         isSandbox={pov === 'sandbox'}
         battlefield={currentView.battlefield}
         libraryCount={libraryCount}
+        libraryTop={libraryTop}
         graveyard={player.graveyard}
         cardCache={cardCache}
         tokenArt={tokenArt}
@@ -1625,15 +1671,27 @@ function ActiveGameScreen({
         pickedQty={picked}
         isSeatTargetCandidate={legalTargetSeats.includes(seatIdx)}
         isAttackCandidate={
-          aimingAttack &&
-          activeRequest?.kind === 'declareAttackers' &&
-          activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx)
+          (aimingAttack &&
+            activeRequest?.kind === 'declareAttackers' &&
+            activeRequest.defenders.some((d) => d.kind === 'player' && d.value === seatIdx)) ||
+          (canViewerAct &&
+            activeRequest?.kind === 'chooseAttackTarget' &&
+            activeRequest.options.some((o) => o.kind === 'player' && o.value === seatIdx))
         }
         isActivePlayer={currentView.activePlayer === seatIdx}
         isMustDecide={shownDecider === seatIdx}
         commanders={currentView.commanders}
         command={currentView.command}
         commanderDamageLimit={currentView.commanderDamageLimit}
+        dungeons={currentView.dungeons}
+        roomChoice={
+          canViewerAct && activeRequest?.kind === 'chooseRoom'
+            ? { dungeon: activeRequest.dungeon, options: activeRequest.options }
+            : null
+        }
+        onChooseRoom={(room) => {
+          sendDecision({ action: 'chooseRoom', room });
+        }}
         playerNames={playerNames}
         hasLeft={player.hasLeft}
         seatMenu={
@@ -1857,6 +1915,10 @@ function ActiveGameScreen({
                   canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
                 }
                 isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+                attackCost={attackCostOf(
+                  activeRequest?.kind === 'declareAttackers' ? activeRequest.attackCosts : [],
+                  pendingAttacks,
+                )}
                 attackCount={Array.from(pendingAttacks.values())
                   .reduce((sum, a) => sum + BigInt(a.qty), 0n)
                   .toString()}
@@ -1865,6 +1927,12 @@ function ActiveGameScreen({
                 blockCount={pendingBlocks
                   .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
                   .toString()}
+                blockCost={
+                  activeRequest?.kind === 'declareBlockers'
+                    ? activeRequest.blockCost *
+                      pendingBlocks.reduce((sum, b) => sum + Number(b.blockers), 0)
+                    : 0
+                }
                 onConfirmBlockers={handleConfirmBlockers}
                 isTargeting={activeRequest?.kind === 'chooseTargets'}
                 targetCount={chosenTargets.length}
@@ -2109,6 +2177,32 @@ function ActiveGameScreen({
           ability={asker}
           onAnswer={(accept) => {
             sendDecision({ action: 'chooseOptional', accept });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'orderLibraryCards' && canViewerAct && (
+        <LibraryOrderDialog
+          key={currentView.decisionIndex}
+          cards={activeRequest.cards.map((id, index) => ({
+            id,
+            name: cardCache[activeRequest.cardIds[index] ?? '']?.name ?? 'Card',
+          }))}
+          onAnswer={(order) => {
+            sendDecision({ action: 'orderLibraryCards', order });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseDungeon' && canViewerAct && (
+        <DungeonChoiceDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options.map((cardId) => ({
+            cardId,
+            name: cardCache[cardId]?.name ?? 'Dungeon',
+          }))}
+          onAnswer={(cardId) => {
+            sendDecision({ action: 'chooseDungeon', cardId });
           }}
         />
       )}

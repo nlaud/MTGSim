@@ -1,0 +1,55 @@
+rule 405.2
+rule 405.5
+rule 405.6c
+rule 405.6d
+rule 405.6f
+title Objects on the stack resolve last in first out, an empty stack with all passing ends the step, and mana abilities do not use the stack
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Gain" {U} Instant: You gain 2 life.
+card "Test Deny" {U} Instant: Counter target spell.
+card "Test Study" {U} Sorcery: You gain 1 life.
+card "Test Pup" {1} Creature - Dog 1/1
+card "Test Weaken" {U} Instant: Target creature gets -2/-1 until end of turn.
+card "Test Mine" {1} Artifact: {T}: Add {U}.
+
+test "the spell cast last resolves first"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Gain x1, Test Deny x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gain
+    and seat 1 pays automatically
+    and seat 1 casts Test Deny targeting seat 1 "Test Gain"
+    and seat 1 pays automatically
+    then the stack has Test Gain
+    and the stack has Test Deny
+    when all pass
+    then seat 1 life is 10
+    and seat 1 graveyard has Test Gain x1, Test Deny x1
+
+test "a mana ability resolves immediately without using the stack"
+    given seat 1 battlefield: Test Mine x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mine
+    then the stack is empty
+    and seat 1 has 1 blue mana
+
+test "all players passing with an empty stack ends the step"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Study x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Study
+    when all pass
+    then seat 1 cannot cast Test Study
+
+test "a state-based action puts a dead creature into the graveyard without using the stack"
+    given seat 1 battlefield: Test Island x1, Test Pup x1
+    and seat 1 hand: Test Weaken x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Weaken targeting seat 1 "Test Pup"
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 graveyard has Test Pup x1

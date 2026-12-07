@@ -37,6 +37,7 @@ fn four_seat_game(workload: &Workload, seed: u64) -> Game {
             main,
             commanders: vec![commander],
             companion,
+            outside: Vec::new(),
         });
     }
     Game::new(

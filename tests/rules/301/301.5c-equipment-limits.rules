@@ -1,0 +1,39 @@
+rule 301.5c
+rule 301.5f
+rule 301.6
+rule 303.4m
+title An equipment that is also a creature, or that equips itself, stays unattached, and a fortification attaches only to lands
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Golem" {2} Artifact Creature - Equipment Golem 1/1: Equipped creature gets +1/+1.\nEquip {1}
+card "Test Hill" Land
+card "Test Bulwark" {1} Artifact - Fortification: Fortify {1}
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+card "Test Sash" {1} Artifact - Equipment: Equipped creature gets +1/+0.\nWhenever equipped creature attacks, you gain 1 life.\nEquip {1}
+
+test "an equipment that is also a creature cannot be attached to a creature"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Golem x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Golem ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 2/2
+    and seat 1 "Test Golem" is 1/1
+
+test "an ability that refers to the equipped creature follows the creature the equipment is attached to"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Sash x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sash ability 2 targeting seat 1 "Test Bear"
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 1 life is 21
+    and seat 2 life is 17
+
+test "a fortification attaches to a land and not to a creature"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Bulwark x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Bulwark
+    then the legal targets for target 1 are seat 1 "Test Forest"

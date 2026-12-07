@@ -1,0 +1,62 @@
+rule 305.2
+rule 305.2b
+rule 305.3
+rule 305.4
+rule 305.5
+rule 305.6
+rule 305.8
+title A player plays one land on their own turn, putting a land does not count, basic land types give mana abilities, and basic is a supertype
+
+card "Test Forest" Basic Land - Forest
+card "Test Mountain" Basic Land - Mountain
+card "Test Grove" Land - Forest
+card "Test Cave" Land: {T}: Add {R}.
+card "Test Swamp" Basic Land - Swamp
+card "Test Hollow" Land - Forest Dryad
+card "Test Trick" {G} Sorcery: Return target land card from your graveyard to the battlefield.
+card "Test Smash" {R} Instant: Destroy target nonbasic land.
+
+test "a player can play one land during their turn and not a second one"
+    given seat 1 hand: Test Forest x2
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Forest
+    then seat 1 is refused playing the land Test Forest
+    and seat 1 battlefield has Test Forest x1
+
+test "a player cannot play a land on another player's turn"
+    given seat 2 hand: Test Forest x1
+    given turn 1 main1, seat 1
+    then seat 2 is refused playing the land Test Forest
+
+test "an effect that puts a land onto the battlefield does not count as the land played this turn"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 graveyard: Test Mountain x1
+    and seat 1 hand: Test Trick x1, Test Mountain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Trick targeting seat 1 "Test Mountain"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mountain x1
+    when seat 1 plays the land Test Mountain
+    then seat 1 battlefield has Test Mountain x2
+
+test "a land with a basic land type taps for the mana of that type without printed text"
+    given seat 1 battlefield: Test Grove x1, Test Hollow x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grove
+    and seat 1 activates Test Hollow
+    then seat 1 has 2 green mana
+
+test "a land with the basic supertype is basic and a land without it is nonbasic even with a basic type"
+    given seat 1 battlefield: Test Forest x1, Test Grove x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Smash x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Smash
+    then the legal targets for target 1 are seat 1 "Test Grove"
+    and seat 2 is refused targeting seat 1 "Test Forest"
+    when seat 2 targets seat 1 "Test Grove"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Forest x1
+    and seat 1 graveyard has Test Grove x1

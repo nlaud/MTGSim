@@ -99,6 +99,7 @@ fn test_modal_spell_choose_mode_and_resolve() {
                 ],
             })])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -175,6 +176,7 @@ fn test_x_cost_spell_mana_value_on_and_off_stack() {
                 amount: Value::X,
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -269,6 +271,7 @@ fn test_sacrifice_additional_cost() {
                 )),
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -290,6 +293,7 @@ fn test_sacrifice_additional_cost() {
             keywords: Vec::new(),
             abilities: Vec::new(),
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -387,6 +391,7 @@ fn test_cost_reduction_and_increase_rule_601_2f() {
                 player: PlayerRef::You,
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -477,6 +482,7 @@ fn test_flashback_cast_from_graveyard_and_exile_on_resolution() {
                 player: PlayerRef::You,
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -558,6 +564,7 @@ fn test_kicker_cast_choice_and_cost() {
                 player: PlayerRef::You,
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 
@@ -640,6 +647,7 @@ fn test_alternative_cost_cast_choice_and_cost() {
                 player: PlayerRef::You,
             }])],
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         },
     );
 

@@ -432,7 +432,11 @@ pub fn replacement_applies_to_event(
                 return true;
             }
             if let Some(f) = source_filter {
-                if let Some(src_g) = game.battlefield.find(*source) {
+                if let Some(src_g) = game
+                    .battlefield
+                    .find(*source)
+                    .or_else(|| game.stack.find(*source))
+                {
                     let chars = game.compute_characteristics(src_g);
                     if !crate::layers::chars_match_filter(
                         &chars,
@@ -895,7 +899,11 @@ impl Game {
                         }
                         ZoneId::Battlefield => {
                             let ctrl = group.state.controller.0;
-                            if self.players[ctrl].lost {
+                            // Rule 400.4a: an instant or sorcery card that would enter the
+                            // battlefield remains in its previous zone.
+                            let cannot_enter = from != ZoneId::Stack
+                                && self.card_cannot_enter_battlefield(&group.state);
+                            if self.players[ctrl].lost || cannot_enter {
                                 // Rule 800.4b: If it would be put onto the battlefield or stack from a zone, it remains in that zone.
                                 match from {
                                     ZoneId::Battlefield => {

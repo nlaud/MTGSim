@@ -96,6 +96,9 @@ pub struct SeatDeck {
     pub commanders: Vec<String>,
     #[serde(default)]
     pub companion: Option<String>,
+    /// The dungeon cards the seat owns outside the game (rule 309.2a), by card id.
+    #[serde(default)]
+    pub outside: Vec<String>,
 }
 
 impl SeatDeck {
@@ -105,6 +108,7 @@ impl SeatDeck {
             main,
             commanders: Vec::new(),
             companion: None,
+            outside: Vec::new(),
         }
     }
 
@@ -129,6 +133,9 @@ pub struct ReplayFile {
     /// The companion of each seat, empty for older files (rule 702.139a).
     #[serde(default)]
     pub companions: Vec<Option<String>>,
+    /// The dungeon cards each seat owns outside the game, empty for older files (rule 309.2a).
+    #[serde(default)]
+    pub outside: Vec<Vec<String>>,
     /// Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
     #[ts(type = "number")]
     pub seed: u64,
@@ -145,6 +152,7 @@ impl ReplayFile {
                 main: main.clone(),
                 commanders: self.commanders.get(seat).cloned().unwrap_or_default(),
                 companion: self.companions.get(seat).cloned().flatten(),
+                outside: self.outside.get(seat).cloned().unwrap_or_default(),
             })
             .collect()
     }

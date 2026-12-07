@@ -172,6 +172,165 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_clone);
 
+    // "You may play an additional land each turn." (rule 305.2)
+    let cp_land = stream.checkpoint();
+    if stream.match_word("you")
+        && stream.match_word("may")
+        && stream.match_word("play")
+        && let Some(count) = parse_additional_count(stream)
+        && stream.match_word("additional")
+        && (stream.match_word("land") || stream.match_word("lands"))
+        && ((stream.match_word("on")
+            && stream.match_word("each")
+            && stream.match_word("of")
+            && stream.match_word("your")
+            && stream.match_word("turns"))
+            || (stream.match_word("each") && stream.match_word("turn")))
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::AdditionalLandPlays(count)],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_land);
+
+    // "Creatures can't block unless their controller pays {N} for each creature they control
+    // that's blocking." (rules 509.1d to 509.1f)
+    let cp_block_tax = stream.checkpoint();
+    if stream.match_word("creatures")
+        && (stream.match_word("can't") || stream.match_word("cannot"))
+        && stream.match_word("block")
+        && stream.match_word("unless")
+        && stream.match_word("their")
+        && stream.match_word("controller")
+        && stream.match_word("pays")
+        && let Ok(costs) = crate::grammar::cost::parse_costs(stream)
+        && let [CostAst::Mana(mana)] = costs.as_slice()
+        && mana.generic > 0
+        && *mana
+            == (mtg_ir::mana::ManaCost {
+                generic: mana.generic,
+                ..Default::default()
+            })
+    {
+        let generic = mana.generic;
+        while stream.has_more() && stream.peek_token() != Some(&Token::Period) {
+            stream.next();
+        }
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::BlockTax { generic }],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_block_tax);
+
+    // "Creatures can't attack you [or planeswalkers you control] unless their controller pays
+    // {N} for each creature they control that's attacking [you]." (rules 508.1h to 508.1j)
+    let cp_tax = stream.checkpoint();
+    if stream.match_word("creatures")
+        && (stream.match_word("can't") || stream.match_word("cannot"))
+        && stream.match_word("attack")
+        && stream.match_word("you")
+    {
+        let walkers = stream.match_word("or")
+            && stream.match_word("planeswalkers")
+            && stream.match_word("you")
+            && stream.match_word("control");
+        if stream.match_word("unless")
+            && stream.match_word("their")
+            && stream.match_word("controller")
+            && stream.match_word("pays")
+            && let Ok(costs) = crate::grammar::cost::parse_costs(stream)
+            && let [CostAst::Mana(mana)] = costs.as_slice()
+            && mana.generic > 0
+            && *mana
+                == (mtg_ir::mana::ManaCost {
+                    generic: mana.generic,
+                    ..Default::default()
+                })
+        {
+            let generic = mana.generic;
+            // "for each creature they control that's attacking you ..."
+            while stream.has_more() && stream.peek_token() != Some(&Token::Period) {
+                stream.next();
+            }
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: vec![ContinuousModificationAst::AttackTax { generic, walkers }],
+                condition: None,
+                replacement: None,
+            })));
+        }
+    }
+    stream.restore(cp_tax);
+
+    // "You may cast instant cards from your graveyard." (rule 400.7g) and "You may play land
+    // cards from your graveyard." (rule 400.7i)
+    let cp_gy = stream.checkpoint();
+    if stream.match_word("you")
+        && stream.match_word("may")
+        && (stream.match_word("cast") || stream.match_word("play"))
+        && let Some(card_type) = stream
+            .peek_word()
+            .and_then(crate::registry::card_types::parse_card_type)
+        && stream.next().is_some()
+        && stream.match_word("cards")
+        && stream.match_word("from")
+        && stream.match_word("your")
+        && stream.match_word("graveyard")
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: vec![ContinuousModificationAst::MayCastFromGraveyard(card_type)],
+            condition: None,
+            replacement: None,
+        })));
+    }
+    stream.restore(cp_gy);
+
+    // The two statics of rule 401.5: the top card of the library is revealed, and its player
+    // may cast spells from there.
+    for (words, modification) in [
+        (
+            &[
+                "play", "with", "the", "top", "card", "of", "your", "library", "revealed",
+            ][..],
+            ContinuousModificationAst::RevealTopOfLibrary,
+        ),
+        (
+            &[
+                "the", "top", "card", "of", "your", "library", "is", "revealed",
+            ][..],
+            ContinuousModificationAst::RevealTopOfLibrary,
+        ),
+        (
+            &[
+                "you", "may", "cast", "spells", "from", "the", "top", "of", "your", "library",
+            ][..],
+            ContinuousModificationAst::MayCastFromLibraryTop,
+        ),
+    ] {
+        let cp_top = stream.checkpoint();
+        if words.iter().all(|w| stream.match_word(w)) {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: vec![modification],
+                condition: None,
+                replacement: None,
+            })));
+        }
+        stream.restore(cp_top);
+    }
+
     // 3. "If ... would ..., ... instead."
     let cp_if = stream.checkpoint();
     if stream.match_word("if") {
@@ -723,6 +882,23 @@ pub(crate) fn parse_type_change(
         );
         return Ok(Some(mods));
     }
+    // Setting a land's types to basic land types (rule 305.7) needs no card type.
+    let basic_land_types_only = !subtypes.is_empty()
+        && colors.is_empty()
+        && types.is_empty()
+        && subtypes
+            .iter()
+            .all(|st| mtg_ir::BASIC_LAND_TYPES.contains(&st.as_str()));
+    if basic_land_types_only {
+        for (i, st) in subtypes.into_iter().enumerate() {
+            mods.push(if i == 0 {
+                ContinuousModificationAst::SetSubtype(st)
+            } else {
+                ContinuousModificationAst::AddSubtype(st)
+            });
+        }
+        return Ok(Some(mods));
+    }
     // Setting what an object is needs a card type, so that the old ones are replaced.
     if types.is_empty() {
         stream.restore(cp);
@@ -799,6 +975,21 @@ pub(crate) fn parse_static_clause(
 ) -> Result<bool, ParseError> {
     let cp = stream.checkpoint();
 
+    // "doesn't untap during your untap step" (rule 502.3)
+    if stream.match_word("doesn't") {
+        if stream.match_word("untap")
+            && stream.match_word("during")
+            && stream.match_word("your")
+            && stream.match_word("untap")
+            && stream.match_word("step")
+        {
+            modifications.push(ContinuousModificationAst::DoesntUntap);
+            return Ok(true);
+        }
+        stream.restore(cp);
+        return Ok(false);
+    }
+
     // "can't" / "cannot"
     if stream.match_word("can't") || stream.match_word("cannot") {
         if stream.match_word("attack") {
@@ -842,6 +1033,18 @@ pub(crate) fn parse_static_clause(
         stream.restore(cp);
         return Ok(false);
     }
+
+    // "blocks each combat if able" (rule 509.1c)
+    if stream.match_word("blocks")
+        && stream.match_word("each")
+        && stream.match_word("combat")
+        && stream.match_word("if")
+        && stream.match_word("able")
+    {
+        modifications.push(ContinuousModificationAst::BlocksEachCombatIfAble);
+        return Ok(true);
+    }
+    stream.restore(cp);
 
     // "attacks each combat if able"
     if stream.match_word("attacks")
@@ -963,4 +1166,18 @@ pub(crate) fn parse_static_clause(
 
     stream.restore(cp);
     Ok(false)
+}
+
+/// "an" or a number word before "additional": how many more lands a player may play.
+fn parse_additional_count(stream: &mut TokenStream) -> Option<u32> {
+    if stream.match_word("an") || stream.match_word("one") {
+        return Some(1);
+    }
+    if stream.match_word("two") {
+        return Some(2);
+    }
+    if stream.match_word("three") {
+        return Some(3);
+    }
+    None
 }

@@ -1,0 +1,20 @@
+rule 302.3
+title A creature can have multiple creature subtypes
+
+card "Test Island" Land - Island
+card "Test Scout" {1}{U} Creature - Elf Warrior 2/2
+card "Test Banish Elf" {U} Instant: Destroy target Elf.
+card "Test Banish Warrior" {U} Instant: Destroy target Warrior.
+
+test "a creature with two subtypes matches filters for each subtype"
+    given seat 1 battlefield: Test Island x2, Test Scout x2
+    and seat 1 hand: Test Banish Elf x1, Test Banish Warrior x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banish Elf targeting seat 1 "Test Scout"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Banish Elf x1, Test Scout x1
+    when seat 1 casts Test Banish Warrior targeting seat 1 "Test Scout"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Banish Warrior x1, Test Scout x2

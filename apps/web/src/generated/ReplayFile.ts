@@ -15,6 +15,10 @@ commanders: Array<Array<string>>,
  */
 companions: Array<string | null>, 
 /**
+ * The dungeon cards each seat owns outside the game, empty for older files (rule 309.2a).
+ */
+outside: Array<Array<string>>, 
+/**
  * Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
  */
 seed: number, decisions: Array<Decision>, };

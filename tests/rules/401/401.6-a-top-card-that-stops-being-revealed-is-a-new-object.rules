@@ -1,0 +1,30 @@
+rule 401.6
+title A top card that stops being revealed for any length of time becomes a new object
+
+card "Test Plains" Land - Plains
+card "Test Crystal" {1} Artifact: The top card of your library is revealed.
+card "Test Smash" {W} Instant: Destroy target artifact.
+card "Test Cub" {W} Creature - Bear 1/1
+card "Test Filler" {1} Artifact
+
+test "the top card is a new object after the effect that revealed it ends"
+    given seat 1 battlefield: Test Plains x1, Test Crystal x1
+    and seat 1 hand: Test Smash x1
+    and seat 1 library: Test Filler x2, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 remembers the library top
+    and seat 1 casts Test Smash targeting seat 1 "Test Crystal"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Crystal x1
+    and seat 1 library top is a new object
+
+test "the top card is the same object while the effect keeps revealing it"
+    given seat 1 battlefield: Test Plains x1, Test Crystal x1
+    and seat 1 hand: Test Smash x1
+    and seat 1 library: Test Filler x2, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 remembers the library top
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 library top is the same object

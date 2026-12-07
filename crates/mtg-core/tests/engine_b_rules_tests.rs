@@ -1096,6 +1096,7 @@ fn mdfc_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }])],
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     let land_face = CardFace {
         name: "Test MDFC Land Face".to_string(),
@@ -1113,6 +1114,7 @@ fn mdfc_catalog() -> SimpleCatalog {
         keywords: Vec::new(),
         abilities: Vec::new(),
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     cat.add(CardDef::with_faces(
         "test-mdfc-card",
@@ -1253,6 +1255,7 @@ fn timing_catalog() -> SimpleCatalog {
             player: PlayerRef::You,
         }])],
         ability_texts: Vec::new(),
+        rooms: Vec::new(),
     };
     let land = CardFace {
         name: "Test Land".to_string(),

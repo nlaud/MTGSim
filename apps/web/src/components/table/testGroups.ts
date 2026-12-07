@@ -32,6 +32,7 @@ export function makeObjectState(overrides: Partial<ObjectState> = {}): ObjectSta
     castWithFlashback: false,
     kickerPaid: false,
     commander: null,
+    ventureRoom: null,
     ...overrides,
   };
 }

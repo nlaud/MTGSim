@@ -1,0 +1,37 @@
+rule 308.2
+rule 308.3
+rule 300.2b
+title A kindred card has the creature types of its subtypes and is cast like the other type it has
+
+card "Test Island" Land - Island
+card "Test Fog" {U} Kindred Instant - Merfolk: You gain 2 life.
+card "Test Lodge" {1}{U} Kindred Enchantment - Merfolk: Whenever you cast a Merfolk spell, you gain 1 life.
+card "Test Tide" {U} Instant: You gain 3 life.
+
+test "a kindred instant can be cast at instant speed and goes to the graveyard"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Fog x1
+    given turn 1 beginningofcombat, seat 2
+    when seat 2 passes priority
+    and seat 1 casts Test Fog
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22
+    and seat 1 graveyard has Test Fog x1
+
+test "a kindred enchantment stays on the battlefield and its subtype is a creature type that effects can look at"
+    given seat 1 battlefield: Test Island x4
+    and seat 1 hand: Test Lodge x1, Test Fog x1, Test Tide x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Lodge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Lodge x1
+    when seat 1 casts Test Fog
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    when seat 1 casts Test Tide
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 26

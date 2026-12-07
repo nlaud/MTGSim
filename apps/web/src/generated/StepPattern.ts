@@ -3,4 +3,4 @@
 /**
  * Step or phase at which a turn trigger fires.
  */
-export type StepPattern = "beginningOfUpkeep" | "beginningOfDraw" | "beginningOfPreCombatMain" | "beginningOfCombat" | "endOfCombat" | "beginningOfPostCombatMain" | "beginningOfEndStep";
+export type StepPattern = "beginningOfUpkeep" | "beginningOfDraw" | "beginningOfPreCombatMain" | "beginningOfCombat" | "endOfCombat" | "beginningOfPostCombatMain" | "beginningOfEndStep" | "beginningOfFirstMain" | "beginningOfSecondMain";

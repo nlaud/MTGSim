@@ -13,4 +13,28 @@ export type ComputedCharacteristics = { name: string, cardTypes: Array<CardType>
 /**
  * It can be blocked by at most one creature (rule 509.1b).
  */
-cantBeBlockedByMoreThanOne: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };
+cantBeBlockedByMoreThanOne: boolean, 
+/**
+ * It does not untap during its controller's untap step (rule 502.3).
+ */
+doesntUntap: boolean, 
+/**
+ * How many more lands its controller may play each turn (rule 305.2).
+ */
+extraLandPlays: number, 
+/**
+ * Generic mana each creature must cost to attack its controller (rule 508.1h).
+ */
+attackTaxPlayers: number, 
+/**
+ * Generic mana each creature must cost to attack its controller's planeswalkers.
+ */
+attackTaxWalkers: number, 
+/**
+ * Generic mana each creature must cost to block (rule 509.1d).
+ */
+blockTax: number, 
+/**
+ * It must block if able (rule 509.1c).
+ */
+blocksEachCombatIfAble: boolean, attacksEachCombatIfAble: boolean, trace: Array<LayerTraceStep>, };

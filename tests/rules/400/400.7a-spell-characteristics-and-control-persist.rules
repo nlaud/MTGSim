@@ -1,0 +1,37 @@
+rule 400.7a
+title Effects changing characteristics or controller of a permanent spell persist to the permanent it becomes
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Surge" {U} Instant: Target creature spell gets +2/+2 until end of turn.
+card "Test Claim" {1}{U} Instant: You gain control of target creature spell.
+
+test "a characteristic change on a creature spell continues on the permanent it becomes"
+    given seat 1 battlefield: Test Forest x2, Test Island x1
+    and seat 1 hand: Test Bear x1, Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and seat 1 casts Test Surge targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 4/4
+
+test "a control change on a creature spell gives the resulting permanent to the new controller"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    and seat 2 battlefield: Test Island x2
+    and seat 2 hand: Test Claim x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Claim targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 2 battlefield has Test Bear x1
+    and seat 1 battlefield has Test Forest x2

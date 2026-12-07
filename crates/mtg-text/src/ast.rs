@@ -145,8 +145,22 @@ pub enum SubjectAst {
     EachOpponent,
     ItsController,
     ThatPlayer,
+    /// "defending player" (rule 508.5).
+    DefendingPlayer,
     SelfToken,
     NounPhrase(Box<NounPhraseAst>),
+}
+
+/// How a permanent put onto the battlefield joins combat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CombatEntryAst {
+    /// Attacking, tapped or not, at the named defending player when there is one.
+    Attacking {
+        tapped: bool,
+        defender: Option<SubjectAst>,
+    },
+    /// Blocking an attacking creature.
+    Blocking(NounPhraseAst),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,6 +200,7 @@ pub enum ManaProductionAst {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DurationAst {
     UntilEndOfTurn,
+    UntilEndOfCombat,
     WhileSourceOnBattlefield,
     Indefinite,
 }
@@ -226,6 +241,8 @@ pub enum VerbAst {
     ReturnFromGraveyard {
         target: NounPhraseAst,
         to: ZoneKind,
+        attach_to: Option<NounPhraseAst>,
+        combat: Option<CombatEntryAst>,
     },
     LoseLife {
         player: SubjectAst,
@@ -242,6 +259,7 @@ pub enum VerbAst {
         abilities: Vec<AbilityAst>,
         name: Option<String>,
         player: SubjectAst,
+        combat: Option<CombatEntryAst>,
     },
     PutCounters {
         target: NounPhraseAst,
@@ -294,6 +312,7 @@ pub enum VerbAst {
         count: ValueAst,
         exceptions: Vec<ContinuousModificationAst>,
         player: SubjectAst,
+        attach_to: Option<NounPhraseAst>,
     },
     CopySpell {
         target: NounPhraseAst,
@@ -307,6 +326,17 @@ pub enum VerbAst {
         target: NounPhraseAst,
     },
     Unattach,
+    /// "venture into the dungeon" (rule 701.49).
+    Venture,
+    /// "<noun phrase> becomes an attacking creature" (rule 508.4).
+    EnterCombat {
+        target: NounPhraseAst,
+        entry: CombatEntryAst,
+    },
+    /// "reselect which player or permanent <noun phrase> is attacking" (rule 508.7).
+    ReselectAttack {
+        target: NounPhraseAst,
+    },
     Transform {
         target: NounPhraseAst,
     },
@@ -333,6 +363,34 @@ pub enum VerbAst {
     },
     BecomesArtifactCreatureUntilEndOfTurn,
     GainControl {
+        target: NounPhraseAst,
+        duration: DurationAst,
+    },
+    /// "take an extra turn after this one", "skip your next draw step", ... (rules 500.7-500.11)
+    TurnStructure {
+        change: mtg_ir::effect::TurnChange,
+    },
+    /// "discards their hand" (rule 400.12).
+    DiscardHand {
+        player: SubjectAst,
+    },
+    /// "exile <target> face down" (rule 406.3).
+    ExileFaceDown {
+        target: NounPhraseAst,
+    },
+    /// "return each card exiled with this <noun> to its owner's hand" (rule 406.6).
+    ReturnExiledWith {
+        to: mtg_ir::zone::ZoneKind,
+    },
+    /// "you may cast that card for as long as it remains exiled" (rule 406.3a).
+    MayCastExiled,
+    /// "put <target card> from your graveyard <position> your library".
+    PutInLibrary {
+        target: NounPhraseAst,
+        position: mtg_ir::effect::LibraryPosition,
+    },
+    /// "prevent all damage that would be dealt this turn by <target>" (rule 400.7c).
+    PreventAllDamageFrom {
         target: NounPhraseAst,
         duration: DurationAst,
     },
@@ -384,6 +442,11 @@ pub enum AbilityAst {
     Multiple(Vec<AbilityAst>),
     /// "Ward {2}": counter the spell or ability unless its controller pays the costs.
     Ward(Vec<CostAst>),
+    /// "Cast this spell only after your upkeep step."
+    CastOnlyAtCombatTiming(mtg_ir::ability::CombatTiming),
+    CastOnlyAfterUpkeep {
+        opponents_turn: bool,
+    },
 }
 
 impl AbilityAst {
@@ -507,6 +570,25 @@ pub enum ContinuousModificationAst {
     CantAttack,
     CantBlock,
     CantBeBlocked,
+    DoesntUntap,
+    AdditionalLandPlays(u32),
+    /// "creatures can't attack you unless their controller pays {N} for each of them"
+    AttackTax {
+        generic: u32,
+        walkers: bool,
+    },
+    /// "creatures can't block unless their controller pays {N} for each of them"
+    BlockTax {
+        generic: u32,
+    },
+    /// "blocks each combat if able"
+    BlocksEachCombatIfAble,
+    /// "you may cast <type> cards from your graveyard" (rule 400.7g)
+    MayCastFromGraveyard(CardType),
+    /// "play with the top card of your library revealed" (rule 401.5)
+    RevealTopOfLibrary,
+    /// "you may cast spells from the top of your library" (rule 401.5)
+    MayCastFromLibraryTop,
     AttacksEachCombatIfAble,
     CostReduction(ManaCost),
     CostIncrease(ManaCost),
@@ -572,6 +654,12 @@ pub enum ConditionAst {
     Not(Box<ConditionAst>),
     /// "it targets <noun phrase>"
     TargetsMatch(NounPhraseAst),
+    /// "it was kicked" (rules 400.7d, 702.33).
+    WasKicked,
+    /// "you attacked this turn" (rule 508.6).
+    AttackedThisTurn,
+    /// "it had to attack" (rule 506.7).
+    HadToAttack,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -612,6 +700,7 @@ pub enum EventPatternAst {
     BecomesBlocked {
         attacker: NounPhraseAst,
         blocker: Option<NounPhraseAst>,
+        count: Option<mtg_ir::trigger::BlockerCount>,
     },
     DealsDamage {
         source: NounPhraseAst,
@@ -665,6 +754,10 @@ pub enum EventPatternAst {
     },
     Unblocked {
         attacker: NounPhraseAst,
+    },
+    AttackDeclared {
+        attacker: mtg_ir::trigger::PlayerFilter,
+        defender: Option<mtg_ir::trigger::PlayerFilter>,
     },
     CounterSpell {
         target: NounPhraseAst,

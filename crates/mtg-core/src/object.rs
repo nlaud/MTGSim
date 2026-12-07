@@ -135,6 +135,15 @@ pub struct ObjectState {
     pub timestamp: u64,
     pub targets: Vec<TargetChoice>,
     pub attacking: Option<crate::combat::AttackTarget>,
+    /// The seat of the defending player this creature attacked this combat, kept after it
+    /// leaves combat (rule 508.5).
+    #[serde(default)]
+    #[ts(skip)]
+    pub last_defender: Option<usize>,
+    /// An effect required this creature to attack when attackers were declared (rule 506.7).
+    #[serde(default)]
+    #[ts(skip)]
+    pub had_to_attack: bool,
     pub blocking: Option<GroupId>,
     #[serde(default)]
     pub attached_to: Option<GroupId>,
@@ -180,6 +189,20 @@ pub struct ObjectState {
     /// never has it (rule 903.3d).
     #[serde(default)]
     pub commander: Option<usize>,
+    /// For a dungeon card in the command zone: the room the venture marker is in, as an index
+    /// into the rooms of the card (rule 309.4).
+    #[serde(default)]
+    pub venture_room: Option<usize>,
+    /// For a card in exile: the permanent whose ability exiled it, which the linked ability
+    /// "exiled with this" finds (rule 406.6).
+    #[serde(default)]
+    #[ts(skip)]
+    pub exiled_with: Option<GroupId>,
+    /// For a card in exile: the seat that may cast it for as long as it stays there (rules
+    /// 400.7h and 406.3a).
+    #[serde(default)]
+    #[ts(skip)]
+    pub may_cast_by: Option<usize>,
 }
 
 impl ObjectState {
@@ -222,6 +245,8 @@ impl ObjectState {
             timestamp: 0,
             targets: Vec::new(),
             attacking: None,
+            last_defender: None,
+            had_to_attack: false,
             blocking: None,
             attached_to: None,
             protector: None,
@@ -240,6 +265,9 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             commander: None,
+            venture_room: None,
+            exiled_with: None,
+            may_cast_by: None,
         }
     }
 
@@ -260,6 +288,8 @@ impl ObjectState {
             timestamp: 0,
             targets: Vec::new(),
             attacking: None,
+            last_defender: None,
+            had_to_attack: false,
             blocking: None,
             attached_to: None,
             protector: None,
@@ -278,6 +308,9 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             commander: None,
+            venture_room: None,
+            exiled_with: None,
+            may_cast_by: None,
         }
     }
 
@@ -298,6 +331,8 @@ impl ObjectState {
             timestamp: 0,
             targets: Vec::new(),
             attacking: None,
+            last_defender: None,
+            had_to_attack: false,
             blocking: None,
             attached_to: None,
             protector: None,
@@ -316,6 +351,9 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             commander: None,
+            venture_room: None,
+            exiled_with: None,
+            may_cast_by: None,
         }
     }
 

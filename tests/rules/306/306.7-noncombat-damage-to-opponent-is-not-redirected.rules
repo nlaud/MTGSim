@@ -1,0 +1,18 @@
+rule 306.7
+title Noncombat damage to an opponent is not redirected to a planeswalker that player controls
+
+card "Test Mountain" Land - Mountain
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Bolt" {R} Instant: Test Bolt deals 3 damage to target player.
+
+test "noncombat damage to an opponent reduces their life and leaves their planeswalker untouched"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+    and Test Sage has 3 loyalty counters

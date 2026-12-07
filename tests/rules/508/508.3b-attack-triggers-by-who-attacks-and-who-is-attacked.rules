@@ -1,0 +1,58 @@
+rule 508.3b
+rule 508.3c
+rule 508.3d
+rule 508.3e
+title Attack triggers fire once per declaration for the attacking player, once per attacked player, or once per creature
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wolf" {1}{G} Creature - Wolf 2/2
+card "Test Dud" {1} Creature - Rock 0/3
+card "Test Lump" {1} Creature - Rock 0/3
+card "Test Drummer" {1}{R} Creature - Human 1/1: Whenever you attack, you gain 1 life.
+card "Test Scout" {1}{R} Creature - Human 1/1: Whenever a creature you control attacks, you gain 1 life.
+card "Test Hunter" {1}{R} Creature - Human 1/1: Whenever you attack an opponent, you gain 5 life.
+card "Test Warden" {1}{W} Creature - Human 1/1: Whenever you're attacked, you gain 4 life.
+card "Test Watcher" {1}{W} Creature - Human 1/1: Whenever a player is attacked, you gain 2 life.
+
+test "an ability for attacking at all fires once however many creatures attack"
+    given seat 1 battlefield: Test Drummer x1, Test Bear x1, Test Wolf x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Wolf against seat 2
+    and all pass
+    then seat 1 life is 11
+
+test "an ability for each creature that attacks fires once for every attacker"
+    given seat 1 battlefield: Test Scout x1, Test Bear x1, Test Wolf x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Wolf against seat 2
+    and all pass
+    then seat 1 life is 12
+
+test "an ability for attacking an opponent fires once for the declaration against that opponent"
+    given seat 1 battlefield: Test Hunter x1, Test Bear x1, Test Wolf x1
+    and seat 1 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Wolf against seat 2
+    and all pass
+    then seat 1 life is 15
+
+test "the attacked player's ability fires once however many creatures attack"
+    given seat 2 battlefield: Test Warden x1
+    and seat 1 battlefield: Test Dud x1, Test Lump x1
+    and seat 2 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Dud against seat 2 and Test Lump against seat 2
+    and all pass
+    then seat 2 life is 14
+
+test "an ability for any player being attacked fires for the attack even on another player's turn"
+    given seat 1 battlefield: Test Dud x1
+    and seat 2 battlefield: Test Watcher x1
+    and seat 2 life: 10
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Dud against seat 2
+    and all pass
+    then seat 2 life is 12

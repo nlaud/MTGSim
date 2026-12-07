@@ -36,12 +36,16 @@ interface PassPriorityControlProps {
   /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
+  /** The generic mana the declared attackers cost in all, paid as they are declared. */
+  attackCost?: number | undefined;
   /** How many creatures are declared to attack, as an exact count. */
   attackCount?: string | undefined;
   onConfirmAttackers?: (() => void) | undefined;
   isDeclareBlockers?: boolean | undefined;
   /** How many creatures are declared to block, as an exact count. */
   blockCount?: string | undefined;
+  /** Total generic mana to pay for the blockers declared so far. */
+  blockCost?: number | undefined;
   onConfirmBlockers?: (() => void) | undefined;
   isTargeting?: boolean | undefined;
   targetCount?: number | undefined;
@@ -83,10 +87,12 @@ export function PassPriorityControl({
   confirmPick,
   mulligan,
   isDeclareAttackers = false,
+  attackCost = 0,
   attackCount = '0',
   onConfirmAttackers,
   isDeclareBlockers = false,
   blockCount = '0',
+  blockCost = 0,
   onConfirmBlockers,
   isTargeting = false,
   targetCount = 0,
@@ -105,9 +111,10 @@ export function PassPriorityControl({
   } else if (isPayMana) {
     status = 'Pay mana cost';
   } else if (isDeclareAttackers) {
-    status = 'Declare attackers';
+    status =
+      attackCost > 0 ? `Declare attackers (pay ${attackCost.toString()})` : 'Declare attackers';
   } else if (isDeclareBlockers) {
-    status = 'Declare blockers';
+    status = blockCost > 0 ? `Declare blockers (pay ${blockCost.toString()})` : 'Declare blockers';
   } else if (boardPick) {
     status = boardPick.status;
   } else if (isTargeting) {
@@ -181,9 +188,15 @@ export function PassPriorityControl({
           className="pass-btn combat-btn"
           data-sound="confirm"
           onClick={onConfirmAttackers}
-          aria-label={attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          aria-label={
+            attackCount !== '0'
+              ? `Attack (${formatQty(attackCount)})${attackCost > 0 ? ` and pay ${attackCost.toString()}` : ''}`
+              : 'No attackers'
+          }
         >
-          {attackCount !== '0' ? `Attack (${formatQty(attackCount)})` : 'No attackers'}
+          {attackCount !== '0'
+            ? `Attack (${formatQty(attackCount)})${attackCost > 0 ? ` - pay ${attackCost.toString()}` : ''}`
+            : 'No attackers'}
           <kbd>Space</kbd>
         </button>
       )}
@@ -195,9 +208,15 @@ export function PassPriorityControl({
           className="pass-btn combat-btn"
           data-sound="confirm"
           onClick={onConfirmBlockers}
-          aria-label={blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          aria-label={
+            blockCount !== '0'
+              ? `Block (${formatQty(blockCount)})${blockCost > 0 ? ` and pay ${blockCost.toString()}` : ''}`
+              : 'No blockers'
+          }
         >
-          {blockCount !== '0' ? `Block (${formatQty(blockCount)})` : 'No blockers'}
+          {blockCount !== '0'
+            ? `Block (${formatQty(blockCount)})${blockCost > 0 ? ` - pay ${blockCost.toString()}` : ''}`
+            : 'No blockers'}
           <kbd>Space</kbd>
         </button>
       )}

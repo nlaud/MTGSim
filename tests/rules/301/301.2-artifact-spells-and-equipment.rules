@@ -1,0 +1,64 @@
+rule 301.2
+rule 301.5
+rule 301.5b
+rule 301.5c
+rule 301.5d
+rule 301.5f
+title An artifact spell enters the battlefield, and an equipment is unattached when it enters and attaches only to creatures its controller picks with equip
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Hill" Land
+card "Test Blade" {1} Artifact - Equipment: Equipped creature gets +2/+0.\nEquip {1}
+card "Test Thief" {1}{G} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Gadget" {2} Artifact: Whenever you cast a spell, you gain 1 life.
+
+test "an artifact spell resolves onto the battlefield under its controller's control"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Gadget x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gadget
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Gadget x1
+
+test "an equipment enters unattached and equip attaches it to a creature"
+    given seat 1 battlefield: Test Forest x4, Test Bear x1
+    and seat 1 hand: Test Blade x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Blade
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 2/2
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 4/2
+
+test "equip cannot target a permanent that is not a creature"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Hill x1, Test Blade x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1
+    then the legal targets for target 1 are seat 1 "Test Bear"
+    and seat 1 is refused targeting seat 1 "Test Hill"
+
+test "an equipment stays on the battlefield when its creature dies, and its bonus is gone"
+    given seat 1 battlefield: Test Forest x2, Test Bear x1, Test Blade x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" is 4/2
+
+test "the equipment keeps its controller when the equipped creature changes controller"
+    given seat 1 battlefield: Test Forest x4, Test Bear x1, Test Blade x1
+    and seat 2 battlefield: Test Forest x2
+    and seat 2 hand: Test Thief x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 1 targeting seat 1 "Test Bear"
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Thief targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 "Test Bear" is 4/2
+    and seat 1 battlefield has Test Blade x1

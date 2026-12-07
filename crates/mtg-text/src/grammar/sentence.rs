@@ -165,13 +165,19 @@ pub fn parse_line(
 
     // Check for "Equip <cost>" or "Equip <target> <cost>"
     let cp_equip = stream.checkpoint();
-    if stream.match_word("equip") {
+    let is_equip = stream.match_word("equip");
+    let is_fortify = !is_equip && stream.match_word("fortify");
+    if is_equip || is_fortify {
         let cp_cost_first = stream.checkpoint();
         if let Ok(costs) = parse_costs(stream) {
             if !costs.is_empty() {
                 let _ = stream.match_exact_token(&Token::Period);
                 if !stream.has_more() {
-                    let target = NounPhraseAst::target_creature_you_control();
+                    let mut target = NounPhraseAst::target_creature_you_control();
+                    if is_fortify {
+                        // Rule 301.6: a Fortification attaches to a land.
+                        target.head = HeadNounAst::Land;
+                    }
                     return Ok(Some(AbilityAst::Activated {
                         costs,
                         effects: vec![SentenceAst {
@@ -227,6 +233,40 @@ pub fn parse_line(
         }
         stream.restore(cp_crew);
     }
+
+    // a cast-timing line that names a combat point (rule 506.8)
+    let cp_combat = stream.checkpoint();
+    if stream.match_word("cast") && stream.match_exact_token(&Token::SelfRef) {
+        let _ = stream.match_word("only");
+        if let Some(timing) = crate::grammar::effect::combat_timing::parse_combat_timing(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::CastOnlyAtCombatTiming(timing)));
+            }
+        }
+    }
+    stream.restore(cp_combat);
+
+    // "Cast this spell only after your upkeep step." (rule 503.2)
+    let cp_after = stream.checkpoint();
+    if stream.match_word("cast") && stream.match_exact_token(&Token::SelfRef) {
+        let _ = stream.match_word("only");
+        let opponents_turn = stream.match_word("during")
+            && stream.match_word("an")
+            && (stream.match_word("opponents") || stream.match_word("opponent's"))
+            && stream.match_word("turn");
+        if stream.match_word("after")
+            && (stream.match_word("your") || stream.match_word("their"))
+            && stream.match_word("upkeep")
+            && stream.match_word("step")
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::CastOnlyAfterUpkeep { opponents_turn }));
+            }
+        }
+    }
+    stream.restore(cp_after);
 
     // Check for "Ward <cost>"
     let cp_ward = stream.checkpoint();

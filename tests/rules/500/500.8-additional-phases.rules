@@ -1,0 +1,61 @@
+rule 500.8
+rule 500.9
+rule 500.10a
+title An effect can add phases and steps directly after the specified phase or step, most recent first
+
+card "Test Island" Land - Island
+card "Test Rite" {1} Enchantment: At the beginning of combat on your turn, you gain 3 life.
+card "Test Ring" {U} Instant: After this step, there is an additional combat phase.
+card "Test Spur" {U} Instant: After this step, there is an additional upkeep step.
+card "Test Clock" {1} Artifact: At the beginning of your upkeep, you gain 3 life.
+card "Test Filler" {0} Artifact - Token
+
+test "an additional combat phase begins directly after the phase and has its own beginning of combat"
+    given seat 1 battlefield: Test Island x1, Test Rite x1
+    and seat 1 hand: Test Ring x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ring
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack has Test Rite
+    when all pass
+    then seat 1 life is 23
+    when all pass
+    and seat 2 passes priority
+    then the stack has Test Rite
+    when all pass
+    then seat 1 life is 26
+
+test "an additional step happens directly after the step"
+    given seat 1 battlefield: Test Island x1, Test Clock x1
+    and seat 1 hand: Test Spur x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 upkeep, seat 1
+    when seat 1 casts Test Spur
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack has Test Clock
+    when all pass
+    then seat 1 life is 26
+
+test "an effect cannot add a phase to another player's turn"
+    given seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Ring x1
+    and seat 1 battlefield: Test Rite x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Ring
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    when all pass
+    then seat 1 life is 23
+    when all pass
+    and all pass
+    then the stack is empty

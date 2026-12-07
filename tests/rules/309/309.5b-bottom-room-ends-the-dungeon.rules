@@ -1,0 +1,39 @@
+rule 309.5b
+rule 309.6
+rule 309.7
+title A dungeon on its bottom room leaves the game once no room ability of it waits, completing it, and venturing from the bottom room starts a new dungeon
+
+card "Test Plains" Land - Plains
+card "Test Delve" {W} Instant: Venture into the dungeon.
+card "Test Deep Delve" {W}{W} Instant: Venture into the dungeon. Venture into the dungeon. Venture into the dungeon.
+card "Test Short" Dungeon: Test Top: You gain 1 life.\nTest Floor: You gain 2 life.
+card "Test Other" Dungeon: Test Door: You gain 10 life.\nTest Cellar: You gain 20 life.
+
+test "a dungeon whose marker is on the bottom room is removed after its ability leaves the stack"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Delve x2
+    and seat 1 dungeons: Test Short
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Short in room Test Top
+    and seat 1 has completed 0 dungeons
+    when seat 1 casts Test Delve
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has no dungeon
+    and seat 1 has completed 1 dungeon
+    and seat 1 life is 23
+
+test "venturing from the bottom room while its ability waits removes the dungeon and brings in another"
+    given seat 1 battlefield: Test Plains x3
+    and seat 1 hand: Test Deep Delve x1
+    and seat 1 dungeons: Test Short, Test Other
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Deep Delve
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the dungeon Test Short
+    then seat 1 dungeon is Test Other in room Test Door
+    and seat 1 has completed 1 dungeon

@@ -1,0 +1,23 @@
+rule 301.7
+rule 301.7a
+rule 301.7b
+title A vehicle is no creature until crewed, and then it has its printed power and toughness plus any change
+
+card "Test Plains" Land - Plains
+card "Test Rig" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Crewmate" {1}{W} Creature - Human 1/1
+card "Test Surge" {W} Instant: Target creature gets +2/+3 until end of turn.
+
+test "a crewed vehicle has its printed power and toughness and the effects that change them"
+    given seat 1 battlefield: Test Plains x1, Test Rig x1, Test Crewmate x1
+    and seat 1 hand: Test Surge x1
+    given turn 1 beginningofcombat, seat 1
+    when seat 1 activates Test Rig
+    and seat 1 passes priority
+    and seat 2 passes priority
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 "Test Rig" is 3/3
+    when seat 1 casts Test Surge targeting seat 1 "Test Rig"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Rig" is 5/6

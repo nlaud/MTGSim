@@ -1,0 +1,15 @@
+rule 310.3
+title A battle subtype is listed after the dash and recognized as a battle type
+
+card "Test Island" Land - Island
+card "Test Front" {2}{U} Battle - Outpost defense 4
+card "Test Break Outpost" {U} Instant: Destroy target Outpost.
+
+test "a battle subtype on the type line matches filters for that subtype"
+    given seat 1 battlefield: Test Island x1, Test Front x1 counters defense: 4
+    and seat 1 hand: Test Break Outpost x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Break Outpost targeting seat 1 "Test Front"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Break Outpost x1, Test Front x1

@@ -4372,3 +4372,93 @@ html.vt-pov .hand-dock {
   color: var(--t-muted);
   font-size: 12px;
 }
+
+/* A dungeon card of the command zone (rule 309): a chip in the seat header that opens the card
+   with its rooms. The room of the venture marker is lit, and the rooms the player may move into
+   are buttons while the player chooses the next room. */
+.seat-dungeon {
+  position: relative;
+}
+
+.dungeon-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 2px 6px;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 9px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.dungeon-chip-room {
+  color: var(--t-muted);
+}
+
+.dungeon-card {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 11px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
+}
+
+.dungeon-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dungeon-room {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--t-line);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.dungeon-room.current {
+  border-color: var(--t-accent);
+  box-shadow: 0 0 0 1px var(--t-accent);
+  font-weight: 700;
+}
+
+button.dungeon-room.pickable {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 2px rgb(34 197 94 / 45%);
+  cursor: pointer;
+}
+
+.dungeon-arrows {
+  display: block;
+  margin: 1px 0 0 4px;
+  color: var(--t-muted);
+  font-size: 9px;
+}
+
+/* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
+.viewer-seat-area .dungeon-card {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 4px;
+}

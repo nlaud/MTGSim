@@ -33,6 +33,20 @@ pub struct CardFace {
     /// The line of rules text each ability came from, one per ability (empty when unknown).
     #[serde(default)]
     pub ability_texts: Vec<String>,
+    /// The rooms of a dungeon card, topmost first (rule 309.4). Empty for any other card.
+    #[serde(default)]
+    pub rooms: Vec<DungeonRoom>,
+}
+
+/// A room of a dungeon card (rule 309.4): its name, the rooms its arrows point to and the
+/// effects of its room ability.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct DungeonRoom {
+    pub name: String,
+    pub exits: Vec<usize>,
+    pub effects: Vec<Effect>,
 }
 
 impl CardFace {
@@ -130,6 +144,7 @@ impl CardFace {
             keywords: Vec::new(),
             abilities,
             ability_texts: Vec::new(),
+            rooms: Vec::new(),
         }
     }
 
@@ -317,6 +332,7 @@ impl CardFace {
             keywords,
             abilities,
             ability_texts,
+            rooms: Vec::new(),
         }
     }
 }

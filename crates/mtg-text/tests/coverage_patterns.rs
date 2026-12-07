@@ -793,3 +793,106 @@ fn duration_prefixed_sentence_reports_clause_after_duration() {
         other => panic!("expected clause after duration, got {other:?}"),
     }
 }
+
+#[test]
+fn an_additional_land_play_is_a_static_ability_of_the_permanent() {
+    let face = parse(
+        "Test Field",
+        Some("{1}{G}"),
+        "Enchantment",
+        "You may play an additional land each turn.",
+        None,
+    )
+    .expect("parse");
+    assert!(matches!(
+        static_of(&face, 0).modifications.as_slice(),
+        [ContinuousModification::AdditionalLandPlays(1)]
+    ));
+}
+
+#[test]
+fn setting_a_land_type_until_end_of_turn_parses_as_set_subtype() {
+    let face = parse(
+        "Test Shift",
+        Some("{U}"),
+        "Instant",
+        "Target land becomes an Island until end of turn.",
+        None,
+    )
+    .expect("parse");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [Effect::Continuous {
+                modifications,
+                duration: mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                ..
+            }] if matches!(modifications.as_slice(), [ContinuousModification::SetSubtype(st)] if st == "Island")
+        )
+    ));
+}
+
+#[test]
+fn return_attached_and_token_copy_attached_emit_attach_entering() {
+    let _ = parse("Test Gear", Some("{1}"), "Artifact - Equipment", "", None).expect("equipment");
+    let ret = sorcery(
+        "Return target Equipment card from your graveyard to the battlefield attached to target permanent.",
+    )
+    .expect("parse return attached");
+    assert!(matches!(
+        &ret.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [
+                Effect::ReturnCard { .. },
+                Effect::AttachEntering {
+                    object: mtg_ir::obj_ref::ObjRef::Result(0),
+                    ..
+                }
+            ]
+        )
+    ));
+
+    let copy =
+        sorcery("Create a token that's a copy of target Equipment, attached to target permanent.")
+            .expect("parse copy attached");
+    assert!(matches!(
+        &copy.abilities[0],
+        Ability::Spell(effs) if matches!(
+            effs.as_slice(),
+            [
+                Effect::CreateTokenCopy { .. },
+                Effect::AttachEntering {
+                    object: mtg_ir::obj_ref::ObjRef::Result(0),
+                    ..
+                }
+            ]
+        )
+    ));
+}
+
+#[test]
+fn venture_into_the_dungeon_parses_as_an_effect() {
+    let face = sorcery("Venture into the dungeon.").expect("parse venture");
+    assert!(matches!(
+        &face.abilities[0],
+        Ability::Spell(effs) if matches!(effs.as_slice(), [Effect::Venture])
+    ));
+}
+
+#[test]
+fn a_dungeon_card_parses_its_rooms_and_arrows() {
+    let face = parse(
+        "Test Crypt",
+        None,
+        "Dungeon",
+        "Test Top -> Test Left, Test Right: You gain 1 life.\nTest Left: You gain 2 life.\nTest Right: You gain 3 life.",
+        None,
+    )
+    .expect("parse dungeon");
+    assert_eq!(face.rooms.len(), 3);
+    assert_eq!(face.rooms[0].exits, vec![1, 2]);
+    assert!(face.rooms[2].exits.is_empty());
+    assert_eq!(face.rooms[1].effects.len(), 1);
+}

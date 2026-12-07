@@ -192,6 +192,11 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     let mut seat = SeatDeck::default();
     for entry in &report.entries {
         if entry.section == DeckSection::Sideboard {
+            // The sideboard is outside the game: its dungeon cards are the ones the player may
+            // bring in by venturing (rule 309.2a). Other sideboard cards are dropped below.
+            if let Some(oracle_id) = entry.oracle_id.clone() {
+                seat.outside.push(oracle_id);
+            }
             continue;
         }
         let oracle_id = entry.oracle_id.clone().ok_or_else(|| {
@@ -345,13 +350,27 @@ pub async fn handle_game_create(
                 decks.push(resolve_deck(&worker_state, slug)?);
             }
             let rules = game_rules(requested, given, &decks)?;
-            let seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
+            let mut seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
             let ids: BTreeSet<String> = seat_decks
                 .iter()
-                .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+                .flat_map(|d| {
+                    d.main
+                        .iter()
+                        .chain(&d.commanders)
+                        .chain(&d.companion)
+                        .chain(&d.outside)
+                })
                 .cloned()
                 .collect();
-            let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+            let catalog = build_catalog(&worker_state.db, &ids)?;
+            for seat in &mut seat_decks {
+                seat.outside.retain(|id| {
+                    catalog
+                        .get(id)
+                        .is_some_and(|d| d.card_types.contains(&mtg_core::CardType::Dungeon))
+                });
+            }
+            let catalog: Arc<dyn CardCatalog> = Arc::new(catalog);
             let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
             let mut eliminations = EliminationOrder::new(game.players.len());

@@ -201,6 +201,129 @@ pub enum Effect {
     },
     /// Modal effect with branches (rule 700.2).
     Modal(crate::mode::Modes),
+    /// Attaches an entering permanent from `object` onto `target` if legal, leaving it
+    /// unattached otherwise (rules 301.5e, 303.4h).
+    AttachEntering {
+        object: crate::obj_ref::ObjRef,
+        target: TargetSpec,
+    },
+    /// The controller ventures into the dungeon (rule 701.49).
+    Venture,
+    /// The player discards every card in their hand (rule 400.12: the action applies to all
+    /// cards of the zone).
+    DiscardHand {
+        player: PlayerRef,
+    },
+    /// Exiles the affected permanents face down (rule 406.3).
+    ExileFaceDown {
+        target: Affected,
+    },
+    /// Returns each card exiled with the source of this ability to its owner's hand or onto
+    /// the battlefield (the linked ability of rule 406.6).
+    ReturnExiledWith {
+        to: crate::zone::ZoneKind,
+    },
+    /// The controller may cast the exiled card for as long as it remains in exile (rules
+    /// 400.7h and 406.3a). `object` names the cards an earlier step exiled.
+    MayCastExiled {
+        object: crate::obj_ref::ObjRef,
+    },
+    /// Puts the targeted card from a graveyard into its owner's library at a position (rules
+    /// 401.7 and 400.12).
+    PutInLibrary {
+        target: TargetSpec,
+        position: LibraryPosition,
+    },
+    /// Adds or skips turns, phases and steps (rules 500.7-500.11).
+    TurnStructure {
+        change: TurnChange,
+    },
+    /// Prevents all damage that would be dealt this turn by the targeted spell or permanent
+    /// (rule 400.7c).
+    PreventAllDamageFrom {
+        target: TargetSpec,
+        duration: EffectDuration,
+    },
+    /// Puts permanents that an earlier step put onto the battlefield, or that a target names,
+    /// into combat as attacking or blocking creatures (rules 506.3, 508.4).
+    EnterCombat {
+        object: Affected,
+        entry: CombatEntry,
+    },
+    /// The controller reselects what the attacking creatures it names attack (rule 508.7).
+    ReselectAttack {
+        target: Affected,
+    },
+}
+
+/// How a permanent joins combat without being declared (rules 506.3 and 508.4).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum CombatEntry {
+    /// An attacking creature, tapped when `tapped` is set. `defender` says what it attacks.
+    Attacking {
+        tapped: bool,
+        defender: DefenderSpec,
+    },
+    /// A blocking creature that blocks the chosen attacking creature.
+    Blocking { attacker: TargetSpec },
+}
+
+/// What a creature that is put onto the battlefield attacking attacks (rule 508.4).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum DefenderSpec {
+    /// Its controller chooses a defending player, planeswalker or battle.
+    Choose,
+    /// The effect names the player it attacks.
+    Player(PlayerRef),
+}
+
+/// A step or phase of a turn that an effect adds or skips (rules 500.7-500.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TurnPart {
+    Upkeep,
+    Draw,
+    PrecombatMain,
+    Combat,
+    PostcombatMain,
+    EndStep,
+}
+
+/// A change to the turn structure made by an effect, for its controller (rules 500.7-500.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum TurnChange {
+    /// An extra turn directly after the current one (rule 500.7).
+    ExtraTurn,
+    /// The controller's next turn is skipped (rule 500.11).
+    SkipNextTurn,
+    /// The controller's next such step or phase is skipped (rule 500.11).
+    SkipNext(TurnPart),
+    /// An additional combat phase directly after the current phase, and an additional main
+    /// phase after it when `with_main` is set (rule 500.8).
+    AdditionalCombat { with_main: bool },
+    /// An additional step directly after the current step (rule 500.9).
+    AdditionalStep(TurnPart),
+    /// An additional step directly after the current phase, in a phase created for it, with the
+    /// other steps of that phase skipped (rule 500.10).
+    AdditionalStepAfterPhase(TurnPart),
+}
+
+/// Where a card goes in a library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum LibraryPosition {
+    /// "Nth from the top": 1 is the top card. A library with fewer than N cards takes the
+    /// card on the bottom (rule 401.7).
+    FromTop(u32),
+    Bottom,
 }
 
 impl Effect {
@@ -209,13 +332,22 @@ impl Effect {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
             | Self::ReturnCard { target, .. }
-            | Self::Attach { target } => Some(target),
+            | Self::PutInLibrary { target, .. }
+            | Self::PreventAllDamageFrom { target, .. }
+            | Self::Attach { target }
+            | Self::AttachEntering { target, .. }
+            | Self::EnterCombat {
+                entry: CombatEntry::Blocking { attacker: target },
+                ..
+            } => Some(target),
+            Self::EnterCombat { object, .. } => object.target_spec(),
             Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target }
+            | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
             | Self::Tap { target }
             | Self::Untap { target }
@@ -227,11 +359,13 @@ impl Effect {
             | Self::Continuous {
                 affected: target, ..
             }
+            | Self::ReselectAttack { target }
             | Self::GrantTrigger { target, .. } => target.target_spec(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
             | Self::Mill { player, .. }
             | Self::Discard { player, .. }
+            | Self::DiscardHand { player }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -245,13 +379,22 @@ impl Effect {
             Self::CounterSpell { target }
             | Self::CreateTokenCopy { target, .. }
             | Self::ReturnCard { target, .. }
-            | Self::Attach { target } => Some(target),
+            | Self::PutInLibrary { target, .. }
+            | Self::PreventAllDamageFrom { target, .. }
+            | Self::Attach { target }
+            | Self::AttachEntering { target, .. }
+            | Self::EnterCombat {
+                entry: CombatEntry::Blocking { attacker: target },
+                ..
+            } => Some(target),
+            Self::EnterCombat { object, .. } => object.target_spec_mut(),
             Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::DealDamage { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target }
+            | Self::ExileFaceDown { target }
             | Self::Sacrifice { target }
             | Self::Tap { target }
             | Self::Untap { target }
@@ -263,11 +406,13 @@ impl Effect {
             | Self::Continuous {
                 affected: target, ..
             }
+            | Self::ReselectAttack { target }
             | Self::GrantTrigger { target, .. } => target.target_spec_mut(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
             | Self::Mill { player, .. }
             | Self::Discard { player, .. }
+            | Self::DiscardHand { player }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,

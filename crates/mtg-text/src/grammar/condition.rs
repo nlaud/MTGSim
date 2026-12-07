@@ -93,6 +93,36 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     }
     stream.restore(cp);
 
+    // "you attacked this turn"
+    if stream.match_word("you")
+        && stream.match_word("attacked")
+        && stream.match_word("this")
+        && stream.match_word("turn")
+    {
+        return Ok(ConditionAst::AttackedThisTurn);
+    }
+    stream.restore(cp);
+
+    // "it had to attack" / "~ had to attack"
+    if (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
+        && stream.match_word("had")
+        && stream.match_word("to")
+        && stream.match_word("attack")
+    {
+        let _ = stream.match_word("this") && stream.match_word("combat");
+        return Ok(ConditionAst::HadToAttack);
+    }
+    stream.restore(cp);
+
+    // "it was kicked" / "~ was kicked"
+    if (stream.match_word("it") || stream.match_exact_token(&Token::SelfRef))
+        && stream.match_word("was")
+        && stream.match_word("kicked")
+    {
+        return Ok(ConditionAst::WasKicked);
+    }
+    stream.restore(cp);
+
     // "it has a shield counter on it"
     if stream.match_exact_token(&Token::SelfRef) || stream.match_word("it") {
         if (stream.match_word("has") || stream.match_word("have"))

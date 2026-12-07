@@ -364,6 +364,64 @@ Choose one. If Synthetic Inscription was kicked, choose any number instead.
 {T}: Add {B}.",
             serde_json::json!({ "color_identity": ["B"] }),
         ),
+        // A venture, and a dungeon card with a fork, to choose the next room on the dungeon card.
+        card(
+            85,
+            "Synthetic Delver",
+            "{0}",
+            "Instant",
+            "Venture into the dungeon.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            86,
+            "Synthetic Warren",
+            "",
+            "Dungeon",
+            "Synthetic Entry -> Synthetic Left Wing, Synthetic Right Wing: You gain 1 life.
+Synthetic Left Wing -> Synthetic Depths: You gain 2 life.
+Synthetic Right Wing -> Synthetic Depths: You gain 3 life.
+Synthetic Depths: You gain 4 life.",
+            serde_json::json!({}),
+        ),
+        // Puts a creature onto the battlefield attacking, which its controller aims (rule 508.4).
+        card(
+            122,
+            "Synthetic Ambusher",
+            "{0}",
+            "Instant",
+            "Create a 2/2 red Goblin creature token that's tapped and attacking.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        // Makes every blocker cost mana, which the blocking player pays as blockers are declared
+        // (rules 509.1d to 509.1f).
+        card(
+            550,
+            "Synthetic Toll Gate",
+            "{0}",
+            "Enchantment",
+            "Creatures can't block unless their controller pays {1} for each creature they control that's blocking.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        // Puts two cards on top of a library at once, so the owner arranges them (rule 401.4).
+        card(
+            120,
+            "Synthetic Reshelf",
+            "{0}",
+            "Sorcery",
+            "Put two target cards from your graveyard on top of your library.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        // Shows the top card of its player's library to everyone (rule 401.5).
+        card(
+            121,
+            "Synthetic Crystal",
+            "{0}",
+            "Artifact",
+            "The top card of your library is revealed.
+You may cast spells from the top of your library.",
+            serde_json::json!({}),
+        ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,

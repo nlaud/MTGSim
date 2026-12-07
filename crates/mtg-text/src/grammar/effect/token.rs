@@ -22,6 +22,8 @@ pub(crate) fn parse_create_token(
     // "a token that's a copy of target creature, except it has haste"
     // "a Treasure token"
     let count = parse_value(stream)?;
+    // "a tapped and attacking 1/1 ... token"
+    let leading_combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
 
     let cp_token_copy = stream.checkpoint();
     let is_tokens = stream.match_word("token") || stream.match_word("tokens");
@@ -39,11 +41,20 @@ pub(crate) fn parse_create_token(
     if is_tokens && is_that && is_copy && is_of {
         let target = parse_noun_phrase(stream)?;
         let exceptions = parse_copy_exceptions(stream)?;
+        let cp_att = stream.checkpoint();
+        let _ = stream.match_exact_token(&Token::Comma);
+        let attach_to = if stream.match_word("attached") && stream.match_word("to") {
+            Some(parse_noun_phrase(stream)?)
+        } else {
+            stream.restore(cp_att);
+            None
+        };
         return Ok(VerbAst::CreateTokenCopy {
             target,
             count,
             exceptions,
             player: default_player,
+            attach_to,
         });
     }
     stream.restore(cp_token_copy);
@@ -68,6 +79,7 @@ pub(crate) fn parse_create_token(
                     abilities: vec![ability],
                     name: None,
                     player: default_player,
+                    combat: crate::grammar::effect::combat_entry::parse_combat_entry(stream),
                 });
             }
             if matches!(
@@ -165,6 +177,12 @@ pub(crate) fn parse_create_token(
         }
     }
 
+    // "... token that's tapped and attacking"
+    let combat = match leading_combat {
+        Some(entry) => Some(entry),
+        None => crate::grammar::effect::combat_entry::parse_combat_entry(stream),
+    };
+
     Ok(VerbAst::CreateToken {
         count,
         power,
@@ -176,5 +194,6 @@ pub(crate) fn parse_create_token(
         abilities,
         name: None,
         player,
+        combat,
     })
 }

@@ -1,0 +1,69 @@
+rule 302.2
+rule 302.4
+rule 302.4a
+rule 302.4b
+rule 302.4c
+rule 302.5
+rule 302.7
+title A creature spell resolves onto the battlefield, power is the combat damage, toughness is the damage that kills, and creatures can attack and block
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/3
+card "Test Ogre" {2}{R} Creature - Ogre 3/3
+card "Test Growth" {G} Instant: Target creature gets +5/+4 until end of turn.
+card "Test Spark" {R} Instant: Test Spark deals 3 damage to target creature.
+card "Test Statue" {2} Artifact 4/4
+
+test "a creature spell resolves onto the battlefield under its controller's control"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1, Test Forest x2 tapped
+
+test "power is the combat damage dealt and toughness is the damage that destroys"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Wall x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Wall
+    and all pass
+    then seat 2 life is 20
+    and seat 2 graveyard has Test Wall x1
+    and seat 1 battlefield has Test Ogre x1
+    and seat 1 "Test Ogre" has 0 damage
+
+test "damage below toughness stays marked and the creature survives"
+    given seat 1 battlefield: Test Ogre x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Ogre against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Ogre with Test Bear
+    and all pass
+    then seat 1 "Test Ogre" has 2 damage
+    and seat 1 battlefield has Test Ogre x1
+    and seat 2 graveyard has Test Bear x1
+
+test "continuous effects change power and toughness from the printed numbers"
+    given seat 1 battlefield: Test Forest x1, Test Bear x1
+    and seat 1 hand: Test Growth x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Growth targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 "Test Bear" is 7/6
+
+test "a creature can attack, and a noncreature permanent cannot"
+    given seat 1 battlefield: Test Bear x1, Test Statue x1
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Statue against seat 2
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 18

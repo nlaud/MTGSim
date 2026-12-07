@@ -689,6 +689,7 @@ impl Game {
                 seat,
                 legal_blockers,
                 attackers,
+                block_cost: self.block_tax(),
             });
         }
         None

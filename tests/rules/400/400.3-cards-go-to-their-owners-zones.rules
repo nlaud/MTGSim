@@ -1,0 +1,36 @@
+rule 400.3
+rule 403.4
+rule 404.3
+title A card an opponent controls goes to its owner's graveyard, and a permanent that returns is a new object
+
+card "Test Island" Land - Island
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Thief" {1}{U} Enchantment - Aura: Enchant creature\nYou control enchanted creature.
+card "Test Doom" {W} Instant: Destroy target creature.
+card "Test Quake" {W} Instant: Destroy all creatures.
+card "Test Pup" {1} Creature - Dog 1/1
+card "Test Kit" {1} Creature - Cat 1/1
+
+test "a stolen creature that dies goes to its owner's graveyard"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Island x3, Test Plains x1
+    and seat 2 hand: Test Thief x1, Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Thief targeting seat 1 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 casts Test Doom targeting seat 2 "Test Bear"
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 2 graveyard has Test Doom x1, Test Thief x1
+
+test "cards that go to a graveyard together all arrive there"
+    given seat 1 battlefield: Test Pup x1, Test Kit x1, Test Plains x1
+    and seat 1 hand: Test Quake x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Quake
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Pup x1, Test Kit x1, Test Quake x1

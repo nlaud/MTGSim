@@ -162,8 +162,16 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'chooseColorChoice', seat: 0, options: [], amount: '1', mode: 'same' },
     false,
   ],
-  ['attackers', { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [] }, false],
-  ['blockers', { kind: 'declareBlockers', seat: 0, legalBlockers: [], attackers: [] }, false],
+  [
+    'attackers',
+    { kind: 'declareAttackers', seat: 0, legalAttackers: [], defenders: [], attackCosts: [] },
+    false,
+  ],
+  [
+    'blockers',
+    { kind: 'declareBlockers', seat: 0, legalBlockers: [], attackers: [], blockCost: 0 },
+    false,
+  ],
   [
     'combat damage assignment',
     { kind: 'assignCombatDamage', seat: 0, firstStrike: false, choices: [] },
@@ -191,6 +199,13 @@ const requests: [string, DecisionRequest, boolean][] = [
     { kind: 'payUnless', seat: 0, source: 1, cost: [], ...NO_TEXT },
     false,
   ],
+  [
+    'the Aura attachment',
+    { kind: 'chooseAttachment', seat: 0, attachment: 1, options: [2, 3] },
+    false,
+  ],
+  ['the dungeon room', { kind: 'chooseRoom', seat: 0, dungeon: 1, options: [2, 3] }, false],
+  ['the dungeon card', { kind: 'chooseDungeon', seat: 0, options: ['a', 'b'] }, false],
   ['the legend rule', { kind: 'chooseLegend', seat: 0, name: 'X', options: [1, 2] }, false],
   ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
   ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],

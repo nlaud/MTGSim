@@ -1,0 +1,23 @@
+rule 400.4
+title Cards with certain card types cannot enter certain zones
+
+card "Test Swamp" Land - Swamp
+card "Test Bolt" {R} Instant: Test Bolt deals 2 damage to any target.
+card "Test Raise" {1}{B} Sorcery: Return target card from your graveyard to the battlefield.
+card "Test Crypt" Dungeon: Test Entry: You gain 1 life.
+
+test "an instant card in a graveyard stays in the graveyard when an effect would put it onto the battlefield"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Raise x1
+    and seat 1 graveyard: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 1 "Test Bolt"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Swamp x2 tapped
+    and seat 1 graveyard has Test Bolt x1, Test Raise x1
+
+test "a dungeon card cannot be cast onto the stack"
+    given seat 1 hand: Test Crypt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Crypt

@@ -2,6 +2,7 @@
 import type { BattlefieldCharacteristics } from "./BattlefieldCharacteristics";
 import type { CombatDamageEvent } from "./CombatDamageEvent";
 import type { CommanderView } from "./CommanderView";
+import type { DungeonView } from "./DungeonView";
 import type { Group } from "./Group";
 import type { Phase } from "./Phase";
 import type { PlayerFullView } from "./PlayerFullView";
@@ -28,6 +29,10 @@ commanders: Array<CommanderView>,
  * format has that rule.
  */
 commanderDamageLimit: Qty | null, 
+/**
+ * The dungeon cards in the command zone with their venture markers (rule 309.4).
+ */
+dungeons: Array<DungeonView>, 
 /**
  * The revealed companions that wait outside the game (rule 702.139a).
  */

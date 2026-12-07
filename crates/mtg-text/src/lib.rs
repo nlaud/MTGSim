@@ -487,6 +487,18 @@ pub fn parse_single_face(
         _ => None,
     };
 
+    if parsed_types.card_types.contains(&CardType::Dungeon) {
+        return Ok(CardFace {
+            name: name.to_string(),
+            mana_cost: parsed_cost,
+            card_types: parsed_types.card_types,
+            supertypes: parsed_types.supertypes,
+            subtypes: parsed_types.subtypes,
+            rooms: parse_dungeon_rooms(oracle_text.unwrap_or_default())?,
+            ..CardFace::default()
+        });
+    }
+
     let mut keywords: Vec<KeywordId> = Vec::new();
     let mut abilities: Vec<Ability> = Vec::new();
     // The text line each run of abilities came from, as (index of its first ability, line).
@@ -680,5 +692,78 @@ pub fn parse_single_face(
         keywords,
         abilities,
         ability_texts,
+        rooms: Vec::new(),
     })
+}
+
+/// Parses the rooms of a dungeon card (rule 309.4), one line per room, topmost first.
+/// A line reads `Name: effect`, or `Name -> First, Second: effect` when the room has several
+/// arrows. Without arrows a room leads to the room on the next line, and the last room leads
+/// nowhere. A dash instead of the colon is accepted as well.
+fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseError> {
+    let mut heads: Vec<(String, Option<Vec<String>>, String)> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('(') {
+            continue;
+        }
+        let cut = [line.find(": "), line.find(" - "), line.find(" \u{2014} ")]
+            .into_iter()
+            .flatten()
+            .min()
+            .ok_or_else(|| ParseError::Unparsed(line.to_string()))?;
+        let head = line[..cut].trim();
+        let effect = line[cut..]
+            .trim_start_matches([':', '-', '\u{2014}', ' '])
+            .trim()
+            .to_string();
+        let (name, exits) = match head.split_once("->") {
+            Some((name, list)) => (
+                name.trim().to_string(),
+                Some(list.split(',').map(|e| e.trim().to_string()).collect()),
+            ),
+            None => (head.to_string(), None),
+        };
+        heads.push((name, exits, effect));
+    }
+    let mut rooms = Vec::new();
+    for (index, (name, exits, effect)) in heads.iter().enumerate() {
+        let exits = match exits {
+            Some(list) => list
+                .iter()
+                .map(|wanted| {
+                    heads
+                        .iter()
+                        .position(|(n, _, _)| n == wanted)
+                        .ok_or_else(|| ParseError::Unparsed(format!("no room named '{wanted}'")))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+            None if index + 1 < heads.len() => vec![index + 1],
+            None => Vec::new(),
+        };
+        let face = parse_single_face(
+            "Room",
+            None,
+            "Instant",
+            Some(effect),
+            None,
+            None,
+            None,
+            None,
+        )?;
+        let effects = face
+            .abilities
+            .iter()
+            .flat_map(|a| match a {
+                Ability::Spell(effects) => effects.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        rooms.push(mtg_ir::DungeonRoom {
+            name: name.clone(),
+            exits,
+            effects,
+        });
+    }
+    Ok(rooms)
 }

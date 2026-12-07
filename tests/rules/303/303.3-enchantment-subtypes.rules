@@ -1,0 +1,27 @@
+rule 303.3
+title An enchantment can have multiple enchantment subtypes
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ward" {1}{U} Enchantment - Aura Shrine: Enchant creature
+card "Test Break Aura" {U} Instant: Destroy target Aura.
+card "Test Break Shrine" {U} Instant: Destroy target Shrine.
+
+test "an enchantment with two subtypes matches filters for each subtype"
+    given seat 1 battlefield: Test Island x6, Test Bear x1
+    and seat 1 hand: Test Ward x2, Test Break Aura x1, Test Break Shrine x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ward targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Break Aura targeting seat 1 "Test Ward"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Break Aura x1, Test Ward x1
+    when seat 1 casts Test Ward targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Break Shrine targeting seat 1 "Test Ward"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Break Shrine x1, Test Ward x2

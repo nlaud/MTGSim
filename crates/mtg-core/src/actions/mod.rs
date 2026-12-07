@@ -11,6 +11,7 @@ mod create;
 mod destroy;
 mod discard;
 mod exile;
+mod exile_linked;
 mod mill;
 mod sacrifice;
 mod tap;
@@ -31,7 +32,15 @@ impl Game {
     ) -> bool {
         match eff {
             Effect::Destroy { .. } => self.action_destroy(eff, controller, context, step_res),
-            Effect::Exile { .. } => self.action_exile(eff, controller, context, step_res),
+            Effect::MayCastExiled { .. } => {
+                self.action_may_cast_exiled(eff, controller, context, step_res)
+            }
+            Effect::ReturnExiledWith { .. } => {
+                self.action_return_exiled_with(eff, controller, context, step_res)
+            }
+            Effect::Exile { .. } | Effect::ExileFaceDown { .. } => {
+                self.action_exile(eff, controller, context, step_res)
+            }
             Effect::Tap { .. } | Effect::Untap { .. } => {
                 self.action_tap_or_untap(eff, controller, context, step_res)
             }

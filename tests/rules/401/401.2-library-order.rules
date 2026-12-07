@@ -1,0 +1,38 @@
+rule 401.2
+rule 400.5
+rule 401.3
+rule 404.2
+title A library keeps its order so cards are drawn from the top, and milled cards go to the graveyard
+
+card "Test Island" Land - Island
+card "Test Alpha" {0} Artifact - Token
+card "Test Beta" {0} Artifact - Token
+card "Test Gamma" {0} Artifact - Token
+card "Test Study" {U} Sorcery: Draw a card.
+card "Test Dredge" {U} Sorcery: Target player mills two cards.
+
+test "cards are drawn from the top of the library in order"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 library: Test Gamma x1, Test Beta x1, Test Alpha x1
+    and seat 1 hand: Test Study x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Alpha x1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Alpha x1, Test Beta x1
+    and seat 1 library has Test Gamma x1
+
+test "milled cards go from the top of the library to the graveyard"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 library: Test Gamma x1, Test Beta x1, Test Alpha x1
+    and seat 1 hand: Test Dredge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dredge targeting seat 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Alpha x1, Test Beta x1, Test Dredge x1
+    and seat 1 library has Test Gamma x1

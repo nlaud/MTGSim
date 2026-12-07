@@ -177,6 +177,8 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                     CardType::Instant => Some(HeadNounAst::Spell),
                     CardType::Sorcery => Some(HeadNounAst::Spell),
                     CardType::Battle => Some(HeadNounAst::Battle),
+                    CardType::Kindred => Some(HeadNounAst::Spell),
+                    CardType::Dungeon => None,
                 },
                 AdjectiveAst::Subtype(st) => Some(HeadNounAst::Subtype(st)),
                 other => {

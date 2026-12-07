@@ -26,6 +26,7 @@ impl Game {
             seat: _,
             legal_attackers,
             defenders,
+            ..
         } = req
         else {
             return Err(DecisionError::InvalidDecision(
@@ -47,6 +48,40 @@ impl Game {
                 return Err(DecisionError::InsufficientQuantity);
             }
         }
+
+        // Rule 508.1d: a creature that attacks if able must be declared as an attacker.
+        for gid in legal_attackers {
+            let Some(group) = self.battlefield.find(*gid) else {
+                continue;
+            };
+            if !self
+                .compute_characteristics(group)
+                .attacks_each_combat_if_able
+            {
+                continue;
+            }
+            let declared = attacks
+                .iter()
+                .filter(|(g, _, _)| g == gid)
+                .fold(Qty::ZERO, |sum, (_, q, _)| &sum + q);
+            if declared < group.qty {
+                return Err(DecisionError::InvalidDecision(
+                    "A creature that must attack was not declared as an attacker".to_string(),
+                ));
+            }
+        }
+
+        // Rule 506.7: a creature had to attack when an effect required it to.
+        let had_to_attack: Vec<GroupId> = legal_attackers
+            .iter()
+            .filter(|gid| {
+                self.battlefield.find(**gid).is_some_and(|group| {
+                    self.compute_characteristics(group)
+                        .attacks_each_combat_if_able
+                })
+            })
+            .copied()
+            .collect();
 
         if !self.config.attack_multiple_players && !attacks.is_empty() {
             let mut chosen_defender: Option<usize> = None;
@@ -76,6 +111,9 @@ impl Game {
             }
         }
 
+        // Rules 508.1h to 508.1j: the costs to attack are paid before the declaration is final.
+        self.pay_attack_costs(&attacks)?;
+
         for (gid, qty, target) in &attacks {
             let def_seat = match *target {
                 crate::combat::AttackTarget::Player(seat) => seat,
@@ -99,6 +137,8 @@ impl Game {
                 split.state.tapped = true;
             }
             split.state.attacking = Some(*target);
+            split.state.last_defender = Some(def_seat);
+            split.state.had_to_attack = had_to_attack.contains(gid);
             // The attackers keep their group id when the whole group attacks, so the
             // Auras and Equipment attached to it stay attached.
             let (keep_id, was_pinned) = (split.id, split.pinned);
@@ -127,7 +167,36 @@ impl Game {
             });
         }
 
+        if !self.attacks.is_empty() {
+            let mut defenders: Vec<usize> = Vec::new();
+            for a in &self.attacks {
+                if !defenders.contains(&a.defender_seat) {
+                    defenders.push(a.defender_seat);
+                }
+            }
+            let attacking_player = self.active_player;
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::AttackDeclared {
+                    attacking_player,
+                    defender: None,
+                },
+                qty: Qty::ONE,
+            });
+            for d in defenders {
+                self.game_events.push(crate::events::GameEvent {
+                    kind: crate::events::GameEventKind::AttackDeclared {
+                        attacking_player,
+                        defender: Some(d),
+                    },
+                    qty: Qty::ONE,
+                });
+            }
+        }
+
         self.declared_attackers_this_step = true;
+        if !self.attacks.is_empty() && !self.attacked_this_turn.contains(&self.active_player) {
+            self.attacked_this_turn.push(self.active_player);
+        }
         self.decision_log
             .push(Decision::DeclareAttackers { attacks });
 
@@ -150,6 +219,7 @@ impl Game {
             seat: block_seat,
             legal_blockers,
             attackers,
+            block_cost,
         } = req
         else {
             return Err(DecisionError::InvalidDecision(
@@ -157,6 +227,17 @@ impl Game {
             ));
         };
         let block_seat = *block_seat;
+        let block_cost = *block_cost;
+        let required: Vec<GroupId> = legal_blockers
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.battlefield
+                    .find(*id)
+                    .is_some_and(|g| self.compute_characteristics(g).blocks_each_combat_if_able)
+            })
+            .collect();
+        self.check_block_requirements(block_seat, &blocks, &required, block_cost)?;
 
         for (i, block) in blocks.iter().enumerate() {
             // A block that joins another blocks that block's attackers.
@@ -263,9 +344,23 @@ impl Game {
             }
         }
 
+        // The cost of the blockers is paid as they are declared (rules 509.1d to 509.1f).
+        let blocker_count = blocks.iter().fold(0u32, |sum, b| {
+            sum.saturating_add(
+                b.blockers
+                    .to_usize()
+                    .map_or(u32::MAX, |n| n.try_into().unwrap_or(u32::MAX)),
+            )
+        });
+        self.pay_block_costs(block_seat, block_cost, blocker_count)?;
+
         // The attackers each block took, by its index in the declaration.
         let mut blocked_groups: Vec<GroupId> = Vec::with_capacity(blocks.len());
-        for block in &blocks {
+        for (i, block) in blocks.iter().enumerate() {
+            let single = self
+                .battlefield
+                .find(block.attacker)
+                .is_some_and(|g| g.qty == Qty::ONE);
             // The blocked attackers leave their pile for a group of their own, unless
             // the pile is exactly those attackers. A joining block takes the attackers
             // of the block it joins.
@@ -321,7 +416,7 @@ impl Game {
                 qty: block.blockers.clone(),
                 attacker_group: target_att_gid,
             });
-            self.blocked_attackers.insert(target_att_gid);
+            let first_block = self.blocked_attackers.insert(target_att_gid);
             let (blocker_name, attacker_name) =
                 (self.group_name(new_gid), self.group_name(target_att_gid));
             self.log_events.push(LogEvent::Note(format!(
@@ -337,6 +432,29 @@ impl Game {
                 },
                 qty: block.blockers.clone(),
             });
+            let blocker_total = total_blockers_on(&blocks, i, single);
+            // One event for each blocker (rule 509.3d), and one for the first block of the
+            // attacker (rule 509.3c).
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::BecomesBlocked {
+                    attacker: target_att_gid,
+                    blocker: new_gid,
+                    first: false,
+                    blockers: blocker_total,
+                },
+                qty: block.blockers.clone(),
+            });
+            if first_block {
+                self.game_events.push(crate::events::GameEvent {
+                    kind: crate::events::GameEventKind::BecomesBlocked {
+                        attacker: target_att_gid,
+                        blocker: new_gid,
+                        first: true,
+                        blockers: blocker_total,
+                    },
+                    qty: Qty::ONE,
+                });
+            }
             blocked_groups.push(target_att_gid);
         }
 
@@ -345,6 +463,7 @@ impl Game {
         self.blockers_declared_by.push(block_seat);
         if self.next_block_request().is_none() {
             self.declared_blockers_this_step = true;
+            self.emit_unblocked_attackers();
             self.priority_player = Some(self.active_player);
         }
         self.decision_log.push(Decision::DeclareBlockers { blocks });
@@ -390,4 +509,44 @@ impl Game {
             .push(Decision::AssignCombatDamage { assignments });
         Ok(())
     }
+}
+
+impl Game {
+    /// Rule 509.3g: once blockers are declared, each attacker that no creature blocks is unblocked.
+    pub(crate) fn emit_unblocked_attackers(&mut self) {
+        let unblocked: Vec<(GroupId, Qty)> = self
+            .attacks
+            .iter()
+            .filter(|a| !self.blocked_attackers.contains(&a.attacker_group))
+            .map(|a| (a.attacker_group, a.qty.clone()))
+            .collect();
+        for (attacker, qty) in unblocked {
+            self.game_events.push(crate::events::GameEvent {
+                kind: crate::events::GameEventKind::Unblocked { attacker },
+                qty,
+            });
+        }
+    }
+}
+
+/// How many creatures block the attacker that block `i` is on, counting every block on a
+/// single attacker, or the block and those joining it for a pile (rule 509.3e).
+fn total_blockers_on(blocks: &[crate::decision::BlockAssignment], i: usize, single: bool) -> u32 {
+    let share =
+        |b: &crate::decision::BlockAssignment| match (b.blockers.to_i64(), b.attackers.to_i64()) {
+            (Some(x), Some(a)) if a > 0 => u32::try_from(x / a).unwrap_or(u32::MAX),
+            _ => u32::MAX,
+        };
+    let root = blocks[i].with_block.map_or(i, |k| k as usize);
+    blocks
+        .iter()
+        .enumerate()
+        .filter(|(j, b)| {
+            if single {
+                b.attacker == blocks[i].attacker
+            } else {
+                *j == root || b.with_block == Some(root as u32)
+            }
+        })
+        .fold(0u32, |sum, (_, b)| sum.saturating_add(share(b)))
 }

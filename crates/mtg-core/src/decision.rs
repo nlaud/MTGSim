@@ -151,11 +151,19 @@ pub enum DecisionRequest {
         seat: usize,
         legal_attackers: Vec<GroupId>,
         defenders: Vec<crate::combat::AttackTarget>,
+        /// The generic mana each creature costs to attack a defender, when it costs any. The
+        /// total is paid as the attackers are declared (rules 508.1h to 508.1j).
+        #[serde(default)]
+        attack_costs: Vec<(crate::combat::AttackTarget, u32)>,
     },
     DeclareBlockers {
         seat: usize,
         legal_blockers: Vec<GroupId>,
         attackers: Vec<GroupId>,
+        /// The generic mana each creature costs to block, when it costs any (rules 509.1d to
+        /// 509.1f).
+        #[serde(default)]
+        block_cost: u32,
     },
     /// The attacking player divides the combat damage of the attackers that have a choice
     /// (rules 510.1c and 702.19b).
@@ -297,6 +305,28 @@ pub enum DecisionRequest {
         name: String,
         options: Vec<GroupId>,
     },
+    /// An Aura entered the battlefield without being cast as an Aura spell: its controller
+    /// chooses which of `options` it enchants (rule 303.4f).
+    ChooseAttachment {
+        seat: usize,
+        attachment: GroupId,
+        options: Vec<GroupId>,
+    },
+    /// A creature is put onto the battlefield attacking, or its controller may reselect what it
+    /// attacks: the controller chooses which of `options` it attacks (rules 508.4 and 508.7).
+    ChooseAttackTarget {
+        seat: usize,
+        creature: GroupId,
+        options: Vec<crate::combat::AttackTarget>,
+    },
+    /// The owner of cards put into a library at the same time arranges them, top first
+    /// (rule 401.4). `cards` is the order they have now.
+    OrderLibraryCards {
+        seat: usize,
+        cards: Vec<GroupId>,
+        /// The card id of each of `cards`, so a client can show what they are.
+        card_ids: Vec<String>,
+    },
     /// The owner of a commander may put it into the command zone instead of where it goes
     /// (rules 903.9a and 903.9b): a commander in a graveyard or in exile since the last
     /// state-based action check, or one that would go to its owner's hand or library.
@@ -322,6 +352,19 @@ pub enum DecisionRequest {
         /// Empty when unknown.
         #[serde(default)]
         text: String,
+    },
+    /// A player ventures into the dungeon and owns no dungeon card in the command zone: they
+    /// choose a dungeon card they own from outside the game (rule 309.2a). `options` are card ids.
+    ChooseDungeon {
+        seat: usize,
+        options: Vec<String>,
+    },
+    /// A player ventures into the dungeon from a room with several arrows: they choose the next
+    /// room among `options`, indexes into the rooms of the dungeon card `dungeon` (rule 309.5a).
+    ChooseRoom {
+        seat: usize,
+        dungeon: GroupId,
+        options: Vec<usize>,
     },
     GameOver(GameOver),
 }
@@ -366,7 +409,12 @@ impl DecisionRequest {
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
             DecisionRequest::ChooseLegend { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseAttachment { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseAttackTarget { seat, .. } => Some(*seat),
+            DecisionRequest::OrderLibraryCards { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCommandZone { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseDungeon { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseRoom { seat, .. } => Some(*seat),
             DecisionRequest::PayWard { seat, .. } => Some(*seat),
             DecisionRequest::PayUnless { seat, .. } => Some(*seat),
             DecisionRequest::GameOver(_) => None,
@@ -585,6 +633,19 @@ pub enum Decision {
     ChooseLegend {
         keep: GroupId,
     },
+    /// The permanent an Aura that entered without being cast enchants (rule 303.4f).
+    ChooseAttachment {
+        target: GroupId,
+    },
+    /// What a creature put onto the battlefield attacking, or one that reselects, attacks
+    /// (rules 508.4 and 508.7).
+    ChooseAttackTarget {
+        target: crate::combat::AttackTarget,
+    },
+    /// The order of the cards put into a library together, top first (rule 401.4).
+    OrderLibraryCards {
+        order: Vec<GroupId>,
+    },
     /// Answers a commander's move to the command zone: true puts it there (rules 903.9a, 903.9b).
     ChooseCommandZone {
         move_it: bool,
@@ -597,6 +658,14 @@ pub enum Decision {
     /// `times` may be very large (e.g. 10^30).
     RepeatRecorded {
         times: Qty,
+    },
+    /// The dungeon card to bring into the game, by card id (rule 309.2a).
+    ChooseDungeon {
+        card_id: String,
+    },
+    /// The room to move the venture marker into, an index into the rooms (rule 309.5a).
+    ChooseRoom {
+        room: usize,
     },
 }
 
@@ -734,11 +803,13 @@ mod tests {
                 seat: 0,
                 legal_attackers: Vec::new(),
                 defenders: Vec::new(),
+                attack_costs: Vec::new(),
             },
             DecisionRequest::DeclareBlockers {
                 seat: 0,
                 legal_blockers: Vec::new(),
                 attackers: Vec::new(),
+                block_cost: 0,
             },
             DecisionRequest::AssignCombatDamage {
                 seat: 0,

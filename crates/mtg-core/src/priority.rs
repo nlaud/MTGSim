@@ -24,7 +24,7 @@ impl Game {
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
         if !(main_phase && seat == self.active_player && self.stack.runs.is_empty()) {
             Some(CastBlock::WrongTiming)
-        } else if self.lands_played_this_turn >= 1 {
+        } else if self.lands_played_this_turn >= self.land_plays_allowed(seat) {
             Some(CastBlock::LandAlreadyPlayed)
         } else {
             None
@@ -70,6 +70,18 @@ impl Game {
         let is_instant_speed = face.is_instant() || face.has_flash();
         if !(is_instant_speed || sorcery_timing) {
             return Some(CastBlock::WrongTiming);
+        }
+        for ability in &face.abilities {
+            if let mtg_ir::Ability::CastOnlyAtCombatTiming(timing) = ability
+                && !self.combat_timing_allows(timing)
+            {
+                return Some(CastBlock::WrongTiming);
+            }
+            if let mtg_ir::Ability::CastOnlyAfterUpkeep { opponents_turn } = ability
+                && (!self.is_after_upkeep() || (*opponents_turn && seat == self.active_player))
+            {
+                return Some(CastBlock::WrongTiming);
+            }
         }
 
         let can_afford = costs.iter().any(|cost| {
@@ -130,6 +142,23 @@ impl Game {
                 });
             }
         }
+        // A card in exile that an effect lets this seat cast (rules 400.7h and 406.3a): a card
+        // that was exiled face down is cast for the cost of the card it is.
+        for group in &self.exile.groups {
+            if group.state.may_cast_by == Some(seat)
+                && let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
+                });
+            }
+        }
         // A commander in the command zone, for its mana cost plus its tax (rule 903.8).
         for group in &self.command.groups {
             if group.state.owner.0 == seat
@@ -148,6 +177,46 @@ impl Game {
                     card_id: card_id.clone(),
                     face: def.face.clone(),
                     costs: vec![cost.add(&tax)],
+                });
+            }
+        }
+        // The top card of the library, when an effect lets the seat cast spells from there
+        // (rule 401.5).
+        if let Some(group) = self.players[seat].library.runs.first()
+            && self.has_library_top_ability(
+                seat,
+                &mtg_ir::continuous::ContinuousModification::MayCastFromLibraryTop,
+            )
+            && let ObjectKind::Card(ref card_id) = group.state.kind
+            && let Some(def) = self.catalog.get(card_id)
+            && !def.is_land()
+            && let Some(cost) = def.face.mana_cost.as_ref()
+        {
+            cards.push(OutsideHandCast {
+                group_id: group.id,
+                card_id: card_id.clone(),
+                face: def.face.clone(),
+                costs: vec![cost.clone()],
+            });
+        }
+        // A card in the graveyard an effect lets the seat cast, for its mana cost (rule 400.7g).
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+                && self.may_use_from_graveyard(seat, &def)
+                && !def
+                    .face
+                    .alternative_costs
+                    .iter()
+                    .any(|c| matches!(c, Cost::Flashback(_)))
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
                 });
             }
         }
@@ -179,6 +248,16 @@ impl Game {
             .into_iter()
             .map(|c| c.group_id)
             .collect();
+        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.get(card_id)
+                && def.is_land()
+                && self.may_use_from_graveyard(seat, &def)
+            {
+                ids.push(group.id);
+            }
+        }
         // The companion waits outside the game to be taken (rule 116.2g).
         ids.extend(self.waiting_companion(seat));
         ids
@@ -281,6 +360,19 @@ impl Game {
             }
         }
 
+        // A land card in the graveyard that an effect lets the seat play (rule 400.7i).
+        if self.land_play_blocker(seat).is_none() {
+            for group in &self.players[seat].graveyard.runs {
+                if let ObjectKind::Card(ref card_id) = group.state.kind
+                    && let Some(def) = self.catalog.get(card_id)
+                    && def.is_land()
+                    && self.may_use_from_graveyard(seat, &def)
+                {
+                    actions.push(PriorityAction::PlayLand { group_id: group.id });
+                }
+            }
+        }
+
         // 2. Cast Spell (rule 601.2)
         for group in &self.players[seat].hand.groups {
             if let ObjectKind::Card(ref card_id) = group.state.kind
@@ -363,6 +455,15 @@ impl Game {
                 let sorcery_speed = is_loyalty
                     || restrictions.contains(&mtg_ir::ability::ActivationRestriction::SorcerySpeed);
                 if sorcery_speed && !(main_phase && is_active && stack_empty) {
+                    continue;
+                }
+                if restrictions.iter().any(|r| {
+                    matches!(
+                        r,
+                        mtg_ir::ability::ActivationRestriction::CombatTiming(t)
+                            if !self.combat_timing_allows(t)
+                    )
+                }) {
                     continue;
                 }
                 if restrictions.contains(&mtg_ir::ability::ActivationRestriction::OncePerTurn)
@@ -632,7 +733,10 @@ impl Game {
                             self.phase = self.step.phase();
                             self.check_step_triggers(self.step);
                             self.priority_player = Some(self.active_player);
-                        } else if let Some(next_step) = self.step.next() {
+                        } else if let Some(next_step) = {
+                            let from = self.step;
+                            self.next_step_after(from)
+                        } {
                             if self.step == Step::EndOfCombat {
                                 self.end_combat();
                             }

@@ -122,6 +122,21 @@ pub enum GameEventKind {
     Unblocked {
         attacker: GroupId,
     },
+    /// A player declared attackers. `defender` is the player they attack, and `None` for the
+    /// declaration as a whole (rules 508.3b to 508.3e).
+    AttackDeclared {
+        attacking_player: usize,
+        defender: Option<usize>,
+    },
+    /// An attacker becomes blocked by a blocker. `first` is set for the first block of that
+    /// attacker, so an ability that does not name the blocker triggers once (rule 509.3c).
+    BecomesBlocked {
+        attacker: GroupId,
+        blocker: GroupId,
+        first: bool,
+        /// How many creatures block the attacker in the declaration (rule 509.3e).
+        blockers: u32,
+    },
     CounterSpell {
         spell: GroupId,
     },

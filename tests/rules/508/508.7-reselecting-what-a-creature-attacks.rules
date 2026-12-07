@@ -1,0 +1,88 @@
+rule 508.7
+rule 508.7a
+rule 508.7b
+rule 508.7c
+rule 508.7d
+title A creature that reselects what it attacks stays an attacker and is not declared again, ignores restrictions on attacking, and chooses among the opponents of its controller only
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Sage" {2}{U} Planeswalker - Sage loyalty 3: +1: You gain 1 life.
+card "Test Larva" {1} Creature - Insect 1/1: Test Larva can't attack.
+card "Test Revive" {R} Instant: Return target creature card from your graveyard to the battlefield tapped and attacking.
+card "Test Raider" {1}{R} Creature - Human 2/2: Whenever Test Raider attacks, you gain 2 life.
+card "Test Diversion" {R} Instant: Reselect which player or permanent target attacking creature is attacking.
+
+test "an attacker reselects a planeswalker without being declared again"
+    given seat 1 battlefield: Test Mountain x1, Test Raider x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Diversion x1
+    and seat 1 life: 20
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider against seat 2
+    and seat 1 casts Test Diversion targeting seat 1 "Test Raider"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to attack target
+    when seat 1 chooses to attack seat 2 "Test Sage"
+    then Test Raider is attacking seat 2
+    when all pass
+    then seat 2 life is 20
+    and seat 2 battlefield has Test Sage x1 counters loyalty: 1
+    and seat 1 life is 22
+
+test "a creature that cannot be declared as an attacker can still reselect what it attacks"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 1 graveyard: Test Larva x1
+    and seat 1 hand: Test Revive x1, Test Diversion x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 2 life: 20
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and seat 1 casts Test Revive targeting seat 1 "Test Larva"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    then seat 1 is asked to attack target
+    when seat 1 chooses to attack seat 2
+    then Test Larva is attacking seat 2
+
+test "a reselected defender must be an opponent or something an opponent controls"
+    given option attack_multiple_players true
+    and seat 1 battlefield: Test Mountain x1, Test Raider x1, Test Sage x1 counters loyalty: 3
+    and seat 3 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Diversion x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider against seat 2
+    and seat 1 casts Test Diversion targeting seat 1 "Test Raider"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then seat 1 is asked to attack target
+    and seat 1 is refused choosing to attack seat 1
+    and seat 1 is refused choosing to attack seat 1 "Test Sage"
+    when seat 1 chooses to attack seat 3
+    then Test Raider is attacking seat 3
+
+test "without the option to attack several players a creature reselects among what the defending player owns"
+    given option attack_multiple_players false
+    and seat 1 battlefield: Test Mountain x1, Test Raider x1
+    and seat 2 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 3 battlefield: Test Sage x1 counters loyalty: 3
+    and seat 1 hand: Test Diversion x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider against seat 2
+    and seat 1 casts Test Diversion targeting seat 1 "Test Raider"
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 3 passes priority
+    then seat 1 is asked to attack target
+    and seat 1 is refused choosing to attack seat 3
+    and seat 1 is refused choosing to attack seat 3 "Test Sage"
+    when seat 1 chooses to attack seat 2 "Test Sage"
+    then Test Raider is attacking seat 2

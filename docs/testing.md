@@ -114,6 +114,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 copies seat 1 "Test Bear"`
 - `when seat 1 declines to copy`
 - `when seat 1 keeps legend 2`
+- `when seat 1 enchants seat 1 "Test Bear"`
 - `when seat 1 discards Test Card, Test Zap`
 - `when seat 3 concedes`
 - `when the recording starts`

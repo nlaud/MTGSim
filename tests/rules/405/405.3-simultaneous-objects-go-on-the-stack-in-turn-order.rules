@@ -1,0 +1,33 @@
+rule 405.3
+rule 405.6a
+rule 405.6b
+title Triggers that fire together are put on the stack with the active player's lowest, so the other player's resolve first
+
+card "Test Plains" Land - Plains
+card "Test Cub" {1} Creature - Bear 1/1
+card "Test Doom" {W} Instant: Destroy target creature.
+card "Test Leech" {1}{B} Creature - Vampire 1/1: Whenever a creature dies, each opponent loses 2 life.
+card "Test Healer" {1}{W} Creature - Cleric 1/1: Whenever a creature dies, you gain 3 life.
+card "Test Banner" {1} Artifact: Creatures you control get +1/+1.
+
+test "the active player's trigger resolves after the other player's trigger"
+    given seat 1 battlefield: Test Plains x1, Test Cub x1, Test Leech x1
+    and seat 1 hand: Test Doom x1
+    and seat 2 battlefield: Test Healer x1
+    and seat 2 life: 2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 3
+
+test "a static ability applies at once without using the stack"
+    given seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Banner x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and seat 1 pays automatically
+    and all pass
+    then the stack is empty
+    and seat 1 "Test Cub" is 2/2

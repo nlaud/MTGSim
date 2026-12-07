@@ -63,7 +63,17 @@ cancellable: boolean, } | { "kind": "chooseColorChoice", seat: number, options: 
 /**
  * Whether each mana is chosen on its own or all of it must be one color.
  */
-mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers: Array<GroupId>, defenders: Array<AttackTarget>, } | { "kind": "declareBlockers", seat: number, legalBlockers: Array<GroupId>, attackers: Array<GroupId>, } | { "kind": "assignCombatDamage", seat: number, 
+mode: ChoiceMode, } | { "kind": "declareAttackers", seat: number, legalAttackers: Array<GroupId>, defenders: Array<AttackTarget>, 
+/**
+ * The generic mana each creature costs to attack a defender, when it costs any. The
+ * total is paid as the attackers are declared (rules 508.1h to 508.1j).
+ */
+attackCosts: Array<[AttackTarget, number]>, } | { "kind": "declareBlockers", seat: number, legalBlockers: Array<GroupId>, attackers: Array<GroupId>, 
+/**
+ * The generic mana each creature costs to block, when it costs any (rules 509.1d to
+ * 509.1f).
+ */
+blockCost: number, } | { "kind": "assignCombatDamage", seat: number, 
 /**
  * The first strike damage step, rather than the regular one (rule 510.4).
  */
@@ -145,7 +155,11 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
+text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseAttachment", seat: number, attachment: GroupId, options: Array<GroupId>, } | { "kind": "chooseAttackTarget", seat: number, creature: GroupId, options: Array<AttackTarget>, } | { "kind": "orderLibraryCards", seat: number, cards: Array<GroupId>, 
+/**
+ * The card id of each of `cards`, so a client can show what they are.
+ */
+cardIds: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
 /**
  * Which commander it is.
  */
@@ -166,4 +180,4 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "gameOver" } & GameOver;
+text: string, } | { "kind": "chooseDungeon", seat: number, options: Array<string>, } | { "kind": "chooseRoom", seat: number, dungeon: GroupId, options: Array<number>, } | { "kind": "gameOver" } & GameOver;

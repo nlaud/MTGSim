@@ -1,0 +1,34 @@
+rule 505.1b
+title Phrases such as first main phase and second main phase count the main phases that have occurred in the current turn
+
+card "Test Island" Land - Island
+card "Test Round" {U} Instant: After this phase, there is an additional combat phase followed by an additional main phase.
+card "Test Second" {1} Artifact: At the beginning of your second main phase, you gain 3 life.
+card "Test First" {1} Artifact: At the beginning of your first main phase, you gain 5 life.
+card "Test Filler" {0} Artifact - Token
+
+test "the first main phase of the turn is counted from the start of the turn"
+    given seat 1 battlefield: Test First x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 draw, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    then the stack has Test First
+
+test "an additional main phase is the second main phase and the one after combat is the third"
+    given seat 1 battlefield: Test Island x1, Test Second x1
+    and seat 1 hand: Test Round x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    given turn 1 draw, seat 1
+    when seat 1 passes priority
+    and seat 2 passes priority
+    when seat 1 casts Test Round
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then the stack is empty
+    when all pass
+    and seat 2 passes priority
+    then the stack has Test Second

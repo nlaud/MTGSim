@@ -103,6 +103,12 @@ impl LoweringContext {
                 Ok(PlayerRef::Controller(r))
             }
             SubjectAst::ThatPlayer => Ok(PlayerRef::TriggeringPlayer),
+            // The creature that attacked: the one that set the ability off, or the source.
+            SubjectAst::DefendingPlayer => Ok(PlayerRef::DefendingPlayer(if self.is_triggered {
+                ObjRef::Triggering
+            } else {
+                ObjRef::Source
+            })),
             SubjectAst::TargetPlayer(_) => {
                 self.target_count += 1;
                 Ok(PlayerRef::Target(TargetSpec::single(TargetFilter::Player)))
@@ -192,6 +198,8 @@ pub fn lower_ability(
             });
             let filter = if spell_mods {
                 lower_spell_filter(&sa.filter)?
+            } else if sa.filter.head == HeadNounAst::Spell {
+                Filter::SpellCast(Box::new(lower_spell_filter(&sa.filter)?))
             } else {
                 lower_filter(&sa.filter)?
             };
@@ -233,6 +241,10 @@ pub fn lower_ability(
             }
             Ok(Ability::Ward(ir))
         }
+        AbilityAst::CastOnlyAtCombatTiming(timing) => Ok(Ability::CastOnlyAtCombatTiming(*timing)),
+        AbilityAst::CastOnlyAfterUpkeep { opponents_turn } => Ok(Ability::CastOnlyAfterUpkeep {
+            opponents_turn: *opponents_turn,
+        }),
         AbilityAst::Multiple(_) => Err(unsupported(
             "Multiple abilities must be flattened before lowering",
         )),
@@ -315,11 +327,16 @@ pub fn lower_event_pattern(
                 attacker: att,
             })
         }
-        EventPatternAst::BecomesBlocked { attacker, blocker } => {
+        EventPatternAst::BecomesBlocked {
+            attacker,
+            blocker,
+            count,
+        } => {
             let blk = blocker.as_ref().map(lower_filter).transpose()?;
             Ok(mtg_ir::trigger::EventPattern::BecomesBlocked {
                 attacker: lower_filter(attacker)?,
                 blocker: blk,
+                count: *count,
             })
         }
         EventPatternAst::DealsDamage {
@@ -392,6 +409,12 @@ pub fn lower_event_pattern(
             Ok(mtg_ir::trigger::EventPattern::BecomesTarget {
                 target: lower_filter(target)?,
                 targeter: trg,
+            })
+        }
+        EventPatternAst::AttackDeclared { attacker, defender } => {
+            Ok(mtg_ir::trigger::EventPattern::AttackDeclared {
+                attacker: attacker.clone(),
+                defender: defender.clone(),
             })
         }
         EventPatternAst::Unblocked { attacker } => Ok(mtg_ir::trigger::EventPattern::Unblocked {
@@ -508,6 +531,9 @@ pub fn lower_condition(
         ConditionAst::Not(inner) => Ok(mtg_ir::trigger::Condition::Not(Box::new(lower_condition(
             inner, ctx,
         )?))),
+        ConditionAst::WasKicked => Ok(mtg_ir::trigger::Condition::WasKicked),
+        ConditionAst::AttackedThisTurn => Ok(mtg_ir::trigger::Condition::AttackedThisTurn),
+        ConditionAst::HadToAttack => Ok(mtg_ir::trigger::Condition::HadToAttack),
     }
 }
 
@@ -555,6 +581,7 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                         v,
                         VerbAst::Destroy { .. }
                             | VerbAst::Exile { .. }
+                            | VerbAst::ExileFaceDown { .. }
                             | VerbAst::Tap { .. }
                             | VerbAst::Untap { .. }
                             | VerbAst::DealDamage { .. }
@@ -592,12 +619,66 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
     };
 
     let result = sentence.verbs.iter().try_for_each(|verb| {
+        let step_idx = ctx.steps.len();
         let eff = lower_verb(verb, sentence, ctx)?;
         ctx.steps.push(eff);
+        let attach_to = match verb {
+            VerbAst::ReturnFromGraveyard { attach_to, .. }
+            | VerbAst::CreateTokenCopy { attach_to, .. } => attach_to.as_ref(),
+            _ => None,
+        };
+        let combat = match verb {
+            VerbAst::ReturnFromGraveyard { combat, .. } | VerbAst::CreateToken { combat, .. } => {
+                combat.as_ref()
+            }
+            _ => None,
+        };
+        if let Some(entry) = combat {
+            let entry = lower_combat_entry(entry, ctx)?;
+            ctx.steps.push(Effect::EnterCombat {
+                object: Affected::Ref(ObjRef::Result(step_idx)),
+                entry,
+            });
+        }
+        if let Some(attach_np) = attach_to {
+            if !is_targeted(attach_np) {
+                return Err(unsupported("Attaching to a non-targeted permanent"));
+            }
+            let attach_target = lower_target_spec(attach_np, ctx)?;
+            ctx.steps.push(Effect::AttachEntering {
+                object: ObjRef::Result(step_idx),
+                target: attach_target,
+            });
+        }
         Ok(())
     });
     ctx.x_binding = None;
     result
+}
+
+/// How a permanent put onto the battlefield joins combat (rules 506.3 and 508.4).
+fn lower_combat_entry(
+    entry: &CombatEntryAst,
+    ctx: &mut LoweringContext,
+) -> Result<mtg_ir::effect::CombatEntry, ParseError> {
+    use mtg_ir::effect::{CombatEntry, DefenderSpec};
+    match entry {
+        CombatEntryAst::Attacking { tapped, defender } => Ok(CombatEntry::Attacking {
+            tapped: *tapped,
+            defender: match defender {
+                None => DefenderSpec::Choose,
+                Some(subject) => DefenderSpec::Player(ctx.resolve_player(subject)?),
+            },
+        }),
+        CombatEntryAst::Blocking(np) => {
+            if !is_targeted(np) {
+                return Err(unsupported("Blocking something that is not targeted"));
+            }
+            Ok(CombatEntry::Blocking {
+                attacker: lower_target_spec(np, ctx)?,
+            })
+        }
+    }
 }
 
 /// Whether a verb multiplies its amount by a trailing "for each ...".
@@ -642,6 +723,19 @@ pub fn lower_verb(
         VerbAst::Exile { target } => Ok(Effect::Exile {
             target: lower_affected(target, ctx)?,
         }),
+        VerbAst::ExileFaceDown { target } => Ok(Effect::ExileFaceDown {
+            target: lower_affected(target, ctx)?,
+        }),
+        VerbAst::MayCastExiled => {
+            // "That card" is what the step before exiled.
+            let Some(previous) = ctx.steps.len().checked_sub(1) else {
+                return Err(unsupported("That card with nothing before it"));
+            };
+            Ok(Effect::MayCastExiled {
+                object: ObjRef::Result(previous),
+            })
+        }
+        VerbAst::ReturnExiledWith { to } => Ok(Effect::ReturnExiledWith { to: *to }),
         VerbAst::Tap { target } => Ok(Effect::Tap {
             target: lower_affected(target, ctx)?,
         }),
@@ -694,6 +788,7 @@ pub fn lower_verb(
             abilities,
             name,
             player,
+            combat: _,
         } => {
             if name.is_some() {
                 return Err(unsupported("Named tokens"));
@@ -850,6 +945,9 @@ pub fn lower_verb(
             let repl = lower_replacement(replacement, ctx)?;
             let dur = match duration {
                 DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                DurationAst::UntilEndOfCombat => {
+                    mtg_ir::continuous::EffectDuration::UntilEndOfCombat
+                }
                 DurationAst::WhileSourceOnBattlefield => {
                     mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield
                 }
@@ -865,6 +963,7 @@ pub fn lower_verb(
             count,
             exceptions,
             player,
+            attach_to: _,
         } => {
             if !is_targeted(target) {
                 return Err(unsupported("A copy of something that is not a target"));
@@ -914,6 +1013,14 @@ pub fn lower_verb(
             })
         }
         VerbAst::Unattach => Ok(Effect::Unattach),
+        VerbAst::Venture => Ok(Effect::Venture),
+        VerbAst::EnterCombat { target, entry } => Ok(Effect::EnterCombat {
+            object: lower_affected(target, ctx)?,
+            entry: lower_combat_entry(entry, ctx)?,
+        }),
+        VerbAst::ReselectAttack { target } => Ok(Effect::ReselectAttack {
+            target: lower_affected(target, ctx)?,
+        }),
         VerbAst::Transform { target } => Ok(Effect::Transform {
             target: lower_affected(target, ctx)?,
         }),
@@ -938,7 +1045,41 @@ pub fn lower_verb(
                 player,
             })
         }
-        VerbAst::ReturnFromGraveyard { target, to } => {
+        VerbAst::TurnStructure { change } => Ok(Effect::TurnStructure { change: *change }),
+        VerbAst::DiscardHand { player } => {
+            if matches!(player, SubjectAst::EachPlayer | SubjectAst::EachOpponent) {
+                return Err(unsupported("Several players discarding"));
+            }
+            Ok(Effect::DiscardHand {
+                player: ctx.resolve_player(player)?,
+            })
+        }
+        VerbAst::PutInLibrary { target, position } => {
+            if !is_targeted(target) || !matches!(target.head, HeadNounAst::Card) {
+                return Err(unsupported("Putting something that is not a targeted card"));
+            }
+            let count = match target.determiner {
+                Some(DeterminerAst::Target) => 1,
+                Some(DeterminerAst::NTarget(n)) => n as u32,
+                _ => return Err(unsupported("\"up to N target\"")),
+            };
+            let mut as_permanent = target.clone();
+            as_permanent.head = HeadNounAst::Permanent;
+            let previous = TARGET_FILTER_OK.with(|c| c.replace(true));
+            let filter = lower_filter(&as_permanent);
+            TARGET_FILTER_OK.with(|c| c.set(previous));
+            ctx.target_count += 1;
+            Ok(Effect::PutInLibrary {
+                target: TargetSpec::new(TargetFilter::CardInYourGraveyard(filter?), count),
+                position: *position,
+            })
+        }
+        VerbAst::ReturnFromGraveyard {
+            target,
+            to,
+            attach_to: _,
+            combat: _,
+        } => {
             if !is_targeted(target) || !matches!(target.head, HeadNounAst::Card) {
                 return Err(unsupported(
                     "Returning something that is not a targeted card",
@@ -1002,6 +1143,9 @@ pub fn lower_verb(
             let affected = lower_affected(target, ctx)?;
             let dur = match duration {
                 DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                DurationAst::UntilEndOfCombat => {
+                    mtg_ir::continuous::EffectDuration::UntilEndOfCombat
+                }
                 DurationAst::WhileSourceOnBattlefield => {
                     mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield
                 }
@@ -1012,6 +1156,22 @@ pub fn lower_verb(
                 modifications: vec![
                     mtg_ir::continuous::ContinuousModification::ChangeController(0),
                 ],
+                duration: dur,
+            })
+        }
+        VerbAst::PreventAllDamageFrom { target, duration } => {
+            let dur = match duration {
+                DurationAst::UntilEndOfTurn => mtg_ir::continuous::EffectDuration::UntilEndOfTurn,
+                DurationAst::UntilEndOfCombat => {
+                    mtg_ir::continuous::EffectDuration::UntilEndOfCombat
+                }
+                DurationAst::WhileSourceOnBattlefield => {
+                    mtg_ir::continuous::EffectDuration::WhileSourceOnBattlefield
+                }
+                DurationAst::Indefinite => mtg_ir::continuous::EffectDuration::Indefinite,
+            };
+            Ok(Effect::PreventAllDamageFrom {
+                target: lower_target_spec(target, ctx)?,
                 duration: dur,
             })
         }
@@ -1771,6 +1931,31 @@ fn lower_continuous_modification(
         ContinuousModificationAst::CantAttack => Ok(ContinuousModification::CantAttack),
         ContinuousModificationAst::CantBlock => Ok(ContinuousModification::CantBlock),
         ContinuousModificationAst::CantBeBlocked => Ok(ContinuousModification::CantBeBlocked),
+        ContinuousModificationAst::DoesntUntap => Ok(ContinuousModification::DoesntUntap),
+        ContinuousModificationAst::BlockTax { generic } => {
+            Ok(ContinuousModification::BlockTax { generic: *generic })
+        }
+        ContinuousModificationAst::BlocksEachCombatIfAble => {
+            Ok(ContinuousModification::BlocksEachCombatIfAble)
+        }
+        ContinuousModificationAst::AttackTax { generic, walkers } => {
+            Ok(ContinuousModification::AttackTax {
+                generic: *generic,
+                walkers: *walkers,
+            })
+        }
+        ContinuousModificationAst::AdditionalLandPlays(n) => {
+            Ok(ContinuousModification::AdditionalLandPlays(*n))
+        }
+        ContinuousModificationAst::RevealTopOfLibrary => {
+            Ok(ContinuousModification::RevealTopOfLibrary)
+        }
+        ContinuousModificationAst::MayCastFromLibraryTop => {
+            Ok(ContinuousModification::MayCastFromLibraryTop)
+        }
+        ContinuousModificationAst::MayCastFromGraveyard(t) => {
+            Ok(ContinuousModification::MayCastFromGraveyard(*t))
+        }
         ContinuousModificationAst::AttacksEachCombatIfAble => {
             Ok(ContinuousModification::AttacksEachCombatIfAble)
         }

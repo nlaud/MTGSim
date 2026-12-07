@@ -3,17 +3,21 @@ import type { Ability } from "./Ability";
 import type { Affected } from "./Affected";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { CombatEntry } from "./CombatEntry";
 import type { ContinuousModification } from "./ContinuousModification";
 import type { Cost } from "./Cost";
 import type { CounterKind } from "./CounterKind";
 import type { EffectDuration } from "./EffectDuration";
 import type { KeywordId } from "./KeywordId";
+import type { LibraryPosition } from "./LibraryPosition";
 import type { ManaProduction } from "./ManaProduction";
 import type { Modes } from "./Modes";
+import type { ObjRef } from "./ObjRef";
 import type { PlayerRef } from "./PlayerRef";
 import type { ReplacementEffect } from "./ReplacementEffect";
 import type { TargetSpec } from "./TargetSpec";
 import type { TriggeredAbility } from "./TriggeredAbility";
+import type { TurnChange } from "./TurnChange";
 import type { Value } from "./Value";
 import type { ZoneKind } from "./ZoneKind";
 
@@ -32,4 +36,4 @@ keywords: Array<KeywordId>,
 /**
  * Abilities the token has, such as "crew 2" or a quoted ability (rule 111.3).
  */
-abilities: Array<Ability>, player: PlayerRef, } } | { "putCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "counterAllSpells": { except_source: boolean, } } | { "counterUnlessPays": { cost: Array<Cost>, } } | { "unlessPays": { cost: Array<Cost>, effect: Effect, } } | { "sacrifice": { target: Affected, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "continuous": { affected: Affected, modifications: Array<ContinuousModification>, duration: EffectDuration, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } } | { "createReplacement": { replacement: ReplacementEffect, duration: EffectDuration, } } | { "createTokenCopy": { target: TargetSpec, count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "copySpell": { target: Affected, choose_new_targets: boolean, } } | { "copyAbility": { target: Affected, choose_new_targets: boolean, } } | { "attach": { target: TargetSpec, } } | "unattach" | { "transform": { target: Affected, } } | { "flip": { target: Affected, } } | { "modal": Modes };
+abilities: Array<Ability>, player: PlayerRef, } } | { "putCounters": { target: Affected, counter: CounterKind, count: Value, } } | { "counterSpell": { target: TargetSpec, } } | { "counterAllSpells": { except_source: boolean, } } | { "counterUnlessPays": { cost: Array<Cost>, } } | { "unlessPays": { cost: Array<Cost>, effect: Effect, } } | { "sacrifice": { target: Affected, } } | { "tap": { target: Affected, } } | { "untap": { target: Affected, } } | { "continuousMod": { affected: Affected, power_mod: number, toughness_mod: number, keywords: Array<KeywordId>, } } | { "continuous": { affected: Affected, modifications: Array<ContinuousModification>, duration: EffectDuration, } } | { "addMana": { player: PlayerRef, mana: ManaProduction, } } | { "createDelayedTrigger": { ability: TriggeredAbility, one_shot: boolean, until_end_of_turn: boolean, } } | { "grantTrigger": { target: Affected, ability: TriggeredAbility, until_end_of_turn: boolean, } } | { "reflexiveTrigger": { ability: TriggeredAbility, } } | { "createReplacement": { replacement: ReplacementEffect, duration: EffectDuration, } } | { "createTokenCopy": { target: TargetSpec, count: Value, exceptions: Array<ContinuousModification>, player: PlayerRef, } } | { "copySpell": { target: Affected, choose_new_targets: boolean, } } | { "copyAbility": { target: Affected, choose_new_targets: boolean, } } | { "attach": { target: TargetSpec, } } | "unattach" | { "transform": { target: Affected, } } | { "flip": { target: Affected, } } | { "modal": Modes } | { "attachEntering": { object: ObjRef, target: TargetSpec, } } | "venture" | { "discardHand": { player: PlayerRef, } } | { "exileFaceDown": { target: Affected, } } | { "returnExiledWith": { to: ZoneKind, } } | { "mayCastExiled": { object: ObjRef, } } | { "putInLibrary": { target: TargetSpec, position: LibraryPosition, } } | { "turnStructure": { change: TurnChange, } } | { "preventAllDamageFrom": { target: TargetSpec, duration: EffectDuration, } } | { "enterCombat": { object: Affected, entry: CombatEntry, } } | { "reselectAttack": { target: Affected, } };

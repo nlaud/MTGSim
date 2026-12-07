@@ -1,0 +1,30 @@
+rule 305.7
+title Setting a land's type to a basic land type replaces its old abilities with that type's mana ability
+
+card "Test Cave" Land: {T}: Add {R}.
+card "Test Island" Land - Island
+card "Test Shift" {U} Instant: Target land becomes an Island until end of turn.
+card "Test Flood" {U} Instant: Target land becomes an Island in addition to its other types until end of turn.
+
+test "setting a land's type to a basic land type replaces its old abilities with that type's mana ability"
+    given seat 1 battlefield: Test Cave x1
+    and seat 2 hand: Test Shift x1
+    and seat 2 battlefield: Test Island x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Shift targeting seat 1 "Test Cave"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 activates Test Cave
+    then seat 1 has 1 blue mana
+    and seat 1 has 0 red mana
+
+test "gaining a basic land type in addition to its other types keeps its old abilities"
+    given seat 1 battlefield: Test Cave x1
+    and seat 2 hand: Test Flood x1
+    and seat 2 battlefield: Test Island x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Flood targeting seat 1 "Test Cave"
+    and seat 2 pays automatically
+    and all pass
+    and seat 1 activates Test Cave ability 0
+    then seat 1 has 1 red mana

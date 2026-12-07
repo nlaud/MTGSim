@@ -21,8 +21,10 @@ pub mod trigger;
 pub mod zone;
 
 pub use ability::{Ability, ActivationRestriction, StaticAbility};
-pub use card_face::CardFace;
-pub use card_type::{CardType, OUTLAW_SUBTYPES, SuperType, is_outlaw};
+pub use card_face::{CardFace, DungeonRoom};
+pub use card_type::{
+    BASIC_LAND_TYPES, CardType, OUTLAW_SUBTYPES, SuperType, basic_land_mana_ability, is_outlaw,
+};
 pub use continuous::{ContinuousModification, EffectDuration, Layer};
 pub use copiable::CopiableValues;
 pub use cost::Cost;

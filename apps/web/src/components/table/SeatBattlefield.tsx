@@ -4,6 +4,7 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { CommanderView } from '../../generated/CommanderView';
+import type { DungeonView } from '../../generated/DungeonView';
 import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
@@ -13,6 +14,7 @@ import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatMenu } from './SeatMenu';
+import { SeatDungeon } from './DungeonCard';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
@@ -30,6 +32,8 @@ interface SeatBattlefieldProps {
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
   libraryCount: Qty;
+  /** The top card of the library when an effect has its player play with it revealed. */
+  libraryTop?: GroupView | Group | null | undefined;
   graveyard: (GroupView | Group)[];
   cardCache: Record<string, CardDetail>;
   /** Token art printings, by `tokenArtKey`. */
@@ -68,6 +72,11 @@ interface SeatBattlefieldProps {
   command?: readonly (GroupView | Group)[] | undefined;
   /** The combat damage from one commander that makes a player lose. */
   commanderDamageLimit?: Qty | null | undefined;
+  /** The dungeon cards of the command zone, of every seat. */
+  dungeons?: readonly DungeonView[] | undefined;
+  /** The room choice that waits for a dungeon, answered by clicking a room on its card. */
+  roomChoice?: { dungeon: number; options: readonly number[] } | null | undefined;
+  onChooseRoom?: ((room: number) => void) | undefined;
   playerNames?: readonly string[] | undefined;
   /** This seat left the game: it lost or conceded. */
   hasLeft?: boolean | undefined;
@@ -92,6 +101,7 @@ export function SeatBattlefield({
   isSandbox,
   battlefield,
   libraryCount,
+  libraryTop,
   graveyard,
   cardCache,
   tokenArt,
@@ -120,6 +130,9 @@ export function SeatBattlefield({
   commanders = [],
   command = [],
   commanderDamageLimit = null,
+  dungeons = [],
+  roomChoice = null,
+  onChooseRoom,
   playerNames = [],
   hasLeft = false,
   seatMenu,
@@ -268,6 +281,18 @@ export function SeatBattlefield({
       onContextMenuCard={onContextMenuCard}
     />
   );
+  const dungeonCards = dungeons
+    .filter((d) => d.owner === seatIndex)
+    .map((d) => (
+      <SeatDungeon
+        key={d.group}
+        dungeon={d}
+        choice={roomChoice}
+        onChooseRoom={(room) => {
+          onChooseRoom?.(room);
+        }}
+      />
+    ));
   const leftBadge = hasLeft && (
     <span className="left-badge" title="This seat left the game">
       Left the game
@@ -303,6 +328,7 @@ export function SeatBattlefield({
       {leftBadge}
       {commanderDamage}
       {commandZone}
+      {dungeonCards}
       {seatMenuButton}
     </div>
   );
@@ -352,9 +378,11 @@ export function SeatBattlefield({
       {!hasLeft && (
         <div className="seat-header-right">
           {commandZone}
+          {dungeonCards}
           <LibraryGraveyardPiles
             seatName={seatName}
             libraryCount={libraryCount}
+            libraryTop={libraryTop}
             graveyard={graveyard}
             cardCache={cardCache}
             onHoverCard={onHoverCard}
@@ -542,6 +570,7 @@ export function SeatBattlefield({
       <LibraryGraveyardPiles
         seatName={seatName}
         libraryCount={libraryCount}
+        libraryTop={libraryTop}
         graveyard={graveyard}
         cardCache={cardCache}
         onHoverCard={onHoverCard}
