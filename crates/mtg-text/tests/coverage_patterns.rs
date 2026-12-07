@@ -455,7 +455,7 @@ fn an_effect_that_happens_unless_its_controller_pays_life() {
             .expect("parse");
     match &face.abilities[0] {
         Ability::Triggered(t) => match &t.effects[0] {
-            Effect::UnlessPays { cost, effect } => {
+            Effect::UnlessPays { cost, effect, .. } => {
                 assert_eq!(cost.len(), 1);
                 assert!(matches!(**effect, Effect::Sacrifice { .. }));
             }
@@ -557,6 +557,72 @@ fn every_player_discarding_is_read_as_one_discard_for_all() {
         },
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn every_player_sacrificing_a_creature_is_read() {
+    let face = sorcery("Each player sacrifices a creature.").expect("parse");
+    match &face.abilities[0] {
+        Ability::Spell(effs) => match &effs[0] {
+            Effect::SacrificeChoice { player, filter, .. } => {
+                assert_eq!(*player, PlayerRef::Each(Filter::And(vec![])));
+                assert_eq!(*filter, Filter::HasType(CardType::Creature));
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn opening_hand_actions_parse() {
+    let f1 = mtg_text::parse_single_face(
+        "Test Powder",
+        Some("{3}"),
+        "Artifact",
+        Some("Any time you could mulligan, you may exile your hand and draw that many cards."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse 103.5b");
+    assert!(matches!(
+        f1.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::MulliganExileAndDraw)
+    ));
+
+    let f2 = mtg_text::parse_single_face(
+        "Test Leyline",
+        Some("{2}{G}{G}"),
+        "Enchantment",
+        Some("If ~ is in your opening hand, you may begin the game with it on the battlefield."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse 103.6a");
+    assert!(matches!(
+        f2.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::BeginOnBattlefield)
+    ));
+
+    let f3 = mtg_text::parse_single_face(
+        "Test Chancellor",
+        Some("{4}{W}{W}"),
+        "Creature - Angel",
+        Some("You may reveal ~ from your opening hand. If you do, at the beginning of the first upkeep, you gain 5 life."),
+        Some("5"),
+        Some("5"),
+        None,
+        None,
+    )
+    .expect("parse 103.6b");
+    assert!(matches!(
+        f3.abilities[0],
+        Ability::OpeningHand(mtg_ir::OpeningHandAbility::Reveal { .. })
+    ));
 }
 
 #[test]
@@ -704,7 +770,7 @@ fn unparsed_clause_not_truncated_to_six_words() {
         Err(ParseError::Unparsed(span)) => {
             assert_eq!(
                 span,
-                "InventedWord - Whenever a synthetic artifact enters the battlefield under your control,"
+                "a synthetic artifact enters the battlefield under your control,"
             );
         }
         other => panic!("expected unparsed trigger clause, got {other:?}"),

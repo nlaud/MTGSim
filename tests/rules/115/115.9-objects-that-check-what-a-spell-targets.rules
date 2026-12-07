@@ -1,0 +1,70 @@
+rule 115.9
+rule 115.9a
+rule 115.9b
+rule 115.9c
+title Objects can look at the number of targets of a spell, what it targets, and whether it targets only one kind of thing
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Boost" {R} Instant: Target creature gets +4/+1 until end of turn.
+card "Test Double Boost" {R}{R} Instant: Target creature gets +4/+1 until end of turn.\nTarget creature gets +4/+1 until end of turn.
+card "Test Single Check" {U} Instant: Counter target spell with exactly one target.
+card "Test Own Check" {U} Instant: Counter target spell that targets a creature you control.
+card "Test Only Check" {U} Instant: Counter target spell that targets only a creature you control.
+
+test "a spell with one chosen target can be chosen by an object that wants a single target"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 2 battlefield: Test Island x1
+    and seat 1 hand: Test Boost x1
+    and seat 2 hand: Test Single Check x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    then seat 2 can cast Test Single Check
+
+test "a spell with two chosen targets is not a spell with a single target, even when both are the same object"
+    given seat 1 battlefield: Test Mountain x2, Test Bear x1
+    and seat 2 battlefield: Test Island x1
+    and seat 1 hand: Test Double Boost x1
+    and seat 2 hand: Test Single Check x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Boost targeting seat 1 "Test Bear" and seat 1 "Test Bear"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Single Check
+
+test "an object that wants a spell that targets a creature you control checks what the spell targets"
+    given seat 1 battlefield: Test Mountain x1, Test Wall x1
+    and seat 2 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Boost x1
+    and seat 2 hand: Test Own Check x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Boost targeting seat 1 "Test Wall"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Own Check
+
+test "a spell that targets a creature you control is found when one of its targets is such a creature"
+    given seat 1 battlefield: Test Mountain x2, Test Wall x1
+    and seat 2 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Double Boost x1
+    and seat 2 hand: Test Own Check x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Boost targeting seat 1 "Test Wall" and seat 2 "Test Bear"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    then seat 2 can cast Test Own Check
+
+test "a spell that targets only creatures you control is not found when it also targets another creature"
+    given seat 1 battlefield: Test Mountain x2, Test Wall x1
+    and seat 2 battlefield: Test Island x1, Test Bear x1
+    and seat 1 hand: Test Double Boost x1
+    and seat 2 hand: Test Only Check x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Boost targeting seat 1 "Test Wall" and seat 2 "Test Bear"
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Only Check

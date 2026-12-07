@@ -661,6 +661,9 @@ pub fn is_deckbuilding_ability_line(line: &str) -> bool {
     if cleaned.ends_with("can be your commander") {
         return true;
     }
+    if cleaned.starts_with("as you create your deck, circle ") {
+        return true;
+    }
     if cleaned.starts_with("a deck can have any number of cards named ") {
         return true;
     }
@@ -1023,7 +1026,13 @@ pub fn parse_single_face(
     // Parse Oracle text if present
     if let Some(text) = oracle_text {
         // Step 1: Normalize (strip reminder text, replace card name and self references across ALL abilities)
-        let normalized = normalize_oracle_text(text, name);
+        // A static ability that a player may pay to ignore is one ability (rule 116.2d); its
+        // two sentences become two lines here, and the second one refers to the first.
+        let normalized = normalize_oracle_text(text, name).replace(
+            ". Any player may pay",
+            ".
+Any player may pay",
+        );
 
         let mut lines = normalized.lines().peekable();
         while let Some(raw_line) = lines.next() {

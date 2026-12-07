@@ -3,7 +3,7 @@ use crate::continuous::{ContinuousModification, EffectDuration};
 use crate::filter::Filter;
 use crate::keyword::KeywordId;
 use crate::mana::Color;
-use crate::mana_production::ManaProduction;
+use crate::mana_production::{ManaProduction, ManaRestriction};
 use crate::obj_ref::{CounterKind, PlayerRef, Value};
 use crate::replacement::ReplacementEffect;
 use crate::target::TargetSpec;
@@ -138,6 +138,12 @@ pub enum Effect {
         #[serde(default)]
         abilities: Vec<crate::ability::Ability>,
         player: PlayerRef,
+        /// A name the effect gives the token, when it is not the subtypes (rule 111.3).
+        #[serde(default)]
+        name: Option<String>,
+        /// Supertypes of the token: "legendary" for a named token (rule 111.9).
+        #[serde(default)]
+        supertypes: Vec<crate::card_type::SuperType>,
     },
     PutCounters {
         target: Affected,
@@ -162,6 +168,9 @@ pub enum Effect {
     UnlessPays {
         cost: Vec<crate::cost::Cost>,
         effect: Box<Effect>,
+        /// The effect happens only if the controller pays ("You may pay 2 life. If you do,
+        /// draw a card", rule 118.12).
+        if_paid: bool,
     },
     /// The controller sacrifices permanents (rule 701.21). `Filtered(SelfRef)` sacrifices the
     /// source, such as "sacrifice this token".
@@ -527,11 +536,6 @@ pub enum Effect {
     BecomeMonarch {
         player: PlayerRef,
     },
-    /// The player gets rad counters (rule 729.1).
-    GetRadCounters {
-        count: Value,
-        player: PlayerRef,
-    },
     /// The check the rad counters make at the start of the precombat main phase of the player
     /// who has them: the player mills a card for each rad counter, and loses 1 life and removes
     /// a rad counter for each nonland card milled (rule 729.1).
@@ -588,6 +592,141 @@ pub enum Effect {
     /// Puts permanents on top of their owners' libraries.
     PutOnTopOfLibrary {
         target: Affected,
+    },
+    /// A player wins, loses or draws the game (rules 104.2b, 104.3e and 104.4c).
+    GameResult {
+        player: PlayerRef,
+        result: GameResultKind,
+    },
+    /// A player gets counters of a kind that players can have: poison, energy, experience,
+    /// ticket or rad counters (rule 122.1).
+    GivePlayerCounters {
+        player: PlayerRef,
+        counter: CounterKind,
+        count: Value,
+    },
+    /// Each named player chooses `count` permanents matching `filter` they control and sacrifices
+    /// them (rules 101.4b, 701.21).
+    SacrificeChoice {
+        player: PlayerRef,
+        filter: Filter,
+        count: Value,
+    },
+    /// Adds mana that can only be spent as `restriction` says (rule 106.6).
+    AddRestrictedMana {
+        player: PlayerRef,
+        mana: ManaProduction,
+        restriction: ManaRestriction,
+    },
+    /// Attaches the token that the step before created to a target (a Role token, rule 111.10j
+    /// and the rules after it).
+    AttachCreatedToken {
+        target: TargetSpec,
+    },
+    /// Returns the source card itself from the zone it is in ("return this card from your
+    /// graveyard to your hand"). An ability with this effect works only in that zone
+    /// (rule 113.6m).
+    ReturnSource {
+        from: crate::zone::ZoneKind,
+        to: crate::zone::ZoneKind,
+    },
+    /// Creates a token that is a copy of the object the step before chose as its target
+    /// ("exile target creature, then create a token that's a copy of it"). Nothing is created
+    /// when that object no longer exists (rule 111.12).
+    CreateTokenCopyOfLastTarget {
+        count: Value,
+        exceptions: Vec<crate::continuous::ContinuousModification>,
+        player: PlayerRef,
+    },
+    /// Creates a token by name only, taking its characteristics from the card of that name in
+    /// the card reference (rule 111.11).
+    CreateNamedToken {
+        name: String,
+        player: PlayerRef,
+    },
+    /// The player puts a card they own from outside the game, matching the filter, into their
+    /// hand ("reveal a sorcery card you own from outside the game and put it into your hand",
+    /// rule 108.3b). The card comes from the sideboard.
+    TakeFromOutsideGame {
+        filter: Filter,
+        player: PlayerRef,
+    },
+    /// The player gets an emblem with these abilities in the command zone (rule 114.1).
+    CreateEmblem {
+        player: PlayerRef,
+        abilities: Vec<crate::ability::Ability>,
+    },
+    /// The controller changes the targets of a spell or chooses new ones for it (rule 115.7).
+    /// With `must_change`, each target that can be changed to another legal target is changed
+    /// (115.7a); otherwise any target may be left as it is (115.7d).
+    Retarget {
+        target: TargetSpec,
+        must_change: bool,
+        /// How many targets may change: all or none, exactly one, or any number (rules
+        /// 115.7a to 115.7c).
+        limit: RetargetLimit,
+    },
+    /// A player's life total becomes a number: the player gains or loses what it takes
+    /// (rule 119.5).
+    SetLife {
+        player: PlayerRef,
+        value: Value,
+    },
+    /// Damage to a target in which the excess damage is dealt to the target's controller
+    /// instead (rule 120.4a).
+    DealDamageExcessToController {
+        target: Affected,
+        amount: Value,
+    },
+    /// The source loses its activated abilities that tap it and becomes an Aura enchantment
+    /// until the player ends the effect by paying `end_cost`, a special action (rule 116.2c).
+    BecomeAura {
+        end_cost: Vec<crate::cost::Cost>,
+    },
+    /// The player puts the top cards of their library into their hand without drawing them
+    /// (rule 121.5).
+    PutTopIntoHand {
+        count: Value,
+        player: PlayerRef,
+    },
+    /// Removes counters of one kind from the objects (rule 122.1).
+    RemoveCounters {
+        target: Affected,
+        counter: CounterKind,
+        count: Value,
+    },
+    /// Moves counters of one kind from one object to another: they are removed from the first
+    /// and put on the second, and if either is not possible nothing is moved (rule 122.5).
+    MoveCounters {
+        from: Affected,
+        to: Affected,
+        counter: CounterKind,
+        count: Value,
+    },
+    /// Puts counters of every kind that an object has, or had as it left the battlefield, on
+    /// other objects ("put its counters on target creature", rules 122.8 and 122.9).
+    MoveAllCounters {
+        from: crate::obj_ref::ObjRef,
+        to: Affected,
+    },
+    /// The controller chooses a sticker they have access to and puts it on a permanent they
+    /// own that matches the filter (rule 123.3).
+    PutSticker {
+        class: crate::sticker::StickerClass,
+        filter: Filter,
+    },
+    /// Returns the object that granted the ability from a public zone to another zone
+    /// (rule 201.5a).
+    ReturnGranter {
+        from: crate::zone::ZoneKind,
+        to: crate::zone::ZoneKind,
+    },
+    /// Damage that a referenced object deals, rather than the source of the ability, such as
+    /// the granter that a granted ability names (rule 201.5a).
+    DealDamageFrom {
+        source: crate::obj_ref::ObjRef,
+        target: Affected,
+        amount: Value,
     },
 }
 
@@ -707,13 +846,38 @@ pub enum DieRollModifier {
     Add(i32),
 }
 
+/// How many targets of a spell a "change the target" effect may change (rule 115.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum RetargetLimit {
+    /// "Change the target(s)": all of them change or none do (115.7a).
+    All,
+    /// "Change a target": only one changes (115.7b).
+    One,
+    /// "Change any targets": any number change (115.7c).
+    Any,
+}
+
+/// What an effect says about the end of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum GameResultKind {
+    Win,
+    Lose,
+    Draw,
+}
+
 impl Effect {
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::CounterSpell { target }
+            | Self::Retarget { target, .. }
             | Self::CreateTokenCopy { target, .. }
             | Self::BecomeCopy { target, .. }
             | Self::ReturnCard { target, .. }
+            | Self::AttachCreatedToken { target }
             | Self::CopyWithTarget {
                 new_target: target, ..
             }
@@ -730,6 +894,8 @@ impl Effect {
             Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::DealDamage { target, .. }
+            | Self::DealDamageFrom { target, .. }
+            | Self::DealDamageExcessToController { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target, .. }
@@ -764,14 +930,22 @@ impl Effect {
             | Self::GrantTrigger { target, .. } => target.target_spec(),
             // The effect that is replaced names the target; the replacement refers to it.
             Self::IfElse { otherwise, .. } => otherwise.iter().find_map(Effect::target_spec),
+            Self::RemoveCounters { target, .. } => target.target_spec(),
+            Self::MoveAllCounters { to, .. } => to.target_spec(),
+            Self::MoveCounters { from, to, .. } => from.target_spec().or_else(|| to.target_spec()),
+            Self::UnlessPays { effect, .. } => effect.target_spec(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::SetLife { player, .. }
             | Self::Mill { player, .. }
+            | Self::PutTopIntoHand { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
-            | Self::GetRadCounters { player, .. }
+            | Self::GameResult { player, .. }
+            | Self::GivePlayerCounters { player, .. }
+            | Self::SacrificeChoice { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -783,9 +957,11 @@ impl Effect {
     pub fn target_spec_mut(&mut self) -> Option<&mut TargetSpec> {
         match self {
             Self::CounterSpell { target }
+            | Self::Retarget { target, .. }
             | Self::CreateTokenCopy { target, .. }
             | Self::BecomeCopy { target, .. }
             | Self::ReturnCard { target, .. }
+            | Self::AttachCreatedToken { target }
             | Self::CopyWithTarget {
                 new_target: target, ..
             }
@@ -802,6 +978,8 @@ impl Effect {
             Self::CopySpell { target, .. }
             | Self::CopyAbility { target, .. }
             | Self::DealDamage { target, .. }
+            | Self::DealDamageFrom { target, .. }
+            | Self::DealDamageExcessToController { target, .. }
             | Self::PutCounters { target, .. }
             | Self::Destroy { target }
             | Self::Exile { target, .. }
@@ -837,14 +1015,28 @@ impl Effect {
             Self::IfElse { otherwise, .. } => {
                 otherwise.iter_mut().find_map(Effect::target_spec_mut)
             }
+            Self::RemoveCounters { target, .. } => target.target_spec_mut(),
+            Self::MoveAllCounters { to, .. } => to.target_spec_mut(),
+            Self::MoveCounters { from, to, .. } => {
+                if from.target_spec().is_some() {
+                    from.target_spec_mut()
+                } else {
+                    to.target_spec_mut()
+                }
+            }
+            Self::UnlessPays { effect, .. } => effect.target_spec_mut(),
             Self::Draw { player, .. }
             | Self::GainLife { player, .. }
+            | Self::SetLife { player, .. }
             | Self::Mill { player, .. }
+            | Self::PutTopIntoHand { player, .. }
             | Self::Discard { player, .. }
             | Self::DiscardHand { player }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
-            | Self::GetRadCounters { player, .. }
+            | Self::GameResult { player, .. }
+            | Self::GivePlayerCounters { player, .. }
+            | Self::SacrificeChoice { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -857,14 +1049,20 @@ impl Effect {
         match self {
             Self::DealDamage { amount, .. }
             | Self::DealDamageDivided { amount, .. }
+            | Self::DealDamageFrom { amount, .. }
+            | Self::DealDamageExcessToController { amount, .. }
             | Self::Draw { count: amount, .. }
             | Self::GainLife { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::Mill { count: amount, .. }
+            | Self::PutTopIntoHand { count: amount, .. }
             | Self::Discard { count: amount, .. }
             | Self::CreateToken { count: amount, .. }
             | Self::PutCounters { count: amount, .. }
             | Self::ExileTopOfLibrary { count: amount, .. }
+            | Self::RemoveCounters { count: amount, .. }
+            | Self::MoveCounters { count: amount, .. }
+            | Self::SacrificeChoice { count: amount, .. }
             | Self::CreateTokenCopy { count: amount, .. } => amount.references_x(),
             Self::Modal(modes) => modes
                 .modes
@@ -892,6 +1090,7 @@ impl Effect {
                 .chain(on_doubles)
                 .chain(results_table.iter().flat_map(|r| r.effects.iter()))
                 .any(|e| e.references_x()),
+            Self::UnlessPays { effect, .. } => effect.references_x(),
             _ => false,
         }
     }

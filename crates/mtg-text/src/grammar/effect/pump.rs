@@ -76,6 +76,21 @@ pub(crate) fn parse_pump_and_keywords(
             }
             stream.restore(cp_quote);
 
+            if let Some(ability) = crate::grammar::effect::grant::try_parse_granted_ability(stream)?
+            {
+                if stream.match_word("until") && stream.match_word("end") {
+                    let _ = stream.match_word("of") && stream.match_word("turn");
+                    return Ok(VerbAst::Restrict {
+                        target,
+                        modifications: vec![ContinuousModificationAst::AddAbility(Box::new(
+                            ability,
+                        ))],
+                        duration: DurationAst::UntilEndOfTurn,
+                    });
+                }
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            }
+
             while stream.has_more() {
                 if stream.peek_word() == Some("until") {
                     break;

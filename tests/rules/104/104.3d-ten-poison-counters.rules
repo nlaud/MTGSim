@@ -1,0 +1,21 @@
+rule 104.3d
+rule 122.1f
+title A player with ten or more poison counters loses
+
+card "Test Swamp" Land - Swamp
+card "Test Venom" {B} Instant: Target player gets 5 poison counters.
+
+test "ten poison counters make a player lose"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Venom x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Venom targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has 5 poison counters
+    and the game is not over
+    when seat 1 casts Test Venom targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has lost
+    and the game is over and seat 1 won

@@ -73,6 +73,9 @@ import { LibraryOrderDialog } from './table/LibraryOrderDialog';
 import { ConcedeDialog } from './table/ConcedeDialog';
 import { WardPayDialog } from './table/WardPayDialog';
 import { FaceChoiceDialog } from './table/FaceChoiceDialog';
+import { OutsideCardDialog } from './table/OutsideCardDialog';
+import { StickerPositionDialog, StickerSheetDialog } from './table/StickerDialogs';
+import { RevealDrawnDialog } from './table/RevealDrawnDialog';
 import { ModeChoiceDialog } from './table/ModeChoiceDialog';
 import {
   CoinCallDialog,
@@ -133,8 +136,12 @@ import type { Picked } from './table/boardPick';
 import { opponentSeatsInTurnOrder } from './table/multiplayerLayout';
 import './table/table.css';
 
-/** How long a decision waits for the messages of every socket before it shows anyway. */
-const BATCH_WAIT_MS = 120;
+/**
+ * How long a decision waits for the messages of every socket before it shows anyway. Every socket
+ * gets every decision, so only a stuck one runs this out. The wait must outlast a busy server,
+ * since a view that shows without the others plays no animation.
+ */
+const BATCH_WAIT_MS = 2000;
 /** How long a new phase or step stays on screen before auto pass moves on. */
 const PHASE_HOLD_MS = 220;
 
@@ -179,6 +186,8 @@ function choiceText(
       return 'Choosing opening hands';
     case 'londonMulliganBottom':
       return `${name} puts cards on the bottom`;
+    case 'openingHandActions':
+      return `${name} takes opening-hand actions`;
     case 'discardToHandSize':
       // A discard in the cleanup step is down to hand size; any other comes from a spell.
       return inCleanup ? `${name} discards to hand size` : `${name} discards cards`;
@@ -220,6 +229,10 @@ function choiceText(
       return request.options.every((option) => option.isArrangement)
         ? `${name} orders the cards`
         : `${name} chooses a face`;
+    case 'chooseOutsideGameCard':
+      return `${name} chooses a card from outside the game`;
+    case 'revealDrawnCard':
+      return `${name} decides whether to reveal the drawn card`;
     case 'chooseCopy':
       return `${name} chooses what to copy`;
     case 'chooseAttachment':
@@ -238,6 +251,12 @@ function choiceText(
       return `${name} chooses a value as ${request.sourceName} enters`;
     case 'chooseGraveyardCards':
       return `${name} chooses cards to exile as ${request.sourceName} enters`;
+    case 'chooseSticker':
+      return `${name} chooses a sticker`;
+    case 'chooseStickerTarget':
+      return `${name} chooses the permanent for a sticker`;
+    case 'chooseStickerPosition':
+      return `${name} chooses where the sticker word goes`;
     case 'chooseLegend':
       return `${name} chooses which ${request.name} to keep`;
     case 'shortcutProposal':
@@ -855,6 +874,7 @@ function ActiveGameScreen({
           if (disposed) return;
           if (msg.type === 'fullView') {
             applyFull(msg);
+            shownFull = msg.view;
             await followDecision(msg);
           } else if (seat !== 'full') {
             applySeat(seat, msg);
@@ -1086,6 +1106,18 @@ function ActiveGameScreen({
     sendDecision({ action: 'londonMulliganBottom', cardIds });
   };
 
+  const handleMulliganExileAndDraw = (cardId: GroupId) => {
+    sendDecision({ action: 'mulliganExileAndDraw', cardId });
+  };
+
+  const handleOpeningHandAction = (cardId: GroupId) => {
+    sendDecision({ action: 'openingHandAction', cardId });
+  };
+
+  const handleFinishOpeningHand = () => {
+    sendDecision({ action: 'openingHandAction', cardId: null });
+  };
+
   const handleConfirmDiscard = (cardIds: GroupId[]) => {
     sendDecision({ action: 'discard', cardIds });
   };
@@ -1213,6 +1245,17 @@ function ActiveGameScreen({
     } else {
       setChosenTargets(nextTargets);
     }
+  };
+
+  // "Up to" targets may stay unchosen, from the end of the list on (rule 115.6).
+  const canEndTargets =
+    activeRequest?.kind === 'chooseTargets' &&
+    chosenTargets.length < activeRequest.targets.length &&
+    chosenTargets.length >=
+      activeRequest.targets.reduce((last, spec, index) => (spec.upTo ? last : index + 1), 0);
+  const handleDoneTargets = () => {
+    sendDecision({ action: 'chooseTargets', targets: chosenTargets });
+    setChosenTargets([]);
   };
 
   const handleTargetPlayer = (seat: number) => {
@@ -1542,6 +1585,7 @@ function ActiveGameScreen({
   const choiceNeedsHand =
     activeRequest?.kind === 'mulligan' ||
     activeRequest?.kind === 'londonMulliganBottom' ||
+    activeRequest?.kind === 'openingHandActions' ||
     activeRequest?.kind === 'discardToHandSize';
   // The controller of a player makes that player's choices from that player's hand
   // (rule 724.5).
@@ -1652,6 +1696,10 @@ function ActiveGameScreen({
         next.delete(group.id);
       }
       setPicked(next);
+      return;
+    }
+    if (boardPick.kind === 'sticker') {
+      sendDecision({ action: 'chooseStickerTarget', target: group.id });
       return;
     }
     const next = new Map(picked);
@@ -1843,7 +1891,11 @@ function ActiveGameScreen({
     const libraryTop = 'libraryTop' in player ? player.libraryTop : null;
     const handCount = 'handCount' in player ? player.handCount : sumQty(player.hand);
     const revealedHand =
-      pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand) ? player.hand : null;
+      pov === 'sandbox' && 'hand' in player && Array.isArray(player.hand)
+        ? player.hand
+        : 'revealedOpeningHand' in player
+          ? (player.revealedOpeningHand ?? null)
+          : null;
     return (
       <SeatBattlefield
         key={seatIdx}
@@ -1853,6 +1905,7 @@ function ActiveGameScreen({
         handCount={handCount}
         revealedHand={revealedHand}
         manaPool={player.manaPool}
+        counters={player.counters}
         isViewer={isViewer}
         isSandbox={pov === 'sandbox'}
         battlefield={currentView.battlefield}
@@ -2021,6 +2074,8 @@ function ActiveGameScreen({
                   canAct={canViewerAct}
                   onPlayLand={handlePlayLand}
                   onCastSpell={handleCastSpell}
+                  onMulliganExileAndDraw={handleMulliganExileAndDraw}
+                  onOpeningHandAction={handleOpeningHandAction}
                   onConfirmBottom={handleConfirmBottom}
                   onConfirmDiscard={handleConfirmDiscard}
                   {...makeZoomHandlers(handSeat, true)}
@@ -2035,6 +2090,15 @@ function ActiveGameScreen({
                 onPlayLand={handlePlayLand}
                 onCastSpell={handleCastSpell}
                 onTakeCompanion={handleTakeCompanion}
+                onActivateAbility={(groupId, abilityIndex) => {
+                  sendDecision({
+                    action: 'activateAbility',
+                    groupId,
+                    abilityIndex,
+                    qty: '1',
+                    colorChoices: null,
+                  });
+                }}
                 commanders={currentView.commanders}
                 {...makeZoomHandlers(handSeat, true)}
               />
@@ -2145,6 +2209,14 @@ function ActiveGameScreen({
                     ? { onKeep: handleKeep, onMulligan: handleMulligan }
                     : undefined
                 }
+                openingHand={
+                  activeRequest?.kind === 'openingHandActions' && canViewerAct
+                    ? {
+                        count: activeRequest.cards.length,
+                        onDone: handleFinishOpeningHand,
+                      }
+                    : undefined
+                }
                 onCancelCast={
                   canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
                 }
@@ -2169,6 +2241,7 @@ function ActiveGameScreen({
                 }
                 onConfirmBlockers={handleConfirmBlockers}
                 isTargeting={activeRequest?.kind === 'chooseTargets'}
+                onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
                 targetCount={chosenTargets.length}
                 totalTargets={
                   activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
@@ -2320,6 +2393,47 @@ function ActiveGameScreen({
             sendDecision({ action: 'chooseFace', choiceIndex });
           }}
           onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseOutsideGameCard' && canViewerAct && (
+        <OutsideCardDialog
+          key={currentView.decisionIndex}
+          cards={activeRequest.cards}
+          onConfirm={(choiceIndex) => {
+            sendDecision({ action: 'chooseOutsideGameCard', choiceIndex });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseSticker' && canViewerAct && (
+        <StickerSheetDialog
+          key={currentView.decisionIndex}
+          options={activeRequest.options}
+          onConfirm={(sticker) => {
+            sendDecision({ action: 'chooseSticker', sticker });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'chooseStickerPosition' && canViewerAct && (
+        <StickerPositionDialog
+          key={currentView.decisionIndex}
+          sticker={activeRequest.sticker}
+          names={activeRequest.names}
+          onConfirm={(position) => {
+            sendDecision({ action: 'chooseStickerPosition', position });
+          }}
+        />
+      )}
+
+      {activeRequest?.kind === 'revealDrawnCard' && canViewerAct && (
+        <RevealDrawnDialog
+          key={currentView.decisionIndex}
+          cardName={nameOfGroup(activeRequest.group) ?? 'a card'}
+          onAnswer={(reveal) => {
+            sendDecision({ action: 'revealDrawnCard', reveal });
+          }}
         />
       )}
 

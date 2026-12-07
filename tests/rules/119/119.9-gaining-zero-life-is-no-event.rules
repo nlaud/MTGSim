@@ -1,0 +1,37 @@
+rule 119.9
+rule 119.10
+title Gaining zero life is no life gain event, so nothing that looks for gaining life reacts
+
+card "Test Mountain" Land - Mountain
+card "Test Wane" {2}{B} Enchantment: Whenever you gain life, you lose 1 life.
+card "Test Twice" {2}{W} Enchantment: If you would gain life, you gain that much life plus 2 instead.
+card "Test Power Gain" {1}{R} Sorcery: You gain X life, where X is the number of creatures you control.
+card "Test Tonic" {R} Instant: You gain 4 life.
+
+test "a life gain of zero does not trigger a trigger on life gain"
+    given seat 1 battlefield: Test Wane x1, Test Mountain x2
+    and seat 1 hand: Test Power Gain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Gain
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "a life gain above zero does trigger it"
+    given seat 1 battlefield: Test Wane x1, Test Mountain x1
+    and seat 1 hand: Test Tonic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 23
+
+test "a replacement that doubles life gain has no effect on a gain of zero"
+    given seat 1 battlefield: Test Twice x1, Test Mountain x2
+    and seat 1 hand: Test Power Gain x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Gain
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20

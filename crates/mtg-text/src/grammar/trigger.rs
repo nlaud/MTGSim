@@ -153,6 +153,81 @@ fn class_level_trigger(stream: &mut TokenStream) -> Option<u32> {
     None
 }
 
+/// "is put into a graveyard from the battlefield" (rule 700.4 says what dies means for a creature,
+/// and this wording covers any permanent).
+pub(crate) fn match_put_into_graveyard_from_battlefield(stream: &mut TokenStream) -> bool {
+    let cp = stream.checkpoint();
+    if (stream.match_word("is") || stream.match_word("are"))
+        && stream.match_word("put")
+        && stream.match_word("into")
+        && (stream.match_word("a") || stream.match_word("your"))
+        && stream.match_word("graveyard")
+        && stream.match_word("from")
+        && stream.match_word("the")
+        && stream.match_word("battlefield")
+    {
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
+/// "one or more +1/+1 counters are put on <object>", "a +1/+1 counter is put on <object>" and
+/// "the third +1/+1 counter is put on <object>" (rules 122.6 and 122.7).
+fn parse_counter_put_event(stream: &mut TokenStream) -> Option<EventPatternAst> {
+    let cp = stream.checkpoint();
+    let mut nth = None;
+    let plural = if (stream.match_word("one") || stream.match_exact_token(&Token::Number(1)))
+        && stream.match_word("or")
+        && stream.match_word("more")
+    {
+        true
+    } else if stream.match_word("a") || stream.match_word("an") {
+        false
+    } else if stream.match_word("the") {
+        let ordinal = [
+            ("second", 2),
+            ("third", 3),
+            ("fourth", 4),
+            ("fifth", 5),
+            ("sixth", 6),
+        ]
+        .into_iter()
+        .find(|(word, _)| stream.match_word(word));
+        let Some((_, n)) = ordinal else {
+            stream.restore(cp);
+            return None;
+        };
+        nth = Some(n);
+        false
+    } else {
+        stream.restore(cp);
+        return None;
+    };
+    let counter = crate::grammar::object_phrase::parse_counter_kind(stream);
+    let counters_word = if plural {
+        stream.match_word("counters")
+    } else {
+        stream.match_word("counter")
+    };
+    let is_put = stream.match_word(if plural { "are" } else { "is" })
+        && stream.match_word("put")
+        && stream.match_word("on");
+    if counter.is_none() || !counters_word || !is_put {
+        stream.restore(cp);
+        return None;
+    }
+    let Ok(filter) = parse_noun_phrase(stream) else {
+        stream.restore(cp);
+        return None;
+    };
+    Some(EventPatternAst::CounterAdded {
+        filter,
+        counter,
+        nth,
+    })
+}
+
 pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
     let Some(first_word) = stream.peek_word().map(|w| w.to_lowercase()) else {
         return Ok(None);
@@ -185,9 +260,23 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
             if unlock_trigger.is_none() {
                 stream.restore(cp_unlock);
             }
+            let cast_self = attempt(stream, |s| {
+                s.match_word("you") && s.match_word("cast") && s.match_exact_token(&Token::SelfRef)
+            });
             let cp_control = stream.checkpoint();
             if let Some(trigger) = unlock_trigger {
                 trigger
+            } else if cast_self {
+                // "When you cast this spell": it works while the spell is on the stack
+                // (rule 113.6k).
+                TriggerAst::When(EventPatternAst::SpellCast {
+                    filter: NounPhraseAst::self_ref(),
+                    caster: mtg_ir::trigger::PlayerFilter::You,
+                    order: None,
+                    from_zone: None,
+                })
+            } else if let Some(pattern) = parse_counter_put_event(stream) {
+                TriggerAst::When(pattern)
             } else if stream.match_word("you")
                 && stream.match_word("lose")
                 && stream.match_word("control")
@@ -226,6 +315,12 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
                             filter: NounPhraseAst::self_ref(),
                             from: Some(mtg_ir::zone::ZoneKind::Battlefield),
                             to: None,
+                        })
+                    } else if match_put_into_graveyard_from_battlefield(stream) {
+                        TriggerAst::When(EventPatternAst::ZoneChange {
+                            filter: NounPhraseAst::self_ref(),
+                            from: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                            to: Some(mtg_ir::zone::ZoneKind::Graveyard),
                         })
                     } else if stream.match_word("is") && stream.match_word("defeated") {
                         TriggerAst::When(EventPatternAst::BattleDefeated {
@@ -572,6 +667,10 @@ pub fn parse_triggered_line(stream: &mut TokenStream) -> Result<Option<AbilityAs
 fn parse_whenever_body(
     stream: &mut TokenStream,
 ) -> Result<Option<(EventPatternAst, bool)>, ParseError> {
+    // Counters being put on an object (rules 122.6 and 122.7).
+    if let Some(pattern) = parse_counter_put_event(stream) {
+        return Ok(Some((pattern, false)));
+    }
     let one_or_more = {
         let cp_oom = stream.checkpoint();
         let is_one = stream.match_word("one") || stream.match_exact_token(&Token::Number(1));
@@ -716,7 +815,18 @@ fn parse_whenever_body(
                 return Ok(None);
             }
         } else if stream.match_word("is") {
-            if stream.match_word("exiled") {
+            if stream.match_word("dealt") {
+                let excess_only = stream.match_word("excess");
+                let combat_only = stream.match_word("combat");
+                if !stream.match_word("damage") {
+                    return Ok(None);
+                }
+                EventPatternAst::DealtDamage {
+                    target: NounPhraseAst::self_ref(),
+                    combat_only,
+                    excess_only,
+                }
+            } else if stream.match_word("exiled") {
                 EventPatternAst::ZoneChange {
                     filter: NounPhraseAst::self_ref(),
                     from: None,
@@ -955,7 +1065,10 @@ fn parse_whenever_body(
                 return Ok(None);
             }
             np.qualifiers.push(QualifierAst::YouControl);
-            EventPatternAst::TappedForMana { filter: np }
+            EventPatternAst::TappedForMana {
+                filter: np,
+                player: mtg_ir::trigger::PlayerFilter::You,
+            }
         } else if stream.match_word("lose") || stream.match_word("loses") {
             if stream.match_word("control") {
                 if !stream.match_word("of") {
@@ -1034,6 +1147,12 @@ fn parse_whenever_body(
             EventPatternAst::FacesDilemma {
                 player: mtg_ir::trigger::PlayerFilter::You,
             }
+        } else if stream.match_word("reveal") {
+            let np = parse_noun_phrase(stream)?;
+            if !(stream.match_word("this") && stream.match_word("way")) {
+                return Err(ParseError::Unparsed(stream.remaining_span()));
+            }
+            EventPatternAst::CardRevealed { filter: np }
         } else if stream.match_word("cycle") || stream.match_word("cycles") {
             let np = parse_noun_phrase(stream)?;
             EventPatternAst::Cycle {
@@ -1043,8 +1162,23 @@ fn parse_whenever_body(
         } else {
             return Ok(None);
         }
-    } else if stream.match_word("a") && stream.match_word("player") {
-        if stream.match_word("flips") && stream.match_word("a") && stream.match_word("coin") {
+    } else if attempt(stream, |s| {
+        s.match_word("an") && s.match_word("opponent") && s.match_word("draws")
+    }) {
+        let _ = stream.match_word("a") && stream.match_word("card");
+        EventPatternAst::DrawCard {
+            player: mtg_ir::trigger::PlayerFilter::Opponent,
+            order: None,
+        }
+    } else if attempt(stream, |s| s.match_word("a") && s.match_word("player")) {
+        if stream.match_word("draws") {
+            let _ = stream.match_word("a") && stream.match_word("card");
+            EventPatternAst::DrawCard {
+                player: mtg_ir::trigger::PlayerFilter::Any,
+                order: None,
+            }
+        } else if stream.match_word("flips") && stream.match_word("a") && stream.match_word("coin")
+        {
             EventPatternAst::FlipsCoin {
                 player: mtg_ir::trigger::PlayerFilter::Any,
             }
@@ -1141,7 +1275,18 @@ fn parse_whenever_body(
                 return Ok(None);
             }
         } else if stream.match_word("is") {
-            if stream.match_word("exiled") {
+            if stream.match_word("dealt") {
+                let excess_only = stream.match_word("excess");
+                let combat_only = stream.match_word("combat");
+                if !stream.match_word("damage") {
+                    return Ok(None);
+                }
+                EventPatternAst::DealtDamage {
+                    target: np,
+                    combat_only,
+                    excess_only,
+                }
+            } else if stream.match_word("exiled") {
                 EventPatternAst::ZoneChange {
                     filter: np,
                     from: None,

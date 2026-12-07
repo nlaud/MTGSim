@@ -1,0 +1,17 @@
+rule 109.3
+rule 110.5a
+title A copy takes the characteristics of what it copies and not its status, its owner or its controller
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature with power 2 or less.
+
+test "a copy of a tapped creature enters untapped and under the control of the player who cast it"
+    given seat 2 battlefield: Test Bear tapped x1
+    and seat 1 hand: Test Mimic x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 2 "Test Bear"
+    then seat 1 "Test Mimic" is 2/2
+    and seat 1 battlefield has Test Mimic x1 untapped
+    and seat 2 battlefield has Test Bear x1 tapped

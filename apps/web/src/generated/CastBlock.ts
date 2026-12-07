@@ -5,4 +5,4 @@
  * stands furthest from legal to the one nearest to it, so for a card with two faces the
  * greatest reason is the one of the face that came closest.
  */
-export type CastBlock = "wrongTiming" | "landAlreadyPlayed" | "notEnoughMana" | "noLegalModes" | "noLegalTargets" | "cannotPayCost" | "prohibited";
+export type CastBlock = "wrongTiming" | "landAlreadyPlayed" | "notEnoughMana" | "noLegalModes" | "noLegalTargets" | "cannotPayCost" | "prohibited" | "needsLegend";

@@ -1,0 +1,46 @@
+rule 118.8a
+rule 118.8b
+rule 118.8d
+title Additional costs stack up, can be optional, and do not change the mana cost
+
+card "Test Swamp" Land - Swamp
+card "Test Island" Land - Island
+card "Test Thrull" {B} Creature - Thrull 1/1
+card "Test Double Toll" {B} Instant: As an additional cost to cast this spell, sacrifice a creature you control, pay 2 life.\n~ deals 3 damage to any target.
+card "Test Burst" {R} Instant: Kicker {2}.\n~ deals 2 damage to any target.
+card "Test Mountain" Land - Mountain
+card "Test Small Hush" {U} Instant: Counter target spell with mana value 5 or less.
+
+test "a spell with two additional costs needs both paid"
+    given seat 1 battlefield: Test Swamp x1, Test Thrull x1
+    and seat 1 hand: Test Double Toll x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Toll sacrificing "Test Thrull" targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Thrull x0
+    and seat 1 life is 18
+    and seat 2 life is 17
+
+test "the additional costs leave the mana value of the spell at its printed value"
+    given seat 1 battlefield: Test Swamp x1, Test Thrull x1
+    and seat 1 hand: Test Double Toll x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Small Hush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Double Toll sacrificing "Test Thrull" targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Small Hush targeting seat 1 "Test Double Toll"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+
+test "an optional additional cost can be skipped"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Burst x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burst targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18

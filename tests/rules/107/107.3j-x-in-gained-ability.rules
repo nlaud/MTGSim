@@ -1,0 +1,42 @@
+rule 107.3j
+title A gained ability uses its own defined X or zero if X is not defined
+
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test X Creature" {X}{G} Creature - Hydra 1/1
+card "Test Ability Shrine" {1}{W} Enchantment: Creatures you control have "{T}: You gain X life."
+card "Test Grant Spell" {W} Instant: Target creature gains "{T}: You gain X life." until end of turn.
+card "Test Defined Shrine" {1}{W} Enchantment: Creatures you control have "{T}: You gain X life, where X is the number of lands you control."
+
+test "an ability granted by a static effect with undefined X uses zero even on an X creature"
+    given seat 1 battlefield: Test Forest x4, Test Ability Shrine x1
+    and seat 1 hand: Test X Creature x1
+    and seat 1 library: Test Forest x5
+    and seat 2 library: Test Forest x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Creature x 3
+    and all pass
+    given turn 3 untap, seat 1
+    when all pass
+    and all pass
+    and all pass
+    and seat 1 activates Test X Creature
+    and all pass
+    then seat 1 life is 20
+
+test "an ability granted until end of turn with undefined X uses zero"
+    given seat 1 battlefield: Test Plains x1, Test X Creature x1
+    and seat 1 hand: Test Grant Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grant Spell targeting seat 1 "Test X Creature"
+    and all pass
+    and seat 1 activates Test X Creature
+    and all pass
+    then seat 1 life is 20
+
+test "a gained ability that defines X uses its own definition"
+    given seat 1 battlefield: Test Forest x2, Test X Creature x1, Test Defined Shrine x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test X Creature
+    and all pass
+    then seat 1 life is 22

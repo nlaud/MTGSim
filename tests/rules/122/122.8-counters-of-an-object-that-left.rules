@@ -1,0 +1,16 @@
+rule 122.8
+title A trigger that puts the counters of an object that left the battlefield on another puts the same number
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Heir" {1}{G} Creature - Bear 2/2: When ~ dies, put its counters on target creature you control.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+
+test "the counters it had are put on the other creature"
+    given seat 1 battlefield: Test Heir x1 counters +1/+1: 2, Test Bear x1
+    and seat 1 hand: Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Doom targeting seat 1 "Test Heir"
+    and all pass
+    and all pass
+    then Test Bear has 2 +1/+1 counters
+    and Test Bear is 4/4

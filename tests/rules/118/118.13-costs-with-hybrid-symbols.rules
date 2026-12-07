@@ -1,0 +1,26 @@
+rule 118.13
+rule 118.13a
+title A hybrid symbol in a spell's cost is paid as the spell is cast
+
+card "Test Mountain" Land - Mountain
+card "Test Forest" Land - Forest
+card "Test Twin Bolt" {R/G} Instant: ~ deals 1 damage to any target.
+
+test "a hybrid symbol is paid with either color"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Twin Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+    and seat 1 battlefield has Test Forest x1 tapped
+
+test "the other half of the hybrid symbol works too"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Twin Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19

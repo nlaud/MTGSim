@@ -35,6 +35,8 @@ pub struct PendingActivation {
     pub source_snapshot: ObjectSnapshot,
     pub chosen_modes: Vec<usize>,
     pub x_value: Option<Qty>,
+    /// The object that granted this ability, when the ability names it (rule 201.5a).
+    pub granter: Option<crate::granter::Granter>,
 }
 
 /// Pending spell cast or ability activation while awaiting targets or payment.
@@ -50,6 +52,9 @@ pub struct PendingCast {
     pub sacrifice_done: bool,
     /// Whether the modes of a modal spell or ability have been chosen (rule 601.2b).
     pub modes_chosen: bool,
+    /// Whether the player has answered the request for targets (a spell with "up to" targets
+    /// may take fewer targets than it has slots, rule 115.6).
+    pub targets_chosen: bool,
     pub alternative_cost: Option<ManaCost>,
     /// The mana cost to pay, known once targets are chosen.
     pub cost: ManaCost,
@@ -65,6 +70,33 @@ pub struct PendingCast {
     pub mutate: bool,
 }
 
+impl PendingCast {
+    /// A cast, or an activation, of `seat` for which nothing is chosen yet.
+    pub fn new(seat: usize, spell_group_id: GroupId) -> Self {
+        Self {
+            seat,
+            spell_group_id,
+            chosen_targets: Vec::new(),
+            chosen_modes: Vec::new(),
+            x_value: None,
+            is_flashback: false,
+            kicker_paid: false,
+            sacrifice_done: false,
+            modes_chosen: false,
+            targets_chosen: false,
+            alternative_cost: None,
+            cost: ManaCost::default(),
+            activation: None,
+            face_index: None,
+            is_fused: false,
+            is_prototyped: false,
+            division: Vec::new(),
+            face_down: false,
+            mutate: false,
+        }
+    }
+}
+
 /// Events recorded in the game event log.
 #[derive(Clone, Debug)]
 pub enum LogEvent {
@@ -76,6 +108,11 @@ pub enum LogEvent {
         seat: usize,
         count: usize,
         card_ids: Vec<String>,
+    },
+    /// A player revealed a card as they drew it (rule 121.9).
+    Reveal {
+        seat: usize,
+        card_id: String,
     },
     PlayLand {
         seat: usize,
@@ -157,6 +194,12 @@ pub struct PlayerState {
     pub mulligan_count: u32,
     pub mulligan_pending: bool,
     pub bottom_done: bool,
+    /// Whether this seat has finished taking opening-hand actions after mulligans (rule 103.6).
+    pub opening_hand_done: bool,
+    /// Cards in this seat's opening hand revealed under rule 103.6b until the first turn begins.
+    pub revealed_opening_cards: Vec<GroupId>,
+    /// Cards of this seat's hand revealed as they were drawn, until the turn ends (rule 121.9).
+    pub revealed_draw_cards: Vec<GroupId>,
     pub spells_cast_this_turn: usize,
     pub cards_drawn_this_turn: usize,
     /// The dungeon cards the player owns outside the game, by card id (rule 309.2a).
@@ -167,8 +210,17 @@ pub struct PlayerState {
     pub tally: crate::player_stats::TurnTally,
     /// The player's speed; none until a rule sets it (rule 702.179b).
     pub speed: Option<u32>,
-    /// The rad counters the player has (rule 729.1).
-    pub rad_counters: u32,
+    /// Counters the player has, such as poison, energy and rad counters (rule 122.1).
+    pub counters: std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>,
+    /// An effect said that this player wins the game, and the state-based actions have not
+    /// settled it yet (rule 104.3f).
+    pub won_game: bool,
+    /// The cards this player started the game with in their sideboard (rule 108.3b).
+    pub sideboard: Vec<String>,
+    /// The stickers this player has access to (rule 123.2c).
+    pub sticker_sheet: Vec<mtg_ir::sticker::StickerDef>,
+    /// The colors the player circled for a card, by card (rule 207.5).
+    pub circled: Vec<(String, Vec<mtg_ir::mana::ManaColor>)>,
 }
 
 impl PlayerState {
@@ -186,13 +238,20 @@ impl PlayerState {
             mulligan_count: 0,
             mulligan_pending: false,
             bottom_done: false,
+            opening_hand_done: false,
+            revealed_opening_cards: Vec::new(),
+            revealed_draw_cards: Vec::new(),
             spells_cast_this_turn: 0,
             cards_drawn_this_turn: 0,
             dungeons_outside: Vec::new(),
             dungeons_completed: 0,
             tally: crate::player_stats::TurnTally::default(),
             speed: None,
-            rad_counters: 0,
+            counters: std::collections::BTreeMap::new(),
+            won_game: false,
+            sideboard: Vec::new(),
+            sticker_sheet: Vec::new(),
+            circled: Vec::new(),
         }
     }
 }
@@ -240,8 +299,12 @@ pub struct Game {
     pub attraction_decks: Vec<Vec<ObjectState>>,
     /// The companion each seat has outside the game (rule 702.139a).
     pub companions: Vec<Option<String>>,
-    /// The dungeon cards each seat started with outside the game (rule 309.2a).
-    pub outside: Vec<Vec<String>>,
+    /// The sideboard each seat started the game with (rule 108.3b).
+    pub sideboards: Vec<Vec<String>>,
+    /// The stickers each seat started the game with (rule 123.2c).
+    pub stickers: Vec<Vec<String>>,
+    /// The colors each seat circled, by card, as letters (rule 207.5).
+    pub circles: Vec<Vec<(String, String)>>,
     pub seed: u64,
     pub rng: Rng,
     pub catalog: Arc<dyn CardCatalog>,
@@ -355,6 +418,8 @@ pub struct Game {
     pub pending_command_zone: Option<crate::commander::PendingCommandZone>,
     /// More such questions from the same effect, asked one after the other.
     pub queued_command_zone: Vec<crate::commander::PendingCommandZone>,
+    /// Drawn cards whose player may reveal them as they were drawn (rule 121.9).
+    pub pending_reveals: Vec<crate::reveal_draw::PendingReveal>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
     /// Permanents that have entered at the same time as one that waits for a choice, in the
@@ -400,6 +465,8 @@ pub struct Game {
     pub(crate) entering_controller: Option<usize>,
     /// How many spells the last turn's active player cast in that turn (rule 732.2).
     pub last_turn_spells: usize,
+    /// A sticker that waits for the permanent it goes on (rule 123.3).
+    pub pending_sticker: Option<crate::stickers::PendingSticker>,
     /// What each copy effect copied, so the table can show the art of the copied object.
     pub copy_art: Vec<(EffectId, crate::copy::ArtSource)>,
     /// A copy of a spell or ability on the stack whose controller may choose new targets for it
@@ -407,6 +474,11 @@ pub struct Game {
     pub pending_retarget: Option<GroupId>,
     /// A target choice that an opponent finishes (rules 601.7 and 602.3).
     pub target_stage: Option<crate::target_choice::TargetStage>,
+    /// The pending retarget changes exactly one target (rule 115.7b).
+    pub pending_retarget_one: bool,
+    /// Static abilities a player ignores until end of turn, as (source, index of the ability,
+    /// player) (rule 116.2d).
+    pub ignored_statics: Vec<(GroupId, usize, usize)>,
     pub blocked_attackers: std::collections::HashSet<GroupId>,
 
     /// Loop recording state for decision shortcuts (rule 733).
@@ -431,6 +503,10 @@ pub struct Game {
     pub player_control: Vec<Option<usize>>,
     /// The control of a player that waits for that player's next turn (rule 724.1).
     pub pending_player_control: Vec<Option<usize>>,
+    /// The cards the player chose to discard for the cost of the activation in progress.
+    pub activation_discard: Option<Vec<GroupId>>,
+    /// The token that the latest create effect made, for an effect that attaches it.
+    pub last_created_token: Option<GroupId>,
     /// The "you may" ability on the stack that waits for its controller's answer, and the
     /// ability that was answered yes and now resolves.
     pub pending_optional: Option<GroupId>,
@@ -441,6 +517,8 @@ pub struct Game {
     pub pending_resolution_cast: Option<(usize, GroupId, bool)>,
     /// A pending PayUnless or PayWard request saved while choosing mana colors (rule 608.2g).
     pub pending_after_color: Option<Box<DecisionRequest>>,
+    /// The permanent whose mana ability waits for its player to choose colors.
+    pub color_choice_source: Option<crate::mana_payment::ManaSourceTap>,
     pub log_events: Vec<LogEvent>,
 }
 
@@ -454,7 +532,9 @@ impl Clone for Game {
             commanders: self.commanders.clone(),
             attraction_decks: self.attraction_decks.clone(),
             companions: self.companions.clone(),
-            outside: self.outside.clone(),
+            sideboards: self.sideboards.clone(),
+            stickers: self.stickers.clone(),
+            circles: self.circles.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
             catalog: Arc::clone(&self.catalog),
@@ -523,6 +603,7 @@ impl Clone for Game {
             companion_used: self.companion_used.clone(),
             pending_command_zone: self.pending_command_zone.clone(),
             queued_command_zone: self.queued_command_zone.clone(),
+            pending_reveals: self.pending_reveals.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             enter_queue: self.enter_queue.clone(),
             enter_hold: self.enter_hold,
@@ -541,9 +622,12 @@ impl Clone for Game {
             pending_arrangements: self.pending_arrangements.clone(),
             entering_controller: self.entering_controller,
             last_turn_spells: self.last_turn_spells,
+            pending_sticker: self.pending_sticker.clone(),
             copy_art: self.copy_art.clone(),
             pending_retarget: self.pending_retarget,
             target_stage: self.target_stage.clone(),
+            pending_retarget_one: self.pending_retarget_one,
+            ignored_statics: self.ignored_statics.clone(),
             blocked_attackers: self.blocked_attackers.clone(),
             loop_recorder: self.loop_recorder.clone(),
             loop_detector: self.loop_detector.clone(),
@@ -557,11 +641,14 @@ impl Clone for Game {
             activation_crew: self.activation_crew.clone(),
             player_control: self.player_control.clone(),
             pending_player_control: self.pending_player_control.clone(),
+            activation_discard: self.activation_discard.clone(),
+            last_created_token: self.last_created_token,
             pending_optional: self.pending_optional,
             optional_accepted: self.optional_accepted,
             pending_apnap_discard: self.pending_apnap_discard.clone(),
             pending_resolution_cast: self.pending_resolution_cast,
             pending_after_color: self.pending_after_color.clone(),
+            color_choice_source: self.color_choice_source.clone(),
             log_events: self.log_events.clone(),
         }
     }
@@ -569,7 +656,7 @@ impl Clone for Game {
 
 impl Game {
     pub fn new(
-        config: FormatConfig,
+        mut config: FormatConfig,
         mut seat_decks: Vec<SeatDeck>,
         seed: u64,
         catalog: Arc<dyn CardCatalog>,
@@ -581,13 +668,17 @@ impl Game {
             ));
         }
 
-        let mut rng = Rng::seed_from_u64(seed);
-        if config.random_seating && player_count > 1 {
+        // Players sit in random order (rule 806.3). The order has its own random numbers and the
+        // game keeps the decks in their new order, so a replay or a restart that starts from this
+        // game's decks plays the same game without seating anyone again.
+        if std::mem::take(&mut config.random_seating) {
+            let mut seating = Rng::seed_from_u64(seed.rotate_left(32) ^ 0x5ea7);
             for i in (1..player_count).rev() {
-                let j = rng.next_bounded((i + 1) as u64) as usize;
+                let j = seating.next_bounded((i + 1) as u64) as usize;
                 seat_decks.swap(i, j);
             }
         }
+        let mut rng = Rng::seed_from_u64(seed);
         let starting_player = rng.next_bounded(player_count as u64) as usize;
         let mut players = Vec::with_capacity(player_count);
         let mut next_group_id = 1u64;
@@ -596,7 +687,13 @@ impl Game {
         for (seat, seat_deck) in seat_decks.iter().enumerate() {
             let deck = &seat_deck.main;
             let mut player = PlayerState::new(seat, config.starting_life.clone());
-            player.dungeons_outside = seat_deck.outside.clone();
+            // Dungeon cards wait outside the game for a venture, apart from the sideboard
+            // (rule 309.2a).
+            (player.dungeons_outside, player.sideboard) = seat_deck
+                .sideboard
+                .iter()
+                .cloned()
+                .partition(|id| catalog.get(id).is_some_and(|d| d.is_dungeon()));
 
             // Attraction cards do not begin the game in the deck: they form a separate
             // Attraction deck in the command zone (rule 718.2).
@@ -658,7 +755,9 @@ impl Game {
             commanders: seat_decks.iter().map(|d| d.commanders.clone()).collect(),
             attraction_decks: attraction_decks.clone(),
             companions: seat_decks.iter().map(|d| d.companion.clone()).collect(),
-            outside: seat_decks.iter().map(|d| d.outside.clone()).collect(),
+            sideboards: seat_decks.iter().map(|d| d.sideboard.clone()).collect(),
+            stickers: seat_decks.iter().map(|d| d.stickers.clone()).collect(),
+            circles: seat_decks.iter().map(|d| d.circled.clone()).collect(),
             seed,
             rng,
             catalog,
@@ -727,6 +826,7 @@ impl Game {
             companion_used: vec![false; player_count],
             pending_command_zone: None,
             queued_command_zone: Vec::new(),
+            pending_reveals: Vec::new(),
             pending_enter_copy: None,
             enter_queue: Vec::new(),
             enter_hold: false,
@@ -745,9 +845,12 @@ impl Game {
             pending_arrangements: Vec::new(),
             entering_controller: None,
             last_turn_spells: 0,
+            pending_sticker: None,
             copy_art: Vec::new(),
             pending_retarget: None,
             target_stage: None,
+            pending_retarget_one: false,
+            ignored_statics: Vec::new(),
             blocked_attackers: std::collections::HashSet::new(),
             loop_recorder: crate::loops::LoopRecorder::default(),
             loop_detector: crate::loops::MandatoryLoopDetector::new(),
@@ -761,16 +864,32 @@ impl Game {
             activation_crew: None,
             player_control: Vec::new(),
             pending_player_control: Vec::new(),
+            activation_discard: None,
+            last_created_token: None,
             pending_optional: None,
             optional_accepted: None,
             pending_apnap_discard: None,
             pending_resolution_cast: None,
             pending_after_color: None,
+            color_choice_source: None,
             log_events: Vec::new(),
         };
 
         game.place_commanders(&seat_decks);
         game.place_companions();
+        for (seat, deck) in seat_decks.iter().enumerate() {
+            game.players[seat].circled = deck
+                .circled
+                .iter()
+                .map(|(id, letters)| (id.clone(), crate::circled::parse_circled(letters)))
+                .collect();
+            game.players[seat].sticker_sheet = deck
+                .stickers
+                .iter()
+                .zip(1u32..)
+                .filter_map(|(text, id)| mtg_ir::sticker::StickerDef::parse(id, text))
+                .collect();
+        }
 
         for seat in 0..player_count {
             let total = game.players[seat]
@@ -858,6 +977,13 @@ impl Game {
         self.replacement_effects.push(rec);
     }
 
+    fn cache_is_current(&self, cache: &CharacteristicsCache) -> bool {
+        cache.generation == self.characteristics_generation
+            && cache.battlefield_len == self.battlefield.groups.len()
+            && cache.effects_len == self.continuous_effects.len()
+            && self.life_matches(&cache.life)
+    }
+
     /// Computes characteristics for a group applying the Comprehensive Rules layer system (Rule 613).
     /// Uses the characteristics cache for battlefield groups.
     pub fn compute_characteristics(&self, group: &Group) -> ComputedCharacteristics {
@@ -872,16 +998,11 @@ impl Game {
         read: impl FnOnce(&ComputedCharacteristics) -> R,
     ) -> R {
         if self.battlefield.groups.iter().any(|g| g.id == group.id) {
-            if let Ok(cache) = self.characteristics_cache.try_borrow() {
-                if cache.generation == self.characteristics_generation
-                    && cache.battlefield_len == self.battlefield.groups.len()
-                    && cache.effects_len == self.continuous_effects.len()
-                    && self.life_matches(&cache.life)
-                {
-                    if let Some(cached) = cache.entries.get(&group.id) {
-                        return read(cached);
-                    }
-                }
+            if let Ok(cache) = self.characteristics_cache.try_borrow()
+                && self.cache_is_current(&cache)
+                && let Some(cached) = cache.entries.get(&group.id)
+            {
+                return read(cached);
             }
 
             let tops: Vec<Option<ComputedCharacteristics>> = self
@@ -993,6 +1114,17 @@ impl Game {
 
     /// Whether a permanent can pay a {T} cost now: it is untapped, and a creature among them
     /// has been under its controller's control since the turn began or has haste (rule 302.6).
+    /// Whether the untap symbol can be paid: the permanent is tapped, and a creature has been
+    /// under its controller's control since their turn began (rules 107.6 and 302.6).
+    pub fn can_pay_untap_cost(&self, group: &Group) -> bool {
+        if !group.state.tapped {
+            return false;
+        }
+        let chars = self.compute_characteristics(group);
+        let is_creature = chars.card_types.contains(&CardType::Creature);
+        !(is_creature && group.state.summoning_sick)
+    }
+
     pub fn can_pay_tap_cost(&self, group: &Group) -> bool {
         if group.state.tapped {
             return false;
@@ -1031,12 +1163,7 @@ impl Game {
         let Some(card_id) = card_id else {
             return self.get_card_def(kind).map(|def| read(&def));
         };
-        let mut read = Some(read);
-        let mut result = None;
-        self.catalog.read(card_id, &mut |def| {
-            result = read.take().map(|read| read(def));
-        });
-        result
+        self.catalog.peek(card_id).map(read)
     }
 
     pub fn get_card_def(&self, kind: &ObjectKind) -> Option<crate::catalog::CardDef> {
@@ -1069,8 +1196,28 @@ impl Game {
         }
     }
 
+    /// Whether [`Self::get_card_def`] finds a definition. It does not build or copy one.
+    pub(crate) fn has_card_def(&self, kind: &ObjectKind) -> bool {
+        match kind {
+            ObjectKind::Card(id) => self.catalog.peek(id).is_some(),
+            ObjectKind::Token(t) => t
+                .room
+                .as_ref()
+                .is_none_or(|id| self.catalog.peek(id).is_some()),
+            ObjectKind::Ability(ab) => ab
+                .source_card_id
+                .as_ref()
+                .is_some_and(|id| self.catalog.peek(id).is_some()),
+        }
+    }
+
     /// Advances the engine until a player decision is required or game is over.
     pub fn advance(&mut self) -> DecisionRequest {
+        if let Some(ref req) = self.pending_request {
+            return req.clone();
+        }
+        // A card drawn while a spell was being cast may be revealed once it is cast (rule 121.8).
+        self.offer_pending_reveal();
         if let Some(ref req) = self.pending_request {
             return req.clone();
         }
@@ -1383,6 +1530,19 @@ impl Game {
             Decision::ChooseStoredDieRolls { indices } => {
                 self.apply_choose_stored_die_rolls(indices)
             }
+            Decision::RevealDrawnCard { reveal } => self.apply_reveal_drawn_card(reveal),
+            Decision::ChooseSticker { sticker } => self.apply_choose_sticker(sticker),
+            Decision::ChooseStickerTarget { target } => self.apply_choose_sticker_target(target),
+            Decision::ChooseStickerPosition { position } => {
+                self.apply_choose_sticker_position(position)
+            }
+            Decision::ChooseOutsideGameCard { choice_index } => {
+                self.apply_choose_outside_game_card(choice_index)
+            }
+            Decision::MulliganExileAndDraw { card_id } => {
+                self.apply_mulligan_exile_and_draw(card_id)
+            }
+            Decision::OpeningHandAction { card_id } => self.apply_opening_hand_action(card_id),
         }
     }
 

@@ -11,12 +11,20 @@ const empty: ManaCost = {
   green: 0,
   colorless: 0,
   hybrid: [],
+  phyrexian: [],
+  snow: 0,
   x: 0,
 };
 
 describe('formatManaCost', () => {
   it('writes hybrid symbols after the generic part', () => {
     expect(formatManaCost({ ...empty, generic: 1, hybrid: [['red', 'green']] })).toBe('{1}{R/G}');
+  });
+
+  it('writes snow and Phyrexian symbols', () => {
+    expect(formatManaCost({ ...empty, generic: 1, snow: 1, phyrexian: ['green'] })).toBe(
+      '{1}{S}{G/P}',
+    );
   });
 
   it('writes X first and colors in the usual order', () => {

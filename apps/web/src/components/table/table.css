@@ -1295,6 +1295,29 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   cursor: pointer;
 }
 
+/* The button of an ability that works from the graveyard sits at the top of the card. */
+.outside-activate {
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border: 1px solid var(--t-accent);
+  border-radius: 999px;
+  background: rgb(12 15 19 / 0.92);
+  color: var(--t-accent);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.outside-activate:hover,
+.outside-activate:focus-visible {
+  background: var(--t-accent);
+  color: #06141c;
+}
+
 .hand-img,
 .hand-card-fallback {
   width: var(--hand-w);
@@ -3474,6 +3497,30 @@ html.vt-pov .hand-dock {
   border: 1px solid #8c7d2a;
 }
 
+.badge-finality {
+  background: #3a1d1d;
+  color: #f0a9a9;
+  border: 1px solid #8a3a3a;
+}
+
+.badge-hone {
+  background: #3a2c16;
+  color: #f0cf90;
+  border: 1px solid #8a6a2c;
+}
+
+.badge-keyword {
+  background: #1f2f3d;
+  color: #a9d0ef;
+  border: 1px solid #3a6a8a;
+}
+
+.badge-sticker {
+  background: #3a1f3a;
+  color: #efb0ef;
+  border: 1px solid #8a3a8a;
+}
+
 .badge-protector {
   background: #3d1c19;
   color: #fca8a1;
@@ -4941,9 +4988,6 @@ button.die-tile {
 .seat-tag.monarch {
   background: #7a5a14;
 }
-.seat-tag.rad {
-  background: #3f6b1f;
-}
 .seat-tag.initiative {
   background: #14587a;
 }
@@ -4963,4 +5007,129 @@ button.die-tile {
 /* A card merged into a permanent peeks out under the tile like an attachment (rule 731.2). */
 .bf-merged-part {
   border-color: #2b6b6b;
+}
+/* Seat-header player counter badges (poison, energy, experience) */
+.seat-counter-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.counter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--t-line);
+  border-radius: 999px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.counter-badge-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.counter-badge-name {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+
+.counter-badge-limit {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+
+.counter-badge.counter-poison {
+  border-color: rgb(34 197 94 / 0.55);
+  background: rgb(20 45 30 / 0.85);
+}
+
+.counter-badge.counter-poison .counter-badge-icon {
+  color: #4ade80;
+}
+
+.counter-badge.counter-poison.danger {
+  border-color: #f59e0b;
+  background: rgb(56 36 12 / 0.9);
+}
+
+.counter-badge.counter-poison.lethal {
+  border-color: var(--t-danger);
+  background: rgb(68 20 20 / 0.95);
+  color: #fecaca;
+}
+
+.counter-badge.counter-energy {
+  border-color: rgb(245 158 11 / 0.6);
+  background: rgb(48 34 12 / 0.85);
+}
+
+.counter-badge.counter-energy .counter-badge-icon {
+  color: #fbbf24;
+}
+
+.counter-badge.counter-experience {
+  border-color: rgb(90 168 227 / 0.6);
+  background: rgb(18 36 52 / 0.85);
+}
+
+.counter-badge.counter-experience .counter-badge-icon {
+  color: var(--t-accent);
+}
+
+.counter-badge.counter-ticket {
+  border-color: rgb(167 139 250 / 0.6);
+  background: rgb(36 26 56 / 0.85);
+}
+
+.counter-badge.counter-ticket .counter-badge-icon {
+  color: #c4b5fd;
+}
+
+.counter-badge.counter-rad {
+  border-color: rgb(163 230 53 / 0.6);
+  background: rgb(30 44 14 / 0.85);
+}
+
+.counter-badge.counter-rad .counter-badge-icon {
+  color: #bef264;
+}
+
+/* Opening-hand action cards */
+.hand-card.opening-action .hand-card-face {
+  box-shadow:
+    0 0 0 2px #f59e0b,
+    0 0 14px rgb(245 158 11 / 0.55);
+  cursor: pointer;
+}
+
+.opening-hand-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Emblems (rule 114): a small tile in the seat's command zone. */
+.command-emblem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 36px;
+  border: 1px solid var(--t-muted);
+  border-radius: 3px;
+  background: var(--t-surface, #1c1f26);
+  color: var(--t-muted);
+}
+
+.command-emblem-mark {
+  font-size: 14px;
+  line-height: 1;
 }

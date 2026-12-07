@@ -1,0 +1,41 @@
+rule 107.4h
+rule 106.11
+title A snow symbol is paid with mana from a snow source, and adding a snow symbol adds colorless mana
+
+card "Test Snow Forest" Basic Snow Land - Forest
+card "Test Forest" Basic Land - Forest
+card "Test Frost Wisp" {1}{S} Creature - Spirit 2/2
+card "Test Snow Surge" {G} Instant: Add {S}.
+
+test "a snow symbol is paid with mana from a snow permanent"
+    given seat 1 battlefield: Test Snow Forest x2
+    and seat 1 hand: Test Frost Wisp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Frost Wisp
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Frost Wisp x1
+
+test "mana from a land that is not snow cannot pay a snow symbol"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Frost Wisp x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Frost Wisp
+
+test "one snow permanent among ordinary lands is enough"
+    given seat 1 battlefield: Test Snow Forest x1, Test Forest x1
+    and seat 1 hand: Test Frost Wisp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Frost Wisp
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Frost Wisp x1
+
+test "adding a snow symbol adds colorless mana"
+    given seat 1 battlefield: Test Forest x1
+    and seat 1 hand: Test Snow Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Snow Surge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 1 colorless mana

@@ -232,7 +232,10 @@ export function getGroupCardInfo(
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
   // A copy has the name of what it copies (rule 707.2).
-  const name = (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
+  const printedName =
+    (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
+  // A name sticker adds its word to the name (rule 123.6).
+  const name = ('stickerName' in group.state ? group.state.stickerName : null) ?? printedName;
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
   // Without them, the card's own types do.

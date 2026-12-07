@@ -15,6 +15,16 @@ use crate::object::GroupId;
 use crate::qty::Qty;
 use mtg_ir::mana::{ManaColor, ManaCost};
 
+/// The permanent that a mana ability came from, and how it was used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManaSourceTap {
+    pub source: GroupId,
+    /// How many permanents of the pile were tapped for mana.
+    pub tapped: Qty,
+    /// The source is snow, so its mana is snow mana (rule 107.4h).
+    pub snow: bool,
+}
+
 /// The six kinds of mana, with colorless last.
 const ALL_KINDS: [ManaColor; 6] = [
     ManaColor::White,
@@ -45,6 +55,8 @@ pub struct ManaSource {
     pub mana: SourceMana,
     /// Tap this source only when nothing else can pay, for example because a spell targets it.
     pub keep_untapped: bool,
+    /// The source is a snow permanent, so its mana is snow mana (rule 107.4h).
+    pub snow: bool,
 }
 
 /// One activation of one object of a source group, with the mana it adds.
@@ -60,6 +72,10 @@ pub struct PaymentPlan {
     /// Mana of each kind taken from the pool, in the order of `ALL_KINDS`.
     pub from_pool: [u32; 6],
     pub taps: Vec<Tap>,
+    /// Life paid for Phyrexian symbols that mana does not pay (rule 107.4f).
+    pub life: u32,
+    /// Snow mana taken from the pool for {S} symbols.
+    pub snow_from_pool: u32,
 }
 
 impl PaymentPlan {
@@ -85,10 +101,78 @@ enum UnitOrigin {
 struct Unit {
     kinds: Vec<ManaColor>,
     origin: UnitOrigin,
+    snow: bool,
 }
 
+/// Life paid for each Phyrexian symbol that is not paid with mana (rule 107.4f).
+const PHYREXIAN_LIFE: u32 = 2;
+
 /// Finds a way to pay `cost`, or `None` when the pool and the sources together cannot.
+/// A Phyrexian symbol is paid with mana of its color when the rest of the cost still can be
+/// paid, and with 2 life when it cannot (rule 107.4f).
 pub fn plan_payment(
+    pool: &ManaPool,
+    sources: &[ManaSource],
+    cost: &ManaCost,
+) -> Option<PaymentPlan> {
+    // Snow mana already in the pool pays {S} symbols first (rule 107.4h).
+    if cost.snow > 0 && pool.snow.is_positive() {
+        let used = pool
+            .snow
+            .to_usize()
+            .unwrap_or(usize::MAX)
+            .min(cost.snow as usize) as u32;
+        let mut rest_pool = pool.clone();
+        let mut taken = [0u32; 6];
+        let mut left = used;
+        for (slot, kind) in ALL_KINDS.iter().enumerate() {
+            let have = pool_amount(&rest_pool, *kind).min(left as usize) as u32;
+            taken[slot] = have;
+            rest_pool.add_neg(*kind, have);
+            left -= have;
+        }
+        rest_pool.snow = Qty::ZERO;
+        let rest_cost = ManaCost {
+            snow: cost.snow - used,
+            ..cost.clone()
+        };
+        let mut plan = plan_payment(&rest_pool, sources, &rest_cost)?;
+        for (slot, n) in taken.iter().enumerate() {
+            plan.from_pool[slot] += n;
+        }
+        plan.snow_from_pool = used;
+        return Some(plan);
+    }
+    if cost.phyrexian.is_empty() {
+        return plan_payment_plain(pool, sources, cost);
+    }
+    let mut base = ManaCost {
+        phyrexian: Vec::new(),
+        ..cost.clone()
+    };
+    let mut life = 0;
+    for color in &cost.phyrexian {
+        let mut with_mana = base.clone();
+        match color {
+            ManaColor::White => with_mana.white += 1,
+            ManaColor::Blue => with_mana.blue += 1,
+            ManaColor::Black => with_mana.black += 1,
+            ManaColor::Red => with_mana.red += 1,
+            ManaColor::Green => with_mana.green += 1,
+            ManaColor::Colorless => with_mana.colorless += 1,
+        }
+        if plan_payment_plain(pool, sources, &with_mana).is_some() {
+            base = with_mana;
+        } else {
+            life += PHYREXIAN_LIFE;
+        }
+    }
+    let mut plan = plan_payment_plain(pool, sources, &base)?;
+    plan.life = life;
+    Some(plan)
+}
+
+fn plan_payment_plain(
     pool: &ManaPool,
     sources: &[ManaSource],
     cost: &ManaCost,
@@ -107,6 +191,7 @@ pub fn plan_payment(
             units.push(Unit {
                 kinds: vec![*kind],
                 origin: UnitOrigin::Pool,
+                snow: false,
             });
         }
     }
@@ -127,6 +212,7 @@ pub fn plan_payment(
                 units.push(Unit {
                     kinds: kinds.clone(),
                     origin: UnitOrigin::Activation(index, place),
+                    snow: source.snow,
                 });
             }
             activations.push((source.group, mana.clone()));
@@ -179,6 +265,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
             units.push(Unit {
                 kinds: vec![*kind],
                 origin: UnitOrigin::Pool,
+                snow: false,
             });
         }
     }
@@ -196,6 +283,7 @@ pub fn unpaid_part(pool: &ManaPool, cost: &ManaCost) -> ManaCost {
                 Pip::Exact(ManaColor::Colorless) => unpaid.colorless += 1,
                 Pip::Hybrid(a, b) => unpaid.hybrid.push((a, b)),
                 Pip::Generic => unpaid.generic += 1,
+                Pip::Snow => unpaid.snow += 1,
             }
         }
     }
@@ -208,6 +296,8 @@ enum Pip {
     Exact(ManaColor),
     Hybrid(ManaColor, ManaColor),
     Generic,
+    /// A snow symbol: only mana of a snow source pays it.
+    Snow,
 }
 
 impl Pip {
@@ -215,7 +305,7 @@ impl Pip {
         match self {
             Pip::Exact(c) => c == kind,
             Pip::Hybrid(a, b) => a == kind || b == kind,
-            Pip::Generic => true,
+            Pip::Generic | Pip::Snow => true,
         }
     }
 
@@ -242,6 +332,9 @@ fn pips_of(cost: &ManaCost) -> Vec<Pip> {
     }
     for _ in 0..cost.generic {
         pips.push(Pip::Generic);
+    }
+    for _ in 0..cost.snow {
+        pips.push(Pip::Snow);
     }
     pips
 }
@@ -273,7 +366,8 @@ fn augment(
     visited: &mut [bool],
 ) -> bool {
     for (unit_index, unit) in units.iter().enumerate() {
-        if visited[unit_index] || !unit.kinds.iter().any(|k| pips[pip].accepts(*k)) {
+        let snow_ok = !matches!(pips[pip], Pip::Snow) || unit.snow;
+        if visited[unit_index] || !snow_ok || !unit.kinds.iter().any(|k| pips[pip].accepts(*k)) {
             continue;
         }
         visited[unit_index] = true;
@@ -339,6 +433,48 @@ fn pool_amount(pool: &ManaPool, kind: ManaColor) -> usize {
 }
 
 impl Game {
+    /// Adds the mana that a mana ability makes. It goes through the effects that change how
+    /// much mana is made, and abilities that look for a permanent tapped for mana see it
+    /// (rules 106.12a and 106.12b). Those effects only multiply, so their order never matters
+    /// and nobody is asked for it.
+    pub(crate) fn produce_mana(
+        &mut self,
+        seat: usize,
+        tap: &ManaSourceTap,
+        mana: Vec<crate::replacement::ProducedMana>,
+        snow: Qty,
+    ) {
+        if mana.is_empty() {
+            return;
+        }
+        let event = crate::replacement::apply_replacement_chain_in_order(
+            self,
+            crate::replacement::PendingEvent::ManaProduced {
+                seat,
+                source: tap.source,
+                tapped: tap.tapped.clone(),
+                mana,
+                snow,
+            },
+        );
+        self.execute_final_event(event);
+    }
+
+    /// Whether a permanent is a snow permanent, so that its mana is snow mana (rule 107.4h).
+    pub(crate) fn is_snow_permanent(&self, group: &crate::object::Group) -> bool {
+        self.with_characteristics(group, |chars| {
+            chars
+                .supertypes
+                .contains(&mtg_ir::card_type::SuperType::Snow)
+        })
+    }
+
+    pub(crate) fn group_is_snow(&self, id: GroupId) -> bool {
+        self.battlefield
+            .find(id)
+            .is_some_and(|g| self.is_snow_permanent(g))
+    }
+
     pub(crate) fn apply_pay_mana(&mut self, auto: bool) -> Result<(), DecisionError> {
         let (seat, cost) = match &self.pending_request {
             Some(DecisionRequest::PayMana { seat, cost, .. }) => (*seat, cost.clone()),
@@ -353,22 +489,36 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
 
+        let spell = self.pending_cast_spell_state(&pending);
         let spent = if auto {
-            self.auto_pay_mana_counted(seat, &cost, &pending.chosen_targets)?
+            self.auto_pay_mana_for(seat, &cost, &pending.chosen_targets, spell.as_ref())?
         } else {
             let before = self.players[seat].mana_pool.total();
-            if !self.players[seat].mana_pool.pay(&cost) {
-                return Err(DecisionError::InvalidDecision(
-                    "Insufficient mana in pool".to_string(),
-                ));
-            }
-            (&before - &self.players[seat].mana_pool.total())
-                .to_i64()
-                .unwrap_or(0)
-                .max(0) as u64
+            let life = self
+                .pay_pool_for(seat, &cost, spell.as_ref())
+                .filter(|l| self.players[seat].life >= Qty::from(i64::from(*l)))
+                .ok_or_else(|| {
+                    DecisionError::InvalidDecision("Insufficient mana in pool".to_string())
+                })?;
+            let spent = self.pool_spent_since(seat, &before);
+            self.pay_life(seat, &Qty::from(i64::from(life)));
+            spent
         };
+
+        // Life an additional cost of the spell asks for (rule 119.4).
         if pending.activation.is_none() {
             self.note_spell_mana_spent(seat, spent);
+            if let Some(state) = &spell
+                && let Some(def) = self.get_card_def(&state.kind)
+            {
+                let mut life = Qty::ZERO;
+                for cost in &def.active_face(state).additional_costs {
+                    if let mtg_ir::cost::Cost::PayLife(mtg_ir::obj_ref::Value::Fixed(q)) = cost {
+                        life += q;
+                    }
+                }
+                self.pay_life(seat, &life);
+            }
         }
 
         self.decision_log.push(Decision::PayMana { auto });
@@ -404,8 +554,26 @@ impl Game {
         let seat = *seat;
         let (options, amount, mode) = (options.clone(), amount.clone(), *mode);
         validate_color_choices(&choices, &options, &amount, mode)?;
-        for (color, q) in &choices {
-            self.players[seat].mana_pool.add(*color, q);
+        match self.color_choice_source.take() {
+            // The colors of a mana ability: the mana it makes is an event (rule 106.12b).
+            Some(tap) => {
+                let mana = choices
+                    .iter()
+                    .map(|(color, qty)| crate::replacement::ProducedMana {
+                        color: *color,
+                        qty: qty.clone(),
+                        restriction: None,
+                    })
+                    .collect();
+                let snow = if tap.snow { amount } else { Qty::ZERO };
+                self.produce_mana(seat, &tap, mana, snow);
+                self.resolve_mana_triggers();
+            }
+            None => {
+                for (color, q) in &choices {
+                    self.players[seat].mana_pool.add(*color, q);
+                }
+            }
         }
         self.decision_log
             .push(Decision::ChooseColorChoice { choices });
@@ -446,6 +614,7 @@ mod tests {
             qty: Qty::from(qty),
             mana: SourceMana::Fixed(mana),
             keep_untapped: false,
+            snow: false,
         }
     }
 
@@ -554,6 +723,7 @@ mod tests {
                 options: vec![ManaColor::Red, ManaColor::Green],
             },
             keep_untapped: false,
+            snow: false,
         };
         let plan = plan_payment(&ManaPool::new(), &[dual], &red).expect("payable");
         assert_eq!(plan.taps[0].mana, vec![ManaColor::Red]);

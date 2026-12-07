@@ -152,4 +152,34 @@ describe('OutsideHandArea', () => {
     fireEvent.click(compCard);
     expect(onTakeCompanion).toHaveBeenCalledWith(6);
   });
+
+  it('shows an Activate button on a graveyard card with an ability that works from there', () => {
+    const onActivateAbility = vi.fn();
+    const onCastSpell = vi.fn();
+    render(
+      <OutsideHandArea
+        seat={0}
+        cards={[{ group: flare, zone: 'graveyard' }]}
+        cardCache={cardCache}
+        decisionRequest={priority({
+          actions: [
+            {
+              kind: 'activateAbility',
+              groupId: flare.id,
+              abilityIndex: 1,
+              qty: '1',
+              isManaAbility: false,
+            },
+          ],
+        })}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onCastSpell={onCastSpell}
+        onActivateAbility={onActivateAbility}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Activate ability of Test Flare' }));
+    expect(onActivateAbility).toHaveBeenCalledWith(flare.id, 1);
+    expect(onCastSpell).not.toHaveBeenCalled();
+  });
 });

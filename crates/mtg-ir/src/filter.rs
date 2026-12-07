@@ -88,6 +88,23 @@ pub enum Filter {
     Token,
     /// The object is a commander (rule 903.3).
     Commander,
+    /// A spell or ability with a chosen target that matches the filter ("that targets a
+    /// creature you control", rule 115.9b).
+    Targets(Box<Filter>),
+    /// A spell or ability whose chosen targets all match the filter ("that targets only a
+    /// player", rule 115.9c).
+    TargetsOnly(Box<Filter>),
+    /// A spell or ability for which this many targets were chosen ("with a single target",
+    /// rule 115.9a).
+    TargetCount(u32),
+    /// The object has at least one sticker on it ("stickered", rule 123.4).
+    Stickered,
+    /// The object has the same name as the object the ability is on ("with the same name as
+    /// this creature", rule 201.2a). An object with no name has the same name as nothing.
+    SameNameAsSelf,
+    /// The object has a name and shares none with the object the ability is on ("with a
+    /// different name than this creature", rule 201.2c).
+    DifferentNameThanSelf,
 }
 
 impl Filter {
@@ -109,7 +126,13 @@ impl Filter {
             | Self::Attacking
             | Self::ChosenColor
             | Self::CreatedWithSource
-            | Self::DealtDamageThisTurn => true, // Resolved in engine
+            | Self::DealtDamageThisTurn
+            | Self::Targets(_)
+            | Self::TargetsOnly(_)
+            | Self::Stickered
+            | Self::SameNameAsSelf
+            | Self::DifferentNameThanSelf
+            | Self::TargetCount(_) => true, // Resolved in engine
             Self::SpellCast(_) => false,
             Self::HasType(t) => card_types.contains(t),
             Self::HasSupertype(s) => supertypes.contains(s),

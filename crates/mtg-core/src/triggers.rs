@@ -32,6 +32,10 @@ pub struct DelayedTrigger {
     /// the battlefield: an object that left and came back is a new one.
     #[serde(default)]
     pub object: Option<Box<ObjectSnapshot>>,
+    /// The X of the spell or ability that created it (rule 107.3n).
+    pub x_value: Option<Qty>,
+    /// The object that granted the ability that created it (rule 201.5a).
+    pub granter: Option<crate::granter::Granter>,
 }
 
 /// A granted triggered ability given to a permanent (until end of turn or permanent).
@@ -40,6 +44,9 @@ pub struct GrantedTrigger {
     pub target: GroupId,
     pub ability: TriggeredAbility,
     pub until_end_of_turn: bool,
+    /// The object that granted this trigger, when the trigger names it (rule 201.5a).
+    #[serde(default)]
+    pub granter: Option<crate::granter::Granter>,
 }
 
 /// A triggered ability that has fired and is waiting to be put on the stack (rule 603.3).
@@ -54,18 +61,37 @@ pub struct PendingTrigger {
     pub trigger_context: TriggerContext,
     pub qty: Qty,
     pub ordered: bool,
+    /// The X of the spell or ability that created a delayed trigger (rule 107.3n).
+    pub x_value: Option<Qty>,
+    /// The object that granted this trigger, when the trigger names it (rule 201.5a).
+    pub granter: Option<crate::granter::Granter>,
 }
 
 impl Game {
+    /// What a granted triggered ability means by its granter, when it names it (rule 201.5a).
+    fn trigger_granter(
+        &self,
+        ability: &TriggeredAbility,
+        source: Option<GroupId>,
+    ) -> Option<crate::granter::Granter> {
+        source
+            .filter(|_| crate::granter::names_granter(ability))
+            .map(|id| self.granter_of_source(id))
+    }
+
     /// The abilities a permanent has now, after copy effects, granted abilities and lost
     /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
     /// of what it copies, so its enters triggers fire.
-    pub(crate) fn battlefield_abilities(&self, index: usize) -> Vec<mtg_ir::Ability> {
+    /// Each comes with the object that granted it, if one did.
+    pub(crate) fn battlefield_abilities_with_granters(
+        &self,
+        index: usize,
+    ) -> (Vec<mtg_ir::Ability>, Vec<Option<GroupId>>) {
         let group = &self.battlefield.groups[index];
-        match self.with_card_def(&group.state.kind, |_| ()) {
-            Some(()) => self.with_characteristics(group, |c| c.abilities.clone()),
-            None => Vec::new(),
+        if !self.has_card_def(&group.state.kind) {
+            return (Vec::new(), Vec::new());
         }
+        self.with_characteristics(group, |c| (c.abilities.clone(), c.ability_granters.clone()))
     }
 
     /// Collects all triggers that match recent game events and step transitions.
@@ -170,7 +196,7 @@ impl Game {
                 };
                 (g.id, self.effective_controller(g), cid)
             };
-            let abilities = self.battlefield_abilities(g_idx);
+            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
@@ -209,6 +235,7 @@ impl Game {
                     ctrl,
                     TriggerContext::default(),
                     Qty::ONE,
+                    self.trigger_granter(ta, granters.get(ab_idx).copied().flatten()),
                 );
             }
         }
@@ -251,12 +278,13 @@ impl Game {
                 (g.id, self.effective_controller(g), cid)
             };
 
-            let abilities = self.battlefield_abilities(g_idx);
+            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
 
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
+                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
 
                 if let Trigger::Phase {
                     step: p_step,
@@ -274,8 +302,33 @@ impl Game {
                             ctrl,
                             TriggerContext::default(),
                             Qty::ONE,
+                            granter,
                         );
                     }
+                }
+            }
+        }
+
+        // Objects outside the battlefield whose abilities work where they are (rule 113.6)
+        for src in self.off_battlefield_trigger_sources() {
+            for (ab_idx, ta) in &src.abilities {
+                if let Trigger::Phase {
+                    step: p_step,
+                    whose,
+                } = &ta.trigger
+                    && *p_step == step_pattern
+                    && self.matches_player_filter(whose, src.controller, self.active_player)
+                {
+                    self.try_add_pending_trigger(
+                        src.gid,
+                        src.card_id.clone(),
+                        *ab_idx,
+                        ta.clone(),
+                        src.controller,
+                        TriggerContext::default(),
+                        Qty::ONE,
+                        None,
+                    );
                 }
             }
         }
@@ -309,7 +362,12 @@ impl Game {
                 dt.controller,
                 ctx,
                 Qty::ONE,
+                None,
             );
+            if let Some(pt) = self.pending_triggers.last_mut() {
+                pt.x_value = dt.x_value;
+                pt.granter = dt.granter;
+            }
         }
 
         // Check granted triggers
@@ -329,12 +387,12 @@ impl Game {
                     if step_matches(*p_step)
                         && self.matches_player_filter(whose, ctrl, self.active_player)
                     {
-                        fired_granted.push((gt.target, cid, gt.ability.clone(), ctrl));
+                        fired_granted.push((gt.target, cid, gt.ability.clone(), ctrl, gt.granter));
                     }
                 }
             }
         }
-        for (target, cid, ability, ctrl) in fired_granted {
+        for (target, cid, ability, ctrl, granter) in fired_granted {
             self.try_add_pending_trigger(
                 target,
                 cid,
@@ -343,6 +401,7 @@ impl Game {
                 ctrl,
                 TriggerContext::default(),
                 Qty::ONE,
+                granter,
             );
         }
     }
@@ -378,12 +437,13 @@ impl Game {
                 (g.id, ctrl, cid, self.state_in_play(g), g.qty.clone())
             };
 
-            let abilities = self.battlefield_abilities(g_idx);
+            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
 
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
+                let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
 
                 if let Some(ctx) = self.matches_event_trigger(ta, gid, ctrl, &state, event) {
                     let trigger_qty = if match &ta.trigger {
@@ -414,6 +474,33 @@ impl Game {
                         ctrl,
                         ctx,
                         trigger_qty,
+                        granter,
+                    );
+                }
+            }
+        }
+
+        // 1b. Objects outside the battlefield whose abilities work where they are (rule 113.6)
+        for src in self.off_battlefield_trigger_sources() {
+            for (ab_idx, ta) in &src.abilities {
+                // "When you cast this spell" looks only at the spell itself.
+                if src.zone == ZoneId::Stack
+                    && !matches!(&event.kind, GameEventKind::SpellCast { spell, .. } if *spell == src.gid)
+                {
+                    continue;
+                }
+                if let Some(ctx) =
+                    self.matches_event_trigger(ta, src.gid, src.controller, &src.state, event)
+                {
+                    self.try_add_pending_trigger(
+                        src.gid,
+                        src.card_id.clone(),
+                        *ab_idx,
+                        ta.clone(),
+                        src.controller,
+                        ctx,
+                        event.qty.clone(),
+                        None,
                     );
                 }
             }
@@ -501,6 +588,8 @@ impl Game {
                                 trigger_context: ctx,
                                 qty: trigger_qty,
                                 ordered: false,
+                                x_value: None,
+                                granter: None,
                             };
                             // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
                             if !self.players[ctrl].lost {
@@ -545,7 +634,12 @@ impl Game {
                 dt.controller,
                 ctx,
                 Qty::ONE,
+                None,
             );
+            if let Some(pt) = self.pending_triggers.last_mut() {
+                pt.x_value = dt.x_value;
+                pt.granter = dt.granter;
+            }
         }
         // Granted triggered abilities are part of the computed abilities checked above, so
         // they are not checked a second time here.
@@ -561,6 +655,7 @@ impl Game {
         controller: usize,
         trigger_context: TriggerContext,
         qty: Qty,
+        granter: Option<crate::granter::Granter>,
     ) {
         // Intervening "if" clause check at trigger time (rule 603.4)
         if let Some(ref cond) = ability.intervening_if {
@@ -604,14 +699,14 @@ impl Game {
             pt.source_group_id == source_group_id
                 && pt.ability_index == ability_index
                 && pt.controller == controller
+                && pt.granter == granter
         }) {
             existing.qty += qty;
         } else {
             // The ability remembers the permanent it came from, so that "this creature" in its
             // text still names it when the ability resolves (rule 603.7).
-            let source_snapshot = self
-                .snapshot_object(source_group_id, ZoneId::Battlefield)
-                .map(Box::new);
+            let zone = self.zone_of(source_group_id).unwrap_or(ZoneId::Battlefield);
+            let source_snapshot = self.snapshot_object(source_group_id, zone).map(Box::new);
             self.pending_triggers.push(PendingTrigger {
                 source_group_id,
                 source_card_id,
@@ -622,6 +717,8 @@ impl Game {
                 trigger_context,
                 qty,
                 ordered: false,
+                x_value: None,
+                granter,
             });
         }
     }
@@ -808,6 +905,30 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::TappedForMana { filter, player } => {
+                let GameEventKind::TappedForMana {
+                    object,
+                    player: tapper,
+                } = &event.kind
+                else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *tapper) {
+                    return None;
+                }
+                let g = self.battlefield.find(*object)?;
+                if !self.matches_static_ability_filter(g, filter, source_gid, source_controller) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: self
+                        .snapshot_object(*object, ZoneId::Battlefield)
+                        .map(Box::new),
+                    triggering_player: Some(*tapper),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
             EventPattern::AbilityActivated { filter, not_mana } => {
                 let GameEventKind::AbilityActivated { source, is_mana } = &event.kind else {
                     return None;
@@ -941,6 +1062,7 @@ impl Game {
                         source,
                         target,
                         amount,
+                        ..
                     } => (*source, *target, amount.clone(), false),
                     GameEventKind::CombatDamage(cde) => {
                         let target_choice = match cde.target {
@@ -1032,7 +1154,13 @@ impl Game {
             EventPattern::DealtDamage {
                 target,
                 combat_only,
+                excess_only,
             } => {
+                if *excess_only
+                    && !matches!(&event.kind, GameEventKind::Damage { excess, .. } if excess.is_positive())
+                {
+                    return None;
+                }
                 let (tgt, amt, is_combat) = match &event.kind {
                     GameEventKind::Damage { target, amount, .. } => {
                         (*target, amount.clone(), false)
@@ -1202,24 +1330,6 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::TappedForMana { filter } => {
-                let GameEventKind::TappedForMana { object } = &event.kind else {
-                    return None;
-                };
-                if let Some(g) = self.battlefield.find(*object)
-                    && !self.matches_static_ability_filter(g, filter, source_gid, source_controller)
-                {
-                    return None;
-                }
-                Some(TriggerContext {
-                    triggering_object: self
-                        .snapshot_object(*object, ZoneId::Battlefield)
-                        .map(Box::new),
-                    triggering_player: None,
-                    amount: Some(Qty::ONE),
-                    damaged_object: None,
-                })
-            }
             EventPattern::BecomesUntapped { filter } => {
                 let GameEventKind::BecomesUntapped { object } = &event.kind else {
                     return None;
@@ -1243,7 +1353,11 @@ impl Game {
                     damaged_object: None,
                 })
             }
-            EventPattern::CounterAdded { filter, counter } => {
+            EventPattern::CounterAdded {
+                filter,
+                counter,
+                nth,
+            } => {
                 let GameEventKind::Counters {
                     object,
                     counter: c,
@@ -1254,6 +1368,19 @@ impl Game {
                 };
                 if let Some(want_c) = counter {
                     if c != want_c {
+                        return None;
+                    }
+                }
+                if let Some(n) = nth {
+                    // Fewer than N counters before and N or more after (rule 122.7).
+                    let now = self
+                        .battlefield
+                        .find(*object)
+                        .and_then(|g| g.state.counters.get(c).cloned())
+                        .unwrap_or(crate::qty::Qty::ZERO);
+                    let before = &now - count;
+                    let n = crate::qty::Qty::from(i64::from(*n));
+                    if before >= n || now < n {
                         return None;
                     }
                 }
@@ -1277,7 +1404,7 @@ impl Game {
                 })
             }
             EventPattern::CounterRemoved { filter, counter } => {
-                let GameEventKind::Counters {
+                let GameEventKind::CountersRemoved {
                     object,
                     counter: c,
                     count,
@@ -2166,6 +2293,24 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::CardRevealed { filter, player } => {
+                let GameEventKind::Reveal { player: p, card } = &event.kind else {
+                    return None;
+                };
+                if !self.matches_player_filter(player, source_controller, *p) {
+                    return None;
+                }
+                let snap = self.snapshot_object(*card, ZoneId::Hand(*p))?;
+                if !self.snapshot_matches_filter(&snap, filter, source_gid, source_controller) {
+                    return None;
+                }
+                Some(TriggerContext {
+                    triggering_object: Some(Box::new(snap)),
+                    triggering_player: Some(*p),
+                    amount: Some(Qty::ONE),
+                    damaged_object: None,
+                })
+            }
         }
     }
 
@@ -2223,6 +2368,9 @@ impl Game {
         match cond {
             Condition::YourTurn => self.active_player == controller,
             Condition::TargetsMatch(_) => true,
+            Condition::SourceInZone(zone) => {
+                source.and_then(|id| self.zone_of(id)).map(|z| z.kind()) == Some(*zone)
+            }
             Condition::YouControl(filter) => {
                 let opponents = names_opponent(filter);
                 self.battlefield.groups.iter().any(|g| {
@@ -2413,7 +2561,15 @@ impl Game {
             | Value::ChosenAmount
             | Value::CardsDrawnThisTurn(_)
             | Value::DieResult
-            | Value::StoredDieSum => 0,
+            | Value::StoredDieSum
+            | Value::ExcessDamage
+            | Value::StickerStat(_)
+            | Value::ColorPairs(_) => 0,
+            Value::CardsInHand => self
+                .players
+                .get(controller)
+                .and_then(|p| p.hand.total_count().to_i64())
+                .unwrap_or(0),
             Value::CommanderProperty { player, prop } => self
                 .commander_property(player, controller, prop.clone())
                 .to_i64()
@@ -2576,6 +2732,9 @@ impl Game {
             }
             Filter::PropertyCompare { .. }
             | Filter::DealtDamageThisTurn
+            | Filter::Stickered
+            | Filter::SameNameAsSelf
+            | Filter::DifferentNameThanSelf
             | Filter::ControlledByPlayer(_)
             | Filter::OwnedByPlayer(_)
             | Filter::Token
@@ -2810,6 +2969,26 @@ impl Game {
             return;
         }
 
+        // An enters trigger uses the X that the spell had, though the permanent itself has an X
+        // of 0 (rule 107.3m).
+        let enters_x = matches!(
+            &pt.ability.trigger,
+            mtg_ir::trigger::Trigger::Event {
+                event: mtg_ir::trigger::EventPattern::ZoneChange {
+                    to: Some(mtg_ir::zone::ZoneKind::Battlefield),
+                    ..
+                },
+                ..
+            }
+        )
+        .then(|| {
+            pt.source_snapshot
+                .as_ref()
+                .and_then(|s| s.state.x_value.clone())
+        })
+        .flatten();
+        // The object a granted trigger names is fixed as it goes on the stack (rule 201.5a).
+        let granter = self.bind_granter(pt.granter, &pt.ability);
         let ab_on_stack = AbilityOnStack {
             source_group_id: pt.source_group_id,
             source_card_id: pt.source_card_id,
@@ -2820,9 +2999,10 @@ impl Game {
             controller: PlayerId(pt.controller),
             targets: chosen_targets.clone(),
             chosen_modes: Vec::new(),
-            x_value: None,
+            x_value: enters_x.or(pt.x_value),
             effects: pt.ability.effects,
             trigger_context: Some(pt.trigger_context),
+            granter,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));

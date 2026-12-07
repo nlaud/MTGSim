@@ -28,7 +28,9 @@ impl LoadedDeck {
             commanders: self.commanders.clone(),
             commander_colors: Vec::new(),
             companion: self.companion.clone(),
-            outside: Vec::new(),
+            sideboard: Vec::new(),
+            stickers: Vec::new(),
+            circled: Vec::new(),
         }
     }
 

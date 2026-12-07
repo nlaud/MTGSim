@@ -1,0 +1,24 @@
+rule 201.5
+rule 201.5b
+title Text that names the object it is on means only that object
+
+card "Test Grower" {0} Creature - Plant 1/1: {T}: Put a +1/+1 counter on ~.
+card "Test Cub" {0} Creature - Bear 1/1
+card "Test Gift" {0} Artifact - Equipment: Equipped creature has "{T}: Put a +1/+1 counter on ~."\nEquip {0}
+card "Test Boon" {0} Enchantment - Aura: Enchant creature\nEnchanted creature has "{T}: Put a +1/+1 counter on Test Boon."
+
+test "an ability that names its own object affects only that object, not another with the same name"
+    given seat 1 battlefield: Test Grower x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Grower
+    and all pass
+    then seat 1 has 2 piles of Test Grower
+
+test "an ability another object gains names the object that gained it"
+    given seat 1 battlefield: Test Cub x1, Test Gift x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Gift ability 1 targeting seat 1 "Test Cub"
+    and all pass
+    and seat 1 activates Test Cub
+    and all pass
+    then Test Cub has 1 +1/+1 counters

@@ -1,0 +1,41 @@
+rule 103.6
+rule 103.6a
+rule 103.6b
+rule 101.4e
+title Opening-hand actions run after mulligans in turn order starting with the starting player
+
+card "Test Forest" Land - Forest
+card "Test Leyline" {2}{G}{G} Enchantment: If ~ is in your opening hand, you may begin the game with it on the battlefield.
+card "Test Herald" {3}{W}{W} Creature - Angel 4/4: You may reveal ~ from your opening hand. If you do, at the beginning of the first upkeep, you gain 3 life.
+
+test "the starting player takes opening-hand actions before other players and may put a card onto the battlefield"
+    given seat 1 library: Test Forest x6, Test Leyline x1
+    and seat 2 library: Test Forest x6, Test Leyline x1
+    given seat 2 is the starting player
+    given the opening hands of 7 cards are dealt
+    when seat 2 keeps the hand
+    and seat 1 keeps the hand
+    then seat 2 is asked to take opening hand actions
+    when seat 2 puts Test Leyline onto the battlefield from opening hand
+    then seat 1 is asked to take opening hand actions
+    and seat 2 battlefield has Test Leyline x1
+    when seat 1 finishes opening hand actions
+    then it is turn 1 and seat 2 is the active player
+    and seat 1 hand has Test Leyline x1
+
+test "revealing an opening-hand card keeps it revealed until turn 1 begins, cannot repeat, and triggers at first upkeep"
+    given seat 1 library: Test Forest x10
+    and seat 2 library: Test Forest x5, Test Herald x1, Test Leyline x1
+    given seat 1 is the starting player
+    given the opening hands of 7 cards are dealt
+    when seat 1 keeps the hand
+    and seat 2 keeps the hand
+    then seat 2 is asked to take opening hand actions
+    when seat 2 reveals Test Herald from opening hand
+    then seat 2 has Test Herald revealed in opening hand
+    and seat 2 is refused revealing Test Herald from opening hand
+    when seat 2 finishes opening hand actions
+    then it is turn 1 and seat 1 is the active player
+    and seat 2 has no revealed opening hand cards
+    when all pass
+    then seat 2 life is 23

@@ -1,0 +1,54 @@
+rule 107.3c
+rule 107.3k
+rule 107.3m
+rule 107.3n
+title X is defined by text, is independent per ability, and carries into triggers
+
+card "Test Mountain" Land - Mountain
+card "Test Fireball" {X}{R} Sorcery: ~ deals X damage to target player.
+card "Test Count Sear" {R} Sorcery: ~ deals X damage to target player, where X is the number of lands you control.
+card "Test Orb" {1} Artifact: {X}, {T}: You gain X life.
+card "Test Hydra" {X}{G} Creature - Hydra 1/1: When ~ enters, you gain X life.
+card "Test Delay" {X}{R} Instant: When you cast your next instant or sorcery spell this turn, you gain X life.
+card "Test Bolt" {R} Instant: ~ deals 2 damage to any target.
+card "Test Forest" Land - Forest
+
+test "a value of X that the text defines is not chosen by the player"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test Count Sear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Count Sear targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "each activation of an ability has its own X"
+    given seat 1 battlefield: Test Mountain x4, Test Orb x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Orb
+    and seat 1 chooses X 1
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 21
+    and Test Orb is tapped
+
+test "an enters trigger uses the X the spell had while the permanent has X of zero"
+    given seat 1 battlefield: Test Forest x4
+    and seat 1 hand: Test Hydra x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hydra x 3
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+
+test "a delayed trigger uses the X of the spell that created it"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Delay x1, Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Delay x 2
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22

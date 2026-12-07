@@ -87,6 +87,62 @@ pub fn compute_battlefield_characteristics_with(
         // Collect records for this layer
         let mut layer_records = Vec::new();
 
+        // Stickers (rule 123): a name sticker adds a word to the name (rule 123.6), a power and
+        // toughness sticker sets the power and toughness (rule 123.8) and an ability sticker
+        // gives an ability (rule 123.7).
+        for g in battlefield {
+            if g.state.stickers.is_empty() {
+                continue;
+            }
+            let Some(chars) = current_chars.get_mut(&g.id) else {
+                continue;
+            };
+            for placed in &g.state.stickers {
+                match (&placed.sticker.kind, layer) {
+                    (mtg_ir::sticker::StickerKind::Name(word), Layer::Text) => {
+                        let mut words: Vec<String> =
+                            chars.name.split(' ').map(str::to_string).collect();
+                        if chars.name.is_empty() {
+                            words.clear();
+                        }
+                        words.insert(placed.position.min(words.len()), word.clone());
+                        chars.name = words.join(" ");
+                        chars.interchangeable_key = None;
+                    }
+                    (mtg_ir::sticker::StickerKind::Ability(kw), Layer::Ability) => {
+                        if !chars.keywords.contains(kw) && !chars.cant_have.contains(kw) {
+                            chars.keywords.push(*kw);
+                        }
+                    }
+                    (mtg_ir::sticker::StickerKind::PowerToughness(p, t), Layer::Pt7bSet) => {
+                        if chars.power.is_some() {
+                            chars.power = Some(*p);
+                            chars.toughness = Some(*t);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // A keyword counter gives its permanent the keyword (rule 122.1b).
+        if layer == Layer::Ability {
+            for g in battlefield {
+                let Some(chars) = current_chars.get_mut(&g.id) else {
+                    continue;
+                };
+                for (kind, count) in &g.state.counters {
+                    if let CounterKind::Keyword(kw) = kind
+                        && count.is_positive()
+                        && !chars.keywords.contains(kw)
+                        && !chars.cant_have.contains(kw)
+                    {
+                        chars.keywords.push(*kw);
+                    }
+                }
+            }
+        }
+
         // 1. Registered game-level effects (from spells and activated abilities)
         for rec in continuous_effects {
             if rec.modification.layer() == layer {
@@ -270,6 +326,36 @@ pub fn compute_battlefield_characteristics_with(
         if matches!(layer, Layer::Control | Layer::Type) {
             update_modified_by_attachment(battlefield, &mut current_chars);
         }
+        // The values the setting effects left are the base values (rule 208.4b).
+        if layer == Layer::Pt7bSet {
+            for chars in current_chars.values_mut() {
+                chars.base_power = chars.power;
+                chars.base_toughness = chars.toughness;
+            }
+        }
+
+        // A hone counter on an Equipment gives +1/+0 to the creature it is attached to
+        // (rule 122.1j).
+        if layer == Layer::Pt7cModify {
+            for g in battlefield {
+                let Some(target) = g.state.attached_to else {
+                    continue;
+                };
+                let hone = g
+                    .state
+                    .counters
+                    .get(&CounterKind::Hone)
+                    .and_then(|q| q.to_i64())
+                    .unwrap_or(0) as i32;
+                let hone = hone.saturating_mul(g.copies());
+                if hone > 0
+                    && let Some(chars) = current_chars.get_mut(&target)
+                    && let Some(p) = &mut chars.power
+                {
+                    *p += hone;
+                }
+            }
+        }
 
         // At the end of Layer 7c, apply counters (Rule 613.4c)
         if layer == Layer::Pt7cModify {
@@ -396,11 +482,12 @@ pub fn compute_characteristics(
                     )),
                     _ => None,
                 };
-                apply_continuous_modification_with_controller(
+                apply_continuous_modification(
                     &mut chars,
                     &rec.modification,
                     eval_p,
                     eval_t,
+                    Some(rec.source),
                     Some(rec.controller),
                 );
             }
@@ -452,6 +539,10 @@ fn apply_layer_record(
     };
 
     if still_exists {
+        let source_pile = battlefield
+            .iter()
+            .find(|g| g.id == chosen_rec.source)
+            .map_or(1, Group::copies);
         for g in battlefield {
             // A face-down permanent that becomes a copy keeps its face-down characteristics:
             // the copy takes effect when it is turned face up (rule 708.10).
@@ -460,7 +551,8 @@ fn apply_layer_record(
             {
                 continue;
             }
-            if matches_record_filter(chosen_rec, g, current_chars, battlefield) {
+            let copies = record_copies_on(chosen_rec, source_pile, g, current_chars, battlefield);
+            if copies > 0 {
                 let src_name = current_chars
                     .get(&chosen_rec.source)
                     .map(|c| c.name.clone());
@@ -496,20 +588,44 @@ fn apply_layer_record(
                 };
                 let chars = current_chars.get_mut(&g.id).unwrap();
                 let keywords_before = chars.keywords.clone();
-                apply_continuous_modification_with_controller(
-                    chars,
-                    &chosen_rec.modification,
-                    eval_p,
-                    eval_t,
-                    Some(chosen_rec.controller),
-                );
-                chars.ability_stamps.truncate(chars.abilities.len());
+                let (modification, times) = stacked(&chosen_rec.modification, copies);
+                let total = |v: Option<i32>| {
+                    v.map(|v| v.saturating_mul(value_factor(&modification, copies)))
+                };
+                for _ in 0..times {
+                    apply_continuous_modification(
+                        chars,
+                        &modification,
+                        total(eval_p),
+                        total(eval_t),
+                        Some(chosen_rec.source),
+                        Some(chosen_rec.controller),
+                    );
+                    chars.ability_stamps.truncate(chars.abilities.len());
+                    if matches!(*modification, ContinuousModification::AddAbility(_)) {
+                        chars.ability_stamps.resize(chars.abilities.len() - 1, 0);
+                        chars.ability_stamps.push(chosen_rec.timestamp);
+                    }
+                }
                 if matches!(
                     chosen_rec.modification,
-                    ContinuousModification::AddAbility(_)
+                    ContinuousModification::HasStickerAbilities
                 ) {
-                    chars.ability_stamps.resize(chars.abilities.len() - 1, 0);
-                    chars.ability_stamps.push(chosen_rec.timestamp);
+                    let owner = chars.controller;
+                    let granted: Vec<_> = battlefield
+                        .iter()
+                        .filter(|o| o.id != g.id && o.state.owner.0 == owner)
+                        .flat_map(|o| o.state.stickers.iter())
+                        .filter_map(|p| match p.sticker.kind {
+                            mtg_ir::sticker::StickerKind::Ability(kw) => Some(kw),
+                            _ => None,
+                        })
+                        .collect();
+                    for kw in granted {
+                        if !chars.keywords.contains(&kw) && !chars.cant_have.contains(&kw) {
+                            chars.keywords.push(kw);
+                        }
+                    }
                 }
                 let granted_keywords = chars
                     .keywords
@@ -667,18 +783,21 @@ pub fn effect_depends_on(
                         }
                         _ => None,
                     };
-                    apply_continuous_modification_with_controller(
+                    apply_continuous_modification(
                         &mut sim_c,
                         &a.modification,
                         eval_p,
                         eval_t,
+                        Some(a.source),
                         Some(a.controller),
                     );
+                    let src_key = current_chars.get(&b.source).and_then(|s| s.name_key());
                     let matched_after = chars_match_filter(
                         &sim_c,
                         g,
                         b_filter,
                         b.source,
+                        src_key.as_deref(),
                         b.controller,
                         battlefield,
                     );
@@ -695,7 +814,11 @@ pub fn effect_depends_on(
 
 /// Applies one exception of a copy effect. A set power and toughness is a fixed value here,
 /// part of what the copy is (rule 707.9b).
-fn apply_copy_exception(chars: &mut ComputedCharacteristics, m: &ContinuousModification) {
+fn apply_copy_exception(
+    chars: &mut ComputedCharacteristics,
+    m: &ContinuousModification,
+    source: Option<GroupId>,
+) {
     if let ContinuousModification::SetPt { power, toughness } = m
         && let (Value::Fixed(p), Value::Fixed(t)) = (power, toughness)
     {
@@ -703,30 +826,23 @@ fn apply_copy_exception(chars: &mut ComputedCharacteristics, m: &ContinuousModif
         chars.toughness = t.to_i64().map(|v| v as i32);
         return;
     }
-    apply_continuous_modification(chars, m, None, None);
+    apply_continuous_modification(chars, m, None, None, source, None);
 }
 
-/// Applies a single continuous modification to ComputedCharacteristics.
+/// Applies a single continuous modification to ComputedCharacteristics. `source` is the object
+/// the effect comes from and `effect_controller` the seat that controls the effect.
 pub fn apply_continuous_modification(
     chars: &mut ComputedCharacteristics,
     m: &ContinuousModification,
     eval_p: Option<i32>,
     eval_t: Option<i32>,
-) {
-    apply_continuous_modification_with_controller(chars, m, eval_p, eval_t, None);
-}
-
-/// Applies a single continuous modification with the effect's controller seat.
-pub fn apply_continuous_modification_with_controller(
-    chars: &mut ComputedCharacteristics,
-    m: &ContinuousModification,
-    eval_p: Option<i32>,
-    eval_t: Option<i32>,
+    source: Option<GroupId>,
     effect_controller: Option<usize>,
 ) {
     match m {
         ContinuousModification::Copy { values, exceptions } => {
             chars.name = values.name.clone();
+            chars.interchangeable_key = values.interchangeable_key.clone();
             chars.card_types = values.card_types.clone();
             chars.supertypes = values.supertypes.clone();
             chars.subtypes = values.subtypes.clone();
@@ -734,14 +850,14 @@ pub fn apply_continuous_modification_with_controller(
             chars.power = values.power;
             chars.toughness = values.toughness;
             chars.keywords = values.keywords.clone();
-            chars.abilities = values.abilities.clone();
+            chars.set_abilities(values.abilities.clone(), values.granter.map(GroupId));
             chars.mana_value = values.mana_cost.as_ref().map_or(0, |c| c.mana_value());
             chars.mana_cost = values.mana_cost.clone();
             // An exception that depends on what the copy is looks at the copy with every
             // other exception already applied (rule 707.9f).
             for ex in exceptions {
                 if !matches!(ex, ContinuousModification::IfCopyHasType { .. }) {
-                    apply_copy_exception(chars, ex);
+                    apply_copy_exception(chars, ex, source);
                 }
             }
             for ex in exceptions {
@@ -752,7 +868,7 @@ pub fn apply_continuous_modification_with_controller(
                     && chars.card_types.contains(card_type)
                 {
                     for m in modifications {
-                        apply_copy_exception(chars, m);
+                        apply_copy_exception(chars, m, source);
                     }
                 }
             }
@@ -769,7 +885,7 @@ pub fn apply_continuous_modification_with_controller(
             chars.all_creature_names = true;
         }
         ContinuousModification::ReplaceRulesText(abilities) => {
-            chars.abilities = abilities.clone();
+            chars.set_abilities(abilities.clone(), source);
             chars.keywords = abilities
                 .iter()
                 .filter_map(|a| match a {
@@ -795,16 +911,34 @@ pub fn apply_continuous_modification_with_controller(
             }
         }
         ContinuousModification::SetType(t) => {
-            chars.card_types = vec![*t];
+            // An instant or a sorcery keeps its type (rule 205.1a).
+            let mut kept: Vec<_> = chars
+                .card_types
+                .iter()
+                .copied()
+                .filter(|c| {
+                    matches!(
+                        c,
+                        mtg_ir::card_type::CardType::Instant | mtg_ir::card_type::CardType::Sorcery
+                    )
+                })
+                .collect();
+            if !kept.contains(t) {
+                kept.push(*t);
+            }
+            chars.card_types = kept;
         }
         ContinuousModification::AddSubtype(st) => {
-            if !chars.subtypes.contains(st) {
+            // An object can't gain a subtype that does not fit its types (rule 205.3d).
+            if !chars.subtypes.contains(st)
+                && mtg_ir::card_type::subtype_fits(st, &chars.card_types)
+            {
                 chars.subtypes.push(st.clone());
                 // A land that gets a basic land type has its mana ability (rule 305.6).
                 if chars.card_types.contains(&CardType::Land)
                     && let Some(ability) = mtg_ir::basic_land_mana_ability(st)
                 {
-                    chars.abilities.push(ability);
+                    chars.push_ability(ability, None);
                 }
             }
         }
@@ -821,7 +955,7 @@ pub fn apply_continuous_modification_with_controller(
             if chars.card_types.contains(&CardType::Land)
                 && let Some(ability) = mtg_ir::basic_land_mana_ability(st)
             {
-                chars.abilities = vec![ability];
+                chars.set_abilities(vec![ability], None);
                 chars.keywords.clear();
             }
         }
@@ -834,23 +968,54 @@ pub fn apply_continuous_modification_with_controller(
             chars.colors = colors.clone();
         }
         ContinuousModification::AddKeyword(kw) => {
-            if !chars.keywords.contains(kw) {
+            if !chars.keywords.contains(kw) && !chars.cant_have.contains(kw) {
                 chars.keywords.push(*kw);
             }
         }
+        ContinuousModification::CantHaveKeyword(kw) => {
+            if !chars.cant_have.contains(kw) {
+                chars.cant_have.push(*kw);
+            }
+            chars.keywords.retain(|k| k != kw);
+            chars.retain_abilities(|a| !matches!(a, Ability::Keyword(k) if k == kw));
+        }
+        // A player ability is read from the source when a player is asked about (rule 113.1b).
+        ContinuousModification::PlayerKeyword(_)
+        | ContinuousModification::CantBeCountered
+        | ContinuousModification::CantBeCopied
+        | ContinuousModification::CastableFromGraveyard
+        | ContinuousModification::CantHaveCounters(_)
+        | ContinuousModification::DoubleCountersYouPut(_)
+        | ContinuousModification::CantGainLife(_)
+        | ContinuousModification::SpendManaAsAnyColor
+        | ContinuousModification::RevealFirstDraw
+        | ContinuousModification::CantDraw(_)
+        | ContinuousModification::CantDrawMoreThanOne(_)
+        | ContinuousModification::CantLoseLife(_) => {}
         ContinuousModification::RemoveKeyword(kw) => {
             chars.keywords.retain(|k| k != kw);
         }
         ContinuousModification::AddAbility(ab) => {
-            chars.abilities.push(*ab.clone());
             if let Ability::Keyword(kw) = ab.as_ref() {
+                if chars.cant_have.contains(kw) {
+                    return;
+                }
                 if !chars.keywords.contains(kw) {
                     chars.keywords.push(*kw);
                 }
             }
+            chars.push_ability(*ab.clone(), source);
         }
+        ContinuousModification::LoseTapActivatedAbilities => {
+            chars.retain_abilities(|a| {
+                !matches!(a, Ability::Activated { costs, .. }
+                    if costs.contains(&mtg_ir::cost::Cost::Tap))
+            });
+        }
+        // The abilities come from the stickers; `apply_layer_record` adds them.
+        ContinuousModification::HasStickerAbilities => {}
         ContinuousModification::LoseAllAbilities => {
-            chars.abilities.clear();
+            chars.clear_abilities();
             chars.keywords.clear();
         }
         ContinuousModification::SetPtCda { .. } | ContinuousModification::SetPt { .. } => {
@@ -992,10 +1157,19 @@ fn eval_val(
                 - eval_val(b, controller, source, battlefield, current_chars)
         }
         Value::CountMatching(filter) => {
+            let src_key = current_chars.get(&source).and_then(|s| s.name_key());
             let mut count = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id) {
-                    if chars_match_filter(gc, g, filter, source, controller, battlefield) {
+                    if chars_match_filter(
+                        gc,
+                        g,
+                        filter,
+                        source,
+                        src_key.as_deref(),
+                        controller,
+                        battlefield,
+                    ) {
                         count += g.qty.to_i64().unwrap_or(1) as i32;
                     }
                 }
@@ -1003,10 +1177,19 @@ fn eval_val(
             count
         }
         Value::GreatestPower(filter) => {
+            let src_key = current_chars.get(&source).and_then(|s| s.name_key());
             let mut best = 0i32;
             for g in battlefield {
                 if let Some(gc) = current_chars.get(&g.id)
-                    && chars_match_filter(gc, g, filter, source, controller, battlefield)
+                    && chars_match_filter(
+                        gc,
+                        g,
+                        filter,
+                        source,
+                        src_key.as_deref(),
+                        controller,
+                        battlefield,
+                    )
                 {
                     best = best.max(gc.power.unwrap_or(0));
                 }
@@ -1033,7 +1216,11 @@ fn eval_val(
         | Value::CommanderColorIdentityCount(_)
         | Value::PlayerStat { .. }
         | Value::CardsDrawnThisTurn(_)
-        | Value::DieResult => 0,
+        | Value::DieResult
+        | Value::CardsInHand
+        | Value::StickerStat(_)
+        | Value::ExcessDamage
+        | Value::ColorPairs(_) => 0,
         Value::ChosenAmount => battlefield
             .iter()
             .find(|g| g.id == source)
@@ -1065,11 +1252,13 @@ pub fn matches_record_filter(
 ) -> bool {
     if let Some(ref filter) = rec.filter {
         if let Some(chars) = current_chars.get(&group.id) {
+            let src_key = current_chars.get(&rec.source).and_then(|s| s.name_key());
             chars_match_filter(
                 chars,
                 group,
                 filter,
                 rec.source,
+                src_key.as_deref(),
                 rec.controller,
                 battlefield,
             )
@@ -1081,12 +1270,88 @@ pub fn matches_record_filter(
     }
 }
 
+/// How many of the `source_pile` permanents that make up the source of an effect affect one
+/// object of `group`. Each permanent of a pile has its own static ability, and for one permanent
+/// of that same pile the others are other permanents: two creatures with "other creatures you
+/// control get +1/+1" give each other the bonus (rule 611.3a).
+fn record_copies_on(
+    rec: &ContinuousEffectRecord,
+    source_pile: i32,
+    group: &Group,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) -> i32 {
+    let matches = matches_record_filter(rec, group, current_chars, battlefield);
+    // An effect of a spell or ability exists once, whatever made it.
+    if rec.id.0 != 0 || source_pile <= 1 {
+        return i32::from(matches);
+    }
+    if group.id != rec.source {
+        return if matches { source_pile } else { 0 };
+    }
+    let another = ContinuousEffectRecord {
+        source: ANOTHER_OF_PILE,
+        ..rec.clone()
+    };
+    let others = if matches_record_filter(&another, group, current_chars, battlefield) {
+        source_pile - 1
+    } else {
+        0
+    };
+    i32::from(matches) + others
+}
+
+/// Stands for another permanent of the same pile when a filter asks about the source.
+pub(crate) const ANOTHER_OF_PILE: GroupId = GroupId(u64::MAX);
+
+/// Most granted copies of one ability that an object keeps apart. Further copies of a granted
+/// ability would make every later step slower.
+const MAX_GRANTED_COPIES: i32 = 64;
+
+/// One modification that does what `copies` equal ones do, and how often to apply it. Most
+/// modifications do nothing more the second time.
+fn stacked(
+    modification: &ContinuousModification,
+    copies: i32,
+) -> (std::borrow::Cow<'_, ContinuousModification>, i32) {
+    use std::borrow::Cow;
+    match modification {
+        ContinuousModification::ModifyPt { power, toughness } if copies > 1 => (
+            Cow::Owned(ContinuousModification::ModifyPt {
+                power: power.saturating_mul(copies),
+                toughness: toughness.saturating_mul(copies),
+            }),
+            1,
+        ),
+        ContinuousModification::SwitchPt => (Cow::Borrowed(modification), copies % 2),
+        ContinuousModification::AddAbility(ability) => {
+            let times = match ability.as_ref() {
+                Ability::Keyword(_) | Ability::Activated { .. } => 1,
+                _ => copies.min(MAX_GRANTED_COPIES),
+            };
+            (Cow::Borrowed(modification), times)
+        }
+        _ => (Cow::Borrowed(modification), 1),
+    }
+}
+
+/// What the evaluated power and toughness of a modification are multiplied by for `copies` equal
+/// effects: a bonus adds up, and a set value stays as it is.
+fn value_factor(modification: &ContinuousModification, copies: i32) -> i32 {
+    if matches!(modification, ContinuousModification::ModifyPtValue { .. }) {
+        copies
+    } else {
+        1
+    }
+}
+
 /// Evaluates a filter against the computed characteristics of a permanent.
 pub fn chars_match_filter(
     chars: &ComputedCharacteristics,
     group: &Group,
     filter: &Filter,
     source_id: GroupId,
+    source_name_key: Option<&str>,
     viewer: usize,
     battlefield: &[Group],
 ) -> bool {
@@ -1105,6 +1370,17 @@ pub fn chars_match_filter(
             _ => false,
         },
         Filter::CreatedWithSource => group.state.put_with == Some(source_id),
+        Filter::Stickered => !group.state.stickers.is_empty(),
+        Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => {
+            let mine = chars.name_key();
+            let both = mine.is_some() && source_name_key.is_some();
+            let same = both && mine.as_deref() == source_name_key;
+            if matches!(filter, Filter::SameNameAsSelf) {
+                same
+            } else {
+                both && !same
+            }
+        }
         Filter::ControlledByPlayer(p) => chars.controller == *p,
         Filter::OwnedByPlayer(p) => group.state.owner.0 == *p,
         Filter::Token => matches!(group.state.kind, crate::object::ObjectKind::Token(_)),
@@ -1124,15 +1400,37 @@ pub fn chars_match_filter(
                 .and_then(|s| s.state.attached_to);
             src_attached == Some(group.id) || group.state.attached_to == Some(source_id)
         }
-        Filter::And(parts) => parts
-            .iter()
-            .all(|f| chars_match_filter(chars, group, f, source_id, viewer, battlefield)),
-        Filter::Or(parts) => parts
-            .iter()
-            .any(|f| chars_match_filter(chars, group, f, source_id, viewer, battlefield)),
-        Filter::Not(inner) => {
-            !chars_match_filter(chars, group, inner, source_id, viewer, battlefield)
-        }
+        Filter::And(parts) => parts.iter().all(|f| {
+            chars_match_filter(
+                chars,
+                group,
+                f,
+                source_id,
+                source_name_key,
+                viewer,
+                battlefield,
+            )
+        }),
+        Filter::Or(parts) => parts.iter().any(|f| {
+            chars_match_filter(
+                chars,
+                group,
+                f,
+                source_id,
+                source_name_key,
+                viewer,
+                battlefield,
+            )
+        }),
+        Filter::Not(inner) => !chars_match_filter(
+            chars,
+            group,
+            inner,
+            source_id,
+            source_name_key,
+            viewer,
+            battlefield,
+        ),
         Filter::PropertyCompare { prop, cmp, value } => {
             let wanted = match &**value {
                 Value::Fixed(q) => q.to_i64().unwrap_or(0),
@@ -1153,18 +1451,27 @@ pub fn chars_match_filter(
                 | Value::DieResult
                 | Value::StoredDieSum
                 | Value::CommanderProperty { .. }
-                | Value::CommanderColorIdentityCount(_) => 0,
+                | Value::CommanderColorIdentityCount(_)
+                | Value::CardsInHand
+                | Value::StickerStat(_)
+                | Value::ExcessDamage
+                | Value::ColorPairs(_) => 0,
             };
             let actual = match prop {
                 ObjProperty::Power => chars.power.unwrap_or(0) as i64,
                 ObjProperty::Toughness => chars.toughness.unwrap_or(0) as i64,
+                ObjProperty::BasePower => chars.base_power.or(chars.power).unwrap_or(0) as i64,
+                ObjProperty::BaseToughness => {
+                    chars.base_toughness.or(chars.toughness).unwrap_or(0) as i64
+                }
                 ObjProperty::ManaValue => chars.mana_value as i64,
                 ObjProperty::Controller
                 | ObjProperty::Owner
                 | ObjProperty::Colors
                 | ObjProperty::CardTypes
                 | ObjProperty::Subtypes
-                | ObjProperty::CounterCount(_) => 0,
+                | ObjProperty::CounterCount(_)
+                | ObjProperty::XValue => 0,
             };
             cmp.compare_i64(actual, wanted)
         }
@@ -1195,8 +1502,17 @@ pub fn eval_condition(
         Condition::TargetsMatch(_) => true,
         Condition::YouControl(filter) => battlefield.iter().any(|g| {
             if let Some(c) = current_chars.get(&g.id) {
+                let src_key = c.name_key();
                 c.controller == controller
-                    && chars_match_filter(c, g, filter, g.id, controller, battlefield)
+                    && chars_match_filter(
+                        c,
+                        g,
+                        filter,
+                        g.id,
+                        src_key.as_deref(),
+                        controller,
+                        battlefield,
+                    )
             } else {
                 false
             }
@@ -1209,8 +1525,17 @@ pub fn eval_condition(
             let mut total = 0i64;
             for g in battlefield {
                 if let Some(c) = current_chars.get(&g.id) {
+                    let src_key = c.name_key();
                     if c.controller == controller
-                        && chars_match_filter(c, g, filter, g.id, controller, battlefield)
+                        && chars_match_filter(
+                            c,
+                            g,
+                            filter,
+                            g.id,
+                            src_key.as_deref(),
+                            controller,
+                            battlefield,
+                        )
                     {
                         if let Some(n) = g.qty.to_i64() {
                             total += n;
@@ -1298,6 +1623,8 @@ pub fn eval_condition(
         | Condition::AbilityResolvedThisTurn(_)
         | Condition::PaidAsEntered
         | Condition::ChoseWord(_) => false,
+        // Evaluated for objects outside the battlefield by the trigger code.
+        Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
     }
 }
 

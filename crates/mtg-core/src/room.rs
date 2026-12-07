@@ -111,8 +111,7 @@ impl Game {
         }
     }
 
-    /// Takes a special action of a permanent: unlocking a door or turning it face up
-    /// (rules 709.5e and 708.7).
+    /// Takes a special action of a card or permanent (rule 116.2).
     pub(crate) fn apply_special_action(
         &mut self,
         group_id: GroupId,
@@ -138,6 +137,10 @@ impl Game {
                 self.unlock_door(group_id, door);
             }
             SpecialActionKind::TurnFaceUp => self.turn_face_up_by_cost(seat, group_id)?,
+            SpecialActionKind::UseAbility { ability_index } => {
+                self.use_special_ability(seat, group_id, ability_index)?
+            }
+            SpecialActionKind::EndEffect => self.end_effect_by_cost(seat, group_id)?,
         }
         self.decision_log.push(Decision::Special {
             group_id,

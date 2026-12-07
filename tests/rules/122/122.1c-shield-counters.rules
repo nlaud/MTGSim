@@ -1,0 +1,34 @@
+rule 122.1c
+title A shield counter replaces destruction and prevents damage, and is removed instead
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Spark" {0} Sorcery: Test Spark deals 5 damage to target creature.
+
+test "destruction removes the shield counter and the creature stays"
+    given seat 1 battlefield: Test Bear x1 counters shield: 1
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear has 0 shield counters
+
+test "damage is prevented and the shield counter is removed"
+    given seat 1 battlefield: Test Bear x1 counters shield: 1
+    and seat 2 hand: Test Spark x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Spark targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear has 0 shield counters
+    and Test Bear has 0 damage
+
+test "several shield counters protect once per event"
+    given seat 1 battlefield: Test Bear x1 counters shield: 2
+    and seat 2 hand: Test Doom x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear has 1 shield counters

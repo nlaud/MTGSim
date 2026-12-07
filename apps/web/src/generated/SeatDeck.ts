@@ -14,6 +14,15 @@ export type SeatDeck = { main: Array<string>, commanders: Array<string>,
  */
 commanderColors: Array<Color | null>, companion: string | null, 
 /**
- * The dungeon cards the seat owns outside the game (rule 309.2a), by card id.
+ * The cards the seat has outside the game: its sideboard (rule 108.3b) and its dungeon
+ * cards (rule 309.2a).
  */
-outside: Array<string>, };
+sideboard: Array<string>, 
+/**
+ * The stickers the player has access to, as text such as "name Dark" (rule 123.2c).
+ */
+stickers: Array<string>, 
+/**
+ * The colors circled for a card as letters, such as "WB" (rule 207.5).
+ */
+circled: Array<[string, string]>, };

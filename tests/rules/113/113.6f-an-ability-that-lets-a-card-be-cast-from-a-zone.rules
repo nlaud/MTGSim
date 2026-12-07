@@ -1,0 +1,28 @@
+rule 113.6f
+title A card's own statement of the zone it can be cast from works while the card is in that zone
+
+card "Test Gear" {1} Artifact - Equipment
+card "Test Swamp" Land - Swamp
+card "Test Grave Sprite" {B} Creature - Spirit 1/1: You may cast ~ from your graveyard as long as you control an artifact.
+card "Test Grave Bear" {B} Creature - Bear 2/2
+
+test "a card with that ability can be cast from the graveyard while its condition holds"
+    given seat 1 battlefield: Test Swamp x1, Test Gear x1
+    and seat 1 graveyard: Test Grave Sprite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grave Sprite
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Grave Sprite
+
+test "the card cannot be cast from the graveyard when the condition does not hold"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Grave Sprite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Grave Sprite
+
+test "a card without that ability cannot be cast from the graveyard"
+    given seat 1 battlefield: Test Swamp x1, Test Gear x1
+    and seat 1 graveyard: Test Grave Bear x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Grave Bear

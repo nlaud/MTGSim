@@ -1,0 +1,43 @@
+rule 110.2a
+rule 110.4
+rule 110.4a
+title An effect that puts a card onto the battlefield gives it to that player, and only permanent cards can enter
+
+card "Test Island" Land - Island
+card "Test Raise" {U} Sorcery: Return target creature card from a graveyard to the battlefield under your control.
+card "Test Raise Any" {U} Sorcery: Return target card from a graveyard to the battlefield under your control.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
+card "Test Loom" {1} Artifact
+
+test "the player named by the effect controls the permanent that enters"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Raise x1
+    and seat 2 graveyard: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and seat 2 battlefield is empty
+
+test "an instant card can only be a target that stays where it is"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Raise Any x1
+    and seat 2 graveyard: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise Any targeting seat 2 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Island x1 tapped
+    and seat 2 graveyard has Test Zap x1
+
+test "an artifact card is a permanent card and can enter"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Raise Any x1
+    and seat 2 graveyard: Test Loom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Raise Any targeting seat 2 "Test Loom"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Loom x1

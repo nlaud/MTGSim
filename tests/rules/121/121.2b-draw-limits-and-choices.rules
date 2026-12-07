@@ -1,0 +1,74 @@
+rule 121.2b
+rule 121.3
+rule 121.3a
+title Effects that limit drawing, and choices to draw
+
+card "Test Island" Land - Island
+card "Test Filler" {0} Artifact - Token
+card "Test Study" {U} Instant: Draw three cards.
+card "Test Brake" {1} Enchantment: Players can't draw more than one card each turn.
+card "Test Gag" {1} Enchantment: Players can't draw cards.
+card "Test Scribe" {1} Creature - Human 1/1: When ~ enters the battlefield, you may draw a card.
+card "Test Twin Scribe" {1} Creature - Human 1/1: When ~ enters the battlefield, you may draw two cards.
+
+test "a limit of one card a turn lets a multiple draw happen in part"
+    given seat 1 battlefield: Test Island x1, Test Brake x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x1
+
+test "a choice to draw several cards cannot be taken under a one card limit"
+    given seat 1 battlefield: Test Island x1, Test Brake x1
+    and seat 1 hand: Test Twin Scribe x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Scribe
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x0
+    and the stack is empty
+
+test "a choice to draw one card can still be taken under a one card limit"
+    given seat 1 battlefield: Test Island x1, Test Brake x1
+    and seat 1 hand: Test Scribe x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 hand has Test Filler x1
+
+test "a player with an empty library may choose to draw"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Scribe x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 accepts the optional effect
+    then seat 1 has lost
+
+test "a player who can't draw cannot choose to draw"
+    given seat 1 battlefield: Test Island x1, Test Gag x1
+    and seat 1 hand: Test Scribe x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Scribe
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x0
+    and the stack is empty
+
+test "a player who can't draw and has an empty library does not lose to a draw"
+    given seat 1 battlefield: Test Island x1, Test Gag x1
+    and seat 1 hand: Test Study x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x0

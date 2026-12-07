@@ -74,6 +74,12 @@ pub struct ResolutionContext {
     pub pending_die_roll: Option<crate::die::PendingDieRoll>,
     /// The result of the most recent die roll in this resolution (rule 706.4).
     pub last_die_result: Option<i64>,
+    /// The damage in excess of lethal that the last damage effect dealt (rule 120.4a).
+    pub excess_damage: Qty,
+    /// The sticker that a sticker choice of this ability put on a permanent last.
+    pub last_sticker: Option<mtg_ir::sticker::StickerDef>,
+    /// Whether the pending effect happens only when the controller pays (rule 118.12).
+    pub unless_if_paid: bool,
     /// For each of `targets`, whether it was an illegal target when the spell or ability began
     /// to resolve. Such a target is not affected and gives no information (rule 608.2b).
     pub illegal_targets: Vec<bool>,
@@ -97,6 +103,10 @@ pub struct ResolutionContext {
     pub pending_door: Option<(GroupId, bool)>,
     /// The pile choice in progress picks the card to manifest (manifest dread).
     pub manifest_dread: bool,
+    /// Choices of several players that wait their turn (rule 101.4).
+    pub queued_choices: Vec<crate::queued_choices::QueuedChoice>,
+    /// The object that granted this ability, when the ability names it (rule 201.5a).
+    pub granter: Option<crate::granter::Granter>,
 }
 
 /// A prevention shield that is made once its source of damage is chosen (rule 609.7a).
@@ -132,6 +142,9 @@ impl ResolutionContext {
             pending_coin_flip: None,
             pending_die_roll: None,
             last_die_result: None,
+            excess_damage: Qty::ZERO,
+            last_sticker: None,
+            unless_if_paid: false,
             illegal_targets: Vec::new(),
             division: Vec::new(),
             pending_shield: None,
@@ -142,6 +155,8 @@ impl ResolutionContext {
             cast_copy_free: false,
             pending_door: None,
             manifest_dread: false,
+            queued_choices: Vec::new(),
+            granter: None,
         }
     }
 
@@ -173,7 +188,7 @@ impl ResolutionContext {
     pub fn eval_count(&self, obj_ref: &ObjRef) -> Qty {
         match obj_ref {
             ObjRef::Target(_) => Qty::ONE,
-            ObjRef::Source => Qty::ONE,
+            ObjRef::Source | ObjRef::Granter => Qty::ONE,
             ObjRef::Triggering => self
                 .trigger_context
                 .as_ref()
@@ -216,7 +231,11 @@ impl ResolutionContext {
             | Value::DieResult
             | Value::StoredDieSum
             | Value::CommanderProperty { .. }
-            | Value::CommanderColorIdentityCount(_) => Qty::ZERO,
+            | Value::CommanderColorIdentityCount(_)
+            | Value::CardsInHand
+            | Value::StickerStat(_)
+            | Value::ColorPairs(_) => Qty::ZERO,
+            Value::ExcessDamage => self.excess_damage.clone(),
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
                 Qty::from(v)
@@ -333,6 +352,15 @@ impl Game {
                 }
             }
 
+            // A choice to draw cards that an ability stops cannot be taken (rules 121.2b, 121.3).
+            if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
+                && ta.optional
+                && self.draw_choice_blocked(controller, &ab.effects)
+            {
+                self.stack.pop_top_group();
+                return;
+            }
+
             // A "you may" ability asks its controller when it resolves (rule 603.5).
             if let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
                 && ta.optional
@@ -363,6 +391,7 @@ impl Game {
             context.x_value = ab.x_value.clone();
             context.chosen_modes = ab.chosen_modes.clone();
             context.batch_qty = spell_group.qty.clone();
+            context.granter = ab.granter;
             let effects = ab.effects.clone();
             self.pending_resolution = Some(PendingResolution {
                 spell: spell_group.id,
@@ -452,7 +481,7 @@ impl Game {
                 }
             }
 
-            if self.cant_enter_battlefield(&spell_group) {
+            if self.cant_enter_battlefield(&spell_group, spell_group.state.controller.0) {
                 // Rule 608.3e: permanent spell resolves, but cannot enter the battlefield.
                 self.stack.pop_top_group();
                 if !spell_group.state.is_copy {
@@ -630,6 +659,14 @@ impl Game {
                 self.pending_resolution = Some(res);
                 return;
             }
+            if !res.context.queued_choices.is_empty() {
+                self.run_queued_choices(&mut res.context);
+                if self.pending_request != asked {
+                    self.pending_resolution = Some(res);
+                    return;
+                }
+                continue;
+            }
             let Some(eff) = effects.get(res.next) else {
                 break;
             };
@@ -709,10 +746,23 @@ impl Game {
         controller: usize,
         context: &mut ResolutionContext,
     ) {
+        // An ability that moves its own granter finds it again where it went (rule 201.5a).
+        let mark = self.granter_move_mark(context.granter);
+        self.execute_effect_step(eff, controller, context);
+        self.follow_granter(&mut context.granter, mark);
+    }
+
+    fn execute_effect_step(
+        &mut self,
+        eff: &Effect,
+        controller: usize,
+        context: &mut ResolutionContext,
+    ) {
         let mut step_res = StepResult::default();
 
-        // An effect that names a target owns the next targets in the list.
-        if !matches!(eff, Effect::Modal(_)) {
+        // An effect that names a target owns the next targets in the list; wrapper effects
+        // delegate slot consumption to their inner effect.
+        if !matches!(eff, Effect::Modal(_) | Effect::UnlessPays { .. }) {
             let slots = effect_target_slots(eff, self.players.len());
             let start = context.target_cursor.min(context.targets.len());
             let end = (start + slots).min(context.targets.len());
@@ -770,7 +820,10 @@ impl Game {
                 if !self.has_undefined_commander_quality(amount, controller) {
                     let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
                     let source = context.source_permanent();
+                    context.excess_damage = Qty::ZERO;
                     for (target, qty) in self.damage_recipients(target, controller, context) {
+                        let excess = self.excess_over_lethal(&target, &amt);
+                        context.excess_damage = &context.excess_damage + &excess;
                         self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                             source,
                             target,
@@ -787,6 +840,7 @@ impl Game {
                 let slots = target.count.max(1) as usize;
                 let start = context.target_cursor.saturating_sub(slots);
                 let source = context.source_permanent();
+                context.excess_damage = Qty::ZERO;
                 for part in 0..slots {
                     let position = start + part;
                     let (Some(target), Some(&share)) =
@@ -797,12 +851,38 @@ impl Game {
                     if context.is_illegal_target(position) {
                         continue;
                     }
+                    let target = *target;
+                    let amount = &Qty::from(u64::from(share)) * &context.batch_qty;
+                    let excess = self.excess_over_lethal(&target, &amount);
+                    context.excess_damage = &context.excess_damage + &excess;
                     self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
                         source,
-                        target: *target,
-                        amount: &Qty::from(u64::from(share)) * &context.batch_qty,
+                        target,
+                        amount,
                         is_combat: false,
                         qty: Qty::ONE,
+                    });
+                }
+            }
+            Effect::DealDamageFrom {
+                source,
+                target,
+                amount,
+            } => {
+                // The only other source a text names is the granter of its ability (201.5a).
+                let source = match source {
+                    ObjRef::Granter => context.granter.map(|g| g.group),
+                    _ => Some(context.source_permanent()),
+                };
+                let Some(source) = source else { return };
+                let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
+                for (target, qty) in self.damage_recipients(target, controller, context) {
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
+                        source,
+                        target,
+                        amount: amt.clone(),
+                        is_combat: false,
+                        qty,
                     });
                 }
             }
@@ -852,6 +932,75 @@ impl Game {
                     }
                 }
             }
+            Effect::BecomeAura { .. } => {
+                // Until the player ends the effect, the source is an Aura enchantment that has
+                // lost its activated abilities that tap it (rule 116.2c).
+                let source_gid = context
+                    .source_snapshot
+                    .as_ref()
+                    .map(|s| s.old_group_id)
+                    .unwrap_or(context.source);
+                if self.battlefield.find(source_gid).is_some() {
+                    for modification in [
+                        ContinuousModification::SetType(CardType::Enchantment),
+                        ContinuousModification::SetSubtype("Aura".to_string()),
+                        ContinuousModification::LoseTapActivatedAbilities,
+                    ] {
+                        let ts = self.gen_timestamp();
+                        let eff_id = self.gen_effect_id();
+                        self.continuous_effects.push(ContinuousEffectRecord {
+                            id: eff_id,
+                            timestamp: ts,
+                            source: source_gid,
+                            controller,
+                            duration: EffectDuration::UntilSourceLeaves,
+                            modification,
+                            filter: None,
+                            condition: None,
+                        });
+                        let _ = self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
+                            state.applied_effects.push(eff_id);
+                        });
+                    }
+                    self.bump_characteristics_generation();
+                }
+            }
+            Effect::DealDamageExcessToController { target, amount } => {
+                let amt = &self.eval_context_value(amount, context) * &context.batch_qty;
+                let source = context.source_permanent();
+                context.excess_damage = Qty::ZERO;
+                for (target, qty) in self.damage_recipients(target, controller, context) {
+                    let excess = self.excess_over_lethal(&target, &amt);
+                    context.excess_damage = &context.excess_damage + &excess;
+                    // The controller is read before the damage can end the creature.
+                    let owner_of_damage = match target {
+                        TargetChoice::Object(gid) => self
+                            .battlefield
+                            .find(gid)
+                            .map(|g| self.effective_controller(g)),
+                        TargetChoice::Player(_) => None,
+                    };
+                    let main = &amt - &excess;
+                    self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
+                        source,
+                        target,
+                        amount: main,
+                        is_combat: false,
+                        qty: qty.clone(),
+                    });
+                    if let Some(seat) = owner_of_damage
+                        && excess.is_positive()
+                    {
+                        self.apply_and_execute_event(crate::replacement::PendingEvent::Damage {
+                            source,
+                            target: TargetChoice::Player(PlayerId(seat)),
+                            amount: excess,
+                            is_combat: false,
+                            qty,
+                        });
+                    }
+                }
+            }
             Effect::Draw { count, player } => {
                 if !self.has_undefined_commander_quality(count, controller) {
                     let cnt = self
@@ -860,8 +1009,15 @@ impl Game {
                         .unwrap_or(1);
                     let total_cnt = cnt * context.batch_qty.to_usize().unwrap_or(1);
                     let targets = self.eval_context_player(player, controller, context);
+                    let targets = self.apnap_order(targets);
+                    let several = targets.len() > 1;
                     for p in targets {
                         self.draw_cards(p, total_cnt);
+                        // Each player's draw is its own action, so what a draw triggers is
+                        // checked before the next player draws (rule 121.2c).
+                        if several {
+                            self.collect_triggers();
+                        }
                     }
                 }
             }
@@ -870,7 +1026,11 @@ impl Game {
                     let amt = self.eval_context_value(amount, context);
                     let total_amt = &amt * &context.batch_qty;
                     let targets = self.eval_context_player(player, controller, context);
+                    // Gaining 0 life is no life gain event at all (rules 119.9, 119.10).
                     for p in targets {
+                        if total_amt.is_zero() {
+                            continue;
+                        }
                         self.apply_and_execute_event(crate::replacement::PendingEvent::LifeGain {
                             player: p,
                             amount: total_amt.clone(),
@@ -878,12 +1038,75 @@ impl Game {
                     }
                 }
             }
-            Effect::ReturnCard {
-                target: _,
-                to,
-                transformed,
+            Effect::Retarget {
+                must_change, limit, ..
             } => {
                 for t in context.current_targets.clone() {
+                    if let TargetChoice::Object(gid) = t
+                        && self.stack.find(gid).is_some()
+                    {
+                        self.offer_retarget(gid, controller, *must_change, *limit);
+                    }
+                }
+            }
+            Effect::ReturnGranter { from, to } => {
+                // Only the object that granted the ability returns, never another card of its
+                // name (rule 201.5a).
+                if let Some(granter) = context.granter
+                    && granter.zone.kind() == *from
+                    && let Some(group) = self.granter_object(granter)
+                {
+                    let state = group.state.clone();
+                    let destination = match to {
+                        mtg_ir::zone::ZoneKind::Battlefield => ZoneId::Battlefield,
+                        _ => ZoneId::Hand(state.owner.0),
+                    };
+                    // Only a permanent card can enter the battlefield (rule 110.4).
+                    if destination != ZoneId::Battlefield
+                        || self
+                            .get_card_def(&state.kind)
+                            .is_some_and(|d| d.active_face(&state).is_permanent())
+                    {
+                        step_res.objects.push(StepResultItem {
+                            group_id: granter.group,
+                            qty: Qty::ONE,
+                            snapshot: ObjectSnapshot {
+                                old_group_id: granter.group,
+                                state,
+                                zone: granter.zone,
+                                types: None,
+                            },
+                        });
+                        if destination == ZoneId::Battlefield {
+                            self.entering_controller = Some(controller);
+                        }
+                        self.apply_and_execute_event(
+                            crate::replacement::PendingEvent::ZoneChange {
+                                object: granter.group,
+                                from: granter.zone,
+                                to: destination,
+                                qty: Qty::ONE,
+                            },
+                        );
+                        self.entering_controller = None;
+                    }
+                }
+            }
+            Effect::ReturnCard { to, .. } | Effect::ReturnSource { to, .. } => {
+                let transformed = matches!(
+                    eff,
+                    Effect::ReturnCard {
+                        transformed: true,
+                        ..
+                    }
+                );
+                // A card that returns itself moves the source of the ability (rule 113.6m).
+                let moved = if matches!(eff, Effect::ReturnSource { .. }) {
+                    vec![TargetChoice::Object(context.source_permanent())]
+                } else {
+                    context.current_targets.clone()
+                };
+                for t in moved {
                     let TargetChoice::Object(gid) = t else {
                         continue;
                     };
@@ -899,7 +1122,7 @@ impl Game {
                     // is: an instant or sorcery face up, or a card that is not double-faced
                     // told to enter transformed (rules 712.11a and 712.11b).
                     if *to == mtg_ir::zone::ZoneKind::Battlefield
-                        && !self.card_can_enter_battlefield(&state, *transformed)
+                        && !self.card_can_enter_battlefield(&state, transformed)
                     {
                         continue;
                     }
@@ -921,17 +1144,45 @@ impl Game {
                             types: None,
                         },
                     });
+                    // The permanent enters under the control of the player the effect names, who
+                    // is the controller of the spell or ability (rule 110.2a).
+                    if destination == ZoneId::Battlefield {
+                        self.entering_controller = Some(controller);
+                    }
                     self.apply_and_execute_event(crate::replacement::PendingEvent::ZoneChange {
                         object: gid,
                         from: ZoneId::Graveyard(owner),
                         to: destination,
                         qty: Qty::ONE,
                     });
-                    if *transformed
+                    if transformed
                         && destination == ZoneId::Battlefield
                         && let Some((ZoneId::Battlefield, landed)) = self.lki.moved_to(gid)
                     {
                         self.modify_battlefield_state(landed, &Qty::ONE, |s| s.current_face = 1);
+                    }
+                    self.entering_controller = None;
+                }
+            }
+            Effect::SetLife { player, value } => {
+                let new_life = self.eval_context_value(value, context);
+                for p in self.eval_context_player(player, controller, context) {
+                    let current = self.players[p].life.clone();
+                    if new_life > current {
+                        self.apply_and_execute_event(crate::replacement::PendingEvent::LifeGain {
+                            player: p,
+                            amount: &new_life - &current,
+                        });
+                    } else if new_life < current && !self.player_cant_lose_life(p) {
+                        let lost = &current - &new_life;
+                        self.players[p].life = new_life.clone();
+                        self.game_events.push(GameEvent {
+                            kind: GameEventKind::LifeChange {
+                                player: p,
+                                delta: -lost.to_i64().unwrap_or(0),
+                            },
+                            qty: Qty::ONE,
+                        });
                     }
                 }
             }
@@ -1001,15 +1252,22 @@ impl Game {
                     let total_amt = &amt * &context.batch_qty;
                     let targets = self.eval_context_player(player, controller, context);
                     for p in targets {
-                        self.players[p].life -= &total_amt;
-                        self.game_events.push(GameEvent {
-                            kind: GameEventKind::LifeChange {
-                                player: p,
-                                delta: -total_amt.to_i64().unwrap_or(0),
-                            },
-                            qty: context.batch_qty.clone(),
-                        });
+                        self.lose_life(p, &total_amt, context.batch_qty.clone());
                     }
+                }
+            }
+            Effect::GameResult { player, result } => {
+                let seats = self.eval_context_player(player, controller, context);
+                self.apply_game_result(&seats, *result);
+            }
+            Effect::GivePlayerCounters {
+                player,
+                counter,
+                count,
+            } => {
+                let amt = &self.eval_context_value(count, context) * &context.batch_qty;
+                for p in self.eval_context_player(player, controller, context) {
+                    self.give_player_counters(p, *counter, &amt);
                 }
             }
             Effect::CopySpell {
@@ -1040,6 +1298,8 @@ impl Game {
                 };
                 if let Some(tgid) = target_gid
                     && let Some(target_run) = self.stack.find(tgid).cloned()
+                    && !(matches!(eff, Effect::CopySpell { .. })
+                        && self.stack_object_cant_be_copied(&target_run.state))
                 {
                     let new_gid = self.gen_group_id();
                     let mut new_state = target_run.state.clone();
@@ -1060,6 +1320,7 @@ impl Game {
                 count,
             } => {
                 let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+                let cnt = &cnt * &Qty::from(self.counters_put_factor(controller, *counter));
                 for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
                     let holder = self
                         .battlefield
@@ -1123,17 +1384,82 @@ impl Game {
                     }
                 }
             }
-            Effect::UnlessPays { cost, effect } => {
-                if self.can_pay_ward_cost(controller, cost) {
+            Effect::RemoveCounters {
+                target,
+                counter,
+                count,
+            } => {
+                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+                for (gid, qty, _) in self.get_affected_groups(target, controller, context) {
+                    self.remove_counters_from(gid, &qty, *counter, &cnt);
+                }
+            }
+            Effect::MoveAllCounters { from, to } => {
+                let counters = self.counters_of_ref(from, context);
+                let destinations = self.get_affected_groups(to, controller, context);
+                if let [(to_gid, to_qty, _)] = destinations.as_slice() {
+                    for (kind, count) in counters {
+                        if !count.is_positive() || self.permanent_blocks_counters(*to_gid, kind) {
+                            continue;
+                        }
+                        if self
+                            .modify_battlefield_state(*to_gid, to_qty, |state| {
+                                *state.counters.entry(kind).or_insert(Qty::ZERO) += &count;
+                            })
+                            .is_some()
+                        {
+                            self.game_events.push(GameEvent {
+                                kind: GameEventKind::Counters {
+                                    object: *to_gid,
+                                    counter: kind,
+                                    count: count.clone(),
+                                },
+                                qty: to_qty.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+            Effect::MoveCounters {
+                from,
+                to,
+                counter,
+                count,
+            } => {
+                let cnt = &self.eval_context_value(count, context) * &context.batch_qty;
+                let sources = self.get_affected_groups(from, controller, context);
+                let destinations = self.get_affected_groups(to, controller, context);
+                if let ([(from_gid, from_qty, _)], [(to_gid, to_qty, _)]) =
+                    (sources.as_slice(), destinations.as_slice())
+                {
+                    self.move_counters_between(
+                        (*from_gid, from_qty),
+                        (*to_gid, to_qty),
+                        *counter,
+                        &cnt,
+                    );
+                }
+            }
+            Effect::UnlessPays {
+                cost,
+                effect,
+                if_paid,
+            } => {
+                let resolved = self.resolve_effect_costs(cost, context);
+                if self.can_pay_ward_cost(controller, &resolved) {
                     context.pending_unless = Some((**effect).clone());
+                    context.unless_if_paid = *if_paid;
                     let asker = self.stack_group_asker(context.source);
                     self.pending_request = Some(DecisionRequest::PayUnless {
                         seat: controller,
                         source: context.source_permanent(),
-                        cost: cost.clone(),
+                        cost: resolved,
                         source_name: asker.source_name,
                         text: asker.text,
                     });
+                } else if *if_paid {
+                    // The player can't pay, so the clause that needs the payment is skipped.
+                    context.target_cursor += effect_target_slots(effect, self.players.len());
                 } else {
                     self.execute_effect(effect, controller, context);
                 }
@@ -1202,7 +1528,11 @@ impl Game {
                 }
                 let target_groups = self.get_affected_groups(affected, controller, context);
                 let ts = self.gen_timestamp();
-                let source_gid = context.source;
+                // A grant that names its source is tied to that one object (rule 201.5a).
+                let granter = self.granter_of_source(context.source_permanent());
+                let source_gid = self
+                    .bind_granter(Some(granter), modifications)
+                    .map_or(context.source, |g| g.group);
                 for m in modifications {
                     let eff_id = self.gen_effect_id();
                     let mod_to_apply = match m {
@@ -1233,6 +1563,19 @@ impl Game {
                     }
                 }
             }
+            Effect::AddRestrictedMana {
+                player,
+                mana: ManaProduction::Fixed(cost),
+                restriction,
+            } => {
+                for p in self.eval_context_player(player, controller, context) {
+                    self.players[p].mana_pool.add_cost_restricted_times(
+                        cost,
+                        &context.batch_qty,
+                        restriction,
+                    );
+                }
+            }
             Effect::AddMana { player, mana } => {
                 let recipients = self.eval_context_player(player, controller, context);
                 for p in recipients {
@@ -1250,6 +1593,39 @@ impl Game {
                                 let total =
                                     &self.eval_context_value(amount, context) * &context.batch_qty;
                                 self.players[p].mana_pool.add(mana_color, &total);
+                            }
+                        }
+                        ManaProduction::Circled => {
+                            let options = self.circled_colors(context.source);
+                            match options.as_slice() {
+                                [] => {}
+                                [only] => self.players[p].mana_pool.add(*only, &Qty::ONE),
+                                _ => {
+                                    self.pending_request =
+                                        Some(DecisionRequest::ChooseColorChoice {
+                                            seat: p,
+                                            options,
+                                            amount: Qty::ONE,
+                                            mode: mtg_ir::mana_production::ChoiceMode::Same,
+                                        });
+                                }
+                            }
+                        }
+                        ManaProduction::CouldProduce { filter, any_type } => {
+                            let options =
+                                self.mana_types_could_produce(p, context.source, filter, *any_type);
+                            match options.as_slice() {
+                                [] => {}
+                                [only] => self.players[p].mana_pool.add(*only, &Qty::ONE),
+                                _ => {
+                                    self.pending_request =
+                                        Some(DecisionRequest::ChooseColorChoice {
+                                            seat: p,
+                                            options,
+                                            amount: Qty::ONE,
+                                            mode: mtg_ir::mana_production::ChoiceMode::Same,
+                                        });
+                                }
                             }
                         }
                         ManaProduction::Flexible {
@@ -1305,6 +1681,8 @@ impl Game {
                     ability: (**ability).clone(),
                     one_shot: *one_shot,
                     until_end_of_turn: *until_end_of_turn,
+                    x_value: context.x_value.clone(),
+                    granter: context.granter,
                 });
             }
             Effect::GrantTrigger {
@@ -1314,7 +1692,9 @@ impl Game {
             } => {
                 let affected = self.get_affected_groups(target, controller, context);
                 let ts = self.gen_timestamp();
-                let source_gid = context.source;
+                let granter = self.granter_of_source(context.source_permanent());
+                let granter = self.bind_granter(Some(granter), ability);
+                let source_gid = granter.map_or(context.source, |g| g.group);
                 let eff_id = self.gen_effect_id();
                 let duration = if *until_end_of_turn {
                     EffectDuration::UntilEndOfTurn
@@ -1343,6 +1723,7 @@ impl Game {
                         target: gid,
                         ability: (**ability).clone(),
                         until_end_of_turn: *until_end_of_turn,
+                        granter,
                     });
                 }
             }
@@ -1370,6 +1751,8 @@ impl Game {
                     trigger_context: context.trigger_context.clone().unwrap_or_default(),
                     qty: Qty::ONE,
                     ordered: false,
+                    x_value: None,
+                    granter: context.granter,
                 });
             }
             Effect::CreateReplacement {
@@ -1412,14 +1795,7 @@ impl Game {
                         .filter(|g| {
                             let chars = self.compute_characteristics(g);
                             chars.card_types.contains(&mtg_ir::CardType::Creature)
-                                && crate::layers::chars_match_filter(
-                                    &chars,
-                                    g,
-                                    filter,
-                                    context.source,
-                                    controller,
-                                    &self.battlefield.groups,
-                                )
+                                && self.chars_match(&chars, g, filter, context.source, controller)
                         })
                         .map(|g| g.id)
                         .collect();
@@ -1865,7 +2241,7 @@ impl Game {
         for c in cost {
             match c {
                 mtg_ir::cost::Cost::Mana(mc) => self.auto_pay_mana(seat, mc, &[])?,
-                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => self.players[seat].life -= q,
+                mtg_ir::cost::Cost::PayLife(Value::Fixed(q)) => self.pay_life(seat, q),
                 _ => {}
             }
         }
@@ -1881,6 +2257,9 @@ impl Game {
             && let Some(mtg_ir::Ability::Triggered(ref ta)) = ab.ability
             && ta.limit.is_some_and(|l| l.is_cant_be_countered())
         {
+            return;
+        }
+        if self.stack_object_cant_be_countered(&self.stack.runs[pos].state) {
             return;
         }
         let object = self.stack.runs.remove(pos);
@@ -1956,6 +2335,7 @@ impl Game {
                 x_value: None,
                 effects: vec![Effect::CounterUnlessPays { cost }],
                 trigger_context: None,
+                granter: None,
             };
             let mut state = ObjectState::new_ability(ab, PlayerId(controller));
             state.targets = vec![TargetChoice::Object(stack_object)];
@@ -2034,6 +2414,23 @@ impl Game {
     /// that has no legal new choice stays unchanged. Nothing is asked when every slot has at
     /// most one legal choice (the original target).
     pub(crate) fn offer_new_targets(&mut self, copy: GroupId, controller: usize) {
+        self.offer_retarget(copy, controller, false, mtg_ir::effect::RetargetLimit::All);
+    }
+
+    /// Like [`Self::offer_new_targets`]. With `must_change`, a target that has another legal
+    /// choice may not stay as it is (rule 115.7a).
+    pub(crate) fn offer_retarget(
+        &mut self,
+        copy: GroupId,
+        controller: usize,
+        must_change: bool,
+        limit: mtg_ir::effect::RetargetLimit,
+    ) {
+        use mtg_ir::effect::RetargetLimit;
+        // Only the "all or none" change keeps every changed target apart from the original;
+        // one or any number of changes leave the choice of each target open (115.7b, 115.7c).
+        let one = limit == RetargetLimit::One;
+        let must_change = must_change && limit == RetargetLimit::All;
         let Some(run) = self.stack.find(copy) else {
             return;
         };
@@ -2050,19 +2447,33 @@ impl Game {
                 // Rule 707.10c: a target that cannot be changed to another legal target
                 // stays unchanged, so the original target is always a legal choice here.
                 if let Some(orig) = original_targets.get(i) {
-                    if !choices.contains(orig) {
+                    if must_change && choices.iter().any(|c| c != orig) {
+                        choices.retain(|c| c != orig);
+                    } else if !choices.contains(orig) {
                         choices.push(*orig);
                     }
                 }
                 choices
             })
             .collect();
-        // When every slot has at most one legal choice there is nothing to change.
+        // When every slot has at most one legal choice there is nothing to ask. A target that
+        // must change moves to the one other choice it has (rule 115.7a).
         if legal_choices.iter().all(|c| c.len() <= 1) {
+            if must_change {
+                let changed: Vec<TargetChoice> = legal_choices
+                    .iter()
+                    .zip(&original_targets)
+                    .map(|(choices, orig)| choices.first().copied().unwrap_or(*orig))
+                    .collect();
+                if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
+                    run.state.targets = changed;
+                }
+            }
             return;
         }
         let asker = self.stack_object_asker(&run.state);
         self.pending_retarget = Some(copy);
+        self.pending_retarget_one = one;
         self.pending_request = Some(DecisionRequest::ChooseTargets {
             seat: controller,
             spell_group_id: copy,
@@ -2226,6 +2637,9 @@ impl Game {
                         if let Some(g) = self.battlefield.find(*gid) {
                             return self.get_object_property(&g.state, prop);
                         }
+                        if let Some(g) = self.stack.find(*gid) {
+                            return self.get_object_property(&g.state, prop);
+                        }
                         if let Some(snap) = self.lki.get(*gid) {
                             return self.get_object_property(&snap.state, prop);
                         }
@@ -2256,6 +2670,10 @@ impl Game {
                     }
                     0
                 }
+                ObjRef::Granter => context
+                    .granter
+                    .and_then(|g| self.granter_state(g))
+                    .map_or(0, |state| self.get_object_property(&state, prop)),
             }
         };
 
@@ -2291,6 +2709,10 @@ impl Game {
                 let controller = self.context_controller(context);
                 self.most_cards_drawn_this_turn(player, controller)
             }
+            Value::CardsInHand => {
+                let controller = self.context_controller(context);
+                self.players[controller].hand.total_count()
+            }
             Value::GreatestPower(filter) => {
                 let controller = self.context_controller(context);
                 self.greatest_power(filter, controller, context.source_permanent())
@@ -2318,6 +2740,12 @@ impl Game {
                     })
                     .unwrap_or(0);
                 Qty::from(sum)
+            }
+            Value::ExcessDamage => context.excess_damage.clone(),
+            Value::StickerStat(stat) => self.sticker_stat(*stat, context),
+            Value::ColorPairs(filter) => {
+                let controller = self.context_controller(context);
+                self.count_color_pairs(filter, controller, context.source_permanent())
             }
             Value::Fixed(_)
             | Value::X
@@ -2439,6 +2867,16 @@ impl Game {
                 .most_cards_drawn_this_turn(player, viewer)
                 .to_i64()
                 .unwrap_or(0),
+            Value::CardsInHand => self.players[viewer]
+                .hand
+                .total_count()
+                .to_i64()
+                .unwrap_or(0),
+            Value::ExcessDamage | Value::StickerStat(_) => 0,
+            Value::ColorPairs(filter) => self
+                .count_color_pairs(filter, viewer, source)
+                .to_i64()
+                .unwrap_or(0),
             Value::ChosenAmount => self
                 .battlefield
                 .find(source)
@@ -2511,6 +2949,15 @@ impl Game {
                 .get(&counter)
                 .and_then(|q| q.to_i64())
                 .unwrap_or(0),
+            ObjProperty::XValue => state.x_value.as_ref().and_then(|q| q.to_i64()).unwrap_or(0),
+            ObjProperty::BasePower => def
+                .as_ref()
+                .and_then(|d| d.active_face(state).power)
+                .unwrap_or(0) as i64,
+            ObjProperty::BaseToughness => def
+                .as_ref()
+                .and_then(|d| d.active_face(state).toughness)
+                .unwrap_or(0) as i64,
             ObjProperty::Controller
             | ObjProperty::Owner
             | ObjProperty::Colors
@@ -2563,6 +3010,11 @@ impl Game {
                     }
                     vec![]
                 }
+                ObjRef::Granter => context
+                    .granter
+                    .and_then(|g| self.granter_state(g))
+                    .map(|state| vec![state.controller.0])
+                    .unwrap_or_default(),
             }
         };
 
@@ -2612,6 +3064,11 @@ impl Game {
                     }
                     vec![]
                 }
+                ObjRef::Granter => context
+                    .granter
+                    .and_then(|g| self.granter_state(g))
+                    .map(|state| vec![state.owner.0])
+                    .unwrap_or_default(),
             }
         };
 
@@ -2820,6 +3277,37 @@ impl Game {
 
     /// What damage hits: the chosen targets, the players an effect names, or every permanent that
     /// matches, each with how many identical objects take it.
+    /// The part of `amount` damage to `target` that is more than lethal, taking into account
+    /// damage already marked on a creature and the loyalty of a planeswalker (rule 120.4a).
+    pub(crate) fn excess_over_lethal(&self, target: &TargetChoice, amount: &Qty) -> Qty {
+        let TargetChoice::Object(gid) = target else {
+            return Qty::ZERO;
+        };
+        let Some(group) = self.battlefield.find(*gid) else {
+            return Qty::ZERO;
+        };
+        let chars = self.compute_characteristics(group);
+        let lethal = if chars.card_types.contains(&CardType::Creature) {
+            Qty::from(i64::from(
+                (chars.toughness.unwrap_or(0) - group.state.marked_damage).max(0),
+            ))
+        } else if chars.card_types.contains(&CardType::Planeswalker) {
+            group
+                .state
+                .counters
+                .get(&CounterKind::Loyalty)
+                .cloned()
+                .unwrap_or(Qty::ZERO)
+        } else {
+            return Qty::ZERO;
+        };
+        if *amount > lethal {
+            amount - &lethal
+        } else {
+            Qty::ZERO
+        }
+    }
+
     pub(crate) fn damage_recipients(
         &self,
         target: &Affected,
@@ -2898,6 +3386,7 @@ impl Game {
                         .as_ref()
                         .and_then(|tc| tc.triggering_object.as_ref())
                         .map(|snap| snap.old_group_id),
+                    mtg_ir::obj_ref::ObjRef::Granter => self.granter_permanent(context.granter),
                 };
                 // An object that changed zones is a new object (rule 400.7); "it" follows a
                 // card that a step of this ability put onto the battlefield.
@@ -3080,10 +3569,12 @@ impl Game {
                 return Ok(());
             }
             // Not paying lets the effect happen, then the ability goes on.
-            if let Some(effect) = res.context.pending_unless.take()
-                && !pay
-            {
-                self.execute_effect(&effect, res.controller, &mut res.context);
+            if let Some(effect) = res.context.pending_unless.take() {
+                if pay == res.context.unless_if_paid {
+                    self.execute_effect(&effect, res.controller, &mut res.context);
+                } else {
+                    res.context.target_cursor += effect_target_slots(&effect, self.players.len());
+                }
             }
             self.pending_resolution = Some(res);
             self.continue_resolution();
@@ -3104,28 +3595,13 @@ impl Game {
             self.decision_log.push(Decision::ChooseOptional { accept });
             if accept {
                 self.pending_cast = Some(crate::game::PendingCast {
-                    seat,
-                    spell_group_id: exiled_gid,
-                    chosen_targets: Vec::new(),
-                    chosen_modes: Vec::new(),
-                    x_value: None,
-                    is_flashback: false,
-                    kicker_paid: false,
-                    sacrifice_done: false,
-                    modes_chosen: false,
                     alternative_cost: if without_paying {
                         Some(mtg_ir::mana::ManaCost::default())
                     } else {
                         None
                     },
-                    cost: mtg_ir::mana::ManaCost::default(),
-                    activation: None,
                     face_index: Some(0),
-                    is_fused: false,
-                    is_prototyped: false,
-                    face_down: false,
-                    mutate: false,
-                    division: Vec::new(),
+                    ..crate::game::PendingCast::new(seat, exiled_gid)
                 });
                 self.advance_cast(seat)?;
             } else {
@@ -3175,47 +3651,6 @@ impl Game {
             }
         }
         total
-    }
-
-    /// Whether any static ability or continuous effect prohibits `spell_group` from entering
-    /// the battlefield (rule 608.3e).
-    fn cant_enter_battlefield(&self, spell_group: &Group) -> bool {
-        let chars = crate::continuous::ComputedCharacteristics::from_base(
-            &spell_group.state,
-            &*self.catalog,
-        );
-        for source in &self.battlefield.groups {
-            let controller = self.effective_controller(source);
-            for ability in &self.abilities_in_play(source) {
-                let mtg_ir::Ability::Static(sa) = ability else {
-                    continue;
-                };
-                if !sa
-                    .modifications
-                    .contains(&ContinuousModification::CantEnterBattlefield)
-                {
-                    continue;
-                }
-                if !sa
-                    .condition
-                    .as_ref()
-                    .is_none_or(|c| self.eval_condition(c, controller))
-                {
-                    continue;
-                }
-                if crate::layers::chars_match_filter(
-                    &chars,
-                    spell_group,
-                    &sa.filter,
-                    source.id,
-                    controller,
-                    &self.battlefield.groups,
-                ) {
-                    return true;
-                }
-            }
-        }
-        false
     }
 
     /// Starts collecting discard choices in APNAP order before discarding them simultaneously

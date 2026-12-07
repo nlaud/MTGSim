@@ -1,0 +1,30 @@
+rule 112.1
+rule 112.2
+rule 112.3
+rule 112.4
+title A spell is a card on the stack with a controller and the characteristics of its card
+
+card "Test Island" Land - Island
+card "Test Growth" {G} Instant: Target creature gets +7/+5 until end of turn.
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Sprite" {U} Creature - Spirit 1/1
+
+test "casting moves the card from the hand to the stack where the owner controls it"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    then the stack has Test Bear
+    and seat 1 hand is empty
+
+test "a permanent spell keeps what an effect did to it as it becomes a permanent"
+    given seat 1 battlefield: Test Forest x2
+    and seat 1 hand: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bear
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x1
+    and Test Bear is 2/2

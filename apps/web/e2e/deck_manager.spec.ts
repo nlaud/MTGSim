@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { takeScreenshot } from './table_helpers';
 
 /** Creates a deck, which opens the decklist editor, and returns the editor's text box. */
 async function newDeckEditor(page: Page) {
@@ -251,5 +252,50 @@ test.describe('Deck Manager E2E', () => {
 
     // Notice appears without error
     await expect(footer).toContainText(/Card data is up to date|2026-11-16/);
+  });
+
+  test('7. Circled colors [WB] survive save, edit, export, and notify the player', async ({
+    page,
+  }) => {
+    const initialText = '1 Synthetic Spires [WB]\n4 Synthetic Plains';
+    const { dialog, textarea } = await newDeckEditor(page);
+    await textarea.fill(initialText);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+    // The Decks screen shows the circled colors notice and [WB] tile flag.
+    const notice = page.getByRole('note', { name: 'Circled colors notice' });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Synthetic Spires [WB]');
+
+    const spiresTile = page.getByRole('button', { name: '1 copy of Synthetic Spires' });
+    await expect(spiresTile).toContainText('[WB]');
+    await spiresTile.click();
+    await expect(page.locator('.view')).toContainText('Circled colors');
+    await expect(page.locator('.view')).toContainText('[WB]');
+
+    await takeScreenshot(page, 'circled-colors-deck-screen.png');
+
+    // Reloading and reopening the editor keeps [WB].
+    await page.reload();
+    await expect(page.getByRole('note', { name: 'Circled colors notice' })).toContainText(
+      'Synthetic Spires [WB]',
+    );
+    await page.getByRole('button', { name: 'Edit decklist' }).click();
+    await expect(page.getByRole('textbox', { name: 'Decklist input' })).toHaveValue(initialText);
+    await page.keyboard.press('Escape');
+
+    // Exporting downloads the decklist with [WB] intact.
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export decklist' }).click(),
+    ]);
+    const downloadPath = await download.path();
+    expect(downloadPath).not.toBeNull();
+    if (downloadPath) {
+      const fs = await import('node:fs');
+      expect(fs.readFileSync(downloadPath, 'utf8')).toBe(initialText);
+    }
   });
 });

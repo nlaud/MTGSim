@@ -168,7 +168,7 @@ impl Game {
             (as_enters_choice.as_ref(), value)
         {
             let seat = *controller;
-            self.pay_life_as_enters(seat, amount);
+            self.pay_life(seat, &Qty::from(i64::from(amount)));
         }
         if let (
             Some(AsEntersChoice::MayPayLife {
@@ -180,7 +180,7 @@ impl Game {
         {
             if paid {
                 let (seat, amount) = (*controller, *amount);
-                self.pay_life_as_enters(seat, amount);
+                self.pay_life(seat, &Qty::from(i64::from(amount)));
             } else if *tapped_if_unpaid {
                 *tapped = true;
             }
@@ -344,23 +344,34 @@ fn bake_chosen_color(effect: &mut mtg_ir::Effect, color: Color) {
 }
 
 impl Game {
-    /// Pays life as a permanent enters. A "would pay life" replacement effect exiles cards from
-    /// the top of the library instead; the entering card is not in the library any more, so it is
-    /// not among them even when it came from there (rule 614.13b).
-    fn pay_life_as_enters(&mut self, seat: usize, amount: u32) {
-        let replaced = amount > 0
-            && crate::replacement::collect_active_replacement_effects(self, None)
-                .iter()
-                .any(|r| {
-                    matches!(
-                        &r.effect.kind,
-                        mtg_ir::replacement::ReplacementKind::PayLifeExileTop { player }
-                            if crate::replacement::player_filter_matches(r.controller, player, seat)
-                    )
-                })
-            && self.players[seat].library.total_count() >= Qty::from(i64::from(amount));
+    /// Whether the player may pay this much life: they need to have it, and no effect may forbid
+    /// them to pay or lose life (rules 119.4, 119.8).
+    pub(crate) fn can_pay_life(&self, seat: usize, amount: &Qty) -> bool {
+        *amount <= Qty::ZERO
+            || (self.players[seat].life >= *amount
+                && !self.player_cant_lose_life(seat)
+                && !self.event_is_prohibited(mtg_ir::replacement::ProhibitedEvent::PayLife, seat))
+    }
+
+    /// Pays life for a cost or as a permanent enters (rule 119.4). A "would pay life" replacement
+    /// effect exiles cards from the top of the library instead. A card that is entering is not in
+    /// the library any more, so it is not among them even when it came from there (rule 614.13b).
+    pub(crate) fn pay_life(&mut self, seat: usize, amount: &Qty) {
+        if *amount <= Qty::ZERO {
+            return;
+        }
+        let replaced = crate::replacement::collect_active_replacement_effects(self, None)
+            .iter()
+            .any(|r| {
+                matches!(
+                    &r.effect.kind,
+                    mtg_ir::replacement::ReplacementKind::PayLifeExileTop { player }
+                        if crate::replacement::player_filter_matches(r.controller, player, seat)
+                )
+            })
+            && self.players[seat].library.total_count() >= *amount;
         if replaced {
-            for _ in 0..amount {
+            for _ in 0..amount.to_i64().unwrap_or(0) {
                 let Some(top) = self.players[seat].library.runs.first().map(|g| g.id) else {
                     break;
                 };
@@ -373,11 +384,11 @@ impl Game {
             }
             return;
         }
-        self.players[seat].life -= &Qty::from(i64::from(amount));
+        self.players[seat].life -= amount;
         self.game_events.push(crate::events::GameEvent {
             kind: crate::events::GameEventKind::LifeChange {
                 player: seat,
-                delta: -i64::from(amount),
+                delta: -amount.to_i64().unwrap_or(i64::MAX),
             },
             qty: Qty::ONE,
         });

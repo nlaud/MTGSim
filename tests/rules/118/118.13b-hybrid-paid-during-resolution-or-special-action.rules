@@ -1,0 +1,34 @@
+rule 118.13b
+rule 118.13c
+title Symbols that can be paid in more than one way are paid when the cost is paid
+
+card "Test Mountain" Land - Mountain
+card "Test Forest" Land - Forest
+card "Test Filler" {0} Artifact - Token
+card "Test Twin Draw" {U} Instant: You may pay {R/G}. If you do, draw a card.
+card "Test Island" Land - Island
+card "Test Herald" {R} Sorcery: Create a 1/1 white Soldier creature token.
+card "Test Twin Barrier" {1} Enchantment: Creatures can't enter the battlefield. Any player may pay {R/G} for that player to ignore this effect until end of turn.
+
+test "a hybrid cost paid during resolution is paid with either color"
+    given seat 1 battlefield: Test Island x1, Test Forest x1
+    and seat 1 hand: Test Twin Draw x1
+    and seat 1 library: Test Filler x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Draw
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 pays the cost
+    then seat 1 hand has Test Filler x1
+    and seat 1 battlefield has Test Forest x1 tapped
+
+test "a hybrid cost of a special action is paid with either color"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Herald x1
+    and seat 2 battlefield: Test Twin Barrier x1
+    given turn 1 main1, seat 1
+    when seat 1 uses the special action of Test Twin Barrier
+    and seat 1 casts Test Herald
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Soldier x1

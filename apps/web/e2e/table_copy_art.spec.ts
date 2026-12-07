@@ -5,6 +5,7 @@ import {
   currentView,
   moveCard,
   passOnce,
+  printingOf,
   seedDeck,
   startSandboxGame,
   switchPov,
@@ -16,12 +17,6 @@ import type { GroupView } from '../src/generated/GroupView';
 
 const COPY_DECK = 'Copy Art Deck';
 const PILE_DECK = 'Copy Art Pile Deck';
-
-/** The id of a fake Scryfall printing for a card number: 41 gives 41414141-4141-... */
-function printingOf(number: number): string {
-  const h = number.toString(16).padStart(2, '0');
-  return `${h}${h}${h}${h}-${h}${h}-${h}${h}-${h}${h}-${h.repeat(6)}`;
-}
 
 /** The sources of the images in the tiles under a selector, one list per tile. */
 async function tileSources(page: Page, area: string): Promise<string[][]> {

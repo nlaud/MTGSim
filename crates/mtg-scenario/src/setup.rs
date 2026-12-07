@@ -16,6 +16,8 @@ use std::sync::Arc;
 pub(crate) struct Script<'a> {
     pub cards: Vec<&'a CardDefLine>,
     pub multifaces: Vec<&'a ScenarioCmd>,
+    /// The pairs of cards whose names are interchangeable (rule 201.3).
+    pub interchangeable: Vec<(&'a str, &'a str)>,
     pub steps: Vec<&'a ScenarioCmd>,
 }
 
@@ -25,6 +27,7 @@ impl Script<'_> {
         build_game(
             self.cards.iter().copied(),
             self.multifaces.iter().copied(),
+            &self.interchangeable,
             self.steps.iter().copied(),
             extra_cards,
         )
@@ -101,6 +104,7 @@ pub(crate) fn color_indicators<'a>(
 fn build_game<'a>(
     cards: impl Iterator<Item = &'a CardDefLine>,
     multifaces: impl Iterator<Item = &'a ScenarioCmd>,
+    interchangeable: &[(&str, &str)],
     steps: impl Iterator<Item = &'a ScenarioCmd> + Clone,
     extra_cards: Vec<(String, CardDef)>,
 ) -> Result<Game> {
@@ -109,6 +113,13 @@ fn build_game<'a>(
         catalog.add(def);
     }
     let mut faces_by_name: HashMap<String, mtg_ir::CardFace> = HashMap::new();
+    let shared_names =
+        mtg_ir::interchangeable::build_canonical_map(interchangeable.iter().copied());
+    let share_name = |catalog: &mut SimpleCatalog, name: &str, card_id: &str| {
+        if let Some(key) = shared_names.get(&name.trim().to_lowercase()) {
+            catalog.set_interchangeable_key(card_id, key.clone());
+        }
+    };
 
     let color_indicators = color_indicators(steps.clone());
 
@@ -141,7 +152,8 @@ fn build_game<'a>(
         }
 
         faces_by_name.insert(c.name.clone(), face.clone());
-        catalog.add(CardDef::from_face(card_id, face));
+        catalog.add(CardDef::from_face(card_id.clone(), face));
+        share_name(&mut catalog, &c.name, &card_id);
     }
 
     for mf in multifaces {
@@ -166,9 +178,10 @@ fn build_game<'a>(
                         .ok_or_else(|| anyhow!("Face '{f}' of '{name}' is not defined"))
                 })
                 .collect::<Result<Vec<_>>>()?;
-            let mut def = CardDef::with_faces(card_id, layout, parts);
+            let mut def = CardDef::with_faces(card_id.clone(), layout, parts);
             def.name = name.clone();
             catalog.add(def);
+            share_name(&mut catalog, name, &card_id);
         }
     }
 
@@ -176,15 +189,15 @@ fn build_game<'a>(
     let mut format_key: Option<mtg_cards::FormatKey> = None;
     let mut attack_multiple_players: Option<bool> = None;
     let mut free_mulligan: Option<FreeMulligan> = None;
+    let mut starting_hand_size: Option<usize> = None;
+    let mut deck_of: Option<String> = None;
     let mut random_seating: Option<bool> = None;
     let mut seed = 42u64;
-    let mut starting_hand_size: Option<usize> = None;
     let mut starting_life: Option<i64> = None;
     let mut commander_damage_opt: Option<i64> = None;
     let mut commander_tax_opt: Option<i64> = None;
     let mut brawl_opt = false;
     let mut scripted_rolls: Vec<u32> = Vec::new();
-    let mut mulligan_deck: Option<String> = None;
 
     for cmd in steps.clone() {
         match cmd {
@@ -193,6 +206,7 @@ fn build_game<'a>(
             | ScenarioCmd::ZoneSetup { seat, .. }
             | ScenarioCmd::TurnSetup { seat, .. }
             | ScenarioCmd::Activate { seat, .. }
+            | ScenarioCmd::SpecialAction { seat, .. }
             | ScenarioCmd::ExpectLife { seat, .. }
             | ScenarioCmd::ExpectCannotCast { seat, .. }
             | ScenarioCmd::ExpectPiles { seat, .. }
@@ -234,6 +248,11 @@ fn build_game<'a>(
                     max_seat = *seat;
                 }
             }
+            ScenarioCmd::Game(step) => {
+                if let Some(seat) = step.seat() {
+                    max_seat = max_seat.max(seat);
+                }
+            }
             ScenarioCmd::AttackTargets { attacks, .. } => {
                 for (_, _, target) in attacks {
                     if let ScenarioAttackTarget::Seat(s) = target
@@ -244,41 +263,57 @@ fn build_game<'a>(
                 }
             }
             ScenarioCmd::Option { name, value } => {
-                if name == "format" {
-                    format_key = mtg_cards::FormatKey::from_str_key(value);
-                    if format_key.is_none() {
-                        return Err(anyhow!("Unknown format option: {value}"));
+                match name.as_str() {
+                    "format" => {
+                        format_key = mtg_cards::FormatKey::from_str_key(value);
+                        if format_key.is_none() {
+                            return Err(anyhow!("Unknown format option: {value}"));
+                        }
                     }
-                } else if name == "attack_multiple_players" {
-                    attack_multiple_players = Some(value.parse::<bool>()?);
-                } else if name == "random_seating" {
-                    random_seating = Some(value.parse::<bool>()?);
-                } else if name == "free_mulligan" {
-                    free_mulligan = Some(match value.to_lowercase().as_str() {
-                        "never" => FreeMulligan::Never,
-                        "multiplayer" => FreeMulligan::Multiplayer,
-                        "always" => FreeMulligan::Always,
-                        _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
-                    });
-                } else if name == "mulligan_deck" {
-                    mulligan_deck = Some(value.trim().to_lowercase().replace(' ', "-"));
-                } else if name == "starting_hand_size" {
-                    starting_hand_size = Some(value.parse::<usize>()?);
-                } else if name == "starting_life" {
-                    starting_life = Some(value.parse::<i64>()?);
-                } else if name == "commander_damage" {
-                    commander_damage_opt = Some(value.parse::<i64>()?);
-                } else if name == "commander_tax" {
-                    commander_tax_opt = Some(value.parse::<i64>()?);
-                } else if name == "brawl" {
-                    brawl_opt = true;
-                } else if name == "seed" {
-                    seed = value.parse::<u64>()?;
-                } else if name == "scripted_rolls" {
-                    scripted_rolls = value
-                        .split(',')
-                        .map(|v| v.trim().parse::<u32>())
-                        .collect::<Result<Vec<_>, _>>()?;
+                    "attack_multiple_players" => {
+                        attack_multiple_players = Some(value.parse::<bool>()?);
+                    }
+                    "random_seating" => {
+                        random_seating = Some(value.parse::<bool>()?);
+                    }
+                    "deck_of" => {
+                        deck_of = Some(value.trim().to_lowercase().replace(' ', "-"));
+                    }
+                    "starting_hand_size" => {
+                        starting_hand_size = Some(value.parse::<usize>()?);
+                    }
+                    "free_mulligan" => {
+                        free_mulligan = Some(match value.to_lowercase().as_str() {
+                            "never" => FreeMulligan::Never,
+                            "multiplayer" => FreeMulligan::Multiplayer,
+                            "always" => FreeMulligan::Always,
+                            _ => return Err(anyhow!("Unknown free_mulligan option: {value}")),
+                        });
+                    }
+                    "starting_life" => {
+                        starting_life = Some(value.parse::<i64>()?);
+                    }
+                    "commander_damage" => {
+                        commander_damage_opt = Some(value.parse::<i64>()?);
+                    }
+                    "commander_tax" => {
+                        commander_tax_opt = Some(value.parse::<i64>()?);
+                    }
+                    "brawl" => {
+                        brawl_opt = true;
+                    }
+                    "seed" => {
+                        seed = value.parse::<u64>()?;
+                    }
+                    "scripted_rolls" => {
+                        scripted_rolls = value
+                            .split(',')
+                            .map(|v| v.trim().parse::<u32>())
+                            .collect::<Result<Vec<_>, _>>()?;
+                    }
+                    // Read while the cards load or by the deck check.
+                    "color_indicator" | "commander_color" | "not_legal_in" => {}
+                    _ => return Err(anyhow!("Unknown option: {name}")),
                 }
             }
             _ => {}
@@ -286,7 +321,7 @@ fn build_game<'a>(
     }
 
     let (commander_rules, mut seat_decks) = commander_setup(steps, max_seat)?;
-    if let Some(card) = &mulligan_deck {
+    if let Some(card) = &deck_of {
         for deck in &mut seat_decks {
             deck.main = vec![card.clone(); 40];
         }
@@ -337,9 +372,10 @@ fn build_game<'a>(
 
     game.rng.script_rolls(scripted_rolls);
 
-    // Clear auto-drawn hands or libraries and start directly in Play stage, unless the scenario
-    // starts at the opening hand choice with a deck of its own.
-    if mulligan_deck.is_none() {
+    // Start directly in the Play stage with empty hands and libraries. "option deck_of" keeps what
+    // the format deals instead, and "the opening hands of 7 cards are dealt" goes back to the
+    // opening hand choice with the libraries of the scenario.
+    if deck_of.is_none() {
         for p in &mut game.players {
             p.library.runs.clear();
             p.hand.groups.clear();

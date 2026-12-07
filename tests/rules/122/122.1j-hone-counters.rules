@@ -1,0 +1,13 @@
+rule 122.1j
+title A hone counter on an Equipment gives plus one power to the equipped creature
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Blade" {1} Artifact - Equipment: Equip {1}
+
+test "an equipped creature gets plus one power per hone counter"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1, Test Blade x1 counters hone: 2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Blade ability 0 targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/2

@@ -1,0 +1,41 @@
+rule 120.4a
+title Excess damage is the damage beyond what is lethal, and effects can use the amount
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Spear" {R} Instant: ~ deals 5 damage to target creature. You gain life equal to the amount of excess damage.
+card "Test Overflow" {R} Instant: ~ deals 5 damage to target creature. The excess damage goes to the controller of that creature instead.
+card "Test Ogre" {4}{G} Creature - Ogre 5/5
+
+test "damage beyond lethal is excess damage"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spear x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spear targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 2 graveyard has Test Bear x1
+
+test "damage equal to lethal has no excess"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spear x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spear targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+    and seat 2 graveyard has Test Ogre x1
+
+test "excess damage can be dealt to the controller of the creature instead"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Overflow x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Overflow targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+    and seat 2 graveyard has Test Bear x1

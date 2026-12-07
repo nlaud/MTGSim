@@ -106,8 +106,15 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
             mtg_core::decision::SpecialActionKind::TurnFaceUp => {
                 format!("Turn {} face up", game.group_name(*group_id))
             }
+            mtg_core::decision::SpecialActionKind::UseAbility { .. } => {
+                format!("Special action of {}", game.group_name(*group_id))
+            }
+            mtg_core::decision::SpecialActionKind::EndEffect => {
+                format!("End the effect of {}", game.group_name(*group_id))
+            }
         },
         Decision::ChooseDoor { .. } => "Choose a door".to_string(),
+        Decision::ChooseOutsideGameCard { .. } => "Choose a card from outside the game".to_string(),
         Decision::ActivateAbility { group_id, .. } => {
             format!("Activate {}", game.group_name(*group_id))
         }
@@ -162,6 +169,18 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::ChooseDivision { .. } => "Divide among targets".to_string(),
         Decision::ChooseSacrifice { .. } => "Sacrifice permanents".to_string(),
         Decision::ChooseCrew { .. } => "Crew vehicle".to_string(),
+        Decision::ChooseSticker { .. } => "Choose a sticker".to_string(),
+        Decision::ChooseStickerTarget { .. } => "Put the sticker on a permanent".to_string(),
+        Decision::ChooseStickerPosition { .. } => {
+            "Choose the position of the sticker word".to_string()
+        }
+        Decision::RevealDrawnCard { reveal } => {
+            if *reveal {
+                "Reveal the drawn card".to_string()
+            } else {
+                "Keep the drawn card hidden".to_string()
+            }
+        }
         Decision::ChooseOptional { accept } => {
             if *accept {
                 "Accept trigger".to_string()
@@ -204,6 +223,13 @@ pub fn decision_label(decision: &Decision, game: &Game) -> String {
         Decision::RepeatRecorded { times } => format!("Repeat {times} times"),
         Decision::AcceptShortcut => "Accept the shortcut".to_string(),
         Decision::ShortenShortcut { times } => format!("Shorten the shortcut to {times}"),
+        Decision::MulliganExileAndDraw { card_id } => {
+            format!("Exile hand and draw ({})", game.group_name(*card_id))
+        }
+        Decision::OpeningHandAction { card_id } => match card_id {
+            Some(gid) => format!("Opening hand: {}", game.group_name(*gid)),
+            None => "Done opening-hand actions".to_string(),
+        },
     }
 }
 

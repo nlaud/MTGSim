@@ -1,0 +1,17 @@
+rule 113.10a
+title A granted activated ability works as written, instructions included
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Gift" {B} Sorcery: Target creature gains "{T}: You gain 2 life. Activate only as a sorcery." until end of turn.
+
+test "a creature given an activated ability can use it at sorcery speed"
+    given seat 1 battlefield: Test Swamp x1, Test Bear x1
+    and seat 1 hand: Test Gift x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Gift targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Test Bear
+    and all pass
+    then seat 1 life is 22

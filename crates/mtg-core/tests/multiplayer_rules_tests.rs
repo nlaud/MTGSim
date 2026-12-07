@@ -96,6 +96,7 @@ fn rule_103_5c_first_mulligan_free_in_multiplayer() {
         DecisionRequest::Mulligan {
             seat: first,
             mulligan_count: 0,
+            exile_and_draw_cards: None,
         }
     );
 
@@ -116,6 +117,7 @@ fn rule_103_5c_first_mulligan_free_in_multiplayer() {
         DecisionRequest::Mulligan {
             seat: first,
             mulligan_count: 1,
+            exile_and_draw_cards: None,
         }
     );
     // They keep this hand. Because it was their first mulligan in multiplayer,
@@ -142,6 +144,7 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
         DecisionRequest::Mulligan {
             seat: first,
             mulligan_count: 0,
+            exile_and_draw_cards: None,
         }
     );
     game.submit(Decision::Mulligan).expect("mulligan");
@@ -158,6 +161,7 @@ fn rule_103_5c_first_mulligan_not_free_in_two_player() {
         DecisionRequest::Mulligan {
             seat: first,
             mulligan_count: 1,
+            exile_and_draw_cards: None,
         }
     );
     game.submit(Decision::Keep).expect("keep");
@@ -579,6 +583,7 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
         x_value: None,
         effects: vec![],
         trigger_context: None,
+        granter: None,
     });
     game.stack
         .push_top(Group::new(ability_id, Qty::ONE, ability_state));
@@ -962,6 +967,8 @@ fn rule_800_4d_nothing_owned_by_a_player_who_left_is_created_or_triggers() {
         one_shot: true,
         until_end_of_turn: true,
         object: None,
+        x_value: None,
+        granter: None,
     });
 
     game.submit(Decision::Concede { seat: 2 }).expect("concede");
@@ -1171,4 +1178,44 @@ fn rule_800_4j_after_the_active_player_concedes_the_next_turn_has_a_main_phase_w
         "never reached the next player's main phase: turn {}, active {}, step {:?}",
         game.turn_number, game.active_player, game.step
     );
+}
+
+#[test]
+fn rule_806_3_a_replay_of_a_randomly_seated_game_keeps_the_seats() {
+    // One deck per player, told apart by how many Forests it has.
+    let decks: Vec<Vec<String>> = (0..4)
+        .map(|seat| {
+            let mut deck = vec!["test-forest".to_string(); 20 + seat];
+            deck.resize(60, "test-bear".to_string());
+            deck
+        })
+        .collect();
+    let config = FormatConfig {
+        player_count: 4,
+        starting_hand_size: 7,
+        random_seating: true,
+        ..FormatConfig::default()
+    };
+    let mut reseated = false;
+    for seed in 1..=8 {
+        let mut game = Game::new(
+            config.clone(),
+            mtg_core::SeatDeck::from_mains(decks.clone()),
+            seed,
+            catalog(),
+        )
+        .expect("new game");
+        game.advance();
+        game.submit(Decision::Keep).expect("keep");
+        game.advance();
+        reseated |= game.decks != decks;
+
+        let again = mtg_core::replay(&game.to_replay_file(), catalog(), None).expect("replay");
+        assert_eq!(again.decks, game.decks, "seed {seed}");
+        assert_eq!(again.starting_player, game.starting_player, "seed {seed}");
+        for (a, b) in again.players.iter().zip(&game.players) {
+            assert_eq!(a.hand, b.hand, "seed {seed}");
+        }
+    }
+    assert!(reseated, "no seed changed the order of the players");
 }

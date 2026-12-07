@@ -4,4 +4,4 @@ import type { CardType } from "./CardType";
 /**
  * An event that a "can't" effect stops from happening (rule 614.17).
  */
-export type ProhibitedEvent = { "kind": "gainLife" } | { "kind": "payLife" } | { "kind": "cardEntersFromGraveyard", card_type: CardType, };
+export type ProhibitedEvent = { "kind": "payLife" } | { "kind": "cardEntersFromGraveyard", card_type: CardType, };

@@ -182,8 +182,17 @@ fn remap_decision(
         Decision::ChooseGraveyardCards { choices } => Decision::ChooseGraveyardCards {
             choices: choices.iter().map(id).collect(),
         },
+        Decision::ChooseStickerTarget { target } => {
+            Decision::ChooseStickerTarget { target: id(target) }
+        }
         Decision::Discard { card_ids } => Decision::Discard {
             card_ids: card_ids.iter().map(id).collect(),
+        },
+        Decision::MulliganExileAndDraw { card_id } => Decision::MulliganExileAndDraw {
+            card_id: id(card_id),
+        },
+        Decision::OpeningHandAction { card_id } => Decision::OpeningHandAction {
+            card_id: card_id.as_ref().map(id),
         },
         other => other.clone(),
     }

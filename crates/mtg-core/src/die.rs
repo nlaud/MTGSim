@@ -105,7 +105,9 @@ impl Game {
         let active = collect_active_replacement_effects(self, None);
         let modifiers = active
             .into_iter()
-            .filter_map(|rec| {
+            .flat_map(|rec| {
+                // Each permanent of a pile offers its own change.
+                let copies = crate::replacement::replacement_copies(self, &rec);
                 if let ReplacementKind::DieRoll {
                     player,
                     modifier,
@@ -114,15 +116,18 @@ impl Game {
                 } = rec.effect.kind
                     && self.matches_player_filter(&player, rec.controller, roller)
                 {
-                    Some(AvailableDieModifier {
-                        source_name: rec.source_name,
-                        modifier,
-                        optional,
-                        cost,
-                        used: false,
-                    })
+                    vec![
+                        AvailableDieModifier {
+                            source_name: rec.source_name,
+                            modifier,
+                            optional,
+                            cost,
+                            used: false,
+                        };
+                        copies
+                    ]
                 } else {
-                    None
+                    Vec::new()
                 }
             })
             .collect();

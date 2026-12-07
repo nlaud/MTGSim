@@ -15,6 +15,27 @@ pub struct EntryDetail {
     pub quantity: u32,
     pub typed_name: String,
     pub card: Option<CardDetail>,
+    /// Key shared by cards with interchangeable names (rule 201.3b).
+    pub interchangeable_key: Option<String>,
+    /// Colors circled for this card during deck construction, such as `"WB"` (rule 207.5).
+    pub circled: Option<String>,
+}
+
+/// Effective color identity letters for an entry, including circled colors (rules 207.5, 903.4).
+fn entry_color_identity(card: &CardDetail, circled: Option<&str>) -> Vec<String> {
+    let mut colors = card_color_identity(card);
+    if let Some(letters) = circled {
+        for ch in letters.chars() {
+            let upper = ch.to_ascii_uppercase();
+            if matches!(upper, 'W' | 'U' | 'B' | 'R' | 'G') {
+                let s = upper.to_string();
+                if !colors.contains(&s) {
+                    colors.push(s);
+                }
+            }
+        }
+    }
+    colors
 }
 
 /// Whether a type line has a word, such as "Legendary" or "Creature", in any letter case.
@@ -720,10 +741,14 @@ pub fn check_companion_condition(
                         .split_whitespace()
                         .any(|w| w.eq_ignore_ascii_case("Land"));
                     if !is_land {
-                        if entry.quantity > 1 || seen_nonland.contains(&card.name.to_lowercase()) {
+                        let key = entry
+                            .interchangeable_key
+                            .clone()
+                            .unwrap_or_else(|| card.name.to_lowercase());
+                        if entry.quantity > 1 || seen_nonland.contains(&key) {
                             return Err(format!("nonland card {} has multiple copies", card.name));
                         }
-                        seen_nonland.insert(card.name.to_lowercase());
+                        seen_nonland.insert(key);
                     }
                 }
             }
@@ -1048,7 +1073,7 @@ pub(crate) fn check_commander_rules(
         let mut any_choice_commander = false;
         for cmd_entry in &commander_entries {
             if let Some(card) = &cmd_entry.card {
-                for c in card_color_identity(card) {
+                for c in entry_color_identity(card, cmd_entry.circled.as_deref()) {
                     combined_identity.insert(c);
                 }
                 if has_pregame_color_choice(card) {
@@ -1130,14 +1155,14 @@ pub(crate) fn check_commander_rules(
                 }
 
                 if !already_flagged && !subtype_exempt && !basic_exempt {
-                    let cid = card_color_identity(card);
-                    for c in &cid {
+                    let identity = entry_color_identity(card, entry.circled.as_deref());
+                    for c in &identity {
                         if !combined_identity.contains(c) {
                             problems.push(line_problem(entry.line_number, format!(
                                     "Line {}: {} has color identity [{}] outside the commander's color identity (rule 903.5c).",
                                     entry.line_number,
                                     card.name,
-                                    cid.join(", ")
+                                    identity.join(", ")
                                 )));
                             illegal_lines.insert(entry.line_number);
                             break;

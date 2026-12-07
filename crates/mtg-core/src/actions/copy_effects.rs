@@ -7,7 +7,6 @@ use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetCho
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
 use mtg_ir::effect::{Affected, Effect};
-use mtg_ir::mana::ManaCost;
 use mtg_ir::obj_ref::ObjRef;
 
 impl Game {
@@ -335,24 +334,8 @@ impl Game {
         .then_some(1);
         self.pending_resolution = Some(res);
         self.pending_cast = Some(PendingCast {
-            seat: controller,
-            spell_group_id: asked,
-            chosen_targets: Vec::new(),
-            chosen_modes: Vec::new(),
-            x_value: None,
-            is_flashback: false,
-            kicker_paid: false,
-            sacrifice_done: false,
-            modes_chosen: false,
-            alternative_cost: None,
-            cost: ManaCost::default(),
-            activation: None,
             face_index: transformed_face,
-            is_fused: false,
-            is_prototyped: false,
-            division: Vec::new(),
-            face_down: false,
-            mutate: false,
+            ..PendingCast::new(controller, asked)
         });
         self.cast_checkpoint = None;
         if let Err(_e) = self.advance_cast(controller) {

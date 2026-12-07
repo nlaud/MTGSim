@@ -1,0 +1,25 @@
+rule 109.2c
+title A description that uses the word source includes a spell on the stack
+
+card "Test Mountain" Land - Mountain
+card "Test Bolt" {R} Instant: ~ deals 2 damage to any target.
+card "Test Amplifier" {1} Enchantment: If a source you control would deal damage to an opponent, it deals double that damage instead.
+
+test "a spell you control is a source, so the damage it deals is doubled"
+    given seat 1 battlefield: Test Mountain x1, Test Amplifier x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 16
+
+test "a source the opponent controls is not described"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 1 battlefield: Test Amplifier x1
+    and seat 2 hand: Test Bolt x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bolt targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 18

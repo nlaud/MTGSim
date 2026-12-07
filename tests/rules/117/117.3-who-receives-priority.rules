@@ -1,0 +1,63 @@
+rule 117.3
+rule 117.3a
+rule 117.3b
+rule 117.3c
+rule 117.3d
+rule 117.4
+rule 117.7
+title The active player gets priority first, a player who acts gets priority again, and passing moves priority to the next player
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Dispel" {U} Instant: Counter target spell.
+
+test "the active player receives priority at the beginning of a step"
+    given turn 1 upkeep, seat 1
+    then seat 1 is asked to priority
+
+test "a player who casts a spell receives priority afterward"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then the stack has Test Zap
+
+test "when the player passes, the next player in turn order receives priority"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Dispel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 can cast Test Dispel
+
+test "the active player receives priority after a spell resolves"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+    and seat 1 is asked to priority
+
+test "a spell cast while another is on the stack is in response and resolves first"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Dispel x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Dispel targeting seat 1 "Test Zap"
+    and seat 2 pays automatically
+    then the stack has Test Dispel
+    when all pass
+    then seat 2 life is 20

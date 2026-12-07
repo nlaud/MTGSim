@@ -1,0 +1,24 @@
+rule 101.2a
+title Removing abilities does not block a later effect from adding an ability
+
+card "Test Island" Land - Island
+card "Test Lift" {U} Instant: Target creature gains flying and haste until end of turn.
+card "Test Ground" {U} Instant: Target creature loses all abilities until end of turn.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Wall" {1}{W} Creature - Wall 0/4
+
+test "a later effect can grant flying after an earlier effect removed all abilities"
+    given seat 1 battlefield: Test Island x2, Test Bear x1
+    and seat 1 hand: Test Ground x1, Test Lift x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ground targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 casts Test Lift targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 cannot block with Test Wall

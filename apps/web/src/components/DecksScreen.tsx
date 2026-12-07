@@ -22,12 +22,12 @@ import type { ValidationReport } from '../generated/ValidationReport';
 import { CardDataBanner } from './CardDataBanner';
 import { CardImage, Spinner } from './CardImage';
 import { CardStack } from './CardStack';
-import { MAX_STACKED_COPIES, STACK_STEP_PX } from './cardStackUtils';
+import { MAX_STACKED_COPIES, STACK_STEP_PX, formatCards } from './cardStackUtils';
 import { CardViewer } from './CardViewer';
 import { DecklistEditor } from './DecklistEditor';
 import { EditableTitle } from './EditableTitle';
 import { supportFlag } from './supportFlag';
-import { DeleteIcon, DuplicateIcon, EditIcon } from './Icons';
+import { DeleteIcon, DuplicateIcon, EditIcon, ExportIcon } from './Icons';
 import type { CardDataContextValue } from '../hooks/useCardData';
 
 /** A deck action that is waiting for the server. */
@@ -363,6 +363,21 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     editButtonRef.current?.focus();
   };
 
+  const handleExportDeck = () => {
+    if (!slug) {
+      return;
+    }
+    const blob = new Blob([deckText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${slug}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleDuplicateDeck = async () => {
     if (!slug || pendingAction) {
       return;
@@ -470,6 +485,11 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     };
   }, [validationReport]);
 
+  const circledEntries = useMemo(
+    () => (validationReport?.entries ?? []).filter((entry) => Boolean(entry.circled)),
+    [validationReport],
+  );
+
   return (
     <div className="decks-container">
       <CardDataBanner
@@ -532,7 +552,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                           {isSelected && isLoadingDeck && <Spinner />}
                         </b>
                         <small>
-                          {d.cardCount} cards -{' '}
+                          {formatCards(d.cardCount)} -{' '}
                           {hasProblems ? (
                             <i className="problems">
                               {d.problemCount} {d.problemCount === 1 ? 'problem' : 'problems'}
@@ -609,6 +629,17 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                 title="Edit decklist"
               >
                 <EditIcon />
+              </button>
+
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleExportDeck}
+                disabled={!slug || isLoadingDeck}
+                aria-label="Export decklist"
+                title="Export decklist"
+              >
+                <ExportIcon />
               </button>
 
               <button
@@ -695,6 +726,23 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
             </ul>
           )}
 
+          {circledEntries.length > 0 && (
+            <div
+              className={isReportStale ? 'deck-note stale' : 'deck-note'}
+              role="note"
+              aria-label="Circled colors notice"
+            >
+              <span className="deck-note-label">Circled colors</span>
+              <span className="deck-note-msg">
+                {circledEntries
+                  .map((e) => `${e.resolvedName ?? e.typedName} [${e.circled ?? ''}]`)
+                  .join(', ')}
+                . Keep the [WB] suffix in the decklist to pick two colors; they also count toward
+                Commander color identity.
+              </span>
+            </div>
+          )}
+
           {editor.open && (
             <DecklistEditor
               deckName={currentDeckName}
@@ -744,7 +792,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
             <div hidden={showPlaceholderGrid}>
               <p className="lab grid-lab">
                 <span>
-                  Deck - {groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0)} cards
+                  Deck - {formatCards(groupedEntries.deck.reduce((acc, c) => acc + c.quantity, 0))}
                   {isReportStale && <Spinner />}
                 </span>
                 {validationReport && validationReport.totals.totalDistinctCards > 0 && (
@@ -884,6 +932,14 @@ function CardTile({ entry, isSelected, onSelect }: CardTileProps) {
 
       <div className="capn">
         <div className="flags">
+          {entry.circled && (
+            <span
+              className="flag"
+              title={`Circled colors: ${entry.circled} ([${entry.circled}] in decklist)`}
+            >
+              [{entry.circled}]
+            </span>
+          )}
           {isUnknown && (
             <span className="flag bad" title="Card not in database">
               Unknown

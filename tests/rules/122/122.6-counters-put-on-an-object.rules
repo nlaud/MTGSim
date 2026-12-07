@@ -1,0 +1,26 @@
+rule 122.6
+title Counters put on an object include those it enters the battlefield with
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Brew" {0} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Cub" {0} Creature - Bear 1/1: ~ enters with two +1/+1 counters on it.
+card "Test Cheer" {2} Enchantment: Whenever one or more +1/+1 counters are put on a creature you control, you gain 1 life.
+
+test "counters put on by a spell trigger the ability"
+    given seat 1 battlefield: Test Cheer x1, Test Bear x1
+    and seat 1 hand: Test Brew x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    and all pass
+    then seat 1 life is 21
+
+test "counters a creature enters with count as put on it"
+    given seat 1 battlefield: Test Cheer x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and all pass
+    and all pass
+    then seat 1 life is 21

@@ -196,20 +196,17 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
     let report = validate_deck(&parsed, detail.format, Some(&state.db));
     let mut seat = SeatDeck::default();
     for entry in &report.entries {
-        if entry.section == DeckSection::Sideboard {
-            // The sideboard is outside the game: its dungeon cards are the ones the player may
-            // bring in by venturing (rule 309.2a). Other sideboard cards are dropped below.
-            if let Some(oracle_id) = entry.oracle_id.clone() {
-                seat.outside.push(oracle_id);
-            }
-            continue;
-        }
         let oracle_id = entry.oracle_id.clone().ok_or_else(|| {
             format!(
                 "Card '{}' in deck '{}' is not recognized",
                 entry.typed_name, detail.name
             )
         })?;
+        if let Some(letters) = &entry.circled
+            && !seat.circled.iter().any(|(id, _)| *id == oracle_id)
+        {
+            seat.circled.push((oracle_id.clone(), letters.clone()));
+        }
         match entry.section {
             DeckSection::Deck => {
                 seat.main
@@ -220,12 +217,16 @@ fn resolve_deck(state: &AppState, slug: &str) -> Result<ResolvedDeck, String> {
                     .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
             }
             DeckSection::Companion => seat.companion = Some(oracle_id),
-            DeckSection::Sideboard => {}
+            DeckSection::Sideboard => {
+                seat.sideboard
+                    .extend(std::iter::repeat_n(oracle_id, entry.quantity as usize));
+            }
         }
     }
     if seat.main.is_empty() {
         return Err(format!("Deck '{}' has no cards", detail.name));
     }
+    seat.stickers = mtg_core::stickers::default_sticker_sheet();
     Ok(ResolvedDeck {
         name: detail.name,
         format: detail.format,
@@ -355,7 +356,7 @@ pub async fn handle_game_create(
                 decks.push(resolve_deck(&worker_state, slug)?);
             }
             let rules = game_rules(requested, given, &decks)?;
-            let mut seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
+            let seat_decks: Vec<SeatDeck> = decks.into_iter().map(|d| d.seat).collect();
             let ids: BTreeSet<String> = seat_decks
                 .iter()
                 .flat_map(|d| {
@@ -363,18 +364,11 @@ pub async fn handle_game_create(
                         .iter()
                         .chain(&d.commanders)
                         .chain(&d.companion)
-                        .chain(&d.outside)
+                        .chain(&d.sideboard)
                 })
                 .cloned()
                 .collect();
             let catalog = build_catalog(&worker_state.db, &ids)?;
-            for seat in &mut seat_decks {
-                seat.outside.retain(|id| {
-                    catalog
-                        .get(id)
-                        .is_some_and(|d| d.card_types.contains(&mtg_core::CardType::Dungeon))
-                });
-            }
             let catalog: Arc<dyn CardCatalog> = Arc::new(catalog);
             let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
@@ -415,7 +409,13 @@ pub async fn handle_game_replay_start(
             .replay
             .seat_decks()
             .iter()
-            .flat_map(|d| d.main.iter().chain(&d.commanders).chain(&d.companion))
+            .flat_map(|d| {
+                d.main
+                    .iter()
+                    .chain(&d.commanders)
+                    .chain(&d.companion)
+                    .chain(&d.sideboard)
+            })
             .cloned()
             .collect();
         let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);

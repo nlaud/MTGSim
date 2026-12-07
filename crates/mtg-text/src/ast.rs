@@ -31,6 +31,7 @@ pub enum AdjectiveAst {
     Multicolored,
     Non(Box<AdjectiveAst>),
     Tapped,
+    Stickered,
     Untapped,
     Token,
     Nontoken,
@@ -90,6 +91,7 @@ pub enum HeadNounAst {
     ThoseCreatures,
     SelfToken,
     Commander,
+    GranterToken,
     Subtype(String),
     CompoundOr(Vec<HeadNounAst>),
 }
@@ -130,6 +132,17 @@ pub enum QualifierAst {
     HasAdventure,
     HasOmen,
     HasPrepareSpell,
+    /// "that targets <noun phrase>" or "that targets only <noun phrase>" (rule 115.9).
+    Targets {
+        only: bool,
+        what: Box<NounPhraseAst>,
+    },
+    /// "with a single target", "with two targets" (rule 115.9a).
+    TargetCount(u32),
+    /// "with the same name as this creature" (rule 201.2a).
+    SameName,
+    /// "with a different name than this creature" (rule 201.2c).
+    DifferentName,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -182,6 +195,7 @@ pub enum SubjectAst {
     /// "defending player" (rule 508.5).
     DefendingPlayer,
     SelfToken,
+    GranterToken,
     NounPhrase(Box<NounPhraseAst>),
 }
 
@@ -214,6 +228,8 @@ pub enum ValueAst {
     SpellsCastThisTurn,
     /// "the greatest power among <noun phrase>"
     GreatestPower(Box<NounPhraseAst>),
+    /// "the excess damage dealt this way" (rule 120.4a)
+    ExcessDamage,
     /// "the greatest number of cards an opponent has drawn this turn" (opponents), or "the
     /// number of cards you have drawn this turn".
     CardsDrawnThisTurn {
@@ -233,6 +249,14 @@ pub enum ValueAst {
     CommanderProperty(ObjProperty),
     /// The number of colors in the controller's commander's color identity (rule 903.4).
     CommanderColorIdentityCount,
+    /// "the number of different color pairs among <noun phrase>"
+    ColorPairs(Box<NounPhraseAst>),
+    /// "where X is a number you choose" (rule 107.3f)
+    ChosenX,
+    /// "cards in hand" in "you have three or fewer cards in hand".
+    CardsInHand,
+    /// "the number of unique vowels on that sticker" and similar (rules 123.6d, 123.6e, 123.8a).
+    StickerStat(mtg_ir::sticker::StickerStat),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,6 +275,12 @@ pub enum ManaProductionAst {
         amount: ValueAst,
         mode: ChoiceMode,
     },
+    CouldProduce {
+        filter: NounPhraseAst,
+        any_type: bool,
+    },
+    /// "one mana of either of the circled colors" (rule 207.5).
+    Circled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -273,6 +303,15 @@ pub enum VerbAst {
         target: NounPhraseAst,
         until: Option<mtg_ir::effect::ExileUntil>,
     },
+    /// A sentence that sends excess damage to the controller of the damaged creature (rule 120.4a)
+    ExcessDamageToController,
+    /// "This creature loses this ability and becomes an Aura enchantment with enchant
+    /// creature." (rule 116.2c)
+    BecomeAura,
+    /// "You may pay <cost> to end this effect." (rule 116.2c)
+    EndEffectFor {
+        cost: Vec<CostAst>,
+    },
     DealDamage {
         source: SubjectAst,
         amount: ValueAst,
@@ -291,9 +330,19 @@ pub enum VerbAst {
     DrawRevealDiscardUnlessLand {
         player: SubjectAst,
     },
+    /// "Your life total becomes 7" (rule 119.5).
+    SetLife {
+        player: SubjectAst,
+        value: ValueAst,
+    },
     GainLife {
         player: SubjectAst,
         amount: ValueAst,
+    },
+    /// "put the top N cards of your library into your hand" (rule 121.5)
+    PutTopIntoHand {
+        player: SubjectAst,
+        count: ValueAst,
     },
     /// "mill N cards"
     Mill {
@@ -305,19 +354,52 @@ pub enum VerbAst {
         player: SubjectAst,
         count: ValueAst,
     },
-    /// "return <card noun phrase> from your graveyard to the battlefield / your hand"
+    /// "return <card noun phrase> from your graveyard (or exile) to the battlefield / your hand"
     ReturnFromGraveyard {
         target: NounPhraseAst,
+        from: ZoneKind,
         to: ZoneKind,
         attach_to: Option<NounPhraseAst>,
         combat: Option<CombatEntryAst>,
         transformed: bool,
+        /// "from a graveyard" instead of "from your graveyard".
+        any_graveyard: bool,
     },
     LoseLife {
         player: SubjectAst,
         amount: ValueAst,
     },
+    /// "win the game", "lose the game", "the game is a draw" (rule 104).
+    GameResult {
+        player: SubjectAst,
+        result: mtg_ir::effect::GameResultKind,
+    },
+    /// "create Name": a token known only by its name (rule 111.11).
+    CreateNamedToken {
+        name: String,
+        player: SubjectAst,
+    },
+    /// "reveal a <card> you own from outside the game and put it into your hand" (rule 108.3b).
+    TakeFromOutsideGame {
+        player: SubjectAst,
+        card: NounPhraseAst,
+    },
+    /// `get an emblem with "<ability>"` (rule 114.1).
+    CreateEmblem {
+        player: SubjectAst,
+        abilities: Vec<AbilityAst>,
+    },
+    /// "get a poison counter", "get {E}{E}" (rule 122.1).
+    GivePlayerCounters {
+        player: SubjectAst,
+        counter: mtg_ir::obj_ref::CounterKind,
+        count: ValueAst,
+    },
     CreateToken {
+        /// "legendary" in "create Name, a legendary ... token" (rule 111.9).
+        supertypes: Vec<mtg_ir::card_type::SuperType>,
+        /// "attached to target creature": the target of an Aura token.
+        attach_to: Option<NounPhraseAst>,
         count: ValueAst,
         power: i32,
         toughness: i32,
@@ -335,12 +417,43 @@ pub enum VerbAst {
         counter: CounterKind,
         count: ValueAst,
     },
+    RemoveCounters {
+        target: NounPhraseAst,
+        counter: CounterKind,
+        count: ValueAst,
+    },
+    MoveAllCounters {
+        to: NounPhraseAst,
+    },
+    PutSticker {
+        class: mtg_ir::sticker::StickerClass,
+        target: NounPhraseAst,
+    },
+    MoveCounters {
+        from: NounPhraseAst,
+        to: NounPhraseAst,
+        counter: CounterKind,
+        count: ValueAst,
+    },
     CounterSpell {
         target: NounPhraseAst,
+    },
+    /// "change the target of target spell", "choose new targets for target spell" (rule 115.7).
+    Retarget {
+        target: NounPhraseAst,
+        must_change: bool,
+        limit: mtg_ir::effect::RetargetLimit,
     },
     AddMana {
         player: SubjectAst,
         production: ManaProductionAst,
+    },
+    /// "Spend this mana only to cast Bear spells": limits the mana the sentence before added
+    /// (rule 106.6).
+    SpendManaOnlyOnSpells {
+        spells: NounPhraseAst,
+        /// "This mana can't be spent to cast ..." instead of "Spend this mana only to cast ...".
+        forbid: bool,
     },
     PumpAndKeywords {
         target: NounPhraseAst,
@@ -358,13 +471,6 @@ pub enum VerbAst {
     /// "Exchange the text boxes of <np>." (rule 612.5)
     ExchangeText {
         target: NounPhraseAst,
-    },
-    /// "<np> becomes 0/1 until end of turn" or "<np> has base power and toughness 0/1 until end
-    /// of turn" (rule 613.4b).
-    SetBasePt {
-        target: NounPhraseAst,
-        power: i32,
-        toughness: i32,
     },
     /// "<np> becomes named <Name> [until end of turn]" (rule 612.8).
     SetName {
@@ -551,11 +657,6 @@ pub enum VerbAst {
     BecomeMonarch {
         player: SubjectAst,
     },
-    /// "you get three rad counters" (rule 729.1).
-    GetRadCounters {
-        player: SubjectAst,
-        count: ValueAst,
-    },
     /// "you control target player during that player's next turn" (rule 724.1).
     ControlPlayer {
         player: SubjectAst,
@@ -593,6 +694,8 @@ pub enum VerbAst {
     UnlessPays {
         cost: Vec<CostAst>,
         verb: Box<VerbAst>,
+        /// "You may pay <cost>. If you do, <effect>."
+        if_paid: bool,
     },
     BecomesArtifactCreatureUntilEndOfTurn,
     GainControl {
@@ -684,6 +787,8 @@ pub enum CostAst {
     Untap,
     Mana(ManaCost),
     SacrificeSelf,
+    SacrificeGranter,
+    ExileSelfFromGraveyard,
     Sacrifice(NounPhraseAst),
     PayLife(ValueAst),
     Loyalty(i64),
@@ -696,6 +801,8 @@ pub enum CostAst {
     Disguise(ManaCost),
     Mutate(ManaCost),
     Alternative(ManaCost),
+    PayPlayerCounters(CounterKind, ValueAst),
+    ManaCostOf(Box<NounPhraseAst>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -718,6 +825,30 @@ pub enum AbilityAst {
     CastOnlyAfterUpkeep {
         opponents_turn: bool,
     },
+    /// Opening-hand action (rules 103.5b, 103.6).
+    OpeningHand(OpeningHandAst),
+    /// A color indicator (rules 107.13, 202.2e).
+    ColorIndicator(Vec<mtg_ir::mana::Color>),
+    /// A special action (rules 116.2d, 116.2e).
+    SpecialAction(SpecialActionAst),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpecialActionAst {
+    /// A card that its owner may discard at instant speed (rule 116.2e).
+    DiscardSelf,
+    /// A payment that lets a player ignore the static ability before it (rule 116.2d).
+    IgnorePreviousStatic {
+        cost: Vec<CostAst>,
+        any_player: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpeningHandAst {
+    MulliganExileAndDraw,
+    BeginOnBattlefield,
+    Reveal { effects: Vec<SentenceAst> },
 }
 
 impl AbilityAst {
@@ -832,6 +963,12 @@ pub enum ReplacementKindAst {
         optional: bool,
         cost: Vec<CostAst>,
     },
+    /// "If you tap a permanent for mana, it produces twice as much mana instead."
+    ManaProduction {
+        player: SubjectAst,
+        filter: NounPhraseAst,
+        multiplier: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -879,8 +1016,22 @@ pub enum ContinuousModificationAst {
     SwitchPt,
     AddKeyword(KeywordId),
     RemoveKeyword(KeywordId),
+    CantHaveKeyword(KeywordId),
+    PlayerKeyword(KeywordId),
+    CantBeCountered,
+    CantBeCopied,
+    CastableFromGraveyard,
+    CantGainLife(mtg_ir::continuous::PlayerScope),
+    CantLoseLife(mtg_ir::continuous::PlayerScope),
+    CantDraw(mtg_ir::continuous::PlayerScope),
+    CantDrawMoreThanOne(mtg_ir::continuous::PlayerScope),
+    SpendManaAsAnyColor,
+    RevealFirstDraw,
+    CantHaveCounters(Option<mtg_ir::obj_ref::CounterKind>),
+    DoubleCountersYouPut(Option<mtg_ir::obj_ref::CounterKind>),
     AddAbility(Box<AbilityAst>),
     LoseAllAbilities,
+    HasStickerAbilities,
     AddType(CardType),
     SetType(CardType),
     AddSubtype(String),
@@ -1053,6 +1204,8 @@ pub enum ConditionAst {
     ChoseWord(String),
     /// "you paid as it entered" (rule 607.2g)
     PaidAsEntered,
+    /// "this card is in your graveyard".
+    SourceInZone(ZoneKind),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1103,6 +1256,7 @@ pub enum EventPatternAst {
     DealtDamage {
         target: NounPhraseAst,
         combat_only: bool,
+        excess_only: bool,
     },
     DamagePrevented {
         target: mtg_ir::trigger::DamageTargetFilter,
@@ -1129,6 +1283,7 @@ pub enum EventPatternAst {
     CounterAdded {
         filter: NounPhraseAst,
         counter: Option<CounterKind>,
+        nth: Option<u32>,
     },
     CounterRemoved {
         filter: NounPhraseAst,
@@ -1227,7 +1382,13 @@ pub enum EventPatternAst {
     Proliferate {
         player: mtg_ir::trigger::PlayerFilter,
     },
+    /// "you tap a land for mana"
     TappedForMana {
+        filter: NounPhraseAst,
+        player: mtg_ir::trigger::PlayerFilter,
+    },
+    /// "you reveal an instant card this way"
+    CardRevealed {
         filter: NounPhraseAst,
     },
     AnyOf(Vec<EventPatternAst>),

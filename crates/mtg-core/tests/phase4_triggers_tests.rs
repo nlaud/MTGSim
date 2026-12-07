@@ -286,6 +286,8 @@ fn test_rule_603_3d_legal_target_check() {
         trigger_context: Default::default(),
         qty: Qty::ONE,
         ordered: false,
+        x_value: None,
+        granter: None,
     };
 
     let cat = SimpleCatalog::new();
@@ -325,6 +327,8 @@ fn test_rule_605_1b_mana_triggers() {
         trigger_context: Default::default(),
         qty: Qty::ONE,
         ordered: false,
+        x_value: None,
+        granter: None,
     };
 
     let cat = SimpleCatalog::new();
@@ -842,6 +846,8 @@ fn test_trigger_targeting_player_choice() {
         trigger_context: Default::default(),
         qty: Qty::ONE,
         ordered: false,
+        x_value: None,
+        granter: None,
     };
     game.pending_triggers.push(pt);
 
@@ -913,6 +919,8 @@ fn test_trigger_targeting_autopick_single_choice() {
         trigger_context: Default::default(),
         qty: Qty::ONE,
         ordered: false,
+        x_value: None,
+        granter: None,
     };
     game.pending_triggers.push(pt);
 

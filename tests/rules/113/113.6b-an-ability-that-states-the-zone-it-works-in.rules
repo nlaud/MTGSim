@@ -1,0 +1,52 @@
+rule 113.6b
+rule 113.6m
+rule 113.6k
+title Abilities that state a zone, move the card out of a zone, or trigger from a zone other than the battlefield work there
+
+card "Test Plains" Land - Plains
+card "Test Revenant" {2}{B} Creature - Zombie 2/2: At the beginning of your upkeep, if ~ is in your graveyard, you gain 2 life.
+card "Test Homing Spirit" {1}{B} Creature - Spirit 1/1: At the beginning of your upkeep, you may return ~ from your graveyard to your hand.
+card "Test Herald Spell" {1}{W} Sorcery: When you cast this spell, you gain 3 life.\nYou gain 1 life.
+
+test "an ability that says the card is in the graveyard works while the card is there"
+    given seat 1 graveyard: Test Revenant x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 22
+
+test "that ability does not work when the card is somewhere else"
+    given seat 1 hand: Test Revenant x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 20
+
+test "that ability does not work on the battlefield"
+    given seat 1 battlefield: Test Revenant x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 life is 20
+
+test "an ability that moves its own card out of the graveyard works only in the graveyard"
+    given seat 1 graveyard: Test Homing Spirit x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 accepts the optional effect
+    and all pass
+    then seat 1 hand has Test Homing Spirit
+    and seat 1 graveyard is empty
+
+test "the same ability does not move the card from the hand"
+    given seat 1 hand: Test Homing Spirit x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 hand has Test Homing Spirit
+
+test "a trigger condition that can only happen on the stack works there"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Herald Spell x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald Spell
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 24

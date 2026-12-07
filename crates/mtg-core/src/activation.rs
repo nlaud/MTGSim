@@ -9,8 +9,7 @@ use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::cost::Cost;
 use mtg_ir::effect::Effect;
-use mtg_ir::mana::ManaCost;
-use mtg_ir::mana_production::ManaProduction;
+use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::Value;
 use mtg_ir::{Ability, CardType};
 
@@ -67,6 +66,13 @@ impl Game {
             }
         };
 
+        // An ability that works from the graveyard (rule 113.6j).
+        if self.battlefield.find(group_id).is_none()
+            && self.players[seat].graveyard.find(group_id).is_some()
+        {
+            return self.begin_zone_activation(seat, group_id, ability_index);
+        }
+
         let group = self
             .battlefield
             .find(group_id)
@@ -76,13 +82,16 @@ impl Game {
             return Err(DecisionError::InsufficientQuantity);
         }
 
-        if self.get_card_def(&group.state.kind).is_none() {
+        if !self.has_card_def(&group.state.kind) {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        let abilities = self.abilities_in_play(&group);
-        let ability = abilities
-            .get(ability_index)
+        let (ability, granter_id) = self
+            .ability_with_granter(&group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
+        // What the ability means by its granter, until its costs fix the object (rule 201.5a).
+        let granter = granter_id
+            .filter(|_| crate::granter::names_granter(&ability))
+            .map(|id| self.granter_of_source(id));
         let Ability::Activated {
             costs,
             effects,
@@ -117,7 +126,10 @@ impl Game {
         if self.begin_activation_sacrifice(seat, group_id, &costs, again.clone(), asker)? {
             return Ok(());
         }
-        if self.begin_activation_crew(seat, group_id, &costs, again)? {
+        if self.begin_activation_crew(seat, group_id, &costs, again.clone())? {
+            return Ok(());
+        }
+        if self.begin_activation_discard(seat, &costs, again)? {
             return Ok(());
         }
 
@@ -127,84 +139,6 @@ impl Game {
             checkpoint.decision_log = Vec::new();
             self.cast_checkpoint = Some(Box::new(checkpoint));
 
-            let mut targets = Vec::new();
-            for eff in &effects {
-                if let Some(spec) = eff.target_spec() {
-                    targets.push(spec.clone());
-                }
-            }
-            let targets = self.expand_target_slots(seat, targets);
-
-            if !targets.is_empty() {
-                let mut legal_choices = Vec::new();
-                for spec in &targets {
-                    legal_choices.push(self.get_legal_target_choices_from(
-                        seat,
-                        &spec.filter,
-                        Some(group_id),
-                    ));
-                }
-                let pending_act = PendingActivation {
-                    source_group_id: group_id,
-                    ability_index,
-                    qty: qty.clone(),
-                    ability: ability.clone(),
-                    source_snapshot: ObjectSnapshot {
-                        old_group_id: group_id,
-                        state: group.state.clone(),
-                        zone: ZoneId::Battlefield,
-                        types: None,
-                    },
-                    chosen_modes: Vec::new(),
-                    x_value: None,
-                };
-                let asker = self.ability_asker(
-                    &pending_act.source_snapshot.state,
-                    &pending_act.ability,
-                    &[],
-                );
-                self.pending_cast = Some(PendingCast {
-                    seat,
-                    spell_group_id: group_id,
-                    chosen_targets: Vec::new(),
-                    chosen_modes: Vec::new(),
-                    x_value: None,
-                    is_flashback: false,
-                    kicker_paid: false,
-                    sacrifice_done: false,
-                    modes_chosen: false,
-                    alternative_cost: None,
-                    cost: ManaCost::default(),
-                    activation: Some(pending_act),
-                    face_index: None,
-                    is_fused: false,
-                    is_prototyped: false,
-                    division: Vec::new(),
-                    face_down: false,
-                    mutate: false,
-                });
-                let request = self.targets_request(
-                    seat,
-                    group_id,
-                    targets,
-                    legal_choices,
-                    true,
-                    crate::target_choice::Asker {
-                        source_name: asker.source_name,
-                        text: asker.text,
-                    },
-                );
-                self.pending_request = Some(request);
-                self.decision_log.push(Decision::ActivateAbility {
-                    group_id,
-                    ability_index,
-                    qty,
-                    color_choices,
-                });
-                return Ok(());
-            }
-
-            // No targets: pay cost and move to stack
             let pending_act = PendingActivation {
                 source_group_id: group_id,
                 ability_index,
@@ -218,28 +152,13 @@ impl Game {
                 },
                 chosen_modes: Vec::new(),
                 x_value: None,
+                granter,
             };
             self.pending_cast = Some(PendingCast {
-                seat,
-                spell_group_id: group_id,
-                chosen_targets: Vec::new(),
-                chosen_modes: Vec::new(),
-                x_value: None,
-                is_flashback: false,
-                kicker_paid: false,
-                sacrifice_done: false,
-                modes_chosen: false,
-                alternative_cost: None,
-                cost: ManaCost::default(),
                 activation: Some(pending_act),
-                face_index: None,
-                is_fused: false,
-                is_prototyped: false,
-                division: Vec::new(),
-                face_down: false,
-                mutate: false,
+                ..PendingCast::new(seat, group_id)
             });
-            self.finish_activation(seat, group_id, ability_index, qty.clone(), Vec::new())?;
+            self.advance_cast(seat)?;
             self.decision_log.push(Decision::ActivateAbility {
                 group_id,
                 ability_index,
@@ -267,6 +186,15 @@ impl Game {
                             let options = self.commander_mana_options(seat);
                             let total = &self.eval_context_value(amount, &context) * &qty;
                             validate_color_choices(choices, &options, &total, *mode)?;
+                        }
+                        ManaProduction::Circled => {
+                            let options = self.circled_colors(group_id);
+                            validate_color_choices(choices, &options, &qty, ChoiceMode::Same)?;
+                        }
+                        ManaProduction::CouldProduce { filter, any_type } => {
+                            let options =
+                                self.mana_types_could_produce(seat, group_id, filter, *any_type);
+                            validate_color_choices(choices, &options, &qty, ChoiceMode::Same)?;
                         }
                         ManaProduction::Fixed(_) | ManaProduction::ChosenColor { .. } => {}
                     }
@@ -296,8 +224,9 @@ impl Game {
         // Pay costs
         let mut sacrificed = false;
         let mut tapped_for_cost = false;
+        let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
-        for cost in costs {
+        for cost in costs.clone() {
             match cost {
                 Cost::Tap => {
                     split_group.state.tapped = true;
@@ -305,6 +234,14 @@ impl Game {
                 }
                 Cost::SacrificeSelf => {
                     sacrificed = true;
+                }
+                Cost::SacrificeGranter => {
+                    if qty != Qty::ONE || !self.can_sacrifice_granter(seat, granter_id) {
+                        return Err(DecisionError::InvalidDecision(
+                            "Cannot sacrifice the object that granted the ability".to_string(),
+                        ));
+                    }
+                    sacrifices_granter = true;
                 }
                 Cost::Sacrifice { filter, count } => {
                     let chosen = self.take_sacrifice_choice(seat, group_id, &filter, &count)?;
@@ -318,7 +255,7 @@ impl Game {
                                     "Insufficient life to pay cost".to_string(),
                                 ));
                             }
-                            self.players[seat].life -= q;
+                            self.pay_life(seat, &q);
                         }
                     } else {
                         return Err(DecisionError::InvalidDecision(
@@ -368,6 +305,12 @@ impl Game {
                         qty: Qty::ONE,
                     });
                 }
+                Cost::Untap => {
+                    split_group.state.tapped = false;
+                }
+                Cost::PayPlayerCounters { kind, count } => {
+                    self.pay_player_counters_cost(seat, kind, &count)?;
+                }
                 Cost::DiscardCard(_)
                 | Cost::Kicker(_)
                 | Cost::Flashback(_)
@@ -375,7 +318,9 @@ impl Game {
                 | Cost::Mutate(_)
                 | Cost::Megamorph(_)
                 | Cost::Disguise(_)
-                | Cost::Station => {}
+                | Cost::Station
+                | Cost::ExileSelfFromGraveyard
+                | Cost::ManaCostOf(_) => {}
             }
         }
 
@@ -389,25 +334,50 @@ impl Game {
                 kind: crate::events::GameEventKind::BecomesTapped { object: source_now },
                 qty: qty.clone(),
             });
-            if is_mana_ability {
-                self.game_events.push(crate::events::GameEvent {
-                    kind: crate::events::GameEventKind::TappedForMana { object: source_now },
-                    qty: qty.clone(),
-                });
-            }
         }
+        // A permanent can grant an ability to itself, and then it is the source as it is now.
+        let mut granter = match granter {
+            Some(g) if g.group == group_id => Some(crate::granter::Granter {
+                group: source_now,
+                zone: ZoneId::Battlefield,
+            }),
+            other => self.bind_granter(other, &effects),
+        };
+        let mark = self.granter_move_mark(granter);
         for (gid, q) in sacrifices {
             self.sacrifice_permanent(gid, &q);
+        }
+        if sacrifices_granter && let Some(g) = granter {
+            self.sacrifice_permanent(g.group, &Qty::ONE);
         }
         if sacrificed {
             self.sacrifice_permanent(source_now, &qty);
         }
+        self.follow_granter(&mut granter, mark);
 
         // If mana ability: resolve immediately
         let mut color_request = None;
         if is_mana_ability {
-            let context = self.ability_context(group_id, &source_state);
+            let mut context = self.ability_context(group_id, &source_state);
+            context.granter = granter;
+            let pool_before = self.players[seat].mana_pool.total();
+            let pool_snapshot = self.players[seat].mana_pool.clone();
+            let snow_source = self.is_snow_permanent(&crate::object::Group::new(
+                group_id,
+                qty.clone(),
+                source_state.clone(),
+            ));
             for eff in &effects {
+                if let Effect::AddRestrictedMana {
+                    mana: ManaProduction::Fixed(cost),
+                    restriction,
+                    ..
+                } = eff
+                {
+                    self.players[seat]
+                        .mana_pool
+                        .add_cost_restricted_times(cost, &qty, restriction);
+                }
                 if let Effect::AddMana { mana, .. } = eff {
                     match mana {
                         ManaProduction::Fixed(cost) => {
@@ -422,6 +392,41 @@ impl Game {
                             {
                                 let total = &self.eval_context_value(amount, &context) * &qty;
                                 self.players[seat].mana_pool.add(mana_color, &total);
+                            }
+                        }
+                        ManaProduction::Circled => {
+                            let options = self.circled_colors(group_id);
+                            if let Some(ref choices) = color_choices {
+                                for (col, q) in choices {
+                                    self.players[seat].mana_pool.add(*col, q);
+                                }
+                            } else if let [only] = options.as_slice() {
+                                self.players[seat].mana_pool.add(*only, &qty);
+                            } else if !options.is_empty() {
+                                color_request = Some(DecisionRequest::ChooseColorChoice {
+                                    seat,
+                                    options,
+                                    amount: qty.clone(),
+                                    mode: ChoiceMode::Same,
+                                });
+                            }
+                        }
+                        ManaProduction::CouldProduce { filter, any_type } => {
+                            let options =
+                                self.mana_types_could_produce(seat, group_id, filter, *any_type);
+                            if let Some(ref choices) = color_choices {
+                                for (col, q) in choices {
+                                    self.players[seat].mana_pool.add(*col, q);
+                                }
+                            } else if let [only] = options.as_slice() {
+                                self.players[seat].mana_pool.add(*only, &qty);
+                            } else if !options.is_empty() {
+                                color_request = Some(DecisionRequest::ChooseColorChoice {
+                                    seat,
+                                    options,
+                                    amount: qty.clone(),
+                                    mode: ChoiceMode::Same,
+                                });
                             }
                         }
                         ManaProduction::Flexible {
@@ -468,6 +473,28 @@ impl Game {
                         }
                     }
                 }
+            }
+            if snow_source {
+                let added = &self.players[seat].mana_pool.total() - &pool_before;
+                self.players[seat].mana_pool.snow += &added;
+            }
+            // The mana is what the ability added: it goes through replacement effects and tells
+            // abilities that look for a permanent tapped for mana (rules 106.12a and 106.12b).
+            let (mana, snow) =
+                crate::mana_pool::pool_difference(&pool_snapshot, &self.players[seat].mana_pool);
+            self.players[seat].mana_pool = pool_snapshot;
+            let tap = crate::mana_payment::ManaSourceTap {
+                source: source_now,
+                tapped: if costs.contains(&Cost::Tap) {
+                    qty.clone()
+                } else {
+                    Qty::ZERO
+                },
+                snow: snow_source,
+            };
+            self.produce_mana(seat, &tap, mana, snow);
+            if color_request.is_some() {
+                self.color_choice_source = Some(tap);
             }
         }
 

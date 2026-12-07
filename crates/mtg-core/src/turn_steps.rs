@@ -27,55 +27,20 @@ impl Game {
                 let cards = cards.clone();
                 self.validate_hand_picks(seat, &card_ids, &cards, count)?;
 
-                let mut card_identifiers = Vec::new();
-                for &gid in &card_ids {
-                    let g = self.players[seat]
-                        .hand
-                        .find(gid)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-                    let cid = match &g.state.kind {
-                        ObjectKind::Card(id) => id.clone(),
-                        ObjectKind::Token(t) => t.name.clone(),
-                        ObjectKind::Ability(ab) => ab
-                            .source_card_id
-                            .clone()
-                            .unwrap_or_else(|| "Ability".to_string()),
-                    };
-                    card_identifiers.push(cid);
+                // Discarding to pay an activation's cost goes on with the activation.
+                if let Some((activation, prior_request)) = self.pending_activation.take() {
+                    self.activation_discard = Some(card_ids.clone());
+                    self.pending_request = Some(prior_request);
+                    let result = self.submit(activation);
+                    if result.is_err() {
+                        self.activation_discard = None;
+                        return result;
+                    }
+                    self.decision_log.push(Decision::Discard { card_ids });
+                    return Ok(());
                 }
-
-                for &gid in &card_ids {
-                    let new_split_id = self.gen_group_id();
-                    let split_group = self.players[seat]
-                        .hand
-                        .split_off(gid, &Qty::ONE, new_split_id)
-                        .ok_or(DecisionError::ObjectNotFound(gid.0))?;
-
-                    self.lki
-                        .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
-                    let new_gid = self.gen_group_id();
-                    self.note_graveyard_entry(seat, &split_group.state, &Qty::ONE);
-                    self.players[seat].graveyard.push_top(Group::new(
-                        new_gid,
-                        Qty::ONE,
-                        split_group.state,
-                    ));
-                }
-
-                for &gid in &card_ids {
-                    self.game_events.push(GameEvent {
-                        kind: GameEventKind::Discard {
-                            player: seat,
-                            card: Some(gid),
-                        },
-                        qty: Qty::ONE,
-                    });
-                }
+                self.discard_hand_cards(seat, &card_ids)?;
                 self.decision_log.push(Decision::Discard { card_ids });
-                self.log_events.push(LogEvent::Discard {
-                    seat,
-                    card_ids: card_identifiers,
-                });
                 if self.pending_resolution.is_some() {
                     // The spell or ability that made the player discard goes on.
                     self.pending_request = None;
@@ -465,6 +430,7 @@ impl Game {
             g.state.triggers_this_turn.clear();
         }
         self.next_spell_effects.clear();
+        self.ignored_statics.clear();
         self.delayed_triggers.retain(|dt| !dt.until_end_of_turn);
         self.granted_triggers.retain(|gt| !gt.until_end_of_turn);
         self.battlefield.merge_equal_unpinned();
@@ -505,6 +471,7 @@ impl Game {
             p.spells_cast_this_turn = 0;
             p.cards_drawn_this_turn = 0;
             p.tally = crate::player_stats::TurnTally::default();
+            p.revealed_draw_cards.clear();
         }
 
         // Turn transition
@@ -567,5 +534,61 @@ impl Game {
             active_player: self.active_player,
         });
         None
+    }
+}
+
+impl Game {
+    /// Moves the chosen cards from a hand to the graveyard as a discard (rule 701.9).
+    pub(crate) fn discard_hand_cards(
+        &mut self,
+        seat: usize,
+        card_ids: &[crate::object::GroupId],
+    ) -> Result<(), DecisionError> {
+        let mut card_identifiers = Vec::new();
+        for &gid in card_ids {
+            let g = self.players[seat]
+                .hand
+                .find(gid)
+                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+            let cid = match &g.state.kind {
+                ObjectKind::Card(id) => id.clone(),
+                ObjectKind::Token(t) => t.name.clone(),
+                ObjectKind::Ability(ab) => ab
+                    .source_card_id
+                    .clone()
+                    .unwrap_or_else(|| "Ability".to_string()),
+            };
+            card_identifiers.push(cid);
+        }
+
+        for &gid in card_ids {
+            let new_split_id = self.gen_group_id();
+            let split_group = self.players[seat]
+                .hand
+                .split_off(gid, &Qty::ONE, new_split_id)
+                .ok_or(DecisionError::ObjectNotFound(gid.0))?;
+
+            self.lki
+                .record(gid, split_group.state.clone(), ZoneId::Hand(seat));
+            let new_gid = self.gen_group_id();
+            self.players[seat]
+                .graveyard
+                .push_top(Group::new(new_gid, Qty::ONE, split_group.state));
+        }
+
+        for &gid in card_ids {
+            self.game_events.push(GameEvent {
+                kind: GameEventKind::Discard {
+                    player: seat,
+                    card: Some(gid),
+                },
+                qty: Qty::ONE,
+            });
+        }
+        self.log_events.push(LogEvent::Discard {
+            seat,
+            card_ids: card_identifiers,
+        });
+        Ok(())
     }
 }

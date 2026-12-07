@@ -14,9 +14,12 @@ import type { GroupId } from "./GroupId";
 import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { ManaPool } from "./ManaPool";
+import type { OutsideCardOption } from "./OutsideCardOption";
 import type { PriorityAction } from "./PriorityAction";
 import type { Qty } from "./Qty";
 import type { ReplacementOption } from "./ReplacementOption";
+import type { StickerDef } from "./StickerDef";
+import type { StickerOption } from "./StickerOption";
 import type { TargetChoice } from "./TargetChoice";
 import type { TargetSpec } from "./TargetSpec";
 import type { TriggerGroupView } from "./TriggerGroupView";
@@ -25,7 +28,12 @@ import type { ZoneId } from "./ZoneId";
 /**
  * A request from the engine for a player to make a choice.
  */
-export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, 
+export type DecisionRequest = { "kind": "mulligan", seat: number, mulliganCount: number, 
+/**
+ * Cards in this seat's opening hand that may exile the hand and draw that many cards
+ * any time a mulligan could be taken (rule 103.5b).
+ */
+exileAndDrawCards?: Array<GroupId>, } | { "kind": "londonMulliganBottom", seat: number, count: number, cards: Array<GroupId>, } | { "kind": "openingHandActions", seat: number, cards: Array<GroupId>, } | { "kind": "priority", seat: number, actions: Array<PriorityAction>, 
 /**
  * The cards in the hand, and the cards outside it the seat has a way to cast, that are
  * not in `actions`, each with the reason, so the table can say why a click on one does
@@ -162,7 +170,7 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
+text: string, } | { "kind": "chooseOutsideGameCard", seat: number, cards: Array<OutsideCardOption>, } | { "kind": "revealDrawnCard", seat: number, group: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
 /**
  * Whether the player may cancel (undo the cast) instead of choosing.
  */
@@ -196,7 +204,7 @@ text: string, } | { "kind": "chooseLegend", seat: number, name: string, options:
 /**
  * The card id of each of `cards`, so a client can show what they are.
  */
-cardIds: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
+cardIds: Array<string>, } | { "kind": "chooseSticker", seat: number, options: Array<StickerOption>, } | { "kind": "chooseStickerTarget", seat: number, sticker: StickerDef, candidates: Array<GroupId>, } | { "kind": "chooseStickerPosition", seat: number, sticker: StickerDef, object: GroupId, names: Array<string>, } | { "kind": "chooseCommandZone", seat: number, object: GroupId, 
 /**
  * Which commander it is.
  */

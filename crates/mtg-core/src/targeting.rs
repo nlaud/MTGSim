@@ -8,16 +8,55 @@ use mtg_ir::target::TargetFilter;
 use mtg_ir::{CardType, Filter};
 
 impl Game {
-    pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
-        let chars = self.compute_characteristics(group);
+    fn source_name_key(&self, source_id: GroupId) -> Option<String> {
+        if let Some(g) = self.battlefield.find(source_id) {
+            return self.compute_characteristics(g).name_key();
+        }
+        if let Some(g) = self.stack.find(source_id) {
+            return crate::continuous::ComputedCharacteristics::from_base(
+                &g.state,
+                self.catalog.as_ref(),
+            )
+            .name_key();
+        }
+        self.lki.get(source_id).and_then(|snap| {
+            crate::continuous::ComputedCharacteristics::from_base(
+                &snap.state,
+                self.catalog.as_ref(),
+            )
+            .name_key()
+        })
+    }
+
+    /// Whether an object with these characteristics matches a filter, as an ability of `source`
+    /// that `viewer` controls sees it.
+    pub(crate) fn chars_match(
+        &self,
+        chars: &crate::continuous::ComputedCharacteristics,
+        group: &Group,
+        filter: &Filter,
+        source: GroupId,
+        viewer: usize,
+    ) -> bool {
+        let source_name = if source == group.id {
+            chars.name_key()
+        } else {
+            self.source_name_key(source)
+        };
         crate::layers::chars_match_filter(
-            &chars,
+            chars,
             group,
             filter,
-            group.id,
+            source,
+            source_name.as_deref(),
             viewer,
             &self.battlefield.groups,
         )
+    }
+
+    pub fn matches_filter_static(&self, group: &Group, filter: &Filter, viewer: usize) -> bool {
+        let chars = self.compute_characteristics(group);
+        self.chars_match(&chars, group, filter, group.id, viewer)
     }
 
     pub fn matches_static_ability_filter(
@@ -28,14 +67,30 @@ impl Game {
         viewer: usize,
     ) -> bool {
         let chars = self.compute_characteristics(group);
-        crate::layers::chars_match_filter(
-            &chars,
-            group,
-            filter,
-            source_id,
-            viewer,
-            &self.battlefield.groups,
-        )
+        self.chars_match(&chars, group, filter, source_id, viewer)
+    }
+
+    /// How many permanents of the pile `source` have a static ability with this filter that
+    /// affects one permanent of `group`. For a permanent of that same pile, the rest of the pile
+    /// are other permanents.
+    pub(crate) fn static_copies_on(
+        &self,
+        group: &Group,
+        filter: &Filter,
+        source: &Group,
+        viewer: usize,
+    ) -> u32 {
+        let hits = |id| self.matches_static_ability_filter(group, filter, id, viewer);
+        let pile = source.copies() as u32;
+        if group.id != source.id {
+            return if hits(source.id) { pile } else { 0 };
+        }
+        let others = if pile > 1 && hits(crate::layers::ANOTHER_OF_PILE) {
+            pile - 1
+        } else {
+            0
+        };
+        u32::from(hits(source.id)) + others
     }
 
     /// Evaluates a filter against one object, including mana value, power and toughness
@@ -51,6 +106,22 @@ impl Game {
             Filter::DealtDamageThisTurn => state.marked_damage > 0,
             // Needs the source that chose; callers that know it use `chars_match_filter`.
             Filter::ChosenColor | Filter::CreatedWithSource => false,
+            Filter::Stickered => !state.stickers.is_empty(),
+            // Compared with the object the ability is on, where that object is known.
+            Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => true,
+            // What a spell or ability targets, as it was chosen (rule 115.9).
+            Filter::TargetCount(n) => state.targets.len() == *n as usize,
+            Filter::Targets(inner) => state
+                .targets
+                .iter()
+                .any(|t| self.target_matches_filter(t, inner, viewer)),
+            Filter::TargetsOnly(inner) => {
+                !state.targets.is_empty()
+                    && state
+                        .targets
+                        .iter()
+                        .all(|t| self.target_matches_filter(t, inner, viewer))
+            }
             Filter::ControlledByPlayer(p) => state.controller.0 == *p,
             Filter::OwnedByPlayer(p) => state.owner.0 == *p,
             Filter::Token => matches!(state.kind, ObjectKind::Token(_)),
@@ -134,6 +205,24 @@ impl Game {
         }
     }
 
+    /// Whether a chosen target is an object that matches the filter now, or a player when the
+    /// filter names no object kind (rule 115.9b).
+    fn target_matches_filter(&self, target: &TargetChoice, filter: &Filter, viewer: usize) -> bool {
+        match target {
+            TargetChoice::Object(gid) => self
+                .battlefield
+                .find(*gid)
+                .map(|g| self.state_matches_filter(&g.state, filter, viewer))
+                .or_else(|| {
+                    self.stack
+                        .find(*gid)
+                        .map(|g| self.state_matches_filter(&g.state, filter, viewer))
+                })
+                .unwrap_or(false),
+            TargetChoice::Player(_) => matches!(filter, Filter::And(parts) if parts.is_empty()),
+        }
+    }
+
     pub fn get_legal_target_choices(
         &self,
         seat: usize,
@@ -205,6 +294,17 @@ impl Game {
                     }
                 }
             }
+            TargetFilter::CardInAnyGraveyard(f) => {
+                for p in &self.players {
+                    for g in &p.graveyard.runs {
+                        if matches!(g.state.kind, ObjectKind::Card(_))
+                            && self.state_matches_filter(&g.state, f, seat)
+                        {
+                            choices.push(TargetChoice::Object(g.id));
+                        }
+                    }
+                }
+            }
             TargetFilter::Spell(f) => {
                 // A spell on the stack, not an ability, and never the spell that targets
                 // (rule 115.5).
@@ -248,6 +348,11 @@ impl Game {
                 }
             }
         }
+        // A player with hexproof or shroud can't be chosen (rule 113.1b).
+        choices.retain(|c| match c {
+            TargetChoice::Player(p) => !self.player_untargetable_by(p.0, seat),
+            TargetChoice::Object(_) => true,
+        });
         choices
     }
 }

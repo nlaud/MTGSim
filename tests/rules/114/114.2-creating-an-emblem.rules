@@ -1,0 +1,46 @@
+rule 114.2
+rule 114.3
+rule 114.4
+rule 109.4c
+rule 113.6p
+title A player gets an emblem that they own and control, it has only abilities, and its abilities work in the command zone
+
+card "Test Plains" Land - Plains
+card "Test Banner" {W} Sorcery: You get an emblem with "Creatures you control get +1/+1."
+card "Test Dawn Pledge" {W} Sorcery: You get an emblem with "Whenever you cast a spell, you gain 1 life."
+card "Test Sweep" {W} Sorcery: Destroy all creatures.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "a static ability of an emblem works while the emblem is in the command zone"
+    given seat 1 battlefield: Test Plains x1, Test Bear x1
+    and seat 1 hand: Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and seat 1 pays automatically
+    and all pass
+    then Test Bear is 3/3
+
+test "an emblem is not a permanent, so destroying everything on the battlefield does not remove it"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Banner x1, Test Sweep x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Plains x2
+
+test "a triggered ability of an emblem triggers from the command zone"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Dawn Pledge x1, Test Banner x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Dawn Pledge
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Banner
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21

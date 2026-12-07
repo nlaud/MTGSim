@@ -1,0 +1,19 @@
+rule 119.1
+rule 119.1c
+rule 119.1d
+title Commander games start at forty life, and brawl games at twenty-five or thirty
+
+test "a commander game starts at 40 life"
+    given the format is commander
+    then seat 1 life is 40
+    and seat 2 life is 40
+
+test "a two player brawl game starts at 25 life"
+    given the format is brawl
+    then seat 1 life is 25
+
+test "a multiplayer brawl game starts at 30 life"
+    given seat 3 life: 1
+    given the format is brawl
+    then seat 1 life is 30
+    and seat 3 life is 30

@@ -34,7 +34,7 @@ export const CARD = {
   duet: 47,
   surge: 48,
   flare: 49,
-  splittingFlare: 85,
+  splittingFlare: 408,
   altar: 50,
   seizure: 51,
   purge: 52,
@@ -82,7 +82,7 @@ export const CARD = {
   rollBooster: 311,
   maskling: 500,
   trainee: 501,
-  levelBanner: 502,
+  pennant: 502,
   epic: 503,
   hound: 504,
   hunter: 505,
@@ -97,11 +97,30 @@ export const CARD = {
   gnawer: 514,
   mutant: 515,
   vanishing: 516,
+  leyline: 460,
+  powder: 461,
+  herald: 87,
+  venom: 88,
+  beacon: 89,
+  pledge: 450,
+  wish: 451,
+  mourner: 452,
+  whelp: 453,
+  ogre: 454,
+  seer: 455,
+  study: 456,
+  stamper: 457,
+  mutt: 458,
   mountain: 17,
   forest: 18,
   unsupportedLand: 91,
   notLegal: 92,
 } as const;
+
+/** The printing id of a table card: `CARD.clone` gives ab1e0000-0000-0000-0000-000000000058. */
+export function printingOf(number: number): string {
+  return `ab1e0000-0000-0000-0000-${number.toString().padStart(12, '0')}`;
+}
 
 export async function takeScreenshot(page: Page, filename: string) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });

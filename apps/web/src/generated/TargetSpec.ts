@@ -9,4 +9,8 @@ export type TargetSpec = { filter: TargetFilter, count: number,
 /**
  * Who picks this target; an opponent when the text says "of an opponent's choice".
  */
-chooser: TargetChooser, };
+chooser: TargetChooser, 
+/**
+ * "Up to N targets": each slot may stay empty, even all of them (rule 115.6).
+ */
+upTo?: boolean, };

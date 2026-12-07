@@ -19,6 +19,24 @@ struct OutsideHandCast {
 }
 
 impl Game {
+    /// Whether the seat controls a legendary creature or a legendary planeswalker (rule 205.4e).
+    fn controls_legendary_creature_or_walker(&self, seat: usize) -> bool {
+        self.battlefield.groups.iter().any(|g| {
+            g.state.controller.0 == seat && {
+                let chars = self.compute_characteristics(g);
+                chars
+                    .supertypes
+                    .contains(&mtg_ir::card_type::SuperType::Legendary)
+                    && (chars
+                        .card_types
+                        .contains(&mtg_ir::card_type::CardType::Creature)
+                        || chars
+                            .card_types
+                            .contains(&mtg_ir::card_type::CardType::Planeswalker))
+            }
+        })
+    }
+
     /// Why playing a land is not legal now, or None when it is (rule 305.1).
     fn land_play_blocker(&self, seat: usize) -> Option<CastBlock> {
         let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
@@ -118,9 +136,20 @@ impl Game {
             }
         }
 
+        // A legendary instant or sorcery can only be cast by a player who controls a
+        // legendary creature or a legendary planeswalker (rule 205.4e).
+        if face
+            .supertypes
+            .contains(&mtg_ir::card_type::SuperType::Legendary)
+            && (face.is_instant() || face.is_sorcery())
+            && !self.controls_legendary_creature_or_walker(seat)
+        {
+            return Some(CastBlock::NeedsLegend);
+        }
+
         let can_afford = costs.iter().any(|cost| {
             let total_cost = self.compute_spell_cost(seat, cost, Some(card_id), 0, None);
-            self.can_afford(seat, &total_cost)
+            self.can_afford_spell(seat, &total_cost, Some(card_id))
         });
         if !can_afford {
             return Some(CastBlock::NotEnoughMana);
@@ -157,6 +186,11 @@ impl Game {
             {
                 return Some(CastBlock::CannotPayCost);
             }
+            if let Cost::PayLife(Value::Fixed(q)) = cost
+                && !self.can_pay_life(seat, q)
+            {
+                return Some(CastBlock::CannotPayCost);
+            }
         }
         None
     }
@@ -171,7 +205,7 @@ impl Game {
             if group.state.owner.0 == seat
                 && group.state.on_an_adventure
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && def.layout == mtg_ir::CardLayout::Adventure
             {
                 let face = def.faces.first().unwrap_or(&def.face).clone();
@@ -241,7 +275,7 @@ impl Game {
             if group.state.owner.0 == seat
                 && let Some(commander) = group.state.commander
                 && let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(cost) = def.face.mana_cost.as_ref()
             {
@@ -297,9 +331,38 @@ impl Game {
                 });
             }
         }
+        // A card that says it may be cast from the graveyard (rule 113.6f).
         for group in &self.players[seat].graveyard.runs {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
+                && !def.is_land()
+                && let Some(cost) = def.face.mana_cost.as_ref()
+                && def.face.abilities.iter().any(|a| match a {
+                    Ability::Static(sa) => {
+                        sa.modifications.iter().any(|m| {
+                            matches!(
+                                m,
+                                mtg_ir::continuous::ContinuousModification::CastableFromGraveyard
+                            )
+                        }) && sa
+                            .condition
+                            .as_ref()
+                            .is_none_or(|c| self.eval_condition(c, seat))
+                    }
+                    _ => false,
+                })
+            {
+                cards.push(OutsideHandCast {
+                    group_id: group.id,
+                    card_id: card_id.clone(),
+                    face: def.face.clone(),
+                    costs: vec![cost.clone()],
+                });
+            }
+        }
+        for group in &self.players[seat].graveyard.runs {
+            if let ObjectKind::Card(ref card_id) = group.state.kind
+                && let Some(def) = self.catalog.peek(card_id)
                 && !def.is_land()
                 && let Some(flashback) = def.face.alternative_costs.iter().find_map(|c| match c {
                     Cost::Flashback(mc) => Some(mc.clone()),
@@ -355,6 +418,14 @@ impl Game {
         }
         // The companion waits outside the game to be taken (rule 116.2g).
         ids.extend(self.waiting_companion(seat));
+        // A card in the graveyard whose ability works from there (rule 113.6j).
+        for action in self.graveyard_activation_actions(seat) {
+            if let PriorityAction::ActivateAbility { group_id, .. } = action
+                && !ids.contains(&group_id)
+            {
+                ids.push(group_id);
+            }
+        }
         ids
     }
 
@@ -380,7 +451,7 @@ impl Game {
             let ObjectKind::Card(ref card_id) = group.state.kind else {
                 continue;
             };
-            let Some(def) = self.catalog.get(card_id) else {
+            let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
             let faces: Vec<&CardFace> = if def.faces.is_empty() {
@@ -446,7 +517,7 @@ impl Game {
         if self.land_play_blocker(seat).is_none() {
             for group in &self.players[seat].hand.groups {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
-                    && let Some(def) = self.catalog.get(card_id)
+                    && let Some(def) = self.catalog.peek(card_id)
                 {
                     let can_play_land = def.is_land() || def.faces.iter().any(|f| f.is_land());
                     if can_play_land {
@@ -472,7 +543,7 @@ impl Game {
         // 2. Cast Spell (rule 601.2)
         for group in &self.players[seat].hand.groups {
             if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
+                && let Some(def) = self.catalog.peek(card_id)
             {
                 let faces_to_check: Vec<&CardFace> = if def.faces.is_empty() {
                     vec![&def.face]
@@ -525,13 +596,15 @@ impl Game {
         // 2d. Special actions: unlocking a door and turning a permanent face up.
         actions.extend(self.unlock_actions(seat));
         actions.extend(self.face_up_actions(seat));
+        // 2d. Special actions of cards and permanents (rules 116.2d, 116.2e).
+        actions.extend(self.special_action_choices(seat));
 
         // 3. Activate non-mana ability (rule 602, 606)
         for group in &self.battlefield.groups {
             if self.effective_controller(group) != seat {
                 continue;
             }
-            if self.get_card_def(&group.state.kind).is_none() {
+            if !self.has_card_def(&group.state.kind) {
                 continue;
             }
             for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
@@ -633,6 +706,13 @@ impl Game {
                             }
                         }
                         Cost::SacrificeSelf => {}
+                        Cost::SacrificeGranter => {
+                            let granter = self.compute_characteristics(group).ability_granter(idx);
+                            if !self.can_sacrifice_granter(seat, granter) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
                         Cost::Sacrifice { filter, count } => {
                             if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                 can_pay = false;
@@ -647,11 +727,7 @@ impl Game {
                             if matches!(
                                 val,
                                 Value::Fixed(_) | Value::CommanderColorIdentityCount(_)
-                            ) && (self.players[seat].life < q
-                                || self.event_is_prohibited(
-                                    mtg_ir::replacement::ProhibitedEvent::PayLife,
-                                    seat,
-                                ))
+                            ) && !self.can_pay_life(seat, &q)
                             {
                                 can_pay = false;
                                 break;
@@ -695,6 +771,18 @@ impl Game {
                                 break;
                             }
                         }
+                        Cost::Untap => {
+                            if !self.can_pay_untap_cost(group) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
+                        Cost::PayPlayerCounters { kind, count } => {
+                            if !self.can_pay_player_counters_cost(seat, *kind, count) {
+                                can_pay = false;
+                                break;
+                            }
+                        }
                         Cost::DiscardCard(val) => {
                             let req = match val {
                                 Value::Fixed(q) => q.to_i64().unwrap_or(0).max(0) as usize,
@@ -721,7 +809,9 @@ impl Game {
                         | Cost::Morph(_)
                         | Cost::Mutate(_)
                         | Cost::Megamorph(_)
-                        | Cost::Disguise(_) => {
+                        | Cost::Disguise(_)
+                        | Cost::ManaCostOf(_)
+                        | Cost::ExileSelfFromGraveyard => {
                             can_pay = false;
                             break;
                         }
@@ -743,11 +833,14 @@ impl Game {
                 actions.push(PriorityAction::ActivateAbility {
                     group_id: group.id,
                     ability_index: idx,
-                    qty: group.qty.clone(),
+                    qty: activation_qty(costs, group),
                     is_mana_ability: false,
                 });
             }
         }
+
+        // 3b. Abilities of cards in the graveyard (rule 113.6j)
+        actions.extend(self.graveyard_activation_actions(seat));
 
         // 4. Activate mana ability (rule 605)
         actions.extend(self.mana_ability_actions(seat));
@@ -759,9 +852,7 @@ impl Game {
     pub fn mana_ability_actions(&self, seat: usize) -> Vec<PriorityAction> {
         let mut actions = Vec::new();
         for group in &self.battlefield.groups {
-            if self.effective_controller(group) == seat
-                && self.get_card_def(&group.state.kind).is_some()
-            {
+            if self.effective_controller(group) == seat && self.has_card_def(&group.state.kind) {
                 for (idx, ab) in self.abilities_in_play(group).iter().enumerate() {
                     if let Ability::Activated {
                         costs,
@@ -780,6 +871,20 @@ impl Game {
                                     }
                                 }
                                 Cost::SacrificeSelf => {}
+                                Cost::SacrificeGranter => {
+                                    let granter =
+                                        self.compute_characteristics(group).ability_granter(idx);
+                                    if !self.can_sacrifice_granter(seat, granter) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
+                                Cost::DiscardCard(count) => {
+                                    if !self.can_pay_discard(seat, count) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
                                 Cost::Sacrifice { filter, count } => {
                                     if !self.can_pay_sacrifice(seat, group.id, filter, count) {
                                         can_pay = false;
@@ -788,11 +893,7 @@ impl Game {
                                 }
                                 Cost::PayLife(val) => {
                                     if let Value::Fixed(q) = val
-                                        && (self.players[seat].life < *q
-                                            || self.event_is_prohibited(
-                                                mtg_ir::replacement::ProhibitedEvent::PayLife,
-                                                seat,
-                                            ))
+                                        && !self.can_pay_life(seat, q)
                                     {
                                         can_pay = false;
                                         break;
@@ -804,16 +905,27 @@ impl Game {
                                         break;
                                     }
                                 }
+                                Cost::Untap => {
+                                    can_pay = false;
+                                    break;
+                                }
+                                Cost::PayPlayerCounters { kind, count } => {
+                                    if !self.can_pay_player_counters_cost(seat, *kind, count) {
+                                        can_pay = false;
+                                        break;
+                                    }
+                                }
                                 Cost::Loyalty(_)
                                 | Cost::Crew(_)
                                 | Cost::Station
-                                | Cost::DiscardCard(_)
                                 | Cost::Kicker(_)
                                 | Cost::Flashback(_)
                                 | Cost::Morph(_)
                                 | Cost::Mutate(_)
                                 | Cost::Megamorph(_)
-                                | Cost::Disguise(_) => {
+                                | Cost::Disguise(_)
+                                | Cost::ExileSelfFromGraveyard
+                                | Cost::ManaCostOf(_) => {
                                     can_pay = false;
                                     break;
                                 }
@@ -824,7 +936,7 @@ impl Game {
                             actions.push(PriorityAction::ActivateAbility {
                                 group_id: group.id,
                                 ability_index: idx,
-                                qty: group.qty.clone(),
+                                qty: activation_qty(costs, group),
                                 is_mana_ability: true,
                             });
                         }
@@ -834,6 +946,16 @@ impl Game {
         }
 
         actions
+    }
+}
+
+/// How many of a pile can activate an ability at once. A pile has only one granting object to
+/// sacrifice, so its members then activate one at a time (rule 201.5a).
+fn activation_qty(costs: &[Cost], group: &crate::object::Group) -> crate::qty::Qty {
+    if costs.contains(&Cost::SacrificeGranter) {
+        crate::qty::Qty::ONE
+    } else {
+        group.qty.clone()
     }
 }
 

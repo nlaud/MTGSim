@@ -1,0 +1,32 @@
+rule 113.1b
+title A player has no abilities unless an effect gives them, and a player ability changes how the game affects that player
+
+card "Test Mountain" Land - Mountain
+card "Test Bolt" {R} Instant: Test Bolt deals 3 damage to any target.
+card "Test Ward Charm" {1}{W} Enchantment: You have hexproof.
+
+test "a player with hexproof cannot be chosen by an opponent"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Ward Charm x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt
+    then seat 1 is refused targeting seat 2
+
+test "the same player can be chosen by an opponent when no effect gives hexproof"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "a player with hexproof can still be chosen by themselves"
+    given seat 2 battlefield: Test Ward Charm x1, Test Mountain x1
+    and seat 2 hand: Test Bolt x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bolt targeting seat 2
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 17

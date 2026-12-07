@@ -19,7 +19,7 @@ const MELD_DECK = 'M4 Meld Deck';
 test.describe('M4 table UI: Classes, read ahead and meld', () => {
   test.beforeAll(async ({ request }) => {
     await syncCards(request);
-    await seedDeck(request, CLASS_DECK, ['32 Synthetic Forest', '8 Synthetic Banner'].join('\n'));
+    await seedDeck(request, CLASS_DECK, ['32 Synthetic Forest', '8 Synthetic Pennant'].join('\n'));
     await seedDeck(request, EPIC_DECK, '40 Synthetic Epic');
     await seedDeck(request, MELD_DECK, ['20 Synthetic Hound', '20 Synthetic Hunter'].join('\n'));
   });
@@ -27,7 +27,7 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
   test('a click on a Class shows the level-up cost and levels it up', async ({ page }) => {
     test.setTimeout(120_000);
     const { me } = await startSandboxGame(page, [CLASS_DECK, CLASS_DECK], {
-      needs: [CARD.levelBanner, CARD.forest],
+      needs: [CARD.pennant, CARD.forest],
     });
     await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
       timeout: 10000,
@@ -37,9 +37,9 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     for (let i = 0; i < 4; i++) {
       await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
     }
-    await clickHandCard(page, 'Synthetic Banner');
+    await clickHandCard(page, 'Synthetic Pennant');
     await passOnce(page);
-    const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Banner' });
+    const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Pennant' });
     await expect(tile).toBeVisible({ timeout: 10000 });
     await expect(tile.locator('.badge-class')).toContainText('Level 1/3');
 

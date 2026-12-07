@@ -235,8 +235,15 @@ pub(crate) fn check_format_deck(
         return Err(anyhow!("Decklist parse errors: {:?}", parsed.errors));
     }
     let chosen_refs: Vec<&str> = commander_colors.iter().map(String::as_str).collect();
-    let report =
-        mtg_cards::validate_deck_with_commander_colors(&parsed, fk, Some(&db), &chosen_refs);
+    let report = mtg_cards::validate_deck_with(
+        &parsed,
+        fk,
+        Some(&db),
+        &mtg_cards::DeckChecks {
+            commander_colors: &chosen_refs,
+            ..Default::default()
+        },
+    );
     let actual_legal = report.problems.is_empty()
         && report.totals.illegal_count == 0
         && report.totals.unknown_count == 0;

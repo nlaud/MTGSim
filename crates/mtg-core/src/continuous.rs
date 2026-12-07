@@ -57,6 +57,10 @@ pub struct LayerTraceStep {
 #[ts(export, rename_all = "camelCase")]
 pub struct ComputedCharacteristics {
     pub name: String,
+    /// Canonical key shared by cards with interchangeable names (rule 201.3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub interchangeable_key: Option<String>,
     pub card_types: Vec<CardType>,
     pub supertypes: Vec<SuperType>,
     pub subtypes: Vec<String>,
@@ -64,8 +68,18 @@ pub struct ComputedCharacteristics {
     pub controller: usize,
     pub keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
+    /// For each ability in `abilities` (by index), the object that granted it (rule 201.5a).
+    /// Only the methods of this type change either list, so the two stay in step.
+    #[serde(default)]
+    pub ability_granters: Vec<Option<GroupId>>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
+    /// The power and toughness as the setting effects left them, before the modifying effects
+    /// and counters (rule 208.4b).
+    #[serde(default)]
+    pub base_power: Option<i32>,
+    #[serde(default)]
+    pub base_toughness: Option<i32>,
     pub mana_value: u32,
     /// The mana cost the object has, which devotion counts (rule 700.5).
     #[serde(default)]
@@ -98,6 +112,9 @@ pub struct ComputedCharacteristics {
     /// It must block if able (rule 509.1c).
     #[serde(default)]
     pub blocks_each_combat_if_able: bool,
+    /// Keyword abilities the object can't have (rule 113.11).
+    #[serde(default)]
+    pub cant_have: Vec<KeywordId>,
     pub attacks_each_combat_if_able: bool,
     /// It has the name of every nonlegendary creature card besides its own (rule 612.7).
     #[serde(default)]
@@ -117,6 +134,39 @@ pub struct ComputedCharacteristics {
 }
 
 impl ComputedCharacteristics {
+    /// The object that granted the ability at `index`, if one did.
+    pub fn ability_granter(&self, index: usize) -> Option<GroupId> {
+        self.ability_granters.get(index).copied().flatten()
+    }
+
+    /// Adds an ability that `granter` gave to the object.
+    pub fn push_ability(&mut self, ability: Ability, granter: Option<GroupId>) {
+        self.abilities.push(ability);
+        self.ability_granters.push(granter);
+    }
+
+    /// Replaces all abilities, as a copy effect does.
+    pub fn set_abilities(&mut self, abilities: Vec<Ability>, granter: Option<GroupId>) {
+        self.ability_granters = vec![granter; abilities.len()];
+        self.abilities = abilities;
+    }
+
+    /// Removes the abilities that `keep` rejects.
+    pub fn retain_abilities(&mut self, keep: impl Fn(&Ability) -> bool) {
+        let mut kept = self.abilities.iter().map(&keep);
+        self.ability_granters
+            .retain(|_| kept.next().unwrap_or(true));
+        let mut kept = self.abilities.iter().map(&keep);
+        self.ability_stamps.retain(|_| kept.next().unwrap_or(true));
+        self.abilities.retain(keep);
+    }
+
+    /// Removes every ability.
+    pub fn clear_abilities(&mut self) {
+        self.abilities.clear();
+        self.ability_granters.clear();
+    }
+
     /// Initial base characteristics of an object before applying layers (Layer 1 / Copiable values).
     pub fn from_base(state: &ObjectState, catalog: &dyn CardCatalog) -> Self {
         let mut chars = Self::from_top_component(state, catalog);
@@ -130,6 +180,7 @@ impl ComputedCharacteristics {
                 component.face_down = part.face_down;
                 component.merged = Vec::new();
                 let other = Self::from_top_component(&component, catalog);
+                chars.ability_granters.extend(other.ability_granters);
                 chars.abilities.extend(other.abilities);
                 for kw in other.keywords {
                     if !chars.keywords.contains(&kw) {
@@ -146,6 +197,7 @@ impl ComputedCharacteristics {
             // Rule 707.2: Face-down permanent is a 2/2 colorless creature with no name, types, or abilities.
             return Self {
                 name: String::new(),
+                interchangeable_key: None,
                 card_types: vec![CardType::Creature],
                 supertypes: Vec::new(),
                 subtypes: Vec::new(),
@@ -162,8 +214,11 @@ impl ComputedCharacteristics {
                 } else {
                     Vec::new()
                 },
+                ability_granters: Vec::new(),
                 power: Some(2),
                 toughness: Some(2),
+                base_power: None,
+                base_toughness: None,
                 mana_value: 0,
                 mana_cost: None,
                 cant_attack: false,
@@ -178,6 +233,7 @@ impl ComputedCharacteristics {
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
                 ability_stamps: Vec::new(),
@@ -270,8 +326,10 @@ impl ComputedCharacteristics {
                         colors.push(c);
                     }
 
+                    let ability_granters = vec![None; abilities.len()];
                     Self {
                         name: def.active_name(state).to_string(),
+                        interchangeable_key: def.interchangeable_key.clone(),
                         card_types,
                         supertypes,
                         subtypes,
@@ -279,8 +337,11 @@ impl ComputedCharacteristics {
                         controller: state.controller.0,
                         keywords,
                         abilities,
+                        ability_granters,
                         power: active.power,
                         toughness: active.toughness,
+                        base_power: None,
+                        base_toughness: None,
                         mana_value,
                         mana_cost: if def.layout == mtg_ir::CardLayout::Transform
                             && state.current_face == 1
@@ -301,6 +362,7 @@ impl ComputedCharacteristics {
                         attack_tax_walkers: 0,
                         block_tax: 0,
                         blocks_each_combat_if_able: false,
+                        cant_have: Vec::new(),
                         attacks_each_combat_if_able: false,
                         all_creature_names: false,
                         ability_stamps: Vec::new(),
@@ -331,8 +393,11 @@ impl ComputedCharacteristics {
                         }
                     }
                 }
+                // The names in a token's abilities mean the object that made it (rule 201.5a).
+                let ability_granters = vec![token.granter; abilities.len()];
                 Self {
                     name: token.name.clone(),
+                    interchangeable_key: token.interchangeable_key.clone(),
                     card_types: token.card_types.clone(),
                     supertypes: token.supertypes.clone(),
                     subtypes: token.subtypes.clone(),
@@ -340,8 +405,11 @@ impl ComputedCharacteristics {
                     controller: state.controller.0,
                     keywords,
                     abilities,
+                    ability_granters,
                     power: token.power,
                     toughness: token.toughness,
+                    base_power: None,
+                    base_toughness: None,
                     mana_value: 0,
                     mana_cost: None,
                     cant_attack: false,
@@ -356,6 +424,7 @@ impl ComputedCharacteristics {
                     attack_tax_walkers: 0,
                     block_tax: 0,
                     blocks_each_combat_if_able: false,
+                    cant_have: Vec::new(),
                     attacks_each_combat_if_able: false,
                     all_creature_names: false,
                     ability_stamps: Vec::new(),
@@ -365,6 +434,7 @@ impl ComputedCharacteristics {
             }
             ObjectKind::Ability(ab) => Self {
                 name: "Ability".to_string(),
+                interchangeable_key: None,
                 card_types: Vec::new(),
                 supertypes: Vec::new(),
                 subtypes: Vec::new(),
@@ -372,8 +442,11 @@ impl ComputedCharacteristics {
                 controller: ab.controller.0,
                 keywords: Vec::new(),
                 abilities: Vec::new(),
+                ability_granters: Vec::new(),
                 power: None,
                 toughness: None,
+                base_power: None,
+                base_toughness: None,
                 mana_value: 0,
                 mana_cost: None,
                 cant_attack: false,
@@ -388,6 +461,7 @@ impl ComputedCharacteristics {
                 attack_tax_walkers: 0,
                 block_tax: 0,
                 blocks_each_combat_if_able: false,
+                cant_have: Vec::new(),
                 attacks_each_combat_if_able: false,
                 all_creature_names: false,
                 ability_stamps: Vec::new(),
@@ -400,6 +474,7 @@ impl ComputedCharacteristics {
     fn empty(controller: usize) -> Self {
         Self {
             name: String::new(),
+            interchangeable_key: None,
             card_types: Vec::new(),
             supertypes: Vec::new(),
             subtypes: Vec::new(),
@@ -407,8 +482,11 @@ impl ComputedCharacteristics {
             controller,
             keywords: Vec::new(),
             abilities: Vec::new(),
+            ability_granters: Vec::new(),
             power: None,
             toughness: None,
+            base_power: None,
+            base_toughness: None,
             mana_value: 0,
             mana_cost: None,
             cant_attack: false,
@@ -423,11 +501,26 @@ impl ComputedCharacteristics {
             attack_tax_walkers: 0,
             block_tax: 0,
             blocks_each_combat_if_able: false,
+            cant_have: Vec::new(),
             attacks_each_combat_if_able: false,
             all_creature_names: false,
             ability_stamps: Vec::new(),
             modified_by_attachment: false,
             trace: Vec::new(),
         }
+    }
+
+    /// The key that names this object for rules comparing names (rules 201.2, 201.3a, 704.5j).
+    /// Face-down objects have no name (rule 201.2a).
+    pub fn name_key(&self) -> Option<String> {
+        if self.name.is_empty() {
+            return None;
+        }
+        Some(
+            self.interchangeable_key
+                .as_deref()
+                .unwrap_or(&self.name)
+                .to_lowercase(),
+        )
     }
 }

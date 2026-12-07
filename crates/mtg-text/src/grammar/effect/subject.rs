@@ -40,6 +40,9 @@ pub fn try_parse_subject(stream: &mut TokenStream) -> (SubjectAst, bool) {
     if stream.match_exact_token(&Token::SelfRef) {
         return (SubjectAst::SelfToken, true);
     }
+    if stream.match_exact_token(&Token::GranterRef) {
+        return (SubjectAst::GranterToken, true);
+    }
     let cp_target = stream.checkpoint();
     if stream.match_word("target") {
         if stream.match_word("player") {

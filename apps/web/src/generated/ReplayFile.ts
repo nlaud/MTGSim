@@ -15,9 +15,17 @@ commanders: Array<Array<string>>,
  */
 companions: Array<string | null>, 
 /**
- * The dungeon cards each seat owns outside the game, empty for older files (rule 309.2a).
+ * The sideboard of each seat, empty for older files (rule 108.3b).
  */
-outside: Array<Array<string>>, 
+sideboards: Array<Array<string>>, 
+/**
+ * The stickers of each seat, empty for older files (rule 123.2c).
+ */
+stickers: Array<Array<string>>, 
+/**
+ * The colors circled by each seat, empty for older files (rule 207.5).
+ */
+circles: Array<Array<[string, string]>>, 
 /**
  * Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
  */

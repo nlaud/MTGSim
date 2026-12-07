@@ -10,6 +10,9 @@ static RE_CARD: LazyLock<Regex> = LazyLock::new(|| {
 static RE_ZONE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+([a-zA-Z]+)(?:\s+token)?:\s*(.+)$"#).unwrap());
 
+static RE_INTERCHANGEABLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^interchangeable\s+"([^"]+)"\s+"([^"]+)"$"#).unwrap());
+
 static RE_LIFE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat\s+(\d+)\s+life:\s*(-?\d+)$"#).unwrap());
 
@@ -156,6 +159,11 @@ pub enum ScenarioCmd {
         seat: usize,
         life: i64,
     },
+    /// The two cards have interchangeable names (rule 201.3).
+    Interchangeable {
+        a: String,
+        b: String,
+    },
     SetMana {
         seat: usize,
         color: String,
@@ -184,6 +192,15 @@ pub enum ScenarioCmd {
         modes: Vec<usize>,
         /// The X a spell asks for, as `x 3`.
         x: Option<i64>,
+    },
+    /// The card chosen from outside the game, by name (rule 108.3b).
+    ChooseOutsideCard {
+        name: String,
+    },
+    /// A special action of a card in hand or a permanent (rule 116.2).
+    SpecialAction {
+        seat: usize,
+        name: String,
     },
     Activate {
         seat: usize,
@@ -242,6 +259,10 @@ pub enum ScenarioCmd {
     ChooseTargets(Vec<TargetArg>),
     /// The engine must refuse this choice of targets, and the game keeps waiting for one.
     ExpectRefusedTargets(Vec<TargetArg>),
+    /// The engine refuses this color for the pending color choice (rule 105.4).
+    ExpectRefusedColor(String),
+    /// The engine refuses this value of X for the pending X choice (rule 107.3b).
+    ExpectRefusedX(i64),
     /// The targets the pending question offers for one slot (counting from 1), exactly.
     ExpectLegalTargets {
         slot: usize,
@@ -345,19 +366,22 @@ pub enum ScenarioCmd {
     KeepHands,
     /// The seat whose turn it is now.
     ExpectActiveSeat(usize),
-    /// One answer of the opening hand choice: keeps, takes a mulligan, or puts cards on the
-    /// bottom of the library (rules 103.5 and 800.6).
-    MulliganAnswer(MulliganAnswer),
     ChooseColor(String),
+    /// The player names the value of X that the pending question asks for (rule 107.3).
+    ChooseXValue(i64),
     /// Answers a "you may" ability: do it or not.
     ChooseOptional(bool),
     /// Divides the amount of the spell being cast among its targets, as `divides the amount
     /// 2, 1`: one part for each target in order (rule 601.2d).
     DivideAmount(Vec<u32>),
+    /// Reveals the card just drawn, or keeps it hidden (rule 121.9).
+    RevealDrawn(bool),
     /// Answers an "unless you pay" effect: pay the cost or not.
     ChoosePay(bool),
     /// The player who must discard picks these cards from their hand.
     Discard(Vec<String>),
+    /// The permanents a player picks when an effect makes them sacrifice.
+    SacrificeChoice(Vec<String>),
     ChooseColors(Vec<(String, i64)>),
     ExpectLife {
         seat: usize,
@@ -615,6 +639,8 @@ pub enum ScenarioCmd {
         power: i32,
         toughness: i32,
     },
+    /// A step about the game as a whole (see `game_steps`).
+    Game(crate::game_steps::GameStep),
 }
 
 /// A repeat count: a whole number, or a power of ten written `10^N`.
@@ -696,6 +722,13 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             cmds.push(ScenarioCmd::SetRadCounters {
                 seat: n.trim().parse::<usize>()?,
                 count: v.trim().parse::<u32>()?,
+            });
+            continue;
+        }
+        if let Some(caps) = RE_INTERCHANGEABLE.captures(line) {
+            cmds.push(ScenarioCmd::Interchangeable {
+                a: caps[1].to_string(),
+                b: caps[2].to_string(),
             });
             continue;
         }
@@ -974,6 +1007,12 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
             continue;
         }
 
+        // "targets no one" chooses no target for a spell with "up to" targets (rule 115.6).
+        if line == "targets no one" {
+            cmds.push(ScenarioCmd::ChooseTargets(Vec::new()));
+            continue;
+        }
+
         if line.starts_with("target ")
             || line.starts_with("targets ")
             || line.starts_with("choose target ")
@@ -1197,7 +1236,19 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
 pub fn parse_zone_items(s: &str) -> Result<Vec<ZoneItem>> {
     let mut items = Vec::new();
-    let parts = s.split(',').map(|p| p.trim()).filter(|p| !p.is_empty());
+    // A name in double quotes may hold commas, as in "Test Vora, the Bold" x1.
+    let mut pieces: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    for c in s.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => pieces.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    pieces.push(current);
+    let parts = pieces.iter().map(|p| p.trim()).filter(|p| !p.is_empty());
 
     for part in parts {
         let mut tokens: Vec<&str> = part.split_whitespace().collect();
@@ -1446,12 +1497,4 @@ mod tests {
         assert_eq!(cmds[2], ScenarioCmd::Record { start: true });
         assert_eq!(cmds[3], ScenarioCmd::Record { start: false });
     }
-}
-
-/// An answer to the opening hand choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MulliganAnswer {
-    Keep,
-    Mulligan,
-    Bottom(usize),
 }

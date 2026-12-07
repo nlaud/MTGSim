@@ -50,6 +50,8 @@ impl Game {
             keywords,
             abilities,
             player,
+            name,
+            supertypes,
         } = eff
         else {
             return;
@@ -59,10 +61,15 @@ impl Game {
         // A Treasure, Food or Clue is a noncreature artifact with its own ability
         // (rules 111.10a to 111.10c), whatever else the effect says about it.
         let predefined = predefined_artifact_token(subtypes);
+        // A quoted ability that names the creating object means that object (rule 201.5a).
+        let creator = self.granter_of_source(context.source_permanent());
+        let granter = self.bind_granter(Some(creator), abilities).map(|g| g.group);
         for p in recipients {
             let token_def = crate::catalog::TokenDef {
                 // A token is named for its subtypes (rule 111.4).
-                name: if subtypes.is_empty() {
+                name: if let Some(name) = name {
+                    name.clone()
+                } else if subtypes.is_empty() {
                     format!("{power}/{toughness}")
                 } else {
                     subtypes.join(" ")
@@ -74,7 +81,7 @@ impl Game {
                 } else {
                     card_types.clone()
                 },
-                supertypes: Vec::new(),
+                supertypes: supertypes.clone(),
                 subtypes: subtypes.clone(),
                 colors: if predefined.is_some() {
                     Vec::new()
@@ -100,9 +107,14 @@ impl Game {
                 copy_art: None,
                 back: None,
                 room: None,
+                interchangeable_key: None,
+                granter,
             };
             let ev_start = self.game_events.len();
             let before = self.battlefield_group_ids();
+            if self.token_cant_enter(&token_def, p) {
+                continue;
+            }
             self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                 seat: p,
                 definition: token_def,
@@ -125,6 +137,56 @@ impl Game {
                 }
             }
             self.mark_created_with(&before, context.source_permanent());
+            self.last_created_token = self.game_events.iter().rev().find_map(|e| match e.kind {
+                crate::events::GameEventKind::TokenCreated { object, .. } => Some(object),
+                _ => None,
+            });
+        }
+    }
+
+    /// A token that is known only by its name takes its characteristics from the card of that
+    /// name (rule 111.11).
+    pub(crate) fn action_create_named_token(
+        &mut self,
+        eff: &Effect,
+        controller: usize,
+        context: &mut ResolutionContext,
+        _step_res: &mut StepResult,
+    ) {
+        let Effect::CreateNamedToken { name, player } = eff else {
+            return;
+        };
+        let Some(def) = self.catalog.get_by_name(name) else {
+            return;
+        };
+        let face = def.face.clone();
+        for p in self.eval_context_player(player, controller, context) {
+            let token_def = crate::catalog::TokenDef {
+                name: face.name.clone(),
+                card_types: face.card_types.clone(),
+                supertypes: face.supertypes.clone(),
+                subtypes: face.subtypes.clone(),
+                colors: face.colors(),
+                power: face.power,
+                toughness: face.toughness,
+                keywords: face.keywords.clone(),
+                abilities: face.abilities.clone(),
+                mana_cost: None,
+                source: None,
+                copy_art: None,
+                back: None,
+                room: None,
+                interchangeable_key: None,
+                granter: None,
+            };
+            if self.token_cant_enter(&token_def, p) {
+                continue;
+            }
+            self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
+                seat: p,
+                definition: token_def,
+                qty: context.batch_qty.clone(),
+            });
         }
     }
 
@@ -135,20 +197,35 @@ impl Game {
         context: &mut ResolutionContext,
         step_res: &mut StepResult,
     ) {
-        let Effect::CreateTokenCopy {
-            target: _,
-            count,
-            exceptions,
-            player,
-        } = eff
-        else {
-            return;
+        let (count, exceptions, player) = match eff {
+            Effect::CreateTokenCopy {
+                count,
+                exceptions,
+                player,
+                ..
+            }
+            | Effect::CreateTokenCopyOfLastTarget {
+                count,
+                exceptions,
+                player,
+            } => (count, exceptions, player),
+            _ => return,
         };
         let cnt = self.eval_context_value(count, context);
         let total_cnt = &cnt * &context.batch_qty;
         let recipients = self.eval_context_player(player, controller, context);
-        let target_gid = context.current_targets.first().and_then(|t| match t {
-            TargetChoice::Object(gid) => Some(*gid),
+        // "A copy of it" copies what the step before targeted, if it still exists as that
+        // object (rule 111.12).
+        let chosen = if matches!(eff, Effect::CreateTokenCopyOfLastTarget { .. }) {
+            context
+                .targets
+                .get(context.target_cursor.saturating_sub(1))
+                .copied()
+        } else {
+            context.current_targets.first().copied()
+        };
+        let target_gid = chosen.and_then(|t| match t {
+            TargetChoice::Object(gid) => Some(gid),
             _ => None,
         });
         if let Some(tgid) = target_gid {
@@ -190,6 +267,10 @@ impl Game {
                         }
                         mtg_ir::ContinuousModification::AddAbility(ability) => {
                             final_copiable.abilities.push((**ability).clone());
+                            let creator = self.granter_of_source(context.source_permanent());
+                            if let Some(g) = self.bind_granter(Some(creator), ability) {
+                                final_copiable.granter = Some(g.group.0);
+                            }
                         }
                         mtg_ir::ContinuousModification::SetColors(colors) => {
                             final_copiable.colors = colors.clone();
@@ -232,9 +313,14 @@ impl Game {
                         copy_art: copied_art.clone().map(Box::new),
                         back: None,
                         room: room_card.clone(),
+                        interchangeable_key: final_copiable.interchangeable_key.clone(),
+                        granter: final_copiable.granter.map(crate::object::GroupId),
                     };
                     let ev_start = self.game_events.len();
                     let before = self.battlefield_group_ids();
+                    if self.token_cant_enter(&token_def, p) {
+                        continue;
+                    }
                     self.apply_and_execute_event(crate::replacement::PendingEvent::CreateTokens {
                         seat: p,
                         definition: token_def,

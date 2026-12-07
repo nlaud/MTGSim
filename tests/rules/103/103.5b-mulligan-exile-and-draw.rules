@@ -1,0 +1,22 @@
+rule 103.5b
+title A card allowing a hand swap at mulligan time can be used even after another player kept
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Powder" {3} Artifact: Any time you could mulligan, you may exile your hand and draw that many cards.
+
+test "using a mulligan hand swap exiles the hand, draws the same count, and leaves mulligan count unchanged"
+    given seat 1 library: Test Forest x14
+    and seat 2 library: Test Forest x7, Test Bear x6, Test Powder x1
+    given seat 1 is the starting player
+    given the opening hands of 7 cards are dealt
+    when seat 1 keeps the hand
+    then seat 2 is asked to keep or mulligan
+    when seat 2 exiles hand and draws with Test Powder
+    then seat 2 is asked to keep or mulligan
+    and seat 2 has 7 cards in hand
+    and seat 2 has 0 cards in library
+    and seat 2 exile has Test Powder x1
+    when seat 2 keeps the hand
+    then it is turn 1 and seat 1 is the active player
+    and seat 2 has 7 cards in hand

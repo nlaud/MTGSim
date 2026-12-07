@@ -25,8 +25,8 @@ pub use scryfall::{BulkDataItem, DownloadProgress, ScryfallClient, UpdatePhase};
 pub use snapshot::compute_ir_snapshot;
 pub use support::{SupportStatus, evaluate_support_status};
 pub use validate::{
-    ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals, validate_deck,
-    validate_deck_with_commander_colors,
+    DeckChecks, ResolvedDeckEntry, ValidationProblem, ValidationReport, ValidationTotals,
+    validate_deck, validate_deck_with,
 };
 
 #[cfg(test)]

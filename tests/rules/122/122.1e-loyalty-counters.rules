@@ -1,0 +1,12 @@
+rule 122.1e
+title The loyalty counters on a planeswalker are its loyalty
+
+card "Test Sage" {2}{U} Planeswalker - Sage: +1: You gain 1 life.\n-3: You gain 3 life.
+
+test "a planeswalker with no loyalty counters goes to the graveyard"
+    given seat 1 battlefield: Test Sage x1 counters loyalty: 3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sage loyalty -3
+    and all pass
+    then seat 1 graveyard has Test Sage x1
+    and seat 1 life is 23

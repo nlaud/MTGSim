@@ -28,6 +28,8 @@ interface OutsideHandAreaProps {
   onCastSpell: (groupId: GroupId) => void;
   /** Takes the companion into the hand (rule 116.2g). */
   onTakeCompanion?: ((groupId: GroupId) => void) | undefined;
+  /** Activates an ability of a card that works from the graveyard (rule 113.6j). */
+  onActivateAbility?: ((groupId: GroupId, abilityIndex: number) => void) | undefined;
   /** The commanders of the game, for the tax of each one in the command zone. */
   commanders?: readonly CommanderView[] | undefined;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -49,6 +51,7 @@ export function OutsideHandArea({
   onPlayLand,
   onCastSpell,
   onTakeCompanion,
+  onActivateAbility,
   commanders = [],
   onHoverCard,
   onLeaveCard,
@@ -85,6 +88,12 @@ export function OutsideHandArea({
   const playable = new Set(
     priority?.actions.flatMap((a) => (a.kind === 'playLand' ? [a.groupId] : [])) ?? [],
   );
+  const activations = new Map<GroupId, number[]>();
+  for (const a of priority?.actions ?? []) {
+    if (a.kind === 'activateAbility') {
+      activations.set(a.groupId, [...(activations.get(a.groupId) ?? []), a.abilityIndex]);
+    }
+  }
   const blocked = new Map(priority?.blocked.map((b) => [b.groupId, b.reason] as const) ?? []);
 
   const renderCard = ({ group, zone }: OutsideCard) => {
@@ -92,6 +101,7 @@ export function OutsideHandArea({
     const canCast = castable.has(group.id);
     const canPlay = playable.has(group.id);
     const canTake = takeable.has(group.id);
+    const abilityIndexes = activations.get(group.id) ?? [];
     const commander =
       zone === 'command'
         ? commanders.find((c) => c.commander === group.state.commander)
@@ -127,7 +137,11 @@ export function OutsideHandArea({
     return (
       <div
         key={group.id.toString()}
-        className={['hand-card', canCast || canTake ? 'castable' : '', canPlay ? 'playable' : '']
+        className={[
+          'hand-card',
+          canCast || canTake || abilityIndexes.length > 0 ? 'castable' : '',
+          canPlay ? 'playable' : '',
+        ]
           .filter(Boolean)
           .join(' ')}
         data-group-id={group.id.toString()}
@@ -164,6 +178,23 @@ export function OutsideHandArea({
           )}
           {qty !== '1' && <span className="count">x{qty}</span>}
           <span className="zone-tag">{ZONE_NAME[zone]}</span>
+          {abilityIndexes.map((index) => (
+            <button
+              key={index}
+              type="button"
+              className="outside-activate"
+              data-sound="confirm"
+              aria-label={`Activate ability of ${info.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onActivateAbility?.(group.id, index);
+                restSince.current = e.timeStamp;
+                setResting(true);
+              }}
+            >
+              Activate
+            </button>
+          ))}
           {tax > 0 && (
             <span className="tax-badge" title={`Commander tax: ${tax.toString()} more mana`}>
               +{tax}

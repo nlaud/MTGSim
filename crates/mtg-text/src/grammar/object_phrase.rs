@@ -33,6 +33,14 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
             qualifiers: parse_qualifiers(stream)?,
         });
     }
+    if stream.match_exact_token(&Token::GranterRef) {
+        return Ok(NounPhraseAst {
+            determiner,
+            adjectives: Vec::new(),
+            head: HeadNounAst::GranterToken,
+            qualifiers: parse_qualifiers(stream)?,
+        });
+    }
     if stream.match_word("it") {
         return Ok(NounPhraseAst {
             determiner,
@@ -126,6 +134,25 @@ pub fn parse_noun_phrase(stream: &mut TokenStream) -> Result<NounPhraseAst, Pars
                 adjectives.push(AdjectiveAst::PowerToughness(p, t));
                 continue;
             }
+        }
+
+        // "permanent spell" is an artifact, battle, creature, enchantment or planeswalker spell
+        // (rule 110.4b).
+        if stream.peek_word() == Some("permanent")
+            && matches!(
+                stream.peek_at(1).map(|t| &t.token),
+                Some(Token::Word(w)) if w == "spell" || w == "spells"
+            )
+        {
+            stream.next();
+            adjectives.push(AdjectiveAst::Or(vec![
+                AdjectiveAst::CardType(CardType::Artifact),
+                AdjectiveAst::CardType(CardType::Battle),
+                AdjectiveAst::CardType(CardType::Creature),
+                AdjectiveAst::CardType(CardType::Enchantment),
+                AdjectiveAst::CardType(CardType::Planeswalker),
+            ]));
+            continue;
         }
 
         // Check for head noun
@@ -345,6 +372,7 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
         "colorless" => return Some(AdjectiveAst::Colorless),
         "multicolored" => return Some(AdjectiveAst::Multicolored),
         "tapped" => return Some(AdjectiveAst::Tapped),
+        "stickered" => return Some(AdjectiveAst::Stickered),
         "untapped" => return Some(AdjectiveAst::Untapped),
         "token" | "tokens" => return Some(AdjectiveAst::Token),
         "nontoken" => return Some(AdjectiveAst::Nontoken),
@@ -419,6 +447,15 @@ fn simple_adjective(word: &str) -> Option<AdjectiveAst> {
 
 fn try_parse_adjective(stream: &mut TokenStream) -> Option<AdjectiveAst> {
     let word = stream.peek_word()?.to_lowercase();
+    // "Time Lord" is the one creature type of two words (rule 205.3m).
+    if word == "time" {
+        let cp = stream.checkpoint();
+        stream.next();
+        if stream.match_word("lord") || stream.match_word("lords") {
+            return Some(AdjectiveAst::Subtype("Time Lord".to_string()));
+        }
+        stream.restore(cp);
+    }
 
     // "non-" or "non" prefix: "non-outlaw", "noncreature", "nonland", "nonblack"
     if let Some(rest) = word
@@ -441,8 +478,17 @@ fn try_parse_adjective(stream: &mut TokenStream) -> Option<AdjectiveAst> {
     Some(adj)
 }
 
+/// Skips the "that" of "that you control" when "you" follows it.
+fn skip_that_before_you(stream: &mut TokenStream) {
+    let cp = stream.checkpoint();
+    if !(stream.match_word("that") && stream.peek_word() == Some("you")) {
+        stream.restore(cp);
+    }
+}
+
 fn is_qualifier_start(stream: &mut TokenStream) -> bool {
     let cp = stream.checkpoint();
+    skip_that_before_you(stream);
     if stream.match_word("you") {
         if stream.match_word("control")
             || stream.match_word("cast")
@@ -471,6 +517,14 @@ fn is_qualifier_start(stream: &mut TokenStream) -> bool {
         stream.restore(cp);
         return true;
     }
+    if stream.match_word("that") && stream.match_word("targets") {
+        stream.restore(cp);
+        return true;
+    }
+    if stream.match_word("your") && stream.match_word("opponents") && stream.match_word("control") {
+        stream.restore(cp);
+        return true;
+    }
     if stream.match_word("with") || stream.match_word("without") {
         stream.restore(cp);
         return true;
@@ -495,6 +549,7 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
     let mut qualifiers = Vec::new();
 
     while stream.has_more() {
+        skip_that_before_you(stream);
         if stream.match_word("you") {
             if stream.match_word("control") || stream.match_word("cast") {
                 qualifiers.push(QualifierAst::YouControl);
@@ -526,6 +581,60 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             continue;
         }
         stream.restore(cp_choice);
+        // "that targets [only] <noun phrase>" (rule 115.9b, 115.9c)
+        let cp_targets = stream.checkpoint();
+        if stream.match_word("that") && stream.match_word("targets") {
+            let only = stream.match_word("only");
+            let what = parse_noun_phrase(stream)?;
+            qualifiers.push(QualifierAst::Targets {
+                only,
+                what: Box::new(what),
+            });
+            continue;
+        }
+        stream.restore(cp_targets);
+        // "with the same name as ~" and "with a different name than ~" (rules 201.2a, 201.2c)
+        let cp_name = stream.checkpoint();
+        if stream.match_word("with") {
+            let same = stream.match_word("the") && stream.match_word("same");
+            let different = !same && stream.match_word("a") && stream.match_word("different");
+            if (same || different)
+                && stream.match_word("name")
+                && (stream.match_word("as") || stream.match_word("than"))
+                && (stream.match_exact_token(&Token::SelfRef)
+                    || (stream.match_word("this")
+                        && (stream.match_word("creature") || stream.match_word("permanent"))))
+            {
+                qualifiers.push(if same {
+                    QualifierAst::SameName
+                } else {
+                    QualifierAst::DifferentName
+                });
+                continue;
+            }
+        }
+        stream.restore(cp_name);
+        // "with a single target", "with two targets" (rule 115.9a)
+        if stream.match_word("with") {
+            let _ = stream.match_word("exactly");
+            let count = if (stream.match_word("a") && stream.match_word("single"))
+                || stream.match_word("one")
+            {
+                Some(1)
+            } else if let Some(Token::Number(n)) = stream.peek_token().cloned() {
+                stream.next();
+                u32::try_from(n).ok()
+            } else {
+                None
+            };
+            if let Some(count) = count
+                && (stream.match_word("target") || stream.match_word("targets"))
+            {
+                qualifiers.push(QualifierAst::TargetCount(count));
+                continue;
+            }
+        }
+        stream.restore(cp_targets);
         let cp_dealt = stream.checkpoint();
         if stream.match_word("that")
             && stream.match_word("was")
@@ -612,6 +721,13 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
             qualifiers.push(QualifierAst::AnOpponentControls);
             continue;
         }
+        if stream.match_word("your")
+            && stream.match_word("opponents")
+            && stream.match_word("control")
+        {
+            qualifiers.push(QualifierAst::AnOpponentControls);
+            continue;
+        }
 
         // "attached to it" and "that was dealt damage this turn"
         let cp_attached = stream.checkpoint();
@@ -648,6 +764,26 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
                     value: cmp_val.1,
                 });
                 continue;
+            }
+            let cp_base = stream.checkpoint();
+            if stream.match_word("base") {
+                let prop = if stream.match_word("power") {
+                    Some(ObjProperty::BasePower)
+                } else if stream.match_word("toughness") {
+                    Some(ObjProperty::BaseToughness)
+                } else {
+                    None
+                };
+                if let Some(prop) = prop {
+                    let cmp_val = parse_comparison_value(stream)?;
+                    qualifiers.push(QualifierAst::PropertyCompare {
+                        prop,
+                        cmp: cmp_val.0,
+                        value: cmp_val.1,
+                    });
+                    continue;
+                }
+                stream.restore(cp_base);
             }
             if stream.match_word("power") {
                 let cmp_val = parse_comparison_value(stream)?;
@@ -734,6 +870,25 @@ fn parse_comparison_value(stream: &mut TokenStream) -> Result<(Cmp, ValueAst), P
     Ok((Cmp::Equal, val))
 }
 
+/// The keywords a keyword counter can be (rule 122.1b), as far as the game has them.
+const KEYWORD_COUNTERS: [mtg_ir::keyword::KeywordId; 12] = {
+    use mtg_ir::keyword::KeywordId as K;
+    [
+        K::Flying,
+        K::FirstStrike,
+        K::DoubleStrike,
+        K::Deathtouch,
+        K::Haste,
+        K::Hexproof,
+        K::Indestructible,
+        K::Lifelink,
+        K::Menace,
+        K::Reach,
+        K::Trample,
+        K::Vigilance,
+    ]
+};
+
 /// Reads the kind of a counter: "+1/+1", "-1/-1", "shield", "stun", "loyalty", "defense".
 /// The word "counter" or "counters" after it is not consumed.
 pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::CounterKind> {
@@ -757,15 +912,34 @@ pub fn parse_counter_kind(stream: &mut TokenStream) -> Option<mtg_ir::obj_ref::C
         ("level", CounterKind::Level),
         ("charge", CounterKind::Charge),
         ("lore", CounterKind::Lore),
+        ("finality", CounterKind::Finality),
+        ("hone", CounterKind::Hone),
     ] {
         if stream.match_word(word) {
             return Some(kind);
         }
     }
+    // A keyword counter: "flying", "first strike" and so on (rule 122.1b).
+    for keyword in KEYWORD_COUNTERS {
+        let cp = stream.checkpoint();
+        if keyword.name().split(' ').all(|w| stream.match_word(w)) {
+            if matches!(stream.peek_word(), Some("counter" | "counters")) {
+                return Some(CounterKind::Keyword(keyword));
+            }
+        }
+        stream.restore(cp);
+    }
     None
 }
 
 pub fn parse_value(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
+    // "the damage dealt": the damage of the source that triggered the ability (rule 120.9)
+    let cp_dealt = stream.checkpoint();
+    if stream.match_word("the") && stream.match_word("damage") && stream.match_word("dealt") {
+        return Ok(ValueAst::EventAmount);
+    }
+    stream.restore(cp_dealt);
+
     let cp_that = stream.checkpoint();
     if stream.match_word("that") {
         if stream.match_word("much") || stream.match_word("many") {
@@ -870,6 +1044,48 @@ pub fn parse_player_stat_value(stream: &mut TokenStream) -> Option<ValueAst> {
     stream.restore(cp);
     None
 }
+/// "the number of unique vowels on that sticker", "the number of letters on that sticker" and
+/// "the total power (toughness) of [all] [power and toughness] stickers on permanents you
+/// control".
+fn parse_sticker_stat(stream: &mut TokenStream) -> Option<mtg_ir::sticker::StickerStat> {
+    use mtg_ir::sticker::StickerStat;
+    let _ = stream.match_word("the");
+    if stream.match_word("number") && stream.match_word("of") {
+        let stat = if stream.match_word("unique") && stream.match_word("vowels") {
+            StickerStat::UniqueVowels
+        } else if stream.match_word("letters") {
+            StickerStat::Letters
+        } else {
+            return None;
+        };
+        let ok =
+            stream.match_word("on") && stream.match_word("that") && stream.match_word("sticker");
+        return ok.then_some(stat);
+    }
+    if stream.match_word("total") {
+        let stat = if stream.match_word("power") {
+            StickerStat::TotalPower
+        } else if stream.match_word("toughness") {
+            StickerStat::TotalToughness
+        } else {
+            return None;
+        };
+        if !stream.match_word("of") {
+            return None;
+        }
+        let _ = stream.match_word("all");
+        if stream.match_word("power") {
+            let _ = stream.match_word("and") && stream.match_word("toughness");
+        }
+        let ok = stream.match_word("stickers")
+            && stream.match_word("on")
+            && stream.match_word("permanents")
+            && stream.match_word("you")
+            && stream.match_word("control");
+        return ok.then_some(stat);
+    }
+    None
+}
 
 fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     let cp = stream.checkpoint();
@@ -958,8 +1174,50 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     }
     stream.restore(cp);
 
-    // "the number of <noun phrase>"
+    // "the damage dealt" (rule 120.9)
+    if stream.match_word("the") && stream.match_word("damage") && stream.match_word("dealt") {
+        return Ok(ValueAst::EventAmount);
+    }
+    stream.restore(cp);
+
+    // "[the amount of | the | that] excess damage [dealt this way]" (rule 120.4a)
+    let _ = stream.match_word("the") || stream.match_word("that");
+    if stream.match_word("amount") {
+        let _ = stream.match_word("of");
+    }
+    if stream.match_word("excess") && stream.match_word("damage") {
+        if stream.match_word("dealt") {
+            let _ = stream.match_word("to");
+            if !stream.match_word("this") {
+                // "dealt to that creature this way"
+                let _ = stream.match_word("that");
+                let _ = stream.match_word("creature") || stream.match_word("permanent");
+                let _ = stream.match_word("this");
+            }
+            let _ = stream.match_word("way");
+        }
+        return Ok(ValueAst::ExcessDamage);
+    }
+    stream.restore(cp);
+
+    // Numbers read from stickers (rules 123.6d, 123.6e and 123.8a).
+    if let Some(stat) = parse_sticker_stat(stream) {
+        return Ok(ValueAst::StickerStat(stat));
+    }
+    stream.restore(cp);
+
+    // "the number of [different] color pairs among <noun phrase>" (rule 105.5)
     if stream.match_word("the") && stream.match_word("number") && stream.match_word("of") {
+        let cp_pair = stream.checkpoint();
+        let _ = stream.match_word("different");
+        if stream.match_word("color")
+            && (stream.match_word("pairs") || stream.match_word("pair"))
+            && stream.match_word("among")
+        {
+            let np = parse_noun_phrase(stream)?;
+            return Ok(ValueAst::ColorPairs(Box::new(np)));
+        }
+        stream.restore(cp_pair);
         let np = parse_noun_phrase(stream)?;
         return Ok(ValueAst::Count(Box::new(np)));
     }
@@ -1047,6 +1305,8 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
             Some(ObjProperty::Toughness)
         } else if stream.match_word("mana") && stream.match_word("value") {
             Some(ObjProperty::ManaValue)
+        } else if stream.match_exact_token(&Token::Variable('X')) {
+            Some(ObjProperty::XValue)
         } else {
             None
         };

@@ -8,6 +8,8 @@ pub enum Token {
     Word(String),
     /// Self-reference token (~).
     SelfRef,
+    /// Reference to the object that granted an ability (~granter, rule 201.5a).
+    GranterRef,
     /// Mana symbol sequence or single symbol, e.g. {B}{B}{B} or {T}.
     Mana(ManaCost),
     /// Tap symbol {T}.
@@ -82,6 +84,7 @@ impl Token {
         match self {
             Token::Word(s) => s.as_str(),
             Token::SelfRef => "~",
+            Token::GranterRef => "~granter",
             Token::TapSymbol => "{T}",
             Token::UntapSymbol => "{Q}",
             Token::Comma => ",",
@@ -124,6 +127,20 @@ pub fn tokenize(input: &str) -> Vec<SpannedToken> {
         // Punctuation
         match b {
             b'~' => {
+                if input[i..].starts_with("~granter")
+                    && !bytes
+                        .get(i + "~granter".len())
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+                {
+                    let end = start + "~granter".len();
+                    tokens.push(SpannedToken {
+                        token: Token::GranterRef,
+                        start,
+                        end,
+                    });
+                    i = end;
+                    continue;
+                }
                 tokens.push(SpannedToken {
                     token: Token::SelfRef,
                     start,

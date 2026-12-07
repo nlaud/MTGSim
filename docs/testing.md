@@ -79,6 +79,12 @@ Steps use BDD-style keywords:
 - `given seat 2 battlefield: Test Wall`
 - `given turn 3 declare attackers, seat 1`
 - `given next random results: 1, 6, 2` (fixes the next coin flips and die rolls, in order; a coin is 1 for heads and 2 for tails, a die shows its face number)
+- `given seat 1 battlefield: "Test Vora, the Bold" x1, Test Bear x2`
+  A name that holds a comma goes in double quotes, because a comma separates the items of a zone.
+- `interchangeable "Test Alpha" "Test Beta"` (as a line of its own, before the tests)
+  Makes the two cards have interchangeable names (rule 201.3): the legend rule and same-name filters treat them as one name.
+- `given seat 1 circledwb: Test Spires x1`
+  The colors circled for a card while the deck was built (rule 207.5), here white and blue.
 
 #### When (Actions and Decisions)
 

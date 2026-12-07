@@ -33,8 +33,8 @@ pub enum PriorityAction {
     /// Pay {3} to put the companion from outside the game into the hand (rules 702.139a and
     /// 116.2g). This is a special action: it does not use the stack.
     TakeCompanion { group_id: GroupId },
-    /// A special action that does not use the stack (rule 116): unlocking a door of a Room or
-    /// turning a face-down permanent face up.
+    /// A special action that does not use the stack (rule 116), such as unlocking a door of a
+    /// Room or turning a face-down permanent face up.
     Special {
         group_id: GroupId,
         action: SpecialActionKind,
@@ -49,7 +49,7 @@ pub enum PriorityAction {
     },
 }
 
-/// A special action of a permanent (rule 116.2).
+/// A special action of a card or permanent (rule 116.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
@@ -63,6 +63,11 @@ pub enum SpecialActionKind {
     UnlockDoor { door: usize },
     /// Turns the face-down permanent face up by paying its turn-up cost (rule 708.7).
     TurnFaceUp,
+    /// Takes the special action that an ability of the card or permanent allows (rules 116.2d
+    /// and 116.2e).
+    UseAbility { ability_index: usize },
+    /// Pays to end an effect of the permanent (rule 116.2c).
+    EndEffect,
 }
 
 /// Why a card in the hand cannot be played or cast now. The variants run from the thing that
@@ -86,6 +91,8 @@ pub enum CastBlock {
     CannotPayCost,
     /// A rule or effect prohibits casting this spell (rule 601.3).
     Prohibited,
+    /// A legendary instant or sorcery needs a legendary creature or planeswalker (rule 205.4e).
+    NeedsLegend,
 }
 
 /// A card in the hand that cannot be played or cast now, and why.
@@ -109,10 +116,20 @@ pub enum DecisionRequest {
     Mulligan {
         seat: usize,
         mulligan_count: u32,
+        /// Cards in this seat's opening hand that may exile the hand and draw that many cards
+        /// any time a mulligan could be taken (rule 103.5b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        exile_and_draw_cards: Option<Vec<GroupId>>,
     },
     LondonMulliganBottom {
         seat: usize,
         count: usize,
+        cards: Vec<GroupId>,
+    },
+    /// Opening-hand actions a player may take after mulligans complete (rule 103.6).
+    OpeningHandActions {
+        seat: usize,
         cards: Vec<GroupId>,
     },
     /// The seat may take one of `actions` or pass. An empty list means passing is the
@@ -350,6 +367,18 @@ pub enum DecisionRequest {
         #[serde(default)]
         text: String,
     },
+    /// A player chooses a card from outside the game that fits what an effect asks for
+    /// (rule 108.3b). The cards are those of their sideboard that match, one of each name.
+    ChooseOutsideGameCard {
+        seat: usize,
+        cards: Vec<crate::outside_game::OutsideCardOption>,
+    },
+    /// A player who drew a card they may reveal as they draw it says whether to reveal it
+    /// (rule 121.9). The card is in their hand and they have looked at it.
+    RevealDrawnCard {
+        seat: usize,
+        group: GroupId,
+    },
     /// Choice of face or characteristics to cast or play (rules 702.102, 709, 712, 715, 718).
     ChooseFace {
         seat: usize,
@@ -418,6 +447,26 @@ pub enum DecisionRequest {
         cards: Vec<GroupId>,
         /// The card id of each of `cards`, so a client can show what they are.
         card_ids: Vec<String>,
+    },
+    /// A player chooses which sticker to put on an object (rule 123.3). Stickers whose ticket
+    /// cost the player can't pay are listed but can't be chosen.
+    ChooseSticker {
+        seat: usize,
+        options: Vec<StickerOption>,
+    },
+    /// A player clicks the permanent to put the chosen sticker on (rule 123.3).
+    ChooseStickerTarget {
+        seat: usize,
+        sticker: mtg_ir::sticker::StickerDef,
+        candidates: Vec<GroupId>,
+    },
+    /// A player chooses where in the name a name sticker's word goes (rule 123.6b). Option `i`
+    /// puts the word after `i` words of the name.
+    ChooseStickerPosition {
+        seat: usize,
+        sticker: mtg_ir::sticker::StickerDef,
+        object: GroupId,
+        names: Vec<String>,
     },
     /// The owner of a commander may put it into the command zone instead of where it goes
     /// (rules 903.9a and 903.9b): a commander in a graveyard or in exile since the last
@@ -607,6 +656,7 @@ impl DecisionRequest {
         match self {
             DecisionRequest::Mulligan { seat, .. } => Some(*seat),
             DecisionRequest::LondonMulliganBottom { seat, .. } => Some(*seat),
+            DecisionRequest::OpeningHandActions { seat, .. } => Some(*seat),
             DecisionRequest::Priority { seat, .. } => Some(*seat),
             DecisionRequest::DiscardToHandSize { seat, .. } => Some(*seat),
             DecisionRequest::ChooseTargets { seat, .. } => Some(*seat),
@@ -629,6 +679,8 @@ impl DecisionRequest {
             DecisionRequest::ChooseCrew { seat, .. } => Some(*seat),
             DecisionRequest::ChooseOptional { seat, .. } => Some(*seat),
             DecisionRequest::ChooseFace { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseOutsideGameCard { seat, .. } => Some(*seat),
+            DecisionRequest::RevealDrawnCard { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCopy { seat, .. } => Some(*seat),
             DecisionRequest::ChooseNamed { seat, .. } => Some(*seat),
             DecisionRequest::ChooseGraveyardCards { seat, .. } => Some(*seat),
@@ -637,6 +689,9 @@ impl DecisionRequest {
             DecisionRequest::ChooseAttachment { seat, .. } => Some(*seat),
             DecisionRequest::ChooseAttackTarget { seat, .. } => Some(*seat),
             DecisionRequest::OrderLibraryCards { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseSticker { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseStickerTarget { seat, .. } => Some(*seat),
+            DecisionRequest::ChooseStickerPosition { seat, .. } => Some(*seat),
             DecisionRequest::ChooseCommandZone { seat, .. } => Some(*seat),
             DecisionRequest::ChooseDungeon { seat, .. } => Some(*seat),
             DecisionRequest::ChooseRoom { seat, .. } => Some(*seat),
@@ -829,6 +884,14 @@ pub enum Decision {
     ChooseFace {
         choice_index: usize,
     },
+    /// Takes the card at this place of the list from outside the game (rule 108.3b).
+    ChooseOutsideGameCard {
+        choice_index: usize,
+    },
+    /// Reveals the card just drawn, or keeps it hidden (rule 121.9).
+    RevealDrawnCard {
+        reveal: bool,
+    },
     DeclareAttackers {
         attacks: Vec<(GroupId, Qty, crate::combat::AttackTarget)>,
     },
@@ -949,6 +1012,18 @@ pub enum Decision {
     OrderLibraryCards {
         order: Vec<GroupId>,
     },
+    /// The sticker to put on an object, by its number (rule 123.3).
+    ChooseSticker {
+        sticker: u32,
+    },
+    /// The permanent that gets the sticker (rule 123.3).
+    ChooseStickerTarget {
+        target: GroupId,
+    },
+    /// How many words of the name come before a name sticker's word (rule 123.6b).
+    ChooseStickerPosition {
+        position: usize,
+    },
     /// Answers a commander's move to the command zone: true puts it there (rules 903.9a, 903.9b).
     ChooseCommandZone {
         move_it: bool,
@@ -992,6 +1067,15 @@ pub enum Decision {
     /// Chooses which stored die rolls to reroll (rule 706.8b).
     ChooseStoredDieRolls {
         indices: Vec<usize>,
+    },
+    /// Exiles the opening hand and draws that many cards any time a mulligan could be taken
+    /// (rule 103.5b).
+    MulliganExileAndDraw {
+        card_id: GroupId,
+    },
+    /// Takes an opening-hand action on `card_id`, or `None` when done (rule 103.6).
+    OpeningHandAction {
+        card_id: Option<GroupId>,
     },
 }
 
@@ -1119,10 +1203,15 @@ mod tests {
             DecisionRequest::Mulligan {
                 seat: 0,
                 mulligan_count: 0,
+                exile_and_draw_cards: None,
             },
             DecisionRequest::LondonMulliganBottom {
                 seat: 0,
                 count: 1,
+                cards: Vec::new(),
+            },
+            DecisionRequest::OpeningHandActions {
+                seat: 0,
                 cards: Vec::new(),
             },
             DecisionRequest::Priority {
@@ -1231,4 +1320,14 @@ mod tests {
             assert!(!request.cancellable(), "{request:?}");
         }
     }
+}
+
+/// A sticker a player may choose, as the table shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct StickerOption {
+    pub sticker: mtg_ir::sticker::StickerDef,
+    /// Whether the player can pay the ticket cost now (rule 123.3c).
+    pub affordable: bool,
 }

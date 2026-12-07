@@ -3,6 +3,7 @@ import type { Ability } from "./Ability";
 import type { ArtSource } from "./ArtSource";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
@@ -31,4 +32,13 @@ back?: TokenDef,
  * For a token that is a copy of a Room: the Room card. Both halves are part of its
  * copiable values (rule 709.5b), and the token starts with neither half unlocked.
  */
-room?: string, };
+room?: string, 
+/**
+ * Canonical key shared by objects with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, 
+/**
+ * The object that the names in the token's abilities mean: the one whose effect gave the
+ * token an ability that names it (rule 201.5a).
+ */
+granter?: GroupId, };

@@ -46,7 +46,12 @@ pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
             cost.x += 1;
         } else if sym_upper.contains('/') {
             let parts: Vec<&str> = sym_upper.split('/').collect();
-            if parts.len() == 2 {
+            if parts.len() == 2 && parts[1] == "P" {
+                match parse_mana_symbol_color(parts[0]) {
+                    Some(c) if c != ManaColor::Colorless => cost.phyrexian.push(c),
+                    _ => return Err(ParseError::UnsupportedMana(sym_upper)),
+                }
+            } else if parts.len() == 2 {
                 if let (Some(c1), Some(c2)) = (
                     parse_mana_symbol_color(parts[0]),
                     parse_mana_symbol_color(parts[1]),
@@ -66,6 +71,7 @@ pub fn parse_mana_cost(input: &str) -> Result<Option<ManaCost>, ParseError> {
                 "R" => cost.red += 1,
                 "G" => cost.green += 1,
                 "C" => cost.colorless += 1,
+                "S" => cost.snow += 1,
                 other => return Err(ParseError::UnsupportedMana(other.to_string())),
             }
         }

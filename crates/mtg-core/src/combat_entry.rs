@@ -92,6 +92,10 @@ impl Game {
         };
         match obj {
             ObjRef::Source => from_source(),
+            ObjRef::Granter => context
+                .granter
+                .and_then(|g| self.granter_state(g))
+                .and_then(|state| of_state(&state)),
             ObjRef::Triggering => context
                 .trigger_context
                 .as_ref()

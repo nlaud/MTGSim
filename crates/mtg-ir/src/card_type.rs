@@ -70,3 +70,86 @@ pub fn basic_land_mana_ability(subtype: &str) -> Option<crate::Ability> {
         restrictions: Vec::new(),
     })
 }
+const ARTIFACT_TYPES: &[&str] = &[
+    "attraction",
+    "blood",
+    "bobblehead",
+    "book",
+    "clue",
+    "communicator",
+    "contraption",
+    "equipment",
+    "food",
+    "fortification",
+    "gold",
+    "heartwood",
+    "incubator",
+    "infinity",
+    "junk",
+    "lander",
+    "map",
+    "mutagen",
+    "powerstone",
+    "spacecraft",
+    "stone",
+    "treasure",
+    "vehicle",
+    "vibranium",
+];
+const ENCHANTMENT_TYPES: &[&str] = &[
+    "aura",
+    "background",
+    "cartouche",
+    "case",
+    "class",
+    "curse",
+    "plan",
+    "role",
+    "room",
+    "rune",
+    "saga",
+    "shard",
+    "shrine",
+];
+const LAND_TYPES: &[&str] = &[
+    "cave",
+    "desert",
+    "forest",
+    "gate",
+    "island",
+    "lair",
+    "locus",
+    "mine",
+    "mountain",
+    "plains",
+    "planet",
+    "power-plant",
+    "sphere",
+    "swamp",
+    "tower",
+    "town",
+    "urza's",
+];
+const SPELL_TYPES: &[&str] = &["adventure", "arcane", "lesson", "omen", "trap"];
+
+/// Whether a subtype may be on an object with these card types (rule 205.3d): a land type
+/// needs a land, an artifact type an artifact, and so on. A word that is on none of the
+/// lists is a creature type, which needs a creature. Planeswalker types are the names of
+/// planeswalkers, so a planeswalker takes any word that is not on another list.
+pub fn subtype_fits(subtype: &str, card_types: &[CardType]) -> bool {
+    let lower = subtype.to_lowercase();
+    let has = |t: CardType| card_types.contains(&t);
+    if ARTIFACT_TYPES.contains(&lower.as_str()) {
+        has(CardType::Artifact)
+    } else if ENCHANTMENT_TYPES.contains(&lower.as_str()) {
+        has(CardType::Enchantment)
+    } else if LAND_TYPES.contains(&lower.as_str()) {
+        has(CardType::Land)
+    } else if SPELL_TYPES.contains(&lower.as_str()) {
+        has(CardType::Instant) || has(CardType::Sorcery)
+    } else if lower == "siege" {
+        has(CardType::Battle)
+    } else {
+        has(CardType::Creature) || has(CardType::Planeswalker)
+    }
+}

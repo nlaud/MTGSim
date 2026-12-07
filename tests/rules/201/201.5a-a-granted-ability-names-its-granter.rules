@@ -1,0 +1,151 @@
+rule 201.5a
+title A granted ability that names the object that granted it means that one object
+
+card "Test Cub" {0} Creature - Bear 2/2
+card "Test Pup" {0} Creature - Dog 3/3
+card "Test Tether" {0} Enchantment - Aura: Enchant creature\nEnchanted creature gets +1/+1 and has "{0}: Exile Test Tether."
+card "Test Banner" {0} Artifact: Creatures you control have "Whenever this creature attacks, put a +1/+1 counter on Test Banner."
+card "Test Lodestone" {0} Artifact: Creatures you control have "Sacrifice Test Lodestone: Return Test Lodestone from your graveyard to your hand."
+card "Test Seesaw" {0} Artifact: Creatures you control have "{T}: Exile Test Seesaw. Return Test Seesaw from exile to the battlefield."
+card "Test Relic" {0} Artifact: Creatures you control have "{T}: You gain 1 life. Return Test Relic from your graveyard to your hand."
+card "Test Shatter" {0} Instant: Destroy target artifact.
+card "Test Dart" {0} Artifact: Creatures you control have "{T}, Sacrifice Test Dart: Test Dart deals 2 damage to any target."
+card "Test Sling" {0} Artifact: Whenever ~ deals damage to a player or planeswalker, you gain 3 life.\nCreatures you control have "{T}: Test Sling deals 2 damage to any target."
+card "Test Forge" {0} Artifact: {0}: Create a 1/1 colorless Construct creature token with "{0}: Put a +1/+1 counter on Test Forge."
+card "Test Mirror" {0} Sorcery: Create a token that's a copy of target creature, except it has haste.
+card "Test Echo" {0} Artifact: {T}: Copy target activated ability.
+card "Test Font" {0} Artifact: {0}: Target creature gains "Sacrifice this creature: Put a +1/+1 counter on Test Font" until end of turn.
+
+test "the name means the granter of this ability and not the other object with the same name"
+    given seat 1 battlefield: Test Cub x1, Test Pup x1
+    and seat 1 hand: Test Tether x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tether targeting seat 1 "Test Cub"
+    and all pass
+    and seat 1 casts Test Tether targeting seat 1 "Test Pup"
+    and all pass
+    and seat 1 activates Test Cub
+    and all pass
+    then Test Cub is 2/2
+    and Test Pup is 4/4
+    and seat 1 exile has Test Tether x1
+
+test "the other object that has the ability exiles its own granter"
+    given seat 1 battlefield: Test Cub x1, Test Pup x1
+    and seat 1 hand: Test Tether x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tether targeting seat 1 "Test Cub"
+    and all pass
+    and seat 1 casts Test Tether targeting seat 1 "Test Pup"
+    and all pass
+    and seat 1 activates Test Pup
+    and all pass
+    then Test Cub is 3/3
+    and Test Pup is 3/3
+    and seat 1 exile has Test Tether x1
+
+test "a granted triggered ability names the object that granted it"
+    given seat 1 battlefield: Test Cub x1, Test Banner x1
+    and seat 2 battlefield: Test Banner x1
+    given turn 3 declare attackers, seat 1
+    when seat 1 attacks with Test Cub against seat 2
+    and all pass
+    then seat 1 Test Banner has 1 +1/+1 counters
+    and seat 2 Test Banner has 0 +1/+1 counters
+    and Test Cub has 0 +1/+1 counters
+
+test "the name follows the granter to a public zone that a cost of the ability moved it to"
+    given seat 1 battlefield: Test Cub x1, Test Lodestone x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub
+    and all pass
+    then seat 1 hand has Test Lodestone x1
+    and seat 1 graveyard is empty
+
+test "of two identical granters, each ability reaches one of them and leaves the other"
+    given seat 1 battlefield: Test Cub x1, Test Lodestone x2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub
+    and all pass
+    then seat 1 hand has Test Lodestone x1
+    and seat 1 battlefield has Test Cub x1, Test Lodestone x1
+    and seat 1 graveyard is empty
+
+test "the name follows the granter to a public zone that an effect of the ability moved it to"
+    given seat 1 battlefield: Test Cub x1, Test Seesaw x1 counters hone: 2
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub
+    and all pass
+    then Test Seesaw has 0 hone counters
+    and seat 1 exile is empty
+
+test "the name does not follow a granter that something else moved, nor mean another card of that name"
+    given seat 1 battlefield: Test Cub x1, Test Relic x1
+    and seat 1 graveyard: Test Relic x1
+    and seat 1 hand: Test Shatter x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub
+    and seat 1 casts Test Shatter targeting seat 1 "Test Relic"
+    and all pass
+    and all pass
+    then seat 1 life is 21
+    and seat 1 graveyard has Test Relic x2, Test Shatter x1
+    and seat 1 hand is empty
+
+test "the granter can be sacrificed as a cost and still be what deals the damage"
+    given seat 1 battlefield: Test Cub x1, Test Dart x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub targeting seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 graveyard has Test Dart x1
+    and seat 1 battlefield has Test Cub x1
+
+test "damage that the granted ability says the granter deals comes from the granter"
+    given seat 1 battlefield: Test Cub x1, Test Sling x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Cub targeting seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 23
+
+test "an ability given to a token keeps meaning the object that made the token"
+    given seat 1 battlefield: Test Forge x1
+    and seat 2 battlefield: Test Forge x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Forge
+    and all pass
+    and seat 1 activates Construct
+    and all pass
+    then seat 1 Test Forge has 1 +1/+1 counters
+    and seat 2 Test Forge has 0 +1/+1 counters
+
+test "a copy of the token has the ability, which still means the object that made the first one"
+    given seat 1 battlefield: Test Forge x1
+    and seat 2 battlefield: Test Forge x1
+    and seat 2 hand: Test Mirror x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Forge
+    and all pass
+    given turn 4 main1, seat 2
+    when seat 2 casts Test Mirror targeting seat 1 "Construct"
+    and all pass
+    given turn 6 main1, seat 2
+    when seat 2 activates Construct
+    and all pass
+    then seat 1 Test Forge has 1 +1/+1 counters
+    and seat 2 Test Forge has 0 +1/+1 counters
+
+test "a copy of the granted ability means the same object"
+    given seat 1 battlefield: Test Cub x1, Test Font x1, Test Echo x1
+    and seat 2 battlefield: Test Font x1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Font targeting seat 1 "Test Cub"
+    and all pass
+    and seat 1 activates Test Cub
+    and seat 1 activates Test Echo targeting seat 1 "Test Cub"
+    and all pass
+    and all pass
+    then seat 1 Test Font has 2 +1/+1 counters
+    and seat 2 Test Font has 0 +1/+1 counters

@@ -126,6 +126,8 @@ fn test_enters_tapped_replacement() {
         copy_art: None,
         back: None,
         room: None,
+        interchangeable_key: None,
+        granter: None,
     };
     game.apply_and_execute_event(PendingEvent::CreateTokens {
         seat: 1,
@@ -458,6 +460,8 @@ fn test_damage_doubling_replacement() {
             copy_art: None,
             back: None,
             room: None,
+            interchangeable_key: None,
+            granter: None,
         },
         PlayerId(0),
     );
@@ -534,6 +538,8 @@ fn test_token_batch_doubling_counted() {
         copy_art: None,
         back: None,
         room: None,
+        interchangeable_key: None,
+        granter: None,
     };
 
     // Create 1,000 tokens in one batch
@@ -801,6 +807,8 @@ fn test_prevent_all_combat_damage() {
             copy_art: None,
             back: None,
             room: None,
+            interchangeable_key: None,
+            granter: None,
         },
         PlayerId(1),
     );

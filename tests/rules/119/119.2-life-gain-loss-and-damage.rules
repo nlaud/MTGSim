@@ -1,0 +1,53 @@
+rule 119.2
+rule 119.3
+rule 119.5
+rule 119.6
+title Damage and effects change a life total, an effect may set it, and a player at zero life loses
+
+card "Test Mountain" Land - Mountain
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Tonic" {R} Instant: You gain 4 life.
+card "Test Siphon" {R} Instant: Target player loses 5 life.
+card "Test Reset" {R} Instant: Target player's life total becomes 7.
+
+test "damage to a player makes the player lose that much life"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 17
+
+test "an effect that gains or loses life adjusts the total"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Tonic x1, Test Siphon x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Tonic
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 24
+    when seat 1 casts Test Siphon targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 15
+
+test "an effect that sets the life total gains or loses what it takes"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Reset x1
+    and seat 2 life: 12
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Reset targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 7
+
+test "a player with zero life loses the game"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 life: 3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has lost

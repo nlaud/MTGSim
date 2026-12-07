@@ -1,0 +1,34 @@
+rule 120.4
+rule 120.4b
+rule 120.4c
+rule 120.4d
+rule 120.8
+rule 120.9
+title A source that would deal zero damage deals none, so triggers on damage stay quiet
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Spark" {R} Instant: ~ deals X damage to any target, where X is the number of tapped creatures you control.
+card "Test Zap" {R} Instant: ~ deals 1 damage to any target.
+card "Test Mourner" {2} Artifact: Whenever a creature is dealt damage, you gain 1 life.
+
+test "zero damage does not trigger an ability that watches damage"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1, Test Mourner x1
+    and seat 1 hand: Test Spark x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+test "damage above zero does trigger it"
+    given seat 1 battlefield: Test Mountain x1, Test Mourner x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 21

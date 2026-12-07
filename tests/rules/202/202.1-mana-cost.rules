@@ -1,0 +1,28 @@
+rule 202.1a
+rule 202.1b
+title A mana cost needs matching mana and an object with no mana cost cannot be cast
+
+card "Test Swamp" Land - Swamp
+card "Test Mountain" Land - Mountain
+card "Test Red Bolt" {1}{R} Instant: Deals 2 damage to any target.
+card "Test Costless Rite" Sorcery: You gain 3 life.
+card "Test Zero Rite" {0} Sorcery: You gain 3 life.
+
+test "colored mana in the cost must be matched by mana of that color"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Red Bolt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Red Bolt
+
+test "generic mana can be paid by any color when the colored part is matched"
+    given seat 1 battlefield: Test Swamp x1, Test Mountain x1
+    and seat 1 hand: Test Red Bolt x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Red Bolt
+
+test "an object with no mana cost has an unpayable cost"
+    given seat 1 battlefield: Test Swamp x2, Test Mountain x2
+    and seat 1 hand: Test Costless Rite x1, Test Zero Rite x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Costless Rite
+    and seat 1 can cast Test Zero Rite

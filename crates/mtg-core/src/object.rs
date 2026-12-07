@@ -7,6 +7,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 
+/// A sticker on an object. A name sticker remembers how many words of the name came before it
+/// (rule 123.6c).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct PlacedSticker {
+    pub sticker: mtg_ir::sticker::StickerDef,
+    pub position: usize,
+}
+
 /// Player / seat index in the game.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS,
@@ -78,6 +88,10 @@ pub struct AbilityOnStack {
     pub chosen_modes: Vec<usize>,
     #[serde(default)]
     pub x_value: Option<Qty>,
+    /// The object that granted this ability, when the ability names it (rule 201.5a).
+    #[serde(default)]
+    #[ts(optional)]
+    pub granter: Option<crate::granter::Granter>,
     #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
     #[serde(default)]
@@ -150,6 +164,9 @@ pub struct ObjectState {
     #[ts(optional)]
     pub art_source: Option<crate::copy::ArtSource>,
     pub counters: BTreeMap<CounterKind, Qty>,
+    /// The stickers on this object, in the order they were put on (rule 123).
+    #[serde(default)]
+    pub stickers: Vec<PlacedSticker>,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
     #[serde(default)]
@@ -402,6 +419,7 @@ impl ObjectState {
             face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
+            stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -465,6 +483,7 @@ impl ObjectState {
             face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
+            stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -528,6 +547,7 @@ impl ObjectState {
             face_down_viewer: None,
             art_source: None,
             counters: BTreeMap::new(),
+            stickers: Vec::new(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -620,6 +640,14 @@ pub struct Group {
 }
 
 impl Group {
+    /// The number of objects in this group, at most `i32::MAX`.
+    pub fn copies(&self) -> i32 {
+        self.qty
+            .to_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .unwrap_or(i32::MAX)
+    }
+
     pub fn new(id: GroupId, qty: Qty, state: ObjectState) -> Self {
         Self {
             id,
@@ -636,5 +664,114 @@ impl Group {
             pinned: true,
             state,
         }
+    }
+}
+
+impl crate::game::Game {
+    /// Counts distinct two-color pairs among battlefield permanents matching `filter` (rule 105.5).
+    pub(crate) fn count_color_pairs(
+        &self,
+        filter: &mtg_ir::filter::Filter,
+        viewer: usize,
+        source: GroupId,
+    ) -> Qty {
+        let mut pairs = std::collections::HashSet::new();
+        for g in &self.battlefield.groups {
+            if !self.matches_static_ability_filter(g, filter, source, viewer) {
+                continue;
+            }
+            let chars = self.compute_characteristics(g);
+            let mut cols: Vec<mtg_ir::mana::Color> = Vec::new();
+            for c in chars.colors {
+                if !cols.contains(&c) {
+                    cols.push(c);
+                }
+            }
+            if cols.len() == 2 {
+                let (a, b) = (cols[0], cols[1]);
+                let pair = if a <= b { (a, b) } else { (b, a) };
+                pairs.insert(pair);
+            }
+        }
+        Qty::from(pairs.len())
+    }
+
+    /// Resolves dynamic `Cost::ManaCostOf` references (rule 107.3h: X is 0 unless on the stack).
+    pub(crate) fn resolve_effect_costs(
+        &self,
+        costs: &[mtg_ir::cost::Cost],
+        context: &crate::resolution::ResolutionContext,
+    ) -> Vec<mtg_ir::cost::Cost> {
+        costs
+            .iter()
+            .map(|c| match c {
+                mtg_ir::cost::Cost::ManaCostOf(obj_ref) => {
+                    mtg_ir::cost::Cost::Mana(self.mana_cost_of_ref(obj_ref, context))
+                }
+                other => other.clone(),
+            })
+            .collect()
+    }
+
+    fn mana_cost_of_ref(
+        &self,
+        obj_ref: &mtg_ir::obj_ref::ObjRef,
+        context: &crate::resolution::ResolutionContext,
+    ) -> mtg_ir::mana::ManaCost {
+        let state_on_stack = |gid: GroupId| -> Option<(&ObjectState, bool)> {
+            if let Some(g) = self.stack.find(gid) {
+                return Some((&g.state, true));
+            }
+            if let Some(g) = self.battlefield.find(gid) {
+                return Some((&g.state, false));
+            }
+            if let Some(snap) = self.lki.get(gid) {
+                return Some((&snap.state, snap.zone == crate::zone::ZoneId::Stack));
+            }
+            None
+        };
+        let resolved: Option<(&ObjectState, bool)> = match obj_ref {
+            mtg_ir::obj_ref::ObjRef::Source => state_on_stack(context.source_permanent())
+                .or_else(|| state_on_stack(context.source)),
+            mtg_ir::obj_ref::ObjRef::Target(i) => match context.target_at(*i) {
+                Some(TargetChoice::Object(gid)) => state_on_stack(*gid),
+                _ => None,
+            },
+            mtg_ir::obj_ref::ObjRef::Triggering => context
+                .trigger_context
+                .as_ref()
+                .and_then(|tc| tc.triggering_object.as_ref())
+                .map(|snap| (&snap.state, snap.zone == crate::zone::ZoneId::Stack)),
+            mtg_ir::obj_ref::ObjRef::Result(step) => context
+                .steps
+                .get(*step)
+                .and_then(|r| r.objects.first())
+                .map(|item| (&item.snapshot.state, false)),
+            mtg_ir::obj_ref::ObjRef::Granter => context.granter.and_then(|g| {
+                self.granter_object(g)
+                    .map(|found| (&found.state, g.zone == crate::zone::ZoneId::Stack))
+                    .or_else(|| self.lki.get(g.group).map(|snap| (&snap.state, false)))
+            }),
+        };
+        let Some((state, on_stack)) = resolved else {
+            return mtg_ir::mana::ManaCost::default();
+        };
+        let Some(def) = self.get_card_def(&state.kind) else {
+            return mtg_ir::mana::ManaCost::default();
+        };
+        let Some(mc) = def.active_face(state).mana_cost.as_ref() else {
+            return mtg_ir::mana::ManaCost::default();
+        };
+        let x_u32 = if on_stack {
+            state
+                .x_value
+                .as_ref()
+                .and_then(|q| q.to_i64())
+                .unwrap_or(0)
+                .max(0) as u32
+        } else {
+            0
+        };
+        mc.apply_x(x_u32)
     }
 }

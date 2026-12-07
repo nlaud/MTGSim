@@ -1,0 +1,17 @@
+rule 116.2c
+title A player may pay to end an effect any time they have priority
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Clinger" {W} Creature - Spirit 1/1: {W}, {T}: ~ loses this ability and becomes an Aura enchantment with enchant creature. Attach it to target creature. You may pay {W} to end this effect.\nEnchanted creature gets +2/+2.
+
+test "the creature becomes an Aura on the target and pays to end the effect"
+    given seat 1 battlefield: Test Plains x3, Test Clinger x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Clinger targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 4/4
+    and seat 1 battlefield has Test Clinger x1
+    when seat 1 uses the special action of Test Clinger
+    then Test Bear is 2/2
+    and Test Clinger is 1/1

@@ -1,0 +1,91 @@
+rule 111.10b
+rule 111.10c
+rule 111.10d
+rule 111.10f
+rule 111.10x
+rule 111.10v
+rule 111.10
+title Predefined tokens come with their rules text and characteristics
+
+card "Test Swamp" Land - Swamp
+card "Test Feast" {B} Instant: Create a Food token.
+card "Test Pile" {B} Instant: Create a Gold token.
+card "Test Study" {B} Instant: Create a Clue token.
+card "Test Grave Call" {B} Instant: Create a Walker token.
+card "Test Heart" {B} Instant: Create a Heartwood token.
+
+test "a Food token gains its controller 3 life for two mana, tapping and sacrificing it"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Feast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Feast
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Food x1
+    when seat 1 activates Food
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 battlefield has Test Swamp x3
+
+test "a Gold token is sacrificed for one mana of any color"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Pile x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pile
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Gold x1
+    when seat 1 activates Gold choosing color red
+    then seat 1 has 1 red mana
+    and seat 1 battlefield has Test Swamp x1
+
+test "a Clue token draws a card for two mana"
+    given seat 1 battlefield: Test Swamp x3
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Swamp x2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Clue
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 1 card in hand
+
+test "a Walker token is a 2/2 black Zombie creature"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Grave Call x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Grave Call
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Walker x1
+    and Walker is 2/2
+
+test "a Heartwood token taps for red or green mana"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Heart x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heart
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Heartwood choosing color green
+    then seat 1 has 1 green mana
+    and Heartwood is tapped
+
+card "Test Serum" {B} Instant: Create a Mutagen token.
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Spare" {0} Artifact
+
+test "a Mutagen token puts a counter on a creature at sorcery speed"
+    given seat 1 battlefield: Test Swamp x2, Test Cub x1
+    and seat 1 hand: Test Serum x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Serum
+    and seat 1 pays automatically
+    and all pass
+    when seat 1 activates Mutagen targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then Test Cub has 1 +1/+1 counters

@@ -1,0 +1,27 @@
+rule 109.4a
+rule 109.4b
+title A mana ability and a waiting trigger have a controller
+
+card "Test Spring" {1} Artifact: {T}: Add {G} for each creature you control.
+card "Test Watcher" {1} Artifact: Whenever a creature enters, you gain 2 life.
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "the player who activates a mana ability controls it, so it counts that player's creatures"
+    given seat 1 battlefield: Test Spring x1, Test Bear x2
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spring
+    then seat 1 has 2 green mana
+
+test "a trigger that is waiting is controlled by the controller of its source"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 2 battlefield: Test Forest x2
+    and seat 2 hand: Test Bear x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Bear
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 22
+    and seat 2 life is 20

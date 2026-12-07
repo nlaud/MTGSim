@@ -4,12 +4,13 @@ use crate::ast::*;
 use crate::error::ParseError;
 use crate::grammar::effect::clause::capitalize;
 use crate::grammar::effect::grant::{
-    parse_copy_exceptions, parse_grants, predefined_token_ability,
+    parse_copy_exceptions, parse_grants, predefined_token_abilities,
 };
 use crate::grammar::object_phrase::{parse_noun_phrase, parse_value};
 use crate::grammar::stream::TokenStream;
 use crate::registry::*;
 use crate::tokenize::Token;
+use mtg_ir::Color;
 use mtg_ir::card_type::CardType;
 
 pub(crate) fn parse_create_token(
@@ -21,7 +22,41 @@ pub(crate) fn parse_create_token(
     // "two 1/1 white Soldier creature tokens with vigilance"
     // "a token that's a copy of target creature, except it has haste"
     // "a Treasure token"
-    let count = parse_value(stream)?;
+    // A named legendary token: "Name, a legendary 2/2 white Human creature token" (rule 111.9).
+    let mut token_name = None;
+    let cp_named = stream.checkpoint();
+    let mut name_words = Vec::new();
+    while stream
+        .peek_source()
+        .is_some_and(|w| w.starts_with(|c: char| c.is_uppercase()))
+    {
+        name_words.push(stream.peek_source().unwrap_or_default().to_string());
+        stream.next();
+    }
+    // A token known only by its name: "Create Name." (rule 111.11)
+    if !name_words.is_empty() && matches!(stream.peek_token(), None | Some(Token::Period)) {
+        return Ok(VerbAst::CreateNamedToken {
+            name: name_words.join(" "),
+            player: default_player,
+        });
+    }
+    if !name_words.is_empty()
+        && stream.match_exact_token(&Token::Comma)
+        && (stream.match_word("a") || stream.match_word("an"))
+    {
+        token_name = Some(name_words.join(" "));
+    } else {
+        stream.restore(cp_named);
+    }
+    let count = if token_name.is_some() {
+        ValueAst::Fixed(1)
+    } else {
+        parse_value(stream)?
+    };
+    let mut supertypes = Vec::new();
+    if token_name.is_some() && stream.match_word("legendary") {
+        supertypes.push(mtg_ir::card_type::SuperType::Legendary);
+    }
     // "a tapped and attacking 1/1 ... token"
     let leading_combat = crate::grammar::effect::combat_entry::parse_combat_entry(stream);
 
@@ -59,33 +94,112 @@ pub(crate) fn parse_create_token(
     }
     stream.restore(cp_token_copy);
 
+    // A Role token: "a Monster Role token attached to target creature you control" (rule 111.10j
+    // and the rules after it).
+    let cp_role = stream.checkpoint();
+    let role_name = if stream.match_word("young") {
+        stream.match_word("hero").then(|| "Young Hero".to_string())
+    } else {
+        stream.peek_word().map(capitalize).filter(|w| {
+            matches!(
+                w.as_str(),
+                "Cursed" | "Monster" | "Royal" | "Sorcerer" | "Virtuous" | "Wicked"
+            )
+        })
+    };
+    if let Some(role_name) = role_name {
+        if role_name != "Young Hero" {
+            stream.next();
+        }
+        if stream.match_word("role") && stream.match_word("token") {
+            let attach_to = if stream.match_word("attached") && stream.match_word("to") {
+                Some(parse_noun_phrase(stream)?)
+            } else {
+                None
+            };
+            let rules_texts = role_token_abilities(&role_name);
+            let abilities = rules_texts
+                .iter()
+                .map(|text| crate::grammar::sentence::parse_embedded_ability(text))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(VerbAst::CreateToken {
+                supertypes: Vec::new(),
+                attach_to,
+                count,
+                power: 0,
+                toughness: 0,
+                colors: Vec::new(),
+                subtypes: vec!["Aura".to_string(), "Role".to_string()],
+                card_types: vec![CardType::Enchantment],
+                keywords: Vec::new(),
+                abilities,
+                name: Some(role_name),
+                player: default_player,
+                combat: None,
+            });
+        }
+    }
+    stream.restore(cp_role);
+
     // A predefined token: "a Treasure token"
     if let Some(word) = stream.peek_word().map(str::to_lowercase) {
         let cp = stream.checkpoint();
         stream.next();
         if matches!(stream.peek_word(), Some("token" | "tokens")) {
-            if let Some(rules_text) = predefined_token_ability(&word) {
+            // A Walker token is a 2/2 black Zombie creature named Walker (rule 111.10d).
+            if word == "walker" {
                 stream.next();
-                let ability = crate::grammar::sentence::parse_embedded_ability(rules_text)?;
-                let subtype = lookup_subtype(&word).unwrap_or_else(|| capitalize(&word));
                 return Ok(VerbAst::CreateToken {
+                    supertypes: Vec::new(),
+                    attach_to: None,
+                    count,
+                    power: 2,
+                    toughness: 2,
+                    colors: vec![Color::Black],
+                    subtypes: vec!["Zombie".to_string()],
+                    card_types: vec![CardType::Creature],
+                    keywords: Vec::new(),
+                    abilities: Vec::new(),
+                    name: Some("Walker".to_string()),
+                    player: default_player,
+                    combat: None,
+                });
+            }
+            if let Some(rules_texts) = predefined_token_abilities(&word) {
+                stream.next();
+                let abilities = rules_texts
+                    .iter()
+                    .map(|text| crate::grammar::sentence::parse_embedded_ability(text))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let subtype = lookup_subtype(&word).unwrap_or_else(|| capitalize(&word));
+                // A Heartwood token is red and green (rule 111.10x).
+                let colors = if word == "heartwood" {
+                    vec![Color::Red, Color::Green]
+                } else {
+                    Vec::new()
+                };
+                return Ok(VerbAst::CreateToken {
+                    supertypes: Vec::new(),
+                    attach_to: None,
                     count,
                     power: 0,
                     toughness: 0,
-                    colors: Vec::new(),
+                    colors,
                     subtypes: vec![subtype],
                     card_types: vec![CardType::Artifact],
-                    keywords: Vec::new(),
-                    abilities: vec![ability],
+                    // A Vibranium token is indestructible (rule 111.10w).
+                    keywords: if word == "vibranium" {
+                        vec![mtg_ir::KeywordId::Indestructible]
+                    } else {
+                        Vec::new()
+                    },
+                    abilities,
                     name: None,
                     player: default_player,
                     combat: crate::grammar::effect::combat_entry::parse_combat_entry(stream),
                 });
             }
-            if matches!(
-                word.as_str(),
-                "blood" | "powerstone" | "gold" | "junk" | "map"
-            ) {
+            if matches!(word.as_str(), "junk" | "map") {
                 return Err(ParseError::Unparsed(format!("{word} token not supported")));
             }
         }
@@ -184,6 +298,8 @@ pub(crate) fn parse_create_token(
     };
 
     Ok(VerbAst::CreateToken {
+        supertypes,
+        attach_to: None,
         count,
         power,
         toughness,
@@ -192,8 +308,31 @@ pub(crate) fn parse_create_token(
         card_types,
         keywords,
         abilities,
-        name: None,
+        name: token_name,
         player,
         combat,
     })
+}
+
+/// The abilities of a Role token (rules 111.10j to 111.10r): every Role is an Aura that enchants a
+/// creature.
+fn role_token_abilities(name: &str) -> Vec<&'static str> {
+    let effect = match name {
+        "Cursed" => "Enchanted creature has base power 1 and base toughness 1.",
+        "Monster" => "Enchanted creature has trample and gets +1/+1.",
+        "Royal" => "Enchanted creature has ward {1} and gets +1/+1.",
+        "Sorcerer" => "Enchanted creature gets +1/+1 and has \"Whenever ~ attacks, scry 1.\"",
+        "Virtuous" => "Enchanted creature gets +1/+1 for each enchantment that you control.",
+        "Wicked" => "Enchanted creature gets +1/+1.",
+        _ => {
+            "Enchanted creature has \"Whenever ~ attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\""
+        }
+    };
+    let mut texts = vec!["Enchant creature", effect];
+    if name == "Wicked" {
+        texts.push(
+            "When ~ is put into a graveyard from the battlefield, each opponent loses 1 life.",
+        );
+    }
+    texts
 }

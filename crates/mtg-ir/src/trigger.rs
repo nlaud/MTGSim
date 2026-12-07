@@ -167,6 +167,9 @@ pub enum Condition {
     Solved,
     /// Every condition holds.
     All(Vec<Condition>),
+    /// The source of the ability is in this zone, as in "if this card is in your graveyard". An
+    /// ability that says so works in that zone (rule 113.6b).
+    SourceInZone(ZoneKind),
 }
 
 /// Pattern matching a game event.
@@ -223,6 +226,8 @@ pub enum EventPattern {
     DealtDamage {
         target: Filter,
         combat_only: bool,
+        /// Only damage in excess of lethal counts (rule 120.10).
+        excess_only: bool,
     },
     /// "Whenever damage that would be dealt to you is prevented": each time a prevention effect
     /// prevents some damage (rule 615.13). The amount is what was prevented.
@@ -251,6 +256,10 @@ pub enum EventPattern {
     CounterAdded {
         filter: Filter,
         counter: Option<CounterKind>,
+        /// Triggers when the object goes from fewer than this many counters to this many or
+        /// more (rule 122.7).
+        #[serde(default)]
+        nth: Option<u32>,
     },
     CounterRemoved {
         filter: Filter,
@@ -341,10 +350,6 @@ pub enum EventPattern {
         attacker: PlayerFilter,
         defender: Option<PlayerFilter>,
     },
-    /// A permanent is tapped for mana (rule 605.1b).
-    TappedForMana {
-        filter: Filter,
-    },
     /// Any of several trigger conditions (rule 603.1b).
     AnyOf(Vec<EventPattern>),
     /// A player loses control of a permanent (rule 603.10d); looks back in time.
@@ -392,6 +397,17 @@ pub enum EventPattern {
     /// A creature mutates: a mutating creature spell merges with it (rule 702.140d).
     Mutates {
         filter: Filter,
+    },
+    /// A permanent that matches the filter is tapped for mana by a player (rules 106.12a
+    /// and 605.1b).
+    TappedForMana {
+        filter: Filter,
+        player: PlayerFilter,
+    },
+    /// A player reveals a card that matches the filter as they draw it (rule 121.9).
+    CardRevealed {
+        filter: Filter,
+        player: PlayerFilter,
     },
 }
 

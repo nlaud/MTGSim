@@ -54,6 +54,8 @@ pub enum GameEventKind {
         source: GroupId,
         target: TargetChoice,
         amount: Qty,
+        /// The part of the damage that was more than lethal (rule 120.10).
+        excess: Qty,
     },
     LifeChange {
         player: usize,
@@ -66,6 +68,12 @@ pub enum GameEventKind {
         amount: Qty,
     },
     Counters {
+        object: GroupId,
+        counter: CounterKind,
+        count: Qty,
+    },
+    /// Counters were removed from a permanent (rule 122.1).
+    CountersRemoved {
         object: GroupId,
         counter: CounterKind,
         count: Qty,
@@ -103,6 +111,11 @@ pub enum GameEventKind {
     },
     BecomesTapped {
         object: GroupId,
+    },
+    /// A permanent was tapped for mana by this player (rule 106.12a).
+    TappedForMana {
+        object: GroupId,
+        player: usize,
     },
     BecomesUntapped {
         object: GroupId,
@@ -224,10 +237,6 @@ pub enum GameEventKind {
     Proliferate {
         player: usize,
     },
-    /// A permanent was tapped for mana (rule 605.1b).
-    TappedForMana {
-        object: GroupId,
-    },
     /// A spell finished resolving (rule 608.2p).
     SpellResolved {
         spell: GroupId,
@@ -259,6 +268,11 @@ pub enum GameEventKind {
         sides: u32,
         natural: u32,
         result: u32,
+    },
+    /// A player revealed a card of their hand as they drew it (rule 121.9).
+    Reveal {
+        player: usize,
+        card: GroupId,
     },
 }
 

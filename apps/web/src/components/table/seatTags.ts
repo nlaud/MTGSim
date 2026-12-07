@@ -2,7 +2,7 @@ import type { SeatTag } from './SeatBattlefield';
 
 /** What the seat header needs to know about the game. */
 interface TagView {
-  players: readonly { controlledBy: number | null; radCounters?: number }[];
+  players: readonly { controlledBy: number | null }[];
   monarch?: number | null;
 }
 
@@ -27,14 +27,6 @@ export function seatTagsOf(
       kind: 'monarch',
       text: '♛ Monarch',
       title: `${nameOf(seat)} is the monarch: they draw a card at the beginning of their end step, and a creature that deals combat damage to them takes the crown`,
-    });
-  }
-  const rad = view.players[seat]?.radCounters ?? 0;
-  if (rad > 0) {
-    tags.push({
-      kind: 'rad',
-      text: `Rad ${rad.toString()}`,
-      title: `${nameOf(seat)} has ${rad.toString()} rad counters: at the start of their precombat main phase they mill that many cards and lose 1 life for each nonland card`,
     });
   }
   return tags;

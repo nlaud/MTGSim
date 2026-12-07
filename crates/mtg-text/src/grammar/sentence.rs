@@ -119,6 +119,82 @@ pub fn parse_embedded_ability(text: &str) -> Result<AbilityAst, ParseError> {
     }
 }
 
+/// Skips an ability word or a flavor word and the dash after it, as in "Landfall - Whenever a
+/// land enters ..." (rules 207.2c and 207.2d). They have no rules meaning. The dash must be
+/// followed by the start of an ability, so the dash of a keyword with a cost is not touched.
+/// A cost after the dash starts an ability only when a colon ends the cost, because a keyword
+/// whose cost is not just mana is written with a dash too.
+/// A Saga chapter number and a keyword that is written with a dash keep their words.
+fn skip_ability_or_flavor_word(stream: &mut TokenStream) {
+    let cp = stream.checkpoint();
+    let mut words = Vec::new();
+    while words.len() < 4 {
+        let Some(Token::Word(word)) = stream.peek_token() else {
+            break;
+        };
+        words.push(word.clone());
+        stream.next();
+    }
+    let dash = matches!(
+        stream.peek_token(),
+        Some(Token::Minus | Token::Symbol('\u{2014}' | '\u{2013}'))
+    );
+    if words.is_empty() || !dash || dash_words_have_meaning(&words) {
+        stream.restore(cp);
+        return;
+    }
+    stream.next();
+    let starts_ability = match stream.peek_token() {
+        Some(Token::Word(w)) => {
+            matches!(
+                w.as_str(),
+                "whenever"
+                    | "when"
+                    | "at"
+                    | "if"
+                    | "as"
+                    | "you"
+                    | "each"
+                    | "creatures"
+                    | "this"
+                    | "target"
+                    | "other"
+            ) || (matches!(w.as_str(), "sacrifice" | "discard" | "pay") && has_colon(stream))
+        }
+        Some(Token::SelfRef) => true,
+        Some(Token::Mana(_) | Token::TapSymbol) => has_colon(stream),
+        _ => false,
+    };
+    if !starts_ability {
+        stream.restore(cp);
+    }
+}
+
+/// Whether the words before a dash are part of the rules, so they must stay.
+fn dash_words_have_meaning(words: &[String]) -> bool {
+    match words {
+        // A Saga chapter symbol (rule 107.15).
+        [word] if crate::grammar::layout::parse_roman_numeral(word).is_some() => true,
+        // Keywords that add rules to the ability after the dash (rule 702).
+        [word] => matches!(
+            word.as_str(),
+            "boast" | "exhaust" | "forecast" | "power-up" | "solved" | "visit"
+        ),
+        [first, second] => matches!(
+            (first.as_str(), second.as_str()),
+            ("max", "speed") | ("to", "solve")
+        ),
+        _ => false,
+    }
+}
+
+/// Whether a colon is still to come, as after the cost of an activated ability.
+fn has_colon(stream: &TokenStream) -> bool {
+    std::iter::successors(Some(0), |i| Some(i + 1))
+        .map_while(|i| stream.peek_at(i))
+        .any(|t| t.token == Token::Colon)
+}
+
 /// Parses an oracle text line into an `AbilityAst`.
 /// A pure keyword line goes through `try_parse_keyword_line` first, which keeps every keyword.
 pub fn parse_line(
@@ -128,6 +204,8 @@ pub fn parse_line(
     if !stream.has_more() {
         return Ok(None);
     }
+
+    skip_ability_or_flavor_word(stream);
 
     // 1. Check for "As an additional cost to cast ~,"
     let cp_add_cost = stream.checkpoint();
@@ -373,18 +451,61 @@ pub fn parse_line(
         return Ok(Some(ability));
     }
 
-    // 2. Check for activated ability containing colon ':'
-    // Scan ahead for ':' before any period
-    let mut has_colon = false;
-    let mut peek_idx = 0;
-    while let Some(tok) = stream.peek_at(peek_idx) {
-        if tok.token == Token::Colon {
-            has_colon = true;
+    // 1b. Check for "Color indicator: <colors>." (rules 107.13, 202.2e)
+    let cp_ind = stream.checkpoint();
+    if stream.match_word("color")
+        && stream.match_word("indicator")
+        && stream.match_exact_token(&Token::Colon)
+    {
+        let mut colors = Vec::new();
+        while stream.has_more() {
+            if stream.match_exact_token(&Token::Period) {
+                break;
+            }
+            if stream.match_exact_token(&Token::Comma) || stream.match_word("and") {
+                continue;
+            }
+            if let Some(w) = stream.peek_word() {
+                let col = match w.to_lowercase().as_str() {
+                    "white" => Some(mtg_ir::mana::Color::White),
+                    "blue" => Some(mtg_ir::mana::Color::Blue),
+                    "black" => Some(mtg_ir::mana::Color::Black),
+                    "red" => Some(mtg_ir::mana::Color::Red),
+                    "green" => Some(mtg_ir::mana::Color::Green),
+                    _ => None,
+                };
+                if let Some(c) = col {
+                    stream.next();
+                    if !colors.contains(&c) {
+                        colors.push(c);
+                    }
+                    continue;
+                }
+            }
             break;
         }
-        // A colon inside a quoted ability belongs to that ability, not to this line.
-        if tok.token == Token::Period || tok.token == Token::Symbol('"') {
-            break;
+        if !colors.is_empty() && !stream.has_more() {
+            return Ok(Some(AbilityAst::ColorIndicator(colors)));
+        }
+        stream.restore(cp_ind);
+    }
+
+    // 2. Check for activated ability containing colon ':'
+    // Scan ahead for ':' before any period, ignoring quoted granted abilities.
+    let mut has_colon = false;
+    let mut in_quotes = false;
+    let mut peek_idx = 0;
+    while let Some(tok) = stream.peek_at(peek_idx) {
+        if tok.token == Token::Symbol('"') {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            if tok.token == Token::Colon {
+                has_colon = true;
+                break;
+            }
+            if tok.token == Token::Period {
+                break;
+            }
         }
         peek_idx += 1;
     }
@@ -427,6 +548,16 @@ pub fn parse_line(
             is_mana_ability,
             restrictions,
         }));
+    }
+
+    // Special actions (rules 116.2d, 116.2e).
+    if let Some(special) = try_parse_special_action(stream)? {
+        return Ok(Some(special));
+    }
+
+    // Check for opening-hand actions (rules 103.5b, 103.6).
+    if let Some(opening) = try_parse_opening_hand(stream)? {
+        return Ok(Some(opening));
     }
 
     // 3. Check for triggered ability: starts with "When", "Whenever", or "At"
@@ -493,4 +624,210 @@ pub fn parse_line(
     } else {
         Ok(Some(AbilityAst::SpellEffect(sentences)))
     }
+}
+
+fn match_self_card_ref(stream: &mut TokenStream) -> bool {
+    if stream.match_exact_token(&Token::SelfRef) {
+        return true;
+    }
+    let cp = stream.checkpoint();
+    if stream.match_word("this") && stream.peek_word().is_some() {
+        stream.next();
+        return true;
+    }
+    stream.restore(cp);
+    false
+}
+
+/// Parses special actions (rules 116.2d, 116.2e).
+fn try_parse_special_action(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
+    let cp = stream.checkpoint();
+
+    // 116.2e: discarding the card at instant speed.
+    if stream.match_word("you")
+        && stream.match_word("may")
+        && stream.match_word("discard")
+        && match_self_card_ref(stream)
+        && {
+            let _ = stream.match_word("at");
+            true
+        }
+        && stream.match_word("any")
+        && stream.match_word("time")
+        && stream.match_word("you")
+        && stream.match_word("could")
+        && stream.match_word("cast")
+        && stream.match_word("an")
+        && stream.match_word("instant")
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        if !stream.has_more() {
+            return Ok(Some(AbilityAst::SpecialAction(
+                SpecialActionAst::DiscardSelf,
+            )));
+        }
+    }
+    stream.restore(cp);
+
+    // 116.2d: a payment that lets a player ignore the static ability before it.
+    let any_player = stream.match_word("any") && stream.match_word("player");
+    if (any_player || stream.match_word("you"))
+        && stream.match_word("may")
+        && stream.match_word("pay")
+    {
+        let cost = parse_costs_prefix(stream);
+        let for_that_player = if stream.match_word("for") {
+            if stream.match_word("that") {
+                stream.match_word("player")
+            } else {
+                stream.match_word("you")
+            }
+        } else {
+            false
+        };
+        if !cost.is_empty()
+            && for_that_player
+            && stream.match_word("to")
+            && stream.match_word("ignore")
+            && stream.match_word("this")
+            && stream.match_word("effect")
+            && stream.match_word("until")
+            && stream.match_word("end")
+            && stream.match_word("of")
+            && stream.match_word("turn")
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::SpecialAction(
+                    SpecialActionAst::IgnorePreviousStatic { cost, any_player },
+                )));
+            }
+        }
+    }
+    stream.restore(cp);
+    Ok(None)
+}
+
+fn parse_costs_prefix(stream: &mut TokenStream) -> Vec<CostAst> {
+    let mut out = Vec::new();
+    while let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+        stream.next();
+        out.push(CostAst::Mana(mc));
+    }
+    out
+}
+
+/// Parses opening-hand actions (rules 103.5b, 103.6a, 103.6b).
+fn try_parse_opening_hand(stream: &mut TokenStream) -> Result<Option<AbilityAst>, ParseError> {
+    let cp = stream.checkpoint();
+
+    // 103.5b: "Any time you could mulligan, you may exile your hand and draw that many cards."
+    if stream.match_word("any")
+        && stream.match_word("time")
+        && stream.match_word("you")
+        && stream.match_word("could")
+        && stream.match_word("mulligan")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if stream.match_word("you") && stream.match_word("may") && stream.match_word("exile") {
+            let matched_hand = if stream.match_word("your") && stream.match_word("hand") {
+                true
+            } else if stream.match_word("all") {
+                let _ = stream.match_word("the");
+                stream.match_word("cards")
+                    && (stream.match_word("from") || stream.match_word("in"))
+                    && stream.match_word("your")
+                    && stream.match_word("hand")
+            } else {
+                false
+            };
+            if matched_hand {
+                let _ = stream.match_exact_token(&Token::Comma);
+                let _ = stream.match_word("and") || stream.match_word("then");
+                if stream.match_word("draw")
+                    && stream.match_word("that")
+                    && stream.match_word("many")
+                    && stream.match_word("cards")
+                {
+                    let _ = stream.match_exact_token(&Token::Period);
+                    if !stream.has_more() {
+                        return Ok(Some(AbilityAst::OpeningHand(
+                            OpeningHandAst::MulliganExileAndDraw,
+                        )));
+                    }
+                }
+            }
+        }
+        stream.restore(cp);
+    }
+
+    // 103.6a: "If ~ is in your opening hand, you may begin the game with it on the battlefield."
+    if stream.match_word("if")
+        && match_self_card_ref(stream)
+        && stream.match_word("is")
+        && stream.match_word("in")
+        && stream.match_word("your")
+        && stream.match_word("opening")
+        && stream.match_word("hand")
+    {
+        let _ = stream.match_exact_token(&Token::Comma);
+        if stream.match_word("you")
+            && stream.match_word("may")
+            && stream.match_word("begin")
+            && stream.match_word("the")
+            && stream.match_word("game")
+            && stream.match_word("with")
+            && stream.match_word("it")
+            && stream.match_word("on")
+            && stream.match_word("the")
+            && stream.match_word("battlefield")
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            if !stream.has_more() {
+                return Ok(Some(AbilityAst::OpeningHand(
+                    OpeningHandAst::BeginOnBattlefield,
+                )));
+            }
+        }
+        stream.restore(cp);
+    }
+
+    // 103.6b: "You may reveal ~ from your opening hand. If you do, [at the beginning of the first upkeep,] <effect>."
+    if stream.match_word("you")
+        && stream.match_word("may")
+        && stream.match_word("reveal")
+        && match_self_card_ref(stream)
+        && stream.match_word("from")
+        && stream.match_word("your")
+        && stream.match_word("opening")
+        && stream.match_word("hand")
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        if stream.match_word("if") && stream.match_word("you") && stream.match_word("do") {
+            let _ = stream.match_exact_token(&Token::Comma);
+            let cp_upkeep = stream.checkpoint();
+            if stream.match_word("at")
+                && stream.match_word("the")
+                && stream.match_word("beginning")
+                && stream.match_word("of")
+                && stream.match_word("the")
+                && stream.match_word("first")
+                && stream.match_word("upkeep")
+            {
+                let _ = stream.match_exact_token(&Token::Comma);
+            } else {
+                stream.restore(cp_upkeep);
+            }
+            let effects = parse_sentences(stream)?;
+            if !effects.is_empty() && !stream.has_more() {
+                return Ok(Some(AbilityAst::OpeningHand(OpeningHandAst::Reveal {
+                    effects,
+                })));
+            }
+        }
+        stream.restore(cp);
+    }
+
+    stream.restore(cp);
+    Ok(None)
 }

@@ -12,7 +12,7 @@ card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
 
 test "each commander starts face up in the command zone and is not part of the library or the opening hand"
     given option format commander
-    and option mulligan_deck Test Forest
+    and option deck_of Test Forest
     and seat 1 commander: Test General
     and seat 2 commander: Test Warden
     when all players keep their hands
@@ -26,7 +26,7 @@ test "each commander starts face up in the command zone and is not part of the l
 
 test "each player starts at 40 life with seven cards"
     given option format commander
-    and option mulligan_deck Test Forest
+    and option deck_of Test Forest
     when all players keep their hands
     then seat 1 life is 40
     and seat 2 life is 40

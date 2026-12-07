@@ -1,0 +1,33 @@
+rule 121.1
+rule 121.2
+rule 121.4
+rule 121.5
+title Cards are drawn one at a time, and moving a card to the hand is not drawing
+
+card "Test Island" Land - Island
+card "Test Filler" {0} Artifact - Token
+card "Test Study" {U} Instant: Draw three cards.
+card "Test Scribe" {1} Creature - Human 1/1: Whenever you draw a card, you gain 1 life.
+card "Test Pull" {U} Instant: Put the top card of your library into your hand.
+
+test "each card of a multiple draw is a separate draw"
+    given seat 1 battlefield: Test Island x1, Test Scribe x1
+    and seat 1 hand: Test Study x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Study
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x3
+    and seat 1 life is 23
+
+test "putting the top card into the hand is not a draw"
+    given seat 1 battlefield: Test Island x1, Test Scribe x1
+    and seat 1 hand: Test Pull x1
+    and seat 1 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pull
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 hand has Test Filler x1
+    and seat 1 life is 20

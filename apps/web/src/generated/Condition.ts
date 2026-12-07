@@ -5,8 +5,9 @@ import type { Filter } from "./Filter";
 import type { ObjRef } from "./ObjRef";
 import type { PlayerRef } from "./PlayerRef";
 import type { Value } from "./Value";
+import type { ZoneKind } from "./ZoneKind";
 
 /**
  * An intervening "if" or state trigger condition (rules 603.4, 603.8).
  */
-export type Condition = { "compare": { lhs: Value, cmp: Cmp, rhs: Value, } } | { "controlCount": { filter: Filter, cmp: Cmp, count: Value, } } | "yourTurn" | { "youControl": Filter } | { "targetsMatch": Filter } | { "not": Condition } | { "lifeTotal": { player: PlayerRef, cmp: Cmp, value: Value, } } | { "hasCounter": { target: ObjRef, counter: CounterKind, } } | "wasKicked" | "attackedThisTurn" | "hadToAttack" | "allTriggerConditionsThisTurn" | { "abilityResolvedThisTurn": number } | { "choseWord": string } | "paidAsEntered" | { "counterRange": { counter: CounterKind, min: number, max: number | null, } } | { "classLevel": { min: number, } } | "solved" | { "all": Array<Condition> };
+export type Condition = { "compare": { lhs: Value, cmp: Cmp, rhs: Value, } } | { "controlCount": { filter: Filter, cmp: Cmp, count: Value, } } | "yourTurn" | { "youControl": Filter } | { "targetsMatch": Filter } | { "not": Condition } | { "lifeTotal": { player: PlayerRef, cmp: Cmp, value: Value, } } | { "hasCounter": { target: ObjRef, counter: CounterKind, } } | "wasKicked" | "attackedThisTurn" | "hadToAttack" | "allTriggerConditionsThisTurn" | { "abilityResolvedThisTurn": number } | { "choseWord": string } | "paidAsEntered" | { "counterRange": { counter: CounterKind, min: number, max: number | null, } } | { "classLevel": { min: number, } } | "solved" | { "all": Array<Condition> } | { "sourceInZone": ZoneKind };

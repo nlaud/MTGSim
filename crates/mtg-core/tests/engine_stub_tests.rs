@@ -427,6 +427,8 @@ fn creating_zero_tokens_makes_nothing() {
                 keywords: vec![],
                 abilities: vec![],
                 player: PlayerRef::You,
+                name: None,
+                supertypes: Vec::new(),
             }],
             is_mana_ability: false,
             restrictions: vec![],

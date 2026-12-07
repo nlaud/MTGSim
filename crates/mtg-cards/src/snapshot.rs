@@ -6,48 +6,39 @@ use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
-fn strip_effect_text(eff: &mut mtg_ir::Effect) {
-    if let mtg_ir::Effect::Modal(modes) = eff {
-        for m in &mut modes.modes {
-            m.description.clear();
-            for sub_eff in &mut m.effects {
-                strip_effect_text(sub_eff);
+/// Empties every name and description in the tree, at any depth.
+fn strip_names(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, child) in map {
+                match child {
+                    serde_json::Value::String(text) if key == "name" || key == "description" => {
+                        text.clear();
+                    }
+                    _ => strip_names(child),
+                }
             }
         }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(strip_names),
+        _ => {}
     }
 }
 
 /// Strips all card names and text descriptions from a card face IR node.
+///
+/// It works on the serialized form, so a new field with a name is covered without a change here.
 pub fn strip_card_face_text(face: &mut mtg_ir::CardFace) {
-    face.name.clear();
     face.ability_texts.clear();
-    for ability in &mut face.abilities {
-        match ability {
-            mtg_ir::Ability::Spell(effects) => {
-                for eff in effects {
-                    strip_effect_text(eff);
-                }
-            }
-            mtg_ir::Ability::Activated { effects, .. } => {
-                for eff in effects {
-                    strip_effect_text(eff);
-                }
-            }
-            mtg_ir::Ability::Triggered(trig) => {
-                for eff in &mut trig.effects {
-                    strip_effect_text(eff);
-                }
-            }
-            _ => {}
-        }
-    }
+    let mut value = serde_json::to_value(&*face).expect("a card face serializes");
+    strip_names(&mut value);
+    *face = serde_json::from_value(value).expect("a card face survives the round trip");
 }
 
 /// Computes the IR snapshot for every engine-supported card in the database.
 ///
 /// Cards with ignored layouts or unsupported by the engine are excluded.
-/// Card names on each face and mode descriptions are cleared so that no
-/// copyrighted card names or Oracle text are stored in the snapshot.
+/// Every name and description is cleared so that no copyrighted card names or Oracle text
+/// are stored in the snapshot.
 pub fn compute_ir_snapshot(
     conn: &Connection,
     db: &CardDatabase,
@@ -88,4 +79,33 @@ pub fn compute_ir_snapshot(
     }
 
     Ok(snapshot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_cleared_at_any_depth() {
+        let mut faces = mtg_text::parse_card_faces(
+            "Test Name Giver",
+            Some("{1}"),
+            "Sorcery",
+            Some("Create Testwarden, a legendary 2/2 green Wolf creature token."),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("parse the invented card");
+        let face = &mut faces[0];
+        let before = serde_json::to_string(face).expect("serialize");
+        assert!(before.to_lowercase().contains("testwarden"), "{before}");
+
+        strip_card_face_text(face);
+
+        let after = serde_json::to_string(face).expect("serialize");
+        assert!(!after.to_lowercase().contains("testwarden"), "{after}");
+        assert!(!after.contains("Test Name Giver"), "{after}");
+    }
 }

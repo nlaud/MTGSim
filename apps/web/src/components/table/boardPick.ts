@@ -5,6 +5,7 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
+import { describeSticker } from './stickerText';
 import { describeFilter } from './targetPrompt';
 
 const PARTY_TYPES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'] as const;
@@ -56,6 +57,7 @@ export type BoardPick =
   | { kind: 'attackTarget'; candidates: GroupId[]; seats: number[] }
   | { kind: 'room'; candidates: GroupId[]; dungeon: GroupId; rooms: number[] }
   | { kind: 'replacement'; candidates: GroupId[]; optionOf: Map<GroupId, number> }
+  | { kind: 'sticker'; candidates: GroupId[]; what: string }
   | { kind: 'sacrifice'; candidates: GroupId[]; max: Map<GroupId, Qty>; count: Qty; what: string }
   | {
       kind: 'crew';
@@ -115,6 +117,12 @@ export function boardPickOf(
         optionOf: new Map(tiles.map((id, index) => [id, index])),
       };
     }
+    case 'chooseStickerTarget':
+      return {
+        kind: 'sticker',
+        candidates: request.candidates,
+        what: describeSticker(request.sticker),
+      };
     case 'chooseSacrifice':
       return {
         kind: 'sacrifice',
@@ -249,6 +257,8 @@ export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): st
       return 'Several effects apply to this event: click the permanent whose effect applies first';
     case 'legend':
       return `Legend rule: choose the ${pick.name} to keep`;
+    case 'sticker':
+      return `Click the permanent that gets the sticker (${pick.what})`;
     case 'sacrifice':
       return `Sacrifice ${formatQty(pick.count)}: ${pick.what} (${formatQty(sum(picked).toString())}/${formatQty(pick.count)} chosen)`;
     case 'crew':

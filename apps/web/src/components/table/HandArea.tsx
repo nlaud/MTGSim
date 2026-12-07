@@ -55,6 +55,10 @@ interface HandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   /** Casts a spell from hand. */
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
+  /** Exiles the opening hand and draws that many cards (rule 103.5b). */
+  onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
+  /** Performs an opening-hand action on a card after mulligans (rule 103.6). */
+  onOpeningHandAction?: ((groupId: GroupId) => void) | undefined;
   onConfirmBottom: (cardIds: GroupId[]) => void;
   onConfirmDiscard: (cardIds: GroupId[]) => void;
   onHoverCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
@@ -76,6 +80,8 @@ export function HandArea({
   canAct,
   onPlayLand,
   onCastSpell,
+  onMulliganExileAndDraw,
+  onOpeningHandAction,
   onConfirmBottom,
   onConfirmDiscard,
   onHoverCard,
@@ -112,10 +118,16 @@ export function HandArea({
 
   const isMulligan = canAct && decisionRequest?.kind === 'mulligan';
   const isLondon = canAct && decisionRequest?.kind === 'londonMulliganBottom';
+  const isOpeningHand = canAct && decisionRequest?.kind === 'openingHandActions';
   const isDiscard = canAct && decisionRequest?.kind === 'discardToHandSize';
   const isPriority = canAct && decisionRequest?.kind === 'priority';
+  const openingActionIds = isOpeningHand
+    ? decisionRequest.cards
+    : isMulligan
+      ? (decisionRequest.exileAndDrawCards ?? [])
+      : [];
   // A click on a card the engine does not let the seat play or cast says why instead.
-  const explainsBlocks = !isMulligan && !isLondon && !isDiscard;
+  const explainsBlocks = !isMulligan && !isLondon && !isDiscard && !isOpeningHand;
   const blockedReasons = new Map(
     decisionRequest?.kind === 'priority' && canAct
       ? decisionRequest.blocked.map((b) => [b.groupId, b.reason] as const)
@@ -195,6 +207,7 @@ export function HandArea({
     const info = getGroupCardInfo(group, cardCache);
     const isPlayableLand = legalLands.includes(group.id);
     const isCastableSpell = castableSpellIds.includes(group.id);
+    const isOpeningAction = openingActionIds.includes(group.id);
     const isPickable =
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
     const isPicked = key !== null && pickedKeys.includes(key);
@@ -235,6 +248,16 @@ export function HandArea({
         }
         onCastSpell(group.id);
         rest(timeStamp);
+      } else if (isOpeningAction) {
+        if (key !== null) {
+          onCardsLeaving([key]);
+        }
+        if (isMulligan) {
+          onMulliganExileAndDraw?.(group.id);
+        } else {
+          onOpeningHandAction?.(group.id);
+        }
+        rest(timeStamp);
       } else if (isPickable) {
         togglePick(key);
       } else if (explainsBlocks) {
@@ -263,6 +286,7 @@ export function HandArea({
       'hand-card',
       isPlayableLand ? 'playable' : '',
       isCastableSpell ? 'castable' : '',
+      isOpeningAction ? 'opening-action' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
       key !== null && key === draggingKey ? 'dragging' : '',
@@ -282,7 +306,11 @@ export function HandArea({
           ? ' (click to play land)'
           : isCastableSpell
             ? ' (click to cast spell)'
-            : '';
+            : isOpeningAction
+              ? isMulligan
+                ? ' (click to exile hand and draw)'
+                : ' (click for opening-hand action)'
+              : '';
 
     return (
       <div
@@ -299,9 +327,13 @@ export function HandArea({
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}
         role={
-          isPlayableLand || isCastableSpell || isPickable || explainsBlocks ? 'button' : 'listitem'
+          isPlayableLand || isCastableSpell || isOpeningAction || isPickable || explainsBlocks
+            ? 'button'
+            : 'listitem'
         }
-        tabIndex={key !== null || isPlayableLand || isCastableSpell ? 0 : undefined}
+        tabIndex={
+          key !== null || isPlayableLand || isCastableSpell || isOpeningAction ? 0 : undefined
+        }
         aria-label={`${label}${actionLabel}${isPicked ? ' (selected)' : ''}`}
       >
         {/* The face lifts on hover. The card itself never moves, so its hit area stays put. */}
@@ -330,8 +362,8 @@ export function HandArea({
         if (resting && e.timeStamp - restSince.current > HAND_REST_MS) setResting(false);
       }}
     >
-      {/* Action controls next to hand if mulligan/bottom/discard */}
-      {(isMulligan || isLondon || isDiscard) && (
+      {/* Action controls next to hand if mulligan/bottom/opening-hand/discard */}
+      {(isMulligan || isLondon || isOpeningHand || isDiscard) && (
         <div className="hand-controls" aria-label="Decision controls">
           {isMulligan && (
             <div className="mulligan-controls">
@@ -341,6 +373,15 @@ export function HandArea({
                 {decisionRequest.mulliganCount > 0
                   ? ` (Mulligan: ${decisionRequest.mulliganCount.toString()})`
                   : ''}
+                {openingActionIds.length > 0 ? ' - or click a highlighted card to swap hand' : ''}
+              </span>
+            </div>
+          )}
+
+          {isOpeningHand && (
+            <div className="opening-hand-controls">
+              <span className="pick-info">
+                {seatName}: Click a highlighted opening-hand card to use it, or click Done
               </span>
             </div>
           )}

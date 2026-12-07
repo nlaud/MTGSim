@@ -1,0 +1,44 @@
+rule 115.7
+rule 115.7a
+rule 115.7d
+rule 115.7e
+title Changing a target moves it to another legal target, and choosing new targets may leave targets as they are
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Bolt" {R} Instant: ~ deals 3 damage to any target.
+card "Test Redirect" {U} Instant: Change the target of target spell with exactly one target.
+card "Test Rethink" {U} Instant: Choose new targets for target spell.
+
+test "changing a target moves it to another legal target"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Redirect x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Redirect targeting seat 1 "Test Bolt"
+    and seat 2 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 17
+    and seat 2 life is 20
+
+test "choosing new targets may leave the target as it is"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Bolt x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Rethink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Rethink targeting seat 1 "Test Bolt"
+    and seat 2 pays automatically
+    and all pass
+    then the legal targets for target 1 are seat 1, seat 2
+    when seat 2 targets seat 2
+    and all pass
+    then seat 2 life is 17

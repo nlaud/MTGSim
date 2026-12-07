@@ -1,0 +1,58 @@
+rule 208.2
+rule 208.2a
+rule 208.3
+rule 208.3a
+rule 208.4
+rule 208.4a
+rule 208.5
+title Power and toughness may be a star, noncreatures have none and a missing value is 0
+
+card "Test Swamp" Land - Swamp
+card "Test Count Beast" {1} Creature - Beast */*: ~'s power and toughness are each equal to the number of creatures you control.
+card "Test Cub" {1} Creature - Bear 2/2
+card "Test Cart" {2} Artifact - Vehicle 3/3: Crew 1
+card "Test Slay Creature" {B} Instant: Destroy target creature.
+card "Test Pump Rite" {0} Sorcery: Target artifact gets +2/+2 until end of turn.
+card "Test Animate Rite" {0} Sorcery: Target artifact becomes an artifact creature until end of turn.
+card "Test Base Rite" {0} Sorcery: Target creature has base power and toughness 6/6 until end of turn.
+card "Test Counter Rite" {0} Sorcery: Put a +1/+1 counter on target creature.
+card "Test Hollow Shade" {1} Creature - Shade
+
+test "a creature with a star in its power and toughness uses its characteristic-defining ability"
+    given seat 1 battlefield: Test Count Beast x1, Test Cub x2
+    given turn 1 main1, seat 1
+    then Test Count Beast is 3/3
+
+test "a noncreature permanent has no power or toughness even if the card has them"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Creature x1
+    and seat 2 battlefield: Test Cart x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Creature
+    then the legal targets for target 1 are seat 2 "Test Cub"
+
+test "an effect that changes the power of a noncreature permanent is created and applies when it becomes a creature"
+    given seat 1 battlefield: Test Cart x1
+    and seat 1 hand: Test Pump Rite x1, Test Animate Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pump Rite targeting seat 1 "Test Cart"
+    and all pass
+    and seat 1 casts Test Animate Rite targeting seat 1 "Test Cart"
+    and all pass
+    then Test Cart is 5/5
+
+test "an effect can set the base power and toughness and counters change it further"
+    given seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Base Rite x1, Test Counter Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Base Rite targeting seat 1 "Test Cub"
+    and all pass
+    and seat 1 casts Test Counter Rite targeting seat 1 "Test Cub"
+    and all pass
+    then Test Cub is 7/7
+
+test "a creature with no toughness value has toughness 0 and is put into the graveyard"
+    given seat 1 battlefield: Test Hollow Shade x1
+    given turn 1 main1, seat 1
+    then seat 1 battlefield is empty
+    and seat 1 graveyard has Test Hollow Shade x1

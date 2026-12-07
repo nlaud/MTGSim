@@ -106,6 +106,8 @@ fn test_beast_within_shape_ir() {
             keywords: vec![],
             abilities: vec![],
             player: PlayerRef::Controller(ObjRef::Target(0)),
+            name: None,
+            supertypes: Vec::new(),
         },
     ];
     assert_eq!(effects.len(), 2);

@@ -1,0 +1,49 @@
+rule 117.1
+rule 117.1a
+rule 117.1b
+rule 117.2
+rule 117.2b
+title A player with priority may cast instants and activate abilities at any time, and noninstants only in a main phase with an empty stack
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Burn" {R} Sorcery: ~ deals 3 damage to any target.
+card "Test Lamp" {1} Artifact: {T}: You gain 1 life.
+card "Test Forest" Land - Forest
+card "Test Banner" {2} Artifact: Creatures you control get +1/+1.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+
+test "an instant can be cast in any step where the player has priority"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 can cast Test Zap
+
+test "a sorcery can be cast only in a main phase with an empty stack"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Burn x1, Test Zap x1
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Burn
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then seat 1 cannot cast Test Burn
+    given turn 1 beginningofcombat, seat 1
+    then seat 1 cannot cast Test Burn
+
+test "a sorcery cannot be cast on another player's turn"
+    given seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Burn x1
+    given turn 1 main1, seat 2
+    then seat 2 cannot cast Test Burn
+
+test "an activated ability can be activated whenever the player has priority"
+    given seat 1 battlefield: Test Lamp x1
+    given turn 1 beginningofcombat, seat 1
+    when seat 1 activates Test Lamp
+    and all pass
+    then seat 1 life is 21
+
+test "a static ability applies without priority"
+    given seat 1 battlefield: Test Banner x1, Test Bear x1
+    then Test Bear is 3/3

@@ -220,6 +220,8 @@ fn test_invented_destroy_with_replacement_token() {
                 keywords: vec![],
                 abilities: vec![],
                 player: PlayerRef::Controller(ObjRef::Target(0)),
+                name: None,
+                supertypes: Vec::new()
             },
         ])]
     );
@@ -2387,4 +2389,51 @@ fn test_invented_prototype_card() {
     assert_eq!(proto.power, Some(3));
     assert_eq!(proto.toughness, Some(3));
     assert!(proto.keywords.contains(&KeywordId::Vigilance));
+}
+
+#[test]
+fn test_keyword_cost_after_a_dash_is_not_a_flavor_word() {
+    let faces = mtg_text::parse_card_faces(
+        "Test Tithe Blade",
+        Some("{1}"),
+        "Artifact - Equipment",
+        Some("Equip - {2}, Pay 2 life."),
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("parse equipment");
+    assert!(
+        matches!(
+            faces[0].abilities.as_slice(),
+            [Ability::Activated { costs, .. }] if costs.len() == 2
+        ),
+        "{:?}",
+        faces[0].abilities
+    );
+}
+
+#[test]
+fn test_keyword_word_before_a_dash_is_not_a_flavor_word() {
+    // These keywords add rules to the ability after the dash, so it must not be read without them.
+    for text in [
+        "Boast - {1}: Draw a card.",
+        "Exhaust - {1}: Draw a card.",
+        "Power-up - {1}: Draw a card.",
+        "Forecast - {1}: Draw a card.",
+        "Max speed - {1}: Draw a card.",
+    ] {
+        let faces = mtg_text::parse_card_faces(
+            "Test Keyword Bearer",
+            Some("{1}"),
+            "Artifact",
+            Some(text),
+            None,
+            None,
+            None,
+            None,
+        );
+        assert!(faces.is_err(), "{text} was read without its keyword");
+    }
 }

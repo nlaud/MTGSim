@@ -45,7 +45,9 @@ fn four_seat_game(workload: &Workload, seed: u64) -> Game {
             commanders: vec![commander],
             commander_colors: Vec::new(),
             companion,
-            outside: Vec::new(),
+            sideboard: Vec::new(),
+            stickers: Vec::new(),
+            circled: Vec::new(),
         });
     }
     Game::new(

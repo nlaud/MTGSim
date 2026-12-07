@@ -1,0 +1,28 @@
+rule 120.10
+title A trigger can check whether a permanent was dealt excess damage
+
+card "Test Mountain" Land - Mountain
+card "Test Ogre" {4}{G} Creature - Ogre 5/5
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Vulture" {1}{B} Creature - Bird 1/1: Whenever a creature is dealt excess damage, you gain 3 life.
+card "Test Strike" {R} Instant: ~ deals 3 damage to target creature.
+
+test "damage beyond lethal triggers the ability"
+    given seat 1 battlefield: Test Mountain x1, Test Vulture x1
+    and seat 1 hand: Test Strike x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strike targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+
+test "damage that is not more than lethal does not trigger it"
+    given seat 1 battlefield: Test Mountain x1, Test Vulture x1
+    and seat 1 hand: Test Strike x1
+    and seat 2 battlefield: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Strike targeting seat 2 "Test Ogre"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20

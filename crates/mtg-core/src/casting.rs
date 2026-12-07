@@ -2,6 +2,7 @@ use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
 use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
+use crate::mana_pool::ManaPool;
 use crate::object::{
     AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
 };
@@ -102,7 +103,8 @@ impl Game {
         let slots = self.expand_target_slots(seat, asked);
         let groups = TargetSpec::slot_groups(&slots);
         for (index, slot) in slots.iter().enumerate() {
-            if index > 0 && groups[index - 1] == groups[index] {
+            // An "up to" slot may stay empty (rule 115.6).
+            if slot.up_to || (index > 0 && groups[index - 1] == groups[index]) {
                 continue;
             }
             let needed = groups.iter().filter(|g| **g == groups[index]).count();
@@ -262,7 +264,9 @@ impl Game {
         // 3. Static abilities on battlefield
         for g in &self.battlefield.groups {
             let ctrl = self.effective_controller(g);
-            if self.get_card_def(&g.state.kind).is_some() {
+            // Each permanent of a pile changes the cost.
+            let copies = g.copies() as u32;
+            if self.has_card_def(&g.state.kind) {
                 for ab in &self.abilities_in_play(g) {
                     if let Ability::Static(sa) = ab {
                         if let Some(ref cond) = sa.condition
@@ -290,17 +294,19 @@ impl Game {
                         for m in &sa.modifications {
                             match m {
                                 ContinuousModification::CostIncrease(mc) => {
-                                    increases = increases.add(mc);
+                                    increases = increases.add(&mc.times(copies));
                                 }
                                 ContinuousModification::CostReduction(mc) => {
                                     if ctrl == seat {
-                                        reductions = reductions.add(mc);
+                                        reductions = reductions.add(&mc.times(copies));
                                     }
                                 }
                                 ContinuousModification::CostReductionGeneric(value) => {
                                     if ctrl == seat {
-                                        reductions.generic +=
-                                            self.generic_reduction(value, ctrl, g.id);
+                                        let each = self.generic_reduction(value, ctrl, g.id);
+                                        reductions.generic = reductions
+                                            .generic
+                                            .saturating_add(each.saturating_mul(copies));
                                     }
                                 }
                                 _ => {}
@@ -443,7 +449,7 @@ impl Game {
             let kicker = Self::spell_kicker_cost(active_face, pending);
             Some(self.compute_spell_cost_for(seat, &base, Some(card_id), x, kicker.as_ref(), None))
         };
-        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_auto_pay(seat, &c));
+        let affordable = |x: u32| cost_for(x).is_some_and(|c| self.can_auto_pay(seat, &c, None));
         if !affordable(0) {
             return Some(0);
         }
@@ -515,7 +521,10 @@ impl Game {
                 seat,
                 activation.ability.targets_for_modes(&pending.chosen_modes),
             );
-            if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
+            if !pending.targets_chosen
+                && !targets.is_empty()
+                && pending.chosen_targets.len() < targets.len()
+            {
                 let mut legal_choices = Vec::new();
                 for spec in &targets {
                     legal_choices.push(self.get_legal_target_choices_from(
@@ -545,62 +554,16 @@ impl Game {
                 return Ok(());
             }
 
-            let costs = match &activation.ability {
-                Ability::Activated { costs, .. } => costs.clone(),
-                _ => Vec::new(),
-            };
-            if !pending.sacrifice_done {
-                for cost in &costs {
-                    if let Cost::Sacrifice { filter, count } = cost {
-                        let options = self.sacrifice_options(seat, pending.spell_group_id, filter);
-                        if options.is_empty() {
-                            return Err(DecisionError::InvalidDecision(
-                                "No sacrifice targets available".to_string(),
-                            ));
-                        }
-                        let count_qty = match count {
-                            Value::Fixed(q) => q.clone(),
-                            _ => Qty::ONE,
-                        };
-                        let asker = self.ability_asker(
-                            &activation.source_snapshot.state,
-                            &activation.ability,
-                            &pending.chosen_modes,
-                        );
-                        self.pending_request = Some(DecisionRequest::ChooseSacrifice {
-                            seat,
-                            filter: filter.clone(),
-                            count: count_qty,
-                            options,
-                            cancellable: true,
-                            source_name: asker.source_name,
-                            text: asker.text,
-                        });
-                        return Ok(());
-                    }
-                }
+            let (act_gid, act_idx, act_qty) = (
+                activation.source_group_id,
+                activation.ability_index,
+                activation.qty.clone(),
+            );
+            let targets = pending.chosen_targets.clone();
+            if activation.source_snapshot.zone != ZoneId::Battlefield {
+                return self.finish_zone_activation(seat, targets);
             }
-
-            let mut mana_cost = ManaCost::default();
-            for cost in &costs {
-                if let Cost::Mana(mc) = cost {
-                    let x_u32 = pending
-                        .x_value
-                        .as_ref()
-                        .and_then(|q| q.to_i64())
-                        .unwrap_or(0)
-                        .max(0) as u32;
-                    mana_cost = mana_cost.add(&mc.apply_x(x_u32));
-                }
-            }
-            if let Some(ref mut p) = self.pending_cast {
-                p.cost = mana_cost;
-                if let Some(ref mut act) = p.activation {
-                    act.chosen_modes = p.chosen_modes.clone();
-                    act.x_value = p.x_value.clone();
-                }
-            }
-            return self.continue_payment();
+            return self.finish_activation(seat, act_gid, act_idx, act_qty, targets);
         }
 
         // Spell cast
@@ -693,18 +656,18 @@ impl Game {
                         let can_afford = if let Some(ref cost) = opt.mana_cost {
                             let total_cost =
                                 self.compute_spell_cost(seat, cost, Some(&card_id), 0, None);
-                            self.can_afford(seat, &total_cost)
+                            self.can_afford_spell(seat, &total_cost, Some(&card_id))
                         } else {
                             let can_base = face.mana_cost.as_ref().is_some_and(|c| {
                                 let total_cost =
                                     self.compute_spell_cost(seat, c, Some(&card_id), 0, None);
-                                self.can_afford(seat, &total_cost)
+                                self.can_afford_spell(seat, &total_cost, Some(&card_id))
                             });
                             let can_alt = face.alternative_costs.iter().any(|c| match c {
                                 Cost::Mana(mc) => {
                                     let total_cost =
                                         self.compute_spell_cost(seat, mc, Some(&card_id), 0, None);
-                                    self.can_afford(seat, &total_cost)
+                                    self.can_afford_spell(seat, &total_cost, Some(&card_id))
                                 }
                                 _ => false,
                             });
@@ -812,14 +775,21 @@ impl Game {
             }
         }
 
-        // 2. Check X value
+        // 2. Check X value (rule 107.3b: alternative cost without X caps X at 0)
         if active_face.has_x() && pending.x_value.is_none() {
+            let max = if pending.alternative_cost.as_ref().is_some_and(|c| c.x == 0)
+                && active_face.mana_cost.as_ref().is_some_and(|mc| mc.x > 0)
+            {
+                Some(Qty::ZERO)
+            } else {
+                None
+            };
             let asker = Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
             self.pending_request = Some(DecisionRequest::ChooseX {
                 seat,
                 spell_group_id: group_id,
                 min: Qty::ZERO,
-                max: None,
+                max,
                 cancellable,
                 source_name: asker.source_name,
                 text: asker.text,
@@ -840,7 +810,10 @@ impl Game {
         };
         let targets = self.expand_target_slots(seat, raw_targets);
 
-        if !targets.is_empty() && pending.chosen_targets.len() < targets.len() {
+        if !pending.targets_chosen
+            && !targets.is_empty()
+            && pending.chosen_targets.len() < targets.len()
+        {
             let mut legal_choices = Vec::new();
             for spec in &targets {
                 legal_choices.push(self.get_legal_target_choices(seat, &spec.filter));
@@ -954,6 +927,7 @@ impl Game {
     ) -> Result<(), DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets;
+            pending.targets_chosen = true;
         }
         self.advance_cast(seat)
     }
@@ -967,16 +941,19 @@ impl Game {
             .clone()
             .ok_or_else(|| DecisionError::InvalidDecision("No pending cast".to_string()))?;
         let seat = pending.seat;
-        let cost = pending.cost;
         let before_pool = self.players[seat].mana_pool.total();
-        if self.players[seat].mana_pool.pay(&cost) {
+        let cost = pending.cost.clone();
+        // Phyrexian symbols that the pool does not cover wait for the player to pay them.
+        let spell = self.pending_cast_spell_state(&pending);
+        let pool_covers = self
+            .spendable_pool(seat, spell.as_ref())
+            .pay_with_life(&cost)
+            == Some(0);
+        if pool_covers && self.pay_pool_for(seat, &cost, spell.as_ref()).is_some() {
             if let Some(activation) = pending.activation {
                 self.put_ability_on_stack(seat, activation, pending.chosen_targets)?;
             } else {
-                let spent = (&before_pool - &self.players[seat].mana_pool.total())
-                    .to_i64()
-                    .unwrap_or(0)
-                    .max(0) as u64;
+                let spent = self.pool_spent_since(seat, &before_pool);
                 self.note_spell_mana_spent(seat, spent);
                 self.put_spell_on_stack(seat, pending.spell_group_id, pending.chosen_targets)?;
             }
@@ -989,10 +966,10 @@ impl Game {
             self.after_copy_cast(seat);
             return Ok(());
         }
-        let can_auto = self.can_auto_pay(seat, &cost);
+        let can_auto = self.can_auto_pay(seat, &cost, spell.as_ref());
         self.pending_request = Some(DecisionRequest::PayMana {
             seat,
-            remaining: unpaid_part(&self.players[seat].mana_pool, &cost),
+            remaining: unpaid_part(&self.spendable_pool(seat, spell.as_ref()), &cost),
             cost,
             mana_pool: Box::new(self.players[seat].mana_pool.clone()),
             can_auto_pay: can_auto,
@@ -1005,8 +982,35 @@ impl Game {
     /// Whether the player can pay `cost` from the pool and mana abilities, including ones that
     /// sacrifice their source. This decides whether a spell is castable.
     pub(crate) fn can_afford(&self, seat: usize, cost: &ManaCost) -> bool {
+        self.can_afford_spell(seat, cost, None)
+    }
+
+    /// Like [`Self::can_afford`], for casting the card `card_id`: mana that is restricted to
+    /// spells like it counts (rule 106.6).
+    pub(crate) fn can_afford_spell(
+        &self,
+        seat: usize,
+        cost: &ManaCost,
+        card_id: Option<&str>,
+    ) -> bool {
         let sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[]);
-        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
+        let spell = card_id.map(|id| Self::card_spell_state(seat, id));
+        let pool = self.spendable_pool(seat, spell.as_ref());
+        self.plan_affordable(seat, &pool, &sources, cost)
+    }
+
+    /// Whether a payment plan exists and the player has the life that it costs.
+    fn plan_affordable(
+        &self,
+        seat: usize,
+        pool: &ManaPool,
+        sources: &[ManaSource],
+        cost: &ManaCost,
+    ) -> bool {
+        let cost = &self.payable_cost(seat, cost);
+        plan_payment(pool, sources, cost).is_some_and(|plan| {
+            plan.life == 0 || self.players[seat].life >= Qty::from(i64::from(plan.life))
+        })
     }
 
     /// Whether the player can pay `cost` without one object of `used`: an ability that taps or
@@ -1019,13 +1023,20 @@ impl Game {
             }
         }
         sources.retain(|s| s.qty.is_positive());
-        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
+        let pool = self.spendable_pool(seat, None);
+        self.plan_affordable(seat, &pool, &sources, cost)
     }
 
     /// Whether auto pay can pay `cost` by tapping sources only. It never sacrifices a permanent.
-    pub(crate) fn can_auto_pay(&self, seat: usize, cost: &ManaCost) -> bool {
+    pub(crate) fn can_auto_pay(
+        &self,
+        seat: usize,
+        cost: &ManaCost,
+        spell: Option<&ObjectState>,
+    ) -> bool {
         let sources = self.mana_sources(seat, SourceUse::TapOnly, &[]);
-        plan_payment(&self.players[seat].mana_pool, &sources, cost).is_some()
+        let pool = self.spendable_pool(seat, spell);
+        self.plan_affordable(seat, &pool, &sources, cost)
     }
 
     /// The player's untapped mana sources whose only costs fit `usage` and whose effects only add
@@ -1042,7 +1053,7 @@ impl Game {
             if self.effective_controller(g) != seat || !self.can_pay_tap_cost(g) {
                 continue;
             }
-            if self.get_card_def(&g.state.kind).is_none() {
+            if !self.has_card_def(&g.state.kind) {
                 continue;
             }
             for ab in &self.abilities_in_play(g) {
@@ -1087,6 +1098,16 @@ impl Game {
                         }
                         SourceMana::Fixed(cost)
                     }
+                    // What it makes depends on other permanents: the player taps it by hand.
+                    ManaProduction::CouldProduce { .. } => continue,
+                    // One mana of a color the player circled for this card (rule 207.5).
+                    ManaProduction::Circled => {
+                        let options = self.circled_colors(g.id);
+                        if options.is_empty() {
+                            continue;
+                        }
+                        SourceMana::Choice { amount: 1, options }
+                    }
                     ManaProduction::Flexible {
                         amount,
                         options,
@@ -1130,6 +1151,7 @@ impl Game {
                     qty: g.qty.clone(),
                     mana,
                     keep_untapped: targeted.contains(&TargetChoice::Object(g.id)),
+                    snow: self.is_snow_permanent(g),
                 });
                 break;
             }
@@ -1178,18 +1200,40 @@ impl Game {
         }
     }
 
-    /// Taps the player's mana sources to pay `cost`, then pays it from the pool, returning the
-    /// amount of mana paid from the pool.
-    pub(crate) fn auto_pay_mana_counted(
+    /// Taps the player's mana sources to pay `cost`, then pays it from the pool.
+    pub(crate) fn auto_pay_mana(
         &mut self,
         seat: usize,
         cost: &ManaCost,
         targeted: &[TargetChoice],
+    ) -> Result<(), DecisionError> {
+        self.auto_pay_mana_for(seat, cost, targeted, None)
+            .map(|_| ())
+    }
+
+    /// How much mana left the pool of the seat since it held `before`.
+    pub(crate) fn pool_spent_since(&self, seat: usize, before: &Qty) -> u64 {
+        (before - &self.players[seat].mana_pool.total())
+            .to_i64()
+            .unwrap_or(0)
+            .max(0) as u64
+    }
+
+    /// Like [`Self::auto_pay_mana`], paying for `spell`, which restricted mana may be spent on.
+    /// Returns how much mana was spent.
+    pub(crate) fn auto_pay_mana_for(
+        &mut self,
+        seat: usize,
+        cost: &ManaCost,
+        targeted: &[TargetChoice],
+        spell: Option<&ObjectState>,
     ) -> Result<u64, DecisionError> {
         let sources = self.mana_sources(seat, SourceUse::TapOnly, targeted);
-        let plan = plan_payment(&self.players[seat].mana_pool, &sources, cost)
+        let cost = &self.payable_cost(seat, cost);
+        let plan = plan_payment(&self.spendable_pool(seat, spell), &sources, cost)
             .ok_or_else(|| DecisionError::InvalidDecision("Could not pay mana cost".to_string()))?;
         for tap in plan.taps {
+            let snow = self.group_is_snow(tap.group);
             let new_split_id = self.gen_group_id();
             let mut split = self
                 .battlefield
@@ -1200,38 +1244,41 @@ impl Game {
             // Every other land joins the pile of its tapped copies.
             let targeted_land = targeted.contains(&TargetChoice::Object(tap.group));
             let keep_id = split.id;
-            self.battlefield
+            let tapped_id = self
+                .battlefield
                 .insert(split.state, Qty::ONE, targeted_land, keep_id);
-            self.game_events.push(crate::events::GameEvent {
-                kind: crate::events::GameEventKind::TappedForMana { object: keep_id },
-                qty: Qty::ONE,
-            });
-            for color in tap.mana {
-                self.players[seat].mana_pool.add(color, &Qty::ONE);
-            }
+            let mana: Vec<_> = tap
+                .mana
+                .into_iter()
+                .map(|color| crate::replacement::ProducedMana {
+                    color,
+                    qty: Qty::ONE,
+                    restriction: None,
+                })
+                .collect();
+            let snow_mana = if snow {
+                Qty::from(mana.len() as u64)
+            } else {
+                Qty::ZERO
+            };
+            let tap = crate::mana_payment::ManaSourceTap {
+                source: tapped_id,
+                tapped: Qty::ONE,
+                snow,
+            };
+            self.produce_mana(seat, &tap, mana, snow_mana);
         }
         // Triggered mana abilities of the taps add their mana before the cost is paid (rule 605.4a).
         self.resolve_mana_triggers();
         let before = self.players[seat].mana_pool.total();
-        if !self.players[seat].mana_pool.pay(cost) {
+        let Some(life) = self.pay_pool_for(seat, cost, spell) else {
             return Err(DecisionError::InvalidDecision(
                 "Could not pay mana cost".to_string(),
             ));
-        }
-        Ok((&before - &self.players[seat].mana_pool.total())
-            .to_i64()
-            .unwrap_or(0)
-            .max(0) as u64)
-    }
-
-    /// Taps the player's mana sources to pay `cost`, then pays it from the pool.
-    pub(crate) fn auto_pay_mana(
-        &mut self,
-        seat: usize,
-        cost: &ManaCost,
-        targeted: &[TargetChoice],
-    ) -> Result<(), DecisionError> {
-        self.auto_pay_mana_counted(seat, cost, targeted).map(|_| ())
+        };
+        let spent = self.pool_spent_since(seat, &before);
+        self.pay_life(seat, &Qty::from(i64::from(life)));
+        Ok(spent)
     }
 
     /// The name of the adventure half of a card, when the adventure was cast (rule 715.3).
@@ -1508,6 +1555,7 @@ impl Game {
     ) -> Result<(), DecisionError> {
         if let Some(ref mut pending) = self.pending_cast {
             pending.chosen_targets = targets.clone();
+            pending.targets_chosen = true;
         }
         let group = self
             .battlefield
@@ -1516,12 +1564,11 @@ impl Game {
         if group.qty < qty {
             return Err(DecisionError::InsufficientQuantity);
         }
-        if self.get_card_def(&group.state.kind).is_none() {
+        if !self.has_card_def(&group.state.kind) {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        let abilities = self.abilities_in_play(group);
-        let ability = abilities
-            .get(ability_index)
+        let (ability, granter_id) = self
+            .ability_with_granter(group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
         let Ability::Activated {
             costs,
@@ -1550,10 +1597,10 @@ impl Game {
             zone: ZoneId::Battlefield,
             types: None,
         };
-        let mut source_group_id = group_id;
 
         let mut mana_cost = ManaCost::default();
         let mut sacrificed = false;
+        let mut sacrifices_granter = false;
         let mut sacrifices: Vec<(GroupId, Qty)> = Vec::new();
         let mut crew_power: Option<u32> = None;
         let mut tapped_for_cost = false;
@@ -1606,23 +1653,32 @@ impl Game {
                 Cost::SacrificeSelf => {
                     sacrificed = true;
                 }
+                Cost::SacrificeGranter => {
+                    if qty != Qty::ONE || !self.can_sacrifice_granter(seat, granter_id) {
+                        return Err(DecisionError::InvalidDecision(
+                            "Cannot sacrifice the object that granted the ability".to_string(),
+                        ));
+                    }
+                    sacrifices_granter = true;
+                }
                 Cost::Sacrifice { filter, count } => {
                     let chosen = self.take_sacrifice_choice(seat, group_id, filter, count)?;
                     sacrifices.extend(chosen);
                 }
                 Cost::PayLife(val) => {
                     if let Value::Fixed(q) = val {
-                        self.players[seat].life -= q;
+                        self.pay_life(seat, q);
                     }
                 }
                 Cost::Mana(mc) => {
-                    mana_cost.generic += mc.generic;
-                    mana_cost.white += mc.white;
-                    mana_cost.blue += mc.blue;
-                    mana_cost.black += mc.black;
-                    mana_cost.red += mc.red;
-                    mana_cost.green += mc.green;
-                    mana_cost.colorless += mc.colorless;
+                    let x_u32 = self
+                        .pending_cast
+                        .as_ref()
+                        .and_then(|p| p.x_value.as_ref())
+                        .and_then(|q| q.to_i64())
+                        .unwrap_or(0)
+                        .max(0) as u32;
+                    mana_cost = mana_cost.add(&mc.apply_x(x_u32));
                 }
                 Cost::Crew(power) => {
                     crew_power = Some(*power);
@@ -1631,16 +1687,22 @@ impl Game {
                     crew_power = Some(1);
                     station = true;
                 }
+                Cost::Untap => {
+                    split_group.state.tapped = false;
+                }
+                Cost::PayPlayerCounters { kind, count } => {
+                    self.pay_player_counters_cost(seat, *kind, count)?;
+                }
                 Cost::Kicker(_)
                 | Cost::Flashback(_)
                 | Cost::Morph(_)
                 | Cost::Mutate(_)
                 | Cost::Megamorph(_)
-                | Cost::Disguise(_) => {}
-                Cost::DiscardCard(_) => {
-                    return Err(DecisionError::InvalidDecision(
-                        "Discard cost is not implemented".into(),
-                    ));
+                | Cost::Disguise(_)
+                | Cost::ManaCostOf(_)
+                | Cost::ExileSelfFromGraveyard => {}
+                Cost::DiscardCard(count) => {
+                    self.pay_discard_cost(seat, count)?;
                 }
             }
         }
@@ -1664,16 +1726,30 @@ impl Game {
             }
         }
         self.float_mana_of_sacrificed(seat, &mana_cost, &sacrifices);
+        // A permanent can grant an ability to itself, and then it is the source as it is now.
+        let granter =
+            granter_id.map(|id| self.granter_of_source(if id == group_id { actual } else { id }));
+        let mut granter = match granter {
+            Some(g) if g.group == actual => {
+                Some(g).filter(|_| crate::granter::names_granter(&effects))
+            }
+            other => self.bind_granter(other, &(&costs, &effects)),
+        };
+        let mark = self.granter_move_mark(granter);
         for (gid, q) in sacrifices {
             self.sacrifice_permanent(gid, &q);
         }
+        if sacrifices_granter && let Some(g) = granter {
+            self.sacrifice_permanent(g.group, &Qty::ONE);
+        }
+        // The ability's source is the group the permanent is in now, or was in when it was
+        // sacrificed, not the pile it was split from.
+        let source_group_id = actual;
+        source_snapshot.old_group_id = actual;
         if sacrificed {
             self.sacrifice_permanent(actual, &qty);
-        } else {
-            // The ability's source is the group the permanent is in now.
-            source_group_id = actual;
-            source_snapshot.old_group_id = actual;
         }
+        self.follow_granter(&mut granter, mark);
 
         let pending_activation = PendingActivation {
             source_group_id,
@@ -1694,6 +1770,7 @@ impl Game {
             x_value: station_power
                 .map(Qty::from)
                 .or_else(|| self.pending_cast.as_ref().and_then(|p| p.x_value.clone())),
+            granter,
         };
 
         if let Some(ref mut pending) = self.pending_cast {
@@ -1701,24 +1778,11 @@ impl Game {
             pending.activation = Some(pending_activation);
         } else {
             self.pending_cast = Some(PendingCast {
-                seat,
-                spell_group_id: group_id,
                 chosen_targets: targets,
-                chosen_modes: Vec::new(),
-                x_value: None,
-                is_flashback: false,
-                kicker_paid: false,
-                sacrifice_done: false,
-                modes_chosen: false,
-                alternative_cost: None,
+                targets_chosen: true,
                 cost: mana_cost,
                 activation: Some(pending_activation),
-                face_index: None,
-                is_fused: false,
-                is_prototyped: false,
-                division: Vec::new(),
-                face_down: false,
-                mutate: false,
+                ..PendingCast::new(seat, group_id)
             });
         }
 
@@ -1910,6 +1974,95 @@ impl Game {
         Ok(true)
     }
 
+    /// The number of cards a discard cost asks for.
+    fn discard_cost_count(count: &Value) -> usize {
+        match count {
+            Value::Fixed(q) => q.to_i64().unwrap_or(1).max(0) as usize,
+            _ => 1,
+        }
+    }
+
+    /// The cards in a hand, one entry for each card of a pile.
+    fn hand_cards(&self, seat: usize) -> Vec<GroupId> {
+        let mut cards = Vec::new();
+        for g in &self.players[seat].hand.groups {
+            let copies = g.qty.to_i64().unwrap_or(1).max(0) as usize;
+            cards.extend(std::iter::repeat_n(g.id, copies));
+        }
+        cards
+    }
+
+    /// Whether the player has enough cards in hand to pay a discard cost.
+    pub(crate) fn can_pay_discard(&self, seat: usize, count: &Value) -> bool {
+        self.hand_cards(seat).len() >= Self::discard_cost_count(count)
+    }
+
+    /// Asks which cards to discard for the cost of an activation, unless they were chosen or
+    /// the whole hand is discarded. Returns whether a question is now pending, in which case the
+    /// activation is submitted again once it is answered.
+    pub(crate) fn begin_activation_discard(
+        &mut self,
+        seat: usize,
+        costs: &[Cost],
+        activation: crate::decision::Decision,
+    ) -> Result<bool, DecisionError> {
+        if self.activation_discard.is_some() {
+            return Ok(false);
+        }
+        let Some(count) = costs.iter().find_map(|c| match c {
+            Cost::DiscardCard(n) => Some(Self::discard_cost_count(n)),
+            _ => None,
+        }) else {
+            return Ok(false);
+        };
+        if count == 0 {
+            return Ok(false);
+        }
+        let cards = self.hand_cards(seat);
+        if cards.len() < count {
+            return Err(DecisionError::InvalidDecision(
+                "Not enough cards to discard".to_string(),
+            ));
+        }
+        if cards.len() == count {
+            self.activation_discard = Some(cards);
+            return Ok(false);
+        }
+        let prior = self
+            .pending_request
+            .clone()
+            .ok_or_else(|| DecisionError::InvalidDecision("No pending request".to_string()))?;
+        self.pending_activation = Some((activation, prior));
+        let mut distinct = cards;
+        distinct.dedup();
+        self.pending_request = Some(DecisionRequest::DiscardToHandSize {
+            seat,
+            count,
+            cards: distinct,
+        });
+        Ok(true)
+    }
+
+    /// Discards the cards chosen for a discard cost (rule 701.9).
+    fn pay_discard_cost(&mut self, seat: usize, count: &Value) -> Result<(), DecisionError> {
+        let chosen = match self.activation_discard.take() {
+            Some(chosen) => chosen,
+            None => {
+                // Nothing was asked: discard the first cards of the hand.
+                let wanted = Self::discard_cost_count(count);
+                let mut picked = self.hand_cards(seat);
+                picked.truncate(wanted);
+                if picked.len() < wanted {
+                    return Err(DecisionError::InvalidDecision(
+                        "Not enough cards to discard".to_string(),
+                    ));
+                }
+                picked
+            }
+        };
+        self.discard_hand_cards(seat, &chosen)
+    }
+
     /// Taps the creatures chosen to crew a Vehicle (rule 702.122a) and returns their total
     /// power, which a station cost uses for its counters (rule 702.184a).
     fn pay_crew(
@@ -2016,6 +2169,7 @@ impl Game {
             x_value: activation.x_value.clone(),
             effects,
             trigger_context: None,
+            granter: activation.granter,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(seat));
@@ -2062,6 +2216,7 @@ impl Game {
             self.pending_request = Some(prior_request);
             self.activation_sacrifice = None;
             self.activation_crew = None;
+            self.activation_discard = None;
             self.decision_log.push(Decision::CancelCast);
             return Ok(());
         }
@@ -2079,6 +2234,7 @@ impl Game {
         self.pending_activation = None;
         self.activation_sacrifice = None;
         self.activation_crew = None;
+        self.activation_discard = None;
         self.decision_log.push(Decision::CancelCast);
         Ok(())
     }
@@ -2160,24 +2316,8 @@ impl Game {
         self.cast_checkpoint = Some(Box::new(checkpoint));
 
         self.pending_cast = Some(PendingCast {
-            seat,
-            spell_group_id: group_id,
-            chosen_targets: Vec::new(),
-            chosen_modes: Vec::new(),
-            x_value: None,
             is_flashback,
-            kicker_paid: false,
-            sacrifice_done: false,
-            modes_chosen: false,
-            alternative_cost: None,
-            cost: ManaCost::default(),
-            activation: None,
-            face_index: None,
-            is_fused: false,
-            is_prototyped: false,
-            division: Vec::new(),
-            face_down: false,
-            mutate: false,
+            ..PendingCast::new(seat, group_id)
         });
         self.advance_cast(seat)?;
         self.decision_log.push(Decision::CastSpell { group_id });
@@ -2207,7 +2347,12 @@ impl Game {
         let mut seat = *seat;
         let spell_group_id = *spell_group_id;
 
-        if targets.len() != specs.len() {
+        // Slots of an "up to" target may stay empty, from the end of the list on (rule 115.6).
+        let required = specs
+            .iter()
+            .rposition(|spec| !spec.up_to)
+            .map_or(0, |last| last + 1);
+        if targets.len() > specs.len() || targets.len() < required {
             return Err(DecisionError::InvalidDecision(
                 "Wrong target count".to_string(),
             ));
@@ -2238,6 +2383,26 @@ impl Game {
             }
         }
 
+        if self.pending_retarget.is_some() && self.pending_retarget_one {
+            let current = match &self.pending_request {
+                Some(DecisionRequest::ChooseTargets { current, .. }) => current.clone(),
+                _ => Vec::new(),
+            };
+            let changed = targets.iter().zip(&current).filter(|(a, b)| a != b).count();
+            let changeable = match &self.pending_request {
+                Some(DecisionRequest::ChooseTargets { legal_choices, .. }) => legal_choices
+                    .iter()
+                    .zip(&current)
+                    .any(|(c, orig)| c.iter().any(|x| x != orig)),
+                _ => false,
+            };
+            // "Change a target" changes exactly one target, if any can change (rule 115.7b).
+            if changed > 1 || (changeable && changed == 0) {
+                return Err(DecisionError::InvalidDecision(
+                    "Exactly one target must change".to_string(),
+                ));
+            }
+        }
         self.decision_log.push(Decision::ChooseTargets {
             targets: targets.clone(),
         });
@@ -2251,6 +2416,7 @@ impl Game {
             }
         };
         if let Some(copy) = self.pending_retarget.take() {
+            self.pending_retarget_one = false;
             // New targets for a copy of a spell or ability (rule 707.10c).
             if let Some(run) = self.stack.runs.iter_mut().find(|r| r.id == copy) {
                 run.state.targets = targets;
@@ -2428,6 +2594,16 @@ impl Game {
 
         for (gid, qty) in &choices {
             self.sacrifice_permanent(*gid, qty);
+        }
+
+        // An effect made the player sacrifice: the spell or ability that did it goes on.
+        if self.pending_cast.is_none() && self.pending_resolution.is_some() {
+            self.decision_log
+                .push(Decision::ChooseSacrifice { choices });
+            self.pending_request = None;
+            self.continue_resolution();
+            self.release_pins();
+            return Ok(());
         }
 
         if let Some(ref mut pending) = self.pending_cast {

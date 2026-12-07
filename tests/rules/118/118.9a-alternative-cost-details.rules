@@ -1,0 +1,50 @@
+rule 118.9a
+rule 118.9b
+rule 118.9c
+rule 118.9d
+title An alternative cost is optional, leaves the mana value alone, and is changed by cost effects
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Swift Zap" {3}{R} Instant: You may pay {1} rather than pay this spell's mana cost.\n~ deals 2 damage to any target.
+card "Test Big Hush" {U} Instant: Counter target spell with mana value 3 or greater.
+card "Test Shaver" {1} Artifact: Spells you cast cost {1} less to cast.
+card "Test Tax" {1} Artifact: Spells you cast cost {1} more to cast.
+
+test "the alternative cost is a choice, the printed cost still works"
+    given seat 1 battlefield: Test Mountain x4
+    and seat 1 hand: Test Swift Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swift Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "the mana value stays at the printed value when the alternative cost is paid"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Swift Zap x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Big Hush x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swift Zap (Alternative) targeting seat 2
+    and seat 1 pays automatically
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Big Hush targeting seat 1 "Test Swift Zap"
+    and seat 2 pays automatically
+    and all pass
+    then seat 2 life is 20
+
+test "a cost reduction applies to the alternative cost"
+    given seat 1 battlefield: Test Shaver x1
+    and seat 1 hand: Test Swift Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Swift Zap (Alternative) targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "a cost increase applies to the alternative cost"
+    given seat 1 battlefield: Test Mountain x1, Test Tax x1
+    and seat 1 hand: Test Swift Zap x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Swift Zap

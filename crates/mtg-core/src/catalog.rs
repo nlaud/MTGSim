@@ -25,6 +25,10 @@ pub struct CardDef {
     #[serde(default)]
     #[ts(skip)]
     pub room_faces: Vec<CardFace>,
+    /// Canonical key shared by cards with interchangeable names (rule 201.3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub interchangeable_key: Option<String>,
 }
 
 impl CardDef {
@@ -47,6 +51,7 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            interchangeable_key: None,
         }
     }
 
@@ -59,6 +64,7 @@ impl CardDef {
             faces: vec![face],
             layout: CardLayout::Normal,
             room_faces: Vec::new(),
+            interchangeable_key: None,
         }
     }
 
@@ -90,11 +96,15 @@ impl CardDef {
             faces,
             layout,
             room_faces,
+            interchangeable_key: None,
         }
     }
 
-    /// Whether this is a Room: a split card whose halves share one permanent type line
-    /// (rule 709.5).
+    /// Whether this is a dungeon card (rule 309.1).
+    pub fn is_dungeon(&self) -> bool {
+        self.card_types.contains(&mtg_ir::CardType::Dungeon)
+    }
+
     /// Whether this is an Attraction card, which has an Astrotorium card back (rule 718.1).
     pub fn is_attraction(&self) -> bool {
         self.face
@@ -103,6 +113,8 @@ impl CardDef {
             .any(|s| s.eq_ignore_ascii_case("Attraction"))
     }
 
+    /// Whether this is a Room: a split card whose halves share one permanent type line
+    /// (rule 709.5).
     pub fn is_room(&self) -> bool {
         !self.room_faces.is_empty()
     }
@@ -290,6 +302,15 @@ pub struct TokenDef {
     #[serde(default)]
     #[ts(optional)]
     pub room: Option<String>,
+    /// Canonical key shared by objects with interchangeable names (rule 201.3).
+    #[serde(default)]
+    #[ts(optional)]
+    pub interchangeable_key: Option<String>,
+    /// The object that the names in the token's abilities mean: the one whose effect gave the
+    /// token an ability that names it (rule 201.5a).
+    #[serde(default)]
+    #[ts(optional)]
+    pub granter: Option<crate::object::GroupId>,
 }
 
 impl TokenDef {
@@ -314,6 +335,8 @@ impl TokenDef {
             copy_art: None,
             back: None,
             room: None,
+            interchangeable_key: None,
+            granter: None,
         }
     }
 
@@ -324,17 +347,15 @@ impl TokenDef {
 
 /// Trait for looking up card definitions.
 pub trait CardCatalog: Send + Sync {
-    fn get(&self, card_id: &str) -> Option<CardDef>;
+    /// The card without a copy of it. Code that only reads, and runs for each card at each
+    /// decision, must use this: a copy of a card is costly.
+    fn peek(&self, card_id: &str) -> Option<&CardDef>;
 
-    /// Reads a card without taking a copy of it. A caller that only looks at one fact about a
-    /// card uses this, because a copy costs much more than the look.
-    fn read(&self, card_id: &str, look: &mut dyn FnMut(&CardDef)) {
-        if let Some(def) = self.get(card_id) {
-            look(&def);
-        }
+    fn get(&self, card_id: &str) -> Option<CardDef> {
+        self.peek(card_id).cloned()
     }
 
-    /// The card with this name, for an effect that defines a card by name (rule 707.13).
+    /// The card with this name in the card reference (rules 111.11 and 707.13).
     fn get_by_name(&self, _name: &str) -> Option<CardDef> {
         None
     }
@@ -354,17 +375,17 @@ impl SimpleCatalog {
     pub fn add(&mut self, def: CardDef) {
         self.cards.insert(def.card_id.clone(), def);
     }
+
+    pub fn set_interchangeable_key(&mut self, card_id: &str, key: String) {
+        if let Some(def) = self.cards.get_mut(card_id) {
+            def.interchangeable_key = Some(key);
+        }
+    }
 }
 
 impl CardCatalog for SimpleCatalog {
-    fn get(&self, card_id: &str) -> Option<CardDef> {
-        self.cards.get(card_id).cloned()
-    }
-
-    fn read(&self, card_id: &str, look: &mut dyn FnMut(&CardDef)) {
-        if let Some(def) = self.cards.get(card_id) {
-            look(def);
-        }
+    fn peek(&self, card_id: &str) -> Option<&CardDef> {
+        self.cards.get(card_id)
     }
 
     fn get_by_name(&self, name: &str) -> Option<CardDef> {
@@ -372,8 +393,14 @@ impl CardCatalog for SimpleCatalog {
         // card has the chosen name (rules 709.4a, 712.16).
         self.cards
             .values()
-            .find(|d| d.faces.len() >= 2 && d.faces.iter().any(|f| f.name == name))
-            .or_else(|| self.cards.values().find(|d| d.name == name))
+            .find(|d| {
+                d.faces.len() >= 2 && d.faces.iter().any(|f| f.name.eq_ignore_ascii_case(name))
+            })
+            .or_else(|| {
+                self.cards
+                    .values()
+                    .find(|d| d.name.eq_ignore_ascii_case(name))
+            })
             .cloned()
     }
 }

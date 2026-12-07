@@ -1,0 +1,39 @@
+rule 201.3
+rule 201.3a
+title Cards with interchangeable names have the same name for the rules, abilities and effects
+
+interchangeable "Test Hero Alpha" "Test Hero Beta"
+interchangeable "Test Twin Bane" "Test Twin Mate"
+card "Test Twin Mate" {0} Creature - Hunter 1/1
+card "Test Hero Alpha" {0} Legendary Creature - Human Knight 2/2
+card "Test Hero Beta" {0} Legendary Creature - Human Knight 2/2
+card "Test Hero Gamma" {0} Legendary Creature - Human Knight 2/2
+card "Test Twin Bane" {0} Creature - Hunter 1/1: When ~ enters, destroy each other creature with the same name as ~.
+card "Test Peer" {0} Creature - Bear 2/2
+
+test "the legend rule treats the two names as one name"
+    given seat 1 battlefield: Test Hero Alpha x1
+    and seat 1 hand: Test Hero Beta x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hero Beta
+    and all pass
+    and seat 1 keeps legend 2
+    then seat 1 battlefield has Test Hero Beta x1
+    and seat 1 graveyard has Test Hero Alpha x1
+
+test "a legendary permanent with another name stays"
+    given seat 1 battlefield: Test Hero Alpha x1
+    and seat 1 hand: Test Hero Gamma x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hero Gamma
+    and all pass
+    then seat 1 battlefield has Test Hero Alpha x1, Test Hero Gamma x1
+
+test "a filter for the same name as the source also picks the card with the interchangeable name"
+    given seat 1 battlefield: Test Twin Mate x1, Test Peer x1
+    and seat 1 hand: Test Twin Bane x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Bane
+    and all pass
+    and all pass
+    then seat 1 battlefield has Test Peer x1, Test Twin Bane x1

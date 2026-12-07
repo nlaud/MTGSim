@@ -6,4 +6,8 @@ import type { CardType } from "./CardType";
 /**
  * Minimal definition of a card needed by the engine.
  */
-export type CardDef = { cardId: string, name: string, cardTypes: Array<CardType>, face: CardFace, faces: Array<CardFace>, layout: CardLayout, };
+export type CardDef = { cardId: string, name: string, cardTypes: Array<CardType>, face: CardFace, faces: Array<CardFace>, layout: CardLayout, 
+/**
+ * Canonical key shared by cards with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, };

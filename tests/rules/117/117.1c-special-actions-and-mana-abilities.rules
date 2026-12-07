@@ -1,0 +1,32 @@
+rule 117.1c
+rule 117.1d
+rule 117.2c
+rule 116.2a
+rule 116.3
+title Special actions and mana abilities do not use the stack, and turn-based actions happen before priority
+
+card "Test Mountain" Land - Mountain
+card "Test Forest" Land - Forest
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+
+test "playing a land is a special action during a main phase with an empty stack, and the player keeps priority"
+    given seat 1 hand: Test Mountain x1, Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 plays the land Test Mountain
+    then the stack is empty
+    and seat 1 can cast Test Zap
+
+test "a mana ability is activated while a spell is being paid for, without the stack"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then Test Mountain is tapped
+    and the stack has Test Zap
+
+test "the draw of the draw step happens before the active player receives priority"
+    given seat 1 library: Test Forest x30
+    given turn 3 upkeep, seat 1
+    when all pass
+    then seat 1 hand has Test Forest x1

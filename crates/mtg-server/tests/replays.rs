@@ -205,7 +205,9 @@ fn checkpoints_make_frame_10000_answer_fast() {
         decks,
         commanders: Vec::new(),
         companions: Vec::new(),
-        outside: Vec::new(),
+        sideboards: Vec::new(),
+        stickers: Vec::new(),
+        circles: Vec::new(),
         seed: 99999,
         decisions,
     };
@@ -319,7 +321,9 @@ async fn replay_http_api_endpoints_work_end_to_end() {
         decks,
         commanders: Vec::new(),
         companions: Vec::new(),
-        outside: Vec::new(),
+        sideboards: Vec::new(),
+        stickers: Vec::new(),
+        circles: Vec::new(),
         seed: 777,
         decisions: vec![
             Decision::Keep,

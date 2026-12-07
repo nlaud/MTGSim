@@ -6,7 +6,7 @@ import type { Ability } from '../../generated/Ability';
 import { formatManaCost } from './manaCost';
 
 /** How each counter kind reads in a sentence, such as "Put 1 -1/-1 counter". */
-const COUNTER_NAMES: Record<CounterKind, string> = {
+const COUNTER_NAMES: Record<Exclude<CounterKind, `keyword:${string}`>, string> = {
   p1P1: '+1/+1',
   m1M1: '-1/-1',
   loyalty: 'loyalty',
@@ -16,7 +16,20 @@ const COUNTER_NAMES: Record<CounterKind, string> = {
   stun: 'stun',
   level: 'level',
   charge: 'charge',
+  poison: 'poison',
+  energy: 'energy',
+  experience: 'experience',
+  ticket: 'ticket',
+  finality: 'finality',
+  hone: 'hone',
+  rad: 'rad',
 };
+
+function counterName(kind: CounterKind): string {
+  return kind.startsWith('keyword:')
+    ? kind.slice('keyword:'.length)
+    : COUNTER_NAMES[kind as keyof typeof COUNTER_NAMES];
+}
 
 /** Formats an atomic value (fixed quantity or variable) for display in summaries. */
 export function formatValue(val: Value): string {
@@ -124,7 +137,7 @@ export function summarizeEffect(eff: Effect): string {
   }
   if ('putCounters' in eff) {
     const c = formatValue(eff.putCounters.count);
-    return `Put ${c} ${COUNTER_NAMES[eff.putCounters.counter]} counter${c === '1' ? '' : 's'}`;
+    return `Put ${c} ${counterName(eff.putCounters.counter)} counter${c === '1' ? '' : 's'}`;
   }
   if ('counterSpell' in eff) {
     return 'Counter target spell';

@@ -1,0 +1,15 @@
+rule 111.11
+title A token created by name takes its characteristics from the card of that name in the card reference
+
+card "Test Mountain" Land - Mountain
+card "Test Jumble" {0} Creature - Skeleton 2/3: Reach
+card "Test Summons" {R} Sorcery: Create Test Jumble.
+
+test "the token has the characteristics of the card with that name"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Summons x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Summons
+    and seat 1 pays automatically
+    and all pass
+    then Test Jumble is 2/3

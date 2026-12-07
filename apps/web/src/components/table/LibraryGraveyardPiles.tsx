@@ -5,7 +5,7 @@ import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { Qty } from '../../generated/Qty';
-import { formatQty, sumQty } from '../cardStackUtils';
+import { formatQty, sumQty, formatCards } from '../cardStackUtils';
 import { getGroupCardInfo, zoomUrls } from './types';
 
 interface LibraryGraveyardPilesProps {
@@ -77,8 +77,8 @@ export function LibraryGraveyardPiles({
       {/* Library Pile */}
       <div
         className="zone library-zone"
-        title={`${seatName}'s library: ${formatQty(libraryCount)} cards`}
-        aria-label={`${seatName}'s library, ${formatQty(libraryCount)} cards`}
+        title={`${seatName}'s library: ${formatCards(libraryCount)}`}
+        aria-label={`${seatName}'s library, ${formatCards(libraryCount)}`}
       >
         {libTopInfo ? (
           <div
@@ -118,7 +118,7 @@ export function LibraryGraveyardPiles({
       <div
         className="zone graveyard-zone"
         data-zoom={topDisplayUrl ?? undefined}
-        title={`${seatName}'s graveyard: ${formatQty(totalGyCount)} cards. Click to see all.`}
+        title={`${seatName}'s graveyard: ${formatCards(totalGyCount)}. Click to see all.`}
       >
         <div
           className={gyHasCards ? 'pile' : 'pile empty-pile'}
@@ -139,7 +139,7 @@ export function LibraryGraveyardPiles({
             }
           }}
           aria-expanded={gyHasCards ? gyOpen : undefined}
-          aria-label={`${seatName}'s graveyard, ${formatQty(totalGyCount)} cards.`}
+          aria-label={`${seatName}'s graveyard, ${formatCards(totalGyCount)}.`}
         >
           {!gyHasCards ? (
             <div className="empty-slot" aria-hidden="true" />

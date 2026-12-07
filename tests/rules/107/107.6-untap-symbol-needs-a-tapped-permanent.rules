@@ -1,0 +1,32 @@
+rule 107.6
+title The untap symbol untaps the permanent as a cost and needs it tapped
+
+card "Test Plains" Land - Plains
+card "Test Rouser" {1}{W} Artifact: {Q}: You gain 2 life.
+card "Test Waker" {1}{W} Creature - Human 1/1: {Q}: You gain 2 life.
+
+test "the untap symbol untaps the permanent as a cost"
+    given seat 1 battlefield: Test Rouser tapped
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Rouser
+    and all pass
+    then seat 1 life is 22
+    and Test Rouser is untapped
+
+test "an untapped permanent cannot pay the untap symbol"
+    given seat 1 battlefield: Test Rouser
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Rouser
+
+test "a creature that has not been under its controller control since the turn began cannot use the untap symbol"
+    given seat 1 battlefield: Test Waker tapped sick
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Waker
+
+test "a tapped creature that has been under control since the turn began can use the untap symbol"
+    given seat 1 battlefield: Test Waker tapped
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Waker
+    and all pass
+    then seat 1 life is 22
+    and Test Waker is untapped

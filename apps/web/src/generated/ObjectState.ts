@@ -5,6 +5,7 @@ import type { CounterKind } from "./CounterKind";
 import type { EffectId } from "./EffectId";
 import type { GroupId } from "./GroupId";
 import type { ObjectKind } from "./ObjectKind";
+import type { PlacedSticker } from "./PlacedSticker";
 import type { PlayerId } from "./PlayerId";
 import type { Qty } from "./Qty";
 import type { TargetChoice } from "./TargetChoice";
@@ -17,7 +18,11 @@ export type ObjectState = { kind: ObjectKind, owner: PlayerId, controller: Playe
  * For the full view only: the object whose art this permanent shows when it copies
  * another. The game never sets it on a real object.
  */
-artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
+artSource?: ArtSource, counters: { [key in CounterKind]?: Qty }, 
+/**
+ * The stickers on this object, in the order they were put on (rule 123).
+ */
+stickers: Array<PlacedSticker>, markedDamage: number, deathtouchDamage: boolean, appliedEffects: Array<EffectId>, timestamp: number, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
 /**
  * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
  */

@@ -1,0 +1,20 @@
+rule 118.6
+rule 118.6a
+title An object with no mana cost has an unpayable cost, unless an alternative cost is used
+
+card "Test Mountain" Land - Mountain
+card "Test Blank Spell" Instant: You gain 3 life.
+card "Test Free Blank" Instant: You may pay {0} rather than pay ~'s mana cost.\nYou gain 3 life.
+
+test "a spell with no mana cost cannot be cast for its cost"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Blank Spell x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Blank Spell
+
+test "an alternative cost can be paid even when there is no mana cost"
+    given seat 1 hand: Test Free Blank x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Free Blank (Alternative)"
+    and all pass
+    then seat 1 life is 23

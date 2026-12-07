@@ -1,0 +1,15 @@
+rule 122.3
+title Equal numbers of plus and minus counters are removed from a permanent
+
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Brew" {0} Sorcery: Put two -1/-1 counters on target creature.
+
+test "the smaller number of the two kinds is removed from both"
+    given seat 1 battlefield: Test Bear x1 counters +1/+1: 3
+    and seat 1 hand: Test Brew x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+    and Test Bear has 0 -1/-1 counters
+    and Test Bear is 4/4

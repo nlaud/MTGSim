@@ -374,7 +374,7 @@ test.describe('Phase 3 Playable Core E2E', () => {
     await expect(page.locator('.stack-list .stk', { hasText: 'Synthetic Bolt' })).toBeHidden();
     // It resolved and flew from the stack to the graveyard.
     await expect.poll(flights).toBe(2);
-    await expect(page.getByLabel(/Seat 1's graveyard, 1 cards/)).toBeVisible();
+    await expect(page.getByLabel(/Seat 1's graveyard, 1 card\./)).toBeVisible();
     await expect(fullControl).toContainText('Full control');
   });
 
@@ -976,6 +976,16 @@ test.describe('Phase 3 Playable Core E2E', () => {
     page,
   }) => {
     test.setTimeout(90000);
+    // The view of one connection arrives late, as from a busy server. The table must still wait
+    // for it, or the new board shows with nothing moving.
+    await page.routeWebSocket(/\/ws\?view=full$/, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        setTimeout(() => {
+          socket.send(message);
+        }, 300);
+      });
+    });
     await startSandboxGame(page);
     await createTokens(page, {
       name: 'Synthetic Ogre',

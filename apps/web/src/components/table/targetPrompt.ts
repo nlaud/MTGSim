@@ -30,8 +30,14 @@ function collect(filter: Filter, names: readonly string[], parts: FilterParts): 
     parts.suffixes.push('that was dealt damage this turn');
   } else if (filter === 'triggeredAbility') {
     parts.adjectives.push('triggered');
+  } else if (filter === 'stickered') {
+    parts.adjectives.push('stickered');
   } else if (filter === 'activatedAbility') {
     parts.adjectives.push('activated');
+  } else if (filter === 'sameNameAsSelf') {
+    parts.suffixes.push('with the same name as this');
+  } else if (filter === 'differentNameThanSelf') {
+    parts.suffixes.push('with a different name than this');
   } else if (typeof filter === 'string') {
     if (filter === 'modified') parts.adjectives.push('modified');
     else if (filter === 'historic') parts.adjectives.push('historic');
@@ -86,6 +92,9 @@ export function describeTargetFilter(filter: TargetFilter, names: readonly strin
   }
   if ('spell' in filter) return `${withArticle(describeFilter(filter.spell, names))} spell`;
   if ('ability' in filter) return 'an ability';
+  if ('cardInAnyGraveyard' in filter) {
+    return `${withArticle(describeFilter(filter.cardInAnyGraveyard, names))} card in a graveyard`;
+  }
   return `each opponent: ${describeTargetFilter(filter.perOpponent, names)}`;
 }
 

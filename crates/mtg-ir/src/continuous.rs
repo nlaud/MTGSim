@@ -118,6 +118,9 @@ pub enum ContinuousModification {
     AddAbility(Box<Ability>),
     /// Layer 6: Causes the object to lose all abilities.
     LoseAllAbilities,
+    /// Layer 6: The object has the abilities of the ability stickers on the other permanents
+    /// its controller owns (rule 123.7a).
+    HasStickerAbilities,
     /// Layer 7a: Characteristic-defining ability defining P/T.
     SetPtCda { power: Value, toughness: Value },
     /// Layer 7b: Sets base power and toughness to specific values.
@@ -203,7 +206,8 @@ pub enum ContinuousModification {
     /// Rules: loyalty abilities of the permanents the filter matches have an additional loyalty
     /// counter cost `delta` (rules 606.5 and 606.6).
     LoyaltyCostChange { delta: i64 },
-    /// Rules: permanents matching the filter can't enter the battlefield (rule 608.3e).
+    /// Rules: permanents matching the filter can't enter the battlefield (rules 111.5 and
+    /// 608.3e).
     CantEnterBattlefield,
     /// Rules: the controller may spend mana as though it were mana of any type to cast the
     /// spells the filter matches (rule 609.4b). It changes how the cost is paid, not the cost.
@@ -226,8 +230,8 @@ pub enum ContinuousModification {
     /// spell cast this way gains the abilities listed, which work on the battlefield and last
     /// until the end of the game (rule 611.3d).
     CastFromGraveyard { gains: Vec<Ability> },
-    /// Rules: The object can't have more than this many counters of the kind on it (rule
-    /// 704.5r).
+    /// Rules: The object can't have more than this many counters of the kind on it (rules
+    /// 122.4 and 704.5r).
     CounterLimit { counter: CounterKind, max: u32 },
     /// Layer 1, inside a copy's exceptions: the permanent enters with these counters on it.
     /// It is not a characteristic, and it is skipped when another copy effect follows
@@ -239,6 +243,40 @@ pub enum ContinuousModification {
     LinkedTrigger {
         ability: Box<crate::trigger::TriggeredAbility>,
     },
+    /// Layer 6: The object can't have this keyword ability: it loses it, and nothing can give it
+    /// the ability again (rule 113.11).
+    CantHaveKeyword(KeywordId),
+    /// Rules: The controller of the source has this keyword as a player ability, as in "You have
+    /// hexproof" (rule 113.1b).
+    PlayerKeyword(KeywordId),
+    /// Rules: The spell can't be countered (rule 113.6g).
+    CantBeCountered,
+    /// Rules: The spell can't be copied (rule 113.6g).
+    CantBeCopied,
+    /// Rules: The card may be cast from its owner's graveyard (rule 113.6f).
+    CastableFromGraveyard,
+    /// Rules: Counters can't be put on the object, of one kind or of every kind (rule 113.6i).
+    CantHaveCounters(Option<crate::obj_ref::CounterKind>),
+    /// Rules: these players can't gain life (rule 119.7).
+    CantGainLife(PlayerScope),
+    /// Rules: these players can't lose life (rule 119.8).
+    CantLoseLife(PlayerScope),
+    /// Rules: these players can't draw cards (rule 121.3).
+    CantDraw(PlayerScope),
+    /// Rules: these players can't draw more than one card each turn (rule 121.2b).
+    CantDrawMoreThanOne(PlayerScope),
+    /// Rules: the controller may spend mana as though it were mana of any color (rule 118.14).
+    SpendManaAsAnyColor,
+    /// Rules: the controller may reveal the first card they draw each turn as they draw it
+    /// (rule 121.9).
+    RevealFirstDraw,
+    /// Layer 6: The object loses its activated abilities that have {T} in their cost
+    /// ("this creature loses this ability", rule 116.2c).
+    LoseTapActivatedAbilities,
+    /// Rules: if the controller would put counters on a permanent, of one kind or of every kind,
+    /// they put twice that many instead (rule 122.6a says who puts counters on an object as it
+    /// enters).
+    DoubleCountersYouPut(Option<CounterKind>),
 }
 
 /// When a spell that can be cast only at some times may be cast (rule 604.6).
@@ -267,6 +305,16 @@ pub enum CastScope {
     Opponents,
 }
 
+/// Which players a rule of a static ability limits, as seen from the controller of its source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum PlayerScope {
+    You,
+    Opponents,
+    Everyone,
+}
+
 impl ContinuousModification {
     /// Returns the Layer in which this modification applies.
     pub fn layer(&self) -> Layer {
@@ -289,7 +337,10 @@ impl ContinuousModification {
             Self::AddColor(_) | Self::SetColors(_) | Self::ChooseColorBeforeGame => Layer::Color,
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)
+            | Self::CantHaveKeyword(_)
             | Self::AddAbility(_)
+            | Self::LoseTapActivatedAbilities
+            | Self::HasStickerAbilities
             | Self::LoseAllAbilities => Layer::Ability,
             Self::SetPtCda { .. } => Layer::Pt7aCda,
             Self::SetPt { .. } => Layer::Pt7bSet,
@@ -326,7 +377,19 @@ impl ContinuousModification {
             | Self::BlocksEachCombatIfAble
             | Self::MayCastFromGraveyard(_)
             | Self::RevealTopOfLibrary
-            | Self::MayCastFromLibraryTop => Layer::Rules,
+            | Self::MayCastFromLibraryTop
+            | Self::PlayerKeyword(_)
+            | Self::CastableFromGraveyard
+            | Self::CantBeCountered
+            | Self::CantBeCopied
+            | Self::CantHaveCounters(_)
+            | Self::DoubleCountersYouPut(_)
+            | Self::CantGainLife(_)
+            | Self::CantLoseLife(_)
+            | Self::CantDraw(_)
+            | Self::CantDrawMoreThanOne(_)
+            | Self::SpendManaAsAnyColor
+            | Self::RevealFirstDraw => Layer::Rules,
         }
     }
 }

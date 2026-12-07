@@ -5,7 +5,7 @@
 //! Synthetic Surge has X in its cost, which asks for the value of X, and gains a fixed life.
 
 /// One invented card. `number` makes its ids: 41 gives the card id
-/// `41414141-4141-4141-4141-414141414141` and the oracle id `...000000000041`.
+/// `ab1e0000-0000-0000-0000-000000000041` and the oracle id `...000000000041`.
 fn table_ui_card(
     base_url: &str,
     number: u32,
@@ -15,8 +15,7 @@ fn table_ui_card(
     oracle_text: &str,
     extra: serde_json::Value,
 ) -> serde_json::Value {
-    let h = format!("{number:02x}");
-    let id = format!("{h}{h}{h}{h}-{h}{h}-{h}{h}-{h}{h}-{h}{h}{h}{h}{h}{h}");
+    let id = format!("ab1e0000-0000-0000-0000-{number:012}");
     let image = |size: &str| format!("{base_url}/images/{id}/0/{size}.png?t=1700000000");
     let mut card = serde_json::json!({
         "id": id,
@@ -133,7 +132,7 @@ pub(crate) fn build_table_ui_cards(base_url: &str) -> Vec<serde_json::Value> {
         ),
         // Damage divided among two targets, to divide it while casting (rule 601.2d).
         card(
-            85,
+            408,
             "Synthetic Splitting Flare",
             "{R}",
             "Instant",
@@ -507,6 +506,156 @@ Synthetic Mass's power and toughness are each equal to the life paid as it enter
             "Change the text of target permanent by replacing all instances of one color word with another.",
             serde_json::json!({ "color_identity": [] }),
         ),
+        // Opening-hand action cards (rules 103.5b, 103.6a, 103.6b) and player counter cards.
+        card(
+            460,
+            "Synthetic Leyline",
+            "{2}{G}{G}",
+            "Enchantment",
+            "If Synthetic Leyline is in your opening hand, you may begin the game with it on the battlefield.",
+            serde_json::json!({ "colors": ["G"], "color_identity": ["G"] }),
+        ),
+        card(
+            461,
+            "Synthetic Powder",
+            "{3}",
+            "Artifact",
+            "Any time you could mulligan, you may exile your hand and draw that many cards.",
+            serde_json::json!({}),
+        ),
+        card(
+            87,
+            "Synthetic Herald",
+            "{3}{W}{W}",
+            "Creature - Angel",
+            "You may reveal Synthetic Herald from your opening hand. If you do, at the beginning of the first upkeep, you gain 3 life.",
+            serde_json::json!({ "power": "4", "toughness": "4", "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            88,
+            "Synthetic Venom",
+            "{0}",
+            "Sorcery",
+            "Target player gets 5 poison counters.",
+            serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
+        ),
+        card(
+            89,
+            "Synthetic Beacon",
+            "{0}",
+            "Sorcery",
+            "You get 3 energy counters. You get 2 experience counters.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            450,
+            "Synthetic Pledge",
+            "{0}",
+            "Sorcery",
+            "You get an emblem with \"Creatures you control get +1/+1.\"",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            451,
+            "Synthetic Wish",
+            "{0}",
+            "Sorcery",
+            "Reveal a creature card you own from outside the game and put it into your hand.",
+            serde_json::json!({ "colors": ["R"], "color_identity": ["R"] }),
+        ),
+        card(
+            452,
+            "Synthetic Mourner",
+            "{0}",
+            "Creature - Spirit",
+            "Sacrifice this creature: You gain 1 life.
+Exile this card from your graveyard: You gain 3 life.",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["W"],
+                "color_identity": ["W"]
+            }),
+        ),
+        card(
+            453,
+            "Synthetic Whelp",
+            "{1}{G}",
+            "Creature - Bear",
+            "",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["G"],
+                "color_identity": ["G"]
+            }),
+        ),
+        card(
+            454,
+            "Synthetic Ogre",
+            "{2}{R}",
+            "Creature - Ogre",
+            "",
+            serde_json::json!({
+                "power": "3",
+                "toughness": "3",
+                "colors": ["R"],
+                "color_identity": ["R"]
+            }),
+        ),
+        card(
+            455,
+            "Synthetic Seer",
+            "{0}",
+            "Creature - Human",
+            "You may reveal the first card you draw in each turn as you draw it.\nWhenever you reveal a creature card this way, you gain 2 life.",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["U"],
+                "color_identity": ["U"]
+            }),
+        ),
+        card(
+            456,
+            "Synthetic Study",
+            "{0}",
+            "Sorcery",
+            "Draw a card.",
+            serde_json::json!({ "colors": ["U"], "color_identity": ["U"] }),
+        ),
+        card(
+            457,
+            "Synthetic Stamper",
+            "{0}",
+            "Sorcery",
+            "Put a name sticker on a creature you own.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            458,
+            "Synthetic Mutt",
+            "{0}",
+            "Creature - Dog",
+            "",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["W"],
+                "color_identity": ["W"]
+            }),
+        ),
+        card(
+            459,
+            "Synthetic Spires",
+            "",
+            "Land",
+            "{T}: Add one mana of either circled color.",
+            serde_json::json!({
+                "colors": [],
+                "color_identity": []
+            }),
+        ),
         // The token that Synthetic Goblin Maker makes, which has art of its own.
         card(
             63,
@@ -669,7 +818,7 @@ Flying",
         // M4 table UI cards: a Class, a Saga with read ahead and a meld pair.
         card(
             502,
-            "Synthetic Banner",
+            "Synthetic Pennant",
             "{0}",
             "Enchantment - Class",
             "Creatures you control get +1/+1.

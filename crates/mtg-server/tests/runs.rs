@@ -319,7 +319,9 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
         decks: vec![vec!["synthetic-plains".to_string(); 40]; 2],
         commanders: Vec::new(),
         companions: Vec::new(),
-        outside: Vec::new(),
+        sideboards: Vec::new(),
+        stickers: Vec::new(),
+        circles: Vec::new(),
         seed: 5,
         decisions: decisions(2),
     };

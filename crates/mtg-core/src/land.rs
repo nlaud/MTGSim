@@ -17,8 +17,11 @@ impl Game {
             .groups
             .iter()
             .filter(|g| self.effective_controller(g) == seat)
-            .map(|g| self.compute_characteristics(g).extra_land_plays as usize)
-            .sum::<usize>()
+            .map(|g| {
+                let each = self.compute_characteristics(g).extra_land_plays as usize;
+                each.saturating_mul(g.copies() as usize)
+            })
+            .fold(0, usize::saturating_add)
     }
 
     /// Whether an effect lets `seat` cast or play the cards of `card_type` from their

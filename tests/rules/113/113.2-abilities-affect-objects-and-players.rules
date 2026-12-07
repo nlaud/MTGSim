@@ -1,0 +1,44 @@
+rule 113.2
+rule 113.2a
+rule 113.2d
+rule 113.1c
+title Abilities can change their own object, other objects and players, help or hurt, and sit on the stack as objects
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Totem" {2} Artifact: {T}: Target creature gets +1/+5 until end of turn.
+card "Test Lamp" {1} Artifact: {T}: You gain 1 life.
+card "Test Curse Idol" {1} Artifact: When ~ enters, you lose 2 life.
+
+test "an ability can change another object"
+    given seat 1 battlefield: Test Totem x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Totem targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear is 3/7
+
+test "an ability can change a player and a beneficial one is a choice"
+    given seat 1 battlefield: Test Lamp x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lamp
+    and all pass
+    then seat 1 life is 21
+
+test "an ability can be detrimental to the player who controls it"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Curse Idol x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Curse Idol
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+
+test "an activated ability on the stack is an object that waits for its turn to resolve"
+    given seat 1 battlefield: Test Lamp x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Lamp
+    then the stack has Test Lamp
+    and seat 1 life is 20
+    when all pass
+    then the stack is empty
+    and seat 1 life is 21

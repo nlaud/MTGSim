@@ -191,6 +191,65 @@ describe('HandArea', () => {
     expect(screen.queryByRole('button', { name: /keep/i })).toBeNull();
   });
 
+  it('highlights and clicks opening-hand swap cards during mulligan and action cards after mulligans', () => {
+    const onMulliganExileAndDraw = vi.fn();
+    const onOpeningHandAction = vi.fn();
+    const { rerender } = render(
+      <HandArea
+        hand={[forestGroup(51, '1')]}
+        order={['51:0']}
+        onReorder={vi.fn()}
+        onCardsLeaving={vi.fn()}
+        cardCache={cardCache}
+        decisionRequest={{
+          kind: 'mulligan',
+          seat: 0,
+          mulliganCount: 0,
+          exileAndDrawCards: [51],
+        }}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onMulliganExileAndDraw={onMulliganExileAndDraw}
+        onOpeningHandAction={onOpeningHandAction}
+        onConfirmBottom={vi.fn()}
+        onConfirmDiscard={vi.fn()}
+      />,
+    );
+    const swapCard = screen.getByRole('button', {
+      name: /Test Forest.*exile hand and draw/,
+    });
+    expect(swapCard).toHaveClass('opening-action');
+    fireEvent.click(swapCard);
+    expect(onMulliganExileAndDraw).toHaveBeenCalledWith(51);
+
+    rerender(
+      <HandArea
+        hand={[forestGroup(52, '1')]}
+        order={['52:0']}
+        onReorder={vi.fn()}
+        onCardsLeaving={vi.fn()}
+        cardCache={cardCache}
+        decisionRequest={{
+          kind: 'openingHandActions',
+          seat: 0,
+          cards: [52],
+        }}
+        canAct={true}
+        onPlayLand={vi.fn()}
+        onMulliganExileAndDraw={onMulliganExileAndDraw}
+        onOpeningHandAction={onOpeningHandAction}
+        onConfirmBottom={vi.fn()}
+        onConfirmDiscard={vi.fn()}
+      />,
+    );
+    const openingCard = screen.getByRole('button', {
+      name: /Test Forest.*opening-hand action/,
+    });
+    expect(openingCard).toHaveClass('opening-action');
+    fireEvent.click(openingCard);
+    expect(onOpeningHandAction).toHaveBeenCalledWith(52);
+  });
+
   it('calls onCastSpell when an MDFC with both playLand and castSpell is clicked or activated by keyboard', () => {
     const onCastSpell = vi.fn();
     const props = renderHand({

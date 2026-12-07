@@ -1,0 +1,25 @@
+rule 118.10
+rule 118.11
+title A payment applies to one ability, and a changed payment still counts as paid
+
+card "Test Thrull" {B} Creature - Thrull 1/1
+card "Test Altar A" {1} Artifact: Sacrifice a creature: You gain 2 life.
+card "Test Altar B" {1} Artifact: Sacrifice a creature: You gain 3 life.
+card "Test Void" {1} Enchantment: If a creature would die, exile it instead.
+
+test "one sacrificed creature pays for only one ability"
+    given seat 1 battlefield: Test Thrull x1, Test Altar A x1, Test Altar B x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar A
+    and all pass
+    then seat 1 life is 22
+    and seat 1 cannot activate Test Altar B
+
+test "the sacrifice is still paid when the creature is exiled instead of dying"
+    given seat 1 battlefield: Test Thrull x1, Test Altar A x1, Test Void x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Altar A
+    and all pass
+    then seat 1 life is 22
+    and seat 1 exile has Test Thrull x1
+    and seat 1 graveyard has Test Thrull x0

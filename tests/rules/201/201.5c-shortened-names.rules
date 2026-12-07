@@ -1,0 +1,20 @@
+rule 201.5c
+title A shortened name in a card's text means the card itself
+
+card "Test Vora, the Bold" {0} Legendary Creature - Human Knight 2/2: When Test Vora enters, put a +1/+1 counter on Test Vora.
+card "Test Cub" {0} Creature - Bear 2/2
+
+test "the shortened name is the card, written in the given step with its name in quotes"
+    given seat 1 hand: "Test Vora, the Bold" x1
+    and seat 1 battlefield: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts "Test Vora, the Bold"
+    and all pass
+    and all pass
+    then seat 1 "Test Vora, the Bold" is 3/3
+    and Test Cub has 0 +1/+1 counters
+
+test "a quoted name with a comma works in battlefield setup alongside other items"
+    given seat 1 battlefield: "Test Vora, the Bold" x1, Test Cub x1
+    then seat 1 battlefield has "Test Vora, the Bold" x1, Test Cub x1
+    and seat 1 "Test Vora, the Bold" is 2/2

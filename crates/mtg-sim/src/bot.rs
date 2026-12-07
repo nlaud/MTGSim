@@ -1,7 +1,9 @@
 //! Bot trait, context, and legal decision generation.
 
 use mtg_core::catalog::CardCatalog;
-use mtg_core::decision::{BlockAssignment, Decision, DecisionRequest, PriorityAction};
+use mtg_core::decision::{
+    BlockAssignment, Decision, DecisionRequest, PriorityAction, SpecialActionKind,
+};
 use mtg_core::game::Game;
 use mtg_core::invariants::generate_legal_decision;
 use mtg_core::object::GroupId;
@@ -211,9 +213,25 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
     let mut raw = Vec::new();
 
     match req {
-        DecisionRequest::Mulligan { .. } => {
+        DecisionRequest::Mulligan {
+            exile_and_draw_cards,
+            ..
+        } => {
             raw.push(Decision::Keep);
             raw.push(Decision::Mulligan);
+            if let Some(cards) = exile_and_draw_cards {
+                for &card_id in cards {
+                    raw.push(Decision::MulliganExileAndDraw { card_id });
+                }
+            }
+        }
+        DecisionRequest::OpeningHandActions { cards, .. } => {
+            for &card_id in cards {
+                raw.push(Decision::OpeningHandAction {
+                    card_id: Some(card_id),
+                });
+            }
+            raw.push(Decision::OpeningHandAction { card_id: None });
         }
         DecisionRequest::LondonMulliganBottom { seat, cards, count } => {
             if *count == 0 {
@@ -263,6 +281,12 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                             group_id: *group_id,
                         });
                     }
+                    // Bots never use special actions: discarding or ignoring a rule helps nobody
+                    // without a plan.
+                    PriorityAction::Special {
+                        action: SpecialActionKind::UseAbility { .. } | SpecialActionKind::EndEffect,
+                        ..
+                    } => {}
                     PriorityAction::TakeCompanion { group_id } => {
                         raw.push(Decision::TakeCompanion {
                             group_id: *group_id,
@@ -618,6 +642,27 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             raw.push(Decision::ChooseOptional { accept: true });
             raw.push(Decision::ChooseOptional { accept: false });
         }
+        DecisionRequest::RevealDrawnCard { .. } => {
+            raw.push(Decision::RevealDrawnCard { reveal: true });
+            raw.push(Decision::RevealDrawnCard { reveal: false });
+        }
+        DecisionRequest::ChooseSticker { options, .. } => {
+            for o in options.iter().filter(|o| o.affordable) {
+                raw.push(Decision::ChooseSticker {
+                    sticker: o.sticker.id,
+                });
+            }
+        }
+        DecisionRequest::ChooseStickerTarget { candidates, .. } => {
+            for &target in candidates {
+                raw.push(Decision::ChooseStickerTarget { target });
+            }
+        }
+        DecisionRequest::ChooseStickerPosition { names, .. } => {
+            for position in 0..names.len() {
+                raw.push(Decision::ChooseStickerPosition { position });
+            }
+        }
         DecisionRequest::ChooseFace {
             options,
             cancellable,
@@ -628,6 +673,11 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
             }
             for i in 0..options.len() {
                 raw.push(Decision::ChooseFace { choice_index: i });
+            }
+        }
+        DecisionRequest::ChooseOutsideGameCard { cards, .. } => {
+            for i in 0..cards.len() {
+                raw.push(Decision::ChooseOutsideGameCard { choice_index: i });
             }
         }
         DecisionRequest::PayWard { .. } => {
@@ -783,6 +833,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         req,
         DecisionRequest::Priority { .. }
             | DecisionRequest::ChooseOptional { .. }
+            | DecisionRequest::RevealDrawnCard { .. }
             | DecisionRequest::ChooseReplacement { .. }
             | DecisionRequest::OrderTriggers { .. }
             | DecisionRequest::ChooseLegend { .. }
@@ -854,8 +905,27 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
     };
 
     match req {
-        DecisionRequest::Mulligan { .. } => {
-            Box::new(vec![Decision::Keep, Decision::Mulligan].into_iter())
+        DecisionRequest::Mulligan {
+            exile_and_draw_cards,
+            ..
+        } => {
+            let mut list = vec![Decision::Keep, Decision::Mulligan];
+            if let Some(cards) = exile_and_draw_cards {
+                for &card_id in cards {
+                    list.push(Decision::MulliganExileAndDraw { card_id });
+                }
+            }
+            Box::new(list.into_iter())
+        }
+        DecisionRequest::OpeningHandActions { cards, .. } => {
+            let mut list: Vec<Decision> = cards
+                .iter()
+                .map(|&card_id| Decision::OpeningHandAction {
+                    card_id: Some(card_id),
+                })
+                .collect();
+            list.push(Decision::OpeningHandAction { card_id: None });
+            Box::new(list.into_iter())
         }
         DecisionRequest::LondonMulliganBottom { seat, cards, count } => {
             let count = *count;
@@ -911,6 +981,12 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                             group_id: *group_id,
                         });
                     }
+                    // Bots never use special actions: discarding or ignoring a rule helps nobody
+                    // without a plan.
+                    PriorityAction::Special {
+                        action: SpecialActionKind::UseAbility { .. } | SpecialActionKind::EndEffect,
+                        ..
+                    } => {}
                     PriorityAction::TakeCompanion { group_id } => {
                         direct.push(Decision::TakeCompanion {
                             group_id: *group_id,
@@ -1249,6 +1325,36 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
             ]
             .into_iter(),
         ),
+        DecisionRequest::RevealDrawnCard { .. } => Box::new(
+            vec![
+                Decision::RevealDrawnCard { reveal: true },
+                Decision::RevealDrawnCard { reveal: false },
+            ]
+            .into_iter(),
+        ),
+        DecisionRequest::ChooseSticker { options, .. } => Box::new(
+            options
+                .iter()
+                .filter(|o| o.affordable)
+                .map(|o| Decision::ChooseSticker {
+                    sticker: o.sticker.id,
+                })
+                .collect::<Vec<_>>()
+                .into_iter(),
+        ),
+        DecisionRequest::ChooseStickerTarget { candidates, .. } => Box::new(
+            candidates
+                .iter()
+                .map(|&target| Decision::ChooseStickerTarget { target })
+                .collect::<Vec<_>>()
+                .into_iter(),
+        ),
+        DecisionRequest::ChooseStickerPosition { names, .. } => Box::new(
+            (0..names.len())
+                .map(|position| Decision::ChooseStickerPosition { position })
+                .collect::<Vec<_>>()
+                .into_iter(),
+        ),
         DecisionRequest::ChooseFace {
             options,
             cancellable,
@@ -1262,6 +1368,9 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 list.push(Decision::ChooseFace { choice_index: i });
             }
             Box::new(list.into_iter())
+        }
+        DecisionRequest::ChooseOutsideGameCard { cards, .. } => {
+            Box::new((0..cards.len()).map(|i| Decision::ChooseOutsideGameCard { choice_index: i }))
         }
         DecisionRequest::PayWard { .. } => Box::new(
             vec![

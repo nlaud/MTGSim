@@ -6,6 +6,7 @@ import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
 import type { CommanderView } from '../../generated/CommanderView';
 import type { DungeonView } from '../../generated/DungeonView';
+import type { CounterKind } from '../../generated/CounterKind';
 import type { Qty } from '../../generated/Qty';
 import type { GroupId } from '../../generated/GroupId';
 import type { ManaPool } from '../../generated/ManaPool';
@@ -14,6 +15,7 @@ import { BattlefieldTile } from './BattlefieldTile';
 import { usePartReturn } from './usePartReturn';
 import { LibraryGraveyardPiles } from './LibraryGraveyardPiles';
 import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
+import { SeatCounterBadges } from './SeatCounterBadges';
 import { SeatMenu } from './SeatMenu';
 import { SeatDungeon } from './DungeonCard';
 import { attachmentsByHost, tuckedIds } from './attachments';
@@ -27,7 +29,7 @@ import type { DivisionControl } from './DivisionStepper';
 
 /** A designation shown in a seat header. */
 export interface SeatTag {
-  kind: 'controlled' | 'monarch' | 'initiative' | 'rad';
+  kind: 'controlled' | 'monarch' | 'initiative';
   text: string;
   title: string;
 }
@@ -39,6 +41,7 @@ interface SeatBattlefieldProps {
   handCount: Qty;
   revealedHand?: (GroupView | Group)[] | null | undefined;
   manaPool?: ManaPool | undefined;
+  counters?: Partial<Record<CounterKind, Qty>> | undefined;
   isViewer: boolean;
   isSandbox: boolean;
   battlefield: (GroupView | Group)[];
@@ -120,6 +123,7 @@ export function SeatBattlefield({
   handCount,
   revealedHand,
   manaPool,
+  counters,
   isViewer,
   isSandbox,
   battlefield,
@@ -358,6 +362,7 @@ export function SeatBattlefield({
       <b>{seatName}</b>
       {seatDivision && <DivisionStepper control={seatDivision} />}
       {lifeDisplay}
+      <SeatCounterBadges seatName={seatName} counters={counters} />
       {manaPoolDisplay}
       {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
       {leftBadge}
@@ -406,6 +411,7 @@ export function SeatBattlefield({
         </div>
         <div className="seat-stats">
           {lifeDisplay}
+          <SeatCounterBadges seatName={seatName} counters={counters} />
           {!isViewer && <span className="hand-count">Hand {formatQty(handCount)}</span>}
           {manaPoolDisplay}
         </div>

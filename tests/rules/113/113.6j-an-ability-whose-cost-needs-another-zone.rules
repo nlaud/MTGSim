@@ -1,0 +1,20 @@
+rule 113.6j
+title An activated ability with a cost that cannot be paid on the battlefield works from the zone where the cost can be paid
+
+card "Test Swamp" Land - Swamp
+card "Test Ghoul" {2}{B} Creature - Zombie 2/2: {1}, Exile ~ from your graveyard: You gain 3 life.
+
+test "the ability can be activated from the graveyard, and the card is exiled as a cost"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 graveyard: Test Ghoul x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ghoul
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 23
+    and seat 1 graveyard is empty
+
+test "the ability cannot be activated from the battlefield"
+    given seat 1 battlefield: Test Swamp x1, Test Ghoul x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Ghoul

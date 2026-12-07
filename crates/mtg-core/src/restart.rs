@@ -128,11 +128,16 @@ impl Game {
             let mut base: Vec<String> = self.decks[seat].clone();
             base.extend(self.commanders[seat].iter().cloned());
             base.extend(self.companions[seat].iter().cloned());
-            base.extend(self.outside[seat].iter().cloned());
+            // Dungeon cards go back outside the game with what is left of the sideboard. A card
+            // brought in from the sideboard stays in the game (rule 728.2).
+            let mut sideboard = self.players[seat].sideboard.clone();
+            sideboard.extend(self.players[seat].dungeons_outside.iter().cloned());
             let mut added = Vec::new();
             let mut rest = base;
             for id in owned_by_seat {
-                if let Some(pos) = rest.iter().position(|b| b == id) {
+                if self.catalog.get(id).is_some_and(|d| d.is_dungeon()) {
+                    sideboard.push(id.clone());
+                } else if let Some(pos) = rest.iter().position(|b| b == id) {
                     rest.swap_remove(pos);
                 } else {
                     added.push(id.clone());
@@ -153,7 +158,9 @@ impl Game {
                 commanders: self.commanders[seat].clone(),
                 commander_colors: Vec::new(),
                 companion: self.companions[seat].clone(),
-                outside: self.outside[seat].clone(),
+                sideboard,
+                stickers: self.stickers[seat].clone(),
+                circled: self.circles[seat].clone(),
             });
         }
 
@@ -169,6 +176,7 @@ impl Game {
         // The record of the game stays whole, so a replay restarts at the same point.
         game.seed = self.seed;
         game.decks = self.decks.clone();
+        game.sideboards = self.sideboards.clone();
         game.decision_log = std::mem::take(&mut self.decision_log);
         game.log_events = std::mem::take(&mut self.log_events);
         game.log_events

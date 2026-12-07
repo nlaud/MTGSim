@@ -1,0 +1,32 @@
+rule 123.6
+rule 123.6a
+rule 123.6b
+title A name sticker adds its word to the name at a position the controller chooses
+
+card "Test Ash-Bear Cub" {0} Creature - Bear 2/2
+card "Test Sticker Rite" {0} Sorcery: Put a name sticker on a creature you own.
+
+test "the controller chooses among the positions and the new name is shown"
+    given seat 1 battlefield: Test Ash-Bear Cub x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Ash-Bear Cub"
+    then seat 1 is asked to choose where the sticker word goes
+    when seat 1 puts the sticker after word 2
+    then seat 1 has a permanent named "Test Ash-Bear Dark Cub"
+
+test "a hyphenated word counts as one word, so the word can go at the end"
+    given seat 1 battlefield: Test Ash-Bear Cub x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Ash-Bear Cub"
+    and seat 1 puts the sticker after word 3
+    then seat 1 has a permanent named "Test Ash-Bear Cub Dark"

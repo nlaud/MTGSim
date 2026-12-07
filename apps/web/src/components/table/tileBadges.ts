@@ -15,6 +15,10 @@ export interface TileBadge {
     | 'lore'
     | 'stun'
     | 'shield'
+    | 'finality'
+    | 'hone'
+    | 'keyword'
+    | 'sticker'
     | 'protector'
     | 'control'
     | 'sector'
@@ -37,19 +41,36 @@ export interface TileBadge {
  * is exhaustive over CounterKind, so a new engine counter kind fails to compile until it is
  * placed here.
  */
-const SIMPLE_COUNTER_BADGES: Record<
-  CounterKind,
-  {
-    kind: 'stun' | 'shield' | 'level' | 'charge';
-    label: string;
-    title: (n: string) => string;
-  } | null
-> = {
+type CounterBadgeSpec = {
+  kind: 'stun' | 'shield' | 'level' | 'charge' | 'finality' | 'hone';
+  label: string;
+  title: (n: string) => string;
+} | null;
+
+/** The counter kinds that are not a keyword counter. */
+type PlainCounterKind = Exclude<CounterKind, `keyword:${string}`>;
+
+const SIMPLE_COUNTER_BADGES: Record<PlainCounterKind, CounterBadgeSpec> = {
   p1P1: null,
   m1M1: null,
   loyalty: null,
   defense: null,
   lore: null,
+  poison: null,
+  energy: null,
+  experience: null,
+  ticket: null,
+  rad: null,
+  finality: {
+    kind: 'finality',
+    label: 'Finality',
+    title: (n) => `Finality counters: ${n}, exiled instead of dying`,
+  },
+  hone: {
+    kind: 'hone',
+    label: 'Hone',
+    title: (n) => `Hone counters: ${n}, +1/+0 for the creature it is attached to`,
+  },
   stun: {
     kind: 'stun',
     label: 'Stun',
@@ -156,10 +177,20 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
           : `Chapter ${formatQty(lore)} of ${chapters.toString()}`,
     });
   }
-  for (const counterKind of Object.keys(SIMPLE_COUNTER_BADGES) as CounterKind[]) {
-    const spec = SIMPLE_COUNTER_BADGES[counterKind];
-    const count = state.counters[counterKind];
-    if (spec !== null && count !== undefined) {
+  for (const [counterKind, count] of Object.entries(state.counters)) {
+    if (count === undefined) continue;
+    if (counterKind.startsWith('keyword:')) {
+      const keyword = counterKind.slice('keyword:'.length);
+      badges.push({
+        kind: 'keyword',
+        text: `${keyword} ${formatQty(count)}`,
+        title: `${keyword} counters: ${formatQty(count)}, the permanent has ${keyword}`,
+      });
+      continue;
+    }
+    const spec = SIMPLE_COUNTER_BADGES[counterKind as PlainCounterKind] as
+      CounterBadgeSpec | undefined;
+    if (spec) {
       // A station card shows how far its charge counters are from its last symbol.
       const steps =
         counterKind === 'charge' && 'abilities' in state ? stationThresholds(state.abilities) : [];
@@ -175,6 +206,14 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
             : spec.title(formatQty(count)),
       });
     }
+  }
+  if (state.stickers.length > 0) {
+    const n = state.stickers.length.toString();
+    badges.push({
+      kind: 'sticker',
+      text: `Stickers ${n}`,
+      title: `${n} sticker${state.stickers.length === 1 ? '' : 's'} on this permanent`,
+    });
   }
   if (state.protector !== null) {
     badges.push({

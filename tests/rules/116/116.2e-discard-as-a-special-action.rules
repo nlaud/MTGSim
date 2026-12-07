@@ -1,0 +1,14 @@
+rule 116.2e
+title A card may be discarded from the hand as a special action any time its owner has priority
+
+card "Test Vulture" {1}{B} Creature - Bird 1/1: You may discard this card at any time you could cast an instant.
+card "Test Filler" {1} Artifact
+
+test "the player discards the card with no stack use, while another spell is on the stack"
+    given seat 1 hand: Test Vulture x1, Test Filler x1
+    and seat 1 graveyard: Test Filler x0
+    given turn 1 main1, seat 1
+    when seat 1 uses the special action of Test Vulture
+    then seat 1 graveyard has Test Vulture x1
+    and seat 1 hand has Test Vulture x0
+    and seat 1 hand has Test Filler x1

@@ -1,0 +1,16 @@
+rule 104.2b
+rule 104.1
+title An effect can make a player win and so end the game
+
+card "Test Island" Land - Island
+card "Test Triumph" {U} Instant: You win the game.
+
+test "an effect that says a player wins ends the game"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Triumph x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Triumph
+    and seat 1 pays automatically
+    and all pass
+    then the game is over and seat 1 won
+    and seat 2 has lost

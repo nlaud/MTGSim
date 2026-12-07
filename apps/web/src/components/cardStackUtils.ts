@@ -10,6 +10,11 @@ export function formatQty(qty: string | number): string {
   return str.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+/** A count of cards with its noun, such as "1 card" or "1,000 cards". */
+export function formatCards(qty: string | number): string {
+  return `${formatQty(qty)} ${String(qty) === '1' ? 'card' : 'cards'}`;
+}
+
 /**
  * Computes how many visual card layers to draw (at most maxCopies).
  */

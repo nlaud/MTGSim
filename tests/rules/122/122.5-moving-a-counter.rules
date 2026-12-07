@@ -1,0 +1,29 @@
+rule 122.5
+title Moving a counter takes it off one object and puts it on another, or does nothing
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mentor" {1}{G} Creature - Bear 2/2: {T}: Move a +1/+1 counter from ~ onto target creature.
+card "Test Barren" {1}{G} Creature - Bear 2/2: ~ can't have counters put on it.
+
+test "the counter leaves the source and arrives on the target"
+    given seat 1 battlefield: Test Mentor x1 counters +1/+1: 2, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mentor targeting seat 1 "Test Bear"
+    and all pass
+    then Test Mentor has 1 +1/+1 counters
+    and Test Bear has 1 +1/+1 counters
+
+test "with no counter on the source nothing moves"
+    given seat 1 battlefield: Test Mentor x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mentor targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 0 +1/+1 counters
+
+test "when the target can't receive counters the source keeps its counter"
+    given seat 1 battlefield: Test Mentor x1 counters +1/+1: 1, Test Barren x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mentor targeting seat 1 "Test Barren"
+    and all pass
+    then Test Mentor has 1 +1/+1 counters
+    and Test Barren has 0 +1/+1 counters

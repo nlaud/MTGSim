@@ -60,6 +60,8 @@ impl Game {
 
     /// Draws cards from the top of a library into a hand, with no commander question.
     pub(crate) fn draw_plain(&mut self, seat: usize, count: usize) {
+        // An ability may stop the draw or allow one card a turn (rules 121.2b, 121.3).
+        let count = count.min(self.draws_allowed(seat));
         if count == 0 {
             return;
         }
@@ -76,19 +78,26 @@ impl Game {
         }
 
         let mut card_ids = Vec::new();
+        let first_of_turn = self.players[seat].cards_drawn_this_turn == 0;
+        let mut first_group = None;
         for group in drawn {
             let gid = self.gen_group_id();
             if let ObjectKind::Card(ref cid) = group.state.kind {
                 card_ids.push(cid.clone());
             }
-            self.players[seat]
+            let inserted = self.players[seat]
                 .hand
                 .insert(group.state, group.qty, false, gid);
+            first_group.get_or_insert(inserted);
+        }
+        if first_of_turn && let Some(group) = first_group {
+            self.note_first_draw(seat, group);
         }
 
         // A counted group of equal cards still counts every card in it.
         let total = total_drawn.to_usize().unwrap_or(card_ids.len());
         self.note_drawn(seat, card_ids, total);
+        self.offer_pending_reveal();
     }
 
     /// Records that cards were drawn: the count of the turn, the log and the draw event.

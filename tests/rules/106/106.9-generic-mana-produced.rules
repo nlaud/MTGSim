@@ -1,0 +1,39 @@
+rule 106.3
+rule 106.10
+rule 106.8
+rule 106.12
+rule 605.1a
+title Mana added from a generic symbol is colorless, and a land taps for its mana
+
+card "Test Mountain" Land - Mountain
+card "Test Surge" {R} Instant: Add {2}.
+card "Test Split Surge" {R} Instant: Add {R/G}.
+card "Test Elf" {G} Creature - Elf Druid 1/1: {T}: Add {G}.
+
+test "a spell can add generic mana as colorless mana"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Surge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has 2 colorless mana
+
+test "tapping a permanent for mana adds its mana"
+    given seat 1 battlefield: Test Elf x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Elf
+    then Test Elf is tapped
+    and seat 1 has 1 green mana
+
+test "a hybrid symbol adds one of its two colors, chosen by the player"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Split Surge x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Split Surge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to color
+    when seat 1 chooses the color green
+    then seat 1 has 1 green mana
+    and seat 1 has 0 red mana

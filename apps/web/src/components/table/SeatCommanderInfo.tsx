@@ -5,7 +5,7 @@ import type { Group } from '../../generated/Group';
 import type { GroupView } from '../../generated/GroupView';
 import type { Qty } from '../../generated/Qty';
 import { formatQty } from '../cardStackUtils';
-import { commanderSlots, damageChips, taxOf } from './commanderStatus';
+import { commanderSlots, damageChips, seatEmblems, taxOf } from './commanderStatus';
 import { getGroupCardInfo, zoomUrls } from './types';
 import type { CardZoomHandler } from './types';
 
@@ -89,12 +89,32 @@ export function SeatCommandZone({
   onContextMenuCard,
 }: SeatCommandZoneProps) {
   const slots = commanderSlots(commanders, command, seatIndex);
+  const emblems = seatEmblems(command, seatIndex);
 
   return (
     <div
       className="seat-command-zone"
-      aria-label={slots.length > 0 ? `${seatName}'s command zone` : undefined}
+      aria-label={slots.length + emblems.length > 0 ? `${seatName}'s command zone` : undefined}
     >
+      {emblems.map((emblem) => {
+        const abilityCount =
+          emblem.state.kind?.kind === 'token' ? emblem.state.kind.value.abilities.length : 0;
+        const label = `Emblem with ${abilityCount.toString()} ${abilityCount === 1 ? 'ability' : 'abilities'}`;
+        return (
+          <div key={emblem.id} className="command-pile">
+            <div
+              className="command-emblem"
+              tabIndex={0}
+              role="img"
+              aria-label={label}
+              title={label}
+            >
+              <span className="command-emblem-mark">&#9670;</span>
+            </div>
+            <span className="command-caption">Emblem</span>
+          </div>
+        );
+      })}
       {slots.map(({ commander, group }) => {
         const tax = taxOf(commander);
         const info = group ? getGroupCardInfo(group, cardCache) : null;

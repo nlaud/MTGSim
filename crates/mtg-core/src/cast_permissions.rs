@@ -112,16 +112,18 @@ impl Game {
                                     .condition
                                     .as_ref()
                                     .is_none_or(|c| self.eval_condition(c, controller))
-                                || !self.matches_static_ability_filter(
-                                    target, &sa.filter, source.id, controller,
-                                )
                             {
                                 continue;
                             }
+                            let copies =
+                                self.static_copies_on(target, &sa.filter, source, controller);
+                            if copies == 0 {
+                                continue;
+                            }
                             if *increase {
-                                more += generic;
+                                more = more.saturating_add(generic.saturating_mul(copies));
                             } else {
-                                less += generic;
+                                less = less.saturating_add(generic.saturating_mul(copies));
                                 floor_one |= *floor;
                             }
                         }
@@ -130,11 +132,10 @@ impl Game {
                                 .condition
                                 .as_ref()
                                 .is_none_or(|c| self.eval_condition(c, controller))
-                                && self.matches_static_ability_filter(
-                                    target, &sa.filter, source.id, controller,
-                                )
                             {
-                                loyalty_delta += delta;
+                                let copies =
+                                    self.static_copies_on(target, &sa.filter, source, controller);
+                                loyalty_delta += delta * i64::from(copies);
                             }
                         }
                         _ => {}
@@ -316,6 +317,8 @@ impl Game {
                 one_shot: true,
                 until_end_of_turn: true,
                 object: None,
+                x_value: None,
+                granter: None,
             });
         }
     }

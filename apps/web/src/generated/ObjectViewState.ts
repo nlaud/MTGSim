@@ -12,6 +12,7 @@ import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
 import type { ManaCost } from "./ManaCost";
 import type { ObjectKind } from "./ObjectKind";
+import type { PlacedSticker } from "./PlacedSticker";
 import type { Qty } from "./Qty";
 import type { SuperType } from "./SuperType";
 import type { TargetChoice } from "./TargetChoice";
@@ -19,7 +20,11 @@ import type { TargetChoice } from "./TargetChoice";
 /**
  * Sanitized view of an object's state where hidden information is obscured.
  */
-export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
+export type ObjectViewState = { kind: ObjectKind | null, owner: number, controller: number, tapped: boolean, faceDown: boolean, summoningSick: boolean, counters: { [key in CounterKind]?: Qty }, stickers: Array<PlacedSticker>, 
+/**
+ * The name the object has now, when stickers change it (rule 123.6).
+ */
+stickerName: string | null, markedDamage: number, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, appliedEffects: Array<EffectId>, targets: Array<TargetChoice>, attacking: AttackTarget | null, blocking: GroupId | null, attachedTo: GroupId | null, protector: number | null, 
 /**
  * The sector designation of a creature: 0 alpha, 1 beta, 2 gamma (rule 702.158b).
  */

@@ -1,0 +1,103 @@
+rule 205.3a
+rule 205.3b
+rule 205.3c
+rule 205.3f
+rule 205.3g
+rule 205.3h
+rule 205.3i
+rule 205.3j
+rule 205.3k
+rule 205.3m
+title Subtypes follow the dash on the type line and belong to their card type
+
+
+card "Test Swamp" Land - Swamp
+card "Test Cub" {G} Creature - Bear 1/1
+card "Test Warden" {1} Creature - Human Cleric 1/1
+card "Test Doctor" {1} Creature - Time Lord 1/1
+card "Test Clue Stone" Artifact - Clue
+card "Test Hex" {1} Enchantment - Curse
+card "Test Grotto" Land - Cave
+card "Test Jace Walker" {2}{U} Planeswalker - Jace loyalty 3: +1: You gain 1 life.
+card "Test Lesson Spell" {1}{U} Instant - Arcane: You gain 1 life.
+card "Test Treant Land" {G} Artifact Creature - Construct Bear 1/1
+card "Test Slay Bear" {B} Instant: Destroy target Bear.
+card "Test Slay Doctor" {B} Instant: Destroy target Time Lord.
+card "Test Slay Clue" {B} Instant: Destroy target Clue.
+card "Test Slay Curse" {B} Instant: Destroy target Curse.
+card "Test Slay Cave" {B} Instant: Destroy target Cave.
+card "Test Slay Jace" {B} Instant: Destroy target Jace.
+card "Test Slay Human" {B} Instant: Destroy target Human.
+card "Test Slay Cleric" {B} Instant: Destroy target Cleric.
+card "Test Slay Land Bear" {B} Instant: Destroy target Bear creature.
+test "a creature subtype after the dash is found by effects"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Bear x1
+    and seat 2 battlefield: Test Cub x1, Test Warden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Bear
+    then the legal targets for target 1 are seat 2 "Test Cub"
+
+test "each word after the dash is its own creature subtype"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Slay Human x1, Test Slay Cleric x1
+    and seat 2 battlefield: Test Cub x1, Test Warden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Human
+    then the legal targets for target 1 are seat 2 "Test Warden"
+
+test "the second word is a subtype too"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Cleric x1
+    and seat 2 battlefield: Test Cub x1, Test Warden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Cleric
+    then the legal targets for target 1 are seat 2 "Test Warden"
+
+test "a two word creature type is one subtype"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Doctor x1
+    and seat 2 battlefield: Test Doctor x1, Test Warden x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Doctor
+    then the legal targets for target 1 are seat 2 "Test Doctor"
+
+test "an artifact type is a subtype of an artifact"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Clue x1
+    and seat 2 battlefield: Test Clue Stone x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Clue
+    then the legal targets for target 1 are seat 2 "Test Clue Stone"
+
+test "an enchantment type is a subtype of an enchantment"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Curse x1
+    and seat 2 battlefield: Test Hex x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Curse
+    then the legal targets for target 1 are seat 2 "Test Hex"
+
+test "a land type is a subtype of a land"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Cave x1
+    and seat 2 battlefield: Test Grotto x1, Test Swamp x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Cave
+    then the legal targets for target 1 are seat 2 "Test Grotto"
+
+test "a planeswalker type is a subtype of a planeswalker"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Jace x1
+    and seat 2 battlefield: Test Jace Walker x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Jace
+    then the legal targets for target 1 are seat 2 "Test Jace Walker"
+
+test "a creature type of an artifact creature is found by effects that name the type and the card type"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Land Bear x1
+    and seat 2 battlefield: Test Treant Land x1, Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Land Bear
+    then the legal targets for target 1 are seat 2 "Test Treant Land", seat 2 "Test Cub"

@@ -120,7 +120,7 @@ impl Game {
             PlayerStat::CrimesCommittedThisTurn => Qty::from(tally.crimes as i64),
             PlayerStat::ManaSpentOnSpellsThisTurn => Qty::from(tally.spell_mana as i64),
             PlayerStat::Monarch => Qty::from(i64::from(self.monarch == Some(seat))),
-            PlayerStat::RadCounters => Qty::from(i64::from(self.players[seat].rad_counters)),
+            PlayerStat::RadCounters => Qty::from(i64::from(self.rad_counters(seat))),
             PlayerStat::Speed => Qty::from(i64::from(self.players[seat].speed.unwrap_or(0))),
         }
     }

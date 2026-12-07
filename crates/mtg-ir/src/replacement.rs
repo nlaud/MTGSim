@@ -79,6 +79,8 @@ pub enum ChosenValue {
 pub enum DrawReplacementAction {
     Skip,
     ExileTopCard,
+    /// "You draw that many cards plus one instead" (rule 121.2a).
+    OneMoreCard,
 }
 
 /// Modification or prevention applied to damage (rules 614, 615).
@@ -130,7 +132,6 @@ pub enum CounterModification {
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ProhibitedEvent {
-    GainLife,
     PayLife,
     /// A card of this type in a graveyard can't enter the battlefield (rule 614.17d).
     CardEntersFromGraveyard {
@@ -242,6 +243,12 @@ pub enum ReplacementKind {
         optional: bool,
         #[serde(default)]
         cost: Vec<crate::cost::Cost>,
+    },
+    /// A permanent tapped for mana produces more of it (rules 106.6a and 106.12b).
+    ManaProduction {
+        player: PlayerFilter,
+        filter: Option<Filter>,
+        multiplier: u32,
     },
 }
 

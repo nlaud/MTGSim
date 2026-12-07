@@ -67,4 +67,40 @@ describe('SeatCommanderInfo', () => {
     expect(caption).toHaveTextContent('Command+2');
     expect(caption?.querySelector('.tax-badge')).toHaveTextContent('+2');
   });
+  it('shows an emblem of the seat in its command zone', () => {
+    const emblem = makeGroupView(11, {
+      state: makeObjectViewState({
+        owner: 1,
+        kind: {
+          kind: 'token',
+          value: {
+            name: 'Emblem',
+            cardTypes: [],
+            supertypes: [],
+            subtypes: [],
+            colors: [],
+            power: null,
+            toughness: null,
+            keywords: [],
+            abilities: [],
+            manaCost: null,
+            source: null,
+          },
+        },
+      }),
+    });
+
+    render(
+      <SeatCommandZone
+        seatIndex={1}
+        seatName="Seat 2"
+        commanders={[]}
+        command={[emblem]}
+        cardCache={{}}
+      />,
+    );
+
+    expect(screen.getByLabelText("Seat 2's command zone")).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Emblem with 0 abilities/ })).toBeInTheDocument();
+  });
 });

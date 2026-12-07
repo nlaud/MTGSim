@@ -2,7 +2,9 @@
 
 use crate::ast::*;
 use crate::error::ParseError;
-use crate::grammar::effect::counters::parse_put_counters;
+use crate::grammar::effect::counters::{
+    parse_move_counters, parse_put_counters, parse_remove_counters,
+};
 use crate::grammar::effect::mana::parse_add_mana;
 use crate::grammar::effect::pump::parse_pump_and_keywords;
 use crate::grammar::effect::subject::try_parse_subject;
@@ -58,9 +60,13 @@ pub fn verb_subject(verb: &VerbAst) -> Option<SubjectAst> {
         VerbAst::Draw { player, .. }
         | VerbAst::DrawRevealDiscardUnlessLand { player }
         | VerbAst::GainLife { player, .. }
+        | VerbAst::SetLife { player, .. }
         | VerbAst::LoseLife { player, .. }
+        | VerbAst::GameResult { player, .. }
+        | VerbAst::GivePlayerCounters { player, .. }
         | VerbAst::Sacrifice { player, .. }
         | VerbAst::Mill { player, .. }
+        | VerbAst::PutTopIntoHand { player, .. }
         | VerbAst::Discard { player, .. }
         | VerbAst::DiscardHand { player }
         | VerbAst::AddMana { player, .. }
@@ -152,6 +158,62 @@ pub fn parse_verb_clause_for(
         return Ok(VerbAst::BecomeDayNight {
             night: false,
             from_other: true,
+        });
+    }
+    // "Your life total becomes 7", "Target player's life total becomes 7" (rule 119.5)
+    {
+        let cp_life = stream.checkpoint();
+        let player = if stream.match_word("your") {
+            Some(SubjectAst::You)
+        } else if stream.match_word("target") && stream.match_word("player's") {
+            Some(SubjectAst::TargetPlayer(Box::new(NounPhraseAst {
+                determiner: Some(DeterminerAst::Target),
+                adjectives: Vec::new(),
+                head: HeadNounAst::Player,
+                qualifiers: Vec::new(),
+            })))
+        } else {
+            None
+        };
+        if let Some(player) = player
+            && stream.match_word("life")
+            && stream.match_word("total")
+            && (stream.match_word("becomes") || stream.match_word("become"))
+        {
+            let value = parse_value(stream)?;
+            return Ok(VerbAst::SetLife { player, value });
+        }
+        stream.restore(cp_life);
+    }
+
+    // "Spend this mana only to cast Bear spells." (rule 106.6)
+    if stream.match_word("spend")
+        && stream.match_word("this")
+        && stream.match_word("mana")
+        && stream.match_word("only")
+        && ((stream.match_word("to") && stream.match_word("cast")) || stream.match_word("on"))
+    {
+        let spells = crate::grammar::object_phrase::parse_noun_phrase(stream)?;
+        return Ok(VerbAst::SpendManaOnlyOnSpells {
+            spells,
+            forbid: false,
+        });
+    }
+    stream.restore(cp);
+
+    // The limit on what a mana may not be spent on (rule 106.6)
+    if stream.match_word("this")
+        && stream.match_word("mana")
+        && (stream.match_word("can't") || stream.match_word("cant"))
+        && stream.match_word("be")
+        && stream.match_word("spent")
+        && stream.match_word("to")
+        && stream.match_word("cast")
+    {
+        let spells = crate::grammar::object_phrase::parse_noun_phrase(stream)?;
+        return Ok(VerbAst::SpendManaOnlyOnSpells {
+            spells,
+            forbid: true,
         });
     }
     stream.restore(cp);
@@ -304,6 +366,10 @@ pub fn parse_verb_clause_for(
     stream.restore(cp_next);
 
     // Now look for the verb
+    if let Some(verb) = crate::grammar::effect::game_state::parse_game_state_verb(stream, &subject)?
+    {
+        return Ok(verb);
+    }
     if stream.match_word("destroy") {
         let target = parse_noun_phrase(stream)?;
         let mut cant_be_regenerated = false;
@@ -482,21 +548,6 @@ pub fn parse_verb_clause_for(
             return Ok(VerbAst::BecomeMonarch { player: subject });
         }
         stream.restore(cp_monarch);
-    }
-    // "you get three rad counters" (rule 729.1)
-    {
-        let cp_rad = stream.checkpoint();
-        if (stream.match_word("get") || stream.match_word("gets"))
-            && let Ok(count) = parse_value(stream)
-            && stream.match_word("rad")
-            && (stream.match_word("counters") || stream.match_word("counter"))
-        {
-            return Ok(VerbAst::GetRadCounters {
-                player: subject,
-                count,
-            });
-        }
-        stream.restore(cp_rad);
     }
     // "you control target player during that player's next turn" (rule 724.1)
     if matches!(subject, SubjectAst::You) {
@@ -747,6 +798,48 @@ pub fn parse_verb_clause_for(
         stream.restore(cp);
         return Err(ParseError::Unparsed(stream.remaining_span()));
     }
+    // "Change the target of target spell" and "Choose new targets for target spell" (rule 115.7)
+    {
+        let cp_retarget = stream.checkpoint();
+        if stream.match_word("change") {
+            use mtg_ir::effect::RetargetLimit;
+            let limit = if stream.match_word("the")
+                && (stream.match_word("target") || stream.match_word("targets"))
+            {
+                Some(RetargetLimit::All)
+            } else if stream.match_word("a") && stream.match_word("target") {
+                Some(RetargetLimit::One)
+            } else if stream.match_word("any") && stream.match_word("targets") {
+                Some(RetargetLimit::Any)
+            } else {
+                None
+            };
+            if let Some(limit) = limit
+                && stream.match_word("of")
+            {
+                let target = parse_noun_phrase(stream)?;
+                return Ok(VerbAst::Retarget {
+                    target,
+                    must_change: true,
+                    limit,
+                });
+            }
+        }
+        stream.restore(cp_retarget);
+        if stream.match_word("choose")
+            && stream.match_word("new")
+            && stream.match_word("targets")
+            && stream.match_word("for")
+        {
+            let target = parse_noun_phrase(stream)?;
+            return Ok(VerbAst::Retarget {
+                target,
+                must_change: false,
+                limit: mtg_ir::effect::RetargetLimit::All,
+            });
+        }
+        stream.restore(cp_retarget);
+    }
 
     if stream.match_word("counter") {
         // "counter all other spells"
@@ -975,6 +1068,64 @@ pub fn parse_verb_clause_for(
         });
     }
 
+    // "reveal a <card> you own from outside the game and put it into your hand" (rule 108.3b)
+    {
+        let cp_reveal = stream.checkpoint();
+        if stream.match_word("reveal")
+            && let Ok(card) = parse_noun_phrase(stream)
+            && {
+                // The noun phrase may have read "you" as the start of a qualifier.
+                let _ = stream.match_word("you");
+                stream.match_word("own")
+            }
+            && stream.match_word("from")
+            && stream.match_word("outside")
+            && stream.match_word("the")
+            && stream.match_word("game")
+            && stream.match_word("and")
+            && stream.match_word("put")
+            && stream.match_word("it")
+            && stream.match_word("into")
+            && stream.match_word("your")
+            && stream.match_word("hand")
+        {
+            return Ok(VerbAst::TakeFromOutsideGame {
+                player: subject,
+                card,
+            });
+        }
+        stream.restore(cp_reveal);
+    }
+
+    // "put the top [N] card[s] of your library into your hand" (rule 121.5)
+    let cp_put_top = stream.checkpoint();
+    if (stream.match_word("put") || stream.match_word("puts")) && stream.match_word("the") {
+        if stream.match_word("top") {
+            let count = if stream.match_word("card") {
+                ValueAst::Fixed(1)
+            } else {
+                let n = parse_value(stream)?;
+                if !stream.match_word("cards") {
+                    return Err(ParseError::Unparsed(stream.remaining_span()));
+                }
+                n
+            };
+            if stream.match_word("of")
+                && stream.match_word("your")
+                && stream.match_word("library")
+                && stream.match_word("into")
+                && stream.match_word("your")
+                && stream.match_word("hand")
+            {
+                return Ok(VerbAst::PutTopIntoHand {
+                    player: subject,
+                    count,
+                });
+            }
+        }
+    }
+    stream.restore(cp_put_top);
+
     if stream.match_word("mill") || stream.match_word("mills") {
         let count = parse_value(stream)?;
         if !(stream.match_word("cards") || stream.match_word("card")) {
@@ -1011,12 +1162,32 @@ pub fn parse_verb_clause_for(
             return Ok(verb);
         }
         let target = parse_noun_phrase(stream)?;
-        if stream.match_word("from")
-            && stream.match_word("your")
-            && stream.match_word("graveyard")
-            && stream.match_word("to")
-        {
+        let any_graveyard = {
+            let cp_gy = stream.checkpoint();
+            let any = stream.match_word("from") && stream.match_word("a");
+            stream.restore(cp_gy);
+            any
+        };
+        let from = if stream.match_word("from") {
+            if (stream.match_word("your") || stream.match_word("a"))
+                && stream.match_word("graveyard")
+                && stream.match_word("to")
+            {
+                Some(mtg_ir::zone::ZoneKind::Graveyard)
+            } else if stream.match_word("exile") && stream.match_word("to") {
+                Some(mtg_ir::zone::ZoneKind::Exile)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(from) = from {
             let to = if stream.match_word("the") && stream.match_word("battlefield") {
+                // "under your control" is what an entering permanent has anyway (rule 110.2).
+                let _ = stream.match_word("under")
+                    && stream.match_word("your")
+                    && stream.match_word("control");
                 Some(mtg_ir::zone::ZoneKind::Battlefield)
             } else if stream.match_word("your") && stream.match_word("hand") {
                 Some(mtg_ir::zone::ZoneKind::Hand)
@@ -1039,7 +1210,9 @@ pub fn parse_verb_clause_for(
                 }
                 return Ok(VerbAst::ReturnFromGraveyard {
                     target,
+                    from,
                     to,
+                    any_graveyard,
                     attach_to,
                     combat,
                     transformed,
@@ -1178,6 +1351,14 @@ pub fn parse_verb_clause_for(
         }
         stream.restore(cp_top);
         return parse_put_counters(stream);
+    }
+
+    if stream.match_word("remove") || stream.match_word("removes") {
+        return parse_remove_counters(stream);
+    }
+
+    if stream.match_word("move") || stream.match_word("moves") {
+        return parse_move_counters(stream);
     }
 
     if stream.match_word("add") || stream.match_word("adds") {
@@ -1339,65 +1520,6 @@ pub fn parse_verb_clause_for(
     if !has_explicit_subject {
         stream.restore(cp);
         if let Ok(np) = parse_noun_phrase(stream) {
-            // "<np> becomes 0/1 until end of turn" and "<np> has base power and toughness 0/1
-            // until end of turn" (rule 613.4b)
-            {
-                let cp_pt = stream.checkpoint();
-                let lead = if stream.match_word("becomes") {
-                    true
-                } else {
-                    stream.match_word("has")
-                        && stream.match_word("base")
-                        && stream.match_word("power")
-                        && stream.match_word("and")
-                        && stream.match_word("toughness")
-                };
-                if lead && let Some(Token::Pt(power, toughness)) = stream.peek_token().cloned() {
-                    stream.next();
-                    if stream.match_word("until")
-                        && stream.match_word("end")
-                        && stream.match_word("of")
-                        && stream.match_word("turn")
-                    {
-                        return Ok(VerbAst::SetBasePt {
-                            target: np,
-                            power,
-                            toughness,
-                        });
-                    }
-                }
-                stream.restore(cp_pt);
-            }
-            // "<noun phrase> becomes white [and blue] until end of turn" (rule 613.1e)
-            {
-                let cp_col = stream.checkpoint();
-                if stream.match_word("becomes") {
-                    let mut colors = Vec::new();
-                    while let Some(word) = stream.peek_word() {
-                        let Some(c) = crate::registry::parse_color(&word.to_lowercase()) else {
-                            break;
-                        };
-                        colors.push(c);
-                        stream.next();
-                        if !stream.match_word("and") {
-                            break;
-                        }
-                    }
-                    if !colors.is_empty()
-                        && stream.match_word("until")
-                        && stream.match_word("end")
-                        && stream.match_word("of")
-                        && stream.match_word("turn")
-                    {
-                        return Ok(VerbAst::Restrict {
-                            target: np,
-                            modifications: vec![ContinuousModificationAst::SetColors(colors)],
-                            duration: DurationAst::UntilEndOfTurn,
-                        });
-                    }
-                }
-                stream.restore(cp_col);
-            }
             // "<noun phrase> becomes named <Name> [until end of turn]" (rule 612.8)
             if stream.match_word("becomes") && stream.match_word("named") {
                 let mut words: Vec<String> = Vec::new();
@@ -1442,6 +1564,40 @@ pub fn parse_verb_clause_for(
                 || stream.peek_word() == Some("gains")
             {
                 return parse_pump_and_keywords(stream, np, cp);
+            }
+            // "target creature loses all abilities until end of turn" (rule 113.10)
+            let cp_lose = stream.checkpoint();
+            if (stream.match_word("loses") || stream.match_word("lose"))
+                && stream.match_word("all")
+                && stream.match_word("abilities")
+                && stream.match_word("until")
+                && stream.match_word("end")
+                && stream.match_word("of")
+                && stream.match_word("turn")
+            {
+                return Ok(VerbAst::Restrict {
+                    target: np,
+                    modifications: vec![ContinuousModificationAst::LoseAllAbilities],
+                    duration: DurationAst::UntilEndOfTurn,
+                });
+            }
+            stream.restore(cp_lose);
+            // "target creature becomes red until end of turn" (rule 105.3)
+            if let Some(modifications) = parse_color_change(stream) {
+                return Ok(VerbAst::Restrict {
+                    target: np,
+                    modifications,
+                    duration: DurationAst::UntilEndOfTurn,
+                });
+            }
+            // "target creature has base power and toughness 5/5 until end of turn" (rules 208.4 and
+            // 613.4b)
+            if let Some(modifications) = parse_base_pt_change(stream) {
+                return Ok(VerbAst::Restrict {
+                    target: np,
+                    modifications,
+                    duration: DurationAst::UntilEndOfTurn,
+                });
             }
             // "creatures can't be blocked this turn"
             if let Some((modifications, duration)) = parse_turn_restriction(stream) {
@@ -1752,4 +1908,89 @@ fn match_to_owners_hand(stream: &mut TokenStream) -> bool {
         stream.restore(start);
     }
     matched
+}
+
+/// Reads "has base power and toughness 5/5 until end of turn" and "becomes 5/5 until end of turn"
+/// (rules 208.4 and 613.4b).
+fn parse_base_pt_change(stream: &mut TokenStream) -> Option<Vec<ContinuousModificationAst>> {
+    let cp = stream.checkpoint();
+    let lead = stream.match_word("becomes")
+        || ((stream.match_word("has") || stream.match_word("have"))
+            && stream.match_word("base")
+            && stream.match_word("power")
+            && stream.match_word("and")
+            && stream.match_word("toughness"));
+    if lead && let Some(crate::tokenize::Token::Pt(p, t)) = stream.peek_token().cloned() {
+        stream.next();
+        if stream.match_word("until")
+            && stream.match_word("end")
+            && stream.match_word("of")
+            && stream.match_word("turn")
+        {
+            return Some(vec![ContinuousModificationAst::SetPt {
+                power: ValueAst::Fixed(i64::from(p)),
+                toughness: ValueAst::Fixed(i64::from(t)),
+            }]);
+        }
+    }
+    stream.restore(cp);
+    None
+}
+
+/// Reads "becomes red until end of turn", "becomes red and blue in addition to its other colors
+/// until end of turn" and "becomes colorless until end of turn" (rule 105.3).
+fn parse_color_change(stream: &mut TokenStream) -> Option<Vec<ContinuousModificationAst>> {
+    let cp = stream.checkpoint();
+    if !(stream.match_word("becomes") || stream.match_word("become")) {
+        return None;
+    }
+    let mut colors = Vec::new();
+    let mut colorless = false;
+    loop {
+        let word = stream.peek_word().map(str::to_lowercase);
+        match word.as_deref() {
+            Some("colorless") => {
+                colorless = true;
+                stream.next();
+            }
+            Some("and") => {
+                stream.next();
+            }
+            Some(w) => match crate::registry::parse_color(w) {
+                Some(c) => {
+                    colors.push(c);
+                    stream.next();
+                }
+                None => break,
+            },
+            None => break,
+        }
+    }
+    if colors.is_empty() && !colorless {
+        stream.restore(cp);
+        return None;
+    }
+    let additive = stream.match_word("in")
+        && stream.match_word("addition")
+        && stream.match_word("to")
+        && (stream.match_word("its") || stream.match_word("their"))
+        && stream.match_word("other")
+        && stream.match_word("colors");
+    if !(stream.match_word("until")
+        && stream.match_word("end")
+        && stream.match_word("of")
+        && stream.match_word("turn"))
+    {
+        stream.restore(cp);
+        return None;
+    }
+    if additive {
+        return Some(
+            colors
+                .into_iter()
+                .map(ContinuousModificationAst::AddColor)
+                .collect(),
+        );
+    }
+    Some(vec![ContinuousModificationAst::SetColors(colors)])
 }

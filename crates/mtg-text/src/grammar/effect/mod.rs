@@ -7,6 +7,7 @@ pub mod combat_entry;
 pub mod combat_timing;
 pub mod counters;
 pub mod exile_link;
+pub mod game_state;
 pub mod grant;
 pub mod library;
 pub mod mana;
@@ -374,6 +375,127 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     }
     stream.restore(cp_next);
 
+    // "This creature loses this ability and becomes an Aura enchantment with enchant creature."
+    let cp_aura = stream.checkpoint();
+    if stream.match_exact_token(&Token::SelfRef)
+        && stream.match_word("loses")
+        && stream.match_word("this")
+        && stream.match_word("ability")
+        && stream.match_word("and")
+        && stream.match_word("becomes")
+        && stream.match_word("an")
+        && stream.match_word("aura")
+        && stream.match_word("enchantment")
+        && stream.match_word("with")
+        && stream.match_word("enchant")
+        && stream.match_word("creature")
+    {
+        let _ = stream.match_exact_token(&Token::Period);
+        return Ok(SentenceAst {
+            verbs: vec![VerbAst::BecomeAura],
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_aura);
+
+    // "Attach it to <target>."
+    let cp_attach_it = stream.checkpoint();
+    if stream.match_word("attach") && stream.match_word("it") && stream.match_word("to") {
+        if let Ok(np) = parse_noun_phrase(stream) {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(SentenceAst {
+                verbs: vec![VerbAst::Attach { target: np }],
+                for_each: None,
+                where_x: None,
+            });
+        }
+    }
+    stream.restore(cp_attach_it);
+
+    // "You may pay <cost> to end this effect." (rule 116.2c)
+    let cp_end = stream.checkpoint();
+    if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
+        if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+            stream.next();
+            if stream.match_word("to")
+                && stream.match_word("end")
+                && stream.match_word("this")
+                && stream.match_word("effect")
+            {
+                let _ = stream.match_exact_token(&Token::Period);
+                return Ok(SentenceAst {
+                    verbs: vec![VerbAst::EndEffectFor {
+                        cost: vec![CostAst::Mana(mc)],
+                    }],
+                    for_each: None,
+                    where_x: None,
+                });
+            }
+        }
+    }
+    stream.restore(cp_end);
+
+    // A sentence that sends the excess damage to the creature's controller (rule 120.4a)
+    let cp_excess = stream.checkpoint();
+    let _ = stream.match_word("the");
+    if stream.match_word("excess")
+        && stream.match_word("damage")
+        && ((stream.match_word("is") && stream.match_word("dealt")) || stream.match_word("goes"))
+        && stream.match_word("to")
+        && ((stream.match_word("that")
+            && stream.match_word("creature's")
+            && stream.match_word("controller"))
+            || (stream.match_word("the")
+                && stream.match_word("controller")
+                && stream.match_word("of")
+                && stream.match_word("that")
+                && stream.match_word("creature")))
+        && stream.match_word("instead")
+    {
+        return Ok(SentenceAst {
+            verbs: vec![VerbAst::ExcessDamageToController],
+            for_each: None,
+            where_x: None,
+        });
+    }
+    stream.restore(cp_excess);
+
+    // "You may pay <cost>. If you do, <effect>." (rule 118.12)
+    let cp_may_pay = stream.checkpoint();
+    if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
+        let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
+            stream.next();
+            Some(vec![CostAst::Mana(mc)])
+        } else if let Ok(amount) = crate::grammar::object_phrase::parse_value(stream)
+            && stream.match_word("life")
+        {
+            Some(vec![CostAst::PayLife(amount)])
+        } else {
+            None
+        };
+        if let Some(cost) = cost {
+            let _ = stream.match_exact_token(&Token::Period);
+            if stream.match_word("if") && stream.match_word("you") && stream.match_word("do") {
+                let _ = stream.match_exact_token(&Token::Comma);
+                let inner = parse_sentence(stream)?;
+                if let Some(verb) = inner.verbs.into_iter().next() {
+                    verbs.push(VerbAst::UnlessPays {
+                        cost,
+                        verb: Box::new(verb),
+                        if_paid: true,
+                    });
+                    return Ok(SentenceAst {
+                        verbs,
+                        for_each: None,
+                        where_x: None,
+                    });
+                }
+            }
+        }
+    }
+    stream.restore(cp_may_pay);
+
     // 3z. "You may pay <cost> any number of times." (rule 603.12a)
     let cp_any = stream.checkpoint();
     if stream.match_word("you") && stream.match_word("may") && stream.match_word("pay") {
@@ -482,6 +604,8 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
             let cost = if let Some(Token::Mana(mc)) = stream.peek_token().cloned() {
                 stream.next();
                 vec![CostAst::Mana(mc)]
+            } else if let Some(mana_ref) = parse_mana_cost_of_ref(stream) {
+                vec![CostAst::ManaCostOf(Box::new(mana_ref))]
             } else {
                 let amount = crate::grammar::object_phrase::parse_value(stream)?;
                 if !stream.match_word("life") {
@@ -493,6 +617,7 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
             verbs.push(VerbAst::UnlessPays {
                 cost,
                 verb: Box::new(verb),
+                if_paid: false,
             });
         } else {
             stream.restore(cp_unless);
@@ -563,6 +688,16 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
 
         if stream.match_word("where") {
             if stream.match_exact_token(&Token::Variable('X')) && stream.match_word("is") {
+                let cp_choose = stream.checkpoint();
+                if stream.match_word("a")
+                    && stream.match_word("number")
+                    && stream.match_word("you")
+                    && stream.match_word("choose")
+                {
+                    where_x = Some(ValueAst::ChosenX);
+                    continue;
+                }
+                stream.restore(cp_choose);
                 where_x = Some(parse_value_expression(stream)?);
                 continue;
             }
@@ -602,4 +737,42 @@ pub fn parse_for_each_value(stream: &mut TokenStream) -> Result<ValueAst, ParseE
     }
     stream.restore(cp);
     Ok(ValueAst::Count(Box::new(parse_noun_phrase(stream)?)))
+}
+
+fn parse_mana_cost_of_ref(stream: &mut TokenStream) -> Option<NounPhraseAst> {
+    let cp = stream.checkpoint();
+    let head = if stream.match_exact_token(&Token::SelfRef) {
+        let _ = stream.match_word("'s") || stream.match_word("s");
+        Some(HeadNounAst::SelfToken)
+    } else if stream.match_exact_token(&Token::GranterRef) {
+        let _ = stream.match_word("'s") || stream.match_word("s");
+        Some(HeadNounAst::GranterToken)
+    } else if stream.match_word("its") {
+        Some(HeadNounAst::Its)
+    } else if stream.match_word("that") {
+        if stream.match_word("spell's") {
+            Some(HeadNounAst::ThatSpell)
+        } else if stream.match_word("permanent's") {
+            Some(HeadNounAst::ThatPermanent)
+        } else if stream.match_word("creature's") {
+            Some(HeadNounAst::ThatCreature)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(head) = head
+        && stream.match_word("mana")
+        && stream.match_word("cost")
+    {
+        return Some(NounPhraseAst {
+            determiner: None,
+            adjectives: Vec::new(),
+            head,
+            qualifiers: Vec::new(),
+        });
+    }
+    stream.restore(cp);
+    None
 }

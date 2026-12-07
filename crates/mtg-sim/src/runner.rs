@@ -661,7 +661,9 @@ pub fn run_batch_until(spec: BatchSpec, stop: &AtomicBool, mut on_game: impl FnM
                             commanders: spec.commander_table.get(idx).cloned().unwrap_or_default(),
                             commander_colors: Vec::new(),
                             companion: spec.companion_table.get(idx).cloned().flatten(),
-                            outside: Vec::new(),
+                            sideboard: Vec::new(),
+                            stickers: Vec::new(),
+                            circled: Vec::new(),
                         })
                         .collect();
                     let bots: Vec<Box<dyn Bot>> = pod.iter().map(|e| (e.bot)()).collect();

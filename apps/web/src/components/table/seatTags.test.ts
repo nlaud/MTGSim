@@ -20,11 +20,4 @@ describe('seatTagsOf', () => {
     expect(seatTagsOf(crowned, 0, ['Ann', 'Bo'])[0]?.text).toContain('Monarch');
     expect(seatTagsOf(crowned, 1, ['Ann', 'Bo']).map((t) => t.kind)).toEqual(['controlled']);
   });
-
-  it('shows the rad counters of a player who has some', () => {
-    const irradiated = { players: [{ controlledBy: null, radCounters: 3 }], monarch: null };
-    expect(seatTagsOf(irradiated, 0, ['Ann']).map((t) => [t.kind, t.text])).toEqual([
-      ['rad', 'Rad 3'],
-    ]);
-  });
 });

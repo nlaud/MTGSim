@@ -1,0 +1,38 @@
+rule 123.7
+rule 123.8
+title An ability sticker gives its ability and a power and toughness sticker sets the values
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Raider" {0} Creature - Warrior 2/2
+card "Test Ability Rite" {0} Sorcery: Put an ability sticker on a creature you own.
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+
+test "an ability sticker gives flying so a creature without it or reach can't block"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Raider x1
+    and seat 1 hand: Test Ability Rite x1
+    and seat 1 stickers: ability flying
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ability Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    then seat 2 cannot block with Test Raider
+
+test "the later power and toughness sticker takes precedence"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x2
+    and seat 1 stickers: pt 5/5, pt 1/7
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 2
+    and seat 1 puts the sticker on "Test Bear"
+    then Test Bear is 1/7

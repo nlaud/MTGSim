@@ -33,15 +33,15 @@ impl Game {
                     else {
                         continue;
                     };
-                    let on_permanent = match group {
-                        Some(g) => {
-                            self.matches_static_ability_filter(g, &sa.filter, source.id, controller)
+                    let copies = match group {
+                        Some(g) => self.static_copies_on(g, &sa.filter, source, controller),
+                        None if self.state_matches_filter(state, &sa.filter, controller) => {
+                            source.copies() as u32
                         }
-                        None => self.state_matches_filter(state, &sa.filter, controller),
+                        None => 0,
                     };
-                    if on_permanent && self.trigger_cause_holds(cause, event, source.id, controller)
-                    {
-                        extra += 1;
+                    if copies > 0 && self.trigger_cause_holds(cause, event, source.id, controller) {
+                        extra += copies;
                     }
                 }
             }

@@ -3,6 +3,7 @@ import type { Ability } from '../../generated/Ability';
 import type { GroupView } from '../../generated/GroupView';
 import type { PriorityAction } from '../../generated/PriorityAction';
 import { classLevelBars, classLevelCount, nextLevelUp } from './classLevel';
+import { makeGroupView, makeObjectViewState } from './testGroups';
 import { tileBadges } from './tileBadges';
 
 const bar = (level: number, generic: number): Ability =>
@@ -22,18 +23,7 @@ const abilities: Ability[] = [
 ];
 
 const classGroup = (classLevel: number): GroupView =>
-  ({
-    id: 7,
-    qty: '1',
-    state: {
-      classLevel,
-      abilities,
-      counters: {},
-      protector: null,
-      sector: null,
-      storedDieRolls: [],
-    },
-  }) as unknown as GroupView;
+  makeGroupView(7, { state: makeObjectViewState({ classLevel, abilities }) });
 
 const legal = (abilityIndex: number): PriorityAction =>
   ({ kind: 'activateAbility', groupId: 7, abilityIndex }) as unknown as PriorityAction;

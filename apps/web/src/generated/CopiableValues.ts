@@ -15,4 +15,13 @@ import type { SuperType } from "./SuperType";
  * color-changing, ability-granting, counters, and P/T modifications outside copy)
  * are not copiable.
  */
-export type CopiableValues = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, };
+export type CopiableValues = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, 
+/**
+ * Canonical key shared by cards with interchangeable names (rule 201.3).
+ */
+interchangeableKey?: string, 
+/**
+ * The object that the names in these abilities mean, when one object granted an ability
+ * that names it (rule 201.5a). It is an engine group id.
+ */
+granter?: number, };

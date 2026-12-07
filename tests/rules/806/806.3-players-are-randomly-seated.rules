@@ -22,5 +22,5 @@ test "a different seed produces a different random seating"
     and seat 2 commander: Test Beta
     and seat 3 commander: Test Gamma
     then seat 1 command has Test Gamma x1
-    and seat 2 command has Test Beta x1
-    and seat 3 command has Test Alpha x1
+    and seat 2 command has Test Alpha x1
+    and seat 3 command has Test Beta x1

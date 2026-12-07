@@ -1,0 +1,41 @@
+rule 101.1
+rule 101.2
+rule 101.3
+title A card can override a rule, an effect that says can't wins over one that allows, and impossible instructions are ignored
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Hush" {W} Sorcery: Creatures can't be blocked this turn.
+card "Test Attacker" {2}{R} Creature - Goblin 3/1
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Conflicted" {1}{R} Creature - Goblin 2/2: This creature attacks each combat if able.\nThis creature can't attack.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Hex" {B} Instant: Target player discards a card. You gain 2 life.
+card "Test Swamp" Land - Swamp
+
+test "a card that says creatures can't be blocked overrides the rule that lets a player block"
+    given seat 1 battlefield: Test Attacker x1, Test Plains x1
+    and seat 1 hand: Test Hush x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hush
+    and seat 1 pays automatically
+    and all pass
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Attacker against seat 2
+    and all pass
+    then seat 2 cannot block with Test Wall
+
+test "an effect that says a creature can't attack wins over one that says it attacks if able"
+    given seat 1 battlefield: Test Conflicted x1
+    given turn 1 declareattackers, seat 1
+    then seat 1 is refused attacking with Test Conflicted against seat 2
+
+test "an instruction that is impossible is ignored and the rest still happens"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Hex x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hex targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 22

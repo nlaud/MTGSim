@@ -16,6 +16,7 @@ mod exile;
 mod exile_linked;
 mod flicker;
 mod mill;
+mod put_top;
 mod return_to_owner;
 mod sacrifice;
 mod tap;
@@ -51,12 +52,21 @@ impl Game {
             Effect::CreateToken { .. } => {
                 self.action_create_token(eff, controller, context, step_res)
             }
-            Effect::CreateTokenCopy { .. } => {
+            Effect::CreateNamedToken { .. } => {
+                self.action_create_named_token(eff, controller, context, step_res)
+            }
+            Effect::CreateTokenCopy { .. } | Effect::CreateTokenCopyOfLastTarget { .. } => {
                 self.action_create_token_copy(eff, controller, context, step_res)
             }
             Effect::Sacrifice { .. } => self.action_sacrifice(eff, controller, context, step_res),
             Effect::Discard { .. } => self.action_discard(eff, controller, context, step_res),
+            Effect::SacrificeChoice { .. } => {
+                self.action_sacrifice_choice(eff, controller, context)
+            }
             Effect::Mill { .. } => self.action_mill(eff, controller, context, step_res),
+            Effect::PutTopIntoHand { .. } => {
+                self.action_put_top_into_hand(eff, controller, context, step_res)
+            }
             Effect::CounterUnlessPays { .. } => {
                 self.action_counter_unless_pays(eff, controller, context, step_res)
             }
@@ -68,6 +78,18 @@ impl Game {
             }
             Effect::Attach { .. } => self.action_attach(eff, controller, context, step_res),
             Effect::Unattach => self.action_unattach(eff, controller, context, step_res),
+            Effect::AttachCreatedToken { .. } => {
+                self.action_attach_created_token(eff, controller, context, step_res)
+            }
+            Effect::TakeFromOutsideGame { .. } => {
+                self.action_take_from_outside_game(eff, controller, context, step_res)
+            }
+            Effect::PutSticker { .. } => {
+                self.action_put_sticker(eff, controller, context, step_res)
+            }
+            Effect::CreateEmblem { .. } => {
+                self.action_create_emblem(eff, controller, context, step_res)
+            }
             Effect::Transform { .. } => self.action_transform(eff, controller, context, step_res),
             Effect::BecomeCopy { .. } => {
                 self.action_become_copy(eff, controller, context, step_res)
@@ -81,7 +103,6 @@ impl Game {
             Effect::RestartGame { .. } => self.action_restart_game(eff, controller, context),
             Effect::BecomeDayNight { .. } => self.action_become_day_night(eff),
             Effect::BecomeMonarch { .. } => self.action_become_monarch(eff, controller, context),
-            Effect::GetRadCounters { .. } => self.action_get_rad_counters(eff, controller, context),
             Effect::RadiationCheck { .. } => self.action_radiation_check(eff, controller, context),
             Effect::ControlPlayer { .. } => self.action_control_player(eff, controller, context),
             Effect::EndTurnOrPhase { combat_only } => self.action_end_turn_or_phase(*combat_only),

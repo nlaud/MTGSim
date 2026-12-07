@@ -30,24 +30,32 @@ impl Game {
     /// name, the piles of legendary permanents with that name the player controls, when they
     /// hold two or more objects.
     fn legend_conflicts(&self) -> Vec<(usize, String, Vec<crate::object::GroupId>)> {
-        let mut by_name: std::collections::BTreeMap<
-            (usize, String),
-            Vec<(crate::object::GroupId, Qty)>,
-        > = std::collections::BTreeMap::new();
+        type LegendPiles = (String, Vec<(crate::object::GroupId, Qty)>);
+        let mut by_name: std::collections::BTreeMap<(usize, String), LegendPiles> =
+            std::collections::BTreeMap::new();
         for g in &self.battlefield.groups {
             let legend = self.with_characteristics(g, |c| {
                 c.supertypes
                     .contains(&SuperType::Legendary)
-                    .then(|| (c.controller, c.name.clone()))
+                    .then(|| c.name_key().map(|key| (c.controller, key, c.name.clone())))
+                    .flatten()
             });
-            if let Some(key) = legend {
-                by_name.entry(key).or_default().push((g.id, g.qty.clone()));
+            if let Some((controller, key, name)) = legend {
+                by_name
+                    .entry((controller, key))
+                    .or_insert_with(|| (name, Vec::new()))
+                    .1
+                    .push((g.id, g.qty.clone()));
             }
         }
         by_name
             .into_iter()
-            .filter(|(_, piles)| piles.iter().fold(Qty::ZERO, |sum, (_, q)| sum + q) > Qty::ONE)
-            .map(|((seat, name), piles)| (seat, name, piles.into_iter().map(|(g, _)| g).collect()))
+            .filter(|(_, (_, piles))| {
+                piles.iter().fold(Qty::ZERO, |sum, (_, q)| sum + q) > Qty::ONE
+            })
+            .map(|((seat, _), (name, piles))| {
+                (seat, name, piles.into_iter().map(|(g, _)| g).collect())
+            })
             .collect()
     }
 
@@ -142,6 +150,9 @@ impl Game {
         loop {
             let mut changed = false;
             self.track_control_changes();
+            if self.check_game_end_actions() {
+                changed = true;
+            }
             if self.settle_new_land_creatures() {
                 changed = true;
             }
@@ -218,9 +229,11 @@ impl Game {
             self.exile
                 .groups
                 .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
-            self.command
-                .groups
-                .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
+            // An emblem is a token-like object that stays in the command zone (rule 114.4).
+            self.command.groups.retain(|g| match &g.state.kind {
+                ObjectKind::Token(def) => def.name == "Emblem",
+                _ => true,
+            });
             self.stack
                 .runs
                 .retain(|g| !matches!(g.state.kind, ObjectKind::Token(_)));
@@ -253,7 +266,7 @@ impl Game {
                 }
             }
 
-            // Rule 704.5r: a permanent that can't have more than N counters of a kind loses
+            // Rules 122.4 and 704.5r: a permanent that can't have more than N counters of a kind loses
             // the extra ones.
             let mut trims: Vec<(GroupId, CounterKind, i64)> = Vec::new();
             for group in &self.battlefield.groups {
@@ -924,8 +937,9 @@ impl Game {
                 attached_targets.insert(holder);
             }
         }
+        let granters = self.lasting_granters();
         for g in &mut self.battlefield.groups {
-            if !attached_targets.contains(&g.id) {
+            if !attached_targets.contains(&g.id) && !granters.contains(&g.id) {
                 g.pinned = false;
             }
         }
@@ -1115,7 +1129,9 @@ impl Game {
                 }
                 DecisionRequest::PayUnless { seat: s, .. } if *s == seat => {
                     if let Some(mut res) = self.pending_resolution.take() {
-                        if let Some(effect) = res.context.pending_unless.take() {
+                        if let Some(effect) = res.context.pending_unless.take()
+                            && !res.context.unless_if_paid
+                        {
                             self.execute_effect(&effect, res.controller, &mut res.context);
                         }
                         self.pending_resolution = Some(res);
@@ -1167,6 +1183,7 @@ impl Game {
                 self.pending_activation = None;
                 self.activation_sacrifice = None;
                 self.activation_crew = None;
+                self.activation_discard = None;
             }
         }
         if let Some(ref pec) = self.pending_enter_copy {

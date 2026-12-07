@@ -1,0 +1,30 @@
+rule 107.14
+title The energy symbol in a cost removes one energy counter from the player
+
+card "Test Spark Coil" {1} Artifact: {E}{E}, {T}: ~ deals 2 damage to target player.
+card "Test Spark Dial" {1} Artifact: {E}, {T}: You gain 3 life.
+
+test "paying an energy symbol removes one energy counter"
+    given seat 1 battlefield: Test Spark Dial x1
+    and seat 1 energy counters: 3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spark Dial
+    and all pass
+    then seat 1 has 2 energy counters
+    and seat 1 life is 23
+
+test "two energy symbols remove two counters"
+    given seat 1 battlefield: Test Spark Coil x1
+    and seat 1 energy counters: 3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Spark Coil targeting seat 2
+    and all pass
+    then seat 1 has 1 energy counters
+    and seat 2 life is 18
+
+test "a player without enough energy cannot pay the cost"
+    given seat 1 battlefield: Test Spark Coil x1
+    and seat 1 energy counters: 1
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Spark Coil
+    and seat 1 has 1 energy counters

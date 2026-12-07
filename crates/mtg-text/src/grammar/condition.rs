@@ -25,6 +25,25 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     if let Some(cond) = parse_player_stat_condition(stream) {
         return Ok(cond);
     }
+    // "this card is in your graveyard" (rule 113.6b)
+    if (stream.match_exact_token(&crate::tokenize::Token::SelfRef)
+        || (stream.match_word("this")
+            && (stream.match_word("card") || stream.match_word("creature"))))
+        && stream.match_word("is")
+        && stream.match_word("in")
+        && stream.match_word("your")
+    {
+        let zone = if stream.match_word("graveyard") {
+            Some(mtg_ir::zone::ZoneKind::Graveyard)
+        } else if stream.match_word("hand") {
+            Some(mtg_ir::zone::ZoneKind::Hand)
+        } else {
+            None
+        };
+        if let Some(zone) = zone {
+            return Ok(ConditionAst::SourceInZone(zone));
+        }
+    }
     stream.restore(cp);
 
     // "it targets <noun phrase>"
@@ -94,6 +113,17 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
         };
         if stream.match_word("life") {
             return Ok(ConditionAst::LifeTotal { cmp, value });
+        }
+        // "you have three or fewer cards in hand"
+        if (stream.match_word("cards") || stream.match_word("card")) && stream.match_word("in") {
+            let _ = stream.match_word("your");
+            if stream.match_word("hand") {
+                return Ok(ConditionAst::Compare {
+                    lhs: ValueAst::CardsInHand,
+                    cmp,
+                    rhs: value,
+                });
+            }
         }
         stream.restore(cp);
         return Err(ParseError::Unparsed(stream.remaining_span()));
@@ -191,6 +221,30 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
             && stream.match_word("turn")
         {
             return Ok(ConditionAst::AbilityResolvedThisTurn(n));
+        }
+    }
+    // "its toughness is 3 or less"
+    if stream.peek_word() == Some("its") {
+        let lhs_r = crate::grammar::object_phrase::parse_value_expression(stream);
+        if let Ok(lhs) = lhs_r {
+            if stream.match_word("is") {
+                if let Ok(rhs) = crate::grammar::object_phrase::parse_value(stream) {
+                    let cmp = if stream.match_word("or") {
+                        if stream.match_word("more") || stream.match_word("greater") {
+                            Some(mtg_ir::obj_ref::Cmp::GreaterOrEqual)
+                        } else if stream.match_word("less") || stream.match_word("fewer") {
+                            Some(mtg_ir::obj_ref::Cmp::LessOrEqual)
+                        } else {
+                            None
+                        }
+                    } else {
+                        Some(mtg_ir::obj_ref::Cmp::Equal)
+                    };
+                    if let Some(cmp) = cmp {
+                        return Ok(ConditionAst::Compare { lhs, cmp, rhs });
+                    }
+                }
+            }
         }
     }
     stream.restore(cp);

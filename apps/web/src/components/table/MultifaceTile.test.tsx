@@ -32,6 +32,8 @@ describe('face-down permanents', () => {
         colorless: 0,
         x: 0,
         hybrid: [],
+        phyrexian: [],
+        snow: 0,
       },
     });
     const badge = tileBadges(group).find((b) => b.kind === 'facedown');

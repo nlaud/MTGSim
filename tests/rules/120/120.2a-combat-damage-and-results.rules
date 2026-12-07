@@ -1,0 +1,66 @@
+rule 120.2
+rule 120.2a
+rule 120.3
+rule 120.3a
+rule 120.3e
+rule 120.3f
+rule 120.5
+rule 120.6
+title Combat damage equals power, damage marks a creature without destroying it, and state-based actions finish it
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Wall" {1}{W} Creature - Wall 0/4
+card "Test Fang" {1}{B} Creature - Vampire 2/2: Lifelink
+card "Test Grow" {G} Instant: Target creature gets +0/+2 until end of turn.
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+
+test "an unblocked attacker deals combat damage equal to its power to the player"
+    given seat 1 battlefield: Test Bear x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    and all pass
+    then seat 2 life is 17
+
+test "a blocked attacker marks damage on the creature, which survives below its toughness"
+    given seat 1 battlefield: Test Bear x1
+    and seat 2 battlefield: Test Wall x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2
+    given turn 1 declareblockers, seat 2
+    when seat 2 blocks Test Bear with Test Wall
+    and all pass
+    then seat 2 battlefield has Test Wall x1
+    and seat 2 life is 20
+
+test "damage from a source with lifelink gains life for its controller as well"
+    given seat 1 battlefield: Test Fang x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Fang against seat 2
+    and all pass
+    then seat 2 life is 18
+    and seat 1 life is 22
+
+test "marked damage that reaches toughness destroys the creature as a state-based action"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 battlefield: Test Fang x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Fang"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Fang x0
+    and seat 2 graveyard has Test Fang x1
+
+test "damage stays marked until the cleanup step, so extra toughness later does not undo it"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Zap x2
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Zap targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 battlefield has Test Bear x0

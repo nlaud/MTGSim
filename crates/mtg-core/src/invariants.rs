@@ -766,6 +766,7 @@ pub fn check_decision_request_has_legal_answer(
 ) -> Result<(), InvariantError> {
     match req {
         DecisionRequest::Mulligan { .. } => Ok(()),
+        DecisionRequest::OpeningHandActions { .. } => Ok(()),
         DecisionRequest::LondonMulliganBottom { count, cards, .. } => {
             if cards.len() < *count {
                 Err(InvariantError::NoLegalDecision(format!(
@@ -798,7 +799,7 @@ pub fn check_decision_request_has_legal_answer(
                 ));
             }
             for (i, spec) in targets.iter().enumerate() {
-                if spec.count > 0 && legal_choices[i].is_empty() {
+                if spec.count > 0 && !spec.up_to && legal_choices[i].is_empty() {
                     return Err(InvariantError::NoLegalDecision(format!(
                         "ChooseTargets spec {i} requires {} targets, but legal_choices is empty",
                         spec.count
@@ -918,6 +919,7 @@ pub fn check_decision_request_has_legal_answer(
             }
         }
         DecisionRequest::ChooseOptional { .. }
+        | DecisionRequest::RevealDrawnCard { .. }
         | DecisionRequest::PayWard { .. }
         | DecisionRequest::PayUnless { .. }
         | DecisionRequest::ChooseCopy { .. }
@@ -925,6 +927,9 @@ pub fn check_decision_request_has_legal_answer(
         | DecisionRequest::ChooseGraveyardCards { .. }
         | DecisionRequest::ChooseDamageSource { .. }
         | DecisionRequest::ChooseLegend { .. }
+        | DecisionRequest::ChooseSticker { .. }
+        | DecisionRequest::ChooseStickerTarget { .. }
+        | DecisionRequest::ChooseStickerPosition { .. }
         | DecisionRequest::ChooseAttachment { .. }
         | DecisionRequest::ChooseAttackTarget { .. }
         | DecisionRequest::OrderLibraryCards { .. }
@@ -949,6 +954,10 @@ pub fn check_decision_request_has_legal_answer(
                 Ok(())
             }
         }
+        DecisionRequest::ChooseOutsideGameCard { cards, .. } if cards.is_empty() => Err(
+            InvariantError::NoLegalDecision("ChooseOutsideGameCard has no cards".into()),
+        ),
+        DecisionRequest::ChooseOutsideGameCard { .. } => Ok(()),
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 Err(InvariantError::NoLegalDecision(
@@ -968,6 +977,16 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
 
     match req {
         DecisionRequest::Mulligan { .. } => Some(Decision::Keep),
+        DecisionRequest::OpeningHandActions { cards, .. } => {
+            if cards.is_empty() || rng.next_bounded(2) == 0 {
+                Some(Decision::OpeningHandAction { card_id: None })
+            } else {
+                let idx = rng.next_bounded(cards.len() as u64) as usize;
+                Some(Decision::OpeningHandAction {
+                    card_id: Some(cards[idx]),
+                })
+            }
+        }
         DecisionRequest::LondonMulliganBottom { cards, count, .. } => {
             if cards.len() < *count {
                 None
@@ -1063,6 +1082,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                     continue;
                 }
                 if legal_choices[i].is_empty() {
+                    if spec.up_to {
+                        break;
+                    }
                     return None;
                 }
                 // Each slot of a "two target" spell wants a different object (rule 115.3).
@@ -1250,6 +1272,14 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 Some(Decision::ChooseSacrifice { choices })
             }
         }
+        DecisionRequest::ChooseOutsideGameCard { cards, .. } => {
+            if cards.is_empty() {
+                None
+            } else {
+                let idx = rng.next_bounded(cards.len() as u64) as usize;
+                Some(Decision::ChooseOutsideGameCard { choice_index: idx })
+            }
+        }
         DecisionRequest::ChooseFace { options, .. } => {
             if options.is_empty() {
                 None
@@ -1280,6 +1310,9 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         }
         DecisionRequest::ChooseOptional { .. } => Some(Decision::ChooseOptional {
             accept: rng.next_bounded(2) == 0,
+        }),
+        DecisionRequest::RevealDrawnCard { .. } => Some(Decision::RevealDrawnCard {
+            reveal: rng.next_bounded(2) == 0,
         }),
         DecisionRequest::PayWard { .. } => Some(Decision::PayWard {
             pay: rng.next_bounded(2) == 0,
@@ -1353,6 +1386,18 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             options.get(pick).map(|&room| Decision::ChooseRoom { room })
         }
         DecisionRequest::ShortcutProposal { .. } => Some(Decision::AcceptShortcut),
+        DecisionRequest::ChooseSticker { options, .. } => options
+            .iter()
+            .find(|o| o.affordable)
+            .map(|o| Decision::ChooseSticker {
+                sticker: o.sticker.id,
+            }),
+        DecisionRequest::ChooseStickerTarget { candidates, .. } => candidates
+            .first()
+            .map(|&target| Decision::ChooseStickerTarget { target }),
+        DecisionRequest::ChooseStickerPosition { .. } => {
+            Some(Decision::ChooseStickerPosition { position: 0 })
+        }
         DecisionRequest::ChooseCommandZone { .. } => Some(Decision::ChooseCommandZone {
             move_it: rng.next_bounded(2) == 0,
         }),
@@ -1619,7 +1664,10 @@ pub fn verify_effect(
         return Ok(());
     }
 
-    let replaced = had_replacement_or_prevention(game, snap);
+    // A player who can't gain or lose life is not a failure of the effect (rules 119.7, 119.8).
+    let replaced = had_replacement_or_prevention(game, snap)
+        || (0..game.players.len())
+            .any(|s| game.player_cant_gain_life(s) || game.player_cant_lose_life(s));
 
     match eff {
         Effect::DealDamage { amount, .. } => {
@@ -1802,7 +1850,10 @@ pub fn verify_effect(
                     .unwrap_or(0);
                 let snap_hand = snap.players[seat].hand_count;
                 let actual_drawn = actual_hand.saturating_sub(snap_hand);
-                if actual_drawn != expected_drawn && !replaced {
+                if actual_drawn != expected_drawn
+                    && !replaced
+                    && game.draws_allowed(seat) == usize::MAX
+                {
                     return Err(format!(
                         "Draw: seat {} expected {} cards drawn, got {}",
                         seat, expected_drawn, actual_drawn
@@ -1966,7 +2017,7 @@ pub fn verify_effect(
                 let snap_life = snap.players[seat].life.to_i64().unwrap_or(0);
                 let actual_life = game.players[seat].life.to_i64().unwrap_or(0);
                 let expected_life = snap_life - expected_amt;
-                if actual_life != expected_life {
+                if actual_life != expected_life && !replaced {
                     return Err(format!(
                         "LoseLife: seat {} expected life {}, got {}",
                         seat, expected_life, actual_life
@@ -1998,7 +2049,8 @@ pub fn verify_effect(
                     .eval_context_value(count, context)
                     .to_i64()
                     .unwrap_or(0),
-            } * context.batch_qty.to_i64().unwrap_or(1);
+            } * context.batch_qty.to_i64().unwrap_or(1)
+                * game.counters_put_factor(controller, *counter);
 
             let target_groups = game.get_affected_groups(target, controller, context);
             let target_set: HashSet<_> = target_groups.iter().map(|(id, _, _)| *id).collect();
@@ -2017,7 +2069,12 @@ pub fn verify_effect(
                         .get(counter)
                         .and_then(|q| q.to_i64())
                         .unwrap_or(0);
-                    let expected = snap_cnt + expected_cnt;
+                    // An object that can't have counters put on it keeps its count (rule 113.6i).
+                    let expected = if game.permanent_blocks_counters(gid, *counter) {
+                        snap_cnt
+                    } else {
+                        snap_cnt + expected_cnt
+                    };
                     // A target that is one object of a pile splits off the pile, and the
                     // counters are on the group that split off.
                     let on_split_off = game.battlefield.groups.iter().any(|g| {
@@ -2077,7 +2134,14 @@ pub fn verify_effect(
 
             let actual_created = cur_token_count.saturating_sub(snap.token_count);
 
-            if actual_created != total_expected && !replaced {
+            // A static ability may say the token can't enter the battlefield (rule 111.5).
+            let barred = game.battlefield.groups.iter().any(|g| {
+                game.compute_characteristics(g).abilities.iter().any(|a| {
+                    matches!(a, mtg_ir::Ability::Static(sa) if sa.modifications.iter().any(|m|
+                        matches!(m, mtg_ir::continuous::ContinuousModification::CantEnterBattlefield)))
+                })
+            });
+            if actual_created != total_expected && !replaced && !barred {
                 return Err(format!(
                     "CreateToken: expected {} tokens, got {}",
                     total_expected, actual_created
@@ -2191,12 +2255,24 @@ pub fn verify_effect(
                                     game.card_cannot_enter_battlefield(&g.state)
                                         || !game.card_can_enter_battlefield(&g.state, *transformed)
                                 });
+                            // A card that is not a permanent card stays where it is (rule 110.4).
+                            let is_permanent_card = game
+                                .players
+                                .iter()
+                                .find_map(|p| p.graveyard.find(*gid))
+                                .or_else(|| game.exile.find(*gid))
+                                .and_then(|g| {
+                                    game.get_card_def(&g.state.kind)
+                                        .map(|d| d.active_face(&g.state).is_permanent())
+                                })
+                                .unwrap_or(true);
                             if game.battlefield.find(*gid).is_none()
                                 && (still_in_graveyard || still_in_exile)
                                 && !left_its_pile
                                 && !cannot_enter
                                 // A "can't enter" effect keeps the card where it is (rule 614.17d).
                                 && !had_replacement_or_prevention(game, snap)
+                                && is_permanent_card
                             {
                                 return Err(format!(
                                     "ReturnCard: object {} not returned to battlefield",
@@ -2364,7 +2440,9 @@ pub fn verify_effect(
                 if actual_life != snap_life
                     && !matches!(
                         eff,
-                        Effect::DealDamage { .. } | Effect::DealDamageDivided { .. }
+                        Effect::DealDamage { .. }
+                            | Effect::DealDamageDivided { .. }
+                            | Effect::DealDamageExcessToController { .. }
                     )
                 {
                     return Err(format!(
@@ -2515,6 +2593,8 @@ mod tests {
             copy_art: None,
             back: None,
             room: None,
+            interchangeable_key: None,
+            granter: None,
         };
         let state = ObjectState::new_token(def, PlayerId(0));
         let gid = game.gen_group_id();
@@ -2577,6 +2657,7 @@ mod tests {
                 filter: TargetFilter::Opponent,
                 count: 1,
                 chooser: Default::default(),
+                up_to: false,
             }),
             amount: Value::Fixed(Qty::from(3)),
         };
@@ -2675,6 +2756,7 @@ mod tests {
                 filter: TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 count: 1,
                 chooser: Default::default(),
+                up_to: false,
             }),
         };
 
@@ -2710,6 +2792,7 @@ mod tests {
                 filter: TargetFilter::Permanent(Filter::HasType(CardType::Creature)),
                 count: 1,
                 chooser: Default::default(),
+                up_to: false,
             }),
             counter: CounterKind::P1P1,
             count: Value::Fixed(Qty::from(2)),

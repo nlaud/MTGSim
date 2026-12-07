@@ -101,6 +101,8 @@ interface PassPriorityControlProps {
   confirmPick?: { ready: boolean; confirm: () => void } | undefined;
   /** The opening hand choice: Keep and Mulligan take the place of Pass priority. */
   mulligan?: { onKeep: () => void; onMulligan: () => void } | undefined;
+  /** Opening-hand actions after mulligans: Done finishes them (rule 103.6). */
+  openingHand?: { count: number; onDone: () => void } | undefined;
   isDeclareAttackers?: boolean | undefined;
   /** The generic mana the declared attackers cost in all, paid as they are declared. */
   attackCost?: number | undefined;
@@ -114,6 +116,8 @@ interface PassPriorityControlProps {
   blockCost?: number | undefined;
   onConfirmBlockers?: (() => void) | undefined;
   isTargeting?: boolean | undefined;
+  /** Ends the choice of targets early, for "up to" targets (rule 115.6). */
+  onDoneTargets?: (() => void) | undefined;
   targetCount?: number | undefined;
   totalTargets?: number | undefined;
   /** What the target to choose can be, such as "a creature controlled by Seat 2". */
@@ -155,6 +159,7 @@ export function PassPriorityControl({
   onCancelCast,
   confirmPick,
   mulligan,
+  openingHand,
   isDeclareAttackers = false,
   attackCost = 0,
   attackCount = '0',
@@ -164,6 +169,7 @@ export function PassPriorityControl({
   blockCost = 0,
   onConfirmBlockers,
   isTargeting = false,
+  onDoneTargets,
   targetCount = 0,
   totalTargets = 1,
   targetText,
@@ -260,6 +266,19 @@ export function PassPriorityControl({
         </button>
       )}
 
+      {isTargeting && onDoneTargets && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          data-sound="confirm"
+          onClick={onDoneTargets}
+        >
+          {targetCount === 0 ? 'No target' : 'Done'}
+          <kbd>Space</kbd>
+        </button>
+      )}
+
       {isDeclareAttackers && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
@@ -319,6 +338,20 @@ export function PassPriorityControl({
         </div>
       )}
 
+      {openingHand && (
+        <button
+          {...{ [SPACE_PRIMARY]: '' }}
+          type="button"
+          className="pass-btn"
+          data-sound="confirm"
+          onClick={openingHand.onDone}
+          aria-label="Done opening-hand actions"
+        >
+          Done
+          <kbd>Space</kbd>
+        </button>
+      )}
+
       {confirmPick && (
         <button
           {...{ [SPACE_PRIMARY]: '' }}
@@ -359,6 +392,7 @@ export function PassPriorityControl({
 
       {!shortcut &&
         !mulligan &&
+        !openingHand &&
         !confirmPick &&
         !boardPick &&
         !isPayMana &&

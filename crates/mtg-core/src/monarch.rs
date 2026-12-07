@@ -9,6 +9,7 @@ use crate::resolution::ResolutionContext;
 use crate::triggers::PendingTrigger;
 use crate::turn::Step;
 use mtg_ir::effect::Effect;
+use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::obj_ref::{PlayerRef, Value};
 use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 
@@ -79,24 +80,13 @@ impl Game {
         self.bump_characteristics_generation();
     }
 
-    /// "Target player gets N rad counters" (rule 729.1).
-    pub(crate) fn action_get_rad_counters(
-        &mut self,
-        eff: &Effect,
-        controller: usize,
-        context: &mut ResolutionContext,
-    ) {
-        let Effect::GetRadCounters { count, player } = eff else {
-            return;
-        };
-        let n = self
-            .eval_context_value(count, context)
-            .to_i64()
-            .unwrap_or(0)
-            .max(0) as u32;
-        for p in self.eval_context_player(player, controller, context) {
-            self.players[p].rad_counters += n;
-        }
+    /// How many rad counters a player has (rule 122.1i).
+    pub(crate) fn rad_counters(&self, seat: usize) -> u32 {
+        self.players[seat]
+            .counters
+            .get(&CounterKind::Rad)
+            .and_then(|q| q.to_usize())
+            .map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX))
     }
 
     /// The player mills a card for each rad counter they have; for each nonland card milled
@@ -111,7 +101,7 @@ impl Game {
             return;
         };
         for p in self.eval_context_player(player, controller, context) {
-            let counters = self.players[p].rad_counters;
+            let counters = self.rad_counters(p);
             if counters == 0 {
                 continue;
             }
@@ -131,7 +121,10 @@ impl Game {
             if nonland == 0 {
                 continue;
             }
-            self.players[p].rad_counters -= nonland;
+            self.players[p].counters.insert(
+                CounterKind::Rad,
+                Qty::from(i64::from(counters.saturating_sub(nonland))),
+            );
             self.lose_life_from_radiation(p, nonland);
         }
     }
@@ -150,24 +143,13 @@ impl Game {
                     )
             });
         if gains {
-            self.players[seat].life += &amount;
-            self.game_events.push(GameEvent {
-                kind: GameEventKind::LifeChange {
-                    player: seat,
-                    delta: amount.to_i64().unwrap_or(0),
-                },
-                qty: Qty::ONE,
-            });
-            return;
-        }
-        self.players[seat].life -= &amount;
-        self.game_events.push(GameEvent {
-            kind: GameEventKind::LifeChange {
+            self.apply_and_execute_event(crate::replacement::PendingEvent::LifeGain {
                 player: seat,
-                delta: -amount.to_i64().unwrap_or(0),
-            },
-            qty: Qty::ONE,
-        });
+                amount,
+            });
+        } else {
+            self.lose_life(seat, &amount, Qty::ONE);
+        }
     }
 
     /// A triggered ability that comes from the rules and not from an object: it has no source,
@@ -199,6 +181,8 @@ impl Game {
             trigger_context,
             qty: Qty::ONE,
             ordered: false,
+            x_value: None,
+            granter: None,
         });
     }
 
@@ -223,7 +207,7 @@ impl Game {
                     TriggerContext::default(),
                 );
             }
-            Step::PreCombatMain if self.players[active].rad_counters > 0 => {
+            Step::PreCombatMain if self.rad_counters(active) > 0 => {
                 self.push_inherent_trigger(
                     RAD_SOURCE,
                     active,

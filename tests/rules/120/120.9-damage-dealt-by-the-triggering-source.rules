@@ -1,0 +1,14 @@
+rule 120.9
+title An effect that refers to the damage dealt counts only the damage of the sources that triggered it
+
+card "Test Bear" {1}{G} Creature - Bear 3/3
+card "Test Leech" {1}{B} Creature - Leech 2/2: Whenever ~ deals combat damage to a player, you gain life equal to the damage dealt.
+
+test "damage dealt at the same time by another source is not counted"
+    given seat 1 battlefield: Test Bear x1, Test Leech x1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Bear against seat 2 and Test Leech against seat 2
+    and all pass
+    and all pass
+    then seat 2 life is 15
+    and seat 1 life is 22

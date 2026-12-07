@@ -97,6 +97,9 @@ fn cycle(cards: &[GroupId], count: usize) -> Vec<GroupId> {
 pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> Decision {
     match request {
         DecisionRequest::Mulligan { .. } => Decision::Keep,
+        DecisionRequest::OpeningHandActions { cards, .. } => Decision::OpeningHandAction {
+            card_id: cards.first().copied(),
+        },
         DecisionRequest::LondonMulliganBottom { count, cards, .. } => {
             Decision::LondonMulliganBottom {
                 card_ids: cycle(cards, *count),
@@ -233,9 +236,26 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
                 .unwrap_or_default(),
         },
         DecisionRequest::ChooseOptional { .. } => Decision::ChooseOptional { accept: false },
+        DecisionRequest::RevealDrawnCard { .. } => Decision::RevealDrawnCard { reveal: false },
+        DecisionRequest::ChooseSticker { options, .. } => Decision::ChooseSticker {
+            sticker: options
+                .iter()
+                .find(|o| o.affordable)
+                .map_or(0, |o| o.sticker.id),
+        },
+        DecisionRequest::ChooseStickerTarget { candidates, .. } => match candidates.first() {
+            Some(target) => Decision::ChooseStickerTarget { target: *target },
+            None => Decision::PassPriority,
+        },
+        DecisionRequest::ChooseStickerPosition { .. } => {
+            Decision::ChooseStickerPosition { position: 0 }
+        }
         DecisionRequest::ChooseFace { options, .. } => Decision::ChooseFace {
             choice_index: options.first().map_or(0, |o| o.face_index),
         },
+        DecisionRequest::ChooseOutsideGameCard { .. } => {
+            Decision::ChooseOutsideGameCard { choice_index: 0 }
+        }
         DecisionRequest::PayWard { .. } => Decision::PayWard { pay: false },
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
         DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },

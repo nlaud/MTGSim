@@ -14,6 +14,7 @@ const emptyMana = {
   x: 0,
   hybrid: [],
   phyrexian: [],
+  snow: 0,
 };
 
 const sampleOptions: FaceOption[] = [

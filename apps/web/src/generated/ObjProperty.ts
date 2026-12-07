@@ -4,4 +4,4 @@ import type { CounterKind } from "./CounterKind";
 /**
  * Measurable characteristics or properties of an object.
  */
-export type ObjProperty = "power" | "toughness" | "manaValue" | "controller" | "owner" | "colors" | "cardTypes" | "subtypes" | { "counterCount": CounterKind };
+export type ObjProperty = "power" | "toughness" | "manaValue" | "controller" | "owner" | "colors" | "cardTypes" | "subtypes" | { "counterCount": CounterKind } | "xValue" | "basePower" | "baseToughness";

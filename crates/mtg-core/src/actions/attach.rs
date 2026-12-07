@@ -75,6 +75,44 @@ impl Game {
         }
     }
 
+    /// Attaches the token that the effect before created to the chosen target.
+    pub(crate) fn action_attach_created_token(
+        &mut self,
+        eff: &Effect,
+        _controller: usize,
+        context: &mut ResolutionContext,
+        _step_res: &mut StepResult,
+    ) {
+        let Effect::AttachCreatedToken { .. } = eff else {
+            return;
+        };
+        let (Some(token), Some(TargetChoice::Object(target_gid))) = (
+            self.last_created_token.take(),
+            context.current_targets.first().cloned(),
+        ) else {
+            return;
+        };
+        if self.battlefield.find(target_gid).is_none() || self.battlefield.find(token).is_none() {
+            return;
+        }
+        let new_pin_id = self.gen_group_id();
+        let actual_target = self
+            .battlefield
+            .pin(target_gid, new_pin_id)
+            .unwrap_or(target_gid);
+        self.modify_battlefield_state(token, &Qty::ONE, |state| {
+            state.attached_to = Some(actual_target);
+        });
+        self.bump_characteristics_generation();
+        self.game_events.push(GameEvent {
+            kind: GameEventKind::Attached {
+                attachment: token,
+                target: Some(actual_target),
+            },
+            qty: Qty::ONE,
+        });
+    }
+
     pub(crate) fn action_unattach(
         &mut self,
         eff: &Effect,

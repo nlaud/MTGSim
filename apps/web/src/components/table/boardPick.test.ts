@@ -262,3 +262,17 @@ describe('sectors picked on the board', () => {
     );
   });
 });
+describe('boardPickOf for a sticker', () => {
+  it('asks the player to click the permanent that gets the sticker', () => {
+    const request: DecisionRequest = {
+      kind: 'chooseStickerTarget',
+      seat: 0,
+      sticker: { id: 1, kind: { name: 'Dark' }, ticketCost: 0 },
+      candidates: [4, 7],
+    };
+    const pick = boardPickOf(request);
+    expect(pick).toEqual({ kind: 'sticker', candidates: [4, 7], what: 'Name sticker: Dark' });
+    if (pick === null) throw new Error('no pick');
+    expect(pickStatus(pick, new Map())).toContain('Name sticker: Dark');
+  });
+});

@@ -1,0 +1,52 @@
+rule 118.7
+rule 118.7a
+rule 118.7b
+rule 118.7c
+title Cost reduction takes away generic mana first and then the colored part that is asked for
+
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Break" {2}{R} Instant: ~ deals 1 damage to any target.
+card "Test Shaver" {1} Artifact: Spells you cast cost {1} less to cast.
+card "Test Red Shaver" {1} Artifact: Spells you cast cost {R} less to cast.
+card "Test Blue Shaver" {1} Artifact: Spells you cast cost {U} less to cast.
+card "Test Big Shaver" {1} Artifact: Spells you cast cost {3} less to cast.
+
+test "a reduction by generic mana takes only from the generic part"
+    given seat 1 battlefield: Test Island x2, Test Shaver x1
+    and seat 1 hand: Test Break x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Break
+
+test "a reduction by generic mana still lets the colored part be paid"
+    given seat 1 battlefield: Test Mountain x2, Test Shaver x1
+    and seat 1 hand: Test Break x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Break targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+
+test "a reduction by a color the cost needs takes that color away, leaving generic mana"
+    given seat 1 battlefield: Test Island x1, Test Red Shaver x1
+    and seat 1 hand: Test Break x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Break
+
+test "a reduction by a color the cost lacks takes generic mana instead"
+    given seat 1 battlefield: Test Mountain x2, Test Blue Shaver x1
+    and seat 1 hand: Test Break x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Break targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+
+test "a reduction larger than the generic part leaves the colored part to pay"
+    given seat 1 battlefield: Test Mountain x1, Test Big Shaver x1
+    and seat 1 hand: Test Break x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Break targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19

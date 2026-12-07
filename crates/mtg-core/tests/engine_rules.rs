@@ -402,6 +402,7 @@ fn mulligans_alternate_between_players_in_rounds() {
         DecisionRequest::Mulligan {
             seat: s,
             mulligan_count,
+            ..
         } => {
             assert_eq!((s, mulligan_count), (seat, count));
         }

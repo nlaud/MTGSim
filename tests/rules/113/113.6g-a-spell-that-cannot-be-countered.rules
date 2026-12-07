@@ -1,0 +1,55 @@
+rule 113.6g
+title A spell's own statement that it cannot be countered or copied works while it is on the stack
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Negate" {U} Instant: Counter target spell.
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Twin" {U}{U} Instant: Copy target instant or sorcery spell. You may choose new targets for the copy.
+card "Test Quiet Zap" {R} Instant: This spell can't be copied.\n~ deals 2 damage to any target.
+card "Test Stubborn Zap" {R} Instant: This spell can't be countered.\n~ deals 2 damage to any target.
+
+test "a spell that says it cannot be countered stays on the stack and resolves"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Negate x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Stubborn Zap x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Stubborn Zap targeting seat 1
+    and seat 2 pays automatically
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Negate targeting seat 2 "Test Stubborn Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 18
+    and seat 2 graveyard has Test Stubborn Zap x1
+
+test "a spell without that statement is countered"
+    given seat 1 battlefield: Test Island x1
+    and seat 1 hand: Test Negate x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Zap x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Negate targeting seat 2 "Test Zap"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 20
+
+
+test "a spell that says it cannot be copied is not copied"
+    given seat 1 battlefield: Test Island x2
+    and seat 1 hand: Test Twin x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 2 hand: Test Quiet Zap x1
+    given turn 1 main1, seat 2
+    when seat 2 casts Test Quiet Zap targeting seat 1
+    and seat 2 pays automatically
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin targeting seat 2 "Test Quiet Zap"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 life is 18

@@ -42,6 +42,7 @@ pub struct RulesFile {
     pub rules: Vec<String>,
     pub title: String,
     pub cards: Vec<CardDefLine>,
+    pub interchangeable: Vec<(String, String)>,
     pub multifaces: Vec<ScenarioCmd>,
     pub tests: Vec<RulesTest>,
 }
@@ -212,12 +213,6 @@ static RE_SHORTCUT_ANSWER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^seat\s+(\d+)\s+(?:accepts the shortcut|shortens the shortcut to\s+(.+?)(?:\s+times)?)$"#)
         .unwrap()
 });
-static RE_MULLIGAN_ANSWER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"^seat\s+(\d+)\s+(keeps the hand|takes a mulligan|puts\s+(\d+)\s+cards? on the bottom)$"#,
-    )
-    .unwrap()
-});
 static RE_RECORDING_REPEATS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the recording repeats\s+(.+?)(?:\s+times)?$"#).unwrap());
 static RE_MANA_HAS: LazyLock<Regex> =
@@ -251,6 +246,7 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
     let mut rules = Vec::new();
     let mut title = String::new();
     let mut cards = Vec::new();
+    let mut interchangeable = Vec::new();
     let mut multifaces = Vec::new();
     let mut tests = Vec::new();
 
@@ -281,6 +277,14 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
             && let Some(ScenarioCmd::Card(card)) = parse_scenario_line(trimmed)?
         {
             cards.push(card);
+            continue;
+        }
+
+        // Cards whose names are interchangeable (rule 201.3)
+        if trimmed.starts_with("interchangeable ")
+            && let Some(ScenarioCmd::Interchangeable { a, b }) = parse_scenario_line(trimmed)?
+        {
+            interchangeable.push((a, b));
             continue;
         }
 
@@ -343,6 +347,7 @@ pub fn parse_rules(content: &str, path: PathBuf) -> Result<RulesFile> {
         rules,
         title,
         cards,
+        interchangeable,
         multifaces,
         tests,
     })
@@ -553,17 +558,6 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if rest == "all pass" || rest == "pass all" {
         return Ok(Some(ScenarioCmd::PassAll));
     }
-    if let Some(caps) = RE_MULLIGAN_ANSWER.captures(rest) {
-        let answer = match caps.get(2).map(|m| m.as_str()) {
-            Some("keeps the hand") => crate::parser::MulliganAnswer::Keep,
-            Some("takes a mulligan") => crate::parser::MulliganAnswer::Mulligan,
-            _ => crate::parser::MulliganAnswer::Bottom(caps[3].parse()?),
-        };
-        return Ok(Some(as_seat(
-            caps[1].parse()?,
-            ScenarioCmd::MulliganAnswer(answer),
-        )));
-    }
     if rest == "all players keep their hands" {
         return Ok(Some(ScenarioCmd::KeepHands));
     }
@@ -614,6 +608,12 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(caps) = RE_BLOCKS.captures(verb) {
         return Ok(Some(parse_block_sentence(seat, &caps[1], false)?));
     }
+    if let Some(name) = verb.strip_prefix("uses the special action of ") {
+        return Ok(Some(ScenarioCmd::SpecialAction {
+            seat,
+            name: name.trim().trim_matches('"').to_string(),
+        }));
+    }
     if let Some(cmd) = parse_activate_sentence(seat, verb)? {
         return Ok(Some(cmd));
     }
@@ -624,6 +624,8 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         "cancels the cast" => Some(ScenarioCmd::CancelCast),
         "accepts the optional effect" => Some(ScenarioCmd::ChooseOptional(true)),
         "declines the optional effect" => Some(ScenarioCmd::ChooseOptional(false)),
+        "reveals the drawn card" => Some(ScenarioCmd::RevealDrawn(true)),
+        "keeps the drawn card hidden" => Some(ScenarioCmd::RevealDrawn(false)),
         "pays the cost" => Some(ScenarioCmd::ChoosePay(true)),
         "declines to pay the cost" => Some(ScenarioCmd::ChoosePay(false)),
         "declines to copy" => Some(ScenarioCmd::ChooseCopy(None)),
@@ -754,6 +756,12 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
             Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChooseDamageSource(seat, name),
             _ => return Err(anyhow!("Expected `chooses the source seat N \"Name\"`")),
         }
+    } else if let Some(n) = with_text("chooses X ") {
+        ScenarioCmd::ChooseXValue(n.trim().parse::<i64>()?)
+    } else if let Some(name) = with_text("chooses the outside card ") {
+        ScenarioCmd::ChooseOutsideCard {
+            name: bare_name(name),
+        }
     } else if let Some(color) = with_text("chooses the color ") {
         ScenarioCmd::ChooseColor(bare_name(color))
     } else if let Some(text) = with_text("chooses the colors ") {
@@ -789,6 +797,14 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         ScenarioCmd::ChooseRoom(bare_name(name))
     } else if let Some(n) = with_text("keeps legend ") {
         ScenarioCmd::KeepLegend(n.parse::<usize>()?)
+    } else if let Some(names) = with_text("sacrifices ") {
+        ScenarioCmd::SacrificeChoice(
+            names
+                .split(',')
+                .map(bare_name)
+                .filter(|n| !n.is_empty())
+                .collect(),
+        )
     } else if let Some(names) = with_text("discards ") {
         ScenarioCmd::Discard(
             names
@@ -1010,6 +1026,18 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(inner) = refused_inner {
         return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(inner))));
     }
+    if let Some(color) = verb.strip_prefix("choosing the color ") {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::ExpectRefusedColor(bare_name(color)),
+        )));
+    }
+    if let Some(n) = verb.strip_prefix("choosing X ") {
+        return Ok(Some(as_seat(
+            seat,
+            ScenarioCmd::ExpectRefusedX(n.trim().parse::<i64>()?),
+        )));
+    }
     if let Some(list) = verb.strip_prefix("targeting ") {
         return Ok(Some(as_seat(
             seat,
@@ -1062,6 +1090,9 @@ fn parse_step_kind_and_rest(
 }
 
 fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<ScenarioCmd> {
+    if let Some(step) = crate::game_steps::parse_game_step(kind, rest)? {
+        return Ok(ScenarioCmd::Game(step));
+    }
     // 1. Check specialized readable forms based on kind
     match kind {
         StepKind::Given => {
@@ -1472,6 +1503,11 @@ fn execute_test(rules_file: &RulesFile, test: &RulesTest) -> Result<TestStatus> 
     let script = Script {
         cards: rules_file.cards.iter().collect(),
         multifaces: rules_file.multifaces.iter().collect(),
+        interchangeable: rules_file
+            .interchangeable
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect(),
         steps: test.steps.iter().map(|s| &s.cmd).collect(),
     };
     let mut game = script.build_game(Vec::new())?;

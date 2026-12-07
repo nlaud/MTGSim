@@ -1,3 +1,4 @@
+use crate::filter::Filter;
 use crate::mana::{ManaColor, ManaCost};
 use crate::obj_ref::Value;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,12 @@ pub enum ManaProduction {
     },
     /// Mana of any color in the controller's commander's color identity (rule 903.4).
     CommanderColorIdentity { amount: Value, mode: ChoiceMode },
+    /// One mana of a type that the permanents matching the filter "could produce" (rules 106.5
+    /// and 106.7). With `any_type` the type may be colorless, else only a color.
+    CouldProduce { filter: Filter, any_type: bool },
+    /// One mana of either of the colors the player circled for this card when building the
+    /// deck (rule 207.5).
+    Circled,
 }
 
 impl ManaProduction {
@@ -57,4 +64,15 @@ impl ManaProduction {
     pub fn same_color(amount: Value, options: Vec<ManaColor>) -> Self {
         Self::flexible(amount, options, ChoiceMode::Same)
     }
+}
+
+/// A limit on how mana can be spent (rule 106.6).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum ManaRestriction {
+    /// "Spend this mana only to cast spells that match the filter."
+    CastSpells { filter: Filter },
+    /// "This mana can't be spent to cast spells that match the filter" (it may pay for anything else).
+    NotCastSpells { filter: Filter },
 }

@@ -1,0 +1,24 @@
+rule 123.4
+rule 123.9
+title An object with a sticker on it is stickered, and an art sticker only marks it
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {1}{G} Creature - Bear 1/1
+card "Test Art Rite" {0} Sorcery: Put an art sticker on a creature you own.
+card "Test Mark Rite" {0} Sorcery: Put a +1/+1 counter on target stickered creature.
+
+test "a stickered creature is a legal target and one without a sticker is not"
+    given seat 1 battlefield: Test Bear x1, Test Cub x1
+    and seat 1 hand: Test Art Rite x1, Test Mark Rite x1
+    and seat 1 stickers: art Moon
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Art Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    then seat 1 "Test Bear" has 1 stickers
+    and Test Bear is 2/2
+    and seat 1 is refused targeting seat 1 "Test Cub"
+    when seat 1 casts Test Mark Rite targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 +1/+1 counters

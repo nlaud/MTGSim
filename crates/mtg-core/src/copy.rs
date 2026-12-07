@@ -115,6 +115,8 @@ impl Game {
                     oracle_id: oracle_id.clone(),
                     face: face_state.current_face,
                 })),
+                interchangeable_key: chars.interchangeable_key,
+                granter: None,
                 back: None,
                 room: None,
             }
@@ -152,11 +154,13 @@ impl Game {
         for rec in &self.continuous_effects {
             if rec.modification.layer() == mtg_ir::Layer::Copy {
                 if let Some(ref filter) = rec.filter {
+                    let src_key = chars.name_key();
                     if crate::layers::chars_match_filter(
                         &chars,
                         group,
                         filter,
                         group.id,
+                        src_key.as_deref(),
                         chars.controller,
                         &self.battlefield.groups,
                     ) {
@@ -165,6 +169,8 @@ impl Game {
                             &rec.modification,
                             None,
                             None,
+                            Some(rec.source),
+                            Some(rec.controller),
                         );
                     }
                 } else if group.state.applied_effects.contains(&rec.id) {
@@ -173,6 +179,8 @@ impl Game {
                         &rec.modification,
                         None,
                         None,
+                        Some(rec.source),
+                        Some(rec.controller),
                     );
                 }
             }
@@ -187,7 +195,15 @@ impl Game {
             ObjectKind::Token(token) => token.mana_cost.clone(),
             _ => None,
         };
+        // An ability that names its granter keeps meaning that object on a copy (rule 201.5a).
+        let granter = chars
+            .abilities
+            .iter()
+            .zip(&chars.ability_granters)
+            .find_map(|(a, g)| g.filter(|_| crate::granter::names_granter(a)))
+            .map(|g| g.0);
         Some(mtg_ir::CopiableValues {
+            granter,
             name: chars.name,
             card_types: chars.card_types,
             supertypes: chars.supertypes,
@@ -198,6 +214,7 @@ impl Game {
             keywords: chars.keywords,
             abilities: chars.abilities,
             mana_cost,
+            interchangeable_key: chars.interchangeable_key,
         })
     }
 }

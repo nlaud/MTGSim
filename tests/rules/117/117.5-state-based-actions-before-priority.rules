@@ -1,0 +1,31 @@
+rule 117.5
+rule 117.2d
+rule 117.2a
+rule 117.2e
+title State-based actions happen before a player receives priority, triggers wait until a player would receive priority, and nobody has priority while something resolves
+
+card "Test Mountain" Land - Mountain
+card "Test Zap" {R} Instant: ~ deals 2 damage to any target.
+card "Test Cub" {R} Creature - Bear 2/2
+card "Test Watcher" {1} Enchantment: Whenever you cast a spell, you gain 1 life.
+
+test "a creature with lethal damage is gone before anyone receives priority again"
+    given seat 1 battlefield: Test Mountain x1, Test Cub x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 is asked to priority
+
+test "a triggered ability that triggers while a spell is cast waits on the stack until players pass"
+    given seat 1 battlefield: Test Mountain x1, Test Watcher x1
+    and seat 1 hand: Test Zap x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    then seat 1 life is 20
+    when all pass
+    then seat 1 life is 21
+    and seat 2 life is 18

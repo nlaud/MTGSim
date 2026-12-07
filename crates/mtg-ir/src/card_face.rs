@@ -178,10 +178,21 @@ impl CardFace {
     }
 
     pub fn colors(&self) -> Vec<crate::mana::Color> {
-        self.mana_cost
+        let mut colors = self
+            .mana_cost
             .as_ref()
             .map(|mc| mc.colors())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        for ab in &self.abilities {
+            if let Ability::ColorIndicator(ind) = ab {
+                for &c in ind {
+                    if !colors.contains(&c) {
+                        colors.push(c);
+                    }
+                }
+            }
+        }
+        colors
     }
 
     /// Whether this face has a static ability choosing a color before the game begins (rule 903.4b).

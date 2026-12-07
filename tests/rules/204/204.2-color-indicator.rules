@@ -1,0 +1,26 @@
+rule 204.2
+rule 202.2e
+title An object with a color indicator is each color the indicator shows
+
+card "Test Swamp" Land - Swamp
+card "Test Slay Green" {B} Instant: Destroy target green creature.
+card "Test Slay Blue" {B} Instant: Destroy target blue creature.
+card "Test Slay Colorless" {B} Instant: Destroy target colorless creature.
+card "Test Twin Dryad" Creature - Dryad 1/1: Color indicator: green and blue.
+card "Test Plain Construct" Artifact Creature - Construct 1/1
+
+test "an indicator with two colors makes the object both colors"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Green x1, Test Slay Blue x1
+    and seat 2 battlefield: Test Twin Dryad x1, Test Plain Construct x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Blue
+    then the legal targets for target 1 are seat 2 "Test Twin Dryad"
+
+test "an object without an indicator or colored symbols stays colorless"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Colorless x1
+    and seat 2 battlefield: Test Twin Dryad x1, Test Plain Construct x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Colorless
+    then the legal targets for target 1 are seat 2 "Test Plain Construct"

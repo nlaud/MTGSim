@@ -1,0 +1,49 @@
+rule 107.15
+rule 107.15a
+rule 107.15b
+title Saga chapter symbols represent triggered abilities on lore counter milestones
+
+card "Test Plains" Land - Plains
+card "Test Chronicle" {1}{W} Enchantment - Saga: I, II - You gain 2 life.\nIII - Draw a card.
+card "Test Annal" {1}{W} Enchantment - Saga: I - You gain 1 life.\nII - You gain 2 life.\nIII - You gain 4 life.
+
+test "a chapter symbol alone before its effect is a chapter, not a flavor word"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Annal x1
+    and seat 1 library: Test Plains x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Annal
+    and all pass
+    then Test Annal has 1 lore counters
+    when all pass
+    then seat 1 life is 21
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 23
+    and Test Annal has 2 lore counters
+    given turn 5 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 27
+    and seat 1 graveyard has Test Annal
+
+test "chapter symbols trigger as lore counters reach each chapter number"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Chronicle x1
+    and seat 1 library: Test Plains x5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Chronicle
+    and all pass
+    then seat 1 life is 22
+    and Test Chronicle has 1 lore counters
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 24
+    and Test Chronicle has 2 lore counters
+    given turn 5 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 graveyard has Test Chronicle
+    and seat 1 hand has Test Plains x2

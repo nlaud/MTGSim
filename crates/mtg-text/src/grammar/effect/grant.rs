@@ -8,11 +8,19 @@ use crate::tokenize::Token;
 
 /// The rules text of a predefined token's ability (rule 111.10), `None` for a token whose
 /// ability this game cannot express.
-pub(crate) fn predefined_token_ability(name: &str) -> Option<&'static str> {
+pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'static str]> {
     match name {
-        "treasure" => Some("{T}, Sacrifice ~: Add one mana of any color."),
-        "food" => Some("{2}, {T}, Sacrifice ~: You gain 3 life."),
-        "clue" => Some("{2}, Sacrifice ~: Draw a card."),
+        "treasure" => Some(&["{T}, Sacrifice ~: Add one mana of any color."]),
+        "food" => Some(&["{2}, {T}, Sacrifice ~: You gain 3 life."]),
+        "clue" => Some(&["{2}, Sacrifice ~: Draw a card."]),
+        "mutagen" => Some(&[
+            "{1}, {T}, Sacrifice ~: Put a +1/+1 counter on target creature. Activate only as a sorcery.",
+        ]),
+        "gold" => Some(&["Sacrifice ~: Add one mana of any color."]),
+        "heartwood" => Some(&["{T}: Add {R} or {G}."]),
+        "blood" => Some(&["{1}, {T}, Discard a card, Sacrifice ~: Draw a card."]),
+        "powerstone" => Some(&["{T}: Add {C}. Spend this mana only on artifact spells."]),
+        "vibranium" => Some(&["{T}: Add {C}. Spend this mana only on artifact spells."]),
         _ => None,
     }
 }

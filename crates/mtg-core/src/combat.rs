@@ -900,7 +900,9 @@ impl Game {
             match evt.target {
                 CombatDamageTarget::Player(seat) => {
                     if !self.players[seat].lost {
-                        self.players[seat].life -= &evt.amount;
+                        if !self.player_cant_lose_life(seat) {
+                            self.players[seat].life -= &evt.amount;
+                        }
                         self.record_commander_damage(evt.source, seat, &evt.amount);
                     }
                 }

@@ -1,0 +1,43 @@
+rule 123.5
+title Stickers stay on an object that moves to a public zone and are lost in a hidden zone
+
+card "Test Bear" {0} Creature - Bear 2/2
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Raise" {0} Sorcery: Return target creature card with mana value 0 from your graveyard to the battlefield.
+card "Test Recall" {0} Sorcery: Return target creature card with mana value 0 from your graveyard to your hand.
+
+test "the sticker is still there after the creature dies and comes back"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1, Test Doom x1, Test Raise x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Raise targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 "Test Bear" has 1 stickers
+    and Test Bear is 5/5
+
+test "the sticker is gone after the card goes from the graveyard to its owner's hand and is cast again"
+    given seat 1 battlefield: Test Bear x1
+    and seat 1 hand: Test Power Rite x1, Test Doom x1, Test Recall x1
+    and seat 1 stickers: pt 5/5
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Doom targeting seat 1 "Test Bear"
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    when seat 1 casts Test Recall targeting seat 1 "Test Bear"
+    and all pass
+    and seat 1 casts Test Bear
+    and all pass
+    then seat 1 "Test Bear" has 0 stickers
+    and Test Bear is 2/2

@@ -27,6 +27,11 @@ pub struct ObjectViewState {
     pub face_down: bool,
     pub summoning_sick: bool,
     pub counters: BTreeMap<CounterKind, Qty>,
+    #[serde(default)]
+    pub stickers: Vec<crate::object::PlacedSticker>,
+    /// The name the object has now, when stickers change it (rule 123.6).
+    #[serde(default)]
+    pub sticker_name: Option<String>,
     pub marked_damage: i32,
     pub effective_power: Option<i32>,
     pub effective_toughness: Option<i32>,
@@ -175,6 +180,14 @@ impl GroupView {
                             && !c.keywords.contains(&mtg_ir::keyword::KeywordId::Haste)
                     }),
                 counters: g.state.counters.clone(),
+                stickers: g.state.stickers.clone(),
+                sticker_name: chars
+                    .filter(|_| {
+                        g.state.stickers.iter().any(|s| {
+                            matches!(s.sticker.kind, mtg_ir::sticker::StickerKind::Name(_))
+                        })
+                    })
+                    .map(|c| c.name.clone()),
                 marked_damage: g.state.marked_damage,
                 effective_power: chars.and_then(|c| c.power),
                 effective_toughness: chars.and_then(|c| c.toughness),
@@ -225,6 +238,25 @@ impl GroupView {
     }
 }
 
+impl Game {
+    /// The cards of a hand that every player may see: those revealed from the opening hand until
+    /// the first turn begins (rule 103.6b) and those revealed as they were drawn (rule 121.9).
+    fn revealed_hand_cards(&self, p: &crate::game::PlayerState) -> Option<Vec<GroupView>> {
+        let opening = self.stage == crate::game::GameStage::Mulligan;
+        let shown: Vec<GroupView> = p
+            .hand
+            .groups
+            .iter()
+            .filter(|g| {
+                (opening && p.revealed_opening_cards.contains(&g.id))
+                    || p.revealed_draw_cards.contains(&g.id)
+            })
+            .map(GroupView::from_group)
+            .collect();
+        (!shown.is_empty()).then_some(shown)
+    }
+}
+
 /// A player's state visible from a specific seat.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -252,9 +284,14 @@ pub struct PlayerSeatView {
     /// The player who controls this player during the turn that is under way (rule 724.1).
     #[serde(default)]
     pub controlled_by: Option<usize>,
-    /// The rad counters this player has (rule 729.1).
-    #[serde(default)]
-    pub rad_counters: u32,
+    /// Counters on this player, such as poison, energy and rad counters (rule 122.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counters: Option<std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>>,
+    /// Cards revealed from this player's opening hand until the first turn begins (rule 103.6b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub revealed_opening_hand: Option<Vec<GroupView>>,
 }
 
 /// Complete game view visible to a single seat (with hidden info masked).
@@ -355,9 +392,14 @@ pub struct PlayerFullView {
     /// The player who controls this player during the turn that is under way (rule 724.1).
     #[serde(default)]
     pub controlled_by: Option<usize>,
-    /// The rad counters this player has (rule 729.1).
-    #[serde(default)]
-    pub rad_counters: u32,
+    /// Counters on this player, such as poison, energy and rad counters (rule 122.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub counters: Option<std::collections::BTreeMap<mtg_ir::obj_ref::CounterKind, Qty>>,
+    /// Cards revealed from this player's opening hand until the first turn begins (rule 103.6b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub revealed_opening_hand: Option<Vec<GroupView>>,
 }
 
 /// The characteristics one permanent has now, after every continuous effect (rule 613): the
@@ -477,7 +519,8 @@ impl Game {
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
-                rad_counters: p.rad_counters,
+                counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
+                revealed_opening_hand: self.revealed_hand_cards(p),
             })
             .collect();
 
@@ -602,7 +645,8 @@ impl Game {
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
-                rad_counters: p.rad_counters,
+                counters: (!p.counters.is_empty()).then(|| p.counters.clone()),
+                revealed_opening_hand: self.revealed_hand_cards(p),
             })
             .collect();
 
@@ -794,6 +838,9 @@ impl Game {
                     )
                 }
             }
+            LogEvent::Reveal { seat, card_id } => {
+                format!("Seat {} reveals {}", seat + 1, self.card_name(card_id))
+            }
             LogEvent::Discard { seat, card_ids } => {
                 let names: Vec<_> = card_ids.iter().map(|id| self.card_name(id)).collect();
                 format!("Seat {} discards {}", seat + 1, names.join(", "))
@@ -903,7 +950,9 @@ impl Game {
             decks: self.decks.clone(),
             commanders: self.commanders.clone(),
             companions: self.companions.clone(),
-            outside: self.outside.clone(),
+            sideboards: self.sideboards.clone(),
+            stickers: self.stickers.clone(),
+            circles: self.circles.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),
         }

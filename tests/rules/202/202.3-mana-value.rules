@@ -1,0 +1,72 @@
+rule 202.3
+rule 202.3a
+rule 202.3e
+rule 202.3f
+rule 202.3g
+rule 202.4
+title The mana value is the total amount of mana in the cost
+
+card "Test Swamp" Land - Swamp
+card "Test Slay Zero" {B} Instant: Destroy target creature with mana value 0.
+card "Test Slay One" {B} Instant: Destroy target creature with mana value 1.
+card "Test Slay Four" {B} Instant: Destroy target creature with mana value 4.
+card "Test Slay Two" {B} Instant: Destroy target creature with mana value 2.
+card "Test Slay Five" {B} Instant: Destroy target creature with mana value 5.
+card "Test Slay Six" {B} Instant: Destroy target creature with mana value 6.
+card "Test Blank Token Maker" Creature - Golem 1/1
+card "Test Colored Brute" {2}{R}{G} Creature - Brute 3/3
+card "Test Hybrid Elf" {R/G}{R/G} Creature - Elf 1/1
+card "Test Big Hybrid" {R/G}{R/G}{R/G}{W/U} Creature - Elf 1/1
+card "Test Phyrexian Wisp" {1}{U/P} Creature - Wisp 1/1
+card "Test X Beast" {X}{G} Creature - Beast 1/1
+card "Test Costly Rite" {1} Sorcery: As an additional cost to cast this spell, pay 2 life.\nYou gain 1 life.
+card "Test Hush" {U} Instant: Counter target spell with mana value 3.
+card "Test Island" Land - Island
+
+test "an object with no mana cost has mana value 0"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Zero x1
+    and seat 2 battlefield: Test Blank Token Maker x1, Test Colored Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Zero
+    then the legal targets for target 1 are seat 2 "Test Blank Token Maker"
+
+test "the mana value counts all the mana of every color and the generic part"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Four x1
+    and seat 2 battlefield: Test Blank Token Maker x1, Test Colored Brute x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Four
+    then the legal targets for target 1 are seat 2 "Test Colored Brute"
+
+test "a hybrid symbol counts as its largest part"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Two x1, Test Slay Four x1
+    and seat 2 battlefield: Test Hybrid Elf x1, Test Big Hybrid x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Four
+    then the legal targets for target 1 are seat 2 "Test Big Hybrid"
+
+test "a two color hybrid symbol counts as one"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Two x1
+    and seat 2 battlefield: Test Hybrid Elf x1, Test Big Hybrid x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Two
+    then the legal targets for target 1 are seat 2 "Test Hybrid Elf"
+
+test "a Phyrexian symbol counts as one"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Two x1
+    and seat 2 battlefield: Test Phyrexian Wisp x1, Test Hybrid Elf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Two
+    then the legal targets for target 1 are seat 2 "Test Phyrexian Wisp", seat 2 "Test Hybrid Elf"
+
+test "X counts as zero off the stack"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay One x1
+    and seat 2 battlefield: Test X Beast x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay One
+    then the legal targets for target 1 are seat 2 "Test X Beast"

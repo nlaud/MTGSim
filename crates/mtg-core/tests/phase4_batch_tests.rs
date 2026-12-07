@@ -65,6 +65,8 @@ fn token_effect() -> Effect {
         keywords: vec![],
         abilities: vec![],
         player: PlayerRef::You,
+        name: None,
+        supertypes: Vec::new(),
     }
 }
 

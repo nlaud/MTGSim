@@ -8,6 +8,7 @@ pub mod copiable;
 pub mod cost;
 pub mod effect;
 pub mod filter;
+pub mod interchangeable;
 pub mod keyword;
 pub mod layout;
 pub mod mana;
@@ -17,11 +18,14 @@ pub mod obj_ref;
 pub mod player_stat;
 pub mod qty;
 pub mod replacement;
+pub mod sticker;
 pub mod target;
 pub mod trigger;
 pub mod zone;
 
-pub use ability::{Ability, ActivationRestriction, StaticAbility};
+pub use ability::{
+    Ability, ActivationRestriction, OpeningHandAbility, SpecialAction, StaticAbility,
+};
 pub use card_face::{CardFace, DungeonRoom};
 pub use card_type::{
     BASIC_LAND_TYPES, CardType, OUTLAW_SUBTYPES, SuperType, basic_land_mana_ability, is_outlaw,

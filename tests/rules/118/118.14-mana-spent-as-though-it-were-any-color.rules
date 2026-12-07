@@ -1,0 +1,28 @@
+rule 118.14
+title Mana may be spent as though it were mana of any color
+
+card "Test Swamp" Land - Swamp
+card "Test Prism" {1} Artifact: You can spend mana as though it were mana of any color.
+card "Test Red Bolt" {R}{R} Instant: ~ deals 2 damage to any target.
+
+test "without the effect the mana color matters"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Red Bolt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Red Bolt
+
+test "with the effect any mana pays a colored cost"
+    given seat 1 battlefield: Test Swamp x2, Test Prism x1
+    and seat 1 hand: Test Red Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Red Bolt targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "the effect works only for its controller"
+    given seat 2 battlefield: Test Prism x1
+    and seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Red Bolt x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Red Bolt

@@ -225,6 +225,23 @@ describe('PassPriorityControl', () => {
     expect(onKeep).toHaveBeenCalledOnce();
   });
 
+  it('shows Done in place of Pass priority for opening-hand actions, and confirms on Space', () => {
+    const onDone = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        openingHand={{ count: 1, onDone }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Pass priority' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done opening-hand actions' }));
+    expect(onDone).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
   it('confirms a choice of cards in place of Pass priority', () => {
     const confirm = vi.fn();
     const { rerender } = render(
@@ -263,6 +280,23 @@ describe('PassPriorityControl', () => {
     expect(
       screen.getByText('Choose target (2/2): a creature controlled by Seat 3'),
     ).toBeInTheDocument();
+  });
+
+  it('lets the player stop choosing "up to" targets', () => {
+    const done = vi.fn();
+    render(
+      <PassPriorityControl
+        priorityPlayerName={null}
+        canPass={false}
+        onPass={vi.fn()}
+        isTargeting
+        onDoneTargets={done}
+        targetCount={0}
+        totalTargets={1}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /No target/ }));
+    expect(done).toHaveBeenCalledOnce();
   });
 
   it('shows the rules text of the spell or ability that asks for targets', () => {

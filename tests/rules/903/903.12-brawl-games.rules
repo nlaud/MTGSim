@@ -46,7 +46,9 @@ test "a multiplayer Brawl game starts at 30 life"
 
 test "the first mulligan of a two-player Brawl game puts no card on the bottom"
     given option format brawl
-    and option mulligan_deck Test Forest
+    and seat 1 library: Test Forest x40
+    and seat 2 library: Test Forest x40
+    given the opening hands of 7 cards are dealt
     when seat 1 takes a mulligan
     and seat 2 keeps the hand
     and seat 1 keeps the hand
@@ -54,13 +56,14 @@ test "the first mulligan of a two-player Brawl game puts no card on the bottom"
 
 test "the free mulligan does not count toward the number of mulligans allowed"
     given option format brawl
-    and option mulligan_deck Test Forest
-    and option starting_hand_size 1
+    and seat 1 library: Test Forest x40
+    and seat 2 library: Test Forest x40
+    given the opening hands of 1 card are dealt
     when seat 1 takes a mulligan
     and seat 2 keeps the hand
     and seat 1 takes a mulligan
     and seat 1 keeps the hand
-    and seat 1 puts 1 card on the bottom
+    and seat 1 puts Test Forest on the bottom
     then seat 1 hand has Test Forest x0
 
 test "a commander that dealt 22 combat damage does not make a Brawl player lose"

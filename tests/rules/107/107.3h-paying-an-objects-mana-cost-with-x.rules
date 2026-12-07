@@ -1,0 +1,45 @@
+rule 107.3h
+title Paying an object's mana cost with X treats X as zero unless it is a spell on the stack
+
+card "Test Forest" Land - Forest
+card "Test Mountain" Land - Mountain
+card "Test Island" Land - Island
+card "Test Upkeep Relic" {X}{G} Artifact: At the beginning of your upkeep, sacrifice ~ unless you pay ~'s mana cost.
+card "Test X Bolt" {X}{R} Instant: ~ deals X damage to target player.
+card "Test Tax Counter" {U} Instant: Counter target spell unless you pay that spell's mana cost.
+
+test "paying a permanent's mana cost treats X in it as zero"
+    given seat 1 battlefield: Test Forest x1, Test Upkeep Relic x1
+    given turn 1 upkeep, seat 1
+    when all pass
+    and seat 1 pays the cost
+    and all pass
+    then seat 1 battlefield has Test Upkeep Relic
+    and Test Forest is tapped
+
+test "paying a spell on the stack's mana cost cannot ignore the X chosen for it"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test X Bolt x1
+    and seat 2 battlefield: Test Island x1, Test Mountain x1
+    and seat 2 hand: Test Tax Counter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Bolt x 2 targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Tax Counter targeting seat 1 "Test X Bolt"
+    and all pass
+    then seat 1 graveyard has Test X Bolt
+    and seat 2 life is 20
+
+test "paying a spell on the stack's mana cost spends the chosen X"
+    given seat 1 battlefield: Test Mountain x3
+    and seat 1 hand: Test X Bolt x1
+    and seat 2 battlefield: Test Island x1, Test Mountain x3
+    and seat 2 hand: Test Tax Counter x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test X Bolt x 2 targeting seat 2
+    and seat 1 passes priority
+    and seat 2 casts Test Tax Counter targeting seat 1 "Test X Bolt"
+    and all pass
+    and seat 2 pays the cost
+    and all pass
+    then seat 2 life is 18

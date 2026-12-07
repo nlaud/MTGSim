@@ -84,6 +84,23 @@ pub enum PendingEvent {
         count: Qty,
         qty: Qty,
     },
+    /// A mana ability resolves and adds mana (rules 106.6a and 106.12b).
+    ManaProduced {
+        seat: usize,
+        source: GroupId,
+        /// How many permanents were tapped for it; none when the cost has no tap symbol.
+        tapped: Qty,
+        mana: Vec<ProducedMana>,
+        snow: Qty,
+    },
+}
+
+/// Mana that a mana ability adds, with the limit on how it can be spent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProducedMana {
+    pub color: mtg_ir::mana::ManaColor,
+    pub qty: Qty,
+    pub restriction: Option<mtg_ir::mana_production::ManaRestriction>,
 }
 
 impl PendingEvent {
@@ -108,6 +125,7 @@ impl PendingEvent {
             Self::CreateTokens { seat, .. } => *seat,
             Self::LifeGain { player, .. } => *player,
             Self::PutCounters { controller, .. } => *controller,
+            Self::ManaProduced { seat, .. } => *seat,
         }
     }
 
@@ -149,6 +167,7 @@ impl PendingEvent {
                     source: *source,
                     target: *target,
                     amount: amount.clone(),
+                    excess: Qty::ZERO,
                 },
                 qty: Qty::ONE,
             },
@@ -183,6 +202,18 @@ impl PendingEvent {
                     count: count.clone(),
                 },
                 qty: qty.clone(),
+            },
+            Self::ManaProduced {
+                seat,
+                source,
+                tapped,
+                ..
+            } => GameEvent {
+                kind: GameEventKind::TappedForMana {
+                    object: *source,
+                    player: *seat,
+                },
+                qty: tapped.clone(),
             },
         }
     }
@@ -243,7 +274,7 @@ pub fn collect_active_replacement_effects(
                     }
                     records.push(ReplacementEffectRecord {
                         // Each ability of a permanent has an id of its own.
-                        id: 10_000_000 + group.id.0 * 1000 + ab_index as u64,
+                        id: STATIC_REPLACEMENT_IDS + group.id.0 * 1000 + ab_index as u64,
                         source: group.id,
                         source_name: chars.name.clone(),
                         controller: chars.controller,
@@ -258,6 +289,50 @@ pub fn collect_active_replacement_effects(
 
     records
 }
+
+/// How often a replacement effect can apply to one event: once for each permanent of the pile
+/// that has it, as each of them has an effect of its own (rule 614.5). An effect about its own
+/// permanent, or one that changes nothing more the second time, applies once.
+pub(crate) fn replacement_copies(game: &Game, rec: &ReplacementEffectRecord) -> usize {
+    let about_itself = |filter: &Option<Filter>| matches!(filter, Some(Filter::SelfRef));
+    let stacks = !rec.effect.is_self
+        && match &rec.effect.kind {
+            ReplacementKind::EntersWithCounters { filter, .. } => {
+                filter.is_some() && !about_itself(filter)
+            }
+            ReplacementKind::Damage {
+                source_filter,
+                target_filter,
+                ..
+            } => {
+                !about_itself(source_filter)
+                    && !matches!(
+                        target_filter,
+                        Some(DamageTargetFilter::Creature(Some(Filter::SelfRef)))
+                    )
+            }
+            ReplacementKind::TokenCreation { .. }
+            | ReplacementKind::LifeGain { .. }
+            | ReplacementKind::Counters { .. }
+            | ReplacementKind::DieRoll { .. }
+            | ReplacementKind::ManaProduction { .. } => true,
+            _ => false,
+        };
+    if !stacks || rec.id < STATIC_REPLACEMENT_IDS {
+        return 1;
+    }
+    game.battlefield
+        .find(rec.source)
+        .map_or(1, |g| g.copies() as usize)
+        .min(MAX_REPLACEMENT_COPIES)
+}
+
+/// Most copies of one replacement effect that apply to an event. They apply one at a time, so a
+/// pile of millions would never finish.
+const MAX_REPLACEMENT_COPIES: usize = 1024;
+
+/// The ids of effects that come from static abilities start here.
+const STATIC_REPLACEMENT_IDS: u64 = 10_000_000;
 
 /// Checks whether damage prevention is disabled by Rule 615.12 ("Damage can't be prevented").
 pub fn is_damage_prevention_disabled(game: &Game) -> bool {
@@ -322,14 +397,7 @@ pub fn replacement_applies_to_event(
                     // The permanent enters under the control the event says (rule 614.12).
                     let mut chars = game.compute_characteristics(g);
                     chars.controller = *controller;
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        g,
-                        f,
-                        rec.source,
-                        rec.controller,
-                        &game.battlefield.groups,
-                    )
+                    game.chars_match(&chars, g, f, rec.source, rec.controller)
                 } else {
                     false
                 }
@@ -354,14 +422,7 @@ pub fn replacement_applies_to_event(
                     // The permanent enters under the control the event says (rule 614.12).
                     let mut chars = game.compute_characteristics(g);
                     chars.controller = *controller;
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        g,
-                        f,
-                        rec.source,
-                        rec.controller,
-                        &game.battlefield.groups,
-                    )
+                    game.chars_match(&chars, g, f, rec.source, rec.controller)
                 } else {
                     false
                 }
@@ -382,14 +443,7 @@ pub fn replacement_applies_to_event(
                 Some(f) => game.battlefield.find(*object).is_some_and(|g| {
                     let mut chars = game.compute_characteristics(g);
                     chars.controller = *controller;
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        g,
-                        f,
-                        rec.source,
-                        rec.controller,
-                        &game.battlefield.groups,
-                    )
+                    game.chars_match(&chars, g, f, rec.source, rec.controller)
                 }),
                 None => true,
             }
@@ -428,15 +482,7 @@ pub fn replacement_applies_to_event(
                 false
             } else if let Some(f) = filter {
                 if let Some(g) = game.battlefield.find(*object) {
-                    let chars = game.compute_characteristics(g);
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        g,
-                        f,
-                        rec.source,
-                        rec.controller,
-                        &game.battlefield.groups,
-                    )
+                    game.matches_static_ability_filter(g, f, rec.source, rec.controller)
                 } else if let Some(snap) = game
                     .snapshot_object(*object, *ev_from)
                     .or_else(|| game.lki.get(*object).cloned())
@@ -534,14 +580,7 @@ pub fn replacement_applies_to_event(
                     .or_else(|| game.stack.find(*source))
                 {
                     let chars = game.compute_characteristics(src_g);
-                    if !crate::layers::chars_match_filter(
-                        &chars,
-                        src_g,
-                        f,
-                        rec.source,
-                        rec.controller,
-                        &game.battlefield.groups,
-                    ) {
+                    if !game.chars_match(&chars, src_g, f, rec.source, rec.controller) {
                         return false;
                     }
                 } else {
@@ -561,14 +600,7 @@ pub fn replacement_applies_to_event(
                                 return false;
                             }
                             if let Some(f) = opt_filter {
-                                crate::layers::chars_match_filter(
-                                    &chars,
-                                    g,
-                                    f,
-                                    rec.source,
-                                    rec.controller,
-                                    &game.battlefield.groups,
-                                )
+                                game.matches_static_ability_filter(g, f, rec.source, rec.controller)
                             } else {
                                 true
                             }
@@ -620,6 +652,23 @@ pub fn replacement_applies_to_event(
                 ..
             },
         ) => !counters.is_empty() && player_matches(rec.controller, player, *controller),
+        (
+            ReplacementKind::ManaProduction { player, filter, .. },
+            PendingEvent::ManaProduced {
+                seat,
+                source,
+                tapped,
+                ..
+            },
+        ) => {
+            tapped.is_positive()
+                && player_matches(rec.controller, player, *seat)
+                && filter.as_ref().is_none_or(|f| {
+                    game.battlefield
+                        .find(*source)
+                        .is_some_and(|g| game.state_matches_filter(&g.state, f, rec.controller))
+                })
+        }
         _ => false,
     }
 }
@@ -687,6 +736,7 @@ fn describe_replacement(kind: &ReplacementKind) -> String {
         },
         ReplacementKind::DamageCantBePrevented => "The damage can't be prevented".into(),
         ReplacementKind::TokenCreation { .. } => "More tokens are created".into(),
+        ReplacementKind::ManaProduction { .. } => "More mana is produced".into(),
         ReplacementKind::LifeGain { .. } => "The life gained changes".into(),
         ReplacementKind::Counters { .. } => "The number of counters changes".into(),
         ReplacementKind::CantHappen { .. } => "Something can't happen".into(),
@@ -790,6 +840,8 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                     one_shot: true,
                     until_end_of_turn: true,
                     object: snapshot,
+                    x_value: None,
+                    granter: None,
                 });
             }
             let owner = match *to {
@@ -815,10 +867,17 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
         (
             ReplacementKind::Draw { action, .. },
             PendingEvent::Draw {
-                action: ev_action, ..
+                action: ev_action,
+                count,
+                ..
             },
         ) => {
-            *ev_action = Some(*action);
+            // A draw of several cards changes as a whole, before the single draws (rule 121.2a).
+            if *action == DrawReplacementAction::OneMoreCard {
+                *count += 1;
+            } else {
+                *ev_action = Some(*action);
+            }
         }
         (
             ReplacementKind::Damage { modification, .. },
@@ -949,6 +1008,17 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                 *n = change_counter_count(n, *modification);
             }
         }
+        (
+            ReplacementKind::ManaProduction { multiplier, .. },
+            PendingEvent::ManaProduced { mana, snow, .. },
+        ) => {
+            // Any limit on the mana applies to all of it (rule 106.6a).
+            let times = Qty::from(i64::from(*multiplier));
+            for m in mana.iter_mut() {
+                m.qty = m.qty.clone() * times.clone();
+            }
+            *snow = snow.clone() * times;
+        }
         (ReplacementKind::LifeGain { modification, .. }, PendingEvent::LifeGain { amount, .. }) => {
             match modification {
                 LifeGainModification::Add(val) => {
@@ -980,7 +1050,9 @@ pub fn apply_replacement_chain(
         let candidates: Vec<ReplacementEffectRecord> = active
             .into_iter()
             .filter(|r| {
-                !applied_ids.contains(&r.id) && replacement_applies_to_event(game, r, &event)
+                let applied = applied_ids.iter().filter(|id| **id == r.id).count();
+                applied < replacement_copies(game, r)
+                    && replacement_applies_to_event(game, r, &event)
             })
             .collect();
 
@@ -1077,7 +1149,7 @@ impl Game {
     pub fn apply_and_execute_event(&mut self, event: PendingEvent) {
         // An event that can't happen is not replaced either (rule 614.17c).
         if let PendingEvent::LifeGain { player, .. } = &event
-            && self.event_is_prohibited(mtg_ir::replacement::ProhibitedEvent::GainLife, *player)
+            && self.player_cant_gain_life(*player)
         {
             return;
         }
@@ -1100,7 +1172,7 @@ impl Game {
         }
     }
 
-    /// Whether a "can't" effect stops this player from gaining life or paying life (rule 614.17).
+    /// Whether a "can't" effect stops this player from paying life (rule 614.17).
     pub(crate) fn event_is_prohibited(
         &self,
         event: mtg_ir::replacement::ProhibitedEvent,
@@ -1138,7 +1210,24 @@ impl Game {
     }
 
     /// Executes an event after all applicable replacement effects have been applied.
-    pub fn execute_final_event(&mut self, event: PendingEvent) {
+    pub fn execute_final_event(&mut self, mut event: PendingEvent) {
+        // A permanent with a finality counter is exiled instead of going to a graveyard
+        // (rule 122.1h).
+        if let PendingEvent::ZoneChange {
+            object,
+            from: ZoneId::Battlefield,
+            to: to @ ZoneId::Graveyard(_),
+            ..
+        } = &mut event
+            && self.battlefield.find(*object).is_some_and(|g| {
+                g.state
+                    .counters
+                    .get(&CounterKind::Finality)
+                    .is_some_and(|q| q.is_positive())
+            })
+        {
+            *to = ZoneId::Exile;
+        }
         // A commander that would go to a hand or library may go to the command zone instead
         // (rule 903.9b), which its owner chooses first.
         let event = self.astrotorium_redirect(event);
@@ -1186,6 +1275,11 @@ impl Game {
                     });
                 }
                 for (counter_kind, count) in counters {
+                    if self.permanent_blocks_counters(object, counter_kind) {
+                        continue;
+                    }
+                    let count =
+                        &count * &Qty::from(self.counters_put_factor(controller, counter_kind));
                     self.modify_battlefield_state(object, &pile, |state| {
                         let cur = state
                             .counters
@@ -1276,7 +1370,13 @@ impl Game {
                     let permanent_spell_resolves =
                         from == ZoneId::Stack && to == ZoneId::Battlefield;
                     if !permanent_spell_resolves && !enters_melded {
+                        // Stickers stay on an object that moves to a public zone, and are lost
+                        // in a hidden zone (rule 123.5).
+                        let stickers = std::mem::take(&mut group.state.stickers);
                         group.state.become_new_object();
+                        if !matches!(to, ZoneId::Hand(_) | ZoneId::Library(_)) {
+                            group.state.stickers = stickers;
+                        }
                     }
                     let mut landed: Option<GroupId> = None;
                     let mut saga_entered: Option<GroupId> = None;
@@ -1322,6 +1422,9 @@ impl Game {
                             // An effect may say under whose control the card enters.
                             if let Some(seat) = self.entering_controller.take() {
                                 group.state.controller = crate::object::PlayerId(seat);
+                            }
+                            if let Some(c) = self.entering_controller.take() {
+                                group.state.controller = crate::object::PlayerId(c);
                             }
                             let ctrl = group.state.controller.0;
                             // Rule 400.4a: an instant or sorcery card that would enter the
@@ -1417,6 +1520,7 @@ impl Game {
                 Some(DrawReplacementAction::Skip) => {
                     // Draw skipped
                 }
+                Some(DrawReplacementAction::OneMoreCard) => self.raw_draw_cards(player, count + 1),
                 Some(DrawReplacementAction::ExileTopCard) => {
                     let mut next_gid = self.next_group_id;
                     let cards = self.players[player].library.pop_top(count, || {
@@ -1447,7 +1551,10 @@ impl Game {
                     }
                     match target {
                         TargetChoice::Player(p) => {
-                            self.players[p.0].life -= &amount;
+                            // A player who can't lose life is still dealt the damage (rule 119.8).
+                            if !self.player_cant_lose_life(p.0) {
+                                self.players[p.0].life -= &amount;
+                            }
                             if is_combat {
                                 self.record_commander_damage(source, p.0, &amount);
                             }
@@ -1456,12 +1563,14 @@ impl Game {
                                     source,
                                     target,
                                     amount,
+                                    excess: Qty::ZERO,
                                 },
                                 qty: Qty::ONE,
                             });
                         }
                         TargetChoice::Object(gid) => {
                             let dmg = amount.to_i64().unwrap_or(0) as i32;
+                            let excess = self.excess_over_lethal(&target, &amount);
                             let (is_planeswalker, is_battle) = self
                                 .battlefield
                                 .find(gid)
@@ -1510,6 +1619,7 @@ impl Game {
                                         source,
                                         target,
                                         amount,
+                                        excess,
                                     },
                                     qty,
                                 });
@@ -1555,6 +1665,10 @@ impl Game {
                     qty,
                 });
             }
+            // Counters that can't be put on the permanent are not put on it (rule 113.6i).
+            PendingEvent::PutCounters {
+                object, counter, ..
+            } if self.permanent_blocks_counters(object, counter) => {}
             PendingEvent::PutCounters {
                 object,
                 counter,
@@ -1592,6 +1706,31 @@ impl Game {
                             count,
                         },
                         qty,
+                    });
+                }
+            }
+            PendingEvent::ManaProduced {
+                seat,
+                source,
+                tapped,
+                mana,
+                snow,
+            } => {
+                let pool = &mut self.players[seat].mana_pool;
+                for m in &mana {
+                    match &m.restriction {
+                        Some(r) => pool.add_restricted(m.color, &m.qty, r),
+                        None => pool.add(m.color, &m.qty),
+                    }
+                }
+                pool.snow += &snow;
+                if tapped.is_positive() && !mana.is_empty() {
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::TappedForMana {
+                            object: source,
+                            player: seat,
+                        },
+                        qty: tapped,
                     });
                 }
             }
@@ -1655,6 +1794,13 @@ impl Game {
                     .map_or(0, |g| g.state.controller.0);
                 self.eval_player_stat(stat, player, controller)
             }
+            Value::CardsInHand => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.players[controller].hand.total_count()
+            }
             Value::GreatestPower(filter) => {
                 let controller = self
                     .battlefield
@@ -1679,6 +1825,14 @@ impl Game {
                 let diff = &self.eval_enters_count(a, object) - &self.eval_enters_count(b, object);
                 if diff < Qty::ZERO { Qty::ZERO } else { diff }
             }
+            Value::ColorPairs(filter) => {
+                let controller = self
+                    .battlefield
+                    .find(object)
+                    .map_or(0, |g| g.state.controller.0);
+                self.count_color_pairs(filter, controller, object)
+            }
+            Value::ExcessDamage | Value::StickerStat(_) => Qty::ZERO,
             Value::ChosenAmount => Qty::ZERO,
             Value::EventAmount
             | Value::Property { .. }
@@ -1996,17 +2150,7 @@ impl Game {
             .iter()
             .filter(|g| g.id != entering)
             .filter(|g| match filter {
-                Some(f) => {
-                    let chars = self.compute_characteristics(g);
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        g,
-                        f,
-                        g.id,
-                        controller,
-                        &self.battlefield.groups,
-                    )
-                }
+                Some(f) => self.matches_filter_static(g, f, controller),
                 None => true,
             })
             .map(|g| g.id)
@@ -2183,6 +2327,8 @@ impl Game {
                         trigger_context: Default::default(),
                         qty: Qty::ONE,
                         ordered: false,
+                        x_value: None,
+                        granter: None,
                     });
                 }
             }
@@ -2260,14 +2406,7 @@ impl Game {
                 None => true,
                 Some(f) => {
                     let chars = self.compute_characteristics(group);
-                    crate::layers::chars_match_filter(
-                        &chars,
-                        group,
-                        f,
-                        group.id,
-                        chars.controller,
-                        &self.battlefield.groups,
-                    )
+                    self.chars_match(&chars, group, f, group.id, chars.controller)
                 }
             };
             if matches {

@@ -79,6 +79,7 @@ fn test_catalog() -> Arc<SimpleCatalog> {
                             filter: TargetFilter::AnyTarget,
                             count: 1,
                             chooser: Default::default(),
+                            up_to: false,
                         }),
                         amount: Value::Fixed(Qty::from(2)),
                     }],

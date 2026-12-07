@@ -1,0 +1,31 @@
+rule 122.6a
+title An object that enters with counters has them put on by its controller
+
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Cub" {0} Creature - Bear 1/1: ~ enters with two +1/+1 counters on it.
+card "Test Mirror" {2} Enchantment: If you would put one or more +1/+1 counters on a permanent, put twice that many instead.
+card "Test Brew" {0} Sorcery: Put a +1/+1 counter on target creature.
+
+test "counters a creature enters with are put on by its controller, so their doubling ability applies"
+    given seat 1 battlefield: Test Mirror x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and all pass
+    then Test Cub has 4 +1/+1 counters
+
+test "counters an opponent puts on the creature are not doubled by the controller's ability"
+    given seat 1 battlefield: Test Mirror x1, Test Bear x1
+    and seat 2 hand: Test Brew x1
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 1 +1/+1 counters
+
+test "counters a player puts on a creature of their own are doubled"
+    given seat 1 battlefield: Test Mirror x1, Test Bear x1
+    and seat 1 hand: Test Brew x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Brew targeting seat 1 "Test Bear"
+    and all pass
+    then Test Bear has 2 +1/+1 counters

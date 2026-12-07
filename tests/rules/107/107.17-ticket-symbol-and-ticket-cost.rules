@@ -1,0 +1,30 @@
+rule 107.17
+rule 107.17a
+title The ticket symbol is one ticket counter on a player, and a ticket cost removes that many
+
+card "Test Prize Box" {2} Artifact: {T}, {TK}{TK}{TK}: Draw a card.
+card "Test Ticket Stub" {1} Artifact: {T}: You get {TK}{TK}.
+card "Test Filler" {0} Artifact - Token
+
+test "a ticket symbol in an effect gives one ticket counter for each symbol"
+    given seat 1 battlefield: Test Ticket Stub x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Ticket Stub
+    and all pass
+    then seat 1 has 2 ticket counters
+
+test "a ticket cost removes that many ticket counters"
+    given seat 1 battlefield: Test Prize Box x1
+    and seat 1 ticket counters: 4
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Prize Box
+    and all pass
+    then seat 1 has 1 ticket counters
+    and seat 1 has 1 cards in hand
+
+test "a ticket cost cannot be paid with too few tickets"
+    given seat 1 battlefield: Test Prize Box x1
+    and seat 1 ticket counters: 2
+    given turn 1 main1, seat 1
+    then seat 1 cannot activate Test Prize Box

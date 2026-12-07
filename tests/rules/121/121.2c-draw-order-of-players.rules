@@ -1,0 +1,21 @@
+rule 121.2c
+title When several players draw, the active player draws first and the others follow in turn order
+
+card "Test Filler" {0} Artifact - Token
+card "Test Gust" {0} Instant: Each player draws a card.
+card "Test Watcher" {0} Enchantment: Whenever a player draws a card, if you have four or more cards in hand, you gain 1 life.
+
+test "the active player draws before the others, so a watcher in the last seat sees only its own draw"
+    given seat 1 battlefield: Test Watcher x1
+    and seat 1 hand: Test Filler x3
+    and seat 2 hand: Test Gust x1
+    and seat 1 library: Test Filler x4
+    and seat 2 library: Test Filler x4
+    and seat 3 library: Test Filler x4
+    given turn 2 main1, seat 2
+    and seat 1 life: 20
+    when seat 2 casts Test Gust
+    and all pass
+    then seat 1 life is 21
+    and seat 1 has 4 cards in hand
+    and seat 3 has 1 cards in hand

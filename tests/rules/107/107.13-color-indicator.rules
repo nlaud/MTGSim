@@ -1,0 +1,15 @@
+rule 107.13
+title A color indicator defines an object's colors
+
+card "Test Swamp" Land - Swamp
+card "Test Slay Green" {B} Instant: Destroy target green creature.
+card "Test Green Dryad" Creature - Dryad 1/1: Color indicator: green.
+card "Test Colorless Construct" Artifact Creature - Construct 1/1
+
+test "a creature with a green color indicator and no mana cost is green"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Slay Green x1
+    and seat 2 battlefield: Test Green Dryad x1, Test Colorless Construct x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Slay Green
+    then the legal targets for target 1 are seat 2 "Test Green Dryad"

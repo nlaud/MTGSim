@@ -14,6 +14,8 @@ const noCost: ManaCost = {
   generic: 0,
   x: 0,
   hybrid: [],
+  phyrexian: [],
+  snow: 0,
 };
 const noPool: ManaPool = {
   white: '0',
@@ -22,6 +24,8 @@ const noPool: ManaPool = {
   red: '0',
   green: '0',
   colorless: '0',
+  snow: '0',
+  restricted: [],
 };
 
 /** A question whose spell or ability text is unknown. */

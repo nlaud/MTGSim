@@ -200,6 +200,8 @@ impl Game {
             trigger_context: Default::default(),
             qty: Qty::ONE,
             ordered: false,
+            x_value: None,
+            granter: None,
         });
     }
 
@@ -208,8 +210,13 @@ impl Game {
         let Some(at) = self.command.groups.iter().position(|g| g.id == dungeon) else {
             return;
         };
-        let owner = self.command.groups.remove(at).state.owner.0;
-        self.players[owner].dungeons_completed += 1;
+        let state = self.command.groups.remove(at).state;
+        let owner = &mut self.players[state.owner.0];
+        owner.dungeons_completed += 1;
+        // It is outside the game again, so its owner can venture into it once more (rule 309.2a).
+        if let ObjectKind::Card(id) = state.kind {
+            owner.dungeons_outside.push(id);
+        }
     }
 
     /// The state-based action of rule 309.6: a dungeon whose marker is on its bottommost room

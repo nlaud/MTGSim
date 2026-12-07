@@ -33,6 +33,8 @@ describe('abilitySummary', () => {
           colorless: 0,
           x: 0,
           hybrid: [],
+          phyrexian: [],
+          snow: 0,
         },
       }),
     ).toBe('{1}{U}');

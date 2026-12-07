@@ -1,0 +1,29 @@
+rule 111.12
+title If an effect would make a token that is a copy of an object that does not exist, no token is created
+
+card "Test Mountain" Land - Mountain
+card "Test Rite" {R} Sorcery: Exile target creature. Create a token that's a copy of it.
+card "Test Twin Rite" {R} Sorcery: Tap target creature. Create a token that's a copy of it.
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Herald" {R} Sorcery: Create a 1/1 white Soldier creature token.
+
+test "a token that was exiled has ceased to exist, so it cannot be copied"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Herald x1, Test Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Herald
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Rite targeting seat 1 "Soldier"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Mountain x2
+
+test "an object that still exists can be copied"
+    given seat 1 battlefield: Test Mountain x1, Test Bear x1
+    and seat 1 hand: Test Twin Rite x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Twin Rite targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Bear x2

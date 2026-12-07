@@ -97,6 +97,22 @@ pub(crate) fn parse_add_mana(
         });
     }
     stream.restore(cp_chosen);
+    // "one mana of either of the circled colors" / "one mana of either circled color" (rule 207.5)
+    let cp_circled = stream.checkpoint();
+    if stream.match_word("of")
+        && stream.match_word("either")
+        && ((stream.match_word("of")
+            && stream.match_word("the")
+            && stream.match_word("circled")
+            && stream.match_word("colors"))
+            || (stream.match_word("circled") && stream.match_word("color")))
+    {
+        return Ok(VerbAst::AddMana {
+            player,
+            production: ManaProductionAst::Circled,
+        });
+    }
+    stream.restore(cp_circled);
 
     if stream.match_word("of") && stream.match_word("any") {
         let mode = if stream.match_exact_token(&Token::Number(1)) {
@@ -104,6 +120,24 @@ pub(crate) fn parse_add_mana(
         } else {
             ChoiceMode::AnyCombination
         };
+        // "any color that a land an opponent controls could produce" (rule 106.7)
+        let cp_could = stream.checkpoint();
+        let any_type = stream.peek_word() == Some("type");
+        if (any_type || stream.peek_word() == Some("color")) && amount == ValueAst::Fixed(1) {
+            stream.next();
+            if stream.match_word("that") {
+                if let Ok(filter) = crate::grammar::object_phrase::parse_noun_phrase(stream)
+                    && stream.match_word("could")
+                    && stream.match_word("produce")
+                {
+                    return Ok(VerbAst::AddMana {
+                        player,
+                        production: ManaProductionAst::CouldProduce { filter, any_type },
+                    });
+                }
+            }
+            stream.restore(cp_could);
+        }
         if stream.match_word("color") {
             let cp_id = stream.checkpoint();
             if stream.match_word("in")

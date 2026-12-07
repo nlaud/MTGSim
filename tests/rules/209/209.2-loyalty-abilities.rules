@@ -1,0 +1,24 @@
+rule 209.2
+title A loyalty ability is activated in a main phase with an empty stack, once per turn per permanent
+
+card "Test Sage" {2}{W} Planeswalker - Sage loyalty 3: +1: You gain 1 life.\n-2: Target player loses 2 life.
+
+test "a loyalty ability can be activated once in a main phase with an empty stack"
+    given seat 1 battlefield: Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sage loyalty +1
+    and all pass
+    then seat 1 life is 21
+    and Test Sage has 4 loyalty counters
+
+test "a second loyalty ability of the same permanent in one turn is refused"
+    given seat 1 battlefield: Test Sage x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Sage loyalty +1
+    and all pass
+    then seat 1 cannot activate Test Sage
+
+test "a loyalty ability is not activated outside the main phase"
+    given seat 1 battlefield: Test Sage x1
+    given turn 1 upkeep, seat 1
+    then seat 1 cannot activate Test Sage

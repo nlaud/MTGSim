@@ -69,10 +69,20 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
     if let Some(sub_str) = right {
         for word in sub_str.split_whitespace() {
             let clean = word.trim_matches(|c: char| !c.is_alphanumeric());
-            if !clean.is_empty() {
-                crate::registry::register_subtype(clean);
-                subtypes.push(clean.to_string());
+            if clean.is_empty() {
+                continue;
             }
+            // "Time Lord" is the one creature type of two words (rule 205.3m).
+            if clean.eq_ignore_ascii_case("lord")
+                && subtypes.last().is_some_and(|last| last == "Time")
+            {
+                subtypes.pop();
+                crate::registry::register_subtype("Time Lord");
+                subtypes.push("Time Lord".to_string());
+                continue;
+            }
+            crate::registry::register_subtype(clean);
+            subtypes.push(clean.to_string());
         }
     }
 
