@@ -320,6 +320,9 @@ pub struct SeatView {
     pub players: Vec<PlayerSeatView>,
     pub battlefield: Vec<GroupView>,
     pub stack: Vec<GroupView>,
+    /// What the abilities on the stack say.
+    #[serde(default)]
+    pub stack_texts: Vec<StackText>,
     pub exile: Vec<GroupView>,
     pub command: Vec<GroupView>,
     /// Each commander: how often it was cast from the command zone, its tax now and the combat
@@ -452,6 +455,15 @@ pub struct BattlefieldCharacteristics {
     pub noted_card_name: Option<String>,
 }
 
+/// The rules text of an ability on the stack.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct StackText {
+    pub group_id: GroupId,
+    pub text: String,
+}
+
 /// Full game view exposing all information (omniscient / server / debug view).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -469,6 +481,9 @@ pub struct FullView {
     /// of what it copies.
     pub battlefield_characteristics: Vec<BattlefieldCharacteristics>,
     pub stack: Vec<Group>,
+    /// What the abilities on the stack say.
+    #[serde(default)]
+    pub stack_texts: Vec<StackText>,
     pub exile: Vec<Group>,
     pub command: Vec<Group>,
     /// Each commander: how often it was cast from the command zone, its tax now and the combat
@@ -604,6 +619,7 @@ impl Game {
                     view
                 })
                 .collect(),
+            stack_texts: self.stack_texts(),
             exile: self
                 .exile
                 .groups
@@ -742,6 +758,7 @@ impl Game {
                 })
                 .collect(),
             stack: self.stack.runs.clone(),
+            stack_texts: self.stack_texts(),
             exile: self.exile.groups.clone(),
             command: self.command.groups.clone(),
             commanders: self.commander_views(),
@@ -757,6 +774,21 @@ impl Game {
             day_night: self.day_night,
             decision_index: self.decision_log.len(),
         }
+    }
+
+    /// The rules text of each ability on the stack. An ability that no card in a public zone
+    /// prints has no text here.
+    fn stack_texts(&self) -> Vec<StackText> {
+        self.stack
+            .runs
+            .iter()
+            .filter(|g| matches!(g.state.kind, ObjectKind::Ability(_)))
+            .map(|g| StackText {
+                group_id: g.id,
+                text: self.stack_object_asker(&g.state).text,
+            })
+            .filter(|entry| !entry.text.is_empty())
+            .collect()
     }
 
     /// A name sticker on a card that is not on the battlefield also adds its word to the name

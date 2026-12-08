@@ -8,12 +8,17 @@ import type { Phase } from "./Phase";
 import type { PlayerSeatView } from "./PlayerSeatView";
 import type { Qty } from "./Qty";
 import type { RandomResult } from "./RandomResult";
+import type { StackText } from "./StackText";
 import type { Step } from "./Step";
 
 /**
  * Complete game view visible to a single seat (with hidden info masked).
  */
-export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, stack: Array<GroupView>, exile: Array<GroupView>, command: Array<GroupView>, 
+export type SeatView = { viewerSeat: number, turnNumber: number, activePlayer: number, priorityPlayer: number | null, phase: Phase, step: Step, players: Array<PlayerSeatView>, battlefield: Array<GroupView>, stack: Array<GroupView>, 
+/**
+ * What the abilities on the stack say.
+ */
+stackTexts: Array<StackText>, exile: Array<GroupView>, command: Array<GroupView>, 
 /**
  * Each commander: how often it was cast from the command zone, its tax now and the combat
  * damage each player took from it (rules 903.8 and 903.10a).

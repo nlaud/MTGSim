@@ -2198,6 +2198,7 @@ function ActiveGameScreen({
               <div className="side-scroll">
                 <StackPanel
                   stack={currentView.stack}
+                  texts={currentView.stackTexts}
                   battlefield={currentView.battlefield}
                   tokenArt={tokenArt}
                   cardCache={cardCache}

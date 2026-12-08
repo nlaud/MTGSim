@@ -203,7 +203,9 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Chronomancer' });
     await expect(stackEntry).toBeVisible({ timeout: 5000 });
     await expect(stackEntry.locator('.stk-badge-activated')).toBeVisible();
-    await expect(stackEntry.locator('.stk-effect')).toHaveText('Draw 1 card');
+    await expect(stackEntry.locator('.stk-effect')).toHaveText(
+      '{T}: Draw a card. Activate only as a sorcery.',
+    );
 
     // Hover ability on stack -> source arrow and outline appear
     await stackEntry.hover();
@@ -282,7 +284,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Sage' });
     await expect(stackEntry).toBeVisible({ timeout: 5000 });
     await expect(stackEntry.locator('.stk-badge-activated')).toBeVisible();
-    await expect(stackEntry.locator('.stk-effect')).toHaveText('Draw 1 card');
+    await expect(stackEntry.locator('.stk-effect')).toHaveText('+1: Draw a card.');
 
     await takeScreenshot(page, 'phase4-planeswalker-loyalty.png');
   });

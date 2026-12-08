@@ -54,6 +54,11 @@ test('an effect that takes a card from exile asks which face-down pile, without 
   }
   await clickHandCard(page, 'Synthetic Recycler');
   await passOnce(page);
+  await expect(page.locator('.stack-panel .stk-effect')).toHaveText(
+    "When Synthetic Recycler enters, put a card an opponent owns from exile into that player's graveyard.",
+    { timeout: 10000 },
+  );
+  await takeScreenshot(page, 'stack-ability-text.png');
   await resolveTrigger(page, 'Synthetic Recycler');
 
   const dialog = page.getByRole('dialog', { name: 'Choose a card in exile' });

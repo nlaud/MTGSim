@@ -9,6 +9,7 @@ import type { Phase } from "./Phase";
 import type { PlayerFullView } from "./PlayerFullView";
 import type { Qty } from "./Qty";
 import type { RandomResult } from "./RandomResult";
+import type { StackText } from "./StackText";
 import type { Step } from "./Step";
 
 /**
@@ -20,7 +21,11 @@ export type FullView = { turnNumber: number, activePlayer: number, priorityPlaye
  * creature, a God that is not a creature is not, and a copy has the power and toughness
  * of what it copies.
  */
-battlefieldCharacteristics: Array<BattlefieldCharacteristics>, stack: Array<Group>, exile: Array<Group>, command: Array<Group>, 
+battlefieldCharacteristics: Array<BattlefieldCharacteristics>, stack: Array<Group>, 
+/**
+ * What the abilities on the stack say.
+ */
+stackTexts: Array<StackText>, exile: Array<Group>, command: Array<Group>, 
 /**
  * Each commander: how often it was cast from the command zone, its tax now and the combat
  * damage each player took from it (rules 903.8 and 903.10a).

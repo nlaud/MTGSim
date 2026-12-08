@@ -88,7 +88,7 @@ describe('StackPanel', () => {
     expect(container.querySelector('.stack-links')).toBeNull();
   });
 
-  it('shows an ability with the art of the permanent it comes from, a copy included', () => {
+  it('shows an ability with its text and the name and art of its permanent, a copy included', () => {
     const copy = permanent(7, 'clone', {
       artSource: { kind: 'card', value: { oracleId: 'bear', face: 0 } },
     });
@@ -123,6 +123,7 @@ describe('StackPanel', () => {
     const { container } = render(
       <StackPanel
         stack={[ability]}
+        texts={[{ groupId: 9, text: '{T}: ~ does a thing.' }]}
         battlefield={[copy]}
         cardCache={cache}
         playerNames={['A', 'B']}
@@ -130,5 +131,9 @@ describe('StackPanel', () => {
     );
     const img = container.querySelector('img');
     expect(img?.getAttribute('src')).toContain('/api/images/test-bear-printing-id/0/art');
+    expect(container.querySelector('.stk b')).toHaveTextContent('Test Bear');
+    expect(container.querySelector('.stk-effect')).toHaveTextContent(
+      '{T}: Test Bear does a thing.',
+    );
   });
 });
