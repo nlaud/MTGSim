@@ -1,6 +1,7 @@
 use crate::filter::Filter;
 use crate::mana::{ManaColor, ManaCost};
 use crate::obj_ref::Value;
+use crate::replacement::ChosenValue;
 use serde::{Deserialize, Serialize};
 
 /// Mode for choosing multiple mana colors or symbols.
@@ -75,4 +76,19 @@ pub enum ManaRestriction {
     CastSpells { filter: Filter },
     /// "This mana can't be spent to cast spells that match the filter" (it may pay for anything else).
     NotCastSpells { filter: Filter },
+}
+
+impl ManaRestriction {
+    /// This limit with the choice of the mana's source filled in: the mana keeps it when the
+    /// source is gone (rules 106.6 and 607.2d).
+    pub fn with_chosen(&self, chosen: Option<&ChosenValue>) -> Self {
+        match self {
+            Self::CastSpells { filter } => Self::CastSpells {
+                filter: filter.with_chosen(chosen),
+            },
+            Self::NotCastSpells { filter } => Self::NotCastSpells {
+                filter: filter.with_chosen(chosen),
+            },
+        }
+    }
 }

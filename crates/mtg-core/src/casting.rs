@@ -1,7 +1,9 @@
 use crate::decision::{Decision, PriorityAction};
 use crate::decision::{DecisionError, DecisionRequest};
 use crate::game::{Game, LogEvent, PendingActivation, PendingCast};
-use crate::mana_payment::{ManaSource, SourceMana, plan_payment, unpaid_part};
+use crate::mana_payment::{
+    ManaSource, SourceMana, combine_mana_abilities, plan_payment, unpaid_part,
+};
 use crate::mana_pool::ManaPool;
 use crate::object::{
     AbilityKind, AbilityOnStack, Group, GroupId, ObjectKind, ObjectState, PlayerId, TargetChoice,
@@ -13,7 +15,6 @@ use mtg_ir::Ability;
 use mtg_ir::card_type::CardType;
 use mtg_ir::continuous::ContinuousModification;
 use mtg_ir::cost::Cost;
-use mtg_ir::effect::Effect;
 use mtg_ir::filter::Filter;
 use mtg_ir::mana::ManaCost;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
@@ -1066,8 +1067,8 @@ impl Game {
         cost: &ManaCost,
         card_id: Option<&str>,
     ) -> bool {
-        let sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[]);
         let spell = card_id.map(|id| Self::card_spell_state(seat, id));
+        let sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[], spell.as_ref());
         let pool = self.spendable_pool(seat, spell.as_ref());
         self.plan_affordable(seat, &pool, &sources, cost)
     }
@@ -1089,7 +1090,7 @@ impl Game {
     /// Whether the player can pay `cost` without one object of `used`: an ability that taps or
     /// sacrifices its source as a cost can't use that source's mana to pay the rest.
     pub(crate) fn can_afford_without(&self, seat: usize, cost: &ManaCost, used: GroupId) -> bool {
-        let mut sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[]);
+        let mut sources = self.mana_sources(seat, SourceUse::AnyManaAbility, &[], None);
         for source in &mut sources {
             if source.group == used {
                 source.qty = &source.qty - &Qty::ONE;
@@ -1107,19 +1108,20 @@ impl Game {
         cost: &ManaCost,
         spell: Option<&ObjectState>,
     ) -> bool {
-        let sources = self.mana_sources(seat, SourceUse::TapOnly, &[]);
+        let sources = self.mana_sources(seat, SourceUse::TapOnly, &[], spell);
         let pool = self.spendable_pool(seat, spell);
         self.plan_affordable(seat, &pool, &sources, cost)
     }
 
-    /// The player's untapped mana sources whose costs and effects fit `usage`. A source that
-    /// `targeted` names is marked to be tapped last, because tapping it moves it to a new group and
-    /// the target would be lost.
+    /// The player's untapped mana sources whose costs and effects fit `usage`, for paying for
+    /// `spell`, or for an ability when there is none. A source that `targeted` names is marked to
+    /// be tapped last, because tapping it moves it to a new group and the target would be lost.
     pub(crate) fn mana_sources(
         &self,
         seat: usize,
         usage: SourceUse,
         targeted: &[TargetChoice],
+        spell: Option<&ObjectState>,
     ) -> Vec<ManaSource> {
         let mut sources = Vec::new();
         for g in &self.battlefield.groups {
@@ -1129,6 +1131,7 @@ impl Game {
             if !self.has_card_def(&g.state.kind) {
                 continue;
             }
+            let mut abilities = Vec::new();
             for ab in &self.abilities_in_play(g) {
                 let Ability::Activated {
                     costs,
@@ -1150,93 +1153,82 @@ impl Game {
                 if usage == SourceUse::TapOnly && effects.len() != 1 {
                     continue;
                 }
-                let Some(mana) = effects.iter().find_map(|e| match e {
-                    Effect::AddMana { mana, .. } => Some(mana),
-                    _ => None,
-                }) else {
+                let Some((_, mana, restriction)) = effects.iter().find_map(|e| e.added_mana())
+                else {
                     continue;
                 };
-                let mana = match mana {
-                    ManaProduction::Fixed(cost) => SourceMana::Fixed(cost.clone()),
-                    ManaProduction::ChosenColor { amount } => {
-                        let context = self.ability_context(g.id, &g.state);
-                        let amount = self.eval_context_value(amount, &context);
-                        let (Some(n), Some(mtg_ir::ChosenValue::Color { color })) =
-                            (amount.to_usize(), self.ability_chosen(g.id, &g.state))
-                        else {
-                            continue;
-                        };
-                        let mut cost = ManaCost::default();
-                        for _ in 0..n {
-                            match color {
-                                mtg_ir::Color::White => cost.white += 1,
-                                mtg_ir::Color::Blue => cost.blue += 1,
-                                mtg_ir::Color::Black => cost.black += 1,
-                                mtg_ir::Color::Red => cost.red += 1,
-                                mtg_ir::Color::Green => cost.green += 1,
-                            }
-                        }
-                        SourceMana::Fixed(cost)
-                    }
-                    // What it makes depends on other permanents: the player taps it by hand.
-                    ManaProduction::CouldProduce { .. } => continue,
-                    // One mana of a color the player circled for this card (rule 207.5).
-                    ManaProduction::Circled => {
-                        let options = self.circled_colors(g.id);
-                        if options.is_empty() {
-                            continue;
-                        }
-                        SourceMana::Choice { amount: 1, options }
-                    }
-                    ManaProduction::Flexible {
-                        amount,
-                        options,
-                        mode,
-                    } => {
-                        let context = self.ability_context(g.id, &g.state);
-                        let amount = self.eval_context_value(amount, &context);
-                        let Some(amount) = amount.to_usize().and_then(|n| u32::try_from(n).ok())
-                        else {
-                            continue;
-                        };
-                        // All the mana must be one color: the plan could mix colors, so leave
-                        // such a source to the player.
-                        if *mode == ChoiceMode::Same && amount > 1 && options.len() > 1 {
-                            continue;
-                        }
-                        SourceMana::Choice {
-                            amount,
-                            options: options.clone(),
-                        }
-                    }
-                    ManaProduction::CommanderColorIdentity { amount, mode } => {
-                        let options = self.commander_mana_options(seat);
-                        if options.is_empty() {
-                            continue;
-                        }
-                        let context = self.ability_context(g.id, &g.state);
-                        let amount = self.eval_context_value(amount, &context);
-                        let Some(amount) = amount.to_usize().and_then(|n| u32::try_from(n).ok())
-                        else {
-                            continue;
-                        };
-                        if *mode == ChoiceMode::Same && amount > 1 && options.len() > 1 {
-                            continue;
-                        }
-                        SourceMana::Choice { amount, options }
-                    }
-                };
+                let restriction = restriction
+                    .map(|r| r.with_chosen(self.ability_chosen(g.id, &g.state).as_ref()));
+                // Mana with a limit counts only for what the limit allows (rule 106.6).
+                if let Some(r) = &restriction
+                    && !self.restriction_allows(seat, r, spell)
+                {
+                    continue;
+                }
+                if let Some(mana) = self.source_mana(seat, g, mana) {
+                    abilities.push((mana, restriction));
+                }
+            }
+            if let Some((mana, limits)) = combine_mana_abilities(abilities) {
                 sources.push(ManaSource {
                     group: g.id,
                     qty: g.qty.clone(),
                     mana,
+                    limits,
                     keep_untapped: targeted.contains(&TargetChoice::Object(g.id)),
                     snow: self.is_snow_permanent(g),
                 });
-                break;
             }
         }
         sources
+    }
+
+    /// What one activation of a mana ability of `g` adds, or none when a payment plan cannot
+    /// use it and the player has to activate it by hand.
+    fn source_mana(
+        &self,
+        seat: usize,
+        g: &crate::object::Group,
+        mana: &ManaProduction,
+    ) -> Option<SourceMana> {
+        let amount_of = |amount| {
+            let context = self.ability_context(g.id, &g.state);
+            let amount = self.eval_context_value(amount, &context);
+            amount.to_usize().and_then(|n| u32::try_from(n).ok())
+        };
+        let (amount, options, mode) = match mana {
+            ManaProduction::Fixed(cost) => return Some(SourceMana::Fixed(cost.clone())),
+            ManaProduction::ChosenColor { amount } => {
+                let Some(mtg_ir::ChosenValue::Color { color }) =
+                    self.ability_chosen(g.id, &g.state)
+                else {
+                    return None;
+                };
+                (
+                    amount_of(amount)?,
+                    color.to_mana_color().into_iter().collect(),
+                    ChoiceMode::Same,
+                )
+            }
+            // What it makes depends on other permanents: the player taps it by hand.
+            ManaProduction::CouldProduce { .. } => return None,
+            // One mana of a color the player circled for this card (rule 207.5).
+            ManaProduction::Circled => (1, self.circled_colors(g.id), ChoiceMode::Same),
+            ManaProduction::Flexible {
+                amount,
+                options,
+                mode,
+            } => (amount_of(amount)?, options.clone(), *mode),
+            ManaProduction::CommanderColorIdentity { amount, mode } => {
+                (amount_of(amount)?, self.commander_mana_options(seat), *mode)
+            }
+        };
+        // All the mana must be one color: the plan could mix colors, so leave such a source to
+        // the player.
+        if options.is_empty() || (mode == ChoiceMode::Same && amount > 1 && options.len() > 1) {
+            return None;
+        }
+        Some(SourceMana::Choice { amount, options })
     }
 
     /// Adds to the pool the mana that permanents about to be sacrificed for a cost make, when
@@ -1251,7 +1243,7 @@ impl Game {
         if sacrifices.is_empty() {
             return;
         }
-        let all = self.mana_sources(seat, SourceUse::TapOnly, &[]);
+        let all = self.mana_sources(seat, SourceUse::TapOnly, &[], None);
         let mut rest = all.clone();
         for source in &mut rest {
             if let Some((_, q)) = sacrifices.iter().find(|(g, _)| *g == source.group) {
@@ -1273,8 +1265,12 @@ impl Game {
         for tap in plan.taps {
             if let Some((_, n)) = left.iter_mut().find(|(g, n)| *g == tap.group && *n > 0) {
                 *n -= 1;
-                for color in tap.mana {
-                    self.players[seat].mana_pool.add(color, &Qty::ONE);
+                for (color, restriction) in tap.mana {
+                    self.players[seat].mana_pool.add_limited(
+                        color,
+                        &Qty::ONE,
+                        restriction.as_ref(),
+                    );
                 }
             }
         }
@@ -1308,7 +1304,7 @@ impl Game {
         targeted: &[TargetChoice],
         spell: Option<&ObjectState>,
     ) -> Result<u64, DecisionError> {
-        let sources = self.mana_sources(seat, SourceUse::TapOnly, targeted);
+        let sources = self.mana_sources(seat, SourceUse::TapOnly, targeted, spell);
         let cost = &self.payable_cost(seat, cost);
         let plan = plan_payment(&self.spendable_pool(seat, spell), &sources, cost)
             .ok_or_else(|| DecisionError::InvalidDecision("Could not pay mana cost".to_string()))?;
@@ -1330,10 +1326,10 @@ impl Game {
             let mana: Vec<_> = tap
                 .mana
                 .into_iter()
-                .map(|color| crate::replacement::ProducedMana {
+                .map(|(color, restriction)| crate::replacement::ProducedMana {
                     color,
                     qty: Qty::ONE,
-                    restriction: None,
+                    restriction,
                 })
                 .collect();
             let snow_mana = if snow {

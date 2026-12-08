@@ -4,23 +4,18 @@
 use mtg_cards::{CardDatabase, compute_ir_snapshot};
 use rusqlite::Connection;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 #[ignore = "requires real Scryfall cache in .cache/cards.sqlite"]
 fn test_ir_snapshot_matches_local_cache() {
-    let repo_root = if Path::new(".cache/cards.sqlite").exists() {
-        PathBuf::from(".")
-    } else if Path::new("../../.cache/cards.sqlite").exists() {
-        PathBuf::from("../..")
-    } else {
-        panic!(
-            "Real card database not found in .cache/cards.sqlite; run cargo xtask cards-update first."
-        );
-    };
-
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let db_path = repo_root.join(".cache/cards.sqlite");
     let snapshot_file = repo_root.join("snapshots/ir_snapshot.json");
+    assert!(
+        db_path.exists(),
+        "Real card database not found in .cache/cards.sqlite; run cargo xtask cards-update first."
+    );
 
     assert!(
         snapshot_file.exists(),

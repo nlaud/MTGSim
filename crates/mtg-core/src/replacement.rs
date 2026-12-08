@@ -1773,10 +1773,7 @@ impl Game {
             } => {
                 let pool = &mut self.players[seat].mana_pool;
                 for m in &mana {
-                    match &m.restriction {
-                        Some(r) => pool.add_restricted(m.color, &m.qty, r),
-                        None => pool.add(m.color, &m.qty),
-                    }
+                    pool.add_limited(m.color, &m.qty, m.restriction.as_ref());
                 }
                 pool.snow += &snow;
                 if tapped.is_positive() && !mana.is_empty() {

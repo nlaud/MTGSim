@@ -5,6 +5,8 @@ title Effects that let a creature choose power, toughness, and characteristics a
 card "Test Plains" Land - Plains
 card "Test Island" Land - Island
 card "Test Swamp" Land - Swamp
+card "Test Ox" {W} Creature - Beast 1/1
+card "Test Wren" {U} Creature - Bird 1/1
 card "Test Shape" {1} Creature - Shapeshifter 0/0: As ~ enters, choose 3/3 or 1/5.
 card "Test Dual Construct" {1} Artifact Creature - Construct 0/0: ~ enters as a 4/1 red Construct or a 1/4 blue Construct.
 card "Test Dual Beast" {2} Creature - Shapeshifter 0/0: As ~ enters, choose a 3/3 white Beast with vigilance or a 1/4 blue Bird with flying.

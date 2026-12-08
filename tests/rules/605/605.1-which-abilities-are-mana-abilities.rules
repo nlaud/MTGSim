@@ -52,3 +52,15 @@ test "a spell can be cast with only a mana ability that also does something else
     and all pass
     then seat 1 battlefield has Test Cub x1
     and seat 1 life is 19
+
+card "Test Ford" Land: {T}: Add {C}.\n{T}: Add {R}.
+
+test "paying automatically picks the mana ability that makes the right color"
+    given seat 1 battlefield: Test Ford x1
+    and seat 1 hand: Test Cub x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Cub
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield has Test Cub
+    and Test Ford is tapped

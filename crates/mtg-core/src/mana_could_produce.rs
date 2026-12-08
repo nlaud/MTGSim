@@ -4,7 +4,6 @@ use crate::game::*;
 use crate::object::GroupId;
 use mtg_ir::Filter;
 use mtg_ir::ability::Ability;
-use mtg_ir::effect::Effect;
 use mtg_ir::mana::ManaColor;
 use mtg_ir::mana_production::ManaProduction;
 use std::collections::{BTreeSet, HashMap};
@@ -40,7 +39,7 @@ impl Game {
                     continue;
                 };
                 for eff in effects {
-                    let Effect::AddMana { mana, .. } = eff else {
+                    let Some((_, mana, _)) = eff.added_mana() else {
                         continue;
                     };
                     match mana {

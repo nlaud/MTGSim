@@ -239,7 +239,7 @@ impl Game {
                     .ability
                     .effects
                     .iter()
-                    .all(|e| matches!(e, Effect::AddMana { .. }) && e.target_spec().is_none());
+                    .all(|e| e.added_mana().is_some() && e.target_spec().is_none());
             if !is_mana_trigger {
                 index += 1;
                 continue;
@@ -3052,11 +3052,7 @@ impl Game {
             }
 
             // Mana triggers (rule 605.1b): resolve immediately without using the stack
-            let is_mana_trigger = pt
-                .ability
-                .effects
-                .iter()
-                .all(|e| matches!(e, Effect::AddMana { .. }));
+            let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
             if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
                 let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
                 ctx.trigger_context = Some(pt.trigger_context);
@@ -3142,11 +3138,7 @@ impl Game {
         chosen_targets: Vec<TargetChoice>,
     ) {
         // Mana triggers (rule 605.1b): resolve immediately without using the stack
-        let is_mana_trigger = pt
-            .ability
-            .effects
-            .iter()
-            .all(|e| matches!(e, Effect::AddMana { .. }));
+        let is_mana_trigger = pt.ability.effects.iter().all(|e| e.added_mana().is_some());
         if is_mana_trigger && pt.ability.effects.iter().all(|e| e.target_spec().is_none()) {
             let mut ctx = crate::resolution::ResolutionContext::new(pt.source_group_id, vec![]);
             ctx.trigger_context = Some(pt.trigger_context);

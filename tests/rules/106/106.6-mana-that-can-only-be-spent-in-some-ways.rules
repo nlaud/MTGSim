@@ -45,3 +45,85 @@ test "only the mana without a limit counts toward a spell the limit does not all
     and seat 1 activates Test Forest
     then seat 1 has 3 green mana
     and seat 1 cannot cast Test Tonic
+
+card "Test Menagerie" Land: {T}: Add one mana of any color. Spend this mana only to cast Bear spells.
+card "Test Den" {0} Artifact: As ~ enters, choose a creature type.\n{T}: Add one mana of any color. Spend this mana only to cast creature spells of the chosen type.
+card "Test Grove" Land: {T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast Bear spells.
+card "Test Pup" {G} Creature - Bear 1/1
+card "Test Fawn" {G} Creature - Elk 1/1
+card "Test Rite" {0} Sorcery: Add one mana of any color. Spend this mana only to cast Bear spells.
+card "Test Sip" {G} Sorcery: You gain 1 life.
+
+test "mana of a chosen color keeps its limit"
+    given seat 1 battlefield: Test Menagerie x1
+    and seat 1 hand: Test Pup x1, Test Sip x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Menagerie
+    and seat 1 chooses the color green
+    then seat 1 has 1 green mana
+    and seat 1 cannot cast Test Sip
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup
+    and seat 1 has 0 green mana
+
+test "automatic payment taps a source whose limit allows the spell"
+    given seat 1 battlefield: Test Menagerie x1
+    and seat 1 hand: Test Pup x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup
+
+test "automatic payment does not tap a source whose limit does not allow the spell"
+    given seat 1 battlefield: Test Menagerie x1
+    and seat 1 hand: Test Sip x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Sip
+
+test "automatic payment uses the mana ability that the spell needs"
+    given seat 1 battlefield: Test Grove x1
+    and seat 1 hand: Test Pup x1, Test Sip x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Sip
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup
+
+test "a limit to the chosen type uses the type that the source chose"
+    given seat 1 hand: Test Den x1, Test Pup x1, Test Fawn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and seat 1 chooses the creature type "Bear"
+    and seat 1 activates Test Den ability 1
+    and seat 1 chooses the color green
+    then seat 1 has 1 green mana
+    and seat 1 cannot cast Test Fawn
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup
+
+test "a source with a limit to the chosen type pays automatically"
+    given seat 1 hand: Test Den x1, Test Pup x1, Test Fawn x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Den
+    and all pass
+    and seat 1 chooses the creature type "Bear"
+    then seat 1 cannot cast Test Fawn
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup
+    and Test Den is tapped
+
+test "a spell can add mana with a limit and a choice of color"
+    given seat 1 hand: Test Rite x1, Test Pup x1, Test Sip x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Rite
+    and all pass
+    and seat 1 chooses the color green
+    then seat 1 has 1 green mana
+    and seat 1 cannot cast Test Sip
+    when seat 1 casts Test Pup
+    and all pass
+    then seat 1 battlefield has Test Pup

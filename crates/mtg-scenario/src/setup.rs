@@ -123,6 +123,13 @@ fn build_game<'a>(
 
     let color_indicators = color_indicators(steps.clone());
 
+    // A card can name a subtype that only a later card of the file has, so the parser learns all
+    // subtypes first. Otherwise a file could depend on the files that ran before it.
+    let cards: Vec<&CardDefLine> = cards.collect();
+    for c in &cards {
+        mtg_text::registry::register_type_line(&c.type_line);
+    }
+
     for c in cards {
         let card_id = c.name.to_lowercase().replace(' ', "-");
         let oracle = c.oracle_text.as_deref().map(|t| t.replace("\\n", "\n"));

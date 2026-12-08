@@ -6,6 +6,7 @@ The plan behind these tasks is in [docs/plan.md](docs/plan.md).
 
 - [ ] Cards moving between zones glide from the old place to the new one, for every zone change.
 - [ ] Each player's exile pile shows on the table and opens like the graveyard.
+- [ ] The mana pool shows which mana has a spending limit.
 - [ ] Table layout for 5 and 6 seats, so the new game form can offer every seat count a format allows.
 
 ## Simulator

@@ -1,16 +1,14 @@
 use mtg_cards::CardDatabase;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 #[ignore = "requires real Scryfall cache in .cache/cards.sqlite"]
 fn test_real_cards_in_cache() {
-    let db_path = if Path::new(".cache/cards.sqlite").exists() {
-        PathBuf::from(".cache/cards.sqlite")
-    } else if Path::new("../../.cache/cards.sqlite").exists() {
-        PathBuf::from("../../.cache/cards.sqlite")
-    } else {
-        panic!("Real card database not found; run cargo xtask cards-update first.");
-    };
+    let db_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/cards.sqlite");
+    assert!(
+        db_path.exists(),
+        "Real card database not found; run cargo xtask cards-update first."
+    );
 
     let db = CardDatabase::open(&db_path).expect("Failed to open card database");
 

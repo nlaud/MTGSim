@@ -27,6 +27,25 @@ impl Game {
         self.pending_spell_state(pending.seat, pending.spell_group_id)
     }
 
+    /// Whether mana with this limit can pay for `spell`, or for an ability when there is none.
+    pub(crate) fn restriction_allows(
+        &self,
+        seat: usize,
+        restriction: &ManaRestriction,
+        spell: Option<&ObjectState>,
+    ) -> bool {
+        match (restriction, spell) {
+            (ManaRestriction::CastSpells { filter }, Some(state)) => {
+                self.state_matches_filter(state, filter, seat)
+            }
+            (ManaRestriction::NotCastSpells { filter }, Some(state)) => {
+                !self.state_matches_filter(state, filter, seat)
+            }
+            (ManaRestriction::NotCastSpells { .. }, None) => true,
+            (ManaRestriction::CastSpells { .. }, None) => false,
+        }
+    }
+
     /// The restrictions of the mana in the seat's pool that allow paying for `spell`.
     /// With no spell, nothing is allowed, as when paying for an ability.
     pub(crate) fn accepted_restrictions(
@@ -39,16 +58,7 @@ impl Game {
             .restricted
             .iter()
             .map(|e| &e.restriction)
-            .filter(|r| match (r, spell) {
-                (ManaRestriction::CastSpells { filter }, Some(state)) => {
-                    self.state_matches_filter(state, filter, seat)
-                }
-                (ManaRestriction::NotCastSpells { filter }, Some(state)) => {
-                    !self.state_matches_filter(state, filter, seat)
-                }
-                (ManaRestriction::NotCastSpells { .. }, None) => true,
-                _ => false,
-            })
+            .filter(|r| self.restriction_allows(seat, r, spell))
             .cloned()
             .collect()
     }

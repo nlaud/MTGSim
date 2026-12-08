@@ -1,6 +1,7 @@
 use crate::card_type::{CardType, SuperType, is_outlaw};
 use crate::mana::Color;
 use crate::obj_ref::{Cmp, ObjProperty, Value};
+use crate::replacement::ChosenValue;
 use serde::{Deserialize, Serialize};
 
 /// Relative controller specification for targeting and filtering.
@@ -113,6 +114,25 @@ pub enum Filter {
 }
 
 impl Filter {
+    /// This filter with "of the chosen color" and "of the chosen type" replaced by what the
+    /// source chose, for an effect that outlives its source (rule 607.2d).
+    pub fn with_chosen(&self, chosen: Option<&ChosenValue>) -> Self {
+        let all = |filters: &[Filter]| filters.iter().map(|f| f.with_chosen(chosen)).collect();
+        match (self, chosen) {
+            (Self::And(filters), _) => Self::And(all(filters)),
+            (Self::Or(filters), _) => Self::Or(all(filters)),
+            (Self::Not(inner), _) => Self::Not(Box::new(inner.with_chosen(chosen))),
+            (Self::ChosenColor, Some(ChosenValue::Color { color })) => Self::Color(*color),
+            (Self::ChosenType, Some(ChosenValue::CardType { card_type })) => {
+                Self::HasType(*card_type)
+            }
+            (Self::ChosenType, Some(ChosenValue::CreatureType { creature_type })) => {
+                Self::HasSubtype(creature_type.clone())
+            }
+            _ => self.clone(),
+        }
+    }
+
     /// Evaluates static characteristics if known.
     pub fn matches_static(
         &self,

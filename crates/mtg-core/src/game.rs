@@ -540,6 +540,8 @@ pub struct Game {
     pub pending_after_color: Option<Box<DecisionRequest>>,
     /// The permanent whose mana ability waits for its player to choose colors.
     pub color_choice_source: Option<crate::mana_payment::ManaSourceTap>,
+    /// The spending limit of the mana whose colors a player chooses next (rule 106.6).
+    pub color_choice_restriction: Option<mtg_ir::mana_production::ManaRestriction>,
     /// Non-mana effects of a mana ability waiting for its color choice (rule 121.8).
     pub(crate) pending_mana_effects: Option<(
         usize,
@@ -682,6 +684,7 @@ impl Clone for Game {
             pending_resolution_cast: self.pending_resolution_cast,
             pending_after_color: self.pending_after_color.clone(),
             color_choice_source: self.color_choice_source.clone(),
+            color_choice_restriction: self.color_choice_restriction.clone(),
             pending_mana_effects: self.pending_mana_effects.clone(),
             log_events: self.log_events.clone(),
         }
@@ -915,6 +918,7 @@ impl Game {
             pending_resolution_cast: None,
             pending_after_color: None,
             color_choice_source: None,
+            color_choice_restriction: None,
             pending_mana_effects: None,
             log_events: Vec::new(),
         };

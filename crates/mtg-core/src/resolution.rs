@@ -1578,44 +1578,47 @@ impl Game {
                     }
                 }
             }
-            Effect::AddRestrictedMana {
-                player,
-                mana: ManaProduction::Fixed(cost),
-                restriction,
-            } => {
-                for p in self.eval_context_player(player, controller, context) {
-                    self.players[p].mana_pool.add_cost_restricted_times(
-                        cost,
-                        &context.batch_qty,
-                        restriction,
-                    );
-                }
-            }
-            Effect::AddMana { player, mana } => {
+            Effect::AddMana { .. } | Effect::AddRestrictedMana { .. } => {
+                let Some((player, mana, restriction)) = eff.added_mana() else {
+                    return;
+                };
+                let chosen = self.source_chosen(context);
+                let restriction = restriction.map(|r| r.with_chosen(chosen.as_ref()));
+                let restriction = restriction.as_ref();
                 let recipients = self.eval_context_player(player, controller, context);
                 for p in recipients {
                     match mana {
                         ManaProduction::Fixed(cost) => {
-                            self.players[p]
-                                .mana_pool
-                                .add_cost_times(cost, &context.batch_qty);
+                            self.players[p].mana_pool.add_cost_times(
+                                cost,
+                                &context.batch_qty,
+                                restriction,
+                            );
                         }
                         ManaProduction::ChosenColor { amount } => {
-                            if let Some(mtg_ir::ChosenValue::Color { color }) =
-                                self.source_chosen(context)
+                            if let Some(mtg_ir::ChosenValue::Color { color }) = chosen.as_ref()
                                 && let Some(mana_color) = color.to_mana_color()
                             {
                                 let total =
                                     &self.eval_context_value(amount, context) * &context.batch_qty;
-                                self.players[p].mana_pool.add(mana_color, &total);
+                                self.players[p].mana_pool.add_limited(
+                                    mana_color,
+                                    &total,
+                                    restriction,
+                                );
                             }
                         }
                         ManaProduction::Circled => {
                             let options = self.circled_colors(context.source);
                             match options.as_slice() {
                                 [] => {}
-                                [only] => self.players[p].mana_pool.add(*only, &Qty::ONE),
+                                [only] => self.players[p].mana_pool.add_limited(
+                                    *only,
+                                    &Qty::ONE,
+                                    restriction,
+                                ),
                                 _ => {
+                                    self.color_choice_restriction = restriction.cloned();
                                     self.pending_request =
                                         Some(DecisionRequest::ChooseColorChoice {
                                             seat: p,
@@ -1631,8 +1634,13 @@ impl Game {
                                 self.mana_types_could_produce(p, context.source, filter, *any_type);
                             match options.as_slice() {
                                 [] => {}
-                                [only] => self.players[p].mana_pool.add(*only, &Qty::ONE),
+                                [only] => self.players[p].mana_pool.add_limited(
+                                    *only,
+                                    &Qty::ONE,
+                                    restriction,
+                                ),
                                 _ => {
+                                    self.color_choice_restriction = restriction.cloned();
                                     self.pending_request =
                                         Some(DecisionRequest::ChooseColorChoice {
                                             seat: p,
@@ -1650,6 +1658,7 @@ impl Game {
                         } => {
                             let amt = self.eval_context_value(amount, context);
                             if amt > Qty::ZERO {
+                                self.color_choice_restriction = restriction.cloned();
                                 self.pending_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat: p,
                                     options: options.clone(),
@@ -1663,6 +1672,7 @@ impl Game {
                             if !options.is_empty() {
                                 let amt = self.eval_context_value(amount, context);
                                 if amt > Qty::ZERO {
+                                    self.color_choice_restriction = restriction.cloned();
                                     self.pending_request =
                                         Some(DecisionRequest::ChooseColorChoice {
                                             seat: p,

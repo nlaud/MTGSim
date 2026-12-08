@@ -8,7 +8,6 @@ use crate::object::GroupId;
 use crate::qty::Qty;
 use crate::zone::{ObjectSnapshot, ZoneId};
 use mtg_ir::cost::Cost;
-use mtg_ir::effect::Effect;
 use mtg_ir::mana_production::{ChoiceMode, ManaProduction};
 use mtg_ir::obj_ref::Value;
 use mtg_ir::{Ability, CardType};
@@ -172,7 +171,7 @@ impl Game {
         // Check the player's color choices before anything is paid or moved.
         if is_mana_ability && let Some(choices) = &color_choices {
             for eff in &effects {
-                if let Effect::AddMana { mana, .. } = eff {
+                if let Some((_, mana, _)) = eff.added_mana() {
                     let context = self.ability_context(group_id, &group.state);
                     match mana {
                         ManaProduction::Flexible {
@@ -372,39 +371,42 @@ impl Game {
                 source_state.clone(),
             ));
             for eff in &effects {
-                if let Effect::AddRestrictedMana {
-                    mana: ManaProduction::Fixed(cost),
-                    restriction,
-                    ..
-                } = eff
-                {
-                    self.players[seat]
-                        .mana_pool
-                        .add_cost_restricted_times(cost, &qty, restriction);
-                } else if let Effect::AddMana { mana, .. } = eff {
+                if let Some((_, mana, restriction)) = eff.added_mana() {
+                    let chosen = self.ability_chosen(group_id, &source_state);
+                    let restriction = restriction.map(|r| r.with_chosen(chosen.as_ref()));
+                    let restriction = restriction.as_ref();
                     match mana {
                         ManaProduction::Fixed(cost) => {
-                            self.players[seat].mana_pool.add_cost_times(cost, &qty);
+                            self.players[seat]
+                                .mana_pool
+                                .add_cost_times(cost, &qty, restriction);
                         }
                         ManaProduction::ChosenColor { amount } => {
                             // Mana of the color this permanent chose as it entered (rule
                             // 607.2d); with no choice made it makes none (rule 607.5a).
-                            if let Some(mtg_ir::ChosenValue::Color { color }) =
-                                self.ability_chosen(group_id, &source_state)
+                            if let Some(mtg_ir::ChosenValue::Color { color }) = chosen
                                 && let Some(mana_color) = color.to_mana_color()
                             {
                                 let total = &self.eval_context_value(amount, &context) * &qty;
-                                self.players[seat].mana_pool.add(mana_color, &total);
+                                self.players[seat].mana_pool.add_limited(
+                                    mana_color,
+                                    &total,
+                                    restriction,
+                                );
                             }
                         }
                         ManaProduction::Circled => {
                             let options = self.circled_colors(group_id);
                             if let Some(ref choices) = color_choices {
                                 for (col, q) in choices {
-                                    self.players[seat].mana_pool.add(*col, q);
+                                    self.players[seat]
+                                        .mana_pool
+                                        .add_limited(*col, q, restriction);
                                 }
                             } else if let [only] = options.as_slice() {
-                                self.players[seat].mana_pool.add(*only, &qty);
+                                self.players[seat]
+                                    .mana_pool
+                                    .add_limited(*only, &qty, restriction);
                             } else if !options.is_empty() {
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat,
@@ -419,10 +421,14 @@ impl Game {
                                 self.mana_types_could_produce(seat, group_id, filter, *any_type);
                             if let Some(ref choices) = color_choices {
                                 for (col, q) in choices {
-                                    self.players[seat].mana_pool.add(*col, q);
+                                    self.players[seat]
+                                        .mana_pool
+                                        .add_limited(*col, q, restriction);
                                 }
                             } else if let [only] = options.as_slice() {
-                                self.players[seat].mana_pool.add(*only, &qty);
+                                self.players[seat]
+                                    .mana_pool
+                                    .add_limited(*only, &qty, restriction);
                             } else if !options.is_empty() {
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
                                     seat,
@@ -440,10 +446,16 @@ impl Game {
                             let total = &self.eval_context_value(amount, &context) * &qty;
                             if let Some(ref choices) = color_choices {
                                 for (col, q) in choices {
-                                    self.players[seat].mana_pool.add(*col, q);
+                                    self.players[seat]
+                                        .mana_pool
+                                        .add_limited(*col, q, restriction);
                                 }
                             } else if let [only] = options.as_slice() {
-                                self.players[seat].mana_pool.add(*only, &total);
+                                self.players[seat].mana_pool.add_limited(
+                                    *only,
+                                    &total,
+                                    restriction,
+                                );
                             } else if !options.is_empty() {
                                 // Several colors to choose from: ask the player next.
                                 color_request = Some(DecisionRequest::ChooseColorChoice {
@@ -460,10 +472,18 @@ impl Game {
                                 let total = &self.eval_context_value(amount, &context) * &qty;
                                 if let Some(ref choices) = color_choices {
                                     for (col, q) in choices {
-                                        self.players[seat].mana_pool.add(*col, q);
+                                        self.players[seat].mana_pool.add_limited(
+                                            *col,
+                                            q,
+                                            restriction,
+                                        );
                                     }
                                 } else if let [only] = options.as_slice() {
-                                    self.players[seat].mana_pool.add(*only, &total);
+                                    self.players[seat].mana_pool.add_limited(
+                                        *only,
+                                        &total,
+                                        restriction,
+                                    );
                                 } else {
                                     color_request = Some(DecisionRequest::ChooseColorChoice {
                                         seat,
@@ -474,6 +494,9 @@ impl Game {
                                 }
                             }
                         }
+                    }
+                    if color_request.is_some() {
+                        self.color_choice_restriction = restriction.cloned();
                     }
                 } else {
                     extra_effects.push(eff.clone());

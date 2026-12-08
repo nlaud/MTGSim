@@ -69,6 +69,19 @@ impl ManaPool {
         }
     }
 
+    /// Adds mana with the limit that it may have (rule 106.6).
+    pub fn add_limited(
+        &mut self,
+        color: ManaColor,
+        qty: &Qty,
+        restriction: Option<&ManaRestriction>,
+    ) {
+        match restriction {
+            Some(r) => self.add_restricted(color, qty, r),
+            None => self.add(color, qty),
+        }
+    }
+
     /// The pool as seen by a payment: mana whose restriction `accepts` does not allow is left out.
     pub fn spendable(&self, accepts: &dyn Fn(&ManaRestriction) -> bool) -> ManaPool {
         let mut view = self.clone();
@@ -159,22 +172,13 @@ impl ManaPool {
         self.colorless += Qty::from(cost.colorless + cost.generic);
     }
 
-    /// Adds the mana of a concrete ManaCost `times` times, for a counted group of sources.
-    pub fn add_cost_times(&mut self, cost: &ManaCost, times: &Qty) {
-        self.white += &(&Qty::from(cost.white) * times);
-        self.blue += &(&Qty::from(cost.blue) * times);
-        self.black += &(&Qty::from(cost.black) * times);
-        self.red += &(&Qty::from(cost.red) * times);
-        self.green += &(&Qty::from(cost.green) * times);
-        self.colorless += &(&Qty::from(cost.colorless + cost.generic) * times);
-    }
-
-    /// Adds the mana of a concrete ManaCost `times` times, restricted as rule 106.6 says.
-    pub fn add_cost_restricted_times(
+    /// Adds the mana of a concrete ManaCost `times` times, for a counted group of sources, with
+    /// the limit that it may have (rule 106.6).
+    pub fn add_cost_times(
         &mut self,
         cost: &ManaCost,
         times: &Qty,
-        restriction: &ManaRestriction,
+        restriction: Option<&ManaRestriction>,
     ) {
         for (color, n) in [
             (ManaColor::White, cost.white),
@@ -185,7 +189,7 @@ impl ManaPool {
             (ManaColor::Colorless, cost.colorless + cost.generic),
         ] {
             if n > 0 {
-                self.add_restricted(color, &(&Qty::from(n) * times), restriction);
+                self.add_limited(color, &(&Qty::from(n) * times), restriction);
             }
         }
     }

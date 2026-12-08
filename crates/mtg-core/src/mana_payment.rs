@@ -14,6 +14,7 @@ use crate::mana_pool::ManaPool;
 use crate::object::GroupId;
 use crate::qty::Qty;
 use mtg_ir::mana::{ManaColor, ManaCost};
+use mtg_ir::mana_production::ManaRestriction;
 
 /// The permanent that a mana ability came from, and how it was used.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +54,8 @@ pub struct ManaSource {
     pub group: GroupId,
     pub qty: Qty,
     pub mana: SourceMana,
+    /// The colors that this source makes only as mana with a spending limit (rule 106.6).
+    pub limits: Vec<(ManaColor, ManaRestriction)>,
     /// Tap this source only when nothing else can pay, for example because a spell targets it.
     pub keep_untapped: bool,
     /// The source is a snow permanent, so its mana is snow mana (rule 107.4h).
@@ -63,7 +66,8 @@ pub struct ManaSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tap {
     pub group: GroupId,
-    pub mana: Vec<ManaColor>,
+    /// Each mana with the spending limit that it may have.
+    pub mana: Vec<(ManaColor, Option<ManaRestriction>)>,
 }
 
 /// How to pay a cost: mana spent from the pool, and sources to activate first.
@@ -196,10 +200,10 @@ fn plan_payment_plain(
         }
     }
 
-    // Activations, most specific sources first.
+    // Activations: mana with a spending limit first, then the most specific sources.
     let mut ordered: Vec<&ManaSource> = sources.iter().collect();
-    ordered.sort_by_key(|s| (s.keep_untapped, color_count(&s.mana)));
-    let mut activations: Vec<(GroupId, Vec<Vec<ManaColor>>)> = Vec::new();
+    ordered.sort_by_key(|s| (s.keep_untapped, s.limits.is_empty(), color_count(&s.mana)));
+    let mut activations: Vec<(&ManaSource, Vec<Vec<ManaColor>>)> = Vec::new();
     for source in ordered {
         let objects = source.qty.to_usize().unwrap_or(usize::MAX).min(cap);
         let mana = activation_units(&source.mana);
@@ -215,7 +219,7 @@ fn plan_payment_plain(
                     snow: source.snow,
                 });
             }
-            activations.push((source.group, mana.clone()));
+            activations.push((source, mana.clone()));
         }
     }
 
@@ -240,14 +244,18 @@ fn plan_payment_plain(
     }
     for (index, slots) in chosen.into_iter().enumerate() {
         if let Some(slots) = slots {
-            let (group, mana) = &activations[index];
+            let (source, mana) = &activations[index];
             let mana = slots
                 .into_iter()
                 .zip(mana)
-                .map(|(picked, kinds)| picked.unwrap_or(kinds[0]))
+                .map(|(picked, kinds)| {
+                    let color = picked.unwrap_or(kinds[0]);
+                    let limit = source.limits.iter().find(|(c, _)| *c == color);
+                    (color, limit.map(|(_, r)| r.clone()))
+                })
                 .collect();
             plan.taps.push(Tap {
-                group: *group,
+                group: source.group,
                 mana,
             });
         }
@@ -410,6 +418,60 @@ fn activation_units(mana: &SourceMana) -> Vec<Vec<ManaColor>> {
     }
 }
 
+/// The kinds of mana that one activation of a source can add.
+fn kinds_of(mana: &SourceMana) -> Vec<ManaColor> {
+    match mana {
+        SourceMana::Fixed(cost) => ALL_KINDS
+            .into_iter()
+            .filter(|kind| {
+                symbol_count(cost, *kind) > 0 || (*kind == ManaColor::Colorless && cost.generic > 0)
+            })
+            .collect(),
+        SourceMana::Choice { options, .. } => options.clone(),
+    }
+}
+
+fn adds_one_mana(mana: &SourceMana) -> bool {
+    match mana {
+        SourceMana::Fixed(cost) => {
+            let colors: u32 = ALL_KINDS.iter().map(|k| symbol_count(cost, *k)).sum();
+            colors + cost.generic == 1
+        }
+        SourceMana::Choice { amount, .. } => *amount == 1,
+    }
+}
+
+/// What a permanent adds when it is tapped for mana once, from its mana abilities and their
+/// limits. Abilities that each add one mana become one choice between all their colors, and else
+/// the first ability counts. The second value has the colors that only limited mana has.
+pub(crate) fn combine_mana_abilities(
+    mut abilities: Vec<(SourceMana, Option<ManaRestriction>)>,
+) -> Option<(SourceMana, Vec<(ManaColor, ManaRestriction)>)> {
+    // Most sources have one mana ability without a limit.
+    if let [(_, None)] = abilities.as_slice() {
+        return abilities.pop().map(|(mana, _)| (mana, Vec::new()));
+    }
+    if !abilities.iter().all(|(mana, _)| adds_one_mana(mana)) {
+        abilities.truncate(1);
+    }
+    let mut options: Vec<ManaColor> = Vec::new();
+    let mut limits = Vec::new();
+    // Mana without a limit first: a color that it has needs no limited mana.
+    abilities.sort_by_key(|(_, restriction)| restriction.is_some());
+    for (mana, restriction) in &abilities {
+        for color in kinds_of(mana) {
+            if !options.contains(&color) {
+                options.push(color);
+                limits.extend(restriction.clone().map(|r| (color, r)));
+            }
+        }
+    }
+    if abilities.len() > 1 {
+        return Some((SourceMana::Choice { amount: 1, options }, limits));
+    }
+    abilities.pop().map(|(mana, _)| (mana, limits))
+}
+
 fn color_count(mana: &SourceMana) -> usize {
     match mana {
         SourceMana::Fixed(_) => 1,
@@ -555,6 +617,7 @@ impl Game {
         let seat = *seat;
         let (options, amount, mode) = (options.clone(), amount.clone(), *mode);
         validate_color_choices(&choices, &options, &amount, mode)?;
+        let restriction = self.color_choice_restriction.take();
         match self.color_choice_source.take() {
             // The colors of a mana ability: the mana it makes is an event (rule 106.12b).
             Some(tap) => {
@@ -563,7 +626,7 @@ impl Game {
                     .map(|(color, qty)| crate::replacement::ProducedMana {
                         color: *color,
                         qty: qty.clone(),
-                        restriction: None,
+                        restriction: restriction.clone(),
                     })
                     .collect();
                 let snow = if tap.snow { amount } else { Qty::ZERO };
@@ -577,7 +640,9 @@ impl Game {
             }
             None => {
                 for (color, q) in &choices {
-                    self.players[seat].mana_pool.add(*color, q);
+                    self.players[seat]
+                        .mana_pool
+                        .add_limited(*color, q, restriction.as_ref());
                 }
             }
         }
@@ -619,6 +684,7 @@ mod tests {
             group: GroupId(id),
             qty: Qty::from(qty),
             mana: SourceMana::Fixed(mana),
+            limits: Vec::new(),
             keep_untapped: false,
             snow: false,
         }
@@ -639,7 +705,7 @@ mod tests {
         assert_eq!(plan.taps.len(), 2);
         assert!(plan.taps.contains(&Tap {
             group: GroupId(2),
-            mana: vec![ManaColor::Green],
+            mana: vec![(ManaColor::Green, None)],
         }));
     }
 
@@ -728,10 +794,11 @@ mod tests {
                 amount: 1,
                 options: vec![ManaColor::Red, ManaColor::Green],
             },
+            limits: Vec::new(),
             keep_untapped: false,
             snow: false,
         };
         let plan = plan_payment(&ManaPool::new(), &[dual], &red).expect("payable");
-        assert_eq!(plan.taps[0].mana, vec![ManaColor::Red]);
+        assert_eq!(plan.taps[0].mana, vec![(ManaColor::Red, None)]);
     }
 }

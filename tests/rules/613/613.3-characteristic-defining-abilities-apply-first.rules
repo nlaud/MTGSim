@@ -4,11 +4,12 @@ title A characteristic-defining ability applies before other effects of its laye
 
 card "Test Forest" Land - Forest
 card "Test Frog" {G} Creature - Frog 1/1
+card "Test Archer" {G} Creature - Elf 1/1
 card "Test Edict" {1} Enchantment: Creatures you control are Elf creatures.
 card "Test Shifter" {1} Creature - Shapeshifter 1/1: ~ is every creature type.
 card "Test Banner" {1} Enchantment: Elf creatures you control get +1/+1.
 
-test "the later creature with the defining ability is still only a Elf"
+test "the later creature with the defining ability is still only an Elf"
     given seat 1 battlefield: Test Forest x3, Test Edict x1, Test Banner x1
     and seat 1 hand: Test Shifter x1
     given turn 1 main1, seat 1
@@ -17,7 +18,7 @@ test "the later creature with the defining ability is still only a Elf"
     and all pass
     then seat 1 "Test Shifter" is 2/2
 
-test "without the other effect it is every type, so a banner for another type gives it nothing"
+test "without the other effect it is every type, so it is an Elf too"
     given seat 1 battlefield: Test Forest x3, Test Banner x1
     and seat 1 hand: Test Shifter x1
     given turn 1 main1, seat 1

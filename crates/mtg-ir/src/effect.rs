@@ -903,6 +903,19 @@ pub enum GameResultKind {
 }
 
 impl Effect {
+    /// The player, the mana and the spending limit of an effect that adds mana (rule 106.6).
+    pub fn added_mana(&self) -> Option<(&PlayerRef, &ManaProduction, Option<&ManaRestriction>)> {
+        match self {
+            Self::AddMana { player, mana } => Some((player, mana, None)),
+            Self::AddRestrictedMana {
+                player,
+                mana,
+                restriction,
+            } => Some((player, mana, Some(restriction))),
+            _ => None,
+        }
+    }
+
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::CounterSpell { target }
