@@ -21,6 +21,7 @@ import type { GroupId } from '../generated/GroupId';
 import type { GroupView } from '../generated/GroupView';
 import type { SeatView } from '../generated/SeatView';
 import type { ServerMessage } from '../generated/ServerMessage';
+import type { SpecialActionKind } from '../generated/SpecialActionKind';
 import type { ManaColor } from '../generated/ManaColor';
 import type { Qty } from '../generated/Qty';
 import type { ReplayFrameResponse } from '../generated/ReplayFrameResponse';
@@ -62,6 +63,8 @@ import { SecondBar } from './table/SecondBar';
 import { StackPanel } from './table/StackPanel';
 import { AbilityMenuDialog } from './table/AbilityMenuDialog';
 import { CardTargetDialog } from './table/CardTargetDialog';
+import { DialogOpenContext } from './table/dialogOpen';
+import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
@@ -94,7 +97,7 @@ import {
   evenDivision,
   isValidDivision,
 } from './table/divisionPlan';
-import { keepSingleChoices, slotChoices, targetPromptText } from './table/targetPrompt';
+import { keepSingleChoices, slotChoices, targetRequestText } from './table/targetPrompt';
 import { canCancel } from './table/cancellable';
 import { TriggerOrderDialog } from './table/TriggerOrderDialog';
 import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
@@ -408,6 +411,9 @@ function ActiveGameScreen({
 
   // Interactive UI state
   const [zoomState, setZoomState] = useState<ZoomState | null>(null);
+  const closeZoom = useCallback(() => {
+    setZoomState(null);
+  }, []);
   const [movePopover, setMovePopover] = useState<MovePopoverState | null>(null);
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
@@ -987,6 +993,11 @@ function ActiveGameScreen({
       ? readOnlyFrame.decisionRequest
       : (fullRequest ?? Object.values(seatRequests).find(Boolean) ?? null);
 
+  // Cards that only the pending choice names, such as revealed cards of a library.
+  useEffect(() => {
+    for (const id of cardIdsOfRequest(activeRequest)) ensureCard(id);
+  }, [activeRequest, ensureCard]);
+
   // Active view based on point of view
   const currentView: FullView | SeatView | null =
     readOnly && readOnlyFrame
@@ -1283,6 +1294,10 @@ function ActiveGameScreen({
     sendDecision({ action: 'castSpell', groupId });
   };
 
+  const handleSpecialAction = (groupId: GroupId, special: SpecialActionKind) => {
+    sendDecision({ action: 'special', groupId, special });
+  };
+
   const handleTakeCompanion = (groupId: GroupId) => {
     sendDecision({ action: 'takeCompanion', groupId });
   };
@@ -1425,7 +1440,7 @@ function ActiveGameScreen({
         )
       : undefined;
     if (turnUp) {
-      sendDecision({ action: 'special', groupId: group.id, special: { kind: 'turnFaceUp' } });
+      handleSpecialAction(group.id, turnUp.action);
       return;
     }
 
@@ -1825,16 +1840,22 @@ function ActiveGameScreen({
       !currentView.stack.some((g) => g.id === id),
   );
 
-  /** The name of a card or permanent that the table can see, for the prompts about it. */
-  const nameOfGroup = (id: GroupId): string | undefined => {
+  /** The name and picture of a card or permanent that the table can see, for the prompts. */
+  const infoOfGroup = (id: GroupId) => {
     const found =
       currentView.battlefield.find((g) => g.id === id) ??
       currentView.stack.find((g) => g.id === id) ??
       viewerHand?.find((g) => g.id === id) ??
+      currentView.exile.find((g) => g.id === id) ??
       currentView.players
         .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
         .find((g) => g.id === id);
-    return found ? getGroupCardInfo(found, cardCache, tokenArt).name : undefined;
+    return found ? getGroupCardInfo(found, cardCache, tokenArt) : undefined;
+  };
+  const nameOfGroup = (id: GroupId): string | undefined => infoOfGroup(id)?.name;
+  const pictureOfGroup = (id: GroupId): string | null => {
+    const info = infoOfGroup(id);
+    return info?.printingId ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid') : null;
   };
 
   // A spell that divides damage or counters among its targets: each chosen target shows its
@@ -2014,806 +2035,808 @@ function ActiveGameScreen({
   );
 
   return (
-    <div className="table-screen" role="region" aria-label="Table screen" data-seats={playerCount}>
-      {/* The turn and phase bar sits at the right of the top bar. */}
-      {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
+    <DialogOpenContext value={closeZoom}>
+      <div
+        className="table-screen"
+        role="region"
+        aria-label="Table screen"
+        data-seats={playerCount}
+      >
+        {/* The turn and phase bar sits at the right of the top bar. */}
+        {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
 
-      <div className="table-main">
-        <div className="table-body">
-          {/* Main Battlefield Field */}
-          <div ref={fieldRef} className="table-field field">
-            <CardZoom
-              zoomState={zoomState}
-              fieldRef={fieldRef}
-              onDismiss={() => {
-                setZoomState(null);
-              }}
-            />
+        <div className="table-main">
+          <div className="table-body">
+            {/* Main Battlefield Field */}
+            <div ref={fieldRef} className="table-field field">
+              <CardZoom zoomState={zoomState} fieldRef={fieldRef} onDismiss={closeZoom} />
 
-            {/* Other seats stacked above, the viewer's seat at the bottom */}
-            <div className="other-seats">
-              {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
-            </div>
-            <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
-            {activeRequest?.kind === 'gameOver' && (
-              <GameOverBanner
-                winnerName={
-                  activeRequest.winner === null
-                    ? null
-                    : (playerNames[activeRequest.winner] ??
-                      `Seat ${(activeRequest.winner + 1).toString()}`)
-                }
-                reason={activeRequest.reason}
-                details={currentView.log.filter((line) => line.includes(' lost: '))}
-                onNewGame={handleNewGame}
-              />
-            )}
-            {/* The hand floats over the bottom of the battlefield. It shows the top of its
-                cards until the pointer comes over it, or while it decides something. */}
-            <div className="hand-dock">
-              {((viewerHand?.length ?? 0) > 0 || outsideCards.length === 0) && (
-                <HandArea
-                  seat={handSeat}
-                  onPickChange={setHandPick}
-                  seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
-                  turnOrder={
-                    activeRequest?.kind === 'mulligan'
-                      ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
-                      : undefined
+              {/* Other seats stacked above, the viewer's seat at the bottom */}
+              <div className="other-seats">
+                {otherSeats.map((seatIdx) => renderSeat(seatIdx, false))}
+              </div>
+              <div className="viewer-seat-area">{renderSeat(viewerSeat, true)}</div>
+              {activeRequest?.kind === 'gameOver' && (
+                <GameOverBanner
+                  winnerName={
+                    activeRequest.winner === null
+                      ? null
+                      : (playerNames[activeRequest.winner] ??
+                        `Seat ${(activeRequest.winner + 1).toString()}`)
                   }
-                  hand={viewerHand}
-                  order={viewerHandOrder}
-                  onReorder={(order) => {
-                    reorderHand(handSeat, order);
-                  }}
-                  onCardsLeaving={(keys) => {
-                    markCardsLeaving(handSeat, keys);
-                  }}
+                  reason={activeRequest.reason}
+                  details={currentView.log.filter((line) => line.includes(' lost: '))}
+                  onNewGame={handleNewGame}
+                />
+              )}
+              {/* The hand floats over the bottom of the battlefield. It shows the top of its
+                cards until the pointer comes over it, or while it decides something. */}
+              <div className="hand-dock">
+                {((viewerHand?.length ?? 0) > 0 || outsideCards.length === 0) && (
+                  <HandArea
+                    seat={handSeat}
+                    onPickChange={setHandPick}
+                    seatName={playerNames[handSeat] ?? `Seat ${(handSeat + 1).toString()}`}
+                    turnOrder={
+                      activeRequest?.kind === 'mulligan'
+                        ? turnOrderLabel(handSeat, currentView.activePlayer, playerCount)
+                        : undefined
+                    }
+                    hand={viewerHand}
+                    order={viewerHandOrder}
+                    onReorder={(order) => {
+                      reorderHand(handSeat, order);
+                    }}
+                    onCardsLeaving={(keys) => {
+                      markCardsLeaving(handSeat, keys);
+                    }}
+                    cardCache={cardCache}
+                    decisionRequest={activeRequest}
+                    canAct={canViewerAct}
+                    onPlayLand={handlePlayLand}
+                    onCastSpell={handleCastSpell}
+                    onSpecialAction={handleSpecialAction}
+                    onMulliganExileAndDraw={handleMulliganExileAndDraw}
+                    onOpeningHandAction={handleOpeningHandAction}
+                    onConfirmBottom={handleConfirmBottom}
+                    onConfirmDiscard={handleConfirmDiscard}
+                    {...makeZoomHandlers(handSeat, true)}
+                  />
+                )}
+                <OutsideHandArea
+                  seat={handSeat}
+                  cards={outsideCards}
                   cardCache={cardCache}
                   decisionRequest={activeRequest}
                   canAct={canViewerAct}
                   onPlayLand={handlePlayLand}
                   onCastSpell={handleCastSpell}
-                  onMulliganExileAndDraw={handleMulliganExileAndDraw}
-                  onOpeningHandAction={handleOpeningHandAction}
-                  onConfirmBottom={handleConfirmBottom}
-                  onConfirmDiscard={handleConfirmDiscard}
+                  onTakeCompanion={handleTakeCompanion}
+                  onActivateAbility={(groupId, abilityIndex) => {
+                    sendDecision({
+                      action: 'activateAbility',
+                      groupId,
+                      abilityIndex,
+                      qty: '1',
+                      colorChoices: null,
+                    });
+                  }}
+                  commanders={currentView.commanders}
                   {...makeZoomHandlers(handSeat, true)}
                 />
-              )}
-              <OutsideHandArea
-                seat={handSeat}
-                cards={outsideCards}
-                cardCache={cardCache}
-                decisionRequest={activeRequest}
-                canAct={canViewerAct}
-                onPlayLand={handlePlayLand}
-                onCastSpell={handleCastSpell}
-                onTakeCompanion={handleTakeCompanion}
-                onActivateAbility={(groupId, abilityIndex) => {
-                  sendDecision({
-                    action: 'activateAbility',
-                    groupId,
-                    abilityIndex,
-                    qty: '1',
-                    colorChoices: null,
-                  });
-                }}
-                commanders={currentView.commanders}
-                {...makeZoomHandlers(handSeat, true)}
-              />
-            </div>
+              </div>
 
-            {!readOnly && (
-              <LoopControls
-                isRecording={isRecording}
-                onStartRecording={handleStartRecording}
-                onStopRecording={handleStopRecording}
-                onRepeatRecorded={handleRepeatRecorded}
-                errorMessage={loopError}
-                onClearError={() => {
-                  setLoopError(null);
-                }}
-                disabled={activeRequest?.kind === 'gameOver'}
-              />
-            )}
-          </div>
-
-          {/* Side Column */}
-          <aside className="table-side side">
-            <div className="side-scroll">
-              <StackPanel
-                stack={currentView.stack}
-                battlefield={currentView.battlefield}
-                tokenArt={tokenArt}
-                cardCache={cardCache}
-                playerNames={playerNames}
-                onHoverEntry={setHoveredStackGroup}
-                legalTargetIds={
-                  boardPick?.kind === 'damageSource'
-                    ? boardPick.candidates
-                    : canViewerAct
-                      ? legalTargetGroupIds
-                      : []
-                }
-                onTargetEntry={(group) => {
-                  if (boardPick?.kind === 'damageSource') {
-                    handleBoardPick(group);
-                    return;
-                  }
-                  handleSelectTargetChoice({ kind: 'object', value: group.id });
-                }}
-              />
-              <GameLogPanel log={currentView.log} />
-              {!readOnly && pov === 'sandbox' && (
-                <SandboxPanel
-                  playerCount={playerCount}
-                  playerNames={playerNames}
-                  decisionIndex={currentView.decisionIndex}
-                  onCreateTokens={handleCreateTokens}
-                  onRewind={(upto) => {
-                    void handleRewind(upto);
+              {!readOnly && (
+                <LoopControls
+                  isRecording={isRecording}
+                  onStartRecording={handleStartRecording}
+                  onStopRecording={handleStopRecording}
+                  onRepeatRecorded={handleRepeatRecorded}
+                  errorMessage={loopError}
+                  onClearError={() => {
+                    setLoopError(null);
                   }}
+                  disabled={activeRequest?.kind === 'gameOver'}
                 />
               )}
             </div>
-            {!readOnly && (
-              <PassPriorityControl
-                shortcut={
-                  activeRequest?.kind === 'shortcutProposal' && canViewerAct
-                    ? {
-                        proposerName:
-                          playerNames[activeRequest.proposer] ??
-                          `Seat ${(activeRequest.proposer + 1).toString()}`,
-                        times: activeRequest.times,
-                        shortened: activeRequest.shortened,
-                        onAccept: () => {
-                          sendDecision({ action: 'acceptShortcut' });
-                        },
-                        onShorten: (times: string) => {
-                          sendDecision({ action: 'shortenShortcut', times });
-                        },
-                      }
-                    : undefined
-                }
-                priorityPlayerName={askedText === null ? shownPriorityName : null}
-                canPass={canPassPriority}
-                onPass={handlePassPriority}
-                gameOver={activeRequest?.kind === 'gameOver'}
-                choiceText={askedText}
-                fullControl={controlSeat !== null && fullControl[controlSeat] === true}
-                controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
-                onToggleFullControl={
-                  controlSeat !== null
-                    ? () => {
-                        toggleFullControl(controlSeat);
-                      }
-                    : undefined
-                }
-                waitingFor={waitingForSeat?.name ?? null}
-                onViewWaitingSeat={
-                  waitingForSeat
-                    ? () => {
-                        requestPov(waitingForSeat.index);
-                      }
-                    : undefined
-                }
-                isPayMana={activeRequest?.kind === 'payMana'}
-                payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
-                payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
-                canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
-                onAutoPay={handleAutoPay}
-                confirmPick={handPick ?? undefined}
-                mulligan={
-                  activeRequest?.kind === 'mulligan' && canViewerAct
-                    ? { onKeep: handleKeep, onMulligan: handleMulligan }
-                    : undefined
-                }
-                openingHand={
-                  activeRequest?.kind === 'openingHandActions' && canViewerAct
-                    ? {
-                        count: activeRequest.cards.length,
-                        onDone: handleFinishOpeningHand,
-                      }
-                    : undefined
-                }
-                onCancelCast={
-                  canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
-                }
-                isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
-                attackCost={attackCostOf(
-                  activeRequest?.kind === 'declareAttackers' ? activeRequest.attackCosts : [],
-                  pendingAttacks,
+
+            {/* Side Column */}
+            <aside className="table-side side">
+              <div className="side-scroll">
+                <StackPanel
+                  stack={currentView.stack}
+                  battlefield={currentView.battlefield}
+                  tokenArt={tokenArt}
+                  cardCache={cardCache}
+                  playerNames={playerNames}
+                  onHoverEntry={setHoveredStackGroup}
+                  legalTargetIds={
+                    boardPick?.kind === 'damageSource'
+                      ? boardPick.candidates
+                      : canViewerAct
+                        ? legalTargetGroupIds
+                        : []
+                  }
+                  onTargetEntry={(group) => {
+                    if (boardPick?.kind === 'damageSource') {
+                      handleBoardPick(group);
+                      return;
+                    }
+                    handleSelectTargetChoice({ kind: 'object', value: group.id });
+                  }}
+                />
+                <GameLogPanel log={currentView.log} />
+                {!readOnly && pov === 'sandbox' && (
+                  <SandboxPanel
+                    playerCount={playerCount}
+                    playerNames={playerNames}
+                    decisionIndex={currentView.decisionIndex}
+                    onCreateTokens={handleCreateTokens}
+                    onRewind={(upto) => {
+                      void handleRewind(upto);
+                    }}
+                  />
                 )}
-                attackCount={Array.from(pendingAttacks.values())
-                  .reduce((sum, a) => sum + BigInt(a.qty), 0n)
-                  .toString()}
-                onConfirmAttackers={handleConfirmAttackers}
-                isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
-                blockCount={pendingBlocks
-                  .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
-                  .toString()}
-                blockCost={
-                  activeRequest?.kind === 'declareBlockers'
-                    ? activeRequest.blockCost *
-                      pendingBlocks.reduce((sum, b) => sum + Number(b.blockers), 0)
-                    : 0
-                }
-                onConfirmBlockers={handleConfirmBlockers}
-                isTargeting={activeRequest?.kind === 'chooseTargets'}
-                onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
-                targetCount={chosenTargets.length}
-                totalTargets={
-                  activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
-                }
-                targetText={
-                  activeRequest?.kind === 'chooseTargets'
-                    ? targetPromptText(
-                        activeRequest.targets,
-                        chosenTargets.length,
-                        playerNames,
-                        activeRequest.current.length > 0,
-                        activeRequest.askedFor === null
-                          ? null
-                          : (playerNames[activeRequest.askedFor] ??
-                              `Seat ${(activeRequest.askedFor + 1).toString()}`),
-                      )
-                    : undefined
-                }
-                targetAbility={targetAbility}
-                boardPick={activeBoardPick}
-              />
-            )}
-          </aside>
+              </div>
+              {!readOnly && (
+                <PassPriorityControl
+                  shortcut={
+                    activeRequest?.kind === 'shortcutProposal' && canViewerAct
+                      ? {
+                          proposerName:
+                            playerNames[activeRequest.proposer] ??
+                            `Seat ${(activeRequest.proposer + 1).toString()}`,
+                          times: activeRequest.times,
+                          shortened: activeRequest.shortened,
+                          onAccept: () => {
+                            sendDecision({ action: 'acceptShortcut' });
+                          },
+                          onShorten: (times: string) => {
+                            sendDecision({ action: 'shortenShortcut', times });
+                          },
+                        }
+                      : undefined
+                  }
+                  priorityPlayerName={askedText === null ? shownPriorityName : null}
+                  canPass={canPassPriority}
+                  onPass={handlePassPriority}
+                  gameOver={activeRequest?.kind === 'gameOver'}
+                  choiceText={askedText}
+                  fullControl={controlSeat !== null && fullControl[controlSeat] === true}
+                  controlSeatName={controlSeat !== null ? (playerNames[controlSeat] ?? null) : null}
+                  onToggleFullControl={
+                    controlSeat !== null
+                      ? () => {
+                          toggleFullControl(controlSeat);
+                        }
+                      : undefined
+                  }
+                  waitingFor={waitingForSeat?.name ?? null}
+                  onViewWaitingSeat={
+                    waitingForSeat
+                      ? () => {
+                          requestPov(waitingForSeat.index);
+                        }
+                      : undefined
+                  }
+                  isPayMana={activeRequest?.kind === 'payMana'}
+                  payCost={activeRequest?.kind === 'payMana' ? activeRequest.remaining : undefined}
+                  payPool={activeRequest?.kind === 'payMana' ? activeRequest.manaPool : undefined}
+                  canAutoPay={activeRequest?.kind === 'payMana' ? activeRequest.canAutoPay : false}
+                  onAutoPay={handleAutoPay}
+                  confirmPick={handPick ?? undefined}
+                  mulligan={
+                    activeRequest?.kind === 'mulligan' && canViewerAct
+                      ? { onKeep: handleKeep, onMulligan: handleMulligan }
+                      : undefined
+                  }
+                  openingHand={
+                    activeRequest?.kind === 'openingHandActions' && canViewerAct
+                      ? {
+                          count: activeRequest.cards.length,
+                          onDone: handleFinishOpeningHand,
+                        }
+                      : undefined
+                  }
+                  onCancelCast={
+                    canViewerAct && canCancel(activeRequest) ? handleCancelCast : undefined
+                  }
+                  isDeclareAttackers={activeRequest?.kind === 'declareAttackers'}
+                  attackCost={attackCostOf(
+                    activeRequest?.kind === 'declareAttackers' ? activeRequest.attackCosts : [],
+                    pendingAttacks,
+                  )}
+                  attackCount={Array.from(pendingAttacks.values())
+                    .reduce((sum, a) => sum + BigInt(a.qty), 0n)
+                    .toString()}
+                  onConfirmAttackers={handleConfirmAttackers}
+                  isDeclareBlockers={activeRequest?.kind === 'declareBlockers'}
+                  blockCount={pendingBlocks
+                    .reduce((sum, b) => sum + BigInt(b.blockers), 0n)
+                    .toString()}
+                  blockCost={
+                    activeRequest?.kind === 'declareBlockers'
+                      ? activeRequest.blockCost *
+                        pendingBlocks.reduce((sum, b) => sum + Number(b.blockers), 0)
+                      : 0
+                  }
+                  onConfirmBlockers={handleConfirmBlockers}
+                  isTargeting={activeRequest?.kind === 'chooseTargets'}
+                  onDoneTargets={canEndTargets ? handleDoneTargets : undefined}
+                  targetCount={chosenTargets.length}
+                  totalTargets={
+                    activeRequest?.kind === 'chooseTargets' ? activeRequest.targets.length : 1
+                  }
+                  targetText={
+                    activeRequest?.kind === 'chooseTargets'
+                      ? targetRequestText(activeRequest, chosenTargets.length, playerNames)
+                      : undefined
+                  }
+                  targetAbility={targetAbility}
+                  boardPick={activeBoardPick}
+                />
+              )}
+            </aside>
+          </div>
+
+          {/* Hover arrows between stack and source/targets */}
+          <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
+          {/* Combat is over once the game is: its arrows would cross the winner banner. */}
+          <CombatArrows
+            links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
+            aimFrom={aimingBlock ? selectedBlockerId : aimingAttack ? aimingAttackerId : null}
+            aimRole={aimingAttack ? 'attack' : 'block'}
+          />
         </div>
 
-        {/* Hover arrows between stack and source/targets */}
-        <ArrowsOverlay hoveredGroupId={hoveredStackGroup?.id ?? null} stack={currentView.stack} />
-        {/* Combat is over once the game is: its arrows would cross the winner banner. */}
-        <CombatArrows
-          links={activeRequest?.kind === 'gameOver' ? [] : combatArrowLinks}
-          aimFrom={aimingBlock ? selectedBlockerId : aimingAttack ? aimingAttackerId : null}
-          aimRole={aimingAttack ? 'attack' : 'block'}
-        />
-      </div>
-
-      {/* Sandbox move form, anchored to the clicked pile */}
-      {!readOnly && movePopover && (
-        <MovePopover
-          popoverState={movePopover}
-          playerCount={playerCount}
-          playerNames={playerNames}
-          onConfirm={handleMoveConfirm}
-          onCancel={() => {
-            setMovePopover(null);
-          }}
-        />
-      )}
-
-      {pickPile && boardPick && (
-        <PileQuantityDialog
-          verb={boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice'}
-          groupName={pickPile.name}
-          {...(boardPick.kind === 'sacrifice'
-            ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
-            : {})}
-          maxQty={pickPile.max}
-          initialQty={pickPile.initial}
-          onConfirm={(qty) => {
-            const next = new Map(picked);
-            next.set(pickPile.groupId, qty);
-            setPicked(next);
-            setPickPile(null);
-          }}
-          onCancel={() => {
-            setPickPile(null);
-          }}
-        />
-      )}
-
-      {pileDialog?.kind === 'attack' && (
-        <PileQuantityDialog
-          verb="Attack"
-          groupName={pileDialog.groupName}
-          maxQty={pileDialog.maxQty}
-          defenders={pileDialog.defenders}
-          playerNames={playerNames}
-          defenderName={(id) => nameOfGroup(id)}
-          onConfirm={(qty, defender) => {
-            const next = new Map(pendingAttacks);
-            next.set(pileDialog.groupId, { qty, defender });
-            setPendingAttacks(next);
-            setPileDialog(null);
-          }}
-          onCancel={() => {
-            setPileDialog(null);
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'assignCombatDamage' &&
-        canViewerAct &&
-        damageSentAt !== currentView.decisionIndex && (
-          <DamageAssignDialog
-            key={currentView.decisionIndex}
-            choices={activeRequest.choices}
-            nameOf={(id) => {
-              const group = currentView.battlefield.find((g) => g.id === id);
-              return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
-            }}
-            playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
-            onConfirm={(assignments) => {
-              setDamageSentAt(currentView.decisionIndex);
-              sendDecision({ action: 'assignCombatDamage', assignments });
+        {/* Sandbox move form, anchored to the clicked pile */}
+        {!readOnly && movePopover && (
+          <MovePopover
+            popoverState={movePopover}
+            playerCount={playerCount}
+            playerNames={playerNames}
+            onConfirm={handleMoveConfirm}
+            onCancel={() => {
+              setMovePopover(null);
             }}
           />
         )}
 
-      {pileDialog?.kind === 'block' && (
-        <BlockAssignDialog
-          blockerName={pileDialog.blockerName}
-          attackerName={pileDialog.attackerName}
-          freeBlockers={pileDialog.freeBlockers}
-          attackers={pileDialog.attackers}
-          joining={pileDialog.joins !== null}
-          onConfirm={(rows) => {
-            addBlocks(pileDialog.blockerId, pileDialog.attackerId, rows, pileDialog.joins);
-            setPileDialog(null);
-          }}
-          onCancel={() => {
-            setPileDialog(null);
-          }}
-        />
-      )}
+        {pickPile && boardPick && (
+          <PileQuantityDialog
+            verb={boardPick.kind === 'crew' ? 'Crew' : 'Sacrifice'}
+            groupName={pickPile.name}
+            {...(boardPick.kind === 'sacrifice'
+              ? { objectName: pickPile.name, confirmLabel: (n: string) => `Sacrifice ${n}` }
+              : {})}
+            maxQty={pickPile.max}
+            initialQty={pickPile.initial}
+            onConfirm={(qty) => {
+              const next = new Map(picked);
+              next.set(pickPile.groupId, qty);
+              setPicked(next);
+              setPickPile(null);
+            }}
+            onCancel={() => {
+              setPickPile(null);
+            }}
+          />
+        )}
 
-      {colorChoiceModal && (
-        <ColorChoiceDialog
-          options={colorChoiceModal.options}
-          amount={colorChoiceModal.amount}
-          mode={colorChoiceModal.mode}
-          onConfirm={handleConfirmColorChoice}
-        />
-      )}
+        {pileDialog?.kind === 'attack' && (
+          <PileQuantityDialog
+            verb="Attack"
+            groupName={pileDialog.groupName}
+            maxQty={pileDialog.maxQty}
+            defenders={pileDialog.defenders}
+            playerNames={playerNames}
+            defenderName={(id) => nameOfGroup(id)}
+            onConfirm={(qty, defender) => {
+              const next = new Map(pendingAttacks);
+              next.set(pileDialog.groupId, { qty, defender });
+              setPendingAttacks(next);
+              setPileDialog(null);
+            }}
+            onCancel={() => {
+              setPileDialog(null);
+            }}
+          />
+        )}
 
-      {activeRequest?.kind === 'orderTriggers' && (
-        <TriggerOrderDialog
-          groups={activeRequest.groups}
-          onConfirm={(order) => {
-            sendDecision({ action: 'orderTriggers', order });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseFace' && canViewerAct && (
-        <FaceChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options}
-          sourceName={nameOfGroup(activeRequest.spellGroupId)}
-          onConfirm={(choiceIndex) => {
-            sendDecision({ action: 'chooseFace', choiceIndex });
-          }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseOutsideGameCard' && canViewerAct && (
-        <OutsideCardDialog
-          key={currentView.decisionIndex}
-          cards={activeRequest.cards}
-          onConfirm={(choiceIndex) => {
-            sendDecision({ action: 'chooseOutsideGameCard', choiceIndex });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseSticker' && canViewerAct && (
-        <StickerSheetDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options}
-          onConfirm={(sticker) => {
-            sendDecision({ action: 'chooseSticker', sticker });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseStickerPosition' && canViewerAct && (
-        <StickerPositionDialog
-          key={currentView.decisionIndex}
-          sticker={activeRequest.sticker}
-          names={activeRequest.names}
-          onConfirm={(position) => {
-            sendDecision({ action: 'chooseStickerPosition', position });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'revealDrawnCard' && canViewerAct && (
-        <RevealDrawnDialog
-          key={currentView.decisionIndex}
-          cardName={nameOfGroup(activeRequest.group) ?? 'a card'}
-          onAnswer={(reveal) => {
-            sendDecision({ action: 'revealDrawnCard', reveal });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'payWard' && canViewerAct && (
-        <WardPayDialog
-          key={currentView.decisionIndex}
-          cost={activeRequest.cost}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.wardSource)}
-          ability={asker}
-          onAnswer={(pay) => {
-            sendDecision({ action: 'payWard', pay });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseTargets' && canViewerAct && offBoardTargetIds.length > 0 && (
-        <CardTargetDialog
-          key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
-          options={offBoardTargetIds.map((id) => {
-            const holder = currentView.players.findIndex((p) =>
-              p.graveyard.some((g) => g.id === id),
-            );
-            return {
-              id,
-              name: nameOfGroup(id) ?? 'Card',
-              ...(holder >= 0
-                ? {
-                    detail: `in ${playerNames[holder] ?? `Seat ${(holder + 1).toString()}`}'s graveyard`,
-                  }
-                : {}),
-            };
-          })}
-          prompt={targetPromptText(
-            activeRequest.targets,
-            chosenTargets.length,
-            playerNames,
-            activeRequest.current.length > 0,
-          )}
-          ability={targetAbility}
-          current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
-          onConfirm={(id) => {
-            handleSelectTargetChoice({ kind: 'object', value: id });
-          }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
-        />
-      )}
-
-      {activeRequest?.kind === 'payUnless' && canViewerAct && (
-        <PayUnlessDialog
-          key={currentView.decisionIndex}
-          cost={activeRequest.cost}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.source)}
-          ability={asker}
-          onAnswer={(pay) => {
-            sendDecision({ action: 'payUnless', pay });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseNamed' && canViewerAct && (
-        <NamedChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options}
-          words={activeRequest.words}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
-          ability={asker}
-          playerNames={playerNames}
-          onChoose={(choice) => {
-            sendDecision({ action: 'chooseNamed', choice });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseGraveyardCards' && canViewerAct && (
-        <GraveyardCardsDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options.map((id) => {
-            const found = currentView.players
-              .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
-              .find((g) => g.id === id);
-            return {
-              id,
-              name: nameOfGroup(id) ?? 'Card',
-              qty: found ? Number(found.qty) : 1,
-            };
-          })}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
-          ability={asker}
-          onConfirm={(choices) => {
-            sendDecision({ action: 'chooseGraveyardCards', choices });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseModes' &&
-        canViewerAct &&
-        (() => {
-          const findGroup = (id: GroupId): GroupView | Group | undefined => {
-            for (const zone of [
-              currentView.stack,
-              currentView.battlefield,
-              currentView.exile,
-              currentView.command,
-            ]) {
-              const found = zone.find((g) => g.id === id);
-              if (found) return found;
-            }
-            for (const p of currentView.players) {
-              const found = p.graveyard.find((g) => g.id === id);
-              if (found) return found;
-            }
-            return undefined;
-          };
-          const modeSource = findGroup(activeRequest.spellGroupId);
-          const chooserNote =
-            modeSource && modeSource.state.controller !== activeRequest.seat
-              ? `Choosing modes for ${playerNames[modeSource.state.controller] ?? `Seat ${(modeSource.state.controller + 1).toString()}`}'s ability`
-              : undefined;
-          return (
-            <ModeChoiceDialog
+        {activeRequest?.kind === 'assignCombatDamage' &&
+          canViewerAct &&
+          damageSentAt !== currentView.decisionIndex && (
+            <DamageAssignDialog
               key={currentView.decisionIndex}
-              modes={activeRequest.modes}
-              minModes={activeRequest.minModes}
-              maxModes={activeRequest.maxModes}
-              legalModes={activeRequest.legalModes}
-              sourceName={nameOfGroup(activeRequest.spellGroupId)}
-              allowRepeat={activeRequest.allowRepeat}
-              pawprintBudget={activeRequest.pawprintBudget}
-              modePawprints={activeRequest.modePawprints}
-              modeCosts={activeRequest.modeCosts}
-              chooserNote={chooserNote}
-              onConfirm={(modes) => {
-                sendDecision({ action: 'chooseModes', modes });
+              choices={activeRequest.choices}
+              nameOf={(id) => {
+                const group = currentView.battlefield.find((g) => g.id === id);
+                return group ? getGroupCardInfo(group, cardCache).name : 'Creature';
+              }}
+              playerName={(seat) => playerNames[seat] ?? `Seat ${(seat + 1).toString()}`}
+              onConfirm={(assignments) => {
+                setDamageSentAt(currentView.decisionIndex);
+                sendDecision({ action: 'assignCombatDamage', assignments });
+              }}
+            />
+          )}
+
+        {pileDialog?.kind === 'block' && (
+          <BlockAssignDialog
+            blockerName={pileDialog.blockerName}
+            attackerName={pileDialog.attackerName}
+            freeBlockers={pileDialog.freeBlockers}
+            attackers={pileDialog.attackers}
+            joining={pileDialog.joins !== null}
+            onConfirm={(rows) => {
+              addBlocks(pileDialog.blockerId, pileDialog.attackerId, rows, pileDialog.joins);
+              setPileDialog(null);
+            }}
+            onCancel={() => {
+              setPileDialog(null);
+            }}
+          />
+        )}
+
+        {colorChoiceModal && (
+          <ColorChoiceDialog
+            options={colorChoiceModal.options}
+            amount={colorChoiceModal.amount}
+            mode={colorChoiceModal.mode}
+            onConfirm={handleConfirmColorChoice}
+          />
+        )}
+
+        {activeRequest?.kind === 'orderTriggers' && (
+          <TriggerOrderDialog
+            groups={activeRequest.groups}
+            onConfirm={(order) => {
+              sendDecision({ action: 'orderTriggers', order });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseFace' && canViewerAct && (
+          <FaceChoiceDialog
+            key={currentView.decisionIndex}
+            options={activeRequest.options}
+            sourceName={nameOfGroup(activeRequest.spellGroupId)}
+            onConfirm={(choiceIndex) => {
+              sendDecision({ action: 'chooseFace', choiceIndex });
+            }}
+            onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseOutsideGameCard' && canViewerAct && (
+          <OutsideCardDialog
+            key={currentView.decisionIndex}
+            cards={activeRequest.cards}
+            cardCache={cardCache}
+            onConfirm={(choiceIndex) => {
+              sendDecision({ action: 'chooseOutsideGameCard', choiceIndex });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseSticker' && canViewerAct && (
+          <StickerSheetDialog
+            key={currentView.decisionIndex}
+            options={activeRequest.options}
+            onConfirm={(sticker) => {
+              sendDecision({ action: 'chooseSticker', sticker });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseStickerPosition' && canViewerAct && (
+          <StickerPositionDialog
+            key={currentView.decisionIndex}
+            sticker={activeRequest.sticker}
+            names={activeRequest.names}
+            onConfirm={(position) => {
+              sendDecision({ action: 'chooseStickerPosition', position });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'revealDrawnCard' && canViewerAct && (
+          <RevealDrawnDialog
+            key={currentView.decisionIndex}
+            cardName={nameOfGroup(activeRequest.group) ?? 'a card'}
+            onAnswer={(reveal) => {
+              sendDecision({ action: 'revealDrawnCard', reveal });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'payWard' && canViewerAct && (
+          <WardPayDialog
+            key={currentView.decisionIndex}
+            cost={activeRequest.cost}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.wardSource)}
+            ability={asker}
+            onAnswer={(pay) => {
+              sendDecision({ action: 'payWard', pay });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseTargets' &&
+          canViewerAct &&
+          offBoardTargetIds.length > 0 && (
+            <CardTargetDialog
+              key={`${currentView.decisionIndex.toString()}-${chosenTargets.length.toString()}`}
+              options={offBoardTargetIds.map((id) => {
+                const holder = currentView.players.findIndex((p) =>
+                  p.graveyard.some((g) => g.id === id),
+                );
+                return {
+                  id,
+                  name: nameOfGroup(id) ?? 'Card',
+                  imageUrl: pictureOfGroup(id),
+                  ...(holder >= 0
+                    ? {
+                        detail: `in ${playerNames[holder] ?? `Seat ${(holder + 1).toString()}`}'s graveyard`,
+                      }
+                    : {}),
+                };
+              })}
+              prompt={targetRequestText(activeRequest, chosenTargets.length, playerNames)}
+              ability={targetAbility}
+              current={activeRequest.current.flatMap((c) => (c.kind === 'object' ? [c.value] : []))}
+              onConfirm={(id) => {
+                handleSelectTargetChoice({ kind: 'object', value: id });
               }}
               onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
             />
-          );
-        })()}
+          )}
 
-      {activeRequest?.kind === 'separatePiles' && canViewerAct && (
-        <SeparatePilesDialog
-          key={currentView.decisionIndex}
-          cards={activeRequest.cards}
-          onConfirm={(firstPile) => {
-            sendDecision({ action: 'separatePiles', firstPile });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'choosePile' && canViewerAct && (
-        <ChoosePileDialog
-          key={currentView.decisionIndex}
-          piles={activeRequest.piles}
-          onChoose={(pile) => {
-            sendDecision({ action: 'choosePile', pile });
-          }}
-        />
-      )}
-
-      <RandomResultsOverlay results={currentView.randomResults} playerNames={playerNames} />
-
-      {activeRequest?.kind === 'callCoinFlip' && canViewerAct && (
-        <CoinCallDialog
-          key={currentView.decisionIndex}
-          sourceName={asker?.name ?? activeRequest.sourceName}
-          ability={asker}
-          onCall={(side) => {
-            sendDecision({ action: 'callCoinFlip', side });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'modifyDieRoll' && canViewerAct && (
-        <ModifyDieRollDialog
-          key={currentView.decisionIndex}
-          rolls={activeRequest.rolls}
-          options={activeRequest.options}
-          canTapMana={activeRequest.manaAbilities.length > 0}
-          sourceName={asker?.name ?? activeRequest.sourceName}
-          ability={asker}
-          onChoose={(optionIndex, dieIndex) => {
-            sendDecision({ action: 'modifyDieRoll', optionIndex, dieIndex });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'ignoreDieRoll' && canViewerAct && (
-        <IgnoreDieRollDialog
-          key={currentView.decisionIndex}
-          rolls={activeRequest.rolls}
-          tiedIndices={activeRequest.tiedIndices}
-          sourceName={asker?.name ?? activeRequest.sourceName}
-          ability={asker}
-          onChoose={(dieIndex) => {
-            sendDecision({ action: 'ignoreDieRoll', dieIndex });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseStoredDieRolls' && canViewerAct && (
-        <StoredDieRollsDialog
-          key={currentView.decisionIndex}
-          rolls={activeRequest.rolls}
-          sourceName={asker?.name ?? activeRequest.sourceName}
-          ability={asker}
-          onConfirm={(indices) => {
-            sendDecision({ action: 'chooseStoredDieRolls', indices });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseX' && canViewerAct && (
-        <XValueDialog
-          key={currentView.decisionIndex}
-          min={activeRequest.min}
-          max={activeRequest.max}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
-          ability={asker}
-          paysLife={activeRequest.paysLife}
-          onConfirm={(xValue) => {
-            sendDecision({ action: 'chooseX', xValue });
-          }}
-          onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseOptional' && canViewerAct && (
-        <OptionalAbilityDialog
-          key={currentView.decisionIndex}
-          sourceName={asker?.name ?? nameOfGroup(activeRequest.ability)}
-          ability={asker}
-          onAnswer={(accept) => {
-            sendDecision({ action: 'chooseOptional', accept });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'orderLibraryCards' && canViewerAct && (
-        <LibraryOrderDialog
-          key={currentView.decisionIndex}
-          cards={activeRequest.cards.map((id, index) => ({
-            id,
-            name: cardCache[activeRequest.cardIds[index] ?? '']?.name ?? 'Card',
-          }))}
-          onAnswer={(order) => {
-            sendDecision({ action: 'orderLibraryCards', order });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseDungeon' && canViewerAct && (
-        <DungeonChoiceDialog
-          key={currentView.decisionIndex}
-          options={activeRequest.options.map((cardId) => ({
-            cardId,
-            name: cardCache[cardId]?.name ?? 'Dungeon',
-          }))}
-          onAnswer={(cardId) => {
-            sendDecision({ action: 'chooseDungeon', cardId });
-          }}
-        />
-      )}
-
-      {activeRequest?.kind === 'chooseCommandZone' &&
-        canViewerAct &&
-        alwaysCommandZone[activeRequest.seat] !== true && (
-          <CommandZoneDialog
+        {activeRequest?.kind === 'payUnless' && canViewerAct && (
+          <PayUnlessDialog
             key={currentView.decisionIndex}
-            cardName={
-              cardCache[
-                currentView.commanders.find((c) => c.commander === activeRequest.commander)
-                  ?.cardId ?? ''
-              ]?.name ??
-              nameOfGroup(activeRequest.object) ??
-              'Commander'
-            }
-            zone={activeRequest.zone}
-            alwaysMove={alwaysCommandZone[activeRequest.seat] === true}
-            onAlwaysMoveChange={(always) => {
-              setAlwaysCommandZone((current) => ({ ...current, [activeRequest.seat]: always }));
-            }}
-            onAnswer={(moveIt) => {
-              sendDecision({ action: 'chooseCommandZone', moveIt });
+            cost={activeRequest.cost}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.source)}
+            ability={asker}
+            onAnswer={(pay) => {
+              sendDecision({ action: 'payUnless', pay });
             }}
           />
         )}
 
-      {concedeSeat !== null && (
-        <ConcedeDialog
-          seatName={playerNames[concedeSeat] ?? `Seat ${(concedeSeat + 1).toString()}`}
-          onCancel={() => {
-            setConcedeSeat(null);
-          }}
-          onConfirm={() => {
-            handleConcede(concedeSeat);
-          }}
-        />
-      )}
+        {activeRequest?.kind === 'chooseNamed' && canViewerAct && (
+          <NamedChoiceDialog
+            key={currentView.decisionIndex}
+            options={activeRequest.options}
+            words={activeRequest.words}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
+            ability={asker}
+            playerNames={playerNames}
+            onChoose={(choice) => {
+              sendDecision({ action: 'chooseNamed', choice });
+            }}
+          />
+        )}
 
-      {activeRequest?.kind === 'chooseReplacement' && !boardPick && (
-        <ReplacementChoiceDialog
-          options={activeRequest.options}
-          onChoose={(optionIndex) => {
-            sendDecision({ action: 'chooseReplacement', optionIndex });
-          }}
-        />
-      )}
+        {activeRequest?.kind === 'chooseGraveyardCards' && canViewerAct && (
+          <GraveyardCardsDialog
+            key={currentView.decisionIndex}
+            options={activeRequest.options.map((id) => {
+              const found = currentView.players
+                .reduce<(GroupView | Group)[]>((all, p) => all.concat(p.graveyard), [])
+                .find((g) => g.id === id);
+              return {
+                id,
+                name: nameOfGroup(id) ?? 'Card',
+                imageUrl: pictureOfGroup(id),
+                qty: found ? Number(found.qty) : 1,
+              };
+            })}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
+            ability={asker}
+            onConfirm={(choices) => {
+              sendDecision({ action: 'chooseGraveyardCards', choices });
+            }}
+          />
+        )}
 
-      {classLevelUp && 'classLevel' in classLevelUp.group.state && (
-        <ClassLevelDialog
-          cardName={getGroupCardInfo(classLevelUp.group, cardCache).name}
-          level={classLevelUp.group.state.classLevel}
-          nextLevel={classLevelUp.bar.level}
-          costs={classLevelUp.bar.costs}
-          onConfirm={() => {
-            sendDecision({
-              action: 'activateAbility',
-              groupId: classLevelUp.group.id,
-              abilityIndex: classLevelUp.bar.abilityIndex,
-              qty: '1',
-              colorChoices: null,
-            });
-            setClassLevelUp(null);
-          }}
-          onClose={() => {
-            setClassLevelUp(null);
-          }}
-        />
-      )}
-
-      {abilityMenuPermanent && (
-        <AbilityMenuDialog
-          group={abilityMenuPermanent}
-          cardName={getGroupCardInfo(abilityMenuPermanent, cardCache).name}
-          legalActions={
-            activeRequest?.kind === 'priority'
-              ? activeRequest.actions
-              : activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll'
-                ? activeRequest.manaAbilities
-                : []
-          }
-          isPriority={
-            activeRequest?.kind === 'priority' ||
-            activeRequest?.kind === 'payMana' ||
-            activeRequest?.kind === 'modifyDieRoll'
-          }
-          isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
-          isStackEmpty={currentView.stack.length === 0}
-          onActivate={(groupId, abilityIndex, sendQty) => {
-            sendDecision({
-              action: 'activateAbility',
-              groupId,
-              abilityIndex,
-              qty: sendQty,
-              colorChoices: null,
-            });
-            setAbilityMenuPermanent(null);
-          }}
-          onClose={() => {
-            setAbilityMenuPermanent(null);
-          }}
-        />
-      )}
-
-      {whyInspectorPermanent && (
-        <WhyInspectorDialog
-          group={whyInspectorPermanent}
-          cardName={getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt).name}
-          artUrl={(() => {
-            const info = getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt);
-            return info.printingId
-              ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid')
-              : null;
+        {activeRequest?.kind === 'chooseModes' &&
+          canViewerAct &&
+          (() => {
+            const findGroup = (id: GroupId): GroupView | Group | undefined => {
+              for (const zone of [
+                currentView.stack,
+                currentView.battlefield,
+                currentView.exile,
+                currentView.command,
+              ]) {
+                const found = zone.find((g) => g.id === id);
+                if (found) return found;
+              }
+              for (const p of currentView.players) {
+                const found = p.graveyard.find((g) => g.id === id);
+                if (found) return found;
+              }
+              return undefined;
+            };
+            const modeSource = findGroup(activeRequest.spellGroupId);
+            const chooserNote =
+              modeSource && modeSource.state.controller !== activeRequest.seat
+                ? `Choosing modes for ${playerNames[modeSource.state.controller] ?? `Seat ${(modeSource.state.controller + 1).toString()}`}'s ability`
+                : undefined;
+            return (
+              <ModeChoiceDialog
+                key={currentView.decisionIndex}
+                modes={activeRequest.modes}
+                minModes={activeRequest.minModes}
+                maxModes={activeRequest.maxModes}
+                legalModes={activeRequest.legalModes}
+                sourceName={nameOfGroup(activeRequest.spellGroupId)}
+                allowRepeat={activeRequest.allowRepeat}
+                pawprintBudget={activeRequest.pawprintBudget}
+                modePawprints={activeRequest.modePawprints}
+                modeCosts={activeRequest.modeCosts}
+                chooserNote={chooserNote}
+                onConfirm={(modes) => {
+                  sendDecision({ action: 'chooseModes', modes });
+                }}
+                onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+              />
+            );
           })()}
-          onClose={() => {
-            setWhyInspectorPermanent(null);
-          }}
-        />
-      )}
-    </div>
+
+        {activeRequest?.kind === 'separatePiles' && canViewerAct && (
+          <SeparatePilesDialog
+            key={currentView.decisionIndex}
+            cards={activeRequest.cards}
+            cardCache={cardCache}
+            onConfirm={(firstPile) => {
+              sendDecision({ action: 'separatePiles', firstPile });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'choosePile' && canViewerAct && (
+          <ChoosePileDialog
+            key={currentView.decisionIndex}
+            piles={activeRequest.piles}
+            cardCache={cardCache}
+            manifests={activeRequest.manifests}
+            onChoose={(pile) => {
+              sendDecision({ action: 'choosePile', pile });
+            }}
+          />
+        )}
+
+        <RandomResultsOverlay results={currentView.randomResults} playerNames={playerNames} />
+
+        {activeRequest?.kind === 'callCoinFlip' && canViewerAct && (
+          <CoinCallDialog
+            key={currentView.decisionIndex}
+            sourceName={asker?.name ?? activeRequest.sourceName}
+            ability={asker}
+            onCall={(side) => {
+              sendDecision({ action: 'callCoinFlip', side });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'modifyDieRoll' && canViewerAct && (
+          <ModifyDieRollDialog
+            key={currentView.decisionIndex}
+            rolls={activeRequest.rolls}
+            options={activeRequest.options}
+            canTapMana={activeRequest.manaAbilities.length > 0}
+            sourceName={asker?.name ?? activeRequest.sourceName}
+            ability={asker}
+            onChoose={(optionIndex, dieIndex) => {
+              sendDecision({ action: 'modifyDieRoll', optionIndex, dieIndex });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'ignoreDieRoll' && canViewerAct && (
+          <IgnoreDieRollDialog
+            key={currentView.decisionIndex}
+            rolls={activeRequest.rolls}
+            tiedIndices={activeRequest.tiedIndices}
+            sourceName={asker?.name ?? activeRequest.sourceName}
+            ability={asker}
+            onChoose={(dieIndex) => {
+              sendDecision({ action: 'ignoreDieRoll', dieIndex });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseStoredDieRolls' && canViewerAct && (
+          <StoredDieRollsDialog
+            key={currentView.decisionIndex}
+            rolls={activeRequest.rolls}
+            sourceName={asker?.name ?? activeRequest.sourceName}
+            ability={asker}
+            onConfirm={(indices) => {
+              sendDecision({ action: 'chooseStoredDieRolls', indices });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseX' && canViewerAct && (
+          <XValueDialog
+            key={currentView.decisionIndex}
+            min={activeRequest.min}
+            max={activeRequest.max}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.spellGroupId)}
+            ability={asker}
+            paysLife={activeRequest.paysLife}
+            onConfirm={(xValue) => {
+              sendDecision({ action: 'chooseX', xValue });
+            }}
+            onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseOptional' && canViewerAct && (
+          <OptionalAbilityDialog
+            key={currentView.decisionIndex}
+            sourceName={asker?.name ?? nameOfGroup(activeRequest.ability)}
+            ability={asker}
+            onAnswer={(accept) => {
+              sendDecision({ action: 'chooseOptional', accept });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'orderLibraryCards' && canViewerAct && (
+          <LibraryOrderDialog
+            key={currentView.decisionIndex}
+            cards={activeRequest.cards.map((id, index) => ({
+              id,
+              name: cardCache[activeRequest.cardIds[index] ?? '']?.name ?? 'Card',
+              imageUrl: cardPicture(activeRequest.cardIds[index], cardCache),
+            }))}
+            onAnswer={(order) => {
+              sendDecision({ action: 'orderLibraryCards', order });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseDungeon' && canViewerAct && (
+          <DungeonChoiceDialog
+            key={currentView.decisionIndex}
+            options={activeRequest.options.map((cardId) => ({
+              cardId,
+              name: cardCache[cardId]?.name ?? 'Dungeon',
+            }))}
+            onAnswer={(cardId) => {
+              sendDecision({ action: 'chooseDungeon', cardId });
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseCommandZone' &&
+          canViewerAct &&
+          alwaysCommandZone[activeRequest.seat] !== true && (
+            <CommandZoneDialog
+              key={currentView.decisionIndex}
+              cardName={
+                cardCache[
+                  currentView.commanders.find((c) => c.commander === activeRequest.commander)
+                    ?.cardId ?? ''
+                ]?.name ??
+                nameOfGroup(activeRequest.object) ??
+                'Commander'
+              }
+              zone={activeRequest.zone}
+              alwaysMove={alwaysCommandZone[activeRequest.seat] === true}
+              onAlwaysMoveChange={(always) => {
+                setAlwaysCommandZone((current) => ({ ...current, [activeRequest.seat]: always }));
+              }}
+              onAnswer={(moveIt) => {
+                sendDecision({ action: 'chooseCommandZone', moveIt });
+              }}
+            />
+          )}
+
+        {concedeSeat !== null && (
+          <ConcedeDialog
+            seatName={playerNames[concedeSeat] ?? `Seat ${(concedeSeat + 1).toString()}`}
+            onCancel={() => {
+              setConcedeSeat(null);
+            }}
+            onConfirm={() => {
+              handleConcede(concedeSeat);
+            }}
+          />
+        )}
+
+        {activeRequest?.kind === 'chooseReplacement' && !boardPick && (
+          <ReplacementChoiceDialog
+            options={activeRequest.options}
+            onChoose={(optionIndex) => {
+              sendDecision({ action: 'chooseReplacement', optionIndex });
+            }}
+          />
+        )}
+
+        {classLevelUp && 'classLevel' in classLevelUp.group.state && (
+          <ClassLevelDialog
+            cardName={getGroupCardInfo(classLevelUp.group, cardCache).name}
+            level={classLevelUp.group.state.classLevel}
+            nextLevel={classLevelUp.bar.level}
+            costs={classLevelUp.bar.costs}
+            onConfirm={() => {
+              sendDecision({
+                action: 'activateAbility',
+                groupId: classLevelUp.group.id,
+                abilityIndex: classLevelUp.bar.abilityIndex,
+                qty: '1',
+                colorChoices: null,
+              });
+              setClassLevelUp(null);
+            }}
+            onClose={() => {
+              setClassLevelUp(null);
+            }}
+          />
+        )}
+
+        {abilityMenuPermanent && (
+          <AbilityMenuDialog
+            group={abilityMenuPermanent}
+            cardName={getGroupCardInfo(abilityMenuPermanent, cardCache).name}
+            legalActions={
+              activeRequest?.kind === 'priority'
+                ? activeRequest.actions
+                : activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll'
+                  ? activeRequest.manaAbilities
+                  : []
+            }
+            isPriority={
+              activeRequest?.kind === 'priority' ||
+              activeRequest?.kind === 'payMana' ||
+              activeRequest?.kind === 'modifyDieRoll'
+            }
+            prioritySeat={activeRequest && 'seat' in activeRequest ? activeRequest.seat : null}
+            isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
+            isStackEmpty={currentView.stack.length === 0}
+            onActivate={(groupId, abilityIndex, sendQty) => {
+              sendDecision({
+                action: 'activateAbility',
+                groupId,
+                abilityIndex,
+                qty: sendQty,
+                colorChoices: null,
+              });
+              setAbilityMenuPermanent(null);
+            }}
+            onSpecial={(groupId, special) => {
+              handleSpecialAction(groupId, special);
+              setAbilityMenuPermanent(null);
+            }}
+            onClose={() => {
+              setAbilityMenuPermanent(null);
+            }}
+          />
+        )}
+
+        {whyInspectorPermanent && (
+          <WhyInspectorDialog
+            group={whyInspectorPermanent}
+            cardName={getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt).name}
+            artUrl={(() => {
+              const info = getGroupCardInfo(whyInspectorPermanent, cardCache, tokenArt);
+              return info.printingId
+                ? cardImageUrl(info.printingId, info.faceIndex ?? 0, 'grid')
+                : null;
+            })()}
+            onClose={() => {
+              setWhyInspectorPermanent(null);
+            }}
+          />
+        )}
+      </div>
+    </DialogOpenContext>
   );
 }
 

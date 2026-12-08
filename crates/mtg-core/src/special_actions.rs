@@ -13,7 +13,7 @@ use mtg_ir::mana::ManaCost;
 
 impl Game {
     /// The cost to end the effect that made the permanent an Aura, while that effect lasts.
-    fn end_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
+    pub(crate) fn end_effect_cost(&self, group: &crate::object::Group) -> Option<ManaCost> {
         let ObjectKind::Card(ref card_id) = group.state.kind else {
             return None;
         };

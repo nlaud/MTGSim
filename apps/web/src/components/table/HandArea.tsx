@@ -6,10 +6,12 @@ import type { DecisionRequest } from '../../generated/DecisionRequest';
 import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { Group } from '../../generated/Group';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import { formatQty } from '../cardStackUtils';
 import { castBlockText, NO_PRIORITY_TEXT } from './castBlock';
+import { HandCardDialog, type HandCardAction } from './HandCardDialog';
 import { groupIdOfKey } from './handOrder';
-import { playableLandIds } from './priority';
+import { playableLandIds, specialActions } from './priority';
 import { useHandDrag } from './useHandDrag';
 import { getGroupCardInfo, zoomUrls } from './types';
 import { kindKey } from './zoneAnimation';
@@ -55,6 +57,8 @@ interface HandAreaProps {
   onPlayLand: (groupId: GroupId, cardKey: string | null) => void;
   /** Casts a spell from hand. */
   onCastSpell?: ((groupId: GroupId) => void) | undefined;
+  /** Takes a special action of a card in hand, such as discarding it (rule 116.2e). */
+  onSpecialAction?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
   /** Exiles the opening hand and draws that many cards (rule 103.5b). */
   onMulliganExileAndDraw?: ((groupId: GroupId) => void) | undefined;
   /** Performs an opening-hand action on a card after mulligans (rule 103.6). */
@@ -80,6 +84,7 @@ export function HandArea({
   canAct,
   onPlayLand,
   onCastSpell,
+  onSpecialAction,
   onMulliganExileAndDraw,
   onOpeningHandAction,
   onConfirmBottom,
@@ -90,6 +95,10 @@ export function HandArea({
 }: HandAreaProps) {
   // The cards picked for the bottom or the discard, one key per card.
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  // The clicked card that can also take a special action, while the player chooses.
+  const [menuCard, setMenuCard] = useState<{ key: string | null; group: GroupView | Group } | null>(
+    null,
+  );
   // A card played or cast from the hand folds it, so the card is seen landing on the board.
   // The hand opens again when the pointer moves over it once the card is down, or comes back.
   const [resting, setResting] = useState(false);
@@ -192,6 +201,8 @@ export function HandArea({
 
   const legalLands = isPriority ? playableLandIds(decisionRequest) : [];
 
+  const handSpecials = isPriority ? specialActions(decisionRequest) : [];
+
   const groupsById = new Map((hand ?? []).map((group) => [group.id, group]));
 
   /**
@@ -207,6 +218,7 @@ export function HandArea({
     const info = getGroupCardInfo(group, cardCache);
     const isPlayableLand = legalLands.includes(group.id);
     const isCastableSpell = castableSpellIds.includes(group.id);
+    const hasSpecial = handSpecials.some((a) => a.groupId === group.id);
     const isOpeningAction = openingActionIds.includes(group.id);
     const isPickable =
       key !== null && (isLondon || isDiscard) && decisionRequest.cards.includes(group.id);
@@ -230,7 +242,10 @@ export function HandArea({
     };
 
     const triggerCardAction = (timeStamp: number) => {
-      if (isPlayableLand && isCastableSpell && onCastSpell) {
+      if (hasSpecial) {
+        onLeaveCard?.();
+        setMenuCard({ key, group });
+      } else if (isPlayableLand && isCastableSpell && onCastSpell) {
         if (key !== null) {
           onCardsLeaving([key]);
         }
@@ -285,7 +300,7 @@ export function HandArea({
     const cardClasses = [
       'hand-card',
       isPlayableLand ? 'playable' : '',
-      isCastableSpell ? 'castable' : '',
+      isCastableSpell || hasSpecial ? 'castable' : '',
       isOpeningAction ? 'opening-action' : '',
       isPicked ? 'selected-pick' : '',
       isPickable ? 'pickable' : '',
@@ -299,8 +314,9 @@ export function HandArea({
         ? `${formatQty(group.qty)} ${info.name}`
         : `${info.name}, card ${(index + 1).toString()} of ${total.toString()}`;
 
-    const actionLabel =
-      isPlayableLand && isCastableSpell
+    const actionLabel = hasSpecial
+      ? ' (click to choose an action)'
+      : isPlayableLand && isCastableSpell
         ? ' (click to play or cast)'
         : isPlayableLand
           ? ' (click to play land)'
@@ -348,6 +364,32 @@ export function HandArea({
         </div>
       </div>
     );
+  };
+
+  // What the clicked card can do, read from the request so a stale choice cannot be sent.
+  const menuId = menuCard?.group.id;
+  const menuInfo = menuCard ? getGroupCardInfo(menuCard.group, cardCache) : null;
+  const menuPicture = menuInfo?.printingId ? cardImageUrl(menuInfo.printingId, 0, 'grid') : null;
+  const menuSpecial = handSpecials.find((a) => a.groupId === menuId);
+  const menuActions: HandCardAction[] =
+    menuId === undefined || !menuSpecial
+      ? []
+      : [
+          'discard',
+          ...(castableSpellIds.includes(menuId) ? (['cast'] as const) : []),
+          ...(legalLands.includes(menuId) && !castableSpellIds.includes(menuId)
+            ? (['play'] as const)
+            : []),
+        ];
+  const handleMenuChoice = (action: HandCardAction, timeStamp: number) => {
+    if (!menuCard || !menuSpecial) return;
+    const { key, group } = menuCard;
+    setMenuCard(null);
+    if (key !== null) onCardsLeaving([key]);
+    if (action === 'discard') onSpecialAction?.(group.id, menuSpecial.action);
+    else if (action === 'cast') onCastSpell?.(group.id);
+    else onPlayLand(group.id, key);
+    rest(timeStamp);
   };
 
   return (
@@ -413,6 +455,18 @@ export function HandArea({
       <div className="hand-note" role="status">
         {note}
       </div>
+
+      {menuCard !== null && menuActions.length > 0 && (
+        <HandCardDialog
+          cardName={menuInfo?.name ?? 'Card'}
+          imageUrl={menuPicture}
+          actions={menuActions}
+          onChoose={handleMenuChoice}
+          onClose={() => {
+            setMenuCard(null);
+          }}
+        />
+      )}
 
       {/* Hand Cards */}
       <div className="hand" role="list" aria-label="Your hand">

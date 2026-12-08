@@ -5,10 +5,15 @@ import type { Color } from "./Color";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { LayerTraceStep } from "./LayerTraceStep";
+import type { ManaCost } from "./ManaCost";
 import type { SuperType } from "./SuperType";
 
 /**
  * The characteristics one permanent has now, after every continuous effect (rule 613): the
  * same values a seat view sends in its object state.
  */
-export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, abilities: Array<Ability>, trace: Array<LayerTraceStep>, };
+export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, effectivePower: number | null, effectiveToughness: number | null, effectiveKeywords: Array<KeywordId>, abilities: Array<Ability>, trace: Array<LayerTraceStep>, 
+/**
+ * What ending the effect that made the permanent an Aura costs (rule 116.2c).
+ */
+endEffectCost?: ManaCost, };

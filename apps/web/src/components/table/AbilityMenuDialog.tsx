@@ -6,9 +6,12 @@ import type { GroupId } from '../../generated/GroupId';
 import type { GroupView } from '../../generated/GroupView';
 import type { PriorityAction } from '../../generated/PriorityAction';
 import type { Qty } from '../../generated/Qty';
+import type { SpecialAction } from '../../generated/SpecialAction';
+import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import type { Step } from '../../generated/Step';
 import { formatQty } from '../cardStackUtils';
 import { abilityKindLabel, formatCardText, formatCosts, summarizeEffects } from './abilitySummary';
+import { formatManaCost } from './manaCost';
 import { TableDialog } from './TableDialog';
 
 interface AbilityMenuDialogProps {
@@ -16,15 +19,22 @@ interface AbilityMenuDialogProps {
   cardName: string;
   legalActions: PriorityAction[];
   isPriority: boolean;
+  /** The seat the menu acts for. */
+  prioritySeat?: number | null | undefined;
   step?: Step | undefined;
   isOwnTurn?: boolean | undefined;
   isStackEmpty?: boolean | undefined;
   onActivate: (groupId: GroupId, abilityIndex: number, qty: Qty) => void;
+  /** Takes a special action of the permanent, which does not use the stack (rule 116.2). */
+  onSpecial?: ((groupId: GroupId, action: SpecialActionKind) => void) | undefined;
   onClose: () => void;
 }
 
 interface AbilityItem {
+  /** Its place in the menu: the ability index, or a number after them all. */
   index: number;
+  /** Set for a special action, which the menu sends in another way than an ability. */
+  special?: SpecialActionKind;
   kindLabel: string;
   costText: string;
   effectText: string;
@@ -37,9 +47,11 @@ export function AbilityMenuDialog({
   cardName,
   legalActions,
   isPriority,
+  prioritySeat = null,
   isOwnTurn = true,
   isStackEmpty = true,
   onActivate,
+  onSpecial,
   onClose,
 }: AbilityMenuDialogProps) {
   const isPile = group.qty !== '1';
@@ -48,7 +60,42 @@ export function AbilityMenuDialog({
 
   const abilities: Ability[] = 'abilities' in group.state ? group.state.abilities : [];
   const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
+  const takes = (kind: SpecialActionKind['kind'], index?: number) =>
+    legalActions.some(
+      (a) =>
+        a.kind === 'special' &&
+        a.groupId === group.id &&
+        a.action.kind === kind &&
+        (a.action.kind !== 'useAbility' || a.action.abilityIndex === index),
+    );
+  // Paying to ignore the ability before this one until end of turn (rule 116.2d).
+  const specialItem = (action: SpecialAction, index: number): AbilityItem[] => {
+    if (typeof action !== 'object') return [];
+    const { cost, any_player } = action.ignorePreviousStatic;
+    const isLegal = takes('useAbility', index);
+    const isTheirs = !any_player && group.state.controller !== prioritySeat;
+    return [
+      {
+        index,
+        special: { kind: 'useAbility', abilityIndex: index },
+        kindLabel: 'Special',
+        costText: formatCardText(formatCosts(cost), cardName),
+        effectText: `You ignore the static ability of ${cardName} until end of turn.`,
+        isLegal,
+        disabledReason: isLegal
+          ? null
+          : !isPriority
+            ? 'Not your priority'
+            : isTheirs
+              ? 'Only its controller can do this'
+              : 'Cannot pay cost, or already ignored',
+      },
+    ];
+  };
   const items: AbilityItem[] = abilities.flatMap((ab: Ability, idx: number) => {
+    if ('specialAction' in ab) {
+      return specialItem(ab.specialAction, idx);
+    }
     if (!('activated' in ab)) {
       return [];
     }
@@ -114,6 +161,21 @@ export function AbilityMenuDialog({
     ];
   });
 
+  // Paying to end the effect that made it an Aura (rule 116.2c).
+  const endCost = 'endEffectCost' in group.state ? group.state.endEffectCost : undefined;
+  if (endCost) {
+    const isLegal = takes('endEffect');
+    items.push({
+      index: abilities.length,
+      special: { kind: 'endEffect' },
+      kindLabel: 'Special',
+      costText: formatManaCost(endCost),
+      effectText: `End the effect that made ${cardName} an Aura.`,
+      isLegal,
+      disabledReason: isLegal ? null : isPriority ? 'Cannot pay cost' : 'Not your priority',
+    });
+  }
+
   const defaultSelected = items.find((i) => i.isLegal)?.index ?? items[0]?.index ?? null;
   const selectedIndex = selectedAbilityIndex ?? defaultSelected;
 
@@ -129,9 +191,13 @@ export function AbilityMenuDialog({
     setQty((n < 1n ? 1n : n > max ? max : n).toString());
   };
 
-  const handleActivate = (abilityIndex: number) => {
+  const handleActivate = (item: AbilityItem) => {
+    if (item.special) {
+      onSpecial?.(group.id, item.special);
+      return;
+    }
     const sendQty = isPile ? (qty.trim() === '' ? '1' : qty) : '1';
-    onActivate(group.id, abilityIndex, sendQty);
+    onActivate(group.id, item.index, sendQty);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -141,7 +207,7 @@ export function AbilityMenuDialog({
       const toRun = target ?? items.find((i) => i.isLegal);
       if (toRun) {
         e.preventDefault();
-        handleActivate(toRun.index);
+        handleActivate(toRun);
       }
     }
   };
@@ -181,7 +247,7 @@ export function AbilityMenuDialog({
                 onClick={() => {
                   setSelectedAbilityIndex(item.index);
                   if (item.isLegal) {
-                    handleActivate(item.index);
+                    handleActivate(item);
                   }
                 }}
                 role="button"
@@ -208,10 +274,13 @@ export function AbilityMenuDialog({
           </div>
         )}
 
-        <div className="ability-dialog-actions">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Cancel (Esc)
-          </button>
+        <div className="modal-foot">
+          <span className="table-dialog-buttons">
+            <button type="button" className="btn2" onClick={onClose}>
+              Cancel
+              <kbd>Esc</kbd>
+            </button>
+          </span>
         </div>
       </div>
     </TableDialog>

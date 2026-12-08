@@ -981,5 +981,71 @@ Whenever this creature mutates, you gain 2 life.",
             "It becomes night.",
             serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
         ),
+        // Special actions: a card its owner may discard (rule 116.2e), a static ability any
+        // player may pay to ignore (rule 116.2d) and an effect its controller may pay to end
+        // (rule 116.2c).
+        card(
+            600,
+            "Synthetic Vulture",
+            "{0}",
+            "Creature - Bird",
+            "You may discard this card at any time you could cast an instant.",
+            serde_json::json!({
+                "power": "1", "toughness": "1", "colors": ["B"], "color_identity": ["B"]
+            }),
+        ),
+        card(
+            601,
+            "Synthetic Barrier",
+            "{0}",
+            "Enchantment",
+            "Creatures can't enter the battlefield. Any player may pay {1} for that player to ignore this effect until end of turn.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        card(
+            602,
+            "Synthetic Clinger",
+            "{0}",
+            "Creature - Spirit",
+            "Haste\n{T}: Synthetic Clinger loses this ability and becomes an Aura enchantment with enchant creature. Attach it to target creature. You may pay {1} to end this effect.\nEnchanted creature gets +2/+2.",
+            serde_json::json!({
+                "power": "1",
+                "toughness": "1",
+                "colors": ["W"],
+                "color_identity": ["W"],
+                "keywords": ["Haste"]
+            }),
+        ),
+        // A creature with a prepare spell (rule 723.3a).
+        card(
+            603,
+            "Synthetic Page // Synthetic Boon",
+            "{0}",
+            "Creature - Human // Sorcery",
+            "This creature enters prepared.\n//\nYou gain 3 life.",
+            serde_json::json!({
+                "layout": "prepare",
+                "colors": ["W"],
+                "color_identity": ["W"],
+                "card_faces": [
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Page",
+                        "mana_cost": "{0}",
+                        "type_line": "Creature - Human",
+                        "oracle_text": "This creature enters prepared.",
+                        "power": "2",
+                        "toughness": "2"
+                    },
+                    {
+                        "object": "card_face",
+                        "name": "Synthetic Boon",
+                        "mana_cost": "{0}",
+                        "type_line": "Sorcery",
+                        "oracle_text": "You gain 3 life."
+                    }
+                ]
+            }),
+        ),
     ]
 }

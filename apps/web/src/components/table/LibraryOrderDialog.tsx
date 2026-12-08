@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { CardChoice } from './CardChoice';
 import { TableDialog } from './TableDialog';
 
 export interface LibraryOrderCard {
   /** The group id of the card in the library. */
   id: number;
   name: string;
+  imageUrl?: string | null | undefined;
 }
 
 interface LibraryOrderDialogProps {
@@ -32,27 +34,23 @@ export function LibraryOrderDialog({ cards, onAnswer }: LibraryOrderDialogProps)
     <TableDialog
       title="Arrange the cards"
       subtitle="Click the cards in the order they go into the library, the top card first."
-      className="library-order-dialog"
+      className="card-pick-dialog library-order-dialog"
     >
-      <div className="choice-list" role="group" aria-label="Cards to arrange">
+      <div className="card-choice-grid" role="group" aria-label="Cards to arrange">
         {cards.map((card, index) => {
           const place = picked.indexOf(card.id);
           return (
-            <button
+            <CardChoice
               key={card.id}
-              type="button"
-              className={place >= 0 ? 'choice-card selected' : 'choice-card'}
-              aria-pressed={place >= 0}
-              data-autofocus={index === 0 ? '' : undefined}
+              name={card.name}
+              imageUrl={card.imageUrl}
+              selected={place >= 0}
+              mark={(place + 1).toString()}
+              autoFocus={index === 0}
               onClick={() => {
                 toggle(card.id);
               }}
-            >
-              <span className="choice-mark" aria-hidden="true">
-                {place >= 0 ? String(place + 1) : '○'}
-              </span>
-              <span className="choice-text">{card.name}</span>
-            </button>
+            />
           );
         })}
       </div>

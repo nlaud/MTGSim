@@ -29,6 +29,7 @@ const noPool: ManaPool = {
 };
 
 /** A question whose spell or ability text is unknown. */
+const PILE_CARD = { name: 'A', cardId: null };
 const NO_TEXT = { sourceName: '', text: '', askedFor: null };
 
 /** One request of every kind the table answers, with whether Cancel may show for it. */
@@ -220,8 +221,12 @@ const requests: [string, DecisionRequest, boolean][] = [
   ['the dungeon room', { kind: 'chooseRoom', seat: 0, dungeon: 1, options: [2, 3] }, false],
   ['the dungeon card', { kind: 'chooseDungeon', seat: 0, options: ['a', 'b'] }, false],
   ['the legend rule', { kind: 'chooseLegend', seat: 0, name: 'X', options: [1, 2] }, false],
-  ['separating piles', { kind: 'separatePiles', seat: 0, cards: ['A', 'B'] }, false],
-  ['choosing a pile', { kind: 'choosePile', seat: 0, piles: [['A'], ['B']] }, false],
+  ['separating piles', { kind: 'separatePiles', seat: 0, cards: [PILE_CARD] }, false],
+  [
+    'choosing a pile',
+    { kind: 'choosePile', seat: 0, piles: [[PILE_CARD], []], manifests: false },
+    false,
+  ],
   ['choosing a party', { kind: 'chooseParty', seat: 0, options: [1, 2] }, false],
   ['choosing sectors', { kind: 'chooseSector', seat: 0, creatures: [[1, 1]] }, false],
   ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],

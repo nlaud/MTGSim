@@ -261,7 +261,7 @@ pub enum DecisionRequest {
     /// cards of the first pile by position, and the rest make up the second pile.
     SeparatePiles {
         seat: usize,
-        cards: Vec<String>,
+        cards: Vec<crate::piles::PileCard>,
     },
     /// A player chooses the creatures of their party (rule 700.8d). `options` are the creatures
     /// that can be in it.
@@ -286,7 +286,10 @@ pub enum DecisionRequest {
     /// A player picks one of two piles (rule 700.3).
     ChoosePile {
         seat: usize,
-        piles: Vec<Vec<String>>,
+        piles: Vec<Vec<crate::piles::PileCard>>,
+        /// Whether the picked card is manifested and the other one goes to the graveyard
+        /// (rule 701.62a), instead of a pile going to the hand.
+        manifests: bool,
     },
     /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {

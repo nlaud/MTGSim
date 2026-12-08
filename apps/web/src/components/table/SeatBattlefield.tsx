@@ -457,6 +457,7 @@ export function SeatBattlefield({
       isManaClickable={clickableManaSourceIds?.includes(g.id)}
       division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
+      activatableIds={activatableIds}
       unlockableDoors={(specialActions ?? []).flatMap((a) =>
         a.groupId === g.id && a.action.kind === 'unlockDoor' ? [a.action.door] : [],
       )}

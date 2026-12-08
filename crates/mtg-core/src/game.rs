@@ -305,6 +305,8 @@ pub struct Game {
     pub stickers: Vec<Vec<String>>,
     /// The colors each seat circled, by card, as letters (rule 207.5).
     pub circles: Vec<Vec<(String, String)>>,
+    /// The color each seat chose for each of its commanders before the game (rule 903.4b).
+    pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     pub seed: u64,
     pub rng: Rng,
     pub catalog: Arc<dyn CardCatalog>,
@@ -535,6 +537,7 @@ impl Clone for Game {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             rng: self.rng.clone(),
             catalog: Arc::clone(&self.catalog),
@@ -758,6 +761,10 @@ impl Game {
             sideboards: seat_decks.iter().map(|d| d.sideboard.clone()).collect(),
             stickers: seat_decks.iter().map(|d| d.stickers.clone()).collect(),
             circles: seat_decks.iter().map(|d| d.circled.clone()).collect(),
+            commander_colors: seat_decks
+                .iter()
+                .map(|d| d.commander_colors.clone())
+                .collect(),
             seed,
             rng,
             catalog,

@@ -179,6 +179,24 @@ describe('BattlefieldTile activatable glow', () => {
     expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).toHaveClass('can-activate');
   });
 
+  it('glows on an attachment whose ability can be activated now', () => {
+    const aura = makeGroupView(2, {
+      state: makeObjectViewState({ kind: { kind: 'card', value: 'aura' }, attachedTo: 1 }),
+    });
+    render(
+      <BattlefieldTile
+        group={permanent(1, 'host')}
+        cardCache={cache}
+        isSandbox={false}
+        attachments={[aura]}
+        activatableIds={[2]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /attached to Test Squire/ })).toHaveClass(
+      'can-activate',
+    );
+  });
+
   it('does not glow without an activatable ability', () => {
     render(<BattlefieldTile group={permanent(1, 'host')} cardCache={cache} isSandbox={false} />);
     expect(screen.getAllByText('Test Squire')[0]?.closest('.bf-tile')).not.toHaveClass(

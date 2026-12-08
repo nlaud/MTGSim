@@ -15,6 +15,7 @@ import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { ManaPool } from "./ManaPool";
 import type { OutsideCardOption } from "./OutsideCardOption";
+import type { PileCard } from "./PileCard";
 import type { PriorityAction } from "./PriorityAction";
 import type { Qty } from "./Qty";
 import type { ReplacementOption } from "./ReplacementOption";
@@ -118,7 +119,12 @@ modePawprints: Array<number>,
  * The mana each mode adds to the cost of the spell, as text, empty when none does
  * (rule 700.2h).
  */
-modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<string>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<string>>, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
+modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<PileCard>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<PileCard>>, 
+/**
+ * Whether the picked card is manifested and the other one goes to the graveyard
+ * (rule 701.62a), instead of a pile going to the hand.
+ */
+manifests: boolean, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */

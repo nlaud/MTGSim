@@ -156,7 +156,7 @@ impl Game {
             seat_decks.push(SeatDeck {
                 main,
                 commanders: self.commanders[seat].clone(),
-                commander_colors: Vec::new(),
+                commander_colors: self.commander_colors[seat].clone(),
                 companion: self.companions[seat].clone(),
                 sideboard,
                 stickers: self.stickers[seat].clone(),

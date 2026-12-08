@@ -536,6 +536,8 @@ impl PackReader {
             sideboards,
             stickers,
             circles,
+            // Runs choose no colors for their commanders.
+            commander_colors: Vec::new(),
             seed: meta.seed,
             decisions,
         })

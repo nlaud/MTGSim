@@ -2,7 +2,22 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GroupView } from '../../generated/GroupView';
 import type { PriorityAction } from '../../generated/PriorityAction';
+import type { ManaCost } from '../../generated/ManaCost';
 import { AbilityMenuDialog } from './AbilityMenuDialog';
+
+const oneMana: ManaCost = {
+  generic: 1,
+  white: 0,
+  blue: 0,
+  black: 0,
+  red: 0,
+  green: 0,
+  colorless: 0,
+  hybrid: [],
+  phyrexian: [],
+  snow: 0,
+  x: 0,
+};
 
 function sampleGroup(overrides: Partial<GroupView['state']> = {}, qty = '1'): GroupView {
   return {
@@ -207,5 +222,53 @@ describe('AbilityMenuDialog', () => {
     );
     expect(screen.getAllByText(/Draw 2 cards/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/loyalty/i)).not.toBeInTheDocument();
+  });
+
+  it('offers to pay to ignore a static ability, also of another player', () => {
+    const onSpecial = vi.fn();
+    const group = sampleGroup({
+      controller: 1,
+      abilities: [
+        {
+          specialAction: { ignorePreviousStatic: { cost: [{ mana: oneMana }], any_player: true } },
+        },
+      ],
+    });
+    render(
+      <AbilityMenuDialog
+        group={group}
+        cardName="Synthetic Barrier"
+        legalActions={[
+          { kind: 'special', groupId: 10, action: { kind: 'useAbility', abilityIndex: 0 } },
+        ]}
+        isPriority
+        prioritySeat={0}
+        onActivate={vi.fn()}
+        onSpecial={onSpecial}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /ignore the static ability/ }));
+    expect(onSpecial).toHaveBeenCalledWith(10, { kind: 'useAbility', abilityIndex: 0 });
+  });
+
+  it('offers to end the effect that made the permanent an Aura, with its cost', () => {
+    const onSpecial = vi.fn();
+    render(
+      <AbilityMenuDialog
+        group={sampleGroup({ abilities: [], endEffectCost: oneMana })}
+        cardName="Synthetic Clinger"
+        legalActions={[{ kind: 'special', groupId: 10, action: { kind: 'endEffect' } }]}
+        isPriority
+        prioritySeat={0}
+        onActivate={vi.fn()}
+        onSpecial={onSpecial}
+        onClose={vi.fn()}
+      />,
+    );
+    const entry = screen.getByRole('button', { name: /End the effect/ });
+    expect(entry).toHaveTextContent('{1}');
+    fireEvent.click(entry);
+    expect(onSpecial).toHaveBeenCalledWith(10, { kind: 'endEffect' });
   });
 });

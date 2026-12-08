@@ -172,6 +172,10 @@ pub struct ReplayFile {
     /// The colors circled by each seat, empty for older files (rule 207.5).
     #[serde(default)]
     pub circles: Vec<Vec<(String, String)>>,
+    /// The color each seat chose for each of its commanders, empty for older files
+    /// (rule 903.4b).
+    #[serde(default)]
+    pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     /// Seeds are kept below 2^53 by the server so JavaScript reads them exactly.
     #[ts(type = "number")]
     pub seed: u64,
@@ -187,7 +191,7 @@ impl ReplayFile {
             .map(|(seat, main)| SeatDeck {
                 main: main.clone(),
                 commanders: self.commanders.get(seat).cloned().unwrap_or_default(),
-                commander_colors: Vec::new(),
+                commander_colors: self.commander_colors.get(seat).cloned().unwrap_or_default(),
                 companion: self.companions.get(seat).cloned().flatten(),
                 sideboard: self.sideboards.get(seat).cloned().unwrap_or_default(),
                 stickers: self.stickers.get(seat).cloned().unwrap_or_default(),

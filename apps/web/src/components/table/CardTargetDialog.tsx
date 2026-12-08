@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import { CardChoice } from './CardChoice';
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 
@@ -7,6 +8,7 @@ export interface CardTargetOption {
   /** The group id of the card that can be targeted. */
   id: number;
   name: string;
+  imageUrl?: string | null | undefined;
   /** Says where the card is, such as whose graveyard, when its name alone does not tell. */
   detail?: string;
 }
@@ -50,33 +52,21 @@ export function CardTargetDialog({
       title="Choose a target"
       subtitle={prompt}
       ability={ability}
-      className="card-target-dialog"
+      className="card-pick-dialog card-target-dialog"
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
-        <div className="choice-list" role="radiogroup" aria-label="Cards to target">
-          {options.map((opt, index) => {
-            const on = selected === index;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                className={on ? 'choice-card selected' : 'choice-card'}
-                role="radio"
-                aria-checked={on}
-                data-autofocus={index === 0 ? true : undefined}
-                onClick={() => {
-                  setSelected(index);
-                }}
-                onDoubleClick={() => {
-                  onConfirm(opt.id);
-                }}
-              >
-                <span className="choice-mark" aria-hidden="true">
-                  {on ? '◉' : '○'}
-                </span>
-                <span className="choice-text">
-                  {opt.name}
+        <div className="card-choice-grid" role="radiogroup" aria-label="Cards to target">
+          {options.map((opt, index) => (
+            <CardChoice
+              key={opt.id}
+              name={opt.name}
+              imageUrl={opt.imageUrl}
+              role="radio"
+              selected={selected === index}
+              autoFocus={index === 0}
+              detail={
+                <>
                   {current.includes(opt.id) ? ' (current target)' : ''}
                   {opt.detail ? (
                     <>
@@ -84,10 +74,16 @@ export function CardTargetDialog({
                       <span className="choice-detail">{opt.detail}</span>
                     </>
                   ) : null}
-                </span>
-              </button>
-            );
-          })}
+                </>
+              }
+              onClick={() => {
+                setSelected(index);
+              }}
+              onDoubleClick={() => {
+                onConfirm(opt.id);
+              }}
+            />
+          ))}
         </div>
         <div className="modal-foot">
           <span className="modal-hint modal-note" role="status">

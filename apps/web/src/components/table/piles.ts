@@ -1,3 +1,5 @@
+import type { PileCard } from '../../generated/PileCard';
+
 /** Toggles a revealed card between the first pile and the second pile (rule 700.3). */
 export function togglePileCard(firstPile: ReadonlySet<number>, index: number): Set<number> {
   const next = new Set(firstPile);
@@ -16,20 +18,20 @@ export function firstPileIndices(firstPile: ReadonlySet<number>): number[] {
 
 export interface PileCardEntry {
   index: number;
-  name: string;
+  card: PileCard;
 }
 
 /** Splits the revealed cards into Pile 1 and Pile 2 while keeping each card's original index. */
 export function partitionPileCards(
-  cards: readonly string[],
+  cards: readonly PileCard[],
   firstPile: ReadonlySet<number>,
 ): { pile1: PileCardEntry[]; pile2: PileCardEntry[] } {
   const pile1: PileCardEntry[] = [];
   const pile2: PileCardEntry[] = [];
   for (let index = 0; index < cards.length; index++) {
-    const name = cards[index];
-    if (name === undefined) continue;
-    const entry = { index, name };
+    const card = cards[index];
+    if (card === undefined) continue;
+    const entry = { index, card };
     if (firstPile.has(index)) {
       pile1.push(entry);
     } else {

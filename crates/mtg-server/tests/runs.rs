@@ -322,6 +322,7 @@ async fn uploads_take_json_mtgr_and_mtgpack() {
         sideboards: Vec::new(),
         stickers: Vec::new(),
         circles: Vec::new(),
+        commander_colors: Vec::new(),
         seed: 5,
         decisions: decisions(2),
     };

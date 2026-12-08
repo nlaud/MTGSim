@@ -85,6 +85,32 @@ describe('HandArea', () => {
     expect(props.onPlayLand).toHaveBeenCalledWith(101, '101:1');
   });
 
+  it('asks what to do with a card that can also be discarded as a special action', () => {
+    const props = renderHand({
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      onSpecialAction: vi.fn(),
+      decisionRequest: {
+        kind: 'priority',
+        seat: 0,
+        actions: [
+          { kind: 'playLand', groupId: 101 },
+          { kind: 'special', groupId: 101, action: { kind: 'useAbility', abilityIndex: 0 } },
+        ],
+        blocked: [],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
+    expect(props.onPlayLand).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play it' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
+    expect(props.onSpecialAction).toHaveBeenCalledWith(101, {
+      kind: 'useAbility',
+      abilityIndex: 0,
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('says why a card that cannot be cast cannot, and sends nothing', () => {
     const props = renderHand({
       hand: [forestGroup(101, '1')],

@@ -7,6 +7,7 @@ import {
   keepSingleChoices,
   slotChoices,
   targetPromptText,
+  targetRequestText,
   targetSlotGroups,
 } from './targetPrompt';
 
@@ -39,6 +40,29 @@ describe('describeFilter', () => {
       'red tapped artifact',
     );
     expect(describeFilter({ controller: 'opponent' })).toBe('permanent an opponent controls');
+  });
+
+  it('has its own words for each filter without a value', () => {
+    expect(describeFilter({ and: ['token', { hasType: 'creature' }] })).toBe('creature token');
+    expect(describeFilter({ and: ['faceDown', { hasType: 'creature' }] })).toBe(
+      'face-down creature',
+    );
+    expect(describeFilter('commander')).toBe('commander');
+    expect(describeFilter({ and: [{ hasType: 'creature' }, 'hasAdventure'] })).toBe(
+      'creature with an Adventure',
+    );
+    expect(describeFilter('activatedThisTurn')).toBe(
+      'permanent whose activated ability was activated this turn',
+    );
+  });
+
+  it('says what a spell targets', () => {
+    expect(describeFilter({ and: [{ hasType: 'instant' }, { targetCount: 1 }] })).toBe(
+      'instant with one target',
+    );
+    expect(describeFilter({ and: [{ hasType: 'instant' }, { targets: 'attacking' }] })).toBe(
+      'instant that targets an attacking permanent',
+    );
   });
 });
 
@@ -90,20 +114,40 @@ describe('targetPromptText for an opponent who picks', () => {
         chooser: 'opponent',
       },
     ];
-    expect(targetPromptText(specs, 0, [], false, 'Seat 1')).toBe(
+    expect(targetPromptText(specs, 0, [], { askedFor: 'Seat 1' })).toBe(
       'Choose target for Seat 1: a creature',
     );
   });
 });
 
-describe('targetPromptText for a copy', () => {
-  it('says the targets are new ones for the copy and that the current one may stay', () => {
+describe('targetRequestText for new targets', () => {
+  it('names the spell that gets new targets and says when the current one may stay', () => {
     const specs: TargetSpec[] = [
       { filter: 'anyTarget', count: 1, chooser: 'controller' },
       { filter: 'player', count: 1, chooser: 'controller' },
     ];
-    expect(targetPromptText(specs, 1, [], true)).toBe(
-      'Choose a new target for the copy (2/2): a player. Choose the current target to keep it',
+    const request = {
+      kind: 'chooseTargets' as const,
+      seat: 0,
+      spellGroupId: 3,
+      targets: specs,
+      legalChoices: [[], [{ kind: 'player' as const, value: 1 }]],
+      current: [
+        { kind: 'player' as const, value: 0 },
+        { kind: 'player' as const, value: 1 },
+      ],
+      cancellable: false,
+      sourceName: 'Synthetic Bolt',
+      text: '',
+      askedFor: null,
+    };
+    expect(targetRequestText(request, 1, [])).toBe(
+      'Choose a new target for Synthetic Bolt (2/2): a player. Choose the current target to keep it',
+    );
+    // A target that must change cannot stay (rule 115.7a).
+    const mustChange = { ...request, legalChoices: [[], [{ kind: 'player' as const, value: 0 }]] };
+    expect(targetRequestText(mustChange, 1, [])).toBe(
+      'Choose a new target for Synthetic Bolt (2/2): a player',
     );
   });
 });

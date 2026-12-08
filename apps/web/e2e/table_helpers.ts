@@ -97,6 +97,10 @@ export const CARD = {
   gnawer: 514,
   mutant: 515,
   vanishing: 516,
+  vulture: 600,
+  barrier: 601,
+  clinger: 602,
+  page: 603,
   leyline: 460,
   powder: 461,
   herald: 87,
@@ -163,7 +167,9 @@ export async function syncCards(request: APIRequestContext) {
 }
 
 export async function seedDeck(request: APIRequestContext, name: string, text: string) {
-  await request.post('/api/decks', { data: { name, format: 'freeform', text } });
+  const response = await request.post('/api/decks', { data: { name, format: 'freeform', text } });
+  // A retried test finds its deck from the first try.
+  expect([200, 201, 409], `deck "${name}"`).toContain(response.status());
 }
 
 export async function sendDecision(page: Page, decision: Decision, isSandbox = false) {

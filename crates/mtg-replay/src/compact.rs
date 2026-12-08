@@ -122,6 +122,8 @@ pub struct CompactReplayFile {
     pub stickers: Vec<Vec<String>>,
     #[serde(default)]
     pub circles: Vec<Vec<(String, String)>>,
+    #[serde(default)]
+    pub commander_colors: Vec<Vec<Option<mtg_ir::mana::Color>>>,
     pub seed: u64,
     pub decisions: Vec<CompactDecision>,
 }
@@ -138,6 +140,7 @@ impl CompactReplayFile {
             sideboards: file.sideboards.clone(),
             stickers: file.stickers.clone(),
             circles: file.circles.clone(),
+            commander_colors: file.commander_colors.clone(),
             seed: file.seed,
             decisions: compress_decisions(&file.decisions),
         }
@@ -154,6 +157,7 @@ impl CompactReplayFile {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             decisions: expand_decisions(&self.decisions),
         }

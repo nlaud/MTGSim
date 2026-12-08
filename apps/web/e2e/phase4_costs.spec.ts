@@ -376,7 +376,7 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
       await page.waitForTimeout(150);
     }
     await expect(copyTargets).toContainText(
-      'Choose a new target for the copy (2/2): an enchantment card in your graveyard',
+      'Choose a new target for Synthetic Recall (2/2): an enchantment card in your graveyard',
     );
     await expect(copyTargets.getByRole('radio')).toHaveCount(2);
     await expect(copyTargets.getByRole('radio', { name: /current target/ })).toHaveCount(1);

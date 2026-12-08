@@ -248,8 +248,7 @@ impl Game {
             // graveyard. With one card, that card is manifested.
             let cards = expand_top(self, seat, 2);
             if cards.len() == 2 {
-                let names: Vec<Vec<String>> =
-                    cards.iter().map(|c| vec![self.object_name(c)]).collect();
+                let piles = cards.iter().map(|c| vec![self.pile_card(c)]).collect();
                 context.pending_piles = Some(crate::piles::PileState {
                     library_owner: seat,
                     cards,
@@ -258,7 +257,11 @@ impl Game {
                     picker: seat,
                 });
                 context.manifest_dread = true;
-                self.pending_request = Some(DecisionRequest::ChoosePile { seat, piles: names });
+                self.pending_request = Some(DecisionRequest::ChoosePile {
+                    seat,
+                    piles,
+                    manifests: true,
+                });
                 return;
             }
         }

@@ -91,6 +91,11 @@ prepared: boolean,
  */
 turnUpCost?: ManaCost, 
 /**
+ * What its controller pays to end the effect that made the permanent an Aura, while that
+ * effect lasts (rule 116.2c).
+ */
+endEffectCost?: ManaCost, 
+/**
  * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
  */
 faceDownWard: boolean, 

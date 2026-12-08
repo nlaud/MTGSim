@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
+import { CardChoice } from './CardChoice';
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
 import { exileLabel } from './graveyardCards';
@@ -8,6 +9,7 @@ export interface GraveyardCardOption {
   /** The group id of the pile the card is in. */
   id: number;
   name: string;
+  imageUrl?: string | null | undefined;
   /** How many of the pile are listed: one row for each card that can be chosen. */
   qty: number;
 }
@@ -39,6 +41,7 @@ export function GraveyardCardsDialog({
       key: `${option.id.toString()}-${copy.toString()}`,
       id: option.id,
       name: option.name,
+      imageUrl: option.imageUrl,
     })),
   );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -59,31 +62,23 @@ export function GraveyardCardsDialog({
       title="Exile cards from your graveyard"
       {...(sourceName === undefined ? {} : { subtitle: sourceName })}
       ability={ability}
-      className="graveyard-cards-dialog"
+      className="card-pick-dialog graveyard-cards-dialog"
     >
       <form onSubmit={submit}>
-        <div className="choice-list" role="group" aria-label="Cards in your graveyard">
-          {rows.map((row, index) => {
-            const on = selected.has(row.key);
-            return (
-              <button
-                key={row.key}
-                type="button"
-                className={on ? 'choice-card selected' : 'choice-card'}
-                role="checkbox"
-                aria-checked={on}
-                data-autofocus={index === 0 ? true : undefined}
-                onClick={() => {
-                  toggle(row.key);
-                }}
-              >
-                <span className="choice-mark" aria-hidden="true">
-                  {on ? '☑' : '☐'}
-                </span>
-                <span className="choice-text">{row.name}</span>
-              </button>
-            );
-          })}
+        <div className="card-choice-grid" role="group" aria-label="Cards in your graveyard">
+          {rows.map((row, index) => (
+            <CardChoice
+              key={row.key}
+              name={row.name}
+              imageUrl={row.imageUrl}
+              role="checkbox"
+              selected={selected.has(row.key)}
+              autoFocus={index === 0}
+              onClick={() => {
+                toggle(row.key);
+              }}
+            />
+          ))}
         </div>
         <div className="modal-foot">
           <span className="modal-hint modal-note" role="status">

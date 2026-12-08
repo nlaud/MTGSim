@@ -227,6 +227,7 @@ export function abilityKindLabel(ab: Ability): string {
   if ('triggered' in ab) return 'Triggered';
   if ('keyword' in ab) return 'Keyword';
   if ('static' in ab) return 'Static';
+  if ('specialAction' in ab) return 'Special';
   return 'Ability';
 }
 

@@ -3,10 +3,21 @@
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
-use crate::object::{Group, GroupId, ObjectState};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState};
 use crate::qty::Qty;
 use crate::resolution::ResolutionContext;
 use crate::zone::ZoneId;
+use serde::{Deserialize, Serialize};
+
+/// A card in a pile, as the players who split and pick the piles see it (rule 700.3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct PileCard {
+    pub name: String,
+    /// The id of the card, so a client can show its picture.
+    pub card_id: Option<String>,
+}
 
 /// The cards of a pile effect while its players decide (rules 700.3, 700.3b, 700.3c).
 /// The cards stay in the library until the piles are put where the effect says.
@@ -23,6 +34,17 @@ pub struct PileState {
 }
 
 impl Game {
+    /// What the players see of a card that is in a pile.
+    pub(crate) fn pile_card(&self, card: &ObjectState) -> PileCard {
+        PileCard {
+            name: self.object_name(card),
+            card_id: match &card.kind {
+                ObjectKind::Card(id) => Some(id.clone()),
+                _ => None,
+            },
+        }
+    }
+
     /// The next player after `seat` in turn order who has not lost.
     fn next_other_player(&self, seat: usize) -> usize {
         let count = self.players.len();
@@ -60,7 +82,7 @@ impl Game {
         } else {
             (controller, opponent)
         };
-        let names: Vec<String> = cards.iter().map(|c| self.object_name(c)).collect();
+        let shown = cards.iter().map(|c| self.pile_card(c)).collect();
         context.pending_piles = Some(PileState {
             library_owner: controller,
             cards,
@@ -70,7 +92,7 @@ impl Game {
         });
         self.pending_request = Some(DecisionRequest::SeparatePiles {
             seat: separator,
-            cards: names,
+            cards: shown,
         });
     }
 
@@ -105,8 +127,8 @@ impl Game {
         };
         state.first_pile = Some(first_pile.clone());
         let picker = state.picker;
-        let first_names: Vec<String> = first_pile.iter().map(|i| cards[*i].clone()).collect();
-        let second_names: Vec<String> = (0..cards.len())
+        let first = first_pile.iter().map(|i| cards[*i].clone()).collect();
+        let second = (0..cards.len())
             .filter(|i| !first_pile.contains(i))
             .map(|i| cards[i].clone())
             .collect();
@@ -114,7 +136,8 @@ impl Game {
             .push(Decision::SeparatePiles { first_pile });
         self.pending_request = Some(DecisionRequest::ChoosePile {
             seat: picker,
-            piles: vec![first_names, second_names],
+            piles: vec![first, second],
+            manifests: false,
         });
         Ok(())
     }

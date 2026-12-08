@@ -110,6 +110,11 @@ pub struct ObjectViewState {
     #[serde(default)]
     #[ts(optional)]
     pub turn_up_cost: Option<mtg_ir::mana::ManaCost>,
+    /// What its controller pays to end the effect that made the permanent an Aura, while that
+    /// effect lasts (rule 116.2c).
+    #[serde(default)]
+    #[ts(optional)]
+    pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
     /// Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
     #[serde(default)]
     pub face_down_ward: bool,
@@ -221,6 +226,7 @@ impl GroupView {
                 solved: g.state.solved,
                 prepared: g.state.prepared,
                 turn_up_cost: None,
+                end_effect_cost: None,
                 face_down_ward: g.state.face_down_ward,
                 doors: Vec::new(),
                 flipped: false,
@@ -418,6 +424,10 @@ pub struct BattlefieldCharacteristics {
     pub effective_keywords: Vec<KeywordId>,
     pub abilities: Vec<Ability>,
     pub trace: Vec<crate::continuous::LayerTraceStep>,
+    /// What ending the effect that made the permanent an Aura costs (rule 116.2c).
+    #[serde(default)]
+    #[ts(optional)]
+    pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
 }
 
 /// Full game view exposing all information (omniscient / server / debug view).
@@ -544,6 +554,7 @@ impl Game {
                     view.state.art_source = self.displayed_copy_art(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
                     self.show_doors(g, &mut view);
+                    view.state.end_effect_cost = self.end_effect_cost(g);
                     self.show_flipped(g, &mut view);
                     view
                 })
@@ -686,6 +697,7 @@ impl Game {
                         effective_keywords: c.keywords,
                         abilities: c.abilities,
                         trace: c.trace,
+                        end_effect_cost: self.end_effect_cost(g),
                     }
                 })
                 .collect(),
@@ -953,6 +965,7 @@ impl Game {
             sideboards: self.sideboards.clone(),
             stickers: self.stickers.clone(),
             circles: self.circles.clone(),
+            commander_colors: self.commander_colors.clone(),
             seed: self.seed,
             decisions: self.decision_log.clone(),
         }

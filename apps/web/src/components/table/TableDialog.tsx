@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AbilityTextBlock } from './AbilityTextBlock';
 import type { AskerText } from './askerText';
+import { DialogOpenContext } from './dialogOpen';
 
 interface TableDialogProps {
   title: string;
@@ -38,6 +39,11 @@ export function TableDialog({
 }: TableDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const pressedOutsideRef = useRef(false);
+  const onOpen = useContext(DialogOpenContext);
+
+  useEffect(() => {
+    onOpen();
+  }, [onOpen]);
 
   useEffect(() => {
     const panel = panelRef.current;

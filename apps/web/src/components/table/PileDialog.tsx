@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
-import { formatCardText } from './abilitySummary';
+import type { CardDetail } from '../../generated/CardDetail';
+import type { PileCard } from '../../generated/PileCard';
+import { CardChoice, CardFace } from './CardChoice';
+import { cardPicture } from './cardPicture';
 import { firstPileIndices, partitionPileCards, togglePileCard } from './piles';
 import { TableDialog } from './TableDialog';
 
 interface SeparatePilesDialogProps {
-  /** The revealed card names to split into two piles (rule 700.3). */
-  cards: string[];
+  /** The revealed cards to split into two piles (rule 700.3). */
+  cards: PileCard[];
+  cardCache?: Record<string, CardDetail>;
   onConfirm: (firstPile: number[]) => void;
 }
 
@@ -14,7 +18,11 @@ interface SeparatePilesDialogProps {
  * Lets a player separate revealed cards into two piles by clicking cards to move them between
  * Pile 1 and Pile 2 (rule 700.3a). Either pile may be empty (rule 700.3d).
  */
-export function SeparatePilesDialog({ cards, onConfirm }: SeparatePilesDialogProps) {
+export function SeparatePilesDialog({
+  cards,
+  cardCache = {},
+  onConfirm,
+}: SeparatePilesDialogProps) {
   const [firstPile, setFirstPile] = useState<Set<number>>(() => new Set(cards.map((_, i) => i)));
   const { pile1, pile2 } = partitionPileCards(cards, firstPile);
 
@@ -49,22 +57,17 @@ export function SeparatePilesDialog({ cards, onConfirm }: SeparatePilesDialogPro
                 {entries.length === 0 ? (
                   <p className="pile-empty">Empty pile</p>
                 ) : (
-                  entries.map(({ index, name }) => {
-                    const display = formatCardText(name);
-                    return (
-                      <button
-                        key={index}
-                        type="button"
-                        className="choice-card pile-card-btn"
-                        aria-label={`Move ${display} to ${target}`}
-                        onClick={() => {
-                          setFirstPile((prev) => togglePileCard(prev, index));
-                        }}
-                      >
-                        <span className="choice-text">{display}</span>
-                      </button>
-                    );
-                  })
+                  entries.map(({ index, card }) => (
+                    <CardChoice
+                      key={index}
+                      name={card.name}
+                      imageUrl={cardPicture(card.cardId, cardCache)}
+                      label={`Move ${card.name} to ${target}`}
+                      onClick={() => {
+                        setFirstPile((prev) => togglePileCard(prev, index));
+                      }}
+                    />
+                  ))
                 )}
               </div>
             </div>
@@ -87,24 +90,36 @@ export function SeparatePilesDialog({ cards, onConfirm }: SeparatePilesDialogPro
 }
 
 interface ChoosePileDialogProps {
-  /** The two piles of revealed card names (rule 700.3). */
-  piles: string[][];
+  /** The two piles of cards (rule 700.3). */
+  piles: PileCard[][];
+  cardCache?: Record<string, CardDetail>;
+  /** The chosen card is manifested, instead of a pile going to the hand (rule 701.62a). */
+  manifests?: boolean;
   onChoose: (pile: number) => void;
 }
 
 /**
  * Lets a player pick one of two revealed piles by clicking it (rule 700.3).
  */
-export function ChoosePileDialog({ piles, onChoose }: ChoosePileDialogProps) {
+export function ChoosePileDialog({
+  piles,
+  cardCache = {},
+  manifests = false,
+  onChoose,
+}: ChoosePileDialogProps) {
   return (
     <TableDialog
-      title="Choose a pile"
-      subtitle="Click a pile to put its cards into your hand."
+      title={manifests ? 'Choose a card to manifest' : 'Choose a pile'}
+      subtitle={
+        manifests
+          ? 'Click the card to put onto the battlefield face down. The other goes to your graveyard.'
+          : 'Click a pile. Its cards go to the hand and the other pile goes to the graveyard.'
+      }
       className="pile-dialog"
     >
       <div className="pile-columns" role="group" aria-label="Piles">
         {piles.map((cards, index) => {
-          const label = `Pile ${(index + 1).toString()}`;
+          const label = manifests ? (cards[0]?.name ?? 'Card') : `Pile ${(index + 1).toString()}`;
           return (
             <button
               key={index}
@@ -118,16 +133,18 @@ export function ChoosePileDialog({ piles, onChoose }: ChoosePileDialogProps) {
             >
               <span className="pile-column-head">
                 <span>{label}</span>
-                <span className="pile-count">{cards.length}</span>
+                {!manifests && <span className="pile-count">{cards.length}</span>}
               </span>
               {cards.length === 0 ? (
                 <span className="pile-empty">Empty pile</span>
               ) : (
-                <ul className="pile-pick-list">
-                  {cards.map((name, cardIdx) => (
-                    <li key={cardIdx}>{formatCardText(name)}</li>
+                <span className="pile-card-list">
+                  {cards.map((card, cardIdx) => (
+                    <span key={cardIdx} className="card-choice-face" title={card.name}>
+                      <CardFace name={card.name} imageUrl={cardPicture(card.cardId, cardCache)} />
+                    </span>
                   ))}
-                </ul>
+                </span>
               )}
             </button>
           );

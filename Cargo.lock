@@ -876,6 +876,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "mtg-core",
+ "mtg-ir",
  "serde",
  "serde_json",
  "tempfile",

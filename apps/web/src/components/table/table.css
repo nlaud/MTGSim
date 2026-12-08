@@ -1443,6 +1443,11 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   opacity: 0.7;
 }
 
+/* A dark button needs a light border around the key. */
+.modal-foot .btn2:not(.pri) kbd {
+  border-color: var(--t-line);
+}
+
 .pass-status {
   display: flex;
   flex-wrap: wrap;
@@ -2130,6 +2135,11 @@ html.vt-pov .hand-dock {
 }
 
 /* A permanent with an ability the player can activate now, glowing like a playable card. */
+.bf-attach.can-activate {
+  outline: 2px solid var(--t-playable);
+  box-shadow: 0 0 10px var(--t-playable-glow);
+}
+
 .bf-tile.can-activate {
   --hl: var(--t-playable);
   --glow: var(--t-playable-glow);
@@ -2360,6 +2370,11 @@ html.vt-pov .hand-dock {
 
 .table-dialog .modal-foot {
   margin-top: 6px;
+}
+
+/* A footer without a hint keeps its buttons on the right, where the others have them. */
+.table-dialog .table-dialog-buttons:only-child {
+  margin-left: auto;
 }
 
 .table-dialog-buttons {
@@ -3094,6 +3109,11 @@ html.vt-pov .hand-dock {
   color: #b9bff0;
 }
 
+.ability-badge.badge-special {
+  background: #3a2346;
+  color: #e2b5f7;
+}
+
 .ability-cost {
   font-weight: 700;
   font-size: 13px;
@@ -3602,6 +3622,97 @@ html.vt-pov .hand-dock {
   line-height: 1.4;
 }
 
+/* Cards that have no tile on the table, shown as pictures to click */
+.modal.table-dialog.card-pick-dialog {
+  width: min(560px, 100%);
+}
+
+.card-choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  max-height: min(56vh, 520px);
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.card-choice-grid > .card-choice {
+  width: 118px;
+}
+
+.hand-card-dialog .card-choice-face {
+  width: 150px;
+  margin: 0 auto;
+}
+
+.card-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--t-text);
+  text-align: center;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.card-choice-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  background: var(--t-surface);
+  border-radius: 5% / 3.6%;
+  box-shadow: 0 0 0 1px var(--t-line);
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.card-choice:hover .card-choice-face {
+  box-shadow: 0 0 0 2px var(--t-accent);
+}
+
+.card-choice.selected .card-choice-face {
+  box-shadow: 0 0 0 3px var(--t-accent);
+  transform: translateY(-2px);
+}
+
+.card-choice:focus-visible {
+  outline: none;
+}
+
+.card-choice:focus-visible .card-choice-face {
+  box-shadow: 0 0 0 3px var(--t-text);
+}
+
+.card-choice-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-choice-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 8px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.card-choice-name {
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .choice-detail {
   color: var(--t-muted);
   font-size: 0.9em;
@@ -3632,7 +3743,7 @@ html.vt-pov .hand-dock {
 
 /* Pile separation and pile choice dialog */
 .modal.table-dialog.pile-dialog {
-  width: min(560px, 100%);
+  width: min(680px, 100%);
 }
 
 .pile-columns {
@@ -3670,13 +3781,9 @@ html.vt-pov .hand-dock {
 }
 
 .pile-card-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pile-card-btn {
-  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
 }
 
 .pile-pick-card {
@@ -3684,15 +3791,6 @@ html.vt-pov .hand-dock {
   align-items: stretch;
   gap: 8px;
   min-height: 120px;
-}
-
-.pile-pick-list {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--t-text);
 }
 
 .pile-empty {
@@ -3736,10 +3834,6 @@ html.vt-pov .hand-dock {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.x-value-dialog .modal-foot {
-  justify-content: flex-end;
 }
 
 /* Face Choice Dialog */
@@ -4558,10 +4652,6 @@ html.vt-pov .hand-dock {
 
 .modal.table-dialog.command-zone-dialog {
   width: min(480px, 100%);
-}
-
-.command-zone-dialog .modal-foot {
-  justify-content: flex-end;
 }
 
 .command-zone-dialog .table-dialog-buttons {

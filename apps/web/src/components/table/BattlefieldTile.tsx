@@ -48,6 +48,8 @@ interface BattlefieldTileProps {
   division?: DivisionControl | undefined;
   /** The player can activate a non-mana ability of this permanent now. */
   canActivate?: boolean | undefined;
+  /** The permanents with an ability to activate now, for the attachments under this one. */
+  activatableIds?: readonly number[] | undefined;
   /** The doors of a Room that the player can unlock now (0 left, 1 right). */
   unlockableDoors?: readonly number[] | undefined;
   /** The player clicked a locked door of this Room. */
@@ -101,6 +103,7 @@ export function BattlefieldTile({
   isManaClickable = false,
   division,
   canActivate = false,
+  activatableIds = [],
   unlockableDoors = [],
   onUnlockDoor,
   isAttackTarget = false,
@@ -288,6 +291,7 @@ export function BattlefieldTile({
                 tokenArt={tokenArt}
                 isSandbox={isSandbox}
                 isTargetCandidate={legalTargetIds.includes(attached.id)}
+                canActivate={activatableIds.includes(attached.id)}
                 onTileClick={onTileClick}
                 onMoveClick={onMoveClick}
                 onHoverCard={onHoverCard}
@@ -492,6 +496,7 @@ interface AttachedStripProps {
   tokenArt?: Record<string, string | null> | undefined;
   isSandbox: boolean;
   isTargetCandidate: boolean;
+  canActivate: boolean;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
@@ -511,6 +516,7 @@ function AttachedStrip({
   tokenArt,
   isSandbox,
   isTargetCandidate,
+  canActivate,
   onTileClick,
   onMoveClick,
   onHoverCard,
@@ -531,7 +537,13 @@ function AttachedStrip({
   };
   return (
     <div
-      className={isTargetCandidate ? 'bf-attach target-legal' : 'bf-attach'}
+      className={[
+        'bf-attach',
+        isTargetCandidate ? 'target-legal' : '',
+        canActivate ? 'can-activate' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ '--i': index } as CSSProperties}
       data-group-id={group.id.toString()}
       data-attached-to={group.state.attachedTo ?? undefined}

@@ -63,7 +63,7 @@ test('two cards put on the library together are arranged by clicking them in ord
 
   const confirm = dialog.getByRole('button', { name: 'Confirm order' });
   await expect(confirm).toBeDisabled();
-  const cards = dialog.locator('.choice-card');
+  const cards = dialog.locator('.card-choice');
   await cards.nth(0).click();
   await cards.nth(1).click();
   await expect(confirm).toBeEnabled();
