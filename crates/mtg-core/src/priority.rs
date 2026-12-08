@@ -60,7 +60,20 @@ impl Game {
         face: &CardFace,
     ) -> Option<CastBlock> {
         let costs = self.face_cast_costs(seat, face);
-        self.spell_blocker(seat, group_id, card_id, face, &costs)
+        // None when the card can be cast face up, so nothing else needs a look.
+        let face_up_block = self.spell_blocker(seat, group_id, card_id, face, &costs)?;
+        // A morph, megamorph or disguise card may be cast face down for {3} as a 2/2 creature
+        // spell with no targets or other face characteristics (rules 708.2 and 708.4).
+        if face
+            .alternative_costs
+            .iter()
+            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
+        {
+            let fd_face = crate::facedown::face_down_card_face();
+            let fd_cost = crate::facedown::face_down_cast_cost();
+            return self.spell_blocker(seat, group_id, card_id, &fd_face, &[fd_cost]);
+        }
+        Some(face_up_block)
     }
 
     /// The mana costs a spell face may be cast for from a zone that lets the seat cast it: its
@@ -75,14 +88,6 @@ impl Game {
             }))
             .cloned()
             .collect();
-        // A morph, megamorph or disguise card may be cast face down for {3} (rule 708.4).
-        if face
-            .alternative_costs
-            .iter()
-            .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
-        {
-            costs.push(crate::facedown::face_down_cast_cost());
-        }
         // A creature card with mutate may be cast for its mutate cost when a creature can be
         // its target (rule 702.140a). Only such a card pays for the search for one.
         let mutate: Vec<ManaCost> = face
@@ -249,15 +254,22 @@ impl Game {
                 && let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
                 && !def.is_land()
-                && let Some(cost) = def.face.mana_cost.as_ref()
-                && self.may_cast_from_face_down_exile(seat, card_id, &def.face)
             {
-                cards.push(OutsideHandCast {
-                    group_id: group.id,
-                    card_id: card_id.clone(),
-                    face: def.face.clone(),
-                    costs: vec![cost.clone()],
+                // The spell it can be cast as now, or else the first the effect allows.
+                let mut spells = self.face_down_exile_spells(seat, &def);
+                let now = spells.iter().position(|(face, cost)| {
+                    self.spell_blocker(seat, group.id, card_id, face, std::slice::from_ref(cost))
+                        .is_none()
                 });
+                if !spells.is_empty() {
+                    let (face, cost) = spells.swap_remove(now.unwrap_or(0));
+                    cards.push(OutsideHandCast {
+                        group_id: group.id,
+                        card_id: card_id.clone(),
+                        face,
+                        costs: vec![cost],
+                    });
+                }
             }
         }
         // The copy of a prepare spell waits in exile while its permanent is prepared
@@ -316,27 +328,6 @@ impl Game {
                 face: def.face.clone(),
                 costs: vec![cost.clone()],
             });
-        }
-        // A card in the graveyard an effect lets the seat cast, for its mana cost (rule 400.7g).
-        for group in &self.players[seat].graveyard.runs {
-            if let ObjectKind::Card(ref card_id) = group.state.kind
-                && let Some(def) = self.catalog.get(card_id)
-                && !def.is_land()
-                && let Some(cost) = def.face.mana_cost.as_ref()
-                && self.may_use_from_graveyard(seat, &def)
-                && !def
-                    .face
-                    .alternative_costs
-                    .iter()
-                    .any(|c| matches!(c, Cost::Flashback(_)))
-            {
-                cards.push(OutsideHandCast {
-                    group_id: group.id,
-                    card_id: card_id.clone(),
-                    face: def.face.clone(),
-                    costs: vec![cost.clone()],
-                });
-            }
         }
         // A card that says it may be cast from the graveyard (rule 113.6f).
         for group in &self.players[seat].graveyard.runs {
@@ -420,7 +411,7 @@ impl Game {
             if let ObjectKind::Card(ref card_id) = group.state.kind
                 && let Some(def) = self.catalog.get(card_id)
                 && def.is_land()
-                && self.may_use_from_graveyard(seat, &def)
+                && self.may_play_land_from_graveyard(seat, card_id, &def.face)
             {
                 ids.push(group.id);
             }
@@ -542,7 +533,7 @@ impl Game {
                 if let ObjectKind::Card(ref card_id) = group.state.kind
                     && let Some(def) = self.catalog.get(card_id)
                     && def.is_land()
-                    && self.may_use_from_graveyard(seat, &def)
+                    && self.may_play_land_from_graveyard(seat, card_id, &def.face)
                 {
                     actions.push(PriorityAction::PlayLand { group_id: group.id });
                 }
@@ -820,6 +811,7 @@ impl Game {
                         | Cost::Megamorph(_)
                         | Cost::Disguise(_)
                         | Cost::ManaCostOf(_)
+                        | Cost::MayExileFromGraveyard { .. }
                         | Cost::ExileSelfFromGraveyard => {
                             can_pay = false;
                             break;
@@ -933,6 +925,7 @@ impl Game {
                                 | Cost::Mutate(_)
                                 | Cost::Megamorph(_)
                                 | Cost::Disguise(_)
+                                | Cost::MayExileFromGraveyard { .. }
                                 | Cost::ExileSelfFromGraveyard
                                 | Cost::ManaCostOf(_) => {
                                     can_pay = false;
@@ -1022,27 +1015,11 @@ impl Game {
                             self.phase = self.step.phase();
                             self.check_step_triggers(self.step);
                             self.priority_player = Some(self.active_player);
-                        } else if let Some(next_step) = {
-                            let from = self.step;
-                            self.next_step_after(from)
-                        } {
-                            if self.step == Step::EndOfCombat {
-                                self.end_combat();
-                            }
-                            self.step = next_step;
-                            self.phase = self.step.phase();
-                            if self.step == Step::PreCombatMain {
-                                self.advance_sagas();
-                            }
-                            self.check_step_triggers(self.step);
-                            if self.step.receives_priority() {
-                                self.priority_player = Some(self.active_player);
-                            } else {
-                                self.priority_player = None;
-                            }
+                        } else if let Some(offer) = self.offer_step_skip() {
+                            // The step ends once its next one is settled (rule 614.10).
+                            self.pending_request = Some(offer);
                         } else {
-                            self.step = Step::Cleanup;
-                            self.priority_player = None;
+                            self.go_to_next_step();
                         }
                     }
                 } else {

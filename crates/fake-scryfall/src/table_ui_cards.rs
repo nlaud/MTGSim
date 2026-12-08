@@ -1028,6 +1028,89 @@ Whenever this creature mutates, you gain 2 life.",
             "It becomes night.",
             serde_json::json!({ "colors": ["B"], "color_identity": ["B"] }),
         ),
+        // An Aura that may attach as it is turned face up (rule 303.4k).
+        card(
+            560,
+            "Synthetic Veil",
+            "{0}",
+            "Enchantment - Aura",
+            "Enchant creature
+Enchanted creature gets +2/+2.
+Morph {0}
+As this Aura is turned face up, you may attach it to a creature you control.",
+            serde_json::json!({
+                "colors": ["B"],
+                "color_identity": ["B"],
+                "keywords": ["Enchant", "Morph"]
+            }),
+        ),
+        // Exiles a card face down that its controller may look at and cast (rule 601.3f).
+        card(
+            561,
+            "Synthetic Spyglass",
+            "{0}",
+            "Artifact",
+            "You may cast spells from among face-down cards you exiled.
+{0}: Exile the top card of your library face down and look at it.",
+            serde_json::json!({}),
+        ),
+        // A cost that exiles graveyard cards, which the permanent then finds (rule 607.2q).
+        card(
+            562,
+            "Synthetic Ghast",
+            "{0}",
+            "Creature - Zombie",
+            "As an additional cost to cast this spell, you may exile a creature card from your graveyard.
+{0}: Return each card exiled with this creature to its owner's hand.",
+            serde_json::json!({
+                "power": "2",
+                "toughness": "2",
+                "colors": ["B"],
+                "color_identity": ["B"]
+            }),
+        ),
+        // A draw step its controller may skip, with an action after (rule 614.10b).
+        card(
+            563,
+            "Synthetic Abstinence",
+            "{0}",
+            "Enchantment",
+            "If you would begin your draw step, you may skip that draw step instead. If you do, you gain 3 life.",
+            serde_json::json!({ "colors": ["W"], "color_identity": ["W"] }),
+        ),
+        // Face-down exile piles that nobody may look at, and an effect that chooses one
+        // (rule 406.4).
+        card(
+            564,
+            "Synthetic Strongbox",
+            "{0}",
+            "Artifact",
+            "When this artifact enters, exile the top two cards of target player's library face down.",
+            serde_json::json!({}),
+        ),
+        card(
+            565,
+            "Synthetic Recycler",
+            "{0}",
+            "Creature - Construct",
+            "When this creature enters, put a card an opponent owns from exile into that player's graveyard.",
+            serde_json::json!({ "power": "3", "toughness": "3", "color_identity": [] }),
+        ),
+        // An Aura that chooses a permanent as it enters (rule 707.2c).
+        card(
+            566,
+            "Synthetic Likeness",
+            "{0}",
+            "Enchantment - Aura",
+            "Enchant creature
+As this Aura enters, choose a creature you control.
+Enchanted creature is a copy of the chosen permanent.",
+            serde_json::json!({
+                "colors": ["U"],
+                "color_identity": ["U"],
+                "keywords": ["Enchant"]
+            }),
+        ),
         // Special actions: a card its owner may discard (rule 116.2e), a static ability any
         // player may pay to ignore (rule 116.2d) and an effect its controller may pay to end
         // (rule 116.2c).

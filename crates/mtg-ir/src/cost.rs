@@ -54,4 +54,8 @@ pub enum Cost {
     ExileSelfFromGraveyard,
     /// Sacrifice the permanent that granted this ability, which the ability names (rule 201.5a).
     SacrificeGranter,
+    /// "As an additional cost to cast this spell, you may exile cards from your graveyard":
+    /// any number of them, or at most `max`. The permanent the spell becomes is linked to them
+    /// (rule 607.2q).
+    MayExileFromGraveyard { filter: Filter, max: Option<u32> },
 }

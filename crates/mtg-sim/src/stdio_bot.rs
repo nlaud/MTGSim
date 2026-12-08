@@ -258,7 +258,17 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         }
         DecisionRequest::PayWard { .. } => Decision::PayWard { pay: false },
         DecisionRequest::PayUnless { .. } => Decision::PayUnless { pay: false },
-        DecisionRequest::ChooseCopy { .. } => Decision::ChooseCopy { choice: None },
+        DecisionRequest::ChooseCopy {
+            candidates,
+            optional,
+            ..
+        } => Decision::ChooseCopy {
+            choice: if *optional {
+                None
+            } else {
+                candidates.first().copied()
+            },
+        },
         DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
             source: options.first().copied().unwrap_or(GroupId(0)),
         },
@@ -284,7 +294,9 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
             order: cards.clone(),
         },
         DecisionRequest::ChooseAttachment { options, .. } => match options.first() {
-            Some(target) => Decision::ChooseAttachment { target: *target },
+            Some(target) => Decision::ChooseAttachment {
+                target: Some(*target),
+            },
             None => Decision::PassPriority,
         },
         DecisionRequest::ChooseAttackTarget { options, .. } => match options.first() {

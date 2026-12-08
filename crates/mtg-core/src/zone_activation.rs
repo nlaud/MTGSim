@@ -119,6 +119,7 @@ impl Game {
             chosen_modes: Vec::new(),
             x_value: None,
             granter: None,
+            copy_link: None,
         };
         self.pending_cast = Some(PendingCast {
             activation: Some(activation),

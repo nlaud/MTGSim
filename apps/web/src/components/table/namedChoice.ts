@@ -52,6 +52,8 @@ export function namedOptionLabel(
       return option.paid ? 'Pay' : 'Do not pay';
     case 'amount':
       return String(option.amount);
+    case 'object':
+      return 'Permanent';
   }
 }
 
@@ -79,6 +81,9 @@ export function namedChoiceTitle(
   if (choiceKind?.kind === 'creatureType') {
     return 'Choose a creature type';
   }
+  if (choiceKind?.kind === 'protector') {
+    return 'Choose a protector';
+  }
   const first = options[0];
   if (!first) {
     return 'Make a choice';
@@ -96,6 +101,8 @@ export function namedChoiceTitle(
       return 'Choose characteristics';
     case 'player':
       return 'Choose an opponent';
+    case 'object':
+      return 'Choose a permanent';
     case 'word':
       return 'Choose a word';
     case 'paid':

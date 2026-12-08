@@ -117,8 +117,12 @@ impl Game {
             Effect::UnlockDoor { .. } | Effect::LockDoor { .. } => {
                 self.action_room_door(eff, controller, context, step_res)
             }
-            Effect::TurnFaceDown { .. } | Effect::TurnFaceUp { .. } | Effect::Manifest { .. } => {
-                self.action_face_down(eff, controller, context, step_res)
+            Effect::TurnFaceDown { .. }
+            | Effect::TurnFaceUp { .. }
+            | Effect::RevealFaceDown { .. }
+            | Effect::Manifest { .. } => self.action_face_down(eff, controller, context, step_res),
+            Effect::PutExiledToGraveyard { owner } => {
+                self.action_put_exiled_to_graveyard(owner, controller, context);
             }
             Effect::CopyForEachCouldTarget { .. } => {
                 self.action_copy_for_each_could_target(eff, controller, context, step_res)
@@ -129,7 +133,8 @@ impl Game {
             Effect::NoteCardName { .. } => self.action_note_card_name(context),
             Effect::CastCopy { .. }
             | Effect::CastCopyByName { .. }
-            | Effect::CastNotedCopy { .. } => {
+            | Effect::CastNotedCopy { .. }
+            | Effect::CastExiled { .. } => {
                 self.action_cast_copy(eff, controller, context, step_res)
             }
             _ => return false,

@@ -21,6 +21,17 @@ pub fn face_down_cast_cost() -> ManaCost {
     }
 }
 
+/// The characteristics of a spell cast face down (rules 708.2 and 708.4).
+pub fn face_down_card_face() -> mtg_ir::card_face::CardFace {
+    mtg_ir::card_face::CardFace {
+        mana_cost: Some(face_down_cast_cost()),
+        card_types: vec![CardType::Creature],
+        power: Some(2),
+        toughness: Some(2),
+        ..Default::default()
+    }
+}
+
 impl Game {
     /// What turning a face-down permanent face up costs, and whether the creature gets a
     /// +1/+1 counter for it (rules 702.37b, 708.7): the cost of the morph, megamorph or
@@ -187,6 +198,7 @@ impl Game {
         // "As this is turned face up" abilities apply while it is turned over, not afterward
         // (rule 708.11).
         let as_turned_up = self.as_turned_face_up_counters(gid);
+        let attach_effect = self.as_turned_face_up_attach(gid);
         let new_gid = self
             .modify_battlefield_state(gid, qty, |s| {
                 for (counter, count) in &as_turned_up {
@@ -197,6 +209,8 @@ impl Game {
                     s.chosen = Some(c);
                 }
                 s.face_down = false;
+                // Turning face up gives the permanent a new timestamp (rule 613.7f).
+                s.timestamp = crate::object::Stamp(0);
                 for part in &mut s.merged {
                     part.face_down = false;
                 }
@@ -213,6 +227,11 @@ impl Game {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
             qty: qty.clone(),
         });
+        // An Aura that turns face up with nothing letting it attach stays unattached, and the
+        // state-based action check puts it into its owner's graveyard (rule 704.5m).
+        if let Some((extra_filter, optional)) = attach_effect {
+            self.attach_turned_up_aura(new_gid, extra_filter.as_ref(), optional);
+        }
     }
 
     fn as_turned_face_up_choice(
@@ -272,6 +291,66 @@ impl Game {
         found
     }
 
+    /// The filter of an "as this Aura is turned face up, attach it to ..." ability, if the
+    /// face-up card has one, and whether attaching is a "may" (rules 303.4k, 614.1e).
+    fn as_turned_face_up_attach(&self, gid: GroupId) -> Option<(Option<mtg_ir::Filter>, bool)> {
+        let group = self.battlefield.find(gid)?;
+        let def = self.get_card_def(&group.state.kind)?;
+        for ability in def.faces.iter().flat_map(|f| f.abilities.iter()) {
+            if let mtg_ir::Ability::Static(sa) = ability
+                && let Some(rep) = &sa.replacement
+                && let mtg_ir::replacement::ReplacementKind::AsTurnedFaceUpAttach {
+                    filter,
+                    optional,
+                } = &rep.kind
+            {
+                return Some((filter.clone(), *optional));
+            }
+        }
+        None
+    }
+
+    /// Attaches an Aura that is turning face up under an effect that allows it, checking the
+    /// Aura's face-up enchant ability and any filter on the effect (rule 303.4k).
+    fn attach_turned_up_aura(
+        &mut self,
+        aura: GroupId,
+        extra_filter: Option<&mtg_ir::Filter>,
+        optional: bool,
+    ) {
+        let Some(group) = self.battlefield.find(aura) else {
+            return;
+        };
+        if group.state.attached_to.is_some() {
+            return;
+        }
+        let Some(enchant_filter) = self.enchant_filter_of(&group.state) else {
+            return;
+        };
+        let controller = self.effective_controller(group);
+        let options: Vec<GroupId> = self
+            .battlefield
+            .groups
+            .iter()
+            .filter(|g| g.id != aura)
+            .filter(|g| self.matches_filter_static(g, &enchant_filter, controller))
+            .filter(|g| extra_filter.is_none_or(|f| self.matches_filter_static(g, f, controller)))
+            .map(|g| g.id)
+            .collect();
+        match options[..] {
+            [] => {}
+            [only] if !optional => self.attach_entering_aura(aura, only),
+            _ => {
+                self.pending_request = Some(DecisionRequest::ChooseAttachment {
+                    seat: controller,
+                    attachment: aura,
+                    options,
+                    optional,
+                });
+            }
+        }
+    }
+
     /// Turns a face-up permanent face down as a 2/2 creature with no name, types or abilities
     /// (rule 708.2a). A face-down permanent stays as it is (rule 708.2b), and a double-faced
     /// permanent cannot be turned face down (rule 712.13).
@@ -303,11 +382,14 @@ impl Game {
         let one = Qty::ONE;
         self.modify_battlefield_state(gid, &one, |s| {
             s.face_down = true;
+            // Turning face down gives the permanent a new timestamp (rule 613.7f).
+            s.timestamp = crate::object::Stamp(0);
             // Each component turns face down with it (rule 731.2f).
             for part in &mut s.merged {
                 part.face_down = true;
             }
         });
+        self.bump_characteristics_generation();
     }
 
     pub(crate) fn action_face_down(
@@ -328,6 +410,55 @@ impl Game {
                 let affected = self.get_affected_groups(target, controller, context);
                 for (gid, qty, _) in affected {
                     self.turn_face_up(gid, &qty, false);
+                }
+            }
+            Effect::RevealFaceDown {
+                target,
+                if_type,
+                optional,
+            } => {
+                let affected = self.get_affected_groups(target, controller, context);
+                for (gid, _, state) in affected {
+                    if let ObjectKind::Card(ref card_id) = state.kind {
+                        self.log_events.push(crate::game::LogEvent::Reveal {
+                            seat: state.controller.0,
+                            card_id: card_id.clone(),
+                        });
+                    }
+                    self.game_events.push(GameEvent {
+                        kind: GameEventKind::Reveal {
+                            player: state.controller.0,
+                            card: gid,
+                        },
+                        qty: Qty::ONE,
+                    });
+                    // Rule 708.12: check the printed/front-face characteristics of the card
+                    // beneath, ignoring continuous effects that apply to the face-down permanent.
+                    if let Some(ct) = if_type {
+                        let matches_type = matches!(state.kind, ObjectKind::Card(_))
+                            && self
+                                .get_card_def(&state.kind)
+                                .is_some_and(|def| def.face.card_types.contains(ct));
+                        if matches_type {
+                            if *optional {
+                                let source_name = self
+                                    .stack
+                                    .find(context.source)
+                                    .map(|g| self.object_name(&g.state))
+                                    .unwrap_or_default();
+                                context.pending_reveal_turn_up = Some(gid);
+                                self.pending_request = Some(DecisionRequest::ChooseOptional {
+                                    seat: controller,
+                                    ability: context.source,
+                                    source_name,
+                                    text: "Turn it face up?".to_string(),
+                                    skips_step: false,
+                                });
+                            } else {
+                                self.turn_face_up(gid, &Qty::ONE, false);
+                            }
+                        }
+                    }
                 }
             }
             Effect::Manifest { player, kind } => {
@@ -361,7 +492,7 @@ impl Game {
                 self.pending_request = Some(DecisionRequest::ChoosePile {
                     seat,
                     piles,
-                    manifests: true,
+                    purpose: crate::piles::PilePurpose::Manifest,
                 });
                 return;
             }

@@ -40,7 +40,9 @@ pub enum GameStep {
     StickerPosition(usize, usize),
     /// A permanent of the seat has this name now (rule 123.6).
     ExpectNamed(usize, String),
-    /// The named permanent of the seat has this many stickers (rule 123.4).
+    ExpectGraveyardNamed(usize, String),
+    ExpectKeyword(usize, String, String, bool),
+    /// The named object of the seat, in any public zone, has this many stickers (rule 123.4).
     ExpectStickers(usize, String, usize),
     /// The stickers on the cards of a name in a seat's graveyard, or among its exiled cards.
     ExpectCardStickers {
@@ -73,6 +75,8 @@ impl GameStep {
             | Self::StickerTarget(s, _)
             | Self::StickerPosition(s, _)
             | Self::ExpectNamed(s, _)
+            | Self::ExpectGraveyardNamed(s, _)
+            | Self::ExpectKeyword(s, ..)
             | Self::ExpectStickers(s, ..)
             | Self::ExpectCardStickers { seat: s, .. }
             | Self::ExpectRefusedRevealOpening(s, _) => Some(*s),
@@ -135,6 +139,12 @@ static RE_STICKER_POSITION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^seat (\d+) puts the sticker after word (\d+)$").unwrap());
 static RE_NAMED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) has a permanent named "([^"]+)"$"#).unwrap());
+static RE_GRAVEYARD_NAMED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat (\d+) sees a card named "([^"]+)" in their graveyard$"#).unwrap()
+});
+static RE_KEYWORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat (\d+) "([^"]+)" (has|does not have) the keyword (.+)$"#).unwrap()
+});
 static RE_STICKERS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) "([^"]+)" has (\d+) stickers?$"#).unwrap());
 static RE_CARD_STICKERS: LazyLock<Regex> = LazyLock::new(|| {
@@ -224,6 +234,20 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
         StepKind::Then => {
             if rest == "the game is not over" {
                 return Ok(Some(GameStep::ExpectNotOver));
+            }
+            if let Some(c) = RE_GRAVEYARD_NAMED.captures(rest) {
+                return Ok(Some(GameStep::ExpectGraveyardNamed(
+                    num(&c[1])?,
+                    c[2].to_string(),
+                )));
+            }
+            if let Some(c) = RE_KEYWORD.captures(rest) {
+                return Ok(Some(GameStep::ExpectKeyword(
+                    num(&c[1])?,
+                    c[2].to_string(),
+                    c[4].to_string(),
+                    &c[3] == "has",
+                )));
             }
             if let Some(c) = RE_NAMED.captures(rest) {
                 return Ok(Some(GameStep::ExpectNamed(num(&c[1])?, c[2].to_string())));
@@ -507,15 +531,55 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 return Err(anyhow!("Seat {seat} has no permanent named '{name}'"));
             }
         }
+        GameStep::ExpectGraveyardNamed(seat, name) => {
+            // The name as the seat's view shows it: with the words of its name stickers.
+            let view = game.seat_view(seat - 1);
+            let found = view.players[seat - 1].graveyard.iter().any(|g| {
+                let printed = match &g.state.kind {
+                    Some(mtg_core::object::ObjectKind::Card(id)) => game.card_name(id),
+                    _ => String::new(),
+                };
+                let shown = g.state.current_name.clone().unwrap_or(printed);
+                shown.eq_ignore_ascii_case(name)
+            });
+            if !found {
+                return Err(anyhow!(
+                    "Seat {seat} sees no card named '{name}' in the graveyard"
+                ));
+            }
+        }
+        GameStep::ExpectKeyword(seat, name, keyword, has) => {
+            let wanted = mtg_ir::KeywordId::from_name(keyword)
+                .ok_or_else(|| anyhow!("Unknown keyword '{keyword}'"))?;
+            let chars = game
+                .battlefield
+                .groups
+                .iter()
+                .map(|g| game.compute_characteristics(g))
+                .find(|c| c.controller == seat - 1 && c.name.eq_ignore_ascii_case(name))
+                .ok_or_else(|| anyhow!("Seat {seat} has no permanent named '{name}'"))?;
+            if chars.keywords.contains(&wanted) != *has {
+                return Err(anyhow!(
+                    "'{name}' has the keywords {:?}, which is wrong for {keyword}",
+                    chars.keywords
+                ));
+            }
+        }
         GameStep::ExpectStickers(seat, name, count) => {
+            let owned_elsewhere = game
+                .exile
+                .groups
+                .iter()
+                .chain(&game.players[seat - 1].graveyard.runs)
+                .chain(&game.stack.runs)
+                .filter(|g| g.state.owner.0 == seat - 1);
             let actual: usize = game
                 .battlefield
                 .groups
                 .iter()
-                .filter(|g| {
-                    game.effective_controller(g) == seat - 1
-                        && crate::runner::group_has_name(game, g, name)
-                })
+                .filter(|g| game.effective_controller(g) == seat - 1)
+                .chain(owned_elsewhere)
+                .filter(|g| crate::runner::group_has_name(game, g, name))
                 .map(|g| g.state.stickers.len())
                 .max()
                 .unwrap_or(0);

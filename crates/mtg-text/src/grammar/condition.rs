@@ -25,23 +25,46 @@ pub fn parse_condition(stream: &mut TokenStream) -> Result<ConditionAst, ParseEr
     if let Some(cond) = parse_player_stat_condition(stream) {
         return Ok(cond);
     }
-    // "this card is in your graveyard" (rule 113.6b)
+    // "this card is in your graveyard" (rule 113.6b) or
+    // "this card is in any zone other than <zones>" (rule 113.6c)
     if (stream.match_exact_token(&crate::tokenize::Token::SelfRef)
         || (stream.match_word("this")
             && (stream.match_word("card") || stream.match_word("creature"))))
         && stream.match_word("is")
         && stream.match_word("in")
-        && stream.match_word("your")
     {
-        let zone = if stream.match_word("graveyard") {
-            Some(mtg_ir::zone::ZoneKind::Graveyard)
-        } else if stream.match_word("hand") {
-            Some(mtg_ir::zone::ZoneKind::Hand)
-        } else {
-            None
-        };
-        if let Some(zone) = zone {
-            return Ok(ConditionAst::SourceInZone(zone));
+        if stream.match_word("your") {
+            let zone = if stream.match_word("graveyard") {
+                Some(mtg_ir::zone::ZoneKind::Graveyard)
+            } else if stream.match_word("hand") {
+                Some(mtg_ir::zone::ZoneKind::Hand)
+            } else {
+                None
+            };
+            if let Some(zone) = zone {
+                return Ok(ConditionAst::SourceInZone(zone));
+            }
+        } else if stream.match_word("any")
+            && stream.match_word("zone")
+            && stream.match_word("other")
+            && stream.match_word("than")
+        {
+            let mut zones = Vec::new();
+            while let Some(zone) = parse_condition_zone_name(stream) {
+                if !zones.contains(&zone) {
+                    zones.push(zone);
+                }
+                let cp_sep = stream.checkpoint();
+                let had_comma = stream.match_exact_token(&Token::Comma);
+                let had_conj = stream.match_word("or") || stream.match_word("and");
+                if !had_comma && !had_conj {
+                    stream.restore(cp_sep);
+                    break;
+                }
+            }
+            if !zones.is_empty() {
+                return Ok(ConditionAst::SourceNotInZones(zones));
+            }
         }
     }
     stream.restore(cp);
@@ -334,4 +357,32 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         stream.restore(cp);
     }
     cond
+}
+
+fn parse_condition_zone_name(stream: &mut TokenStream) -> Option<mtg_ir::zone::ZoneKind> {
+    use mtg_ir::zone::ZoneKind;
+    let cp = stream.checkpoint();
+    let _ = stream.match_word("the") || stream.match_word("your") || stream.match_word("a");
+    let zone = if stream.match_word("battlefield") {
+        Some(ZoneKind::Battlefield)
+    } else if stream.match_word("graveyard") {
+        Some(ZoneKind::Graveyard)
+    } else if stream.match_word("hand") {
+        Some(ZoneKind::Hand)
+    } else if stream.match_word("library") {
+        Some(ZoneKind::Library)
+    } else if stream.match_word("stack") {
+        Some(ZoneKind::Stack)
+    } else if stream.match_word("exile") {
+        Some(ZoneKind::Exile)
+    } else if stream.match_word("command") {
+        let _ = stream.match_word("zone");
+        Some(ZoneKind::Command)
+    } else {
+        None
+    };
+    if zone.is_none() {
+        stream.restore(cp);
+    }
+    zone
 }

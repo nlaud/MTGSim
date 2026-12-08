@@ -1,0 +1,56 @@
+rule 406.4
+title Face-down exiled cards no player may look at stay grouped into separate piles for effects that choose from exile
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Grizzly" {1}{G} Creature - Bear 2/2
+card "Test Elk" {2}{G} Creature - Elk 3/3
+card "Test Vault" {1}{W} Enchantment: When this enchantment enters, exile the top two cards of target player's library face down.
+card "Test Jar" {1}{W} Enchantment: When this enchantment enters, exile target creature face down.
+card "Test Processor" {2}{B} Creature - Eldrazi 3/3: When this creature enters, put a card an opponent owns from exile into that player's graveyard.
+
+test "an effect putting a card from exile chooses between separate face-down exile piles"
+    given seat 1 battlefield: Test Plains x4, Test Swamp x3
+    and seat 1 hand: Test Vault x1, Test Jar x1, Test Processor x1
+    and seat 2 library: Test Grizzly x2
+    and seat 2 battlefield: Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vault
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    and seat 1 casts Test Jar
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 sees exile as a face-down card, a face-down card, a face-down card
+    when seat 1 casts Test Processor
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses pile 1
+    and all pass
+    then seat 2 graveyard has Test Elk x1
+    and seat 1 sees exile as a face-down card, a face-down card
+    and seat 2 exile has Test Grizzly x2
+
+test "choosing a multi-card face-down pile puts one random card from that pile into the graveyard"
+    given seat 1 battlefield: Test Plains x4, Test Swamp x3
+    and seat 1 hand: Test Vault x1, Test Jar x1, Test Processor x1
+    and seat 2 library: Test Grizzly x2
+    and seat 2 battlefield: Test Elk x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Vault
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 targets seat 2
+    and all pass
+    and seat 1 casts Test Jar
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Processor
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses pile 0
+    and all pass
+    then seat 2 graveyard has Test Grizzly x1
+    and seat 1 sees exile as a face-down card, a face-down card

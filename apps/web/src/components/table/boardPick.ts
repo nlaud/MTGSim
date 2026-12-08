@@ -50,10 +50,10 @@ function maxPartyAssign(masks: readonly number[], idx = 0, used = 0): number {
  * party, or the sector designation of each creature.
  */
 export type BoardPick =
-  | { kind: 'copy'; candidates: GroupId[] }
+  | { kind: 'copy'; candidates: GroupId[]; optional: boolean }
   | { kind: 'damageSource'; candidates: GroupId[] }
   | { kind: 'legend'; candidates: GroupId[]; name: string }
-  | { kind: 'attachment'; candidates: GroupId[] }
+  | { kind: 'attachment'; candidates: GroupId[]; optional: boolean }
   | { kind: 'attackTarget'; candidates: GroupId[]; seats: number[] }
   | { kind: 'room'; candidates: GroupId[]; dungeon: GroupId; rooms: number[] }
   | { kind: 'replacement'; candidates: GroupId[]; optionOf: Map<GroupId, number> }
@@ -88,13 +88,13 @@ export function boardPickOf(
 ): BoardPick | null {
   switch (request?.kind) {
     case 'chooseCopy':
-      return { kind: 'copy', candidates: request.candidates };
+      return { kind: 'copy', candidates: request.candidates, optional: request.optional };
     case 'chooseDamageSource':
       return { kind: 'damageSource', candidates: request.options };
     case 'chooseLegend':
       return { kind: 'legend', candidates: request.options, name: request.name };
     case 'chooseAttachment':
-      return { kind: 'attachment', candidates: request.options };
+      return { kind: 'attachment', candidates: request.options, optional: request.optional };
     case 'chooseAttackTarget':
       // The players are picked on their own panels, the planeswalkers and battles on the table.
       return {
@@ -244,7 +244,10 @@ export function defaultPileQty(pick: BoardPick, picked: Picked, id: GroupId): bi
 export function pickStatus(pick: BoardPick, picked: Picked, sourceName = ''): string {
   switch (pick.kind) {
     case 'copy':
-      return `Choose a permanent for ${sourceName || 'it'} to copy`;
+      // "Choose a permanent" always needs an answer, and "have it enter as a copy" never does.
+      return pick.optional
+        ? `Choose a permanent for ${sourceName || 'it'} to copy`
+        : `Choose a permanent for ${sourceName || 'it'}`;
     case 'attachment':
       return 'Choose what the Aura enchants';
     case 'attackTarget':

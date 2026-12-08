@@ -89,50 +89,12 @@ pub fn compute_battlefield_characteristics_with(
         // Collect records for this layer
         let mut layer_records = Vec::new();
 
-        // Stickers (rule 123): a power and toughness sticker sets the power and toughness
-        // (rule 123.8) and an ability sticker gives an ability (rule 123.7). Name stickers
-        // follow the other effects of the text layer below.
+        // A keyword counter gives its permanent the keyword (rule 122.1b). A name sticker adds
+        // a word to the name (rule 612.9), a power and toughness sticker sets the power and
+        // toughness (rule 123.8) and an ability sticker gives an ability (rule 123.7). Each
+        // applies in the order of its own timestamp (rules 613.7c and 613.7k).
         for g in battlefield {
-            if g.state.stickers.is_empty() {
-                continue;
-            }
-            let Some(chars) = current_chars.get_mut(&g.id) else {
-                continue;
-            };
-            for placed in &g.state.stickers {
-                match (&placed.sticker.kind, layer) {
-                    (mtg_ir::sticker::StickerKind::Ability(kw), Layer::Ability) => {
-                        if !chars.keywords.contains(kw) && !chars.cant_have.contains(kw) {
-                            chars.keywords.push(*kw);
-                        }
-                    }
-                    (mtg_ir::sticker::StickerKind::PowerToughness(p, t), Layer::Pt7bSet) => {
-                        if chars.power.is_some() {
-                            chars.power = Some(*p);
-                            chars.toughness = Some(*t);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        // A keyword counter gives its permanent the keyword (rule 122.1b).
-        if layer == Layer::Ability {
-            for g in battlefield {
-                let Some(chars) = current_chars.get_mut(&g.id) else {
-                    continue;
-                };
-                for (kind, count) in &g.state.counters {
-                    if let CounterKind::Keyword(kw) = kind
-                        && count.is_positive()
-                        && !chars.keywords.contains(kw)
-                        && !chars.cant_have.contains(kw)
-                    {
-                        chars.keywords.push(*kw);
-                    }
-                }
-            }
+            mark_records(g, layer, &current_chars, &mut layer_records);
         }
 
         // 1. Registered game-level effects (from spells and activated abilities)
@@ -231,18 +193,25 @@ pub fn compute_battlefield_characteristics_with(
                         }
                         for m in &mods {
                             if m.layer() == layer {
+                                let modification = match m {
+                                    ContinuousModification::ChangeController(_) => {
+                                        ContinuousModification::ChangeController(src_ctrl)
+                                    }
+                                    ContinuousModification::CopyChosenObject => {
+                                        let Some(ref copy) = src.state.chosen_copy else {
+                                            continue;
+                                        };
+                                        copy.modification()
+                                    }
+                                    other => other.clone(),
+                                };
                                 layer_records.push(ContinuousEffectRecord {
                                     id: EffectId(0),
                                     timestamp: ability_stamp,
                                     source: src.id,
                                     controller: src_ctrl,
                                     duration: EffectDuration::WhileSourceOnBattlefield,
-                                    modification: match m {
-                                        ContinuousModification::ChangeController(_) => {
-                                            ContinuousModification::ChangeController(src_ctrl)
-                                        }
-                                        other => other.clone(),
-                                    },
+                                    modification,
                                     filter: Some(sa.filter.clone()),
                                     condition: sa.condition.clone(),
                                 });
@@ -258,18 +227,6 @@ pub fn compute_battlefield_characteristics_with(
                 layer_records.push(rec.clone());
             }
         }
-
-        // The effects that give a permanent a whole new name, which name stickers must follow
-        // in timestamp order.
-        let renames: Vec<ContinuousEffectRecord> = if layer == Layer::Text {
-            layer_records
-                .iter()
-                .filter(|r| matches!(r.modification, ContinuousModification::SetName(_)))
-                .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
 
         // Characteristic-defining abilities apply first in layers 2 to 6 (rule 613.3); the rest
         // follow, each group in timestamp order with dependencies applied (rule 613.8).
@@ -325,10 +282,6 @@ pub fn compute_battlefield_characteristics_with(
                     apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
                 }
             }
-        }
-
-        if layer == Layer::Text {
-            add_name_sticker_words(&renames, &mut current_chars, battlefield);
         }
 
         // Update attachment-based modification after control (Layer 2) and type (Layer 4) so
@@ -520,46 +473,66 @@ fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
         )
 }
 
-/// Adds the words of name stickers, each after as many words as came before it when it was put
-/// on (rule 123.6c). A sticker that is older than an effect that renames the permanent is
-/// overwritten by that effect; the younger ones change the new name.
-fn add_name_sticker_words(
-    renames: &[ContinuousEffectRecord],
-    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
-    battlefield: &[Group],
+/// Stand for the effect of keyword counters and of a sticker, which no spell or ability made.
+const COUNTER_EFFECT: EffectId = EffectId(u64::MAX);
+const STICKER_EFFECT: EffectId = EffectId(u64::MAX - 1);
+
+/// The effects that the keyword counters and stickers on a permanent have in a layer.
+fn mark_records(
+    g: &Group,
+    layer: Layer,
+    current_chars: &HashMap<GroupId, ComputedCharacteristics>,
+    records: &mut Vec<ContinuousEffectRecord>,
 ) {
-    for g in battlefield {
-        if g.state.stickers.is_empty() {
-            continue;
+    if g.state.stickers.is_empty() && g.state.counters.is_empty() {
+        return;
+    }
+    let Some(chars) = current_chars.get(&g.id) else {
+        return;
+    };
+    let record = |id, stamp: Option<u64>, modification| ContinuousEffectRecord {
+        id,
+        // A mark that has no timestamp yet is as new as its object.
+        timestamp: stamp.filter(|s| *s != 0).unwrap_or(g.state.timestamp.0),
+        source: g.id,
+        controller: chars.controller,
+        duration: EffectDuration::WhileSourceOnBattlefield,
+        modification,
+        filter: Some(Filter::SelfRef),
+        condition: None,
+    };
+    if layer == Layer::Ability {
+        for (kind, count) in &g.state.counters {
+            if let CounterKind::Keyword(kw) = kind
+                && count.is_positive()
+            {
+                let stamp = g.state.counter_stamps.get(*kw).map(|(_, stamp)| stamp);
+                records.push(record(
+                    COUNTER_EFFECT,
+                    stamp,
+                    ContinuousModification::AddKeyword(*kw),
+                ));
+            }
         }
-        let renamed_at = renames
-            .iter()
-            .filter(|rec| {
-                let source_pile = battlefield
-                    .iter()
-                    .find(|s| s.id == rec.source)
-                    .map_or(1, Group::copies);
-                record_copies_on(rec, source_pile, g, current_chars, battlefield) > 0
-            })
-            .map(|rec| rec.timestamp)
-            .max();
-        let Some(chars) = current_chars.get_mut(&g.id) else {
-            continue;
+    }
+    for placed in &g.state.stickers {
+        use mtg_ir::sticker::StickerKind;
+        let modification = match &placed.sticker.kind {
+            StickerKind::Name(word) => ContinuousModification::AddNameWord {
+                word: word.clone(),
+                position: placed.position,
+            },
+            StickerKind::Ability(kw) => ContinuousModification::AddKeyword(*kw),
+            StickerKind::PowerToughness(p, t) if chars.power.is_some() => {
+                ContinuousModification::SetPt {
+                    power: Value::Fixed(mtg_ir::Qty::from(i64::from(*p))),
+                    toughness: Value::Fixed(mtg_ir::Qty::from(i64::from(*t))),
+                }
+            }
+            _ => continue,
         };
-        for placed in &g.state.stickers {
-            let mtg_ir::sticker::StickerKind::Name(word) = &placed.sticker.kind else {
-                continue;
-            };
-            if renamed_at.is_some_and(|at| at > placed.stamp) {
-                continue;
-            }
-            let mut words: Vec<String> = chars.name.split(' ').map(str::to_string).collect();
-            if chars.name.is_empty() {
-                words.clear();
-            }
-            words.insert(placed.position.min(words.len()), word.clone());
-            chars.name = words.join(" ");
-            chars.interchangeable_key = None;
+        if modification.layer() == layer {
+            records.push(record(STICKER_EFFECT, Some(placed.stamp.0), modification));
         }
     }
 }
@@ -581,6 +554,10 @@ fn apply_layer_record(
                             (
                                 ContinuousModification::ChangeController(_),
                                 ContinuousModification::ChangeController(_),
+                            )
+                            | (
+                                ContinuousModification::CopyChosenObject,
+                                ContinuousModification::Copy { .. },
                             ) => true,
                             (a, b) => a == b,
                         })
@@ -610,9 +587,14 @@ fn apply_layer_record(
             }
             let copies = record_copies_on(chosen_rec, source_pile, g, current_chars, battlefield);
             if copies > 0 {
-                let src_name = current_chars
-                    .get(&chosen_rec.source)
-                    .map(|c| c.name.clone());
+                let src_name = match chosen_rec.id {
+                    COUNTER_EFFECT => Some("Counters".to_string()),
+                    STICKER_EFFECT => Some("Sticker".to_string()),
+                    _ => current_chars
+                        .get(&chosen_rec.source)
+                        .map(|c| c.name.clone()),
+                };
+                let from_mark = matches!(chosen_rec.id, COUNTER_EFFECT | STICKER_EFFECT);
                 let eval_p = match &chosen_rec.modification {
                     ContinuousModification::SetPtCda { power, .. }
                     | ContinuousModification::SetPt { power, .. }
@@ -649,14 +631,23 @@ fn apply_layer_record(
                 let total = |v: Option<i32>| {
                     v.map(|v| v.saturating_mul(value_factor(&modification, copies)))
                 };
+                let copy_link =
+                    matches!(&*modification, ContinuousModification::Copy { .. }).then(|| {
+                        if chosen_rec.id.0 != 0 {
+                            chosen_rec.id.0
+                        } else {
+                            chosen_rec.source.0 | (1u64 << 63)
+                        }
+                    });
                 for _ in 0..times {
-                    apply_continuous_modification(
+                    apply_continuous_modification_with_copy(
                         chars,
                         &modification,
                         total(eval_p),
                         total(eval_t),
                         Some(chosen_rec.source),
                         Some(chosen_rec.controller),
+                        copy_link,
                     );
                     chars.ability_stamps.truncate(chars.abilities.len());
                     if matches!(*modification, ContinuousModification::AddAbility(_)) {
@@ -693,7 +684,7 @@ fn apply_layer_record(
                 let after_summary = char_summary(chars, chosen_rec.modification.layer());
                 chars.trace.push(LayerTraceStep {
                     layer: chosen_rec.modification.layer(),
-                    effect_id: if chosen_rec.id.0 != 0 {
+                    effect_id: if chosen_rec.id.0 != 0 && !from_mark {
                         Some(chosen_rec.id)
                     } else {
                         None
@@ -703,7 +694,7 @@ fn apply_layer_record(
                     timestamp: chosen_rec.timestamp,
                     characteristic: format!("{:?}", chosen_rec.modification.layer()),
                     value_after: after_summary,
-                    duration: Some(chosen_rec.duration),
+                    duration: (!from_mark).then_some(chosen_rec.duration),
                     granted_keywords,
                 });
             }
@@ -776,11 +767,10 @@ pub fn effect_depends_on(
     }
 
     // 613.8a(c): Applying A would change:
-    // (1) Existence of B:
-    if matches!(
-        a.modification,
-        ContinuousModification::LoseAllAbilities | ContinuousModification::RemoveKeyword(_)
-    ) {
+    // (1) Existence of B: losing all abilities of B's source removes its static abilities, whereas
+    // counters and stickers are not abilities of the object and losing a keyword is not losing an
+    // ability that generates another effect (rules 613.7c, 613.8a).
+    if b.id.0 == 0 && matches!(a.modification, ContinuousModification::LoseAllAbilities) {
         if let Some(src_group) = battlefield.iter().find(|g| g.id == b.source) {
             if matches_record_filter(a, src_group, current_chars, battlefield) {
                 return true;
@@ -896,6 +886,26 @@ pub fn apply_continuous_modification(
     source: Option<GroupId>,
     effect_controller: Option<usize>,
 ) {
+    apply_continuous_modification_with_copy(
+        chars,
+        m,
+        eval_p,
+        eval_t,
+        source,
+        effect_controller,
+        None,
+    );
+}
+
+fn apply_continuous_modification_with_copy(
+    chars: &mut ComputedCharacteristics,
+    m: &ContinuousModification,
+    eval_p: Option<i32>,
+    eval_t: Option<i32>,
+    source: Option<GroupId>,
+    effect_controller: Option<usize>,
+    copy_link: Option<u64>,
+) {
     match m {
         ContinuousModification::Copy { values, exceptions } => {
             chars.name = values.name.clone();
@@ -907,7 +917,11 @@ pub fn apply_continuous_modification(
             chars.power = values.power;
             chars.toughness = values.toughness;
             chars.keywords = values.keywords.clone();
-            chars.set_abilities(values.abilities.clone(), values.granter.map(GroupId));
+            chars.set_abilities_with_copy(
+                values.abilities.clone(),
+                values.granter.map(GroupId),
+                copy_link,
+            );
             chars.mana_value = values.mana_cost.as_ref().map_or(0, |c| c.mana_value());
             chars.mana_cost = values.mana_cost.clone();
             // An exception that depends on what the copy is looks at the copy with every
@@ -933,6 +947,10 @@ pub fn apply_continuous_modification(
         ContinuousModification::IfCopyHasType { .. } => {}
         ContinuousModification::ChangeController(p) => {
             chars.controller = *p;
+        }
+        ContinuousModification::AddNameWord { word, position } => {
+            crate::stickers::add_name_word(&mut chars.name, word, *position);
+            chars.interchangeable_key = None;
         }
         ContinuousModification::SetName(name) => {
             chars.name = name.clone();
@@ -1141,8 +1159,7 @@ pub fn apply_continuous_modification(
             chars.extra_land_plays += n;
         }
         // Read from the registered effects when casting and playing from a graveyard.
-        ContinuousModification::MayCastFromGraveyard(_)
-        | ContinuousModification::RevealTopOfLibrary
+        ContinuousModification::RevealTopOfLibrary
         | ContinuousModification::MayCastFromLibraryTop => {}
         ContinuousModification::CantBeBlocked => {
             chars.cant_be_blocked = true;
@@ -1174,7 +1191,8 @@ pub fn apply_continuous_modification(
         ContinuousModification::CantBeBlockedByMoreThanOne => {
             chars.cant_be_blocked_by_more_than_one = true;
         }
-        ContinuousModification::ChooseColorBeforeGame => {}
+        ContinuousModification::ChooseColorBeforeGame
+        | ContinuousModification::CopyChosenObject => {}
     }
 }
 
@@ -1277,7 +1295,8 @@ fn eval_val(
         | Value::CardsInHand
         | Value::StickerStat(_)
         | Value::ExcessDamage
-        | Value::ColorPairs(_) => 0,
+        | Value::ColorPairs(_)
+        | Value::LinkedExiled(_) => 0,
         Value::ChosenAmount => battlefield
             .iter()
             .find(|g| g.id == source)
@@ -1513,6 +1532,7 @@ pub fn chars_match_filter(
                 | Value::Difference(_, _)
                 | Value::GreatestPower(_)
                 | Value::ChosenAmount
+                | Value::LinkedExiled(_)
                 | Value::PlayerStat { .. }
                 | Value::CardsDrawnThisTurn(_)
                 | Value::DieResult
@@ -1700,6 +1720,7 @@ pub fn eval_condition(
         | Condition::ChoseWord(_) => false,
         // Evaluated for objects outside the battlefield by the trigger code.
         Condition::SourceInZone(zone) => *zone == mtg_ir::zone::ZoneKind::Battlefield,
+        Condition::SourceNotInZones(zones) => !zones.contains(&mtg_ir::zone::ZoneKind::Battlefield),
     }
 }
 

@@ -484,14 +484,21 @@ fn test_battle_siege_defense_and_defeated() {
             mtg_core::DecisionRequest::Priority { .. } => {
                 game.submit(mtg_core::Decision::PassPriority).unwrap();
             }
+            // The card's own trigger and the one every Siege has (rule 310.12b).
+            mtg_core::DecisionRequest::OrderTriggers { groups, .. } => {
+                game.submit(mtg_core::Decision::OrderTriggers {
+                    order: (0..groups.len()).collect(),
+                })
+                .unwrap();
+            }
             other => panic!("unexpected request {other:?}"),
         }
-        if game.battlefield.find(battle_id).is_none() {
+        if game.battlefield.find(battle_id).is_none() && game.stack.runs.is_empty() {
             break;
         }
     }
     assert!(game.battlefield.find(battle_id).is_none());
-    assert_eq!(game.players[0].graveyard.total_count(), Qty::ONE);
+    assert_eq!(game.exile.total_count(), Qty::ONE);
     assert_eq!(game.players[0].life, Qty::from(25));
 }
 

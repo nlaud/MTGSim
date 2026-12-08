@@ -202,11 +202,20 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await clickHandCard(page, 'Synthetic Bastion');
     await passOnce(page);
 
+    // With two opponents, the controller of a Siege chooses which one protects it.
+    const protector = page.locator('.named-choice-dialog');
+    await expect(protector).toBeVisible({ timeout: 10000 });
+    await expect(protector).toContainText('Choose a protector');
+    await expect(protector.locator('.color-pick')).toHaveCount(2);
+    await takeScreenshot(page, 'battle-protector-choice.png');
+    await protector.getByRole('button', { name: `Seat ${(opp + 1).toString()}` }).click();
+    await expect(protector).toBeHidden();
+
     const sage = tile(page, 'viewer', 'Synthetic Sage');
     await expect(sage.locator('.badge-loyalty')).toHaveText('Loyalty 3', { timeout: 10000 });
     const bastion = tile(page, 'viewer', 'Synthetic Bastion');
     await expect(bastion.locator('.badge-defense')).toHaveText('Defense 4');
-    // The seat after the caster protects the battle.
+    // The chosen opponent protects the battle.
     await expect(bastion.locator('.badge-protector')).toHaveText(
       `Prot Seat ${(opp + 1).toString()}`,
     );

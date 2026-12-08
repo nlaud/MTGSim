@@ -1329,19 +1329,34 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 name: None,
             })
         }
-        DecisionRequest::ChooseGraveyardCards { options, .. } => {
+        DecisionRequest::ChooseGraveyardCards { options, max, .. } => {
             let choices = options
                 .iter()
                 .copied()
                 .filter(|_| rng.next_bounded(2) == 0)
+                .take(max.map_or(usize::MAX, |max| max as usize))
                 .collect();
             Some(Decision::ChooseGraveyardCards { choices })
         }
-        DecisionRequest::ChooseCopy { candidates, .. } => {
-            let pick = rng.next_bounded(candidates.len() as u64 + 1) as usize;
-            Some(Decision::ChooseCopy {
-                choice: candidates.get(pick).copied(),
-            })
+        DecisionRequest::ChooseCopy {
+            candidates,
+            optional,
+            ..
+        } => {
+            if *optional {
+                let pick = rng.next_bounded(candidates.len() as u64 + 1) as usize;
+                Some(Decision::ChooseCopy {
+                    choice: candidates.get(pick).copied(),
+                })
+            } else {
+                let pick = rng.next_bounded(candidates.len() as u64) as usize;
+                candidates
+                    .get(pick)
+                    .copied()
+                    .map(|choice| Decision::ChooseCopy {
+                        choice: Some(choice),
+                    })
+            }
         }
         DecisionRequest::ChooseDamageSource { options, .. } => {
             let pick = rng.next_bounded(options.len() as u64) as usize;
@@ -1355,11 +1370,15 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
                 .get(pick)
                 .map(|&keep| Decision::ChooseLegend { keep })
         }
-        DecisionRequest::ChooseAttachment { options, .. } => {
-            let pick = rng.next_bounded(options.len() as u64) as usize;
-            options
-                .get(pick)
-                .map(|&target| Decision::ChooseAttachment { target })
+        DecisionRequest::ChooseAttachment {
+            options, optional, ..
+        } => {
+            // One more than the options when declining is allowed.
+            let choices = options.len() + usize::from(*optional);
+            let pick = rng.next_bounded(choices as u64) as usize;
+            Some(Decision::ChooseAttachment {
+                target: options.get(pick).copied(),
+            })
         }
         DecisionRequest::ChooseAttackTarget { options, .. } => {
             let pick = rng.next_bounded(options.len() as u64) as usize;
@@ -1416,8 +1435,8 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
         DecisionRequest::ChooseParty { .. } => Some(Decision::ChooseParty {
             creatures: Vec::new(),
         }),
-        DecisionRequest::ChoosePile { .. } => Some(Decision::ChoosePile {
-            pile: rng.next_bounded(2) as usize,
+        DecisionRequest::ChoosePile { piles, .. } => Some(Decision::ChoosePile {
+            pile: rng.next_bounded(piles.len().max(1) as u64) as usize,
         }),
         DecisionRequest::ChooseDoor { doors, .. } => doors
             .get(rng.next_bounded(doors.len().max(1) as u64) as usize)

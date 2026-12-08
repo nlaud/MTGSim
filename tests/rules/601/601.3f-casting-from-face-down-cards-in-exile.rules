@@ -37,3 +37,33 @@ test "a face-down card the player cannot look at cannot be cast"
     and seat 1 exile: Test Spark
     given turn 1 main1, seat 1
     then seat 1 cannot cast Test Spark
+
+card "Test Peek" {0} Sorcery: Exile the top card of your library face down and look at it.
+card "Test Burial" {0} Sorcery: Exile the top card of your library face down.
+
+test "a card an effect let the player look at while exiling it can be cast, and stays hidden from others"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 hand: Test Peek x1
+    and seat 1 library: Test Spark x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Peek
+    and all pass
+    then seat 1 sees exile as Test Spark
+    and seat 2 sees exile as a face-down card
+    and seat 1 can cast Test Spark
+    when seat 1 casts Test Spark targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 18
+
+test "a card exiled face down without that permission stays unknown and cannot be cast"
+    given seat 1 battlefield: Test Lens x1, Test Mountain x2
+    and seat 1 hand: Test Burial x1
+    and seat 1 library: Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Burial
+    and all pass
+    then seat 1 sees exile as a face-down card
+    and seat 2 sees exile as a face-down card
+    and seat 1 cannot cast Test Spark

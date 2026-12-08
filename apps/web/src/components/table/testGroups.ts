@@ -66,7 +66,7 @@ export function makeObjectViewState(overrides: Partial<ObjectViewState> = {}): O
     summoningSick: false,
     counters: {},
     stickers: [],
-    stickerName: null,
+    currentName: null,
     markedDamage: 0,
     effectivePower: null,
     effectiveToughness: null,

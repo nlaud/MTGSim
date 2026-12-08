@@ -636,6 +636,10 @@ fn check_cost(cost: &Cost) -> Result<(), Unsupported> {
         Cost::SacrificeSelf => check_variant("Cost::SacrificeSelf"),
         Cost::SacrificeGranter => check_variant("Cost::SacrificeGranter"),
         Cost::ExileSelfFromGraveyard => check_variant("Cost::ExileSelfFromGraveyard"),
+        Cost::MayExileFromGraveyard { filter, .. } => {
+            check_variant("Cost::MayExileFromGraveyard")?;
+            check_filter(filter)
+        }
         Cost::Sacrifice { filter, count } => {
             check_variant("Cost::Sacrifice")?;
             check_filter(filter)?;
@@ -692,7 +696,7 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::DealDamageDivided")?;
             check_value(amount)?;
         }
-        Effect::ExileTopOfLibrary { count, player } => {
+        Effect::ExileTopOfLibrary { count, player, .. } => {
             check_variant("Effect::ExileTopOfLibrary")?;
             check_value(count)?;
             check_player_ref(player)?;
@@ -1094,6 +1098,9 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::CastCopyByName { .. } => {
             check_variant("Effect::CastCopyByName")?;
         }
+        Effect::CastExiled { .. } => {
+            check_variant("Effect::CastExiled")?;
+        }
         Effect::Transform { target } => {
             check_variant("Effect::Transform")?;
             check_affected(target)?;
@@ -1180,6 +1187,13 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         Effect::TurnFaceUp { target } => {
             check_variant("Effect::TurnFaceUp")?;
             check_affected(target)?;
+        }
+        Effect::RevealFaceDown { target, .. } => {
+            check_variant("Effect::RevealFaceDown")?;
+            check_affected(target)?;
+        }
+        Effect::PutExiledToGraveyard { .. } => {
+            check_variant("Effect::PutExiledToGraveyard")?;
         }
         Effect::EachPlayerChoosesParty => {
             check_variant("Effect::EachPlayerChoosesParty")?;
@@ -1501,6 +1515,9 @@ fn check_condition(cond: &Condition) -> Result<(), Unsupported> {
         Condition::SourceInZone(_) => {
             check_variant("Condition::SourceInZone")?;
         }
+        Condition::SourceNotInZones(_) => {
+            check_variant("Condition::SourceNotInZones")?;
+        }
     }
     Ok(())
 }
@@ -1555,6 +1572,7 @@ fn check_value(val: &Value) -> Result<(), Unsupported> {
             check_filter(filter)
         }
         Value::ChosenAmount => check_variant("Value::ChosenAmount"),
+        Value::LinkedExiled(_) => check_variant("Value::LinkedExiled"),
         Value::CardsDrawnThisTurn(pref) => {
             check_variant("Value::CardsDrawnThisTurn")?;
             check_player_ref(pref)
@@ -1606,6 +1624,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
                 check_continuous_mod(exc)?;
             }
         }
+        ContinuousModification::CopyChosenObject => {
+            check_variant("ContinuousModification::CopyChosenObject")?;
+        }
         ContinuousModification::ChangeController(_) => {
             check_variant("ContinuousModification::ChangeController")?;
         }
@@ -1614,6 +1635,9 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         }
         ContinuousModification::CastFromGraveyard { gains: _ } => {
             check_variant("ContinuousModification::CastFromGraveyard")?;
+        }
+        ContinuousModification::AddNameWord { .. } => {
+            check_variant("ContinuousModification::AddNameWord")?;
         }
         ContinuousModification::SetName(_) => {
             check_variant("ContinuousModification::SetName")?;
@@ -1762,9 +1786,6 @@ fn check_continuous_mod(m: &ContinuousModification) -> Result<(), Unsupported> {
         ContinuousModification::MayCastFromLibraryTop => {
             check_variant("ContinuousModification::MayCastFromLibraryTop")?;
         }
-        ContinuousModification::MayCastFromGraveyard(_) => {
-            check_variant("ContinuousModification::MayCastFromGraveyard")?;
-        }
         ContinuousModification::BlockTax { .. } => {
             check_variant("ContinuousModification::BlockTax")?;
         }
@@ -1887,6 +1908,12 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
             check_counter_kind(*counter)?;
             check_value(count)?;
         }
+        ReplacementKind::AsTurnedFaceUpAttach { filter, .. } => {
+            check_variant("ReplacementKind::AsTurnedFaceUpAttach")?;
+            if let Some(f) = filter {
+                check_filter(f)?;
+            }
+        }
         ReplacementKind::AsEntersChoose { choice } => {
             check_variant("ReplacementKind::AsEntersChoose")?;
             check_as_enters_choice(choice)?;
@@ -1948,6 +1975,11 @@ fn check_replacement_kind(kind: &ReplacementKind) -> Result<(), Unsupported> {
         } => {
             check_variant("ReplacementKind::TokenCreation")?;
             check_player_filter(player)?;
+        }
+        ReplacementKind::SkipPart { player, then, .. } => {
+            check_variant("ReplacementKind::SkipPart")?;
+            check_player_filter(player)?;
+            then.iter().try_for_each(check_effect)?;
         }
         ReplacementKind::PayLifeExileTop { player } => {
             check_variant("ReplacementKind::PayLifeExileTop")?;
@@ -2020,6 +2052,10 @@ fn check_as_enters_choice(choice: &AsEntersChoice) -> Result<(), Unsupported> {
         AsEntersChoice::ExileFromGraveyard { filter } => {
             check_filter(filter)?;
             "AsEntersChoice::ExileFromGraveyard"
+        }
+        AsEntersChoice::Permanent { filter } => {
+            check_filter(filter)?;
+            "AsEntersChoice::Permanent"
         }
     };
     check_variant(name)
@@ -2239,6 +2275,13 @@ mod tests {
                 true,
             ),
             (Cost::ManaCostOf(mtg_ir::obj_ref::ObjRef::Source), true),
+            (
+                Cost::MayExileFromGraveyard {
+                    filter: dummy_filter.clone(),
+                    max: Some(1),
+                },
+                true,
+            ),
         ];
         for (c, implemented) in &costs {
             let name = match c {
@@ -2247,6 +2290,7 @@ mod tests {
                 Cost::SacrificeSelf => "Cost::SacrificeSelf",
                 Cost::SacrificeGranter => "Cost::SacrificeGranter",
                 Cost::ExileSelfFromGraveyard => "Cost::ExileSelfFromGraveyard",
+                Cost::MayExileFromGraveyard { .. } => "Cost::MayExileFromGraveyard",
                 Cost::Sacrifice { .. } => "Cost::Sacrifice",
                 Cost::PayLife(_) => "Cost::PayLife",
                 Cost::Loyalty(_) => "Cost::Loyalty",

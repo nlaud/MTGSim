@@ -1119,6 +1119,12 @@ fn parse_value_term(stream: &mut TokenStream) -> Result<ValueAst, ParseError> {
     }
     stream.restore(cp);
 
+    // "the exiled card's mana value" and the like (rule 607.3)
+    if let Some(prop) = crate::grammar::effect::exile_link::parse_exiled_card_property(stream) {
+        return Ok(ValueAst::LinkedExiled(prop));
+    }
+    stream.restore(cp);
+
     // "the noted number" (rule 607.2e)
     if stream.match_word("the") && stream.match_word("noted") && stream.match_word("number") {
         return Ok(ValueAst::ChosenAmount);

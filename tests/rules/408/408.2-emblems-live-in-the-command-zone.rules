@@ -1,0 +1,22 @@
+rule 408.2
+title An emblem is made in the command zone, where nothing that acts on permanents reaches it
+
+card "Test Plains" Land - Plains
+card "Test Banner" {W} Sorcery: You get an emblem with "Creatures you control get +1/+1."
+card "Test Sweep" {W} Sorcery: Exile all permanents.
+card "Test Bear" {0} Creature - Bear 2/2
+
+test "exiling every permanent leaves the emblem where it is"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Banner x1, Test Sweep x1, Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Banner
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Sweep
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 battlefield is empty
+    when seat 1 casts Test Bear
+    and all pass
+    then Test Bear is 3/3

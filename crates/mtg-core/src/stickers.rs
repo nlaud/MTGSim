@@ -404,12 +404,12 @@ impl Game {
         if let Some(pending) = self.pending_resolution.as_mut() {
             pending.context.last_sticker = Some(sticker.clone());
         }
-        let stamp = self.gen_timestamp();
         self.modify_battlefield_state(target, &Qty::ONE, |state| {
             state.stickers.push(PlacedSticker {
                 sticker,
                 position,
-                stamp,
+                // It gets its timestamp as the characteristics change (rule 613.7k).
+                stamp: crate::object::Stamp::default(),
             });
         });
         self.bump_characteristics_generation();
@@ -431,6 +431,21 @@ impl Game {
             }
         }
     }
+}
+
+/// Adds the word of a name sticker to a name, at the position its owner chose (rule 612.9).
+/// Other stickers leave the name as it is.
+pub(crate) fn add_name_sticker(name: &mut String, placed: &PlacedSticker) {
+    if let StickerKind::Name(word) = &placed.sticker.kind {
+        add_name_word(name, word, placed.position);
+    }
+}
+
+/// Adds a word to a name after `position` of its words, or at the end.
+pub(crate) fn add_name_word(name: &mut String, word: &str, position: usize) {
+    let mut words: Vec<&str> = name.split(' ').filter(|w| !w.is_empty()).collect();
+    words.insert(position.min(words.len()), word);
+    *name = words.join(" ");
 }
 
 /// The sticker sheet the table gives every player of a game started from decks.

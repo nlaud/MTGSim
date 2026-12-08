@@ -218,6 +218,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                             {
                                 state.protector = Some((s + 1) % game.players.len());
                             }
+                            // An Aura placed here attaches as one that entered (rule 303.4f).
+                            state.awaiting_attachment = def.face.enchant_filter.is_some();
                         }
                         game.battlefield
                             .insert(state, Qty::from(item.qty), false, gid);
@@ -1100,7 +1102,8 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         .flat_map(|g| {
                             let name = match &g.state.kind {
                                 Some(ObjectKind::Card(id)) => game.card_name(id),
-                                _ => game.group_name(g.id),
+                                Some(_) => game.group_name(g.id),
+                                None => "a face-down card".to_string(),
                             };
                             let times = g.qty.to_usize().unwrap_or(1);
                             std::iter::repeat_n(name, times)
@@ -1307,9 +1310,15 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             })?;
             let _ = game.advance();
         }
-        ScenarioCmd::ChooseAttachment(seat, name) => {
-            let target = find_card_on_battlefield(game, seat - 1, &name)
-                .ok_or_else(|| anyhow!("Permanent '{name}' to enchant not found on seat {seat}"))?;
+        ScenarioCmd::ChooseAttachment(choice) => {
+            let target = match choice {
+                Some((seat, name)) => Some(
+                    find_card_on_battlefield(game, seat - 1, &name).ok_or_else(|| {
+                        anyhow!("Permanent '{name}' to enchant not found on seat {seat}")
+                    })?,
+                ),
+                None => None,
+            };
             game.submit(Decision::ChooseAttachment { target })
                 .map_err(|e| anyhow::Error::new(e).context("Failed to choose what to enchant"))?;
             let _ = game.advance();
@@ -1550,6 +1559,7 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 mtg_ir::ChosenValue::Paid { paid: true } => "pay".to_string(),
                 mtg_ir::ChosenValue::Paid { paid: false } => "decline".to_string(),
                 mtg_ir::ChosenValue::Amount { amount } => amount.to_string(),
+                mtg_ir::ChosenValue::Object { id } => format!("object {id}"),
             };
             let option_clean = option.trim().trim_matches('"').to_lowercase();
             let choice = options

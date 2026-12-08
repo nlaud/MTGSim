@@ -35,6 +35,8 @@ pub enum NamedChoiceKind {
     },
     /// Choosing a creature subtype (rule 205.3e).
     CreatureType,
+    /// Choosing the player who protects a battle (rule 310.11).
+    Protector,
 }
 
 /// What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
@@ -79,6 +81,10 @@ pub enum AsEntersChoice {
     /// "As this enters, exile any number of <cards> from your graveyard": other objects change
     /// zones as it enters (rule 614.13).
     ExileFromGraveyard {
+        filter: Filter,
+    },
+    /// "As this enters, choose a <permanent>" (rule 707.2c).
+    Permanent {
         filter: Filter,
     },
 }
@@ -130,6 +136,10 @@ pub enum ChosenValue {
     /// (rule 607.2g).
     Amount {
         amount: u32,
+    },
+    /// A permanent chosen as the object entered (rule 707.2c).
+    Object {
+        id: u64,
     },
 }
 
@@ -240,6 +250,18 @@ pub enum ProhibitedEvent {
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub enum ReplacementKind {
+    /// "Skip your draw step" and "players skip their upkeep steps": the step or phase of the
+    /// player is replaced with nothing (rules 614.1b and 614.10). With `optional`, the player
+    /// may skip it, and then does `then` as the first thing of the next step that happens
+    /// (rule 614.10b).
+    SkipPart {
+        player: PlayerFilter,
+        part: crate::effect::TurnPart,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        then: Vec<crate::effect::Effect>,
+    },
     /// Permanent enters tapped (self or other matching filter)
     EntersTapped { filter: Option<Filter> },
     /// Permanent enters with counters (self or other matching filter)
@@ -251,6 +273,12 @@ pub enum ReplacementKind {
     /// "As ~ is turned face up, put N counters on it": applied while it is turned face up,
     /// not afterward (rule 708.11).
     AsTurnedFaceUp { counter: CounterKind, count: Value },
+    /// "As this Aura is turned face up, [you may] attach it to <filter>" (rules 303.4k, 614.1e).
+    AsTurnedFaceUpAttach {
+        filter: Option<Filter>,
+        #[serde(default)]
+        optional: bool,
+    },
     /// "As ~ enters, choose ..."
     AsEntersChoose { choice: AsEntersChoice },
     /// "You may have ~ enter the battlefield as a copy of [filter] [with exceptions]"

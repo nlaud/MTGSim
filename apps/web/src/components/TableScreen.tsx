@@ -207,7 +207,9 @@ function choiceText(
     case 'separatePiles':
       return `${name} separates cards into two piles`;
     case 'choosePile':
-      return `${name} chooses a pile`;
+      return request.purpose === 'exileToGraveyard'
+        ? `${name} chooses a card in exile`
+        : `${name} chooses a pile`;
     case 'chooseParty':
       return `${name} chooses a party`;
     case 'chooseSector':
@@ -229,7 +231,9 @@ function choiceText(
     case 'chooseCrew':
       return `${name} chooses creatures to crew`;
     case 'chooseOptional':
-      return `${name} decides whether to use an ability`;
+      return request.skipsStep
+        ? `${name} decides whether to skip a step`
+        : `${name} decides whether to use an ability`;
     case 'chooseFace':
       if (request.options.every((option) => option.isStickerKeeper)) {
         return `${name} chooses the card that keeps the stickers`;
@@ -242,7 +246,9 @@ function choiceText(
     case 'revealDrawnCard':
       return `${name} decides whether to reveal the drawn card`;
     case 'chooseCopy':
-      return `${name} chooses what to copy`;
+      return request.optional
+        ? `${name} chooses what to copy`
+        : `${name} chooses a permanent for ${request.sourceName}`;
     case 'chooseAttachment':
       return `${name} chooses what the Aura enchants`;
     case 'chooseAttackTarget':
@@ -258,7 +264,9 @@ function choiceText(
     case 'chooseNamed':
       return `${name} ${namedChoiceStatus(request.options, request.choiceKind, request.sourceName)}`;
     case 'chooseGraveyardCards':
-      return `${name} chooses cards to exile as ${request.sourceName} enters`;
+      return request.cost
+        ? `${name} chooses cards to exile to cast ${request.sourceName}`
+        : `${name} chooses cards to exile as ${request.sourceName} enters`;
     case 'chooseSticker':
       return `${name} chooses a sticker`;
     case 'chooseStickerTarget':
@@ -1812,12 +1820,22 @@ function ActiveGameScreen({
               },
             }
           : {}),
-        ...(boardPick.kind === 'copy'
+        ...(boardPick.kind === 'copy' && boardPick.optional
           ? {
               decline: {
                 label: "Don't copy",
                 onDecline: () => {
                   sendDecision({ action: 'chooseCopy', choice: null });
+                },
+              },
+            }
+          : {}),
+        ...(boardPick.kind === 'attachment' && boardPick.optional
+          ? {
+              decline: {
+                label: "Don't attach",
+                onDecline: () => {
+                  sendDecision({ action: 'chooseAttachment', target: null });
                 },
               },
             }
@@ -2573,6 +2591,8 @@ function ActiveGameScreen({
             })}
             sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
             ability={asker}
+            max={activeRequest.max ?? undefined}
+            onCancel={canCancel(activeRequest) ? handleCancelCast : undefined}
             onConfirm={(choices) => {
               sendDecision({ action: 'chooseGraveyardCards', choices });
             }}
@@ -2640,7 +2660,7 @@ function ActiveGameScreen({
             key={currentView.decisionIndex}
             piles={activeRequest.piles}
             cardCache={cardCache}
-            manifests={activeRequest.manifests}
+            purpose={activeRequest.purpose}
             onChoose={(pile) => {
               sendDecision({ action: 'choosePile', pile });
             }}
@@ -2719,6 +2739,7 @@ function ActiveGameScreen({
             key={currentView.decisionIndex}
             sourceName={asker?.name ?? nameOfGroup(activeRequest.ability)}
             ability={asker}
+            skipsStep={activeRequest.skipsStep}
             onAnswer={(accept) => {
               sendDecision({ action: 'chooseOptional', accept });
             }}

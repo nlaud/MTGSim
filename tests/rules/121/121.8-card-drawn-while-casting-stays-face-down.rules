@@ -1,0 +1,35 @@
+rule 121.8
+title A card drawn while casting a spell or activating an ability stays face down until paying finishes
+
+card "Test Forest" Land - Forest
+card "Test Plains" Land - Plains
+card "Test Sphere" {0} Artifact: {T}, Sacrifice ~: Add {G}. Draw a card.
+card "Test Brute" {1}{G} Creature - Bear 2/2
+card "Test Seer" {1}{G} Creature - Elf 1/1: You may reveal the first card you draw in each turn as you draw it.\nWhenever you reveal a card this way, you gain 2 life.
+
+test "a card drawn from a mana ability while paying a spell stays face down until cast completes"
+    given seat 1 battlefield: Test Forest x1, Test Sphere x1
+    and seat 1 hand: Test Brute x1
+    and seat 1 library: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Brute
+    and seat 1 activates Test Sphere
+    then seat 1 sees seat 1 hand as Test Brute, a face-down card
+    when seat 1 pays automatically
+    and all pass
+    then seat 1 sees seat 1 hand as Test Plains
+
+test "reveal-as-you-draw waits while the card drawn during casting is still face down"
+    given seat 1 battlefield: Test Forest x1, Test Sphere x1, Test Seer x1
+    and seat 1 hand: Test Brute x1
+    and seat 1 library: Test Plains x1
+    given turn 1 main1, seat 1
+    when seat 1 casts unpaid Test Brute
+    and seat 1 activates Test Sphere
+    then seat 1 sees seat 1 hand as Test Brute, a face-down card
+    when seat 1 pays automatically
+    then seat 1 is asked to reveal the drawn card
+    when seat 1 reveals the drawn card
+    and all pass
+    then seat 1 life is 22
+    and seat 1 sees seat 1 hand as Test Plains

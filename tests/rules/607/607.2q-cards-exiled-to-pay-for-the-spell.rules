@@ -1,0 +1,56 @@
+rule 607.2q
+title The cards exiled to pay for a permanent spell are linked to the permanent it becomes
+
+card "Test Swamp" Land - Swamp
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Wolf" {2}{G} Creature - Wolf 3/3
+card "Test Ghast" {1} Creature - Zombie 2/2: As an additional cost to cast ~, you may exile any number of creature cards from your graveyard.\n{T}: Return each card exiled with this creature to its owner's hand.
+card "Test Heir" {1} Creature - Zombie 2/2: As an additional cost to cast ~, you may exile a creature card from your graveyard.\n{T}: You gain life equal to the power of the exiled card.
+
+test "the permanent finds the cards exiled to cast it"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Ghast x1
+    and seat 1 graveyard: Test Bear x1, Test Ogre x1, Test Wolf x1
+    and seat 1 exile: Test Wolf x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Ghast
+    and seat 1 chooses the cards Test Bear, Test Ogre
+    and seat 1 pays automatically
+    then seat 1 exile has Test Bear x1, Test Ogre x1, Test Wolf x1
+    when all pass
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Ghast ability 0
+    and all pass
+    then seat 1 hand has Test Bear x1, Test Ogre x1
+    and seat 1 exile has Test Wolf x1
+
+test "the one exiled card gives its power"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Heir x1
+    and seat 1 graveyard: Test Bear x1, Test Ogre x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heir
+    and seat 1 chooses the cards Test Ogre
+    and seat 1 pays automatically
+    and all pass
+    given start of turn seat 1
+    given turn 3 main1, seat 1
+    when seat 1 activates Test Heir ability 0
+    and all pass
+    then seat 1 life is 24
+
+test "the player may exile nothing, and then nothing is linked"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Heir x1
+    and seat 1 graveyard: Test Bear x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Heir
+    and seat 1 chooses no cards
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 graveyard has Test Bear x1
+    and seat 1 exile is empty

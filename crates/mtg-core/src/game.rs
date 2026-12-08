@@ -14,6 +14,7 @@ use crate::zone::{LkiStore, ObjectSnapshot, OrderedZone, UnorderedZone, ZoneId};
 use mtg_ir::effect::Effect;
 use mtg_ir::mana::{ManaColor, ManaCost};
 use mtg_ir::mana_production::ChoiceMode;
+use mtg_ir::obj_ref::CounterKind;
 use mtg_ir::trigger::Condition;
 use mtg_ir::{Ability, CardType, KeywordId};
 use std::sync::Arc;
@@ -37,6 +38,8 @@ pub struct PendingActivation {
     pub x_value: Option<Qty>,
     /// The object that granted this ability, when the ability names it (rule 201.5a).
     pub granter: Option<crate::granter::Granter>,
+    /// The copy effect that created this ability, if it came from a copy (rule 707.7).
+    pub copy_link: Option<u64>,
 }
 
 /// Pending spell cast or ability activation while awaiting targets or payment.
@@ -50,6 +53,9 @@ pub struct PendingCast {
     pub is_flashback: bool,
     pub kicker_paid: bool,
     pub sacrifice_done: bool,
+    /// The graveyard cards chosen to be exiled as a cost, once the player has answered
+    /// (rule 607.2q).
+    pub exile_cost: Option<Vec<GroupId>>,
     /// Whether the modes of a modal spell or ability have been chosen (rule 601.2b).
     pub modes_chosen: bool,
     /// Whether the player has answered the request for targets (a spell with "up to" targets
@@ -82,6 +88,7 @@ impl PendingCast {
             is_flashback: false,
             kicker_paid: false,
             sacrifice_done: false,
+            exile_cost: None,
             modes_chosen: false,
             targets_chosen: false,
             alternative_cost: None,
@@ -427,6 +434,11 @@ pub struct Game {
     /// Permanents being turned face up that wait to choose their characteristics (rule 208.2b),
     /// with whether each is turned up by its megamorph cost. The first one is being asked.
     pub turn_up_choices: Vec<(GroupId, bool)>,
+    /// The battle whose controller is choosing its protector (rules 310.11 and 310.12a).
+    pub pending_protector: Option<GroupId>,
+    /// Objects that a replacement effect of a permanent is exiling, with the link their cards
+    /// get once they are in exile (rule 607.2b).
+    pub replacement_exiles: Vec<(GroupId, crate::object::ExileLink)>,
     /// Permanents that have entered at the same time as one that waits for a choice, in the
     /// order their replacement effects are applied (rule 614.12b).
     pub enter_queue: Vec<(GroupId, usize)>,
@@ -528,6 +540,12 @@ pub struct Game {
     pub pending_after_color: Option<Box<DecisionRequest>>,
     /// The permanent whose mana ability waits for its player to choose colors.
     pub color_choice_source: Option<crate::mana_payment::ManaSourceTap>,
+    /// Non-mana effects of a mana ability waiting for its color choice (rule 121.8).
+    pub(crate) pending_mana_effects: Option<(
+        usize,
+        crate::resolution::ResolutionContext,
+        Vec<mtg_ir::effect::Effect>,
+    )>,
     pub log_events: Vec<LogEvent>,
 }
 
@@ -616,6 +634,8 @@ impl Clone for Game {
             pending_reveals: self.pending_reveals.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
             turn_up_choices: self.turn_up_choices.clone(),
+            pending_protector: self.pending_protector,
+            replacement_exiles: self.replacement_exiles.clone(),
             enter_queue: self.enter_queue.clone(),
             enter_hold: self.enter_hold,
             shield_sources: self.shield_sources.clone(),
@@ -662,6 +682,7 @@ impl Clone for Game {
             pending_resolution_cast: self.pending_resolution_cast,
             pending_after_color: self.pending_after_color.clone(),
             color_choice_source: self.color_choice_source.clone(),
+            pending_mana_effects: self.pending_mana_effects.clone(),
             log_events: self.log_events.clone(),
         }
     }
@@ -846,6 +867,8 @@ impl Game {
             pending_reveals: Vec::new(),
             pending_enter_copy: None,
             turn_up_choices: Vec::new(),
+            pending_protector: None,
+            replacement_exiles: Vec::new(),
             enter_queue: Vec::new(),
             enter_hold: false,
             shield_sources: Vec::new(),
@@ -892,6 +915,7 @@ impl Game {
             pending_resolution_cast: None,
             pending_after_color: None,
             color_choice_source: None,
+            pending_mana_effects: None,
             log_events: Vec::new(),
         };
 
@@ -979,6 +1003,56 @@ impl Game {
         for (_, index) in fresh {
             let stamp = self.gen_timestamp();
             self.battlefield.groups[index].state.timestamp = crate::object::Stamp(stamp);
+        }
+        self.stamp_marks();
+    }
+
+    /// Gives the stickers and keyword counters on permanents their places in the timestamp
+    /// order (rules 613.7c and 613.7k).
+    fn stamp_marks(&mut self) {
+        for index in 0..self.battlefield.groups.len() {
+            let state = &self.battlefield.groups[index].state;
+            // A new sticker, or one on an object that has received a newer timestamp, gets one
+            // right after it. The stickers keep their order, a new one last.
+            let object = state.timestamp.0;
+            let mut stale: Vec<(u64, usize)> = state
+                .stickers
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.stamp.0 == 0 || s.stamp.0 < object)
+                .map(|(i, s)| (s.stamp.0.checked_sub(1).unwrap_or(u64::MAX), i))
+                .collect();
+            stale.sort_unstable();
+            for (_, sticker) in stale {
+                let stamp = self.gen_timestamp();
+                self.battlefield.groups[index].state.stickers[sticker].stamp =
+                    crate::object::Stamp(stamp);
+            }
+
+            // A counter put on an object that has some of its kind gives all of them the
+            // timestamp of the new one. Removing counters changes no timestamp.
+            let state = &self.battlefield.groups[index].state;
+            if state.counters.is_empty() && state.counter_stamps.0.is_empty() {
+                continue;
+            }
+            let now: Vec<_> = state
+                .counters
+                .iter()
+                .filter_map(|(kind, count)| match kind {
+                    CounterKind::Keyword(kw) if count.is_positive() => Some((*kw, count.clone())),
+                    _ => None,
+                })
+                .collect();
+            let mut stamps = Vec::with_capacity(now.len());
+            for (kw, count) in now {
+                let old = self.battlefield.groups[index].state.counter_stamps.get(kw);
+                let stamp = match old {
+                    Some((had, stamp)) if count <= had => stamp,
+                    _ => self.gen_timestamp(),
+                };
+                stamps.push((kw, count, stamp));
+            }
+            self.battlefield.groups[index].state.counter_stamps.0 = stamps;
         }
     }
 
@@ -1538,7 +1612,11 @@ impl Game {
             Decision::ChooseDamageSource { source } => self.apply_choose_damage_source(source),
             Decision::ChooseNamed { choice, name } => self.apply_choose_named(choice, name),
             Decision::ChooseGraveyardCards { choices } => {
-                self.apply_choose_graveyard_cards(choices)
+                if self.pending_enter_copy.is_none() && self.pending_cast.is_some() {
+                    self.apply_exile_cost(choices)
+                } else {
+                    self.apply_choose_graveyard_cards(choices)
+                }
             }
             Decision::ChooseModes { modes } => self.apply_choose_modes(modes),
             Decision::SeparatePiles { first_pile } => self.apply_separate_piles(first_pile),

@@ -4,9 +4,13 @@
 //! step goes through [`Game::next_step_after`], which settles the added and skipped parts at
 //! once and returns the step that really follows.
 
+use crate::decision::{Decision, DecisionRequest};
 use crate::game::Game;
+use crate::object::{GroupId, ObjectState};
 use crate::turn::Step;
-use mtg_ir::effect::{TurnChange, TurnPart};
+use mtg_ir::Ability;
+use mtg_ir::effect::{Effect, TurnChange, TurnPart};
+use mtg_ir::replacement::ReplacementKind;
 
 /// What a skip removes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +44,15 @@ pub struct Detour {
     pub resume: Step,
 }
 
+/// A player is being asked whether to skip the step that would begin now (rule 614.10b).
+#[derive(Clone, Debug)]
+pub struct SkipOffer {
+    pub source: GroupId,
+    pub part: TurnPart,
+    /// What the player does after skipping it.
+    pub then: Vec<Effect>,
+}
+
 /// The state of the added and skipped turns, phases and steps.
 #[derive(Clone, Debug, Default)]
 pub struct TurnPlan {
@@ -52,6 +65,10 @@ pub struct TurnPlan {
     pub upkeep_ended: bool,
     /// The main phases that have begun this turn (rule 505.1b).
     pub main_phases: u32,
+    /// The skip a player is deciding about.
+    pub offer: Option<SkipOffer>,
+    /// What is done as the first thing of the next step that happens (rule 614.10b).
+    pub after_skip: Vec<SkipOffer>,
 }
 
 fn first_step(part: TurnPart) -> Step {
@@ -173,21 +190,143 @@ impl Game {
                 break;
             };
             let active = self.active_player;
-            let Some(i) = self
-                .turn_plan
-                .skips
-                .iter()
-                .position(|(seat, kind)| *seat == active && *kind == SkipKind::Part(part))
-            else {
-                break;
-            };
-            self.turn_plan.skips.remove(i);
+            // A step that a permanent skips anyway uses up no skip that waits for the next
+            // one that happens (rule 614.10a).
+            if self.static_skip(part, false).is_none() {
+                let Some(i) = self
+                    .turn_plan
+                    .skips
+                    .iter()
+                    .position(|(seat, kind)| *seat == active && *kind == SkipKind::Part(part))
+                else {
+                    break;
+                };
+                self.turn_plan.skips.remove(i);
+            }
             candidate = match part {
                 TurnPart::Combat => Some(Step::PostCombatMain),
                 _ => step.next(),
             };
         }
         candidate
+    }
+
+    /// A permanent that skips this part of the active player's turn (rule 614.1b), with what
+    /// the player does after an optional skip.
+    fn static_skip(&self, part: TurnPart, optional: bool) -> Option<(GroupId, Vec<Effect>)> {
+        let active = self.active_player;
+        crate::replacement::collect_active_replacement_effects(self, None)
+            .into_iter()
+            .find_map(|record| match record.effect.kind {
+                ReplacementKind::SkipPart {
+                    player,
+                    part: skipped,
+                    optional: may,
+                    then,
+                } if skipped == part
+                    && may == optional
+                    && crate::replacement::player_filter_matches(
+                        record.controller,
+                        &player,
+                        active,
+                    ) =>
+                {
+                    Some((record.source, then))
+                }
+                _ => None,
+            })
+    }
+
+    /// Asks the active player about a step or phase it may skip, before it would begin. A part
+    /// that is skipped anyway is not offered.
+    pub(crate) fn offer_step_skip(&mut self) -> Option<DecisionRequest> {
+        let part = part_starting_at(self.step.next()?)?;
+        let active = self.active_player;
+        let skipped = self.static_skip(part, false).is_some()
+            || self
+                .turn_plan
+                .skips
+                .contains(&(active, SkipKind::Part(part)));
+        if skipped {
+            return None;
+        }
+        let (source, then) = self.static_skip(part, true)?;
+        let state = self.battlefield.find(source)?.state.clone();
+        self.turn_plan.offer = Some(SkipOffer { source, part, then });
+        Some(DecisionRequest::ChooseOptional {
+            seat: active,
+            ability: source,
+            source_name: self.permanent_name(&state),
+            text: self.skip_text(&state),
+            skips_step: true,
+        })
+    }
+
+    /// The line of rules text that offers the skip.
+    fn skip_text(&self, state: &ObjectState) -> String {
+        self.get_card_def(&state.kind)
+            .and_then(|def| {
+                let face = def.active_face(state);
+                face.abilities
+                    .iter()
+                    .zip(&face.ability_texts)
+                    .find(|(ability, _)| {
+                        matches!(ability, Ability::Static(sa) if sa.replacement.as_ref().is_some_and(
+                            |r| matches!(r.kind, ReplacementKind::SkipPart { .. })
+                        ))
+                    })
+                    .map(|(_, text)| text.clone())
+            })
+            .unwrap_or_default()
+    }
+
+    /// Carries out the answer to a skip offer, and ends the step.
+    pub(crate) fn answer_step_skip(&mut self, accept: bool) -> bool {
+        let Some(offer) = self.turn_plan.offer.take() else {
+            return false;
+        };
+        self.pending_request = None;
+        self.decision_log.push(Decision::ChooseOptional { accept });
+        if accept {
+            let active = self.active_player;
+            self.turn_plan
+                .skips
+                .push((active, SkipKind::Part(offer.part)));
+            self.turn_plan.after_skip.push(offer);
+        }
+        self.go_to_next_step();
+        true
+    }
+
+    /// Ends the current step and begins the one that follows.
+    pub(crate) fn go_to_next_step(&mut self) {
+        let from = self.step;
+        let Some(next_step) = self.next_step_after(from) else {
+            self.step = Step::Cleanup;
+            self.priority_player = None;
+            return;
+        };
+        if from == Step::EndOfCombat {
+            self.end_combat();
+        }
+        self.step = next_step;
+        self.phase = next_step.phase();
+        // The action that follows a skip comes first in this step (rule 614.10b).
+        for skip in std::mem::take(&mut self.turn_plan.after_skip) {
+            let Some(state) = self.battlefield.find(skip.source).map(|g| g.state.clone()) else {
+                continue;
+            };
+            let controller = self.active_player;
+            let mut context = self.ability_context(skip.source, &state);
+            for effect in &skip.then {
+                self.execute_effect(effect, controller, &mut context);
+            }
+        }
+        if next_step == Step::PreCombatMain {
+            self.advance_sagas();
+        }
+        self.check_step_triggers(next_step);
+        self.priority_player = next_step.receives_priority().then_some(self.active_player);
     }
 
     /// The seat whose turn comes after the one that ends: the player of the most recent extra

@@ -529,6 +529,7 @@ impl Game {
         }
         self.pending_cast = None;
         self.pending_request = None;
+        self.reveal_pending_drawn_cards(seat);
         Ok(())
     }
 
@@ -568,6 +569,11 @@ impl Game {
                 let snow = if tap.snow { amount } else { Qty::ZERO };
                 self.produce_mana(seat, &tap, mana, snow);
                 self.resolve_mana_triggers();
+                if let Some((eff_seat, mut eff_ctx, effs)) = self.pending_mana_effects.take() {
+                    for eff in &effs {
+                        self.execute_effect(eff, eff_seat, &mut eff_ctx);
+                    }
+                }
             }
             None => {
                 for (color, q) in &choices {

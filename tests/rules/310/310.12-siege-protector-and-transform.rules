@@ -1,0 +1,58 @@
+rule 310.12
+rule 310.12a
+rule 310.12b
+title A Siege's controller chooses an opponent as protector on entry, and defeating it exiles it to cast transformed for free
+
+card "Test Mountain" Land - Mountain
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Bolt" {R} Instant: ~ deals 3 damage to target battle.
+card "Test Siege" {1}{R} Battle - Siege defense 3
+card "Test Beast" Creature - Beast 4/4
+multiface transform "Test Siege // Test Beast" = "Test Siege" + "Test Beast"
+
+test "as a Siege enters in a three-player game, its controller chooses an opponent as protector"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Siege // Test Beast x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 3 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Siege // Test Beast
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 is asked to choose option
+    when seat 1 chooses the option seat 3
+    then seat 1 battlefield has Test Siege x1
+    given turn 2 declare attackers, seat 2
+    when seat 2 attacks with Test Bear against battle Test Siege
+    and all pass
+    then Test Siege has 1 defense counters
+    given turn 3 declare attackers, seat 3
+    then seat 3 is refused attacking with Test Bear against seat 1 "Test Siege"
+
+test "when a Siege is defeated, it is exiled and its controller may cast the back face without paying"
+    given seat 1 battlefield: Test Mountain x1, Test Siege // Test Beast x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Siege"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 is asked to optional
+    when seat 1 accepts the optional effect
+    then the stack has Test Beast
+    when all pass
+    then Test Beast is 4/4
+    and seat 1 exile is empty
+
+test "if the controller declines to cast the transformed Siege, it stays in exile"
+    given seat 1 battlefield: Test Mountain x1, Test Siege // Test Beast x1
+    and seat 1 hand: Test Bolt x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bolt targeting seat 1 "Test Siege"
+    and seat 1 pays automatically
+    and all pass
+    and all pass
+    then seat 1 is asked to optional
+    when seat 1 declines the optional effect
+    then seat 1 exile has Test Siege // Test Beast x1
+    and seat 1 graveyard has Test Siege // Test Beast x0

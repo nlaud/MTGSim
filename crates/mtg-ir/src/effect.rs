@@ -331,6 +331,12 @@ pub enum Effect {
     ExileTopOfLibrary {
         count: Value,
         player: PlayerRef,
+        /// The cards are exiled face down (rule 406.3).
+        #[serde(default)]
+        face_down: bool,
+        /// The controller of the effect may look at the cards that are exiled face down.
+        #[serde(default)]
+        look: bool,
     },
     /// Offers to cast a card put in exile by `step` during resolution (rule 608.2g).
     MayCastResult {
@@ -498,6 +504,14 @@ pub enum Effect {
         #[serde(default)]
         without_paying: bool,
     },
+    /// Casts an exiled card without copying it, optionally transformed and/or free (rule 310.12b).
+    CastExiled {
+        object: crate::obj_ref::ObjRef,
+        #[serde(default)]
+        transformed: bool,
+        #[serde(default)]
+        without_paying: bool,
+    },
     /// Exile this permanent and the permanent named `partner` that its controller both owns and
     /// controls, then meld them into the combined card named `into` (rules 701.42 and 713.1a).
     Meld {
@@ -592,6 +606,17 @@ pub enum Effect {
     /// Turns a face-down permanent face up (rule 708.8).
     TurnFaceUp {
         target: Affected,
+    },
+    /// Reveals a face-down permanent and, if its printed characteristics include `if_type` (ignoring
+    /// continuous effects, rule 708.12), turns it face up (optionally if `optional`).
+    RevealFaceDown {
+        target: Affected,
+        if_type: Option<crate::card_type::CardType>,
+        optional: bool,
+    },
+    /// Puts a card owned by `owner` from exile into its owner's graveyard (rule 406.4).
+    PutExiledToGraveyard {
+        owner: crate::trigger::PlayerFilter,
     },
     /// Returns permanents to their owners' hands.
     ReturnToHand {
@@ -918,6 +943,7 @@ impl Effect {
             | Self::LockDoor { target }
             | Self::TurnFaceDown { target }
             | Self::TurnFaceUp { target }
+            | Self::RevealFaceDown { target, .. }
             | Self::ReturnToHand { target }
             | Self::PutOnTopOfLibrary { target }
             | Self::SetPrepared { target, .. }
@@ -955,6 +981,7 @@ impl Effect {
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
             | Self::SacrificeChoice { player, .. }
+            | Self::ExileTopOfLibrary { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,
@@ -1003,6 +1030,7 @@ impl Effect {
             | Self::LockDoor { target }
             | Self::TurnFaceDown { target }
             | Self::TurnFaceUp { target }
+            | Self::RevealFaceDown { target, .. }
             | Self::ReturnToHand { target }
             | Self::PutOnTopOfLibrary { target }
             | Self::SetPrepared { target, .. }
@@ -1047,6 +1075,7 @@ impl Effect {
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
             | Self::SacrificeChoice { player, .. }
+            | Self::ExileTopOfLibrary { player, .. }
             | Self::LoseLife { player, .. } => match player {
                 PlayerRef::Target(spec) => Some(spec),
                 _ => None,

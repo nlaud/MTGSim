@@ -74,6 +74,18 @@ impl LoweringContext {
         }
     }
 
+    /// The latest earlier step of the ability that exiles something.
+    fn exile_step(&self) -> Option<usize> {
+        self.steps.iter().rposition(|e| {
+            matches!(
+                e,
+                Effect::Exile { .. }
+                    | Effect::ExileFaceDown { .. }
+                    | Effect::ExileTopOfLibrary { .. }
+            )
+        })
+    }
+
     /// Resolves an anaphoric reference ("it", "its", "that creature", "they", ...) to the
     /// first target of the ability, or else to the result of the step before.
     pub fn resolve_ref(&self, head: &HeadNounAst) -> Result<ObjRef, ParseError> {
@@ -675,6 +687,9 @@ pub fn lower_condition(
             value: lower_value(value, ctx)?,
         }),
         ConditionAst::SourceInZone(zone) => Ok(mtg_ir::trigger::Condition::SourceInZone(*zone)),
+        ConditionAst::SourceNotInZones(zones) => {
+            Ok(mtg_ir::trigger::Condition::SourceNotInZones(zones.clone()))
+        }
         ConditionAst::HasCounter { counter } => Ok(mtg_ir::trigger::Condition::HasCounter {
             target: ObjRef::Source,
             counter: *counter,
@@ -707,6 +722,15 @@ pub fn lower_cost(cost: &CostAst, ctx: &mut LoweringContext) -> Result<Cost, Par
         CostAst::SacrificeSelf => Ok(Cost::SacrificeSelf),
         CostAst::SacrificeGranter => Ok(Cost::SacrificeGranter),
         CostAst::ExileSelfFromGraveyard => Ok(Cost::ExileSelfFromGraveyard),
+        CostAst::MayExileFromGraveyard { cards, max } => {
+            // The card words only name the zone the cards are in.
+            let mut as_permanent = (**cards).clone();
+            as_permanent.head = HeadNounAst::Permanent;
+            Ok(Cost::MayExileFromGraveyard {
+                filter: lower_filter(&as_permanent)?,
+                max: *max,
+            })
+        }
         CostAst::Sacrifice(np) => {
             let filter = lower_filter(np)?;
             let count = match np.determiner {
@@ -773,6 +797,7 @@ pub fn lower_sentence(sentence: &SentenceAst, ctx: &mut LoweringContext) -> Resu
                             | VerbAst::LockDoor { .. }
                             | VerbAst::TurnFaceDown { .. }
                             | VerbAst::TurnFaceUp { .. }
+                            | VerbAst::RevealFaceDown { .. }
                             | VerbAst::ReturnToHand { .. }
                             | VerbAst::PutOnTopOfLibrary { .. }
                             | VerbAst::BecomeCopy { .. }
@@ -1632,6 +1657,18 @@ pub fn lower_verb(
         VerbAst::TurnFaceUp { target } => Ok(Effect::TurnFaceUp {
             target: lower_affected(target, ctx)?,
         }),
+        VerbAst::RevealFaceDown {
+            target,
+            if_type,
+            optional,
+        } => Ok(Effect::RevealFaceDown {
+            target: lower_affected(target, ctx)?,
+            if_type: *if_type,
+            optional: *optional,
+        }),
+        VerbAst::PutExiledToGraveyard { owner } => Ok(Effect::PutExiledToGraveyard {
+            owner: owner.clone(),
+        }),
         VerbAst::Flicker {
             target,
             under_your_control,
@@ -1870,11 +1907,18 @@ pub fn lower_verb(
                 duration: dur,
             })
         }
-        VerbAst::ExileTopOfLibrary { count, player } => {
+        VerbAst::ExileTopOfLibrary {
+            count,
+            player,
+            face_down,
+            look,
+        } => {
             let p_ref = ctx.resolve_player(player)?;
             Ok(Effect::ExileTopOfLibrary {
                 count: lower_value(count, ctx)?,
                 player: p_ref,
+                face_down: *face_down,
+                look: *look,
             })
         }
         VerbAst::PutTopOntoBattlefield { player } => Ok(Effect::PutTopOntoBattlefield {
@@ -2016,6 +2060,13 @@ pub fn lower_replacement(
                 count: lower_value(count, ctx)?,
             }
         }
+        ReplacementKindAst::AsTurnedFaceUpAttach { filter, optional } => {
+            let f = filter.as_ref().map(lower_filter).transpose()?;
+            mtg_ir::replacement::ReplacementKind::AsTurnedFaceUpAttach {
+                filter: f,
+                optional: *optional,
+            }
+        }
         ReplacementKindAst::AsEntersChoose { choice } => {
             mtg_ir::replacement::ReplacementKind::AsEntersChoose {
                 choice: choice.clone(),
@@ -2028,6 +2079,13 @@ pub fn lower_replacement(
             mtg_ir::replacement::ReplacementKind::AsEntersChoose {
                 choice: mtg_ir::replacement::AsEntersChoice::ExileFromGraveyard {
                     filter: lower_filter(&as_permanent)?,
+                },
+            }
+        }
+        ReplacementKindAst::AsEntersChoosePermanent { filter } => {
+            mtg_ir::replacement::ReplacementKind::AsEntersChoose {
+                choice: mtg_ir::replacement::AsEntersChoice::Permanent {
+                    filter: lower_filter(filter)?,
                 },
             }
         }
@@ -2074,6 +2132,27 @@ pub fn lower_replacement(
                 to: *to,
                 replacement_to: *replacement_to,
                 delayed,
+            }
+        }
+        ReplacementKindAst::SkipPart {
+            everyone,
+            part,
+            optional,
+            then,
+        } => {
+            let mut sub_ctx = LoweringContext::new();
+            for sentence in then {
+                lower_sentence(sentence, &mut sub_ctx)?;
+            }
+            mtg_ir::replacement::ReplacementKind::SkipPart {
+                player: if *everyone {
+                    mtg_ir::trigger::PlayerFilter::Any
+                } else {
+                    mtg_ir::trigger::PlayerFilter::You
+                },
+                part: *part,
+                optional: *optional,
+                then: sub_ctx.steps,
             }
         }
         ReplacementKindAst::PreventDamageFromSources { filter } => {
@@ -2843,6 +2922,15 @@ pub fn lower_value(val: &ValueAst, ctx: &LoweringContext) -> Result<Value, Parse
         ValueAst::SpellsCastThisTurn => Value::OtherSpellsCastThisTurn,
         ValueAst::CreaturesAttackedThisTurn => Value::CreaturesAttackedThisTurn,
         ValueAst::ChosenAmount => Value::ChosenAmount,
+        // After an exile instruction of the same ability, "the exiled card" is what it exiled.
+        // Otherwise the linked ability of the object exiled it (rule 607.2a).
+        ValueAst::LinkedExiled(prop) => match ctx.exile_step() {
+            Some(step) => Value::Property {
+                of: ObjRef::Result(step),
+                prop: prop.clone(),
+            },
+            None => Value::LinkedExiled(prop.clone()),
+        },
         ValueAst::PlayerStat(stat) => Value::PlayerStat {
             stat: stat.clone(),
             player: PlayerRef::You,
@@ -2985,6 +3073,7 @@ fn lower_continuous_modification(
         ContinuousModificationAst::FullTextOfTopGraveyardCreature => {
             Ok(ContinuousModification::FullTextOfTopGraveyardCreature)
         }
+        ContinuousModificationAst::CopyChosenObject => Ok(ContinuousModification::CopyChosenObject),
         ContinuousModificationAst::AllCreatureNames => {
             Ok(ContinuousModification::AddAllCreatureNames)
         }
@@ -3229,9 +3318,6 @@ fn lower_continuous_modification(
         }
         ContinuousModificationAst::MayCastFromLibraryTop => {
             Ok(ContinuousModification::MayCastFromLibraryTop)
-        }
-        ContinuousModificationAst::MayCastFromGraveyard(t) => {
-            Ok(ContinuousModification::MayCastFromGraveyard(*t))
         }
         ContinuousModificationAst::AttacksEachCombatIfAble => {
             Ok(ContinuousModification::AttacksEachCombatIfAble)

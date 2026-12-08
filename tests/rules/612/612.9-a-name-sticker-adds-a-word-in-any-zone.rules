@@ -1,0 +1,33 @@
+rule 612.9
+title A name sticker adds its word to the name, on a permanent and on a card elsewhere
+
+card "Test Cub" {0} Creature - Bear 2/2
+card "Test Sticker Rite" {0} Sorcery: Put a name sticker on a creature you own.
+card "Test Doom" {0} Instant: Destroy target creature.
+
+test "the word is part of the name of the permanent"
+    given seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Sticker Rite x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Cub"
+    and seat 1 puts the sticker after word 1
+    then seat 1 has a permanent named "Test Dark Cub"
+
+test "the card in the graveyard keeps the word in its name"
+    given seat 1 battlefield: Test Cub x1
+    and seat 1 hand: Test Sticker Rite x1, Test Doom x1
+    and seat 1 stickers: name Dark
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sticker Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Cub"
+    and seat 1 puts the sticker after word 1
+    and seat 1 casts Test Doom targeting seat 1 "Test Cub"
+    and all pass
+    then seat 1 graveyard has Test Cub x1
+    and seat 1 sees a card named "Test Dark Cub" in their graveyard

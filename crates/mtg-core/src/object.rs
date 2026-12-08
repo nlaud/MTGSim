@@ -15,19 +15,48 @@ use std::fmt;
 pub struct PlacedSticker {
     pub sticker: mtg_ir::sticker::StickerDef,
     pub position: usize,
-    /// When the sticker was put on, in the order of the game's timestamps (rule 613.7).
+    /// When the sticker got its place in the timestamp order (rule 613.7k).
     #[serde(default)]
-    #[ts(type = "number")]
-    pub stamp: u64,
+    #[ts(skip)]
+    pub stamp: Stamp,
 }
 
 impl ObjectState {
-    /// Takes over the stickers of an object that became part of this one, all in the order they
-    /// were put on (rules 123.5a, 123.5b).
+    /// Takes over the stickers of an object that became part of this one (rules 123.5a, 123.5b).
+    /// All of them get a new timestamp, in the order they were put on (rule 613.7k).
     pub(crate) fn add_stickers(&mut self, stickers: Vec<PlacedSticker>) {
         self.stickers.extend(stickers);
-        self.stickers.sort_by_key(|placed| placed.stamp);
+        self.stickers.sort_by_key(|placed| placed.stamp.0);
+        for placed in &mut self.stickers {
+            placed.stamp = Stamp::default();
+        }
     }
+}
+
+/// The timestamp of the keyword counters of each kind on an object, with the number of them
+/// when it was given (rule 613.7c). Like [`Stamp`], it takes no part in equality.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CounterStamps(pub Vec<(mtg_ir::keyword::KeywordId, Qty, u64)>);
+
+impl CounterStamps {
+    /// The number of counters of a kind and their timestamp, when they have one.
+    pub fn get(&self, keyword: mtg_ir::keyword::KeywordId) -> Option<(Qty, u64)> {
+        let entry = self.0.iter().find(|e| e.0 == keyword)?;
+        Some((entry.1.clone(), entry.2))
+    }
+}
+
+impl PartialEq for CounterStamps {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for CounterStamps {}
+
+impl std::hash::Hash for CounterStamps {
+    fn hash<H: std::hash::Hasher>(&self, _state: &mut H) {}
 }
 
 /// Player / seat index in the game.
@@ -105,10 +134,27 @@ pub struct AbilityOnStack {
     #[serde(default)]
     #[ts(optional)]
     pub granter: Option<crate::granter::Granter>,
+    /// The copy effect that gave this ability when it came from a copy (rule 707.7).
+    #[serde(default)]
+    #[ts(skip)]
+    pub copy_link: Option<u64>,
     #[serde(default)]
     pub effects: Vec<mtg_ir::Effect>,
     #[serde(default)]
     pub trigger_context: Option<crate::events::TriggerContext>,
+}
+
+/// The pair of linked abilities that exiled a card (rules 406.6 and 607.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ExileLink {
+    /// The object whose ability exiled the card.
+    pub source: GroupId,
+    /// The object that granted that ability, when another object granted it.
+    #[serde(default)]
+    pub grant: Option<GroupId>,
+    /// The copy effect that created that pair of linked abilities (rule 707.7).
+    #[serde(default)]
+    pub copy: Option<u64>,
 }
 
 /// The nature of an object: a card from the catalog or a token definition.
@@ -180,6 +226,9 @@ pub struct ObjectState {
     /// The stickers on this object, in the order they were put on (rule 123).
     #[serde(default)]
     pub stickers: Vec<PlacedSticker>,
+    #[serde(default)]
+    #[ts(skip)]
+    pub counter_stamps: CounterStamps,
     pub marked_damage: i32,
     pub deathtouch_damage: bool,
     #[serde(default)]
@@ -300,11 +349,11 @@ pub struct ObjectState {
     /// into the rooms of the card (rule 309.4).
     #[serde(default)]
     pub venture_room: Option<usize>,
-    /// For a card in exile: the permanent whose ability exiled it, which the linked ability
-    /// "exiled with this" finds (rule 406.6).
+    /// For a card in exile: the linked abilities that share it, which "exiled with this" finds
+    /// (rules 406.6 and 607).
     #[serde(default)]
     #[ts(skip)]
-    pub exiled_with: Option<GroupId>,
+    pub exiled_with: Option<ExileLink>,
     /// For a card in exile: the seat that may cast it for as long as it stays there (rules
     /// 400.7h and 406.3a).
     #[serde(default)]
@@ -315,6 +364,11 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub chosen: Option<mtg_ir::ChosenValue>,
+    /// What the static copy effect of this permanent copies, captured when it first started to
+    /// apply (rule 707.2c).
+    #[serde(default)]
+    #[ts(skip)]
+    pub chosen_copy: Option<Box<crate::copy::FixedCopy>>,
     /// The permanent whose ability put this permanent onto the battlefield or created it
     /// (rule 607.2c).
     #[serde(default)]
@@ -336,6 +390,16 @@ pub struct ObjectState {
     #[serde(default)]
     #[ts(skip)]
     pub noted_card: Option<String>,
+    /// An Aura that entered the battlefield attached to nothing and has yet to be given what
+    /// it enchants (rule 303.4f). An Aura that becomes unattached later never has this.
+    #[serde(default)]
+    #[ts(skip)]
+    pub awaiting_attachment: bool,
+    /// Groups cards exiled together face down without looking, so an instruction picking a card
+    /// from exile treats each pile separately and chooses at random inside it (rule 406.4).
+    #[serde(default)]
+    #[ts(skip)]
+    pub exile_pile: Option<u64>,
 }
 
 /// A component of a merged permanent other than the topmost one (rule 731.2). Each keeps the
@@ -418,6 +482,9 @@ impl ObjectState {
         self.is_copy = old.is_copy;
         self.commander = old.commander;
         self.pregame_color = old.pregame_color;
+        // Stickers follow an object between public zones (rules 123.5 and 400.7m). A move
+        // into a hidden zone takes them off.
+        self.stickers = old.stickers;
     }
 
     pub fn new_card(card_id: impl Into<String>, owner: PlayerId) -> Self {
@@ -433,6 +500,7 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
+            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -462,6 +530,7 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             chosen: None,
+            chosen_copy: None,
             put_with: None,
             held_by: None,
             unlocked: 0,
@@ -481,6 +550,8 @@ impl ObjectState {
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
+            awaiting_attachment: false,
+            exile_pile: None,
         }
     }
 
@@ -497,6 +568,7 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
+            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -526,6 +598,7 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             chosen: None,
+            chosen_copy: None,
             put_with: None,
             held_by: None,
             unlocked: 0,
@@ -545,6 +618,8 @@ impl ObjectState {
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
+            awaiting_attachment: false,
+            exile_pile: None,
         }
     }
 
@@ -561,6 +636,7 @@ impl ObjectState {
             art_source: None,
             counters: BTreeMap::new(),
             stickers: Vec::new(),
+            counter_stamps: CounterStamps::default(),
             marked_damage: 0,
             deathtouch_damage: false,
             applied_effects: Vec::new(),
@@ -590,6 +666,7 @@ impl ObjectState {
             is_fused: false,
             half_chosen: false,
             chosen: None,
+            chosen_copy: None,
             put_with: None,
             held_by: None,
             unlocked: 0,
@@ -609,6 +686,8 @@ impl ObjectState {
             pregame_color: None,
             stored_die_rolls: Vec::new(),
             noted_card: None,
+            awaiting_attachment: false,
+            exile_pile: None,
         }
     }
 

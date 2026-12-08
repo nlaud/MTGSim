@@ -252,6 +252,34 @@ impl Game {
                     .flatten();
                 (*without_paying, noted.into_iter().collect())
             }
+            Effect::CastExiled {
+                object,
+                transformed,
+                without_paying,
+            } => {
+                if let ObjRef::Result(i) = object
+                    && let Some(items) = context.steps.get(*i).map(|r| &r.objects)
+                {
+                    for item in items {
+                        if let Some((crate::zone::ZoneId::Exile, landed)) =
+                            self.lki.moved_to(item.group_id)
+                            // Only a double-faced card can be cast transformed (rule 712.6b).
+                            && self.exile.find(landed).is_some_and(|g| {
+                                !*transformed
+                                    || self.get_card_def(&g.state.kind).is_some_and(|def| {
+                                        def.layout == mtg_ir::CardLayout::Transform
+                                    })
+                            })
+                        {
+                            context.cast_copy_queue.push(landed);
+                        }
+                    }
+                }
+                context.cast_copy_free = *without_paying;
+                context.cast_copy_transformed = *transformed;
+                self.ask_next_cast_copy(context, controller);
+                return;
+            }
             _ => return,
         };
         for card_id in copies {
@@ -262,6 +290,9 @@ impl Game {
         context.cast_copy_transformed = matches!(
             eff,
             Effect::CastCopy {
+                transformed: true,
+                ..
+            } | Effect::CastExiled {
                 transformed: true,
                 ..
             }
@@ -283,21 +314,38 @@ impl Game {
             };
             let name = self
                 .get_card_def(&group.state.kind)
-                .map(|d| d.name)
+                .map(|d| {
+                    if context.cast_copy_transformed
+                        && d.layout == mtg_ir::CardLayout::Transform
+                        && let Some(back) = d.faces.get(1)
+                    {
+                        back.name.clone()
+                    } else {
+                        d.name
+                    }
+                })
                 .unwrap_or_default();
+            let text = if group.state.is_copy {
+                format!("Cast a copy of {name}")
+            } else {
+                format!("Cast {name}")
+            };
             context.cast_copy_asked = Some(gid);
             self.pending_request = Some(DecisionRequest::ChooseOptional {
+                skips_step: false,
                 seat: controller,
                 ability: gid,
-                source_name: name.clone(),
-                text: format!("Cast a copy of {name}"),
+                source_name: name,
+                text,
             });
             return;
         }
     }
 
     fn drop_card_copy(&mut self, gid: GroupId) {
-        self.exile.groups.retain(|g| g.id != gid);
+        if self.exile.find(gid).is_some_and(|g| g.state.is_copy) {
+            self.exile.groups.retain(|g| g.id != gid);
+        }
     }
 
     /// The answer to "cast a copy of this card?". Returns None when no copy is being asked

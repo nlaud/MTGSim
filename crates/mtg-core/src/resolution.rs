@@ -107,6 +107,12 @@ pub struct ResolutionContext {
     pub queued_choices: Vec<crate::queued_choices::QueuedChoice>,
     /// The object that granted this ability, when the ability names it (rule 201.5a).
     pub granter: Option<crate::granter::Granter>,
+    /// The copy effect that gave this ability when it came from a copy (rule 707.7).
+    pub copy_link: Option<u64>,
+    /// Face-down exile piles waiting for `ChoosePile` during `PutExiledToGraveyard` (rule 406.4).
+    pub pending_exile_piles: Vec<Vec<GroupId>>,
+    /// Face-down permanent revealed by `RevealFaceDown` awaiting an optional turn-face-up answer.
+    pub pending_reveal_turn_up: Option<GroupId>,
 }
 
 /// A prevention shield that is made once its source of damage is chosen (rule 609.7a).
@@ -157,6 +163,9 @@ impl ResolutionContext {
             manifest_dread: false,
             queued_choices: Vec::new(),
             granter: None,
+            copy_link: None,
+            pending_exile_piles: Vec::new(),
+            pending_reveal_turn_up: None,
         }
     }
 
@@ -234,7 +243,8 @@ impl ResolutionContext {
             | Value::CommanderColorIdentityCount(_)
             | Value::CardsInHand
             | Value::StickerStat(_)
-            | Value::ColorPairs(_) => Qty::ZERO,
+            | Value::ColorPairs(_)
+            | Value::LinkedExiled(_) => Qty::ZERO,
             Value::ExcessDamage => self.excess_damage.clone(),
             Value::Property { of, prop } => {
                 let v = prop_lookup(of, prop.clone());
@@ -369,6 +379,7 @@ impl Game {
                 let asker = self.stack_object_asker(&spell_group.state);
                 self.pending_optional = Some(spell_group.id);
                 self.pending_request = Some(DecisionRequest::ChooseOptional {
+                    skips_step: false,
                     seat: controller,
                     ability: spell_group.id,
                     source_name: asker.source_name,
@@ -392,6 +403,7 @@ impl Game {
             context.chosen_modes = ab.chosen_modes.clone();
             context.batch_qty = spell_group.qty.clone();
             context.granter = ab.granter;
+            context.copy_link = ab.copy_link;
             let effects = ab.effects.clone();
             self.pending_resolution = Some(PendingResolution {
                 spell: spell_group.id,
@@ -435,12 +447,13 @@ impl Game {
             spell_group.state.targets.clear();
         }
 
-        // Permanent spells enter the battlefield
+        // Permanent spells (and face-down creature spells, rule 708.2) enter the battlefield.
         let face = def.active_face(&spell_group.state).clone();
-        if face.is_permanent() {
+        if spell_group.state.face_down || face.is_permanent() {
             let controller = self.compute_characteristics(&spell_group).controller;
-            let is_aura = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
-                || face.enchant_filter.is_some();
+            let is_aura = !spell_group.state.face_down
+                && (face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Aura"))
+                    || face.enchant_filter.is_some());
 
             if is_aura {
                 let target = spell_group.state.targets.first().cloned();
@@ -531,6 +544,7 @@ impl Game {
                 self.battlefield
                     .insert(state, spell_group.qty.clone(), watched, new_gid);
             self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
+            self.follow_exile_link(spell_group.id, actual_gid);
             self.bump_characteristics_generation();
             self.apply_enters_battlefield_replacements(actual_gid, controller);
             self.push_room_entry_events(actual_gid);
@@ -700,6 +714,7 @@ impl Game {
                     self.exile.insert(state, spell_group.qty, false, new_gid);
                 } else if omen {
                     // Rule 721.3d: an Omen is shuffled into its owner's library.
+                    state.stickers.clear();
                     self.players[owner].library.push_top(Group::new(
                         new_gid,
                         spell_group.qty,
@@ -1753,6 +1768,7 @@ impl Game {
                     ordered: false,
                     x_value: None,
                     granter: context.granter,
+                    copy_link: context.copy_link,
                 });
             }
             Effect::CreateReplacement {
@@ -1865,7 +1881,12 @@ impl Game {
             Effect::PreventAllDamageFrom { duration, .. } => {
                 self.execute_prevent_all_damage_from(*duration, controller, context);
             }
-            Effect::ExileTopOfLibrary { count, player } => {
+            Effect::ExileTopOfLibrary {
+                count,
+                player,
+                face_down,
+                look,
+            } => {
                 let cnt = self
                     .eval_context_value(count, context)
                     .to_usize()
@@ -1879,12 +1900,19 @@ impl Game {
                         id
                     });
                     self.next_group_id = next_gid;
+                    let pile_id = (*face_down).then(|| self.gen_group_id().0);
                     for group in popped {
                         let new_gid = self.gen_group_id();
                         let snap_state = group.state.clone();
-                        let actual =
-                            self.exile
-                                .insert(group.state, group.qty.clone(), false, new_gid);
+                        let mut state = group.state;
+                        // Rule 406.3: no player may look at a face-down exiled card unless an
+                        // instruction lets them.
+                        state.face_down = *face_down;
+                        state.face_down_viewer = look.then_some(PlayerId(controller));
+                        state.exile_pile = pile_id;
+                        // Rule 406.6: the card is linked to the permanent that exiled it.
+                        state.exiled_with = self.new_exile_link(context);
+                        let actual = self.exile.insert(state, group.qty.clone(), false, new_gid);
                         step_res.objects.push(StepResultItem {
                             group_id: actual,
                             qty: group.qty.clone(),
@@ -1929,6 +1957,7 @@ impl Game {
                             Some((controller, exiled.id, *without_paying));
                         let asker = self.stack_group_asker(context.source);
                         self.pending_request = Some(DecisionRequest::ChooseOptional {
+                            skips_step: false,
                             seat: controller,
                             ability: exiled.id,
                             source_name: asker.source_name,
@@ -2339,6 +2368,7 @@ impl Game {
                 effects: vec![Effect::CounterUnlessPays { cost }],
                 trigger_context: None,
                 granter: None,
+                copy_link: None,
             };
             let mut state = ObjectState::new_ability(ab, PlayerId(controller));
             state.targets = vec![TargetChoice::Object(stack_object)];
@@ -2542,10 +2572,10 @@ impl Game {
                 .subtypes
                 .iter()
                 .any(|s| s.eq_ignore_ascii_case("Siege"));
-            state.protector = self
-                .protector_candidates(controller, siege)
-                .first()
-                .copied();
+            let candidates = self.protector_candidates(controller, siege);
+            if candidates.len() == 1 {
+                state.protector = Some(candidates[0]);
+            }
         }
         let is_saga = face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga"));
         if is_saga {
@@ -2728,6 +2758,7 @@ impl Game {
                 let controller = self.context_controller(context);
                 self.eval_player_stat(stat, player, controller)
             }
+            Value::LinkedExiled(prop) => self.linked_exiled_property(context, prop.clone()),
             Value::DieResult => Qty::from(context.last_die_result.unwrap_or(0)),
             Value::StoredDieSum => {
                 let source_perm = context.source_permanent();
@@ -2896,7 +2927,8 @@ impl Game {
             | Value::EventAmount
             | Value::Property { .. }
             | Value::Count(_)
-            | Value::DieResult => 0,
+            | Value::DieResult
+            | Value::LinkedExiled(_) => 0,
             Value::StoredDieSum => self
                 .battlefield
                 .find(source)
@@ -3616,6 +3648,12 @@ impl Game {
         if let Some(result) = self.answer_cast_copy(accept) {
             return result;
         }
+        if self.answer_step_skip(accept) {
+            return Ok(());
+        }
+        if self.answer_reveal_turn_up(accept) {
+            return Ok(());
+        }
         self.pending_optional = None;
         self.pending_request = None;
         self.decision_log.push(Decision::ChooseOptional { accept });
@@ -3629,6 +3667,28 @@ impl Game {
         }
         self.release_pins();
         Ok(())
+    }
+
+    fn answer_reveal_turn_up(&mut self, accept: bool) -> bool {
+        let gid = self
+            .pending_resolution
+            .as_mut()
+            .and_then(|res| res.context.pending_reveal_turn_up.take());
+        let Some(gid) = gid else {
+            return false;
+        };
+        self.pending_request = None;
+        self.decision_log.push(Decision::ChooseOptional { accept });
+        if accept {
+            self.turn_face_up(gid, &Qty::ONE, false);
+            if self.pending_request.is_some() {
+                // The answer to its "as this is turned face up" choice goes on from here.
+                return true;
+            }
+        }
+        self.continue_resolution();
+        self.release_pins();
+        true
     }
 
     /// Number of creatures `seat` attacked with this turn, looking back through the turn's

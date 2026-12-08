@@ -57,9 +57,27 @@ describe('ChoosePileDialog', () => {
 
   it('asks which card to manifest, by name', () => {
     const onChoose = vi.fn();
-    render(<ChoosePileDialog piles={[[bear], [cub]]} manifests onChoose={onChoose} />);
+    render(<ChoosePileDialog piles={[[bear], [cub]]} purpose="manifest" onChoose={onChoose} />);
     expect(screen.getByRole('dialog', { name: 'Choose a card to manifest' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Test Cub' }));
     expect(onChoose).toHaveBeenCalledWith(1);
+  });
+
+  it('numbers the face-down piles in exile and shows only the backs of their cards', () => {
+    const onChoose = vi.fn();
+    const hidden = { name: 'Face-down card', cardId: null };
+    render(
+      <ChoosePileDialog
+        piles={[[bear], [hidden, hidden], [hidden]]}
+        purpose="exileToGraveyard"
+        onChoose={onChoose}
+      />,
+    );
+    expect(screen.getByRole('dialog', { name: 'Choose a card in exile' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Choose Test Bear' })).toBeVisible();
+    const first = screen.getByRole('button', { name: 'Choose Face-down pile 1' });
+    expect(first.querySelectorAll('.card-choice-back')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Face-down pile 2' }));
+    expect(onChoose).toHaveBeenCalledWith(2);
   });
 });

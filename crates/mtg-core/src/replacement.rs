@@ -291,6 +291,23 @@ pub fn collect_active_replacement_effects(
     records
 }
 
+/// The object that granted the ability a static replacement effect comes from, when another
+/// object granted it.
+fn replacement_granter(game: &Game, rec: &ReplacementEffectRecord) -> Option<GroupId> {
+    let index = rec.id.checked_sub(STATIC_REPLACEMENT_IDS)? % 1000;
+    let group = game.battlefield.find(rec.source)?;
+    game.compute_characteristics(group)
+        .ability_granter(usize::try_from(index).ok()?)
+        .filter(|granter| *granter != rec.source)
+}
+
+fn replacement_copy_link(game: &Game, rec: &ReplacementEffectRecord) -> Option<u64> {
+    let index = rec.id.checked_sub(STATIC_REPLACEMENT_IDS)? % 1000;
+    let group = game.battlefield.find(rec.source)?;
+    game.compute_characteristics(group)
+        .ability_copy(usize::try_from(index).ok()?)
+}
+
 /// How often a replacement effect can apply to one event: once for each permanent of the pile
 /// that has it, as each of them has an effect of its own (rule 614.5). An effect about its own
 /// permanent, or one that changes nothing more the second time, applies once.
@@ -738,7 +755,9 @@ fn describe_replacement(kind: &ReplacementKind) -> String {
         ReplacementKind::CantHappen { .. } => "Something can't happen".into(),
         ReplacementKind::PayLifeExileTop { .. } => "Life is not paid".into(),
         ReplacementKind::AsTurnedFaceUp { .. } => "Counters as it is turned face up".into(),
+        ReplacementKind::AsTurnedFaceUpAttach { .. } => "Attached as it is turned face up".into(),
         ReplacementKind::RadiationGain => "Life is gained from radiation".into(),
+        ReplacementKind::SkipPart { .. } => "The step or phase is skipped".into(),
         ReplacementKind::CoinFlip { .. } => "The coin flip changes".into(),
         ReplacementKind::DieRoll { .. } => "The die roll changes".into(),
     }
@@ -850,6 +869,21 @@ pub fn apply_replacement_to_event(game: &mut Game, rec_id: u64, event: &mut Pend
                     .or_else(|| game.lki.get(*object).map(|s| s.state.owner.0))
                     .unwrap_or(0),
             };
+            // The cards a replacement effect of a permanent exiles are linked to that
+            // permanent (rules 607.2b and 614.14).
+            if *replacement_to == ZoneKind::Exile && game.battlefield.find(rec.source).is_some() {
+                let grant = replacement_granter(game, &rec);
+                let copy = replacement_copy_link(game, &rec);
+                let source = game
+                    .pin(ZoneId::Battlefield, rec.source)
+                    .unwrap_or(rec.source);
+                let link = crate::object::ExileLink {
+                    source,
+                    grant,
+                    copy,
+                };
+                game.replacement_exiles.push((*object, link));
+            }
             *to = match replacement_to {
                 ZoneKind::Exile => ZoneId::Exile,
                 ZoneKind::Battlefield => ZoneId::Battlefield,
@@ -1270,6 +1304,8 @@ impl Game {
                         state.chosen = Some(value);
                     });
                 }
+                self.note_entering_aura(object);
+                self.sync_static_copy_effects();
                 for (counter_kind, count) in counters {
                     if self.permanent_blocks_counters(object, counter_kind) {
                         continue;
@@ -1385,12 +1421,10 @@ impl Game {
                         asking: false,
                     });
                     if !permanent_spell_resolves && !enters_melded {
-                        // Stickers stay on an object that moves to a public zone, and are lost
-                        // in a hidden zone (rule 123.5).
-                        let stickers = std::mem::take(&mut group.state.stickers);
                         group.state.become_new_object();
-                        if !matches!(to, ZoneId::Hand(_) | ZoneId::Library(_)) {
-                            group.state.stickers = stickers;
+                        // Stickers are lost in a hidden zone (rule 123.5).
+                        if matches!(to, ZoneId::Hand(_) | ZoneId::Library(_)) {
+                            group.state.stickers.clear();
                         }
                     }
                     let mut landed: Option<GroupId> = None;
@@ -1503,6 +1537,9 @@ impl Game {
                     }
                     if let Some(group) = landed {
                         self.lki.record_move(object, to, group);
+                        if to == ZoneId::Exile {
+                            self.link_replaced_exile(object, &qty, group);
+                        }
                     }
                     if let Some(info) = melded_partner {
                         self.place_meld_partner(&info, meld_owner, to);
@@ -1850,7 +1887,7 @@ impl Game {
                     .map_or(0, |g| g.state.controller.0);
                 self.count_color_pairs(filter, controller, object)
             }
-            Value::ExcessDamage | Value::StickerStat(_) => Qty::ZERO,
+            Value::ExcessDamage | Value::StickerStat(_) | Value::LinkedExiled(_) => Qty::ZERO,
             Value::ChosenAmount => Qty::ZERO,
             Value::EventAmount
             | Value::Property { .. }
@@ -1909,6 +1946,7 @@ impl Game {
                     seat: controller,
                     object: gid,
                     candidates: candidates.clone(),
+                    optional: true,
                     source_name: asker.source_name,
                     text: asker.text,
                 });
@@ -1995,7 +2033,20 @@ impl Game {
             crate::decision::DecisionError::InvalidDecision("No choice is pending".into())
         })?;
         self.pending_request = None;
+        // The cards are linked to the permanent that is entering (rule 607.2b).
+        let entering = match &pending.event {
+            PendingEvent::EntersBattlefield { object, .. } => Some(*object),
+            _ => None,
+        };
         for (id, n) in wanted {
+            if let Some(source) = entering {
+                let link = crate::object::ExileLink {
+                    source,
+                    grant: None,
+                    copy: None,
+                };
+                self.replacement_exiles.push((id, link));
+            }
             self.apply_and_execute_event(PendingEvent::ZoneChange {
                 object: id,
                 from: ZoneId::Graveyard(controller),
@@ -2094,6 +2145,9 @@ impl Game {
                     seat: controller,
                     object: gid,
                     options: options.clone(),
+                    max: None,
+                    cost: false,
+                    cancellable: false,
                     source_name: asker.source_name,
                     text: asker.text,
                 });
@@ -2101,6 +2155,45 @@ impl Game {
                     event: ev,
                     exceptions: Vec::new(),
                     candidates: options,
+                    choice_options: Vec::new(),
+                    held_counters: Vec::new(),
+                    held_linked: Vec::new(),
+                });
+                return;
+            }
+        }
+
+        // "As this enters, choose a <permanent>" (rule 707.2c): its controller picks one now.
+        if let PendingEvent::EntersBattlefield {
+            as_enters_choice: Some(AsEntersChoice::Permanent { filter }),
+            chosen: None,
+            ..
+        } = &ev
+        {
+            let candidates = self.enter_copy_candidates(gid, controller, Some(filter));
+            if let [only] = candidates[..] {
+                self.record_enter_choice(&mut ev, mtg_ir::ChosenValue::Object { id: only.0 });
+                self.execute_final_event(ev);
+                return;
+            }
+            if !candidates.is_empty() {
+                let asker = self
+                    .battlefield
+                    .find(gid)
+                    .map(|g| self.enters_choose_asker(&g.state))
+                    .unwrap_or_default();
+                self.pending_request = Some(DecisionRequest::ChooseCopy {
+                    seat: controller,
+                    object: gid,
+                    candidates: candidates.clone(),
+                    optional: false,
+                    source_name: asker.source_name,
+                    text: asker.text,
+                });
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    exceptions: Vec::new(),
+                    candidates,
                     choice_options: Vec::new(),
                     held_counters: Vec::new(),
                     held_linked: Vec::new(),
@@ -2172,6 +2265,11 @@ impl Game {
             }
         }
 
+        // A battle's protector is chosen as it enters (rules 310.9a and 310.12a).
+        let Some(ev) = self.ask_entering_protector(ev, gid, controller) else {
+            return;
+        };
+
         self.execute_final_event(ev);
     }
 
@@ -2236,6 +2334,39 @@ impl Game {
             crate::decision::DecisionError::InvalidDecision("No copy choice is pending".into())
         })?;
         let mut ev = pending.event;
+        if matches!(
+            &ev,
+            PendingEvent::EntersBattlefield {
+                as_enters_choice: Some(AsEntersChoice::Permanent { .. }),
+                ..
+            }
+        ) {
+            let Some(chosen) = choice else {
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    ..pending
+                });
+                return Err(crate::decision::DecisionError::InvalidDecision(
+                    "You must choose a permanent".into(),
+                ));
+            };
+            if !pending.candidates.contains(&chosen) {
+                self.pending_enter_copy = Some(PendingEnterCopy {
+                    event: ev,
+                    ..pending
+                });
+                return Err(crate::decision::DecisionError::InvalidDecision(
+                    "That permanent cannot be chosen".into(),
+                ));
+            }
+            self.pending_request = None;
+            self.record_enter_choice(&mut ev, mtg_ir::ChosenValue::Object { id: chosen.0 });
+            self.continue_enters(ev);
+            self.after_enter_answer();
+            self.priority_player = Some(self.active_player);
+            self.consecutive_passes = 0;
+            return Ok(());
+        }
         let mut held = pending.held_counters;
         let mut held_linked = pending.held_linked;
         // The counters of this copy effect's exception are put on it unless another copy
@@ -2309,6 +2440,7 @@ impl Game {
                                 seat: controller,
                                 object,
                                 candidates: candidates.clone(),
+                                optional: true,
                                 source_name: asker.source_name,
                                 text: asker.text,
                             });
@@ -2366,6 +2498,7 @@ impl Game {
                         ordered: false,
                         x_value: None,
                         granter: None,
+                        copy_link: None,
                     });
                 }
             }

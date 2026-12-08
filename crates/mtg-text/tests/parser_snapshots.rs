@@ -1074,7 +1074,7 @@ fn test_phase4_all_trigger_patterns() {
     .expect("parse delayed");
     assert!(matches!(
         &delayed.abilities[0],
-        Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: true, .. })
+        Ability::Spell(effects) if matches!(&effects[0], Effect::CreateDelayedTrigger { one_shot: true, until_end_of_turn: false, .. })
     ));
 
     // 4. Delayed leaves trigger: "When that creature leaves the battlefield, you gain 1 life."

@@ -61,3 +61,17 @@ test "a spell cast while another is on the stack is in response and resolves fir
     then the stack has Test Dispel
     when all pass
     then seat 2 life is 20
+
+test "a player who casts during another player's turn is the one who gets priority afterward"
+    given seat 1 library: Test Mountain x3
+    and seat 2 battlefield: Test Mountain x2
+    and seat 2 hand: Test Zap x2
+    given turn 1 main1, seat 1
+    when seat 1 passes priority
+    and seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    then seat 2 is asked to priority
+    when seat 2 casts Test Zap targeting seat 1
+    and seat 2 pays automatically
+    and all pass
+    then seat 1 life is 16

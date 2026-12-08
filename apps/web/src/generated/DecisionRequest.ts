@@ -17,6 +17,7 @@ import type { ManaPool } from "./ManaPool";
 import type { NamedChoiceKind } from "./NamedChoiceKind";
 import type { OutsideCardOption } from "./OutsideCardOption";
 import type { PileCard } from "./PileCard";
+import type { PilePurpose } from "./PilePurpose";
 import type { PriorityAction } from "./PriorityAction";
 import type { Qty } from "./Qty";
 import type { ReplacementOption } from "./ReplacementOption";
@@ -120,12 +121,7 @@ modePawprints: Array<number>,
  * The mana each mode adds to the cost of the spell, as text, empty when none does
  * (rule 700.2h).
  */
-modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<PileCard>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<PileCard>>, 
-/**
- * Whether the picked card is manifested and the other one goes to the graveyard
- * (rule 701.62a), instead of a pile going to the hand.
- */
-manifests: boolean, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
+modeCosts: Array<string>, } | { "kind": "separatePiles", seat: number, cards: Array<PileCard>, } | { "kind": "chooseParty", seat: number, options: Array<GroupId>, } | { "kind": "chooseSector", seat: number, creatures: Array<[GroupId, number]>, } | { "kind": "chooseDoor", seat: number, groupId: GroupId, doors: Array<number>, unlock: boolean, } | { "kind": "choosePile", seat: number, piles: Array<Array<PileCard>>, purpose: PilePurpose, } | { "kind": "chooseX", seat: number, spellGroupId: GroupId, min: Qty, max: Qty | null, 
 /**
  * Whether the player may cancel (undo the cast or activation) instead of choosing.
  */
@@ -177,7 +173,12 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseOutsideGameCard", seat: number, cards: Array<OutsideCardOption>, } | { "kind": "revealDrawnCard", seat: number, group: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
+text: string, 
+/**
+ * The question is whether to skip the step that would begin (rule 614.10b), not
+ * whether to do part of a resolving ability.
+ */
+skipsStep: boolean, } | { "kind": "chooseOutsideGameCard", seat: number, cards: Array<OutsideCardOption>, } | { "kind": "revealDrawnCard", seat: number, group: GroupId, } | { "kind": "chooseFace", seat: number, spellGroupId: GroupId, options: Array<FaceOption>, 
 /**
  * Whether the player may cancel (undo the cast) instead of choosing.
  */
@@ -207,7 +208,7 @@ sourceName: string,
  * The rules text of the spell or ability that asks, one ability or chosen mode a line.
  * Empty when unknown.
  */
-text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseAttachment", seat: number, attachment: GroupId, options: Array<GroupId>, } | { "kind": "chooseAttackTarget", seat: number, creature: GroupId, options: Array<AttackTarget>, } | { "kind": "orderLibraryCards", seat: number, cards: Array<GroupId>, 
+text: string, } | { "kind": "chooseLegend", seat: number, name: string, options: Array<GroupId>, } | { "kind": "chooseAttachment", seat: number, attachment: GroupId, options: Array<GroupId>, optional: boolean, } | { "kind": "chooseAttackTarget", seat: number, creature: GroupId, options: Array<AttackTarget>, } | { "kind": "orderLibraryCards", seat: number, cards: Array<GroupId>, 
 /**
  * The card id of each of `cards`, so a client can show what they are.
  */
@@ -240,6 +241,10 @@ shortened: boolean, } | { "kind": "chooseCopy", seat: number,
  * The permanent that is entering.
  */
 object: GroupId, candidates: Array<GroupId>, 
+/**
+ * Whether the player may decline to choose ("you may have..." vs "choose a...").
+ */
+optional: boolean, 
 /**
  * The name of the spell, or of the source of the ability, that asks.
  */
@@ -291,6 +296,18 @@ object: GroupId,
  * The cards that can be chosen: never one that enters the battlefield with it.
  */
 options: Array<GroupId>, 
+/**
+ * The most cards that can be chosen. Any number when there is none.
+ */
+max: number | null, 
+/**
+ * The cards are a cost of the spell being cast, not part of a permanent entering.
+ */
+cost: boolean, 
+/**
+ * A cost chosen while casting can be given up with the whole cast.
+ */
+cancellable: boolean, 
 /**
  * The name of the spell, or of the source of the ability, that asks.
  */

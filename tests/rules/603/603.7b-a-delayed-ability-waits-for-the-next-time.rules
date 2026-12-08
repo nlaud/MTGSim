@@ -1,0 +1,19 @@
+rule 603.7b
+title A delayed ability with no stated duration waits for the next time, also in a later turn
+
+card "Test Filler" {0} Artifact - Token
+card "Test Lantern" {0} Instant: At the beginning of the next end step, you gain 4 life.
+
+test "made during an end step, it triggers at the end step of the following turn"
+    given seat 1 hand: Test Lantern x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 1 endstep, seat 1
+    when seat 1 casts Test Lantern
+    and all pass
+    then seat 1 life is 20
+    given turn 2 postcombatmain, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 24

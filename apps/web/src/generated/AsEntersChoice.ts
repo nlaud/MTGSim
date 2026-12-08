@@ -5,4 +5,4 @@ import type { Filter } from "./Filter";
 /**
  * What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
  */
-export type AsEntersChoice = { "kind": "color" } | { "kind": "opponent" } | { "kind": "cardType" } | { "kind": "creatureType" } | { "kind": "cardName", filter: Filter | null, } | { "kind": "characteristicOptions", options: Array<EnterCharacteristicOption>, asTurnedFaceUp: boolean, } | { "kind": "words", words: Array<string>, } | { "kind": "mayPayLife", amount: number, tappedIfUnpaid: boolean, } | { "kind": "payAnyLife" } | { "kind": "exileFromGraveyard", filter: Filter, };
+export type AsEntersChoice = { "kind": "color" } | { "kind": "opponent" } | { "kind": "cardType" } | { "kind": "creatureType" } | { "kind": "cardName", filter: Filter | null, } | { "kind": "characteristicOptions", options: Array<EnterCharacteristicOption>, asTurnedFaceUp: boolean, } | { "kind": "words", words: Array<string>, } | { "kind": "mayPayLife", amount: number, tappedIfUnpaid: boolean, } | { "kind": "payAnyLife" } | { "kind": "exileFromGraveyard", filter: Filter, } | { "kind": "permanent", filter: Filter, };

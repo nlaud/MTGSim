@@ -9,19 +9,21 @@ import type { DamageModification } from "./DamageModification";
 import type { DamageTargetFilter } from "./DamageTargetFilter";
 import type { DieRollModifier } from "./DieRollModifier";
 import type { DrawReplacementAction } from "./DrawReplacementAction";
+import type { Effect } from "./Effect";
 import type { Filter } from "./Filter";
 import type { LifeGainModification } from "./LifeGainModification";
 import type { PlayerFilter } from "./PlayerFilter";
 import type { ProhibitedEvent } from "./ProhibitedEvent";
 import type { StepPattern } from "./StepPattern";
 import type { TriggeredAbility } from "./TriggeredAbility";
+import type { TurnPart } from "./TurnPart";
 import type { Value } from "./Value";
 import type { ZoneKind } from "./ZoneKind";
 
 /**
  * Category of replacement or prevention effect (rules 614-616).
  */
-export type ReplacementKind = { "kind": "entersTapped", filter: Filter | null, } | { "kind": "entersWithCounters", filter: Filter | null, counter: CounterKind, count: Value, } | { "kind": "asTurnedFaceUp", counter: CounterKind, count: Value, } | { "kind": "asEntersChoose", choice: AsEntersChoice, } | { "kind": "entersAsCopy", filter: Filter | null, exceptions: Array<ContinuousModification>, } | { "kind": "zoneChange", filter: Filter | null, from: ZoneKind | null, to: ZoneKind, replacement_to: ZoneKind, 
+export type ReplacementKind = { "kind": "skipPart", player: PlayerFilter, part: TurnPart, optional: boolean, then: Array<Effect>, } | { "kind": "entersTapped", filter: Filter | null, } | { "kind": "entersWithCounters", filter: Filter | null, counter: CounterKind, count: Value, } | { "kind": "asTurnedFaceUp", counter: CounterKind, count: Value, } | { "kind": "asTurnedFaceUpAttach", filter: Filter | null, optional: boolean, } | { "kind": "asEntersChoose", choice: AsEntersChoice, } | { "kind": "entersAsCopy", filter: Filter | null, exceptions: Array<ContinuousModification>, } | { "kind": "zoneChange", filter: Filter | null, from: ZoneKind | null, to: ZoneKind, replacement_to: ZoneKind, 
 /**
  * A delayed triggered ability that applying the replacement creates. Its source is the
  * object with the static ability and its controller is that object's controller when

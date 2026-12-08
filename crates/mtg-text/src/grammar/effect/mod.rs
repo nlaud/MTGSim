@@ -24,6 +24,32 @@ use crate::grammar::stream::TokenStream;
 use crate::grammar::trigger::parse_triggered_line;
 use crate::tokenize::Token;
 
+/// "at the beginning of the next end step" or "of your next upkeep": the step a delayed
+/// ability waits for, and whose it is.
+fn match_next_step(
+    stream: &mut TokenStream,
+) -> Option<(mtg_ir::trigger::StepPattern, mtg_ir::trigger::PlayerFilter)> {
+    use mtg_ir::trigger::{PlayerFilter, StepPattern};
+    let cp = stream.checkpoint();
+    if ["at", "the", "beginning", "of"]
+        .iter()
+        .all(|word| stream.match_word(word))
+    {
+        if stream.match_word("the")
+            && stream.match_word("next")
+            && stream.match_word("end")
+            && stream.match_word("step")
+        {
+            return Some((StepPattern::BeginningOfEndStep, PlayerFilter::Any));
+        }
+        if stream.match_word("your") && stream.match_word("next") && stream.match_word("upkeep") {
+            return Some((StepPattern::BeginningOfUpkeep, PlayerFilter::You));
+        }
+    }
+    stream.restore(cp);
+    None
+}
+
 /// Parses one or more sentences in the stream.
 pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, ParseError> {
     let mut sentences = Vec::new();
@@ -141,6 +167,45 @@ pub fn parse_sentences(stream: &mut TokenStream) -> Result<Vec<SentenceAst>, Par
             }
         }
 
+        // Attach "If it's a <type> card, [you may] turn it face up." onto `RevealFaceDown` (rule 708.12).
+        if let Some(VerbAst::RevealFaceDown {
+            if_type, optional, ..
+        }) = sentence.verbs.last_mut()
+        {
+            let cp_rev = stream.checkpoint();
+            while stream.peek_token() == Some(&Token::Period) {
+                stream.next();
+            }
+            if stream.match_word("if")
+                && (stream.match_word("it's")
+                    || (stream.match_word("it") && stream.match_word("is")))
+                && (stream.match_word("a") || stream.match_word("an"))
+                && let Some(ct) = stream
+                    .peek_word()
+                    .and_then(|w| crate::registry::parse_card_type(&w.to_lowercase()))
+            {
+                stream.next();
+                if stream.match_word("card") {
+                    let _ = stream.match_exact_token(&Token::Comma);
+                    let is_opt = stream.match_word("you") && stream.match_word("may");
+                    if stream.match_word("turn")
+                        && stream.match_word("it")
+                        && stream.match_word("face")
+                        && stream.match_word("up")
+                    {
+                        *if_type = Some(ct);
+                        *optional = is_opt;
+                    } else {
+                        stream.restore(cp_rev);
+                    }
+                } else {
+                    stream.restore(cp_rev);
+                }
+            } else {
+                stream.restore(cp_rev);
+            }
+        }
+
         sentences.push(sentence);
     }
 
@@ -228,24 +293,13 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
     let mut where_x: Option<ValueAst> = None;
     let mut verbs = Vec::new();
 
-    // 1. Check for "At the beginning of the next end step,"
+    // 1. Check for "At the beginning of the next end step," and "of your next upkeep,"
     let cp_delayed = stream.checkpoint();
-    if stream.match_word("at")
-        && stream.match_word("the")
-        && stream.match_word("beginning")
-        && stream.match_word("of")
-        && stream.match_word("the")
-        && stream.match_word("next")
-        && stream.match_word("end")
-        && stream.match_word("step")
-    {
+    if let Some((step, whose)) = match_next_step(stream) {
         let _ = stream.match_exact_token(&Token::Comma);
         let inner_sentence = parse_sentence(stream)?;
         let ability = TriggeredAbilityAst {
-            trigger: TriggerAst::At {
-                step: mtg_ir::trigger::StepPattern::BeginningOfEndStep,
-                whose: mtg_ir::trigger::PlayerFilter::Any,
-            },
+            trigger: TriggerAst::At { step, whose },
             effects: vec![inner_sentence],
             optional: false,
             intervening_if: None,
@@ -254,7 +308,9 @@ pub fn parse_sentence(stream: &mut TokenStream) -> Result<SentenceAst, ParseErro
         verbs.push(VerbAst::CreateDelayedTrigger {
             ability: Box::new(ability),
             one_shot: true,
-            until_end_of_turn: true,
+            // It waits for the first such step that happens, in whichever turn that is
+            // (rule 614.10a).
+            until_end_of_turn: false,
         });
         return Ok(SentenceAst {
             verbs,

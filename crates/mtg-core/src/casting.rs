@@ -25,7 +25,8 @@ use mtg_ir::target::{TargetFilter, TargetSpec};
 pub(crate) enum SourceUse {
     /// Abilities whose only cost is tapping the source, which auto pay may activate.
     TapOnly,
-    /// Also abilities that sacrifice the source, which the player may activate by hand.
+    /// Also abilities that sacrifice the source or do more than add mana, which the player may
+    /// activate by hand. Only for finding out whether a cost can be paid.
     AnyManaAbility,
 }
 
@@ -634,9 +635,32 @@ impl Game {
             let is_active = seat == self.active_player;
             let stack_empty = self.stack.runs.is_empty();
 
+            // From among face-down exiled cards, only a spell with the qualities the effect
+            // names may be cast (rule 406.3b).
+            let face_down_exile = group.state.face_down
+                && group.state.may_cast_by != Some(seat)
+                && self.exile.find(group_id).is_some();
+
             let options: Vec<_> = options
                 .into_iter()
                 .filter(|opt| {
+                    if face_down_exile {
+                        let allowed = if opt.is_face_down {
+                            self.may_cast_from_face_down_exile(
+                                seat,
+                                &def.card_id,
+                                &crate::facedown::face_down_card_face(),
+                            )
+                        } else if opt.is_fused {
+                            self.may_cast_from_face_down_exile(seat, &def.card_id, &def.face)
+                        } else {
+                            let face = def.faces.get(opt.face_index).unwrap_or(&def.face);
+                            self.may_cast_from_face_down_exile(seat, &def.card_id, face)
+                        };
+                        if !allowed {
+                            return false;
+                        }
+                    }
                     if opt.is_mutate {
                         return !self
                             .get_legal_target_choices(
@@ -704,6 +728,16 @@ impl Game {
                             }
                         }
                         true
+                    } else if opt.is_face_down {
+                        // The spell has none of the card's targets or types (rule 708.2), so
+                        // only its own timing counts, which an effect that casts it ignores.
+                        let fd_face = crate::facedown::face_down_card_face();
+                        let (prohibited, flash_allowed) =
+                            self.cast_permissions(seat, &def.card_id, &fd_face);
+                        !prohibited
+                            && (self.pending_resolution.is_some()
+                                || flash_allowed
+                                || (main_phase && is_active && stack_empty))
                     } else {
                         let faces: Vec<&mtg_ir::card_face::CardFace> = if opt.is_fused {
                             def.faces.iter().collect()
@@ -757,7 +791,11 @@ impl Game {
         let chosen_face_idx = pending.face_index.unwrap_or(0);
         let is_fused = pending.is_fused;
 
-        let active_face = if is_fused && def.faces.len() >= 2 {
+        let fd_face;
+        let active_face = if pending.face_down {
+            fd_face = crate::facedown::face_down_card_face();
+            &fd_face
+        } else if is_fused && def.faces.len() >= 2 {
             &def.face
         } else {
             def.faces.get(chosen_face_idx).unwrap_or(&def.face)
@@ -883,6 +921,33 @@ impl Game {
             }
         }
 
+        // 4b. Cards of the graveyard that the player may exile as a cost.
+        if pending.exile_cost.is_none() {
+            for cost in &active_face.additional_costs {
+                if let Cost::MayExileFromGraveyard { filter, max } = cost {
+                    let options = self.exile_cost_options(seat, group_id, filter);
+                    if options.is_empty() {
+                        break;
+                    }
+                    let asker =
+                        Self::spell_asker(&def, active_face, is_fused, &pending.chosen_modes);
+                    self.pending_request = Some(DecisionRequest::ChooseGraveyardCards {
+                        seat,
+                        object: group_id,
+                        options,
+                        max: *max,
+                        cost: true,
+                        cancellable,
+                        source_name: asker.source_name,
+                        // The card keeps no text for its costs, so none is shown rather than
+                        // the text of an ability that does not ask.
+                        text: String::new(),
+                    });
+                    return Ok(());
+                }
+            }
+        }
+
         // 5. Total cost determination (Rule 601.2f)
         // A commander cast from the command zone costs more for each earlier cast (rule 903.8).
         let base_cost = Self::spell_base_cost(&def, active_face, pending)
@@ -966,6 +1031,7 @@ impl Game {
             }
             self.pending_cast = None;
             self.pending_request = None;
+            self.reveal_pending_drawn_cards(seat);
             if self.pending_resolution.is_some() {
                 self.continue_resolution();
                 self.release_pins();
@@ -1046,9 +1112,9 @@ impl Game {
         self.plan_affordable(seat, &pool, &sources, cost)
     }
 
-    /// The player's untapped mana sources whose only costs fit `usage` and whose effects only add
-    /// mana. A source that `targeted` names is marked to be tapped last, because tapping it moves
-    /// it to a new group and the target would be lost.
+    /// The player's untapped mana sources whose costs and effects fit `usage`. A source that
+    /// `targeted` names is marked to be tapped last, because tapping it moves it to a new group and
+    /// the target would be lost.
     pub(crate) fn mana_sources(
         &self,
         seat: usize,
@@ -1080,7 +1146,14 @@ impl Game {
                 if !costs_fit || !costs.contains(&Cost::Tap) {
                     continue;
                 }
-                let [Effect::AddMana { mana, .. }] = effects.as_slice() else {
+                // Auto pay leaves an ability that also does something else to the player.
+                if usage == SourceUse::TapOnly && effects.len() != 1 {
+                    continue;
+                }
+                let Some(mana) = effects.iter().find_map(|e| match e {
+                    Effect::AddMana { mana, .. } => Some(mana),
+                    _ => None,
+                }) else {
                     continue;
                 };
                 let mana = match mana {
@@ -1420,9 +1493,15 @@ impl Game {
         if cast_from_face_down_exile {
             self.create_delayed_triggers_for_face_down_cast(seat);
         }
+        let exile_cost = self
+            .pending_cast
+            .as_ref()
+            .and_then(|p| p.exile_cost.clone())
+            .unwrap_or_default();
         let new_gid = self.gen_group_id();
         self.stack
             .push_top(Group::new(new_gid, Qty::ONE, stack_state));
+        self.pay_exile_cost(seat, new_gid, &exile_cost);
         self.apply_spell_cast_static_grants(new_gid);
         self.grant_keywords_to_cast_spell(new_gid, &card_id, seat);
         if matches!(from_zone, ZoneId::Graveyard(_)) {
@@ -1574,8 +1653,8 @@ impl Game {
         if !self.has_card_def(&group.state.kind) {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        let (ability, granter_id) = self
-            .ability_with_granter(group, ability_index)
+        let (ability, granter_id, copy_link) = self
+            .ability_with_link(group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
         let Ability::Activated {
             costs,
@@ -1707,6 +1786,7 @@ impl Game {
                 | Cost::Megamorph(_)
                 | Cost::Disguise(_)
                 | Cost::ManaCostOf(_)
+                | Cost::MayExileFromGraveyard { .. }
                 | Cost::ExileSelfFromGraveyard => {}
                 Cost::DiscardCard(count) => {
                     self.pay_discard_cost(seat, count)?;
@@ -1778,6 +1858,7 @@ impl Game {
                 .map(Qty::from)
                 .or_else(|| self.pending_cast.as_ref().and_then(|p| p.x_value.clone())),
             granter,
+            copy_link,
         };
 
         if let Some(ref mut pending) = self.pending_cast {
@@ -2177,6 +2258,7 @@ impl Game {
             effects,
             trigger_context: None,
             granter: activation.granter,
+            copy_link: activation.copy_link,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(seat));
@@ -2208,6 +2290,19 @@ impl Game {
 }
 
 impl Game {
+    pub(crate) fn reveal_pending_drawn_cards(&mut self, seat: usize) {
+        let mut revealed_any = false;
+        for g in &mut self.players[seat].hand.groups {
+            if g.state.face_down {
+                g.state.face_down = false;
+                revealed_any = true;
+            }
+        }
+        if revealed_any || !self.pending_reveals.is_empty() {
+            self.offer_pending_reveal();
+        }
+    }
+
     pub(crate) fn apply_cancel_cast(&mut self) -> Result<(), DecisionError> {
         let req = self
             .pending_request

@@ -72,6 +72,10 @@ pub struct ComputedCharacteristics {
     /// Only the methods of this type change either list, so the two stay in step.
     #[serde(default)]
     pub ability_granters: Vec<Option<GroupId>>,
+    /// For each ability in `abilities` (by index), the copy effect id that created it (rule 707.7).
+    #[serde(default)]
+    #[ts(skip)]
+    pub ability_copies: Vec<Option<u64>>,
     pub power: Option<i32>,
     pub toughness: Option<i32>,
     /// The power and toughness as the setting effects left them, before the modifying effects
@@ -139,15 +143,32 @@ impl ComputedCharacteristics {
         self.ability_granters.get(index).copied().flatten()
     }
 
+    /// The copy effect id that gave the ability at `index`, if a copy effect did (rule 707.7).
+    pub fn ability_copy(&self, index: usize) -> Option<u64> {
+        self.ability_copies.get(index).copied().flatten()
+    }
+
     /// Adds an ability that `granter` gave to the object.
     pub fn push_ability(&mut self, ability: Ability, granter: Option<GroupId>) {
         self.abilities.push(ability);
         self.ability_granters.push(granter);
+        self.ability_copies.push(None);
     }
 
     /// Replaces all abilities, as a copy effect does.
     pub fn set_abilities(&mut self, abilities: Vec<Ability>, granter: Option<GroupId>) {
+        self.set_abilities_with_copy(abilities, granter, None);
+    }
+
+    /// Replaces all abilities with those from a copy effect (rule 707.7).
+    pub fn set_abilities_with_copy(
+        &mut self,
+        abilities: Vec<Ability>,
+        granter: Option<GroupId>,
+        copy: Option<u64>,
+    ) {
         self.ability_granters = vec![granter; abilities.len()];
+        self.ability_copies = vec![copy; abilities.len()];
         self.abilities = abilities;
     }
 
@@ -157,6 +178,8 @@ impl ComputedCharacteristics {
         self.ability_granters
             .retain(|_| kept.next().unwrap_or(true));
         let mut kept = self.abilities.iter().map(&keep);
+        self.ability_copies.retain(|_| kept.next().unwrap_or(true));
+        let mut kept = self.abilities.iter().map(&keep);
         self.ability_stamps.retain(|_| kept.next().unwrap_or(true));
         self.abilities.retain(keep);
     }
@@ -165,6 +188,7 @@ impl ComputedCharacteristics {
     pub fn clear_abilities(&mut self) {
         self.abilities.clear();
         self.ability_granters.clear();
+        self.ability_copies.clear();
     }
 
     /// Initial base characteristics of an object before applying layers (Layer 1 / Copiable values).
@@ -181,6 +205,7 @@ impl ComputedCharacteristics {
                 component.merged = Vec::new();
                 let other = Self::from_top_component(&component, catalog);
                 chars.ability_granters.extend(other.ability_granters);
+                chars.ability_copies.extend(other.ability_copies);
                 chars.abilities.extend(other.abilities);
                 for kw in other.keywords {
                     if !chars.keywords.contains(&kw) {
@@ -215,6 +240,7 @@ impl ComputedCharacteristics {
                     Vec::new()
                 },
                 ability_granters: Vec::new(),
+                ability_copies: Vec::new(),
                 power: Some(2),
                 toughness: Some(2),
                 base_power: None,
@@ -352,6 +378,7 @@ impl ComputedCharacteristics {
                     }
 
                     let ability_granters = vec![None; abilities.len()];
+                    let ability_copies = vec![None; abilities.len()];
                     Self {
                         name: def.active_name(state).to_string(),
                         interchangeable_key: def.interchangeable_key.clone(),
@@ -363,6 +390,7 @@ impl ComputedCharacteristics {
                         keywords,
                         abilities,
                         ability_granters,
+                        ability_copies,
                         power,
                         toughness,
                         base_power: None,
@@ -420,6 +448,7 @@ impl ComputedCharacteristics {
                 }
                 // The names in a token's abilities mean the object that made it (rule 201.5a).
                 let ability_granters = vec![token.granter; abilities.len()];
+                let ability_copies = vec![None; abilities.len()];
                 Self {
                     name: token.name.clone(),
                     interchangeable_key: token.interchangeable_key.clone(),
@@ -431,6 +460,7 @@ impl ComputedCharacteristics {
                     keywords,
                     abilities,
                     ability_granters,
+                    ability_copies,
                     power: token.power,
                     toughness: token.toughness,
                     base_power: None,
@@ -468,6 +498,7 @@ impl ComputedCharacteristics {
                 keywords: Vec::new(),
                 abilities: Vec::new(),
                 ability_granters: Vec::new(),
+                ability_copies: Vec::new(),
                 power: None,
                 toughness: None,
                 base_power: None,
@@ -508,6 +539,7 @@ impl ComputedCharacteristics {
             keywords: Vec::new(),
             abilities: Vec::new(),
             ability_granters: Vec::new(),
+            ability_copies: Vec::new(),
             power: None,
             toughness: None,
             base_power: None,

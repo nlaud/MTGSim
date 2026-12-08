@@ -385,6 +385,7 @@ pub fn render_value(v: &Value) -> String {
         Value::GreatestPower(f) => format!("greatest power among {}", render_filter(f)),
         Value::OtherSpellsCastThisTurn => "foreach other spell cast this turn".into(),
         Value::ChosenAmount => "the life paid as it entered".into(),
+        Value::LinkedExiled(prop) => format!("the exiled card's {prop:?}"),
         Value::CreaturesAttackedThisTurn => {
             "the number of creatures you attacked with this turn".into()
         }
@@ -609,10 +610,17 @@ pub fn render_effect(e: &Effect) -> String {
             render_value(amount),
             render_target_spec(target)
         ),
-        Effect::ExileTopOfLibrary { count, player } => format!(
-            "exile the top {} cards of {}'s library",
+        Effect::ExileTopOfLibrary {
+            count,
+            player,
+            face_down,
+            look,
+        } => format!(
+            "exile the top {} cards of {}'s library{}{}",
             render_value(count),
-            render_player(player)
+            render_player(player),
+            if *face_down { " face down" } else { "" },
+            if *look { " and look at them" } else { "" }
         ),
         Effect::MayCastResult { without_paying, .. } => {
             if *without_paying {
@@ -1113,6 +1121,19 @@ pub fn render_effect(e: &Effect) -> String {
                 ""
             }
         ),
+        Effect::CastExiled {
+            transformed,
+            without_paying,
+            ..
+        } => format!(
+            "cast it{}{}",
+            if *transformed { " transformed" } else { "" },
+            if *without_paying {
+                " without paying its mana cost"
+            } else {
+                ""
+            }
+        ),
         Effect::Flip { target } => format!("flip {}", render_affected(target)),
         Effect::Meld { partner, into } => format!("exile this and {partner}, then meld them into {into}"),
         Effect::BecomeSolved => "this case becomes solved".into(),
@@ -1193,6 +1214,23 @@ pub fn render_effect(e: &Effect) -> String {
         },
         Effect::TurnFaceDown { target } => format!("turn {} face down", render_affected(target)),
         Effect::TurnFaceUp { target } => format!("turn {} face up", render_affected(target)),
+        Effect::RevealFaceDown {
+            target,
+            if_type,
+            optional,
+        } => match if_type {
+            Some(ct) => format!(
+                "reveal {}. If it's a {} card, {}turn it face up",
+                render_affected(target),
+                format!("{ct:?}").to_lowercase(),
+                if *optional { "you may " } else { "" }
+            ),
+            None => format!("reveal {}", render_affected(target)),
+        },
+        Effect::PutExiledToGraveyard { owner } => format!(
+            "put a card {} owns from exile into its owner's graveyard",
+            render_player_filter(owner)
+        ),
         Effect::EachPlayerChoosesParty => {
             "each player chooses a party from among creatures they control, then sacrifices the rest".to_string()
         }
@@ -1423,9 +1461,6 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::MayCastFromLibraryTop => {
             "you may cast spells from the top of your library".into()
         }
-        ContinuousModification::MayCastFromGraveyard(t) => {
-            format!("you may cast {t:?} cards from your graveyard")
-        }
         ContinuousModification::AttacksEachCombatIfAble => "attacks each combat if able".into(),
         ContinuousModification::CostReduction(mc) => {
             format!("costs {} less to cast", render_mana(mc))
@@ -1464,6 +1499,7 @@ fn render_modification(m: &ContinuousModification) -> String {
             "be cast from the graveyard".to_string()
         }
         ContinuousModification::SetName(name) => format!("be named {name}"),
+        ContinuousModification::AddNameWord { word, .. } => format!("have {word} in its name"),
         ContinuousModification::SpellsCastGainKeyword(k) => {
             format!("have {} as they are cast", k.name())
         }
@@ -1474,6 +1510,7 @@ fn render_modification(m: &ContinuousModification) -> String {
         ContinuousModification::FullTextOfTopGraveyardCreature => {
             "have the full text of the creature card on top of your graveyard".into()
         }
+        ContinuousModification::CopyChosenObject => "be a copy of the chosen object".into(),
         ContinuousModification::CantCastSpells(_) => "can't cast".into(),
         ContinuousModification::CastAsThoughFlash => "may be cast as though it had flash".into(),
         ContinuousModification::CastOnlyDuring(_) => "can be cast only at some times".into(),
@@ -1514,6 +1551,11 @@ fn render_cost(c: &Cost) -> String {
         Cost::SacrificeSelf => "sacrifice ~".into(),
         Cost::SacrificeGranter => "sacrifice ~granter".into(),
         Cost::ExileSelfFromGraveyard => "exile ~ from your graveyard".into(),
+        Cost::MayExileFromGraveyard { filter, max } => format!(
+            "you may exile {} {} from your graveyard",
+            max.map_or("any number of".into(), |n| format!("up to {n}")),
+            render_filter(filter)
+        ),
         Cost::Sacrifice { filter, count } => {
             format!(
                 "sacrifice {} {}",
@@ -1618,6 +1660,10 @@ fn render_condition(c: &Condition) -> String {
             format!("this is the {n}th time this ability has resolved this turn")
         }
         Condition::SourceInZone(zone) => format!("that is in {}", render_zone(*zone)),
+        Condition::SourceNotInZones(zones) => {
+            let names: Vec<_> = zones.iter().copied().map(render_zone).collect();
+            format!("that is in any zone other than {}", names.join(" or "))
+        }
     }
 }
 
@@ -2027,6 +2073,18 @@ fn render_replacement(r: &ReplacementEffect) -> String {
         .map(|c| format!("if {} ", render_condition(c)))
         .unwrap_or_default();
     let body = match &r.kind {
+        ReplacementKind::SkipPart {
+            player,
+            part,
+            optional,
+            then,
+        } => format!(
+            "{player:?} {} skip the {part:?} part{}",
+            if *optional { "may" } else { "must" },
+            then.iter()
+                .map(|e| format!(", then {}", render_effect(e)))
+                .collect::<String>()
+        ),
         ReplacementKind::EntersTapped { filter } => format!("{} enters tapped", subject(filter)),
         ReplacementKind::EntersWithCounters {
             filter,
@@ -2042,6 +2100,11 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             "as ~ is turned face up put {} {} counter on it",
             render_value(count),
             counter_word(*counter)
+        ),
+        ReplacementKind::AsTurnedFaceUpAttach { filter, optional } => format!(
+            "as ~ is turned face up{} attach it to {}",
+            if *optional { " you may" } else { "" },
+            subject(filter)
         ),
         ReplacementKind::AsEntersChoose { choice } => format!(
             "as ~ enters choose {}",
@@ -2061,6 +2124,7 @@ fn render_replacement(r: &ReplacementEffect) -> String {
                     .join(" or "),
                 AsEntersChoice::ExileFromGraveyard { filter } =>
                     format!("exile {} from graveyard", render_filter(filter)),
+                AsEntersChoice::Permanent { filter } => format!("a {}", render_filter(filter)),
                 AsEntersChoice::Words { words } => words.join(" or "),
                 AsEntersChoice::MayPayLife { amount, .. } => format!("pay {amount} life"),
                 AsEntersChoice::PayAnyLife => "pay any amount of life".to_string(),

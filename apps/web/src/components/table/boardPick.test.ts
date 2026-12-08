@@ -45,10 +45,18 @@ describe('boardPickOf', () => {
         seat: 0,
         object: 3,
         candidates: [1, 2],
+        optional: true,
         sourceName: '',
         text: '',
       }),
-    ).toEqual({ kind: 'copy', candidates: [1, 2] });
+    ).toEqual({ kind: 'copy', candidates: [1, 2], optional: true });
+    const copyPick = { kind: 'copy' as const, candidates: [1, 2], optional: true };
+    expect(pickStatus(copyPick, new Map(), 'Test Shifter')).toBe(
+      'Choose a permanent for Test Shifter to copy',
+    );
+    expect(pickStatus({ ...copyPick, optional: false }, new Map(), 'Test Likeness')).toBe(
+      'Choose a permanent for Test Likeness',
+    );
     expect(boardPickOf({ kind: 'chooseLegend', seat: 0, name: 'Hero', options: [4, 5] })).toEqual({
       kind: 'legend',
       candidates: [4, 5],
@@ -59,11 +67,23 @@ describe('boardPickOf', () => {
       seat: 0,
       attachment: 9,
       options: [4, 5],
+      optional: false,
     });
     expect(attachmentPick).toEqual({
       kind: 'attachment',
       candidates: [4, 5],
+      optional: false,
     });
+    // An Aura turned face up that may attach can also be left unattached (rule 303.4k).
+    expect(
+      boardPickOf({
+        kind: 'chooseAttachment',
+        seat: 0,
+        attachment: 9,
+        options: [4],
+        optional: true,
+      }),
+    ).toEqual({ kind: 'attachment', candidates: [4], optional: true });
     if (!attachmentPick) throw new Error('no pick');
     expect(pickStatus(attachmentPick, new Map())).toBe('Choose what the Aura enchants');
     const attackPick = boardPickOf({

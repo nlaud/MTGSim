@@ -1,0 +1,21 @@
+rule 613.7f
+title A permanent receives a new timestamp as it turns face up or face down
+
+card "Test Forest" Land - Forest
+card "Test Island" Land - Island
+card "Test Watcher" {2} Creature - Spirit 2/2: Morph {1}{G}\nCreatures have base power and toughness 5/5.
+card "Test Smallness" {0} Enchantment: Creatures have base power and toughness 1/1.
+card "Test Bear" {0} Creature - Bear 3/3
+
+test "turned face up, its own effect is newer than one that arrived while it was face down"
+    given seat 1 battlefield: Test Forest x5, Test Bear x1
+    and seat 1 hand: Test Watcher x1, Test Smallness x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Watcher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Smallness
+    and all pass
+    then Test Bear is 1/1
+    when seat 1 turns Test Watcher face up
+    then Test Bear is 5/5

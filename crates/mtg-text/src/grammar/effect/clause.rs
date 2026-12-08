@@ -419,9 +419,14 @@ pub fn parse_verb_clause_for(
                     SubjectAst::You
                 };
                 if stream.match_word("library") {
+                    let face_down = crate::grammar::effect::exile_link::match_face_down(stream);
+                    let look =
+                        face_down && crate::grammar::effect::exile_link::match_and_look(stream);
                     return Ok(VerbAst::ExileTopOfLibrary {
                         count,
                         player: target_player,
+                        face_down,
+                        look,
                     });
                 }
             }
@@ -1118,6 +1123,21 @@ pub fn parse_verb_clause_for(
         stream.restore(cp_reveal);
     }
 
+    // "reveal <target>" (rule 708.12: optionally followed by ". If it's a <type> card, [you may] turn it face up.")
+    {
+        let cp_reveal_target = stream.checkpoint();
+        if stream.match_word("reveal")
+            && let Ok(target) = parse_noun_phrase(stream)
+        {
+            return Ok(VerbAst::RevealFaceDown {
+                target,
+                if_type: None,
+                optional: false,
+            });
+        }
+        stream.restore(cp_reveal_target);
+    }
+
     // "put the top [N] card[s] of your library into your hand" (rule 121.5)
     let cp_put_top = stream.checkpoint();
     if (stream.match_word("put") || stream.match_word("puts")) && stream.match_word("the") {
@@ -1346,6 +1366,30 @@ pub fn parse_verb_clause_for(
             return Ok(verb);
         }
         stream.restore(cp);
+        let cp_exile_gy = stream.checkpoint();
+        if (stream.match_word("a") || stream.match_word("one"))
+            && stream.match_word("card")
+            && let Some(owner) = if stream.match_word("an") && stream.match_word("opponent") {
+                Some(mtg_ir::trigger::PlayerFilter::Opponent)
+            } else if stream.match_word("a") && stream.match_word("player") {
+                Some(mtg_ir::trigger::PlayerFilter::Any)
+            } else if stream.match_word("you") {
+                Some(mtg_ir::trigger::PlayerFilter::You)
+            } else {
+                None
+            }
+            && (stream.match_word("owns") || stream.match_word("own"))
+            && stream.match_word("from")
+            && stream.match_word("exile")
+            && stream.match_word("into")
+            && ((stream.match_word("that") && stream.match_word("player's"))
+                || (stream.match_word("its") && stream.match_word("owner's"))
+                || stream.match_word("your"))
+            && stream.match_word("graveyard")
+        {
+            return Ok(VerbAst::PutExiledToGraveyard { owner });
+        }
+        stream.restore(cp_exile_gy);
         let cp_top = stream.checkpoint();
         if stream.match_word("the")
             && stream.match_word("top")
@@ -1586,21 +1630,30 @@ pub fn parse_verb_clause_for(
             {
                 return parse_pump_and_keywords(stream, np, cp);
             }
-            // "target creature loses all abilities until end of turn" (rule 113.10)
+            // "target creature loses all abilities until end of turn" and "loses <keyword>
+            // until end of turn" (rule 113.10)
             let cp_lose = stream.checkpoint();
-            if (stream.match_word("loses") || stream.match_word("lose"))
-                && stream.match_word("all")
-                && stream.match_word("abilities")
-                && stream.match_word("until")
-                && stream.match_word("end")
-                && stream.match_word("of")
-                && stream.match_word("turn")
-            {
-                return Ok(VerbAst::Restrict {
-                    target: np,
-                    modifications: vec![ContinuousModificationAst::LoseAllAbilities],
-                    duration: DurationAst::UntilEndOfTurn,
-                });
+            if stream.match_word("loses") || stream.match_word("lose") {
+                let cp_what = stream.checkpoint();
+                let lost = if stream.match_word("all") && stream.match_word("abilities") {
+                    Some(ContinuousModificationAst::LoseAllAbilities)
+                } else {
+                    stream.restore(cp_what);
+                    crate::grammar::effect::pump::try_parse_next_keyword(stream)
+                        .map(ContinuousModificationAst::RemoveKeyword)
+                };
+                if let Some(modification) = lost
+                    && stream.match_word("until")
+                    && stream.match_word("end")
+                    && stream.match_word("of")
+                    && stream.match_word("turn")
+                {
+                    return Ok(VerbAst::Restrict {
+                        target: np,
+                        modifications: vec![modification],
+                        duration: DurationAst::UntilEndOfTurn,
+                    });
+                }
             }
             stream.restore(cp_lose);
             // "target creature becomes red until end of turn" (rule 105.3)

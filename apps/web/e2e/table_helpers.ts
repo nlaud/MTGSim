@@ -123,6 +123,13 @@ export const CARD = {
   forest: 18,
   unsupportedLand: 91,
   notLegal: 92,
+  veil: 560,
+  spyglass: 561,
+  ghast: 562,
+  abstinence: 563,
+  strongbox: 564,
+  recycler: 565,
+  likeness: 566,
 } as const;
 
 /** The printing id of a table card: `CARD.clone` gives ab1e0000-0000-0000-0000-000000000058. */

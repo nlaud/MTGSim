@@ -316,7 +316,7 @@ pub enum ScenarioCmd {
     KeepLegend(usize),
     /// The permanent an Aura that entered without being cast enchants, as
     /// `enchants seat 1 "Name"`.
-    ChooseAttachment(usize, String),
+    ChooseAttachment(Option<(usize, String)>),
     /// What a creature put onto the battlefield attacking attacks: a seat, or a planeswalker or
     /// battle of that seat, as `chooses to attack seat 2 "Name"`.
     ChooseAttackTarget(usize, Option<String>),

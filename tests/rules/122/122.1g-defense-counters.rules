@@ -1,12 +1,12 @@
 rule 122.1g
-title The defense counters on a battle are its defense and a battle with none goes to the graveyard
+title The defense counters on a battle are its defense and a battle with none leaves the battlefield
 
 card "Test Mountain" Land - Mountain
 card "Test Zap" {R} Instant: ~ deals 3 damage to any target.
 card "Test Siege" {3}{R} Battle - Siege defense 3
 card "Test Fort" {3}{R} Battle - Fortress defense 3
 
-test "a Siege with no defense counters left goes to its owner's graveyard"
+test "a Siege with no defense counters left is exiled by its own ability"
     given seat 1 battlefield: Test Mountain x1
     and seat 1 hand: Test Zap x1
     and seat 2 battlefield: Test Siege x1
@@ -14,7 +14,7 @@ test "a Siege with no defense counters left goes to its owner's graveyard"
     when seat 1 casts Test Zap targeting seat 2 "Test Siege"
     and seat 1 pays automatically
     and all pass
-    then seat 2 graveyard has Test Siege x1
+    then seat 2 exile has Test Siege x1
     and seat 2 battlefield is empty
 
 test "a battle of another kind with no defense counters left goes to its owner's graveyard too"

@@ -632,6 +632,7 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         "pays the cost" => Some(ScenarioCmd::ChoosePay(true)),
         "declines to pay the cost" => Some(ScenarioCmd::ChoosePay(false)),
         "declines to copy" => Some(ScenarioCmd::ChooseCopy(None)),
+        "declines to enchant" => Some(ScenarioCmd::ChooseAttachment(None)),
         "puts the commander into the command zone" => Some(ScenarioCmd::ChooseCommandZone(true)),
         "leaves the commander where it is" => Some(ScenarioCmd::ChooseCommandZone(false)),
         "takes the companion" => Some(ScenarioCmd::TakeCompanion),
@@ -782,7 +783,9 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     } else if let Some(text) = with_text("enchants ") {
         let (targets, _) = parse_cast_args(&format!("target {text}"))?;
         match targets.into_iter().next() {
-            Some(TargetArg::Object { seat, name }) => ScenarioCmd::ChooseAttachment(seat, name),
+            Some(TargetArg::Object { seat, name }) => {
+                ScenarioCmd::ChooseAttachment(Some((seat, name)))
+            }
             _ => return Err(anyhow!("Expected `enchants seat N \"Name\"`")),
         }
     } else if let Some(text) = with_text("chooses to attack ") {
@@ -1586,7 +1589,7 @@ fn handle_step_error(
     let board_state = dump_board_state(game);
 
     Ok(TestStatus::Failed {
-        error: err.to_string(),
+        error: format!("{err:#}"),
         line_num: step.line_num,
         step_text: step.raw_text.clone(),
         side_by_side,
@@ -1692,6 +1695,15 @@ pub fn run_rules_suite(rules_dir: &Path, prefix_filter: Option<&str>) -> Result<
     for file_path in files {
         let file_name = file_path.file_name().unwrap().to_string_lossy().to_string();
 
+        // The prefix is checked before any test runs, so one rule can be run on its own.
+        if let Some(prefix) = prefix_filter
+            && !file_name.starts_with(prefix)
+            && let Ok(parsed) = parse_rules_file(&file_path)
+            && !parsed.rules.iter().any(|r| r.starts_with(prefix))
+        {
+            continue;
+        }
+
         let file_res = match run_rules_file(&file_path) {
             Ok(res) => res,
             Err(e) => {
@@ -1703,14 +1715,6 @@ pub fn run_rules_suite(rules_dir: &Path, prefix_filter: Option<&str>) -> Result<
                 continue;
             }
         };
-
-        if let Some(prefix) = prefix_filter {
-            let matches_prefix = file_res.rules.iter().any(|r| r.starts_with(prefix))
-                || file_name.starts_with(prefix);
-            if !matches_prefix {
-                continue;
-            }
-        }
 
         result.files_run += 1;
 

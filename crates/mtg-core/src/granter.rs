@@ -21,12 +21,15 @@ pub struct Granter {
     pub zone: ZoneId,
 }
 
-/// Whether anything in a granted ability names the object that granted it.
+/// Whether a granted ability must know the object that granted it: it names that object, or it
+/// exiles cards or refers to exiled cards, and is then linked only to abilities of the same grant
+/// (rule 607.5).
 ///
 /// The check reads the debug form, so that it holds for every IR node that can hold such a
 /// reference, including ones added later. A false match only keeps an object in a group of its own.
 pub(crate) fn names_granter(ability: &impl std::fmt::Debug) -> bool {
-    format!("{ability:?}").contains("Granter")
+    let text = format!("{ability:?}");
+    text.contains("Granter") || text.contains("Exile")
 }
 
 impl Game {
@@ -160,14 +163,19 @@ impl Game {
         ids
     }
 
-    /// The abilities of a permanent with the granting object of each.
-    pub(crate) fn ability_with_granter(
+    /// The ability at `index` with its granter (rule 201.5a) and copy effect id (rule 707.7).
+    pub(crate) fn ability_with_link(
         &self,
         group: &Group,
         index: usize,
-    ) -> Option<(Ability, Option<GroupId>)> {
+    ) -> Option<(Ability, Option<GroupId>, Option<u64>)> {
         let chars = self.compute_characteristics(group);
         let granter = chars.ability_granter(index);
-        chars.abilities.into_iter().nth(index).map(|a| (a, granter))
+        let copy = chars.ability_copy(index);
+        chars
+            .abilities
+            .into_iter()
+            .nth(index)
+            .map(|a| (a, granter, copy))
     }
 }

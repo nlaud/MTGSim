@@ -187,6 +187,7 @@ impl Game {
             ordered: false,
             x_value: None,
             granter: None,
+            copy_link: None,
         });
     }
 

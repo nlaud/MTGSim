@@ -40,6 +40,12 @@ describe('the art of a copy', () => {
     expect(getGroupCardInfo(copyView(undefined), cache).name).toBe('Test Clone');
   });
 
+  it('shows the name the game says a permanent has now', () => {
+    const card = copyView({ kind: 'card', value: { oracleId: 'bear', face: 0 } });
+    card.state.currentName = 'Test Bear the Renamed';
+    expect(getGroupCardInfo(card, cache).name).toBe('Test Bear the Renamed');
+  });
+
   it('shows the art of the latest copied object when the view changes to another copy', () => {
     const second = copyView({ kind: 'card', value: { oracleId: 'wolf', face: 1 } });
     const info = getGroupCardInfo(second, cache);
@@ -124,6 +130,13 @@ function tokenGroup(token: TokenDef, qty = '1') {
 
 describe('the art of a token copy', () => {
   const bearArt = { kind: 'card', value: { oracleId: 'bear', face: 0 } } as const;
+
+  it('shows the name a token has now when an effect made it a copy', () => {
+    const view = tokenGroup(tokenDef());
+    expect(getGroupCardInfo(view, cache).name).toBe('Test Bear');
+    view.state.currentName = 'Test Wolf';
+    expect(getGroupCardInfo(view, cache).name).toBe('Test Wolf');
+  });
 
   it('shows the copied art when the game sends a null art source for the token', () => {
     // The game says nothing extra for a token copy, which an older server wrote as null.

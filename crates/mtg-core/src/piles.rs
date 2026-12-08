@@ -19,6 +19,19 @@ pub struct PileCard {
     pub card_id: Option<String>,
 }
 
+/// What happens to the pile a player picks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub enum PilePurpose {
+    /// Its cards go to the hand and the other pile goes to the graveyard (rule 700.3).
+    Hand,
+    /// Its one card is manifested and the other one goes to the graveyard (rule 701.62a).
+    Manifest,
+    /// One card of it, picked at random, goes from exile to its owner's graveyard (rule 406.4).
+    ExileToGraveyard,
+}
+
 /// The cards of a pile effect while its players decide (rules 700.3, 700.3b, 700.3c).
 /// The cards stay in the library until the piles are put where the effect says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +150,7 @@ impl Game {
         self.pending_request = Some(DecisionRequest::ChoosePile {
             seat: picker,
             piles: vec![first, second],
-            manifests: false,
+            purpose: PilePurpose::Hand,
         });
         Ok(())
     }
@@ -152,6 +165,31 @@ impl Game {
             return Err(DecisionError::InvalidDecision(
                 "Not choosing a pile".to_string(),
             ));
+        }
+        let exile_pile_count = self
+            .pending_resolution
+            .as_ref()
+            .map(|r| r.context.pending_exile_piles.len())
+            .unwrap_or(0);
+        if exile_pile_count > 0 {
+            if pile >= exile_pile_count {
+                return Err(DecisionError::InvalidDecision(
+                    "Chosen pile index out of range".to_string(),
+                ));
+            }
+            let Some(mut res) = self.pending_resolution.take() else {
+                return Err(DecisionError::InvalidDecision(
+                    "No effect is waiting for piles".to_string(),
+                ));
+            };
+            self.decision_log.push(Decision::ChoosePile { pile });
+            self.pending_request = None;
+            let exile_piles = std::mem::take(&mut res.context.pending_exile_piles);
+            self.put_random_exiled_from_pile(&exile_piles[pile]);
+            self.pending_resolution = Some(res);
+            self.continue_resolution();
+            self.release_pins();
+            return Ok(());
         }
         if pile > 1 {
             return Err(DecisionError::InvalidDecision(

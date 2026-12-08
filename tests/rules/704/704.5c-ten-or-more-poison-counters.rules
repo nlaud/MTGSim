@@ -1,0 +1,34 @@
+rule 704.5c
+title A player with ten or more poison counters loses the game as a state-based action
+
+card "Test Swamp" Land - Swamp
+card "Test Bite" {B} Instant: Target player gets 9 poison counters.
+card "Test Drop" {B} Instant: Target player gets 1 poison counter.
+card "Test Plagues" {B} Sorcery: Each player gets 10 poison counters.
+
+test "nine poison counters keep a player alive, and the tenth ends the game"
+    given seat 1 battlefield: Test Swamp x2
+    and seat 1 hand: Test Bite x1, Test Drop x1
+    and seat 2 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Bite targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has 9 poison counters
+    and seat 2 life is 20
+    and the game is not over
+    when seat 1 casts Test Drop targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 has 10 poison counters
+    and seat 2 has lost
+    and the game is over and seat 1 won
+
+test "if both players reach ten poison counters together, the game is a draw"
+    given seat 1 battlefield: Test Swamp x1
+    and seat 1 hand: Test Plagues x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Plagues
+    and seat 1 pays automatically
+    and all pass
+    then the game is a draw

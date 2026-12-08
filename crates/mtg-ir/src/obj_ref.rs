@@ -293,6 +293,9 @@ pub enum Value {
     /// The amount the source paid as it entered, as in "the life paid as it entered"
     /// (rule 607.2g).
     ChosenAmount,
+    /// A property of "the exiled card": the cards linked to this ability, summed when there are
+    /// several (rule 607.3).
+    LinkedExiled(ObjProperty),
     /// A number the game keeps about a player: devotion, party size, crimes and the like. When
     /// several players match, the greatest number counts.
     PlayerStat {

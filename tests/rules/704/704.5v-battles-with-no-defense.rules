@@ -1,9 +1,9 @@
 rule 704.5v
 rule 704.5w
-title A battle with no defense counters is put into its owner's graveyard
+title A battle with no defense counters is put into its owner's graveyard, but a Siege waits for its ability
 
 card "Test Smite" {R} Instant: Deals 3 damage to target battle.
-card "Test Fort" {2}{R} Battle - Siege defense 3: When this battle is defeated, you gain 4 life.
+card "Test Fort" {2}{R} Battle - Siege defense 3
 card "Test Raid" {2}{R} Battle - Raid defense 3
 card "Test Mountain" Land - Mountain
 
@@ -30,5 +30,5 @@ test "a Siege battle waits while an ability it started is on the stack"
     then the stack has Test Fort
     and seat 1 battlefield has Test Fort x1
     when all pass
-    then seat 1 life is 24
-    and seat 1 graveyard has Test Fort x1
+    then seat 1 exile has Test Fort x1
+    and seat 1 graveyard has Test Fort x0

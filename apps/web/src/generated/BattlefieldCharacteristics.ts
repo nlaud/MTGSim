@@ -18,6 +18,10 @@ export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<Ca
  */
 endEffectCost?: ManaCost, 
 /**
+ * The name the permanent has now, when it is not the printed one.
+ */
+currentName?: string, 
+/**
  * What the permanent chose, such as a color or a card name, for its other abilities
  * (rule 607.2d).
  */

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { PileCard } from '../../generated/PileCard';
+import type { PilePurpose } from '../../generated/PilePurpose';
 import { CardChoice, CardFace } from './CardChoice';
 import { cardPicture } from './cardPicture';
 import { firstPileIndices, partitionPileCards, togglePileCard } from './piles';
@@ -90,36 +91,66 @@ export function SeparatePilesDialog({
 }
 
 interface ChoosePileDialogProps {
-  /** The two piles of cards (rule 700.3). */
   piles: PileCard[][];
   cardCache?: Record<string, CardDetail>;
-  /** The chosen card is manifested, instead of a pile going to the hand (rule 701.62a). */
-  manifests?: boolean;
+  /** What happens to the chosen pile. */
+  purpose?: PilePurpose;
   onChoose: (pile: number) => void;
 }
 
+const PILE_TEXT: Record<PilePurpose, { title: string; subtitle: string }> = {
+  hand: {
+    title: 'Choose a pile',
+    subtitle: 'Click a pile. Its cards go to the hand and the other pile goes to the graveyard.',
+  },
+  manifest: {
+    title: 'Choose a card to manifest',
+    subtitle:
+      'Click the card to put onto the battlefield face down. The other goes to your graveyard.',
+  },
+  exileToGraveyard: {
+    title: 'Choose a card in exile',
+    subtitle:
+      "Click a card to put it into its owner's graveyard. A face-down pile gives one of its cards at random.",
+  },
+};
+
+/** Whether it is a card in exile that the player who picks may not look at (rule 406.4). */
+function isHidden(card: PileCard | undefined, purpose: PilePurpose): boolean {
+  return purpose === 'exileToGraveyard' && card?.cardId === null;
+}
+
+/** What each pile is called. Face-down piles look alike, so they get numbers. */
+function pileLabels(piles: PileCard[][], purpose: PilePurpose): string[] {
+  if (purpose === 'hand') return piles.map((_, index) => `Pile ${(index + 1).toString()}`);
+  let hidden = 0;
+  return piles.map((cards) => {
+    if (!isHidden(cards[0], purpose)) return cards[0]?.name ?? 'Card';
+    hidden += 1;
+    return `Face-down pile ${hidden.toString()}`;
+  });
+}
+
 /**
- * Lets a player pick one of two revealed piles by clicking it (rule 700.3).
+ * Lets a player pick one of the piles by clicking it: revealed cards (rule 700.3) or the cards
+ * and face-down piles in exile (rule 406.4).
  */
 export function ChoosePileDialog({
   piles,
   cardCache = {},
-  manifests = false,
+  purpose = 'hand',
   onChoose,
 }: ChoosePileDialogProps) {
+  const labels = pileLabels(piles, purpose);
   return (
     <TableDialog
-      title={manifests ? 'Choose a card to manifest' : 'Choose a pile'}
-      subtitle={
-        manifests
-          ? 'Click the card to put onto the battlefield face down. The other goes to your graveyard.'
-          : 'Click a pile. Its cards go to the hand and the other pile goes to the graveyard.'
-      }
+      title={PILE_TEXT[purpose].title}
+      subtitle={PILE_TEXT[purpose].subtitle}
       className="pile-dialog"
     >
       <div className="pile-columns" role="group" aria-label="Piles">
         {piles.map((cards, index) => {
-          const label = manifests ? (cards[0]?.name ?? 'Card') : `Pile ${(index + 1).toString()}`;
+          const label = labels[index] ?? 'Pile';
           return (
             <button
               key={index}
@@ -133,7 +164,9 @@ export function ChoosePileDialog({
             >
               <span className="pile-column-head">
                 <span>{label}</span>
-                {!manifests && <span className="pile-count">{cards.length}</span>}
+                {(purpose === 'hand' || isHidden(cards[0], purpose)) && (
+                  <span className="pile-count">{cards.length}</span>
+                )}
               </span>
               {cards.length === 0 ? (
                 <span className="pile-empty">Empty pile</span>
@@ -141,7 +174,11 @@ export function ChoosePileDialog({
                 <span className="pile-card-list">
                   {cards.map((card, cardIdx) => (
                     <span key={cardIdx} className="card-choice-face" title={card.name}>
-                      <CardFace name={card.name} imageUrl={cardPicture(card.cardId, cardCache)} />
+                      {isHidden(card, purpose) ? (
+                        <span className="card-choice-back" />
+                      ) : (
+                        <CardFace name={card.name} imageUrl={cardPicture(card.cardId, cardCache)} />
+                      )}
                     </span>
                   ))}
                 </span>

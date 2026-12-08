@@ -283,13 +283,11 @@ pub enum DecisionRequest {
         doors: Vec<usize>,
         unlock: bool,
     },
-    /// A player picks one of two piles (rule 700.3).
+    /// A player picks one of the piles (rules 406.4 and 700.3).
     ChoosePile {
         seat: usize,
         piles: Vec<Vec<crate::piles::PileCard>>,
-        /// Whether the picked card is manifested and the other one goes to the graveyard
-        /// (rule 701.62a), instead of a pile going to the hand.
-        manifests: bool,
+        purpose: crate::piles::PilePurpose,
     },
     /// Announcement of the value of X when casting a spell or activating an ability (rule 107.3).
     ChooseX {
@@ -369,6 +367,10 @@ pub enum DecisionRequest {
         /// Empty when unknown.
         #[serde(default)]
         text: String,
+        /// The question is whether to skip the step that would begin (rule 614.10b), not
+        /// whether to do part of a resolving ability.
+        #[serde(default)]
+        skips_step: bool,
     },
     /// A player chooses a card from outside the game that fits what an effect asks for
     /// (rule 108.3b). The cards are those of their sideboard that match, one of each name.
@@ -429,12 +431,15 @@ pub enum DecisionRequest {
         name: String,
         options: Vec<GroupId>,
     },
-    /// An Aura entered the battlefield without being cast as an Aura spell: its controller
-    /// chooses which of `options` it enchants (rule 303.4f).
+    /// An Aura that is entering without being cast, or is being turned face up: its controller
+    /// chooses which of `options` it enchants (rules 303.4f and 303.4k). With `optional` they
+    /// may also leave it unattached.
     ChooseAttachment {
         seat: usize,
         attachment: GroupId,
         options: Vec<GroupId>,
+        #[serde(default)]
+        optional: bool,
     },
     /// A creature is put onto the battlefield attacking, or its controller may reselect what it
     /// attacks: the controller chooses which of `options` it attacks (rules 508.4 and 508.7).
@@ -501,6 +506,9 @@ pub enum DecisionRequest {
         /// The permanent that is entering.
         object: GroupId,
         candidates: Vec<GroupId>,
+        /// Whether the player may decline to choose ("you may have..." vs "choose a...").
+        #[serde(default)]
+        optional: bool,
         /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
@@ -566,6 +574,15 @@ pub enum DecisionRequest {
         object: GroupId,
         /// The cards that can be chosen: never one that enters the battlefield with it.
         options: Vec<GroupId>,
+        /// The most cards that can be chosen. Any number when there is none.
+        #[serde(default)]
+        max: Option<u32>,
+        /// The cards are a cost of the spell being cast, not part of a permanent entering.
+        #[serde(default)]
+        cost: bool,
+        /// A cost chosen while casting can be given up with the whole cast.
+        #[serde(default)]
+        cancellable: bool,
         /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
@@ -779,7 +796,8 @@ impl DecisionRequest {
             | DecisionRequest::ChooseDivision { cancellable, .. }
             | DecisionRequest::ChooseSacrifice { cancellable, .. }
             | DecisionRequest::ChooseCrew { cancellable, .. }
-            | DecisionRequest::ChooseFace { cancellable, .. } => *cancellable,
+            | DecisionRequest::ChooseFace { cancellable, .. }
+            | DecisionRequest::ChooseGraveyardCards { cancellable, .. } => *cancellable,
             _ => false,
         }
     }
@@ -1012,9 +1030,10 @@ pub enum Decision {
     ChooseLegend {
         keep: GroupId,
     },
-    /// The permanent an Aura that entered without being cast enchants (rule 303.4f).
+    /// The permanent an Aura that is entering or turning face up enchants (rules 303.4f and
+    /// 303.4k), or `None` to leave it unattached when that is allowed.
     ChooseAttachment {
-        target: GroupId,
+        target: Option<GroupId>,
     },
     /// What a creature put onto the battlefield attacking, or one that reselects, attacks
     /// (rules 508.4 and 508.7).
@@ -1269,6 +1288,7 @@ mod tests {
                 ability: gid(1),
                 source_name: String::new(),
                 text: String::new(),
+                skips_step: false,
             },
             DecisionRequest::ChooseDoor {
                 seat: 0,
@@ -1306,6 +1326,7 @@ mod tests {
                 seat: 0,
                 object: gid(1),
                 candidates: Vec::new(),
+                optional: true,
                 source_name: String::new(),
                 text: String::new(),
             },
@@ -1322,6 +1343,9 @@ mod tests {
                 seat: 0,
                 object: gid(1),
                 options: Vec::new(),
+                max: None,
+                cost: false,
+                cancellable: false,
                 source_name: String::new(),
                 text: String::new(),
             },

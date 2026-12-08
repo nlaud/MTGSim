@@ -1,0 +1,48 @@
+rule 707.7
+title Copied linked abilities are linked only to each other and never to past abilities of the object
+
+card "Test Forest" Land - Forest
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Hoarder" {1} Creature - Spirit 1/1: {0}: Exile the top card of your library.\n{0}: Return each card exiled with this creature to its owner's hand.
+card "Test Clone" {0} Creature - Shapeshifter 0/0: You may have this creature enter as a copy of a creature on the battlefield.
+card "Test Mimic Vault" {1} Creature - Spirit 1/1: {0}: Exile the top card of your library.\n{0}: Return each card exiled with this creature to its owner's hand.\n{0}: This creature becomes a copy of target creature until end of turn.
+
+test "copied linked abilities find only the cards they themselves exiled, not cards the original exiled"
+    given seat 1 battlefield: Test Hoarder x1
+    and seat 1 hand: Test Clone x1
+    and seat 1 library: Test Forest x3, Test Spark x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Hoarder ability 0
+    and all pass
+    then seat 1 exile has Test Ogre x1
+    when seat 1 casts Test Clone
+    and all pass
+    and seat 1 copies seat 1 "Test Hoarder"
+    and seat 1 activates Test Clone ability 0
+    and all pass
+    then seat 1 exile has Test Ogre x1, Test Spark x1
+    when seat 1 activates Test Clone ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1
+    and seat 1 exile has Test Ogre x1
+
+test "a permanent that becomes a copy does not link its new pair to cards its old abilities exiled"
+    given seat 1 battlefield: Test Mimic Vault x1, Test Hoarder x1
+    and seat 1 library: Test Forest x3, Test Spark x1, Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Mimic Vault ability 0
+    and all pass
+    then seat 1 exile has Test Ogre x1
+    when seat 1 activates Test Mimic Vault ability 2 targeting seat 1 "Test Hoarder"
+    and all pass
+    and seat 1 activates Test Mimic Vault ability 1
+    and all pass
+    then seat 1 exile has Test Ogre x1
+    and seat 1 hand is empty
+    when seat 1 activates Test Mimic Vault ability 0
+    and all pass
+    and seat 1 activates Test Mimic Vault ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1
+    and seat 1 exile has Test Ogre x1

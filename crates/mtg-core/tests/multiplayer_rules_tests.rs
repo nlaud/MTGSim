@@ -584,6 +584,7 @@ fn rule_800_4a_non_card_stack_objects_cease_and_stolen_cards_exiled() {
         effects: vec![],
         trigger_context: None,
         granter: None,
+        copy_link: None,
     });
     game.stack
         .push_top(Group::new(ability_id, Qty::ONE, ability_state));

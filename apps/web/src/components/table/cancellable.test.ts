@@ -202,7 +202,11 @@ const requests: [string, DecisionRequest, boolean][] = [
     },
     false,
   ],
-  ['a "you may" ability', { kind: 'chooseOptional', seat: 0, ability: 1, ...NO_TEXT }, false],
+  [
+    'a "you may" ability',
+    { kind: 'chooseOptional', skipsStep: false, seat: 0, ability: 1, ...NO_TEXT },
+    false,
+  ],
   [
     'ward payment',
     { kind: 'payWard', seat: 0, spell: 1, wardSource: 2, cost: [], ...NO_TEXT },
@@ -215,7 +219,7 @@ const requests: [string, DecisionRequest, boolean][] = [
   ],
   [
     'the Aura attachment',
-    { kind: 'chooseAttachment', seat: 0, attachment: 1, options: [2, 3] },
+    { kind: 'chooseAttachment', seat: 0, attachment: 1, options: [2, 3], optional: false },
     false,
   ],
   ['the dungeon room', { kind: 'chooseRoom', seat: 0, dungeon: 1, options: [2, 3] }, false],
@@ -224,12 +228,16 @@ const requests: [string, DecisionRequest, boolean][] = [
   ['separating piles', { kind: 'separatePiles', seat: 0, cards: [PILE_CARD] }, false],
   [
     'choosing a pile',
-    { kind: 'choosePile', seat: 0, piles: [[PILE_CARD], []], manifests: false },
+    { kind: 'choosePile', seat: 0, piles: [[PILE_CARD], []], purpose: 'hand' },
     false,
   ],
   ['choosing a party', { kind: 'chooseParty', seat: 0, options: [1, 2] }, false],
   ['choosing sectors', { kind: 'chooseSector', seat: 0, creatures: [[1, 1]] }, false],
-  ['what to copy', { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], ...NO_TEXT }, false],
+  [
+    'what to copy',
+    { kind: 'chooseCopy', seat: 0, object: 1, candidates: [], optional: true, ...NO_TEXT },
+    false,
+  ],
   ['game over', { kind: 'gameOver', winner: null, reason: 'done' }, false],
 ];
 

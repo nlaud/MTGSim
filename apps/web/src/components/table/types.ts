@@ -160,6 +160,7 @@ export function getGroupCardInfo(
   const copiedArt = copied ? artForSource(copied, cardCache, tokenArt) : null;
   const effectiveKeywords = 'effectiveKeywords' in group.state ? group.state.effectiveKeywords : [];
   const granted = effectiveKeywords.includes('vigilance');
+  const currentName = 'currentName' in group.state ? group.state.currentName : null;
   if (!kind) {
     // A face-down permanent another player controls is a plain 2/2 creature (rule 708.2a).
     const power = 'effectivePower' in group.state ? group.state.effectivePower : null;
@@ -186,7 +187,7 @@ export function getGroupCardInfo(
         ? currentPowerToughness(token.power.toString(), token.toughness.toString(), group.state)
         : null;
     return {
-      name: token.name,
+      name: currentName ?? token.name,
       isCreature,
       isLand,
       powerToughness: pt,
@@ -231,11 +232,12 @@ export function getGroupCardInfo(
   const faceIndex = 'currentFace' in group.state ? (group.state.currentFace ?? 0) : 0;
   const face = detail.faces.length > 1 ? detail.faces[faceIndex] : undefined;
 
-  // A copy has the name of what it copies (rule 707.2).
-  const printedName =
-    (copied ? copiedName(copied, cardCache) : null) ?? (face ? face.name : detail.name);
-  // A name sticker adds its word to the name (rule 123.6).
-  const name = ('stickerName' in group.state ? group.state.stickerName : null) ?? printedName;
+  // A copy has the name of what it copies (rule 707.2). The game sends the name of a permanent
+  // that is not the printed one; a copy on the stack takes it from what it copies.
+  const name =
+    currentName ??
+    (copied ? copiedName(copied, cardCache) : null) ??
+    (face ? face.name : detail.name);
   const typeLine = face ? face.typeLine : detail.typeLine;
   // The types in play now count when the game sent them: a crewed Vehicle is a creature.
   // Without them, the card's own types do.

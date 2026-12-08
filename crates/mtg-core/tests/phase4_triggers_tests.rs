@@ -288,6 +288,7 @@ fn test_rule_603_3d_legal_target_check() {
         ordered: false,
         x_value: None,
         granter: None,
+        copy_link: None,
     };
 
     let cat = SimpleCatalog::new();
@@ -329,6 +330,7 @@ fn test_rule_605_1b_mana_triggers() {
         ordered: false,
         x_value: None,
         granter: None,
+        copy_link: None,
     };
 
     let cat = SimpleCatalog::new();
@@ -848,6 +850,7 @@ fn test_trigger_targeting_player_choice() {
         ordered: false,
         x_value: None,
         granter: None,
+        copy_link: None,
     };
     game.pending_triggers.push(pt);
 
@@ -921,6 +924,7 @@ fn test_trigger_targeting_autopick_single_choice() {
         ordered: false,
         x_value: None,
         granter: None,
+        copy_link: None,
     };
     game.pending_triggers.push(pt);
 

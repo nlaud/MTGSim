@@ -18,6 +18,19 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
 
     let cp_start = stream.checkpoint();
 
+    if let Some(kind) = crate::grammar::effect::turn_structure::parse_static_skip(stream) {
+        return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+            filter: NounPhraseAst::self_ref(),
+            modifications: Vec::new(),
+            condition: None,
+            replacement: Some(ReplacementEffectAst {
+                is_self: false,
+                condition: None,
+                kind,
+            }),
+        })));
+    }
+
     // Check if the stream contains "until end of turn"
     // If it contains "until end", this is not a static ability
     let mut peek_idx = 0;
@@ -463,8 +476,29 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         }
         if stream.match_word("choose") {
             let cp_name = stream.checkpoint();
-            let choice = if let Some(choice) = parse_named_enter_choice(stream)? {
-                Some(choice)
+            let named = parse_named_enter_choice(stream)?;
+            if named.is_none() {
+                // "choose a <permanent>" (rule 707.2c)
+                stream.restore(cp_name);
+                if matches!(stream.peek_word(), Some("a" | "an"))
+                    && let Ok(filter) = parse_noun_phrase(stream)
+                    && stream.peek_word().is_none()
+                {
+                    let _ = stream.match_exact_token(&Token::Period);
+                    return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                        filter: NounPhraseAst::self_ref(),
+                        modifications: Vec::new(),
+                        condition: None,
+                        replacement: Some(ReplacementEffectAst {
+                            is_self: true,
+                            condition: None,
+                            kind: ReplacementKindAst::AsEntersChoosePermanent { filter },
+                        }),
+                    })));
+                }
+            }
+            let choice = if named.is_some() {
+                named
             } else {
                 // "choose <word> or <word>" (rule 607.2f)
                 stream.restore(cp_name);
@@ -507,11 +541,19 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     }
     stream.restore(cp_as);
 
-    // 2a. "As ~ is turned face up, put N counters on it." (rule 708.11)
-    // or "As ~ is turned face up, choose <P/T> or <P/T>." (rule 208.2b)
+    // 2a. "As ~ is turned face up, put N counters on it." (rule 708.11),
+    // "As ~ is turned face up, choose <P/T> or <P/T>." (rule 208.2b) or
+    // "As this Aura is turned face up, [you may] attach it to <noun>." (rules 303.4k, 614.1e)
     let cp_up = stream.checkpoint();
-    if stream.match_word("as")
-        && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
+    let is_turned_up_subject = stream.match_word("as")
+        && (stream.match_exact_token(&Token::SelfRef)
+            || (stream.match_word("this") && {
+                let _ = stream.match_word("aura")
+                    || stream.match_word("permanent")
+                    || stream.match_word("creature");
+                true
+            }));
+    if is_turned_up_subject
         && stream.match_word("is")
         && stream.match_word("turned")
         && stream.match_word("face")
@@ -532,6 +574,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                 }),
             })));
         }
+        let cp_att = stream.checkpoint();
         if stream.match_word("choose")
             && let Some(options) = parse_characteristic_options_after_choose(stream)
         {
@@ -548,6 +591,31 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                             options,
                             as_turned_face_up: true,
                         },
+                    },
+                }),
+            })));
+        }
+        stream.restore(cp_att);
+        let optional = stream.match_word("you") && stream.match_word("may");
+        if !optional {
+            stream.restore(cp_att);
+        }
+        if stream.match_word("attach")
+            && stream.match_word("it")
+            && stream.match_word("to")
+            && let Ok(np) = parse_noun_phrase(stream)
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKindAst::AsTurnedFaceUpAttach {
+                        filter: Some(np),
+                        optional,
                     },
                 }),
             })));
@@ -751,15 +819,20 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             .peek_word()
             .and_then(crate::registry::card_types::parse_card_type)
         && stream.next().is_some()
-        && stream.match_word("cards")
+        && (stream.match_word("cards") || card_type == mtg_ir::CardType::Land)
         && stream.match_word("from")
         && stream.match_word("your")
         && stream.match_word("graveyard")
     {
         let _ = stream.match_exact_token(&Token::Period);
         return Ok(Some(AbilityAst::Static(StaticAbilityAst {
-            filter: NounPhraseAst::self_ref(),
-            modifications: vec![ContinuousModificationAst::MayCastFromGraveyard(card_type)],
+            filter: NounPhraseAst {
+                determiner: None,
+                adjectives: vec![AdjectiveAst::CardType(card_type)],
+                head: HeadNounAst::Spell,
+                qualifiers: Vec::new(),
+            },
+            modifications: vec![ContinuousModificationAst::CastFromGraveyard { gains: Vec::new() }],
             condition: None,
             replacement: None,
         })));
@@ -2451,6 +2524,23 @@ pub(crate) fn parse_static_clause(
         {
             modifications.push(ContinuousModificationAst::AllCreatureTypes);
             return Ok(true);
+        }
+        // "is a copy of the chosen creature" / "are copies of the chosen creature" (rule 707.2c)
+        {
+            let cp_copy = stream.checkpoint();
+            let is_copy = (stream.match_word("a") && stream.match_word("copy"))
+                || stream.match_word("copies");
+            if is_copy
+                && stream.match_word("of")
+                && stream.match_word("the")
+                && stream.match_word("chosen")
+                && stream.peek_word().is_some()
+            {
+                stream.next();
+                modifications.push(ContinuousModificationAst::CopyChosenObject);
+                return Ok(true);
+            }
+            stream.restore(cp_copy);
         }
         // "is white" / "are blue and red": the colors become exactly these (rule 613.1e)
         {

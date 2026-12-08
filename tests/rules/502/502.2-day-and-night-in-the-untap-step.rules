@@ -1,0 +1,32 @@
+rule 502.2
+title As the untap step begins, day or night may change because of the spells of the last turn
+
+card "Test Plains" Land - Plains
+card "Test Spark" {W} Instant: You gain 1 life.
+
+test "it stays day until the next untap step, where a turn without spells makes it night"
+    given the designation: day
+    and seat 1 library: Test Plains x3
+    and seat 2 library: Test Plains x3
+    given turn 1 end step, seat 1
+    then the designation is day
+    when all pass
+    then the designation is night
+    and the stack is empty
+
+test "two spells of the last active player make it day again"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Spark x2
+    and seat 2 library: Test Plains x3
+    and the designation: night
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and all pass
+    then the designation is night
+    given turn 1 end step, seat 1
+    when all pass
+    then the designation is day

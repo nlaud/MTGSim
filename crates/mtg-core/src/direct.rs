@@ -111,6 +111,9 @@ impl Game {
         // A card put in another zone by hand is a new object there too (rule 400.7).
         if from_zone != to_zone && to_zone != ZoneId::Stack {
             group.state.become_new_object();
+            if matches!(to_zone, ZoneId::Hand(_) | ZoneId::Library(_)) {
+                group.state.stickers.clear();
+            }
         }
         let new_gid = self.gen_group_id();
         match to_zone {
@@ -122,6 +125,9 @@ impl Game {
                 let landed = self
                     .battlefield
                     .insert(group.state, qty.clone(), false, new_gid);
+                if from_zone != ZoneId::Battlefield {
+                    self.note_entering_aura(landed);
+                }
                 if is_saga {
                     self.push_first_saga_chapter(landed);
                 }

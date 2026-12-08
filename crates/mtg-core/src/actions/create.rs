@@ -140,6 +140,15 @@ impl Game {
                 }
             }
             self.mark_created_with(&before, context.source_permanent());
+            // A token whose ability refers to the exiled card means what was exiled as it was
+            // created (rule 607.1d).
+            let refers = format!("{abilities:?}");
+            if refers.contains("ReturnExiledWith") || refers.contains("LinkedExiled") {
+                let made = step_res.objects.last().map(|item| item.group_id);
+                if let Some(token) = made {
+                    self.link_exiled_to_token(context, token, granter);
+                }
+            }
             self.last_created_token = self.game_events.iter().rev().find_map(|e| match e.kind {
                 crate::events::GameEventKind::TokenCreated { object, .. } => Some(object),
                 _ => None,

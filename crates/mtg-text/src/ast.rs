@@ -244,6 +244,8 @@ pub enum ValueAst {
     CreaturesAttackedThisTurn,
     /// "the life paid as it entered" (rule 607.2g)
     ChosenAmount,
+    /// "the exiled card's mana value" or "the power of the exiled card" (rule 607.3)
+    LinkedExiled(ObjProperty),
     /// A number about the controller: devotion, party size, crimes and the like (rule 700).
     PlayerStat(mtg_ir::PlayerStat),
     /// The result of the most recent die roll in this resolution (rule 706.4).
@@ -632,6 +634,16 @@ pub enum VerbAst {
     TurnFaceUp {
         target: NounPhraseAst,
     },
+    /// "reveal <target>. If it's a <type> card, [you may] turn it face up." (rule 708.12).
+    RevealFaceDown {
+        target: NounPhraseAst,
+        if_type: Option<mtg_ir::card_type::CardType>,
+        optional: bool,
+    },
+    /// "put a card <owner> own[s] from exile into that player's/your graveyard" (rule 406.4).
+    PutExiledToGraveyard {
+        owner: mtg_ir::trigger::PlayerFilter,
+    },
     Flip {
         target: NounPhraseAst,
     },
@@ -747,6 +759,10 @@ pub enum VerbAst {
     ExileTopOfLibrary {
         count: ValueAst,
         player: SubjectAst,
+        /// "face down" after "library" (rule 406.3).
+        face_down: bool,
+        /// "and look at it" after "face down".
+        look: bool,
     },
     /// "put the top card of your library onto the battlefield"
     PutTopOntoBattlefield {
@@ -816,6 +832,11 @@ pub enum CostAst {
     Alternative(ManaCost),
     PayPlayerCounters(CounterKind, ValueAst),
     ManaCostOf(Box<NounPhraseAst>),
+    /// "you may exile a <card> from your graveyard", or any number of them.
+    MayExileFromGraveyard {
+        cards: Box<NounPhraseAst>,
+        max: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -890,6 +911,14 @@ pub struct ReplacementEffectAst {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplacementKindAst {
+    /// A static "skip" of a step or phase, mandatory or offered before it begins (rules 614.1b
+    /// and 614.10).
+    SkipPart {
+        everyone: bool,
+        part: mtg_ir::effect::TurnPart,
+        optional: bool,
+        then: Vec<SentenceAst>,
+    },
     /// "Prevent all damage that <sources> would deal to you." The sources are described by an
     /// object filter and may be anywhere, not only on the battlefield (rule 609.7c).
     PreventDamageFromSources {
@@ -910,9 +939,17 @@ pub enum ReplacementKindAst {
     AsEntersExileFromGraveyard {
         cards: NounPhraseAst,
     },
+    /// "As ~ enters, choose a <permanent>" (rule 707.2c)
+    AsEntersChoosePermanent {
+        filter: NounPhraseAst,
+    },
     AsTurnedFaceUp {
         counter: CounterKind,
         count: ValueAst,
+    },
+    AsTurnedFaceUpAttach {
+        filter: Option<NounPhraseAst>,
+        optional: bool,
     },
     EntersAsCopy {
         filter: Option<NounPhraseAst>,
@@ -1071,8 +1108,6 @@ pub enum ContinuousModificationAst {
     },
     /// "blocks each combat if able"
     BlocksEachCombatIfAble,
-    /// "you may cast <type> cards from your graveyard" (rule 400.7g)
-    MayCastFromGraveyard(CardType),
     /// "play with the top card of your library revealed" (rule 401.5)
     RevealTopOfLibrary,
     /// "you may cast spells from the top of your library" (rule 401.5)
@@ -1091,6 +1126,8 @@ pub enum ContinuousModificationAst {
     AllCreatureTypes,
     /// "has the full text of the creature card on top of your graveyard" (rule 612.6)
     FullTextOfTopGraveyardCreature,
+    /// "is a copy of the chosen creature" (rule 707.2c)
+    CopyChosenObject,
     /// "<spells> you cast have <keyword>" (rule 610.5)
     SpellsCastGainKeyword(mtg_ir::KeywordId),
     /// "You may cast <spells> from your graveyard. If you do, it gains <ability>." (rule 611.3d)
@@ -1221,6 +1258,8 @@ pub enum ConditionAst {
     PaidAsEntered,
     /// "this card is in your graveyard".
     SourceInZone(ZoneKind),
+    /// "this card is in any zone other than <zones>" (rule 113.6c).
+    SourceNotInZones(Vec<ZoneKind>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

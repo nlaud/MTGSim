@@ -83,6 +83,9 @@ pub enum ContinuousModification {
         #[serde(default)]
         exceptions: Vec<ContinuousModification>,
     },
+    /// Layer 1: static copy effect whose copiable values are fixed from the chosen object when
+    /// the effect first starts to apply (rule 707.2c).
+    CopyChosenObject,
     /// Layer 1, inside a copy's exceptions: the modifications only apply if the copy is a
     /// permanent of this type, judged without this exception (rule 707.9f).
     IfCopyHasType {
@@ -166,10 +169,7 @@ pub enum ContinuousModification {
     BlockTax { generic: u32 },
     /// Rules: Object blocks each combat if able (rule 509.1c).
     BlocksEachCombatIfAble,
-    /// Rules: Its controller may cast spells of this type from their graveyard, or play
-    /// lands from it when the type is land (rules 400.7g and 400.7i).
-    MayCastFromGraveyard(CardType),
-    /// Rules: Its controller plays with the top card of their library revealed (rule 401.5).
+    /// Rules: Its controller may play the top card of their library revealed (rule 401.5).
     RevealTopOfLibrary,
     /// Rules: Its controller may cast spells from the top of their library (rule 401.5).
     MayCastFromLibraryTop,
@@ -220,6 +220,8 @@ pub enum ContinuousModification {
     SpendManaAsAnyType,
     /// Layer 3: the object's name becomes this, and it loses any other name (rule 612.8).
     SetName(String),
+    /// Layer 3: a word is added to the name after `position` of its words (rule 612.9).
+    AddNameWord { word: String, position: usize },
     /// Layer 3: the object has all names of the nonlegendary creature cards, in addition to its
     /// own (rule 612.7).
     AddAllCreatureNames,
@@ -326,12 +328,14 @@ impl ContinuousModification {
     pub fn layer(&self) -> Layer {
         match self {
             Self::Copy { .. }
+            | Self::CopyChosenObject
             | Self::IfCopyHasType { .. }
             | Self::EntersWithCounters { .. }
             | Self::LinkedTrigger { .. } => Layer::Copy,
             Self::ChangeController(_) => Layer::Control,
             Self::TextChange { .. }
             | Self::SetName(_)
+            | Self::AddNameWord { .. }
             | Self::AddAllCreatureNames
             | Self::ReplaceRulesText(_)
             | Self::FullTextOfTopGraveyardCreature => Layer::Text,
@@ -381,7 +385,6 @@ impl ContinuousModification {
             | Self::AttackTax { .. }
             | Self::BlockTax { .. }
             | Self::BlocksEachCombatIfAble
-            | Self::MayCastFromGraveyard(_)
             | Self::RevealTopOfLibrary
             | Self::MayCastFromLibraryTop
             | Self::PlayerKeyword(_)

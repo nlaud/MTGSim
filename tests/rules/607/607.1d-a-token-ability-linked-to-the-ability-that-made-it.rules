@@ -1,0 +1,23 @@
+rule 607.1d
+title A token's ability can be linked to the ability that created the token
+
+card "Test Plains" Land - Plains
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Warden" {1} Creature - Spirit 1/1: When this creature enters, exile target creature an opponent controls and you gain 1 life. Create a 1/1 white Bat creature token with "When this token leaves the battlefield, return the exiled card to its owner's hand."
+card "Test Slay" {0} Sorcery: Destroy target creature.
+
+test "when the token leaves, the card its creator exiled comes back"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Warden x1, Test Slay x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 2 exile: Test Ogre x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Warden
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 exile has Test Bear x1, Test Ogre x1
+    when seat 1 casts Test Slay targeting seat 1 "Bat"
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and seat 2 exile has Test Ogre x1

@@ -3,7 +3,7 @@ import type { SyntheticEvent } from 'react';
 import { CardChoice } from './CardChoice';
 import { TableDialog } from './TableDialog';
 import type { AskerText } from './askerText';
-import { exileLabel } from './graveyardCards';
+import { exileLabel, limitHint } from './graveyardCards';
 
 export interface GraveyardCardOption {
   /** The group id of the pile the card is in. */
@@ -21,19 +21,25 @@ interface GraveyardCardsDialogProps {
   sourceName?: string | undefined;
   /** The ability that asks, with its rules text. */
   ability?: AskerText | undefined;
+  /** The most cards that can be chosen. Any number when absent. */
+  max?: number | undefined;
+  /** Given when the choice is a cost, and the cast can be given up. */
+  onCancel?: (() => void) | undefined;
   /** Gets the group id of every card chosen, once for each card of a pile. */
   onConfirm: (choices: number[]) => void;
 }
 
 /**
- * Asks which cards of a graveyard a permanent exiles as it enters (rule 614.13a). Cards in a
- * graveyard have no tile on the table, so they are listed here. The game waits for the answer,
- * so the dialog has no cancel; choosing none is an answer.
+ * Asks which cards of a graveyard are exiled, as a permanent enters (rule 614.13a) or as a cost
+ * of a spell (rule 607.2q). Cards in a graveyard have no tile on the table, so they are listed
+ * here. Choosing none is an answer. Only a cost has a cancel, which gives up the cast.
  */
 export function GraveyardCardsDialog({
   options,
   sourceName,
   ability,
+  max,
+  onCancel,
   onConfirm,
 }: GraveyardCardsDialogProps) {
   const rows = options.flatMap((option) =>
@@ -49,7 +55,12 @@ export function GraveyardCardsDialog({
   const toggle = (key: string) => {
     const next = new Set(selected);
     if (next.has(key)) next.delete(key);
-    else next.add(key);
+    else {
+      // At the limit, a new pick takes the place of the oldest one.
+      const oldest = next.values().next();
+      if (max !== undefined && next.size >= max && !oldest.done) next.delete(oldest.value);
+      next.add(key);
+    }
     setSelected(next);
   };
   const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -63,6 +74,7 @@ export function GraveyardCardsDialog({
       {...(sourceName === undefined ? {} : { subtitle: sourceName })}
       ability={ability}
       className="card-pick-dialog graveyard-cards-dialog"
+      onCancel={onCancel}
     >
       <form onSubmit={submit}>
         <div className="card-choice-grid" role="group" aria-label="Cards in your graveyard">
@@ -82,9 +94,15 @@ export function GraveyardCardsDialog({
         </div>
         <div className="modal-foot">
           <span className="modal-hint modal-note" role="status">
-            Choose any number of cards.
+            {limitHint(max)}
           </span>
           <span className="table-dialog-buttons">
+            {onCancel && (
+              <button type="button" className="btn2" onClick={onCancel}>
+                Cancel
+                <kbd>Esc</kbd>
+              </button>
+            )}
             <button type="submit" className="btn2 pri" data-space-primary="" data-sound="confirm">
               {exileLabel(selected.size)}
               <kbd>Space</kbd>

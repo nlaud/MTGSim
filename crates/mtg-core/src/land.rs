@@ -24,27 +24,6 @@ impl Game {
             .fold(0, usize::saturating_add)
     }
 
-    /// Whether an effect lets `seat` cast or play the cards of `card_type` from their
-    /// graveyard (rules 400.7g and 400.7i).
-    pub(crate) fn may_use_from_graveyard(
-        &self,
-        seat: usize,
-        def: &crate::catalog::CardDef,
-    ) -> bool {
-        use mtg_ir::ability::Ability;
-        use mtg_ir::continuous::ContinuousModification;
-        self.battlefield.groups.iter().any(|g| {
-            self.effective_controller(g) == seat
-                && self.abilities_in_play(g).iter().any(|ab| {
-                    matches!(ab, Ability::Static(sa) if sa.modifications.iter().any(|m| matches!(
-                        m,
-                        ContinuousModification::MayCastFromGraveyard(t)
-                            if def.face.card_types.contains(t)
-                    )))
-                })
-        })
-    }
-
     /// Whether `seat` has a static ability with this modification (rule 401.5).
     pub(crate) fn has_library_top_ability(
         &self,

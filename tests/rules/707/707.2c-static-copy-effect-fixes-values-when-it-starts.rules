@@ -1,0 +1,62 @@
+rule 707.2c
+title A static copy effect fixes its copiable values at the time it first starts to apply
+
+card "Test Island" Land - Island
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Brute" {2}{R} Creature - Ogre 4/3: Haste
+card "Test Dragon" {4}{R}{R} Creature - Dragon 6/6: Flying
+card "Test Shifter" {1}{U} Creature - Shapeshifter 1/1: {0}: This creature becomes a copy of target creature until end of turn.
+card "Test Likeness" {1}{U} Enchantment - Aura: Enchant creature\nAs this Aura enters, choose a creature you control.\nEnchanted creature is a copy of the chosen permanent.
+card "Test Mimic" {0} Creature - Shapeshifter 0/0: You may have Test Mimic enter as a copy of a creature an opponent controls.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+
+test "copied values stay fixed even after the chosen creature becomes a copy of another creature"
+    given seat 1 battlefield: Test Island x2, Test Shifter x1, Test Dragon x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Likeness x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Likeness targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 1 "Test Shifter"
+    then seat 2 "Test Shifter" is 1/1
+    when seat 1 activates Test Shifter ability 0 targeting seat 1 "Test Dragon"
+    and all pass
+    then seat 1 "Test Dragon" is 6/6
+    and seat 2 "Test Shifter" is 1/1
+
+test "copied values reflect what the chosen creature was copying when the Aura entered, even after it leaves"
+    given seat 1 battlefield: Test Island x2, Test Shifter x1, Test Brute x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Likeness x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shifter ability 0 targeting seat 1 "Test Brute"
+    and all pass
+    and seat 1 casts Test Likeness targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 1 "Test Shifter"
+    then seat 2 "Test Brute" is 4/3
+    and seat 2 "Test Brute" has the keyword haste
+    when seat 1 casts Test Doom targeting seat 1 "Test Shifter"
+    and all pass
+    then seat 1 graveyard has Test Shifter x1
+    and seat 2 "Test Brute" is 4/3
+    and seat 2 "Test Brute" has the keyword haste
+
+test "a copy of the enchanted creature copies what the Aura made of it"
+    given seat 1 battlefield: Test Island x2, Test Brute x1, Test Dragon x1
+    and seat 2 battlefield: Test Bear x1
+    and seat 1 hand: Test Likeness x1, Test Mimic x1, Test Doom x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Likeness targeting seat 2 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 copies seat 1 "Test Brute"
+    and seat 1 casts Test Doom targeting seat 1 "Test Brute"
+    and all pass
+    and seat 1 casts Test Mimic
+    and all pass
+    and seat 1 copies seat 2 "Test Bear"
+    then seat 1 "Test Brute" is 4/3
+    and seat 1 "Test Brute" has the keyword haste

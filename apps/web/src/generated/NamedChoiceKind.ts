@@ -4,4 +4,4 @@ import type { Filter } from "./Filter";
 /**
  * Kind of open-ended choice asked via `DecisionRequest::ChooseNamed` (rules 201.4, 205.3e).
  */
-export type NamedChoiceKind = { "kind": "cardName", filter: Filter | null, } | { "kind": "creatureType" };
+export type NamedChoiceKind = { "kind": "cardName", filter: Filter | null, } | { "kind": "creatureType" } | { "kind": "protector" };

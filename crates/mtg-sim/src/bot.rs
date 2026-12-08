@@ -693,18 +693,24 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseNamed { choice, name: None });
             }
         }
-        DecisionRequest::ChooseCopy { candidates, .. } => {
-            raw.push(Decision::ChooseCopy { choice: None });
+        DecisionRequest::ChooseCopy {
+            candidates,
+            optional,
+            ..
+        } => {
+            if *optional || candidates.is_empty() {
+                raw.push(Decision::ChooseCopy { choice: None });
+            }
             for &c in candidates {
                 raw.push(Decision::ChooseCopy { choice: Some(c) });
             }
         }
-        DecisionRequest::ChooseGraveyardCards { options, .. } => {
+        DecisionRequest::ChooseGraveyardCards { options, max, .. } => {
             raw.push(Decision::ChooseGraveyardCards {
                 choices: Vec::new(),
             });
             raw.push(Decision::ChooseGraveyardCards {
-                choices: options.clone(),
+                choices: most_cards(options, *max),
             });
         }
         DecisionRequest::ChooseDamageSource { options, .. } => {
@@ -717,9 +723,16 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
                 raw.push(Decision::ChooseLegend { keep });
             }
         }
-        DecisionRequest::ChooseAttachment { options, .. } => {
+        DecisionRequest::ChooseAttachment {
+            options, optional, ..
+        } => {
             for &target in options {
-                raw.push(Decision::ChooseAttachment { target });
+                raw.push(Decision::ChooseAttachment {
+                    target: Some(target),
+                });
+            }
+            if *optional {
+                raw.push(Decision::ChooseAttachment { target: None });
             }
         }
         DecisionRequest::ChooseAttackTarget { options, .. } => {
@@ -1392,13 +1405,13 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .collect::<Vec<_>>()
                 .into_iter(),
         ),
-        DecisionRequest::ChooseGraveyardCards { options, .. } => Box::new(
+        DecisionRequest::ChooseGraveyardCards { options, max, .. } => Box::new(
             vec![
                 Decision::ChooseGraveyardCards {
                     choices: Vec::new(),
                 },
                 Decision::ChooseGraveyardCards {
-                    choices: options.clone(),
+                    choices: most_cards(options, *max),
                 },
             ]
             .into_iter(),
@@ -1410,8 +1423,16 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 .collect::<Vec<_>>()
                 .into_iter(),
         ),
-        DecisionRequest::ChooseCopy { candidates, .. } => {
-            let mut list = vec![Decision::ChooseCopy { choice: None }];
+        DecisionRequest::ChooseCopy {
+            candidates,
+            optional,
+            ..
+        } => {
+            let mut list = if *optional || candidates.is_empty() {
+                vec![Decision::ChooseCopy { choice: None }]
+            } else {
+                Vec::new()
+            };
             for &c in candidates {
                 list.push(Decision::ChooseCopy { choice: Some(c) });
             }
@@ -1429,10 +1450,14 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
                 order: cards.clone(),
             }))
         }
-        DecisionRequest::ChooseAttachment { options, .. } => {
+        DecisionRequest::ChooseAttachment {
+            options, optional, ..
+        } => {
             let list: Vec<Decision> = options
                 .iter()
-                .map(|&target| Decision::ChooseAttachment { target })
+                .map(|&target| Some(target))
+                .chain(optional.then_some(None))
+                .map(|target| Decision::ChooseAttachment { target })
                 .collect();
             Box::new(list.into_iter())
         }
@@ -1590,4 +1615,10 @@ fn cartesian_product<T: Clone>(pools: &[Vec<T>]) -> Vec<Vec<T>> {
         result = next;
     }
     result
+}
+
+/// As many of the offered graveyard cards as the request allows.
+fn most_cards(options: &[GroupId], max: Option<u32>) -> Vec<GroupId> {
+    let max = max.map_or(options.len(), |max| max as usize);
+    options.iter().copied().take(max).collect()
 }

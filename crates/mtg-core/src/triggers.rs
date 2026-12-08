@@ -65,6 +65,8 @@ pub struct PendingTrigger {
     pub x_value: Option<Qty>,
     /// The object that granted this trigger, when the trigger names it (rule 201.5a).
     pub granter: Option<crate::granter::Granter>,
+    /// The copy effect that created this trigger when it came from a copy (rule 707.7).
+    pub copy_link: Option<u64>,
 }
 
 impl Game {
@@ -83,15 +85,21 @@ impl Game {
     /// abilities (rules 613.1f, 707.2). A permanent that entered as a copy has the abilities
     /// of what it copies, so its enters triggers fire.
     /// Each comes with the object that granted it, if one did.
-    pub(crate) fn battlefield_abilities_with_granters(
+    pub(crate) fn battlefield_abilities_with_links(
         &self,
         index: usize,
-    ) -> (Vec<mtg_ir::Ability>, Vec<Option<GroupId>>) {
+    ) -> (Vec<mtg_ir::Ability>, Vec<Option<GroupId>>, Vec<Option<u64>>) {
         let group = &self.battlefield.groups[index];
         if !self.has_card_def(&group.state.kind) {
-            return (Vec::new(), Vec::new());
+            return (Vec::new(), Vec::new(), Vec::new());
         }
-        self.with_characteristics(group, |c| (c.abilities.clone(), c.ability_granters.clone()))
+        self.with_characteristics(group, |c| {
+            (
+                c.abilities.clone(),
+                c.ability_granters.clone(),
+                c.ability_copies.clone(),
+            )
+        })
     }
 
     /// Collects all triggers that match recent game events and step transitions.
@@ -125,8 +133,72 @@ impl Game {
         for event in &events {
             self.collect_inherent_event_triggers(event);
             self.collect_initiative_event_triggers(event);
+            self.collect_siege_defeat_trigger(event);
             self.collect_event_triggers(event, &left);
         }
+    }
+
+    /// Sieges have the intrinsic ability that exiles the defeated Siege and lets its
+    /// controller cast it transformed without paying its mana cost (rule 310.12b).
+    fn collect_siege_defeat_trigger(&mut self, event: &GameEvent) {
+        let GameEventKind::BattleDefeated { battle } = &event.kind else {
+            return;
+        };
+        let Some(group) = self.battlefield.find(*battle) else {
+            return;
+        };
+        let is_siege = self.with_characteristics(group, |c| {
+            c.card_types.contains(&CardType::Battle)
+                && c.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Siege"))
+        });
+        if !is_siege {
+            return;
+        }
+        let controller = self.effective_controller(group);
+        let card_id = match &group.state.kind {
+            ObjectKind::Card(id) => Some(id.clone()),
+            _ => None,
+        };
+        let ta = TriggeredAbility {
+            trigger: Trigger::Event {
+                event: EventPattern::BattleDefeated {
+                    filter: Filter::SelfRef,
+                },
+                one_or_more: false,
+            },
+            effects: vec![
+                Effect::Exile {
+                    target: mtg_ir::effect::Affected::Ref(ObjRef::Source),
+                    until: None,
+                },
+                Effect::CastExiled {
+                    object: ObjRef::Result(0),
+                    transformed: true,
+                    without_paying: true,
+                },
+            ],
+            optional: false,
+            intervening_if: None,
+            limit: None,
+        };
+        self.try_add_pending_trigger(
+            *battle,
+            card_id,
+            usize::MAX,
+            ta,
+            controller,
+            TriggerContext {
+                triggering_object: self
+                    .snapshot_object(*battle, ZoneId::Battlefield)
+                    .map(Box::new),
+                triggering_player: None,
+                amount: Some(Qty::ONE),
+                damaged_object: None,
+            },
+            Qty::ONE,
+            None,
+            None,
+        );
     }
 
     /// Notices permanents that changed controller since triggers were last collected and
@@ -197,7 +269,7 @@ impl Game {
                 };
                 (g.id, self.effective_controller(g), cid)
             };
-            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
+            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
@@ -237,6 +309,48 @@ impl Game {
                     TriggerContext::default(),
                     Qty::ONE,
                     self.trigger_granter(ta, granters.get(ab_idx).copied().flatten()),
+                    copy_links.get(ab_idx).copied().flatten(),
+                );
+            }
+        }
+        for src in self.off_battlefield_trigger_sources() {
+            for (ab_idx, ta) in &src.abilities {
+                let Trigger::State(cond) = &ta.trigger else {
+                    continue;
+                };
+                let waiting = self
+                    .pending_triggers
+                    .iter()
+                    .any(|pt| pt.source_group_id == src.gid && pt.ability_index == *ab_idx)
+                    || self.pending_trigger.as_ref().is_some_and(|pt| {
+                        pt.source_group_id == src.gid && pt.ability_index == *ab_idx
+                    })
+                    || self.stack.runs.iter().any(|run| match &run.state.kind {
+                        ObjectKind::Ability(a) => {
+                            a.source_group_id == src.gid && a.ability_index == Some(*ab_idx)
+                        }
+                        _ => false,
+                    });
+                if waiting
+                    || !self.evaluate_condition_from(
+                        cond,
+                        src.controller,
+                        Some(src.gid),
+                        &TriggerContext::default(),
+                    )
+                {
+                    continue;
+                }
+                self.try_add_pending_trigger(
+                    src.gid,
+                    src.card_id.clone(),
+                    *ab_idx,
+                    ta.clone(),
+                    src.controller,
+                    TriggerContext::default(),
+                    Qty::ONE,
+                    None,
+                    None,
                 );
             }
         }
@@ -280,13 +394,14 @@ impl Game {
                 (g.id, self.effective_controller(g), cid)
             };
 
-            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
+            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
 
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
                 let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
+                let copy_link = copy_links.get(ab_idx).copied().flatten();
 
                 if let Trigger::Phase {
                     step: p_step,
@@ -305,6 +420,7 @@ impl Game {
                             TriggerContext::default(),
                             Qty::ONE,
                             granter,
+                            copy_link,
                         );
                     }
                 }
@@ -329,6 +445,7 @@ impl Game {
                         src.controller,
                         TriggerContext::default(),
                         Qty::ONE,
+                        None,
                         None,
                     );
                 }
@@ -364,6 +481,7 @@ impl Game {
                 dt.controller,
                 ctx,
                 Qty::ONE,
+                None,
                 None,
             );
             if let Some(pt) = self.pending_triggers.last_mut() {
@@ -404,6 +522,7 @@ impl Game {
                 TriggerContext::default(),
                 Qty::ONE,
                 granter,
+                None,
             );
         }
     }
@@ -439,13 +558,14 @@ impl Game {
                 (g.id, ctrl, cid, self.state_in_play(g), g.qty.clone())
             };
 
-            let (abilities, granters) = self.battlefield_abilities_with_granters(g_idx);
+            let (abilities, granters, copy_links) = self.battlefield_abilities_with_links(g_idx);
 
             for (ab_idx, ab) in abilities.iter().enumerate() {
                 let mtg_ir::Ability::Triggered(ta) = ab else {
                     continue;
                 };
                 let granter = self.trigger_granter(ta, granters.get(ab_idx).copied().flatten());
+                let copy_link = copy_links.get(ab_idx).copied().flatten();
 
                 if let Some(ctx) = self.matches_event_trigger(ta, gid, ctrl, &state, event) {
                     let trigger_qty = if match &ta.trigger {
@@ -477,6 +597,7 @@ impl Game {
                         ctx,
                         trigger_qty,
                         granter,
+                        copy_link,
                     );
                 }
             }
@@ -502,6 +623,7 @@ impl Game {
                         src.controller,
                         ctx,
                         event.qty.clone(),
+                        None,
                         None,
                     );
                 }
@@ -535,13 +657,30 @@ impl Game {
                 };
                 if let Some(def) = self.get_card_def(&snapshot.state.kind) {
                     // Abilities that effects gave it count, as it last had them (rule 603.10a).
-                    let mut lki_abilities: Vec<mtg_ir::Ability> =
-                        if snapshot.state.applied_effects.is_empty() {
-                            def.active_face(&snapshot.state).abilities.clone()
-                        } else {
-                            let group = Group::new(object, Qty::ONE, snapshot.state.clone());
-                            self.compute_characteristics(&group).abilities
+                    // Who granted each ability, which a granted ability may need to know
+                    // (rules 201.5a and 607.5).
+                    let (mut lki_abilities, lki_granters, lki_copy_links): (
+                        Vec<mtg_ir::Ability>,
+                        Vec<Option<GroupId>>,
+                        Vec<Option<u64>>,
+                    ) = if snapshot.state.applied_effects.is_empty() {
+                        let abilities = def.active_face(&snapshot.state).abilities.clone();
+                        let token_granter = match &snapshot.state.kind {
+                            ObjectKind::Token(token) => token.granter,
+                            _ => None,
                         };
+                        let granters = vec![token_granter; abilities.len()];
+                        let copy_links = vec![None; abilities.len()];
+                        (abilities, granters, copy_links)
+                    } else {
+                        let group = Group::new(object, Qty::ONE, snapshot.state.clone());
+                        let chars = self.compute_characteristics(&group);
+                        (
+                            chars.abilities,
+                            chars.ability_granters,
+                            chars.ability_copies,
+                        )
+                    };
                     // A merged permanent has the abilities of each of its components
                     // (rule 702.140e).
                     if !snapshot.state.face_down && snapshot.state.applied_effects.is_empty() {
@@ -591,7 +730,11 @@ impl Game {
                                 qty: trigger_qty,
                                 ordered: false,
                                 x_value: None,
-                                granter: None,
+                                granter: self.trigger_granter(
+                                    ta,
+                                    lki_granters.get(ab_idx).copied().flatten(),
+                                ),
+                                copy_link: lki_copy_links.get(ab_idx).copied().flatten(),
                             };
                             // Rule 800.4d: no triggered ability controlled by a player who left is put on stack
                             if !self.players[ctrl].lost {
@@ -637,6 +780,7 @@ impl Game {
                 ctx,
                 Qty::ONE,
                 None,
+                None,
             );
             if let Some(pt) = self.pending_triggers.last_mut() {
                 pt.x_value = dt.x_value;
@@ -658,6 +802,7 @@ impl Game {
         trigger_context: TriggerContext,
         qty: Qty,
         granter: Option<crate::granter::Granter>,
+        copy_link: Option<u64>,
     ) {
         // Intervening "if" clause check at trigger time (rule 603.4)
         if let Some(ref cond) = ability.intervening_if {
@@ -702,6 +847,7 @@ impl Game {
                 && pt.ability_index == ability_index
                 && pt.controller == controller
                 && pt.granter == granter
+                && pt.copy_link == copy_link
         }) {
             existing.qty += qty;
         } else {
@@ -721,6 +867,7 @@ impl Game {
                 ordered: false,
                 x_value: None,
                 granter,
+                copy_link,
             });
         }
     }
@@ -2374,6 +2521,9 @@ impl Game {
             Condition::SourceInZone(zone) => {
                 source.and_then(|id| self.zone_of(id)).map(|z| z.kind()) == Some(*zone)
             }
+            Condition::SourceNotInZones(zones) => source
+                .and_then(|id| self.zone_of(id))
+                .is_some_and(|z| !zones.contains(&z.kind())),
             Condition::YouControl(filter) => {
                 let opponents = names_opponent(filter);
                 self.battlefield.groups.iter().any(|g| {
@@ -2567,7 +2717,8 @@ impl Game {
             | Value::StoredDieSum
             | Value::ExcessDamage
             | Value::StickerStat(_)
-            | Value::ColorPairs(_) => 0,
+            | Value::ColorPairs(_)
+            | Value::LinkedExiled(_) => 0,
             Value::CardsInHand => self
                 .players
                 .get(controller)
@@ -3039,6 +3190,7 @@ impl Game {
             effects: pt.ability.effects,
             trigger_context: Some(pt.trigger_context),
             granter,
+            copy_link: pt.copy_link,
         };
 
         let mut stack_state = ObjectState::new_ability(ab_on_stack, PlayerId(pt.controller));

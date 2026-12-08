@@ -918,6 +918,7 @@ fn rule_603_resonator_filter_only_finds_triggered_abilities() {
             effects: vec![],
             trigger_context: None,
             granter: None,
+            copy_link: None,
         };
         game.stack.push_top(Group::new(
             id,

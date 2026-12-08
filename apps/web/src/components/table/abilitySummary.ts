@@ -127,6 +127,21 @@ export function summarizeEffect(eff: Effect): string {
   if ('exile' in eff) {
     return 'Exile target';
   }
+  if ('exileFaceDown' in eff) {
+    return 'Exile target face down';
+  }
+  if ('exileTopOfLibrary' in eff) {
+    const { count, player, face_down, look } = eff.exileTopOfLibrary;
+    const c = formatValue(count);
+    const cards = c === '1' ? 'card' : `${c} cards`;
+    const library = player === 'you' ? 'your library' : 'a library';
+    const hidden = face_down ? ' face down' : '';
+    const peek = look ? ` and look at ${c === '1' ? 'it' : 'them'}` : '';
+    return `Exile the top ${cards} of ${library}${hidden}${peek}`;
+  }
+  if ('returnExiledWith' in eff) {
+    return 'Return the cards exiled with this';
+  }
   if ('createToken' in eff) {
     const t = eff.createToken;
     const c = formatValue(t.count);

@@ -1,0 +1,33 @@
+rule 614.14
+title A replacement effect that exiles is linked to the ability that speaks of the exiled cards, also when both are gained
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Squire" {1} Creature - Human 1/1: {0}: Exile the top card of your library.\n{0}: Return each card exiled with this creature to its owner's hand.
+card "Test Mantle" {0} Enchantment - Aura: Enchant creature\nEnchanted creature has "If a green creature would die, exile it instead." and "{0}: Return each card exiled with this creature to its owner's hand."
+card "Test Slay" {0} Sorcery: Destroy target creature.
+
+test "the gained pair finds only what the gained replacement effect exiled"
+    given seat 1 battlefield: Test Squire x1
+    and seat 1 hand: Test Mantle x1, Test Slay x1
+    and seat 1 library: Test Forest x3, Test Spark x1
+    and seat 2 battlefield: Test Bear x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Squire ability 0
+    and all pass
+    and seat 1 casts Test Mantle targeting seat 1 "Test Squire"
+    and all pass
+    and seat 1 casts Test Slay targeting seat 2 "Test Bear"
+    and all pass
+    then seat 1 exile has Test Spark x1
+    and seat 2 exile has Test Bear x1
+    when seat 1 activates Test Squire ability 3
+    and all pass
+    then seat 2 hand has Test Bear x1
+    and seat 1 exile has Test Spark x1
+    when seat 1 activates Test Squire ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1
+    and seat 1 exile is empty

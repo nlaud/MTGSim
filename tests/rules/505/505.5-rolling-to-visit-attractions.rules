@@ -1,0 +1,29 @@
+rule 505.5
+title In their precombat main phase the active player rolls to visit their Attractions, once, without the stack
+
+card "Test Plains" Land - Plains
+card "Test Funfair Ride" {2} Artifact - Attraction: Whenever you roll to visit your Attractions, you gain 3 life.
+
+test "only the active player rolls"
+    given seat 2 battlefield: Test Funfair Ride x1
+    and seat 1 life: 10
+    and seat 2 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 10
+    and seat 2 life is 10
+
+test "the postcombat main phase gets no second roll"
+    given seat 1 battlefield: Test Funfair Ride x1
+    and seat 1 life: 10
+    and seat 1 library: Test Plains x4
+    given turn 3 draw, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 13
+    given turn 3 end of combat, seat 1
+    when all pass
+    and all pass
+    then seat 1 life is 13

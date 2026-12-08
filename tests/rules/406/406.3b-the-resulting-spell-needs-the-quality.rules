@@ -1,0 +1,43 @@
+rule 406.3b
+title What may be cast from among face-down exiled cards depends on the spell that results, not on the card
+
+card "Test Mountain" Land - Mountain
+card "Test Plains" Land - Plains
+card "Test Quick Lens" {2} Artifact: You may cast instant spells from among face-down cards you exiled.
+card "Test Beast Lens" {2} Artifact: You may cast creature spells from among face-down cards you exiled.
+card "Test Knight" {1}{W} Creature - Human Knight 2/2
+card "Test Charge" {W} Instant - Adventure: You gain 2 life.
+card "Test Shroud" {1}{W} Enchantment - Aura: Enchant creature\nMorph {1}\nEnchanted creature gets +1/+1.
+multiface adventure "Test Knight // Test Charge" = "Test Knight" + "Test Charge"
+
+test "a creature card whose Adventure is an instant may be cast as that instant"
+    given seat 1 battlefield: Test Quick Lens x1, Test Plains x2
+    and seat 1 exile: Test Knight // Test Charge facedown
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Knight // Test Charge
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 life is 12
+
+test "an Aura card cast face down is a creature spell"
+    given seat 1 battlefield: Test Beast Lens x1, Test Plains x3
+    and seat 1 exile: Test Shroud facedown
+    given turn 1 main1, seat 1
+    then seat 1 can cast Test Shroud
+    when seat 1 casts Test Shroud (Face down)
+    and seat 1 pays automatically
+    and all pass
+    then Test Shroud is 2/2
+    and seat 1 exile is empty
+
+test "the other half of the card cannot be cast when it lacks the quality"
+    given seat 1 battlefield: Test Beast Lens x1, Test Plains x2
+    and seat 1 exile: Test Knight // Test Charge facedown
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Knight // Test Charge
+    and seat 1 pays automatically
+    and all pass
+    then Test Knight is 2/2
+    and seat 1 life is 10

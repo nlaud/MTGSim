@@ -155,7 +155,9 @@ fn remap_decision(
             choice: choice.as_ref().map(id),
         },
         Decision::ChooseLegend { keep } => Decision::ChooseLegend { keep: id(keep) },
-        Decision::ChooseAttachment { target } => Decision::ChooseAttachment { target: id(target) },
+        Decision::ChooseAttachment { target } => Decision::ChooseAttachment {
+            target: target.as_ref().map(id),
+        },
         Decision::ChooseAttackTarget { target } => Decision::ChooseAttackTarget {
             target: match target {
                 crate::combat::AttackTarget::Player(seat) => {

@@ -1,0 +1,34 @@
+rule 607.3
+title When the linked ability exiled several cards, "the exiled card" means each of them and their numbers are added
+
+card "Test Forest" Land - Forest
+card "Test Spark" {R} Instant: ~ deals 2 damage to any target.
+card "Test Ogre" {3}{R} Creature - Ogre 4/4
+card "Test Reliquary" {1} Artifact: {0}: Exile the top card of your library.\n{T}: You gain life equal to the mana value of the exiled card.
+card "Test Coffer" {1} Artifact: {0}: Exile the top card of your library.\n{0}: Return the exiled card to its owner's hand.
+
+test "the mana values of two exiled cards are added together"
+    given seat 1 battlefield: Test Reliquary x1
+    and seat 1 library: Test Forest x3, Test Ogre x1, Test Spark x1
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Reliquary ability 0
+    and all pass
+    and seat 1 activates Test Reliquary ability 0
+    and all pass
+    and seat 1 activates Test Reliquary ability 1
+    and all pass
+    then seat 1 life is 25
+
+test "an action on the exiled card happens to each of them"
+    given seat 1 battlefield: Test Coffer x1
+    and seat 1 library: Test Forest x3, Test Ogre x1, Test Spark x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Coffer ability 0
+    and all pass
+    and seat 1 activates Test Coffer ability 0
+    and all pass
+    and seat 1 activates Test Coffer ability 1
+    and all pass
+    then seat 1 hand has Test Spark x1, Test Ogre x1
+    and seat 1 exile is empty

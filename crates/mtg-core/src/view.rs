@@ -29,9 +29,10 @@ pub struct ObjectViewState {
     pub counters: BTreeMap<CounterKind, Qty>,
     #[serde(default)]
     pub stickers: Vec<crate::object::PlacedSticker>,
-    /// The name the object has now, when stickers change it (rule 123.6).
+    /// The name the object has now, when it is not the printed one: a copy has the name it
+    /// copied (rule 707.2), and stickers and other effects change names (rule 613.1c).
     #[serde(default)]
-    pub sticker_name: Option<String>,
+    pub current_name: Option<String>,
     pub marked_damage: i32,
     pub effective_power: Option<i32>,
     pub effective_toughness: Option<i32>,
@@ -195,13 +196,7 @@ impl GroupView {
                     }),
                 counters: g.state.counters.clone(),
                 stickers: g.state.stickers.clone(),
-                sticker_name: chars
-                    .filter(|_| {
-                        g.state.stickers.iter().any(|s| {
-                            matches!(s.sticker.kind, mtg_ir::sticker::StickerKind::Name(_))
-                        })
-                    })
-                    .map(|c| c.name.clone()),
+                current_name: None,
                 marked_damage: g.state.marked_damage,
                 effective_power: chars.and_then(|c| c.power),
                 effective_toughness: chars.and_then(|c| c.toughness),
@@ -442,6 +437,10 @@ pub struct BattlefieldCharacteristics {
     #[serde(default)]
     #[ts(optional)]
     pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
+    /// The name the permanent has now, when it is not the printed one.
+    #[serde(default)]
+    #[ts(optional)]
+    pub current_name: Option<String>,
     /// What the permanent chose, such as a color or a card name, for its other abilities
     /// (rule 607.2d).
     #[serde(default)]
@@ -551,7 +550,16 @@ impl Game {
                 },
                 library_count: p.library.total_count(),
                 library_top: self.revealed_library_top(p.seat).map(GroupView::from_group),
-                graveyard: p.graveyard.runs.iter().map(GroupView::from_group).collect(),
+                graveyard: p
+                    .graveyard
+                    .runs
+                    .iter()
+                    .map(|g| {
+                        let mut view = GroupView::from_group(g);
+                        self.show_sticker_name(g, &mut view);
+                        view
+                    })
+                    .collect(),
                 castable_outside_hand: self.castable_outside_hand_ids(p.seat),
                 has_left: p.lost,
                 controlled_by: self.player_control.get(p.seat).copied().flatten(),
@@ -573,10 +581,9 @@ impl Game {
                 .groups
                 .iter()
                 .map(|g| {
-                    let mut view = GroupView::from_group_with_characteristics(
-                        g,
-                        Some(&self.compute_characteristics(g)),
-                    );
+                    let chars = self.compute_characteristics(g);
+                    let mut view = GroupView::from_group_with_characteristics(g, Some(&chars));
+                    view.state.current_name = self.changed_name(g, &chars.name);
                     view.state.art_source = self.displayed_copy_art(g);
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
                     self.show_doors(g, &mut view);
@@ -607,6 +614,7 @@ impl Game {
                     if g.state.face_down_viewer.map(|p| p.0) == Some(viewer_seat) {
                         view.state.kind = Some(g.state.kind.clone());
                     }
+                    self.show_sticker_name(g, &mut view);
                     view
                 })
                 .collect(),
@@ -727,6 +735,7 @@ impl Game {
                         abilities: c.abilities,
                         trace: c.trace,
                         end_effect_cost: self.end_effect_cost(g),
+                        current_name: self.changed_name(g, &c.name),
                         chosen_text: self.chosen_text(&g.state),
                         noted_card_name: self.noted_card_name(&g.state),
                     }
@@ -748,6 +757,31 @@ impl Game {
             day_night: self.day_night,
             decision_index: self.decision_log.len(),
         }
+    }
+
+    /// A name sticker on a card that is not on the battlefield also adds its word to the name
+    /// (rule 612.9). A card the viewer cannot identify shows no name.
+    fn show_sticker_name(&self, g: &Group, view: &mut GroupView) {
+        let has_name_sticker = g
+            .state
+            .stickers
+            .iter()
+            .any(|s| matches!(s.sticker.kind, mtg_ir::sticker::StickerKind::Name(_)));
+        if !has_name_sticker || view.state.kind.is_none() {
+            return;
+        }
+        let mut name = self.object_name(&g.state);
+        for placed in &g.state.stickers {
+            crate::stickers::add_name_sticker(&mut name, placed);
+        }
+        view.state.current_name = Some(name);
+    }
+
+    /// The name a permanent has now, when effects or stickers gave it another than the printed
+    /// one.
+    fn changed_name(&self, g: &Group, now: &str) -> Option<String> {
+        (!g.state.face_down && !now.is_empty() && now != self.permanent_name(&g.state))
+            .then(|| now.to_string())
     }
 
     /// The name of an object for the log: a card's name, or a token's name.

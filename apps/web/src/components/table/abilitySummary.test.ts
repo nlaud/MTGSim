@@ -15,6 +15,19 @@ describe('abilitySummary', () => {
     expect(formatValue('eventAmount')).toBe('that much');
   });
 
+  it('summarizes exiling from the top of a library', () => {
+    expect(
+      summarizeEffect({
+        exileTopOfLibrary: { count: { fixed: '1' }, player: 'you', face_down: true, look: true },
+      }),
+    ).toBe('Exile the top card of your library face down and look at it');
+    expect(
+      summarizeEffect({
+        exileTopOfLibrary: { count: { fixed: '2' }, player: 'you', face_down: false, look: false },
+      }),
+    ).toBe('Exile the top 2 cards of your library');
+  });
+
   it('formats various costs', () => {
     expect(formatCost('tap')).toBe('{T}');
     expect(formatCost('sacrificeSelf')).toBe('Sacrifice this permanent');

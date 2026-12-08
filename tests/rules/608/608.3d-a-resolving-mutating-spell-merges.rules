@@ -1,0 +1,22 @@
+rule 608.3d
+title A mutating creature spell that resolves merges with its target instead of entering
+
+card "Test Forest" Land - Forest
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Observer" {1}{W} Creature - Spirit 1/1: Whenever another creature enters, you gain 5 life.
+
+test "the spell and the target become one permanent, and no creature enters"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1, Test Observer x1
+    and seat 1 hand: Test Mutant x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then the stack is empty
+    and seat 1 battlefield has Test Mutant x1
+    and seat 1 battlefield has Test Bear x0
+    and seat 1 graveyard has Test Mutant x0
+    and seat 1 life is 10

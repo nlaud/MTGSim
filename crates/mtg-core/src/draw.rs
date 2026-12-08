@@ -80,8 +80,13 @@ impl Game {
         let mut card_ids = Vec::new();
         let first_of_turn = self.players[seat].cards_drawn_this_turn == 0;
         let mut first_group = None;
-        for group in drawn {
+        for mut group in drawn {
             let gid = self.gen_group_id();
+            // Rule 121.8: a card drawn while casting a spell or activating an ability stays face
+            // down until the player finishes paying for it.
+            if self.pending_cast.is_some() {
+                group.state.face_down = true;
+            }
             if let ObjectKind::Card(ref cid) = group.state.kind {
                 card_ids.push(cid.clone());
             }

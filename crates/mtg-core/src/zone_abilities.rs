@@ -49,6 +49,14 @@ pub(crate) fn triggered_functions_in(ta: &TriggeredAbility) -> Option<ZoneKind> 
     })
 }
 
+/// Whether `ta` works from `zone` outside the battlefield (rules 113.6b, 113.6c, 113.6k, 113.6m).
+pub(crate) fn triggered_functions_in_zone(ta: &TriggeredAbility, zone: ZoneKind) -> bool {
+    if let Some(Condition::SourceNotInZones(excluded)) = &ta.intervening_if {
+        return !excluded.contains(&zone);
+    }
+    triggered_functions_in(ta) == Some(zone)
+}
+
 impl Game {
     /// The zone an object is in now, if it is anywhere.
     pub(crate) fn zone_of(&self, id: GroupId) -> Option<ZoneId> {
@@ -81,42 +89,66 @@ impl Game {
     /// Objects outside the battlefield that have a triggered ability working in their zone.
     pub(crate) fn off_battlefield_trigger_sources(&self) -> Vec<OffBattlefieldSource> {
         let mut sources = Vec::new();
-        let mut add = |gid: GroupId, zone: ZoneId, controller: usize, state: &ObjectState| {
-            let ObjectKind::Card(card_id) = &state.kind else {
-                return;
+        {
+            let mut add = |gid: GroupId, zone: ZoneId, controller: usize, state: &ObjectState| {
+                let ObjectKind::Card(card_id) = &state.kind else {
+                    return;
+                };
+                let Some(def) = self.catalog.peek(card_id) else {
+                    return;
+                };
+                let face_abilities = &def.active_face(state).abilities;
+                if face_abilities.is_empty() {
+                    return;
+                }
+                let abilities: Vec<(usize, TriggeredAbility)> = face_abilities
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, ab)| match ab {
+                        Ability::Triggered(ta) if triggered_functions_in_zone(ta, zone.kind()) => {
+                            Some((index, ta.clone()))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if !abilities.is_empty() {
+                    sources.push(OffBattlefieldSource {
+                        gid,
+                        zone,
+                        controller,
+                        card_id: Some(card_id.clone()),
+                        state: state.clone(),
+                        abilities,
+                    });
+                }
             };
-            let Some(def) = self.get_card_def(&state.kind) else {
-                return;
-            };
-            let abilities: Vec<(usize, TriggeredAbility)> = def
-                .active_face(state)
-                .abilities
-                .iter()
-                .enumerate()
-                .filter_map(|(index, ab)| match ab {
-                    Ability::Triggered(ta) if triggered_functions_in(ta) == Some(zone.kind()) => {
-                        Some((index, ta.clone()))
-                    }
-                    _ => None,
-                })
-                .collect();
-            if !abilities.is_empty() {
-                sources.push(OffBattlefieldSource {
-                    gid,
-                    zone,
-                    controller,
-                    card_id: Some(card_id.clone()),
-                    state: state.clone(),
-                    abilities,
-                });
+            for run in &self.stack.runs {
+                add(run.id, ZoneId::Stack, run.state.controller.0, &run.state);
             }
-        };
-        for run in &self.stack.runs {
-            add(run.id, ZoneId::Stack, run.state.controller.0, &run.state);
-        }
-        for p in &self.players {
-            for run in &p.graveyard.runs {
-                add(run.id, ZoneId::Graveyard(p.seat), p.seat, &run.state);
+            for p in &self.players {
+                for run in &p.graveyard.runs {
+                    add(run.id, ZoneId::Graveyard(p.seat), p.seat, &run.state);
+                }
+                for run in &p.hand.groups {
+                    if !run.state.face_down {
+                        add(run.id, ZoneId::Hand(p.seat), p.seat, &run.state);
+                    }
+                }
+                for run in &p.library.runs {
+                    add(run.id, ZoneId::Library(p.seat), p.seat, &run.state);
+                }
+            }
+            for run in &self.exile.groups {
+                if !run.state.face_down {
+                    add(run.id, ZoneId::Exile, run.state.owner.0, &run.state);
+                }
+            }
+
+            // Cards in the command zone with abilities that say they work there (rule 113.6c).
+            for run in &self.command.groups {
+                if !matches!(run.state.kind, ObjectKind::Token(_)) {
+                    add(run.id, ZoneId::Command, run.state.owner.0, &run.state);
+                }
             }
         }
 

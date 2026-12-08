@@ -1,0 +1,30 @@
+rule 614.10b
+title What a player does after skipping a step happens as the next step that occurs begins
+
+card "Test Filler" {0} Artifact - Token
+card "Test Fast" {0} Enchantment: If you would begin your draw step, you may skip that draw step instead. If you do, you gain 3 life.
+
+test "skipping the draw step gives the life and no card"
+    given seat 1 battlefield: Test Fast x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 2 endstep, seat 2
+    when all pass
+    and all pass
+    then seat 1 life is 20
+    when seat 1 accepts the optional effect
+    then seat 1 life is 23
+    and seat 1 hand is empty
+
+test "declining the skip keeps the draw step"
+    given seat 1 battlefield: Test Fast x1
+    and seat 1 life: 20
+    and seat 1 library: Test Filler x5
+    and seat 2 library: Test Filler x5
+    given turn 2 endstep, seat 2
+    when all pass
+    and all pass
+    and seat 1 declines the optional effect
+    then seat 1 life is 20
+    and seat 1 hand has Test Filler x1

@@ -45,15 +45,10 @@ impl Game {
         let Effect::ReturnExiledWith { to } = eff else {
             return;
         };
-        let source = context.source_permanent();
-        let linked: Vec<_> = self
-            .exile
-            .groups
-            .iter()
-            .filter(|g| g.state.exiled_with == Some(source))
-            .map(|g| (g.id, g.qty.clone(), g.state.owner.0))
-            .collect();
-        for (gid, qty, owner) in linked {
+        let Some(link) = self.exile_link_of(context) else {
+            return;
+        };
+        for (gid, qty, owner) in self.linked_exiled(link) {
             let destination = match to {
                 ZoneKind::Battlefield => ZoneId::Battlefield,
                 _ => ZoneId::Hand(owner),

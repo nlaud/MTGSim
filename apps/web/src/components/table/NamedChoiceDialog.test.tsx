@@ -32,6 +32,9 @@ describe('NamedChoiceDialog', () => {
     expect(namedChoiceTitle(COLORS)).toBe('Choose a color');
     expect(namedChoiceTitle([{ kind: 'cardType', cardType: 'land' }])).toBe('Choose a card type');
     expect(namedChoiceTitle([{ kind: 'player', seat: 1 }])).toBe('Choose an opponent');
+    expect(namedChoiceTitle([{ kind: 'player', seat: 1 }], { kind: 'protector' })).toBe(
+      'Choose a protector',
+    );
   });
 
   it('labels colors, card types and seats', () => {

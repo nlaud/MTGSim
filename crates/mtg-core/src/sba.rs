@@ -156,6 +156,9 @@ impl Game {
             if self.settle_new_land_creatures() {
                 changed = true;
             }
+            if self.sync_static_copy_effects() {
+                changed = true;
+            }
             if self.sync_prepare_copies() {
                 changed = true;
             }
@@ -457,34 +460,21 @@ impl Game {
 
             // Rule 704.5m: Aura not attached or attached to illegal object goes to graveyard
             for group in &self.battlefield.groups {
-                let is_aura = self.with_characteristics(group, |c| has_subtype(c, "Aura"))
-                    || self
-                        .with_card_def(&group.state.kind, |d| {
-                            d.active_face(&group.state).enchant_filter.is_some()
-                        })
-                        .unwrap_or(false);
+                let enchant_filter = self.enchant_filter_of(&group.state);
+                let is_aura = enchant_filter.is_some()
+                    || self.with_characteristics(group, |c| has_subtype(c, "Aura"));
                 if is_aura {
                     let dies = match group.state.attached_to {
                         None => true,
                         Some(target_gid) => match self.battlefield.find(target_gid) {
                             None => true,
-                            Some(target_group) => {
-                                if let Some(def) = self.get_card_def(&group.state.kind) {
-                                    if let Some(ref filter) =
-                                        def.active_face(&group.state).enchant_filter
-                                    {
-                                        !self.matches_filter_static(
-                                            target_group,
-                                            filter,
-                                            self.effective_controller(group),
-                                        )
-                                    } else {
-                                        false
-                                    }
-                                } else {
-                                    false
-                                }
-                            }
+                            Some(target_group) => enchant_filter.as_ref().is_some_and(|filter| {
+                                !self.matches_filter_static(
+                                    target_group,
+                                    filter,
+                                    self.effective_controller(group),
+                                )
+                            }),
                         },
                     };
                     if dies {
@@ -544,9 +534,11 @@ impl Game {
                 let is_equipment = chars.subtypes.iter().any(|s| {
                     s.eq_ignore_ascii_case("Equipment") || s.eq_ignore_ascii_case("Fortification")
                 });
-                let animate = chars.card_types.contains(&CardType::Creature)
-                    || chars.card_types.contains(&CardType::Battle);
-                if !is_aura && (animate || !is_equipment) {
+                let is_battle = chars.card_types.contains(&CardType::Battle);
+                let is_creature = chars.card_types.contains(&CardType::Creature);
+                // Rule 310.10: a battle can never be attached, even if it is also an Aura or
+                // Equipment.
+                if is_battle || (!is_aura && (is_creature || !is_equipment)) {
                     unattach_equip.push((group.id, group.qty.clone()));
                 }
             }
@@ -618,10 +610,10 @@ impl Game {
                 }
             }
 
-            // Rules 704.5x and 704.5y: a battle that is not being attacked and has no
+            // Rules 310.11, 704.5x and 704.5y: a battle that is not being attacked and has no
             // protector, or whose protector cannot be its protector, gets a new one. With no
             // player to choose, it is put into its owner's graveyard.
-            let mut reprotect: Vec<(GroupId, Option<usize>)> = Vec::new();
+            let mut reprotect: Vec<(GroupId, usize, Vec<usize>)> = Vec::new();
             for group in &self.battlefield.groups {
                 let (battle, siege) = self.with_characteristics(group, |c| {
                     (
@@ -642,23 +634,26 @@ impl Game {
                 let candidates = self.protector_candidates(controller, siege);
                 match group.state.protector {
                     Some(p) if candidates.contains(&p) => {}
-                    _ => reprotect.push((group.id, candidates.first().copied())),
+                    _ => reprotect.push((group.id, controller, candidates)),
                 }
             }
-            for (gid, chosen) in reprotect {
-                match chosen {
-                    Some(seat) => {
-                        if let Some(g) = self.battlefield.find_mut(gid) {
-                            g.state.protector = Some(seat);
-                        }
-                    }
-                    None => {
+            for (gid, controller, candidates) in reprotect {
+                match candidates[..] {
+                    [] => {
                         if let Some(g) = self.battlefield.find(gid) {
                             dead_groups.push((g.id, g.qty.clone(), g.state.clone()));
                         }
+                        changed = true;
+                    }
+                    [only] => {
+                        self.set_protector(gid, only);
+                        changed = true;
+                    }
+                    _ => {
+                        self.ask_protector(gid, controller, &candidates);
+                        return None;
                     }
                 }
-                changed = true;
             }
 
             // Rule 714.4: Saga sacrificed after last chapter resolves
@@ -836,6 +831,39 @@ impl Game {
             changed = true;
         }
         changed
+    }
+
+    /// Captures what any static copy effect copies when it first applies to a permanent
+    /// (rule 707.2c). Returns whether any permanent fixed its values now.
+    pub(crate) fn sync_static_copy_effects(&mut self) -> bool {
+        let mut updates = Vec::new();
+        for g in &self.battlefield.groups {
+            let Some(mtg_ir::ChosenValue::Object { id }) = g.state.chosen else {
+                continue;
+            };
+            let chosen = crate::object::GroupId(id);
+            if g.state.chosen_copy.is_none()
+                && self
+                    .battlefield
+                    .groups
+                    .iter()
+                    .any(|target| self.static_copy_applies(g, target))
+                && let Some(values) = self.copiable_values_of(chosen)
+            {
+                let art = self.art_source_of_object(chosen);
+                updates.push((g.id, Box::new(crate::copy::FixedCopy { values, art })));
+            }
+        }
+        if updates.is_empty() {
+            return false;
+        }
+        for (gid, copy) in updates {
+            if let Some(g) = self.battlefield.find_mut(gid) {
+                g.state.chosen_copy = Some(copy);
+            }
+        }
+        self.bump_characteristics_generation();
+        true
     }
 
     /// Takes every attacking or blocking permanent that is not a creature out of combat, using
@@ -1198,6 +1226,7 @@ impl Game {
         if let Some(ref pec) = self.pending_enter_copy {
             if pec.event.affected_player(self) == seat {
                 self.pending_enter_copy = None;
+                self.pending_protector = None;
             }
         }
         let waiting = std::mem::take(&mut self.turn_up_choices);

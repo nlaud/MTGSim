@@ -29,6 +29,31 @@ describe('GraveyardCardsDialog', () => {
     expect(onConfirm).toHaveBeenLastCalledWith([]);
   });
 
+  it('keeps to the limit of a cost, and can give up the cast', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <GraveyardCardsDialog
+        options={[
+          { id: 7, name: 'Test Bear', qty: 1 },
+          { id: 9, name: 'Test Cat', qty: 1 },
+        ]}
+        max={1}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Up to 1 card.');
+    const boxes = screen.getAllByRole('checkbox');
+    fireEvent.click(box(boxes, 0));
+    fireEvent.click(box(boxes, 1));
+    expect(box(boxes, 0)).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('button', { name: /Exile 1 card/ }));
+    expect(onConfirm).toHaveBeenLastCalledWith([9]);
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it('answers with the cards that are ticked, once for each card of a pile', () => {
     const onConfirm = vi.fn();
     render(

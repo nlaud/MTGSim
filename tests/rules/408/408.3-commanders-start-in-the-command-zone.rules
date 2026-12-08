@@ -1,0 +1,30 @@
+rule 408.3
+title A commander starts the game in the command zone, where it is not a permanent
+
+card "Test Forest" Land - Forest
+card "Test General" {2}{R} Legendary Creature - Human Soldier 3/3
+card "Test Sweep" {0} Sorcery: Destroy all creatures.
+card "Test Lament" {0} Sorcery: Exile all permanents.
+
+test "the commander begins in the command zone"
+    given option format commander
+    and option deck_of Test Forest
+    and seat 1 commander: Test General
+    when all players keep their hands
+    then seat 1 command has Test General x1
+    and seat 1 library has Test General x0
+    and seat 1 hand has Test General x0
+    and seat 1 battlefield is empty
+
+test "effects that act on permanents do not touch a commander in the command zone"
+    given option format commander
+    and seat 1 commander: Test General
+    and seat 1 hand: Test Sweep x1, Test Lament x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Sweep
+    and all pass
+    and seat 1 casts Test Lament
+    and all pass
+    then seat 1 command has Test General x1
+    and seat 1 graveyard has Test General x0
+    and seat 1 exile has Test General x0

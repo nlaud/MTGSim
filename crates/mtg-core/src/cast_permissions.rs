@@ -5,6 +5,8 @@ use crate::game::Game;
 use mtg_ir::Ability;
 use mtg_ir::card_face::CardFace;
 use mtg_ir::continuous::{CastScope, ContinuousModification};
+use mtg_ir::cost::Cost;
+use mtg_ir::mana::ManaCost;
 
 impl Game {
     /// Whether `seat` is prohibited from casting a spell with the characteristics of `face`,
@@ -288,6 +290,39 @@ impl Game {
         })
     }
 
+    /// The spells a face-down exiled card could become that an effect lets `seat` cast: each
+    /// of its faces and, with morph or disguise, the face-down creature. The qualities asked
+    /// for are those of the resulting spell (rule 406.3b).
+    pub(crate) fn face_down_exile_spells(
+        &self,
+        seat: usize,
+        def: &crate::catalog::CardDef,
+    ) -> Vec<(CardFace, ManaCost)> {
+        let faces: Vec<&CardFace> = if def.faces.is_empty() {
+            vec![&def.face]
+        } else {
+            def.faces.iter().collect()
+        };
+        let mut spells: Vec<(CardFace, ManaCost)> = faces
+            .iter()
+            .filter(|face| !face.is_land())
+            .filter_map(|face| Some(((*face).clone(), face.mana_cost.clone()?)))
+            .collect();
+        let has_face_down = faces.first().is_some_and(|face| {
+            face.alternative_costs
+                .iter()
+                .any(|c| matches!(c, Cost::Morph(_) | Cost::Megamorph(_) | Cost::Disguise(_)))
+        });
+        if has_face_down {
+            spells.push((
+                crate::facedown::face_down_card_face(),
+                crate::facedown::face_down_cast_cost(),
+            ));
+        }
+        spells.retain(|(face, _)| self.may_cast_from_face_down_exile(seat, &def.card_id, face));
+        spells
+    }
+
     /// The abilities a spell gains when `seat` casts a card with `face` from its graveyard under
     /// a static ability, or `None` when no such ability lets it (rule 611.3d).
     pub(crate) fn graveyard_cast_gains(
@@ -331,6 +366,45 @@ impl Game {
             }
         }
         if found.is_empty() { None } else { Some(found) }
+    }
+
+    /// Whether an effect lets `seat` play a land card with `face` from its graveyard (rule 400.7i).
+    pub(crate) fn may_play_land_from_graveyard(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+    ) -> bool {
+        if !face.is_land() {
+            return false;
+        }
+        let colors = face.colors();
+        self.battlefield.groups.iter().any(|group| {
+            let controller = self.effective_controller(group);
+            controller == seat
+                && self.abilities_in_play(group).iter().any(|ability| {
+                    let Ability::Static(sa) = ability else {
+                        return false;
+                    };
+                    sa.condition
+                        .as_ref()
+                        .is_none_or(|c| self.eval_condition(c, controller))
+                        && filter_allows_land(&sa.filter)
+                        && self.spell_matches(
+                            card_id,
+                            &sa.filter,
+                            face,
+                            &colors,
+                            true,
+                            0,
+                            group.state.chosen.as_ref(),
+                        )
+                        && sa
+                            .modifications
+                            .iter()
+                            .any(|m| matches!(m, ContinuousModification::CastFromGraveyard { .. }))
+                })
+        })
     }
 
     /// Creates the delayed triggered abilities that the cast permissions of `seat` set up when it
@@ -504,6 +578,17 @@ impl Game {
     }
 }
 
+/// Whether `filter` explicitly names lands, so an effect with `CastFromGraveyard` lets its
+/// controller play lands from the graveyard (rule 400.7i) rather than only casting spells.
+fn filter_allows_land(filter: &mtg_ir::Filter) -> bool {
+    use mtg_ir::Filter;
+    match filter {
+        Filter::HasType(mtg_ir::card_type::CardType::Land) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_allows_land),
+        _ => false,
+    }
+}
+
 impl Game {
     /// Whether the spell with these characteristics matches a filter about spells. A comparison of
     /// mana values counts X as the value chosen for it.
@@ -524,6 +609,10 @@ impl Game {
             Filter::ChosenName => source_chosen
                 .and_then(mtg_ir::ChosenValue::name_key)
                 .is_some_and(|wanted| {
+                    // A face-down spell has no name (rule 708.2a).
+                    if face.name.is_empty() {
+                        return false;
+                    }
                     let shared = self
                         .catalog
                         .peek(card_id)

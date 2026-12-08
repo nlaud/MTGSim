@@ -4,7 +4,7 @@ use crate::ZoneId;
 use crate::ability_text::Asker;
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::ObjectState;
+use crate::object::{GroupId, ObjectState};
 use crate::qty::Qty;
 use crate::replacement::PendingEvent;
 use crate::resolution::ResolutionContext;
@@ -105,7 +105,9 @@ impl Game {
             AsEntersChoice::Words { words } => (0..words.len())
                 .map(|index| ChosenValue::Word { index })
                 .collect(),
-            AsEntersChoice::PayAnyLife | AsEntersChoice::ExileFromGraveyard { .. } => Vec::new(),
+            AsEntersChoice::PayAnyLife
+            | AsEntersChoice::ExileFromGraveyard { .. }
+            | AsEntersChoice::Permanent { .. } => Vec::new(),
             AsEntersChoice::MayPayLife { amount, .. } => {
                 let can_pay = self.players[controller].life >= Qty::from(i64::from(*amount))
                     && !self.event_is_prohibited(
@@ -167,6 +169,10 @@ impl Game {
             ChosenValue::Player { seat } => Some(format!("Seat {}", seat + 1)),
             ChosenValue::Word { .. } => self.chosen_word(state),
             ChosenValue::Amount { amount } => Some(amount.to_string()),
+            ChosenValue::Object { id } => self
+                .battlefield
+                .find(GroupId(*id))
+                .map(|g| self.permanent_name(&g.state)),
             ChosenValue::Paid { .. } | ChosenValue::Characteristics { .. } => None,
         }
     }
@@ -331,7 +337,7 @@ impl Game {
                         Some(creature_type),
                     )
                 }
-                None => {
+                Some(mtg_ir::NamedChoiceKind::Protector) | None => {
                     return Err(DecisionError::InvalidDecision(
                         "This choice must pick one of the listed options".to_string(),
                     ));
@@ -345,6 +351,12 @@ impl Game {
             };
             (value, None)
         };
+        if let Some(battle) = self.pending_protector.take()
+            && let ChosenValue::Player { seat } = value
+        {
+            self.apply_choose_protector(battle, seat, choice);
+            return Ok(());
+        }
         let chosen_word = match &value {
             ChosenValue::Word { index } => words.get(*index).cloned(),
             _ => None,

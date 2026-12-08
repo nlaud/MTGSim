@@ -85,8 +85,8 @@ impl Game {
         if !self.has_card_def(&group.state.kind) {
             return Err(DecisionError::ObjectNotFound(group_id.0));
         }
-        let (ability, granter_id) = self
-            .ability_with_granter(&group, ability_index)
+        let (ability, granter_id, copy_link) = self
+            .ability_with_link(&group, ability_index)
             .ok_or_else(|| DecisionError::InvalidDecision("Ability not found".to_string()))?;
         // What the ability means by its granter, until its costs fix the object (rule 201.5a).
         let granter = granter_id
@@ -153,6 +153,7 @@ impl Game {
                 chosen_modes: Vec::new(),
                 x_value: None,
                 granter,
+                copy_link,
             };
             self.pending_cast = Some(PendingCast {
                 activation: Some(pending_act),
@@ -319,6 +320,7 @@ impl Game {
                 | Cost::Megamorph(_)
                 | Cost::Disguise(_)
                 | Cost::Station
+                | Cost::MayExileFromGraveyard { .. }
                 | Cost::ExileSelfFromGraveyard
                 | Cost::ManaCostOf(_) => {}
             }
@@ -357,6 +359,8 @@ impl Game {
 
         // If mana ability: resolve immediately
         let mut color_request = None;
+        let mut extra_effects = Vec::new();
+        let mut mana_context = None;
         if is_mana_ability {
             let mut context = self.ability_context(group_id, &source_state);
             context.granter = granter;
@@ -377,8 +381,7 @@ impl Game {
                     self.players[seat]
                         .mana_pool
                         .add_cost_restricted_times(cost, &qty, restriction);
-                }
-                if let Effect::AddMana { mana, .. } = eff {
+                } else if let Effect::AddMana { mana, .. } = eff {
                     match mana {
                         ManaProduction::Fixed(cost) => {
                             self.players[seat].mana_pool.add_cost_times(cost, &qty);
@@ -472,7 +475,12 @@ impl Game {
                             }
                         }
                     }
+                } else {
+                    extra_effects.push(eff.clone());
                 }
+            }
+            if !extra_effects.is_empty() {
+                mana_context = Some(context);
             }
             if snow_source {
                 let added = &self.players[seat].mana_pool.total() - &pool_before;
@@ -506,6 +514,18 @@ impl Game {
         });
         if is_mana_ability && color_request.is_none() {
             self.resolve_mana_triggers();
+            if let Some(mut ctx) = mana_context {
+                // Non-mana effects of a mana ability resolve immediately and cannot be undone.
+                self.cast_checkpoint = None;
+                for eff in &extra_effects {
+                    self.execute_effect(eff, seat, &mut ctx);
+                }
+            }
+        } else if is_mana_ability && !extra_effects.is_empty() {
+            if let Some(ctx) = mana_context {
+                self.cast_checkpoint = None;
+                self.pending_mana_effects = Some((seat, ctx, extra_effects));
+            }
         }
         self.pending_request = color_request;
         if let Some(prev) = resume_request {

@@ -1,10 +1,11 @@
 //! Copiable values and Layer 1 copy effects (Rule 707).
 
 use crate::catalog::TokenDef;
-use crate::continuous::ComputedCharacteristics;
+use crate::continuous::{ComputedCharacteristics, ContinuousEffectRecord, EffectId};
 use crate::decision::{Decision, DecisionError, DecisionRequest};
 use crate::game::Game;
-use crate::object::{GroupId, ObjectKind};
+use crate::object::{Group, GroupId, ObjectKind};
+use mtg_ir::continuous::{ContinuousModification, EffectDuration};
 use serde::{Deserialize, Serialize};
 
 /// The object whose art a copy shows (rule 707.2: a copy has the copiable values of what it copies).
@@ -23,7 +24,63 @@ pub enum ArtSource {
     Token(Box<TokenDef>),
 }
 
+/// What a static copy effect copies, fixed when it first started to apply (rule 707.2c).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct FixedCopy {
+    pub values: mtg_ir::CopiableValues,
+    pub art: Option<ArtSource>,
+}
+
+impl FixedCopy {
+    /// The copy effect with these values.
+    pub(crate) fn modification(&self) -> ContinuousModification {
+        ContinuousModification::Copy {
+            values: Box::new(self.values.clone()),
+            exceptions: Vec::new(),
+        }
+    }
+}
+
 impl Game {
+    /// Whether a static ability of `source` makes `target` a copy of what `source` chose.
+    pub(crate) fn static_copy_applies(&self, source: &Group, target: &Group) -> bool {
+        let chars = self.compute_characteristics(source);
+        chars.abilities.iter().any(|ability| {
+            let mtg_ir::Ability::Static(sa) = ability else {
+                return false;
+            };
+            sa.modifications
+                .contains(&ContinuousModification::CopyChosenObject)
+                && sa.condition.as_ref().is_none_or(|condition| {
+                    self.evaluate_condition_from(
+                        condition,
+                        chars.controller,
+                        Some(source.id),
+                        &crate::events::TriggerContext::default(),
+                    )
+                })
+                && self.chars_match(
+                    &self.compute_characteristics(target),
+                    target,
+                    &sa.filter,
+                    source.id,
+                    chars.controller,
+                )
+        })
+    }
+
+    /// The permanents whose static copy effect applies to `target`.
+    fn static_copy_sources<'a>(
+        &'a self,
+        target: &'a Group,
+    ) -> impl Iterator<Item = (&'a Group, &'a FixedCopy)> {
+        self.battlefield.groups.iter().filter_map(move |source| {
+            let copy = source.state.chosen_copy.as_deref()?;
+            self.static_copy_applies(source, target)
+                .then_some((source, copy))
+        })
+    }
+
     /// The art of the object a permanent or token shows when it is not a copy of anything:
     /// the art of the object itself, or the art that a token copy was made to show.
     pub fn art_source_of_object(&self, group_id: GroupId) -> Option<ArtSource> {
@@ -71,19 +128,23 @@ impl Game {
         if group.state.face_down {
             return None;
         }
-        let latest = self
+        let from_effect = self
             .continuous_effects
             .iter()
             .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
-            .filter(|rec| match &rec.filter {
-                Some(_) => false,
-                None => group.state.applied_effects.contains(&rec.id),
-            })
-            .max_by_key(|rec| rec.timestamp)?;
-        self.copy_art
-            .iter()
-            .find(|(id, _)| *id == latest.id)
-            .map(|(_, art)| art.clone())
+            .filter(|rec| rec.filter.is_none() && group.state.applied_effects.contains(&rec.id))
+            .max_by_key(|rec| rec.timestamp)
+            .map(|rec| {
+                let art = self.copy_art.iter().find(|(id, _)| *id == rec.id);
+                (rec.timestamp, art.map(|(_, art)| art.clone()))
+            });
+        let from_static = self
+            .static_copy_sources(group)
+            .map(|(source, copy)| (source.state.timestamp.0, copy.art.clone()));
+        from_static
+            .chain(from_effect)
+            .max_by_key(|(timestamp, _)| *timestamp)
+            .and_then(|(_, art)| art)
     }
 
     /// A copy of a permanent spell that resolves, as the token it becomes (rule 707.10f). The
@@ -151,41 +212,59 @@ impl Game {
     pub fn copiable_values_of(&self, group_id: GroupId) -> Option<mtg_ir::CopiableValues> {
         let group = self.battlefield.find(group_id)?;
         let mut chars = ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref());
-        for rec in &self.continuous_effects {
-            if rec.modification.layer() == mtg_ir::Layer::Copy {
-                if let Some(ref filter) = rec.filter {
-                    let src_key = chars.name_key();
-                    if crate::layers::chars_match_filter(
-                        &chars,
-                        group,
-                        filter,
-                        group.id,
-                        src_key.as_deref(),
-                        chars.controller,
-                        &self.battlefield.groups,
-                    ) {
-                        crate::layers::apply_continuous_modification(
-                            &mut chars,
-                            &rec.modification,
-                            None,
-                            None,
-                            Some(rec.source),
-                            Some(rec.controller),
-                        );
-                    }
-                } else if group.state.applied_effects.contains(&rec.id) {
-                    crate::layers::apply_continuous_modification(
-                        &mut chars,
-                        &rec.modification,
-                        None,
-                        None,
-                        Some(rec.source),
-                        Some(rec.controller),
-                    );
+        let mut effects: Vec<ContinuousEffectRecord> = self
+            .continuous_effects
+            .iter()
+            .filter(|rec| rec.modification.layer() == mtg_ir::Layer::Copy)
+            .filter(|rec| rec.filter.is_some() || group.state.applied_effects.contains(&rec.id))
+            .cloned()
+            .collect();
+        effects.extend(self.static_copy_sources(group).map(|(source, copy)| {
+            ContinuousEffectRecord {
+                id: EffectId(0),
+                timestamp: source.state.timestamp.0,
+                source: source.id,
+                controller: self.effective_controller(source),
+                duration: EffectDuration::WhileSourceOnBattlefield,
+                modification: copy.modification(),
+                filter: None,
+                condition: None,
+            }
+        }));
+        // A face-down permanent that became a copy is still a face-down 2/2 (rule 708.10).
+        if group.state.face_down {
+            effects.retain(|rec| !matches!(rec.modification, ContinuousModification::Copy { .. }));
+        }
+        effects.sort_by_key(|rec| rec.timestamp);
+        let mut is_copy = false;
+        for rec in &effects {
+            if let Some(filter) = &rec.filter {
+                let src_key = chars.name_key();
+                if !crate::layers::chars_match_filter(
+                    &chars,
+                    group,
+                    filter,
+                    group.id,
+                    src_key.as_deref(),
+                    chars.controller,
+                    &self.battlefield.groups,
+                ) {
+                    continue;
                 }
             }
+            is_copy |= matches!(rec.modification, ContinuousModification::Copy { .. });
+            crate::layers::apply_continuous_modification(
+                &mut chars,
+                &rec.modification,
+                None,
+                None,
+                Some(rec.source),
+                Some(rec.controller),
+            );
         }
         let mana_cost = match &group.state.kind {
+            // A copy has the mana cost that it copied, and so does a copy of it (rule 707.3).
+            _ if is_copy => chars.mana_cost.clone(),
             // A copy of a melded permanent has mana value 0 (rule 713.5c).
             ObjectKind::Card(_) if group.state.melded.is_some() => None,
             ObjectKind::Card(card_id) => self

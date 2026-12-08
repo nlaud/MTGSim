@@ -170,6 +170,8 @@ pub enum Condition {
     /// The source of the ability is in this zone, as in "if this card is in your graveyard". An
     /// ability that says so works in that zone (rule 113.6b).
     SourceInZone(ZoneKind),
+    /// The source of the ability is in any zone other than the listed zones (rule 113.6c).
+    SourceNotInZones(Vec<ZoneKind>),
 }
 
 /// Pattern matching a game event.

@@ -219,7 +219,10 @@ pub fn parse_line(
     {
         let _ = stream.match_exact_token(&Token::Comma);
         // Cost clause, e.g. "sacrifice a creature"
-        let costs = parse_costs(stream)?;
+        let costs = match crate::grammar::effect::exile_link::parse_may_exile_cost(stream) {
+            Some(cost) => vec![cost],
+            None => parse_costs(stream)?,
+        };
         additional_costs.extend(costs);
         let _ = stream.match_exact_token(&Token::Period);
         if !stream.has_more() {
