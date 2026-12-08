@@ -4,7 +4,7 @@ import {
   CARD,
   clickHandCard,
   countCard,
-  currentView,
+  life,
   makeTokens,
   moveCard,
   passButton,
@@ -18,7 +18,6 @@ import {
   takeSeat,
   tile,
 } from './table_helpers';
-import type { SeatView } from '../src/generated/SeatView';
 import { openHand } from './hand';
 
 const MODES_DECK = 'UI2 Modes Deck';
@@ -37,11 +36,6 @@ async function sitDown(page: Page, seat: number) {
     timeout: 10000,
   });
   await takeSeat(page, seat);
-}
-
-async function life(page: Page, seat: number): Promise<string | undefined> {
-  const view = (await currentView(page)) as SeatView | null;
-  return view?.players[seat]?.life;
 }
 
 test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets', () => {

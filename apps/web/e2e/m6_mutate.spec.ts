@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { SeatView } from '../src/generated/SeatView';
 import {
   CARD,
   clickHandCard,
-  currentView,
+  life,
   passOnce,
   seedDeck,
   startSandboxGame,
@@ -45,11 +44,6 @@ async function castMergedPermanent(page: Page) {
   });
   // The mutate trigger resolves.
   await passOnce(page);
-}
-
-async function life(page: Page, seat: number): Promise<string | undefined> {
-  const view = (await currentView(page)) as SeatView | null;
-  return view?.players[seat]?.life;
 }
 
 test.describe('M6 table UI: mutate and merged permanents', () => {

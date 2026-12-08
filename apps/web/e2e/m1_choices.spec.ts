@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import type { SeatView } from '../src/generated/SeatView';
 import {
   CARD,
   clickHandCard,
   countCard,
-  currentView,
+  life,
   moveCard,
   passButton,
   passOnce,
@@ -42,11 +41,6 @@ async function passUntilOpponentChoice(page: Page, opp: number, dialog: Locator)
     }
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15000 });
-}
-
-async function life(page: Page, seat: number): Promise<string | undefined> {
-  const view = (await currentView(page)) as SeatView | null;
-  return view?.players[seat]?.life;
 }
 
 test.describe('M1 table UI: piles, party, modes, and sectors', () => {

@@ -196,6 +196,12 @@ export async function currentView(page: Page): Promise<FullView | SeatView | nul
   return page.evaluate(() => window.__currentView ?? null);
 }
 
+/** The life total of a seat. */
+export async function life(page: Page, seat: number): Promise<string | undefined> {
+  const view = (await currentView(page)) as SeatView | null;
+  return view?.players[seat]?.life;
+}
+
 /**
  * Every seat keeps its hand. The table asks one seat at a time and follows the seat that must
  * decide, so the loop presses Keep where it shows and goes to the waiting seat otherwise.
