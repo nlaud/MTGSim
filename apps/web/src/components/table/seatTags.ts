@@ -4,6 +4,7 @@ import type { SeatTag } from './SeatBattlefield';
 interface TagView {
   players: readonly { controlledBy: number | null }[];
   monarch?: number | null;
+  initiative?: number | null;
 }
 
 /** The designations that show in the header of a seat. */
@@ -27,6 +28,13 @@ export function seatTagsOf(
       kind: 'monarch',
       text: '♛ Monarch',
       title: `${nameOf(seat)} is the monarch: they draw a card at the beginning of their end step, and a creature that deals combat damage to them takes the crown`,
+    });
+  }
+  if (view.initiative === seat) {
+    tags.push({
+      kind: 'initiative',
+      text: '⚑ Initiative',
+      title: `${nameOf(seat)} has the initiative`,
     });
   }
   return tags;

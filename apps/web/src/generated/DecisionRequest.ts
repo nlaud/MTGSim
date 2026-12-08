@@ -14,6 +14,7 @@ import type { GroupId } from "./GroupId";
 import type { ManaColor } from "./ManaColor";
 import type { ManaCost } from "./ManaCost";
 import type { ManaPool } from "./ManaPool";
+import type { NamedChoiceKind } from "./NamedChoiceKind";
 import type { OutsideCardOption } from "./OutsideCardOption";
 import type { PileCard } from "./PileCard";
 import type { PriorityAction } from "./PriorityAction";
@@ -268,6 +269,11 @@ object: GroupId, options: Array<ChosenValue>,
  * The words of a choice between words, in the order of the options (rule 607.2f).
  */
 words: Array<string>, 
+/**
+ * For open-ended named choices (card name, creature type), what kind of choice this is
+ * (rules 201.4, 205.3e).
+ */
+choiceKind: NamedChoiceKind | null, 
 /**
  * The name of the spell, or of the source of the ability, that asks.
  */

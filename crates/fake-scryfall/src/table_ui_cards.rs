@@ -392,6 +392,45 @@ Synthetic Right Wing -> Synthetic Depths: You gain 3 life.
 Synthetic Depths: You gain 4 life.",
             serde_json::json!({}),
         ),
+        // Choices that are typed or searched as a permanent enters (rules 201.4, 205.3e).
+        card(
+            470,
+            "Synthetic Censor",
+            "{0}",
+            "Artifact",
+            "As Synthetic Censor enters, choose a creature card name.
+Activated abilities of permanents with the chosen name can't be activated.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        card(
+            471,
+            "Synthetic Kinship",
+            "{0}",
+            "Artifact",
+            "As Synthetic Kinship enters, choose a creature type.
+Creatures you control of the chosen type get +3/+2.",
+            serde_json::json!({ "color_identity": [] }),
+        ),
+        // Takes the initiative, which moves into the dungeon of that type (rule 727.2).
+        card(
+            472,
+            "Synthetic Pathfinder",
+            "{0}",
+            "Creature - Human Scout",
+            "When this creature enters, you gain 1 life and you take the initiative.",
+            serde_json::json!({ "power": "1", "toughness": "1", "color_identity": [] }),
+        ),
+        card(
+            473,
+            "Synthetic Undercroft",
+            "",
+            "Dungeon - Undercity",
+            "Synthetic Stair -> Synthetic Cellar, Synthetic Vault: You gain 1 life.
+Synthetic Cellar -> Synthetic Sump: You gain 2 life.
+Synthetic Vault -> Synthetic Sump: You gain 3 life.
+Synthetic Sump: You gain 4 life.",
+            serde_json::json!({}),
+        ),
         // Puts a creature onto the battlefield attacking, which its controller aims (rule 508.4).
         card(
             122,

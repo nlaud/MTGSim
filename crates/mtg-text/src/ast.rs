@@ -124,6 +124,11 @@ pub enum QualifierAst {
     DealtDamageThisTurn,
     /// "of the chosen color": the color the source chose as it entered (rule 607.2d).
     OfTheChosenColor,
+    /// "with the chosen name": the card name the source chose (rules 201.4, 607.2d).
+    WithTheChosenName,
+    /// "of the chosen type": the creature type or card type the source chose (rules 205.3e,
+    /// 607.2d).
+    OfTheChosenType,
     /// "created with this <noun>" (rule 607.2c)
     CreatedWithSource,
     /// "that was activated this turn" (rule 700.10).
@@ -584,6 +589,10 @@ pub enum VerbAst {
     Unattach,
     /// "venture into the dungeon" (rule 701.49).
     Venture,
+    /// "venture into Undercity" (rule 701.49d).
+    VentureInto {
+        subtype: String,
+    },
     /// "<noun phrase> becomes an attacking creature" (rule 508.4).
     EnterCombat {
         target: NounPhraseAst,
@@ -655,6 +664,10 @@ pub enum VerbAst {
     },
     /// "you become the monarch" (rule 726.1).
     BecomeMonarch {
+        player: SubjectAst,
+    },
+    /// "you take the initiative" (rule 727.2).
+    TakeInitiative {
         player: SubjectAst,
     },
     /// "you control target player during that player's next turn" (rule 724.1).
@@ -1100,6 +1113,8 @@ pub enum ContinuousModificationAst {
     /// "activated abilities of <permanents> can't be activated"
     CantActivateAbilities {
         except_mana: bool,
+        /// "of sources", in any zone, not only "of permanents".
+        any_zone: bool,
     },
     /// "if a triggered ability of <permanents> triggers, that ability triggers an additional time"
     TriggersAdditionalTime {

@@ -345,6 +345,205 @@ impl TokenDef {
     }
 }
 
+/// Result of validating a chosen card name against the card reference (rules 201.4, 201.4g).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardNameMatch {
+    pub canonical_name: String,
+    pub interchangeable_key: Option<String>,
+}
+
+/// Whether a card name choice can be limited by this filter: every part of it must be a
+/// characteristic that [`face_matches_oracle_filter`] can read from a card (rule 201.4a).
+pub fn oracle_filter_supported(filter: &mtg_ir::Filter) -> bool {
+    use mtg_ir::Filter;
+    use mtg_ir::obj_ref::{ObjProperty, Value};
+    match filter {
+        Filter::HasType(_)
+        | Filter::HasSupertype(_)
+        | Filter::HasSubtype(_)
+        | Filter::SubtypeBatch(_)
+        | Filter::Color(_)
+        | Filter::Historic
+        | Filter::Worthy
+        | Filter::HasAdventure
+        | Filter::HasOmen
+        | Filter::HasPrepareSpell => true,
+        Filter::PropertyCompare { prop, value, .. } => {
+            matches!(value.as_ref(), Value::Fixed(_))
+                && matches!(
+                    prop,
+                    ObjProperty::ManaValue
+                        | ObjProperty::Power
+                        | ObjProperty::BasePower
+                        | ObjProperty::Toughness
+                        | ObjProperty::BaseToughness
+                )
+        }
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().all(oracle_filter_supported),
+        Filter::Not(inner) => oracle_filter_supported(inner),
+        _ => false,
+    }
+}
+
+/// Checks whether a card face's Oracle characteristics match a characteristic filter
+/// (rule 201.4a). `mana_cost_override` and `colors_override` supply the card's front-face mana
+/// cost/colors for flip card alternative faces (rule 201.4c).
+pub fn face_matches_oracle_filter(
+    def: &CardDef,
+    face: &CardFace,
+    filter: &mtg_ir::Filter,
+    mana_cost_override: Option<&ManaCost>,
+    colors_override: Option<&[Color]>,
+) -> bool {
+    use mtg_ir::Filter;
+    use mtg_ir::obj_ref::{ObjProperty, Value};
+    let colors = colors_override
+        .map(|c| c.to_vec())
+        .unwrap_or_else(|| face.colors());
+    let mana_cost = mana_cost_override.or(face.mana_cost.as_ref());
+    match filter {
+        Filter::HasType(t) => face.card_types.contains(t),
+        Filter::HasSupertype(s) => face.supertypes.contains(s),
+        Filter::HasSubtype(st) => face
+            .subtypes
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(st) || s == mtg_ir::continuous::ALL_CREATURE_TYPES),
+        Filter::SubtypeBatch(mtg_ir::SubtypeBatchKind::Outlaw) => {
+            mtg_ir::card_type::is_outlaw(&face.subtypes)
+        }
+        Filter::Color(c) => colors.contains(c),
+        Filter::Historic => {
+            face.supertypes.contains(&SuperType::Legendary)
+                || face.card_types.contains(&CardType::Artifact)
+                || face.subtypes.iter().any(|s| s.eq_ignore_ascii_case("Saga"))
+        }
+        Filter::Worthy => {
+            face.supertypes.contains(&SuperType::Legendary)
+                && !face
+                    .subtypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("Villain"))
+                && (colors.contains(&Color::Red) || colors.contains(&Color::White))
+        }
+        Filter::HasAdventure => def.has_adventure(),
+        Filter::HasOmen => def.has_omen(),
+        Filter::HasPrepareSpell => def.layout == CardLayout::Prepare,
+        Filter::PropertyCompare { prop, cmp, value } => {
+            let Value::Fixed(q) = value.as_ref() else {
+                return false;
+            };
+            let wanted = q.to_i64().unwrap_or(0);
+            let actual = match prop {
+                ObjProperty::ManaValue => i64::from(mana_cost.map_or(0, |c| c.mana_value())),
+                ObjProperty::Power | ObjProperty::BasePower => i64::from(face.power.unwrap_or(0)),
+                ObjProperty::Toughness | ObjProperty::BaseToughness => {
+                    i64::from(face.toughness.unwrap_or(0))
+                }
+                _ => return false,
+            };
+            cmp.compare_i64(actual, wanted)
+        }
+        Filter::And(parts) => parts
+            .iter()
+            .all(|f| face_matches_oracle_filter(def, face, f, mana_cost_override, colors_override)),
+        Filter::Or(parts) => parts
+            .iter()
+            .any(|f| face_matches_oracle_filter(def, face, f, mana_cost_override, colors_override)),
+        Filter::Not(inner) => {
+            !face_matches_oracle_filter(def, face, inner, mana_cost_override, colors_override)
+        }
+        // Not in `oracle_filter_supported`, so no card that uses it is playable.
+        _ => false,
+    }
+}
+
+/// A face of a card with the mana cost and colors it borrows from another face, if any.
+type NameCandidate<'a> = (&'a CardFace, Option<&'a ManaCost>, Option<Vec<Color>>);
+
+/// Returns every choosable face name on `def` along with whether it passes `filter`
+/// (rules 201.4a-201.4f). Split, double-faced, flip, adventure, omen, and prepare cards expose
+/// their individual face names and never the combined `"A // B"` name.
+pub fn choosable_names_of_def(
+    def: &CardDef,
+    filter: Option<&mtg_ir::Filter>,
+) -> Vec<CardNameMatch> {
+    let mut out = Vec::new();
+    let multi = def.faces.len() >= 2;
+    let candidates: Vec<NameCandidate> = if multi {
+        def.faces
+            .iter()
+            .enumerate()
+            .map(|(idx, face)| {
+                if def.layout == CardLayout::Flip && idx == 1 {
+                    let front = &def.faces[0];
+                    let mc = face.mana_cost.as_ref().or(front.mana_cost.as_ref());
+                    let cols = if face.colors().is_empty() {
+                        Some(front.colors())
+                    } else {
+                        None
+                    };
+                    (face, mc, cols)
+                } else {
+                    (face, None, None)
+                }
+            })
+            .collect()
+    } else {
+        vec![(&def.face, None, None)]
+    };
+
+    for (face, mc_override, cols_override) in candidates {
+        if face.name.is_empty() {
+            continue;
+        }
+        if let Some(f) = filter
+            && !face_matches_oracle_filter(def, face, f, mc_override, cols_override.as_deref())
+        {
+            continue;
+        }
+        if !out
+            .iter()
+            .any(|m: &CardNameMatch| m.canonical_name.eq_ignore_ascii_case(&face.name))
+        {
+            out.push(CardNameMatch {
+                canonical_name: face.name.clone(),
+                interchangeable_key: def.interchangeable_key.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Checks whether `name` is a valid choice on `def` (rules 201.4a-201.4g).
+pub fn validate_card_def_name(
+    def: &CardDef,
+    name: &str,
+    filter: Option<&mtg_ir::Filter>,
+) -> Result<CardNameMatch, String> {
+    let trimmed = name.trim();
+    if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+        return Err(format!(
+            "Choose the name of one face or half, not '{trimmed}'"
+        ));
+    }
+    if let Some(found) = choosable_names_of_def(def, None)
+        .into_iter()
+        .find(|m| m.canonical_name.eq_ignore_ascii_case(trimmed))
+    {
+        if filter.is_some()
+            && !choosable_names_of_def(def, filter)
+                .iter()
+                .any(|m| m.canonical_name.eq_ignore_ascii_case(trimmed))
+        {
+            return Err(format!(
+                "'{trimmed}' does not have the required characteristics"
+            ));
+        }
+        return Ok(found);
+    }
+    Err(format!("'{trimmed}' is not a card name"))
+}
+
 /// Trait for looking up card definitions.
 pub trait CardCatalog: Send + Sync {
     /// The card without a copy of it. Code that only reads, and runs for each card at each
@@ -358,6 +557,41 @@ pub trait CardCatalog: Send + Sync {
     /// The card with this name in the card reference (rules 111.11 and 707.13).
     fn get_by_name(&self, _name: &str) -> Option<CardDef> {
         None
+    }
+
+    /// Validates a chosen card name against the Oracle card reference and optional
+    /// characteristics filter (rules 201.4 and 201.4a-201.4g).
+    fn validate_card_name(
+        &self,
+        name: &str,
+        filter: Option<&mtg_ir::Filter>,
+    ) -> Result<CardNameMatch, String> {
+        let trimmed = name.trim();
+        let Some(def) = self.get_by_name(trimmed) else {
+            return Err(format!("'{trimmed}' is not a recognized card name"));
+        };
+        validate_card_def_name(&def, trimmed, filter)
+    }
+
+    /// Returns up to `limit` valid card names matching `filter`, for bot and legal-decision
+    /// generation.
+    fn sample_card_names(
+        &self,
+        _filter: Option<&mtg_ir::Filter>,
+        _limit: usize,
+    ) -> Vec<CardNameMatch> {
+        Vec::new()
+    }
+
+    /// Returns creature subtypes known to this catalog (rule 205.3e).
+    fn catalog_creature_subtypes(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The ids of the dungeon cards of this catalog that have the dungeon type (rule 205.3p),
+    /// in a fixed order.
+    fn dungeons_of_type(&self, _subtype: &str) -> Vec<String> {
+        Vec::new()
     }
 }
 
@@ -384,6 +618,24 @@ impl SimpleCatalog {
 }
 
 impl CardCatalog for SimpleCatalog {
+    fn dungeons_of_type(&self, subtype: &str) -> Vec<String> {
+        let mut ids: Vec<String> = self
+            .cards
+            .iter()
+            .filter(|(_, def)| {
+                def.is_dungeon()
+                    && def
+                        .face
+                        .subtypes
+                        .iter()
+                        .any(|s| s.eq_ignore_ascii_case(subtype))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
     fn peek(&self, card_id: &str) -> Option<&CardDef> {
         self.cards.get(card_id)
     }
@@ -402,5 +654,76 @@ impl CardCatalog for SimpleCatalog {
                     .find(|d| d.name.eq_ignore_ascii_case(name))
             })
             .cloned()
+    }
+
+    fn validate_card_name(
+        &self,
+        name: &str,
+        filter: Option<&mtg_ir::Filter>,
+    ) -> Result<CardNameMatch, String> {
+        let trimmed = name.trim();
+        let mut any_def: Option<&CardDef> = None;
+        for def in self.cards.values() {
+            if def.faces.len() >= 2 && def.name.eq_ignore_ascii_case(trimmed) {
+                any_def = Some(def);
+                continue;
+            }
+            if choosable_names_of_def(def, None)
+                .iter()
+                .any(|m| m.canonical_name.eq_ignore_ascii_case(trimmed))
+            {
+                if let Ok(m) = validate_card_def_name(def, trimmed, filter) {
+                    return Ok(m);
+                }
+                any_def = Some(def);
+            }
+        }
+        match any_def {
+            Some(def) => validate_card_def_name(def, trimmed, filter),
+            None => Err(format!("'{trimmed}' is not a recognized card name")),
+        }
+    }
+
+    fn sample_card_names(
+        &self,
+        filter: Option<&mtg_ir::Filter>,
+        limit: usize,
+    ) -> Vec<CardNameMatch> {
+        let mut out = Vec::new();
+        let mut ids: Vec<&String> = self.cards.keys().collect();
+        ids.sort();
+        for id in ids {
+            let def = &self.cards[id];
+            for m in choosable_names_of_def(def, filter) {
+                if !out.iter().any(|e: &CardNameMatch| {
+                    e.canonical_name.eq_ignore_ascii_case(&m.canonical_name)
+                }) {
+                    out.push(m);
+                    if out.len() >= limit {
+                        return out;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn catalog_creature_subtypes(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for def in self.cards.values() {
+            for face in std::iter::once(&def.face).chain(def.faces.iter()) {
+                if face.card_types.contains(&CardType::Creature)
+                    || face.card_types.contains(&CardType::Kindred)
+                {
+                    for st in &face.subtypes {
+                        if !out.iter().any(|s: &String| s.eq_ignore_ascii_case(st)) {
+                            out.push(st.clone());
+                        }
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
     }
 }

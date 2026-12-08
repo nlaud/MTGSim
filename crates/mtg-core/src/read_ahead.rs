@@ -72,6 +72,7 @@ impl Game {
                 is_mutate: false,
                 is_arrangement: false,
                 is_timestamp_order: false,
+                is_sticker_keeper: false,
             })
             .collect();
         self.pending_read_ahead = Some(saga);

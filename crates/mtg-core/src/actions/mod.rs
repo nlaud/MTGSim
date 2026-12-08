@@ -103,6 +103,7 @@ impl Game {
             Effect::RestartGame { .. } => self.action_restart_game(eff, controller, context),
             Effect::BecomeDayNight { .. } => self.action_become_day_night(eff),
             Effect::BecomeMonarch { .. } => self.action_become_monarch(eff, controller, context),
+            Effect::TakeInitiative { .. } => self.action_take_initiative(eff, controller, context),
             Effect::RadiationCheck { .. } => self.action_radiation_check(eff, controller, context),
             Effect::ControlPlayer { .. } => self.action_control_player(eff, controller, context),
             Effect::EndTurnOrPhase { combat_only } => self.action_end_turn_or_phase(*combat_only),

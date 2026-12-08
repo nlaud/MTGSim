@@ -59,6 +59,13 @@ impl Game {
         card_id: &str,
         face: &CardFace,
     ) -> Option<CastBlock> {
+        let costs = self.face_cast_costs(seat, face);
+        self.spell_blocker(seat, group_id, card_id, face, &costs)
+    }
+
+    /// The mana costs a spell face may be cast for from a zone that lets the seat cast it: its
+    /// printed cost and its alternative costs (rule 118.9).
+    fn face_cast_costs(&self, seat: usize, face: &CardFace) -> Vec<ManaCost> {
         let mut costs: Vec<ManaCost> = face
             .mana_cost
             .iter()
@@ -96,7 +103,7 @@ impl Game {
         {
             costs.extend(mutate);
         }
-        self.spell_blocker(seat, group_id, card_id, face, &costs)
+        costs
     }
 
     /// Why casting this spell face for one of `costs` is not legal now, or None when it is
@@ -112,7 +119,7 @@ impl Game {
     ) -> Option<CastBlock> {
         // A prohibition on casting (rule 601.3), and permission to cast as though with flash
         // (rule 601.3b).
-        let (prohibited, flash_allowed) = self.cast_permissions(seat, face);
+        let (prohibited, flash_allowed) = self.cast_permissions(seat, card_id, face);
         if prohibited {
             return Some(CastBlock::Prohibited);
         }
@@ -243,7 +250,7 @@ impl Game {
                 && let Some(def) = self.catalog.get(card_id)
                 && !def.is_land()
                 && let Some(cost) = def.face.mana_cost.as_ref()
-                && self.may_cast_from_face_down_exile(seat, &def.face)
+                && self.may_cast_from_face_down_exile(seat, card_id, &def.face)
             {
                 cards.push(OutsideHandCast {
                     group_id: group.id,
@@ -384,14 +391,16 @@ impl Game {
                 && let Some(def) = self.catalog.get(card_id)
                 && !def.is_land()
                 && !cards.iter().any(|c| c.group_id == group.id)
-                && let Some(cost) = def.face.mana_cost.as_ref()
-                && self.graveyard_cast_gains(seat, &def.face).is_some()
+                && def.face.mana_cost.is_some()
+                && self
+                    .graveyard_cast_gains(seat, card_id, &def.face)
+                    .is_some()
             {
                 cards.push(OutsideHandCast {
                     group_id: group.id,
                     card_id: card_id.clone(),
                     face: def.face.clone(),
-                    costs: vec![cost.clone()],
+                    costs: self.face_cast_costs(seat, &def.face),
                 });
             }
         }

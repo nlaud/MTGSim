@@ -88,13 +88,13 @@ impl Game {
             .turn_up_cost(gid)
             .ok_or(DecisionError::ObjectNotFound(gid.0))?;
         self.auto_pay_mana(seat, &cost, &[])?;
-        self.turn_face_up(gid, megamorph);
+        self.turn_face_up(gid, &Qty::ONE, megamorph);
         Ok(())
     }
 
     /// Turns a face-down permanent face up. Its copiable values revert to the normal ones, and
     /// no enters-the-battlefield ability triggers (rule 708.8).
-    pub(crate) fn turn_face_up(&mut self, gid: GroupId, megamorph: bool) {
+    pub(crate) fn turn_face_up(&mut self, gid: GroupId, qty: &Qty, megamorph: bool) {
         let Some(group) = self.battlefield.find(gid) else {
             return;
         };
@@ -110,15 +110,91 @@ impl Game {
             )));
             return;
         }
-        let one = Qty::ONE;
+        if self.as_turned_face_up_choice(gid).is_some() {
+            // One question at a time, one for each permanent of a pile: the others wait for
+            // the answer to the first.
+            let idle = self.turn_up_choices.is_empty();
+            for _ in 0..qty.to_usize().unwrap_or(1) {
+                self.turn_up_choices.push((gid, megamorph));
+            }
+            if idle {
+                self.ask_turn_up_choice();
+            }
+            return;
+        }
+        self.finish_turn_face_up(gid, qty, megamorph, None);
+    }
+
+    /// Asks the controller of the first waiting permanent for its characteristics.
+    fn ask_turn_up_choice(&mut self) {
+        let Some(&(gid, _)) = self.turn_up_choices.first() else {
+            return;
+        };
+        let (Some(group), Some(options)) = (
+            self.battlefield.find(gid),
+            self.as_turned_face_up_choice(gid),
+        ) else {
+            return;
+        };
+        let seat = self.effective_controller(group);
+        let asker = self.enters_choose_asker(&group.state);
+        self.pending_request = Some(crate::decision::DecisionRequest::ChooseNamed {
+            seat,
+            object: gid,
+            options: options
+                .into_iter()
+                .enumerate()
+                .map(|(index, option)| mtg_ir::ChosenValue::Characteristics { index, option })
+                .collect(),
+            words: Vec::new(),
+            choice_kind: None,
+            source_name: asker.source_name,
+            text: asker.text,
+        });
+    }
+
+    /// Turns the permanent that was asked about face up with its chosen characteristics, then
+    /// asks about the next one. After the last one, a spell or ability that turned them up goes
+    /// on. A player who took the special action keeps priority (rule 117.3c).
+    pub(crate) fn answer_turn_up_choice(&mut self, value: mtg_ir::ChosenValue) {
+        if self.turn_up_choices.is_empty() {
+            return;
+        }
+        let (gid, megamorph) = self.turn_up_choices.remove(0);
+        self.pending_request = None;
+        self.finish_turn_face_up(gid, &Qty::ONE, megamorph, Some(value));
+        if !self.turn_up_choices.is_empty() {
+            self.ask_turn_up_choice();
+        } else if self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+            if self.pending_request.is_none() {
+                self.priority_player = Some(self.active_player);
+                self.consecutive_passes = 0;
+            }
+        } else {
+            self.consecutive_passes = 0;
+        }
+    }
+
+    pub(crate) fn finish_turn_face_up(
+        &mut self,
+        gid: GroupId,
+        qty: &Qty,
+        megamorph: bool,
+        chosen: Option<mtg_ir::ChosenValue>,
+    ) {
         // "As this is turned face up" abilities apply while it is turned over, not afterward
         // (rule 708.11).
         let as_turned_up = self.as_turned_face_up_counters(gid);
         let new_gid = self
-            .modify_battlefield_state(gid, &one, |s| {
+            .modify_battlefield_state(gid, qty, |s| {
                 for (counter, count) in &as_turned_up {
                     let entry = s.counters.entry(*counter).or_insert(Qty::ZERO);
                     *entry = &*entry + count;
+                }
+                if let Some(c) = chosen.clone() {
+                    s.chosen = Some(c);
                 }
                 s.face_down = false;
                 for part in &mut s.merged {
@@ -132,10 +208,35 @@ impl Game {
                 }
             })
             .unwrap_or(gid);
+        self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
             kind: GameEventKind::TurnedFaceUp { object: new_gid },
-            qty: Qty::ONE,
+            qty: qty.clone(),
         });
+    }
+
+    fn as_turned_face_up_choice(
+        &self,
+        gid: GroupId,
+    ) -> Option<Vec<mtg_ir::replacement::EnterCharacteristicOption>> {
+        let group = self.battlefield.find(gid)?;
+        let def = self.get_card_def(&group.state.kind)?;
+        for ability in def.faces.iter().flat_map(|f| f.abilities.iter()) {
+            if let mtg_ir::Ability::Static(sa) = ability
+                && let Some(rep) = &sa.replacement
+                && let mtg_ir::replacement::ReplacementKind::AsEntersChoose {
+                    choice:
+                        mtg_ir::replacement::AsEntersChoice::CharacteristicOptions {
+                            options,
+                            as_turned_face_up: true,
+                        },
+                } = &rep.kind
+                && !options.is_empty()
+            {
+                return Some(options.clone());
+            }
+        }
+        None
     }
 
     /// A face-down object that leaves the battlefield or the stack, or whose owner leaves the
@@ -225,8 +326,8 @@ impl Game {
             }
             Effect::TurnFaceUp { target } => {
                 let affected = self.get_affected_groups(target, controller, context);
-                for (gid, _, _) in affected {
-                    self.turn_face_up(gid, false);
+                for (gid, qty, _) in affected {
+                    self.turn_face_up(gid, &qty, false);
                 }
             }
             Effect::Manifest { player, kind } => {

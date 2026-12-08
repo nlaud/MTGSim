@@ -266,6 +266,7 @@ pub fn collect_active_replacement_effects(
                             group.id,
                             &game.life_totals(),
                             game.monarch,
+                            game.initiative,
                             &game.battlefield.groups,
                             &temp_chars,
                         ) {
@@ -553,15 +554,10 @@ pub fn replacement_applies_to_event(
             }
             // A shield for a source its controller chose applies only to that source
             // (rule 609.7a). A permanent spell and the permanent it becomes are one source.
-            if let Some((_, chosen)) = game.shield_sources.iter().find(|(id, _)| *id == rec.id) {
-                let same_card = chosen.card_id.as_ref().is_some_and(|card| {
-                    game.battlefield.find(*source).is_some_and(|g| {
-                        matches!(&g.state.kind, crate::object::ObjectKind::Card(id) if id == card)
-                    })
-                });
-                if *source != chosen.group && !same_card {
-                    return false;
-                }
+            if let Some((_, chosen)) = game.shield_sources.iter().find(|(id, _)| *id == rec.id)
+                && *source != chosen.group
+            {
+                return false;
             }
             // A shield made for one of several creatures protects only that creature (rule 615.11).
             if let Some((_, protected)) = game.shield_targets.iter().find(|(id, _)| *id == rec.id)
@@ -1369,6 +1365,25 @@ impl Game {
                         && group.state.melded.is_some();
                     let permanent_spell_resolves =
                         from == ZoneId::Stack && to == ZoneId::Battlefield;
+                    // The cards a stickered melded or merged permanent becomes (rule 123.5c).
+                    let keeper = (from == ZoneId::Battlefield
+                        && matches!(to, ZoneId::Graveyard(_) | ZoneId::Exile | ZoneId::Command)
+                        && !group.state.stickers.is_empty()
+                        && (melded_partner.is_some() || !merged_components.is_empty()))
+                    .then(|| crate::stickers::StickerKeeper {
+                        owner: meld_owner,
+                        zone: to,
+                        cards: std::iter::once(&group.state.kind)
+                            .chain(merged_components.iter().map(|part| &part.kind))
+                            .filter_map(|kind| match kind {
+                                crate::object::ObjectKind::Card(id) => Some(id.clone()),
+                                _ => None,
+                            })
+                            .chain(melded_partner.iter().map(|info| info.other.clone()))
+                            .collect(),
+                        stickers: std::mem::take(&mut group.state.stickers),
+                        asking: false,
+                    });
                     if !permanent_spell_resolves && !enters_melded {
                         // Stickers stay on an object that moves to a public zone, and are lost
                         // in a hidden zone (rule 123.5).
@@ -1500,6 +1515,9 @@ impl Game {
                             merged_top_is_token,
                             landed,
                         );
+                    }
+                    if let Some(keeper) = keeper {
+                        self.hold_stickers(keeper);
                     }
                     self.game_events.push(GameEvent {
                         kind: GameEventKind::ZoneChange { object, from, to },
@@ -2091,47 +2109,66 @@ impl Game {
             }
         }
 
-        // "As this enters, choose a color": its controller chooses before it enters, and its
+        // "As this enters, choose ...": its controller chooses before it enters, and its
         // other abilities refer to the choice (rule 607.2d).
         if let PendingEvent::EntersBattlefield {
             as_enters_choice: Some(choice),
             ..
         } = &ev
         {
-            let options = self.as_enters_choice_options(choice, controller);
-            // A cost that cannot be paid is not paid, and nobody is asked.
-            if matches!(choice, AsEntersChoice::MayPayLife { .. }) && options.len() == 1 {
-                let value = options[0];
-                self.record_enter_choice(&mut ev, value);
-                self.execute_final_event(ev);
-                return;
-            }
-            if !options.is_empty() {
-                let asker = self
-                    .battlefield
-                    .find(gid)
-                    .map(|g| self.enters_choose_asker(&g.state))
-                    .unwrap_or_default();
-                self.pending_request = Some(DecisionRequest::ChooseNamed {
-                    seat: controller,
-                    object: gid,
-                    options: options.clone(),
-                    words: match choice {
-                        AsEntersChoice::Words { words } => words.clone(),
-                        _ => Vec::new(),
-                    },
-                    source_name: asker.source_name,
-                    text: asker.text,
-                });
-                self.pending_enter_copy = Some(PendingEnterCopy {
-                    event: ev,
-                    exceptions: Vec::new(),
-                    candidates: Vec::new(),
-                    choice_options: options,
-                    held_counters: Vec::new(),
-                    held_linked: Vec::new(),
-                });
-                return;
+            let is_turn_up_only = matches!(
+                choice,
+                AsEntersChoice::CharacteristicOptions {
+                    as_turned_face_up: true,
+                    ..
+                }
+            );
+            if !is_turn_up_only {
+                let options = self.as_enters_choice_options(choice, controller);
+                // A cost that cannot be paid is not paid, and nobody is asked.
+                if matches!(choice, AsEntersChoice::MayPayLife { .. }) && options.len() == 1 {
+                    let value = options[0].clone();
+                    self.record_enter_choice(&mut ev, value);
+                    self.execute_final_event(ev);
+                    return;
+                }
+                let choice_kind = match choice {
+                    AsEntersChoice::CardName { filter } => {
+                        Some(mtg_ir::NamedChoiceKind::CardName {
+                            filter: filter.clone(),
+                        })
+                    }
+                    AsEntersChoice::CreatureType => Some(mtg_ir::NamedChoiceKind::CreatureType),
+                    _ => None,
+                };
+                if !options.is_empty() || choice_kind.is_some() {
+                    let asker = self
+                        .battlefield
+                        .find(gid)
+                        .map(|g| self.enters_choose_asker(&g.state))
+                        .unwrap_or_default();
+                    self.pending_request = Some(DecisionRequest::ChooseNamed {
+                        seat: controller,
+                        object: gid,
+                        options: options.clone(),
+                        words: match choice {
+                            AsEntersChoice::Words { words } => words.clone(),
+                            _ => Vec::new(),
+                        },
+                        choice_kind,
+                        source_name: asker.source_name,
+                        text: asker.text,
+                    });
+                    self.pending_enter_copy = Some(PendingEnterCopy {
+                        event: ev,
+                        exceptions: Vec::new(),
+                        candidates: Vec::new(),
+                        choice_options: options,
+                        held_counters: Vec::new(),
+                        held_linked: Vec::new(),
+                    });
+                    return;
+                }
             }
         }
 
@@ -2382,10 +2419,9 @@ impl Game {
 /// What a prevention shield with a chosen source of damage applies to (rule 609.7a).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShieldSource {
-    /// The permanent or spell that was chosen.
+    /// The permanent or spell that was chosen. A permanent spell that resolves hands this on to
+    /// the permanent it becomes.
     pub group: GroupId,
-    /// The card of a chosen permanent spell, so that the permanent it becomes is the same source.
-    pub card_id: Option<String>,
     /// The shield is used up by the first damage it prevents ("the next time ...").
     pub single_use: bool,
 }
@@ -2411,6 +2447,25 @@ impl Game {
             };
             if matches {
                 options.push(group.id);
+            }
+        }
+        // An object that an ability on the stack refers to can be chosen after it is gone
+        // (rule 120.7). The ability stands for it. A shield that asks for a quality of the
+        // source does not offer these.
+        if filter.is_none() {
+            let mut gone = Vec::new();
+            for group in &self.stack.runs {
+                let crate::object::ObjectKind::Ability(ability) = &group.state.kind else {
+                    continue;
+                };
+                let source = ability.source_group_id;
+                if self.battlefield.find(source).is_none()
+                    && self.stack.find(source).is_none()
+                    && !gone.contains(&source)
+                {
+                    gone.push(source);
+                    options.push(group.id);
+                }
             }
         }
         options
@@ -2439,11 +2494,15 @@ impl Game {
                 "No effect is waiting for a source".to_string(),
             ));
         };
+        let chosen = source;
+        // An ability chosen on the stack stands for its source (rule 120.7).
+        let source = match self.stack.find(source).map(|g| &g.state.kind) {
+            Some(crate::object::ObjectKind::Ability(ability)) => ability.source_group_id,
+            _ => source,
+        };
         if let Some(shield) = res.context.pending_shield.take() {
-            let card_id = self.stack.find(source).and_then(|g| match &g.state.kind {
-                crate::object::ObjectKind::Card(id) => Some(id.clone()),
-                _ => None,
-            });
+            // The shield watches one object, not the others that are equal to it.
+            let source = self.pin(ZoneId::Battlefield, source).unwrap_or(source);
             let id = self.gen_replacement_id();
             let single_use = shield.amount.is_none();
             self.add_replacement_effect(ReplacementEffectRecord {
@@ -2471,14 +2530,13 @@ impl Game {
                 id,
                 ShieldSource {
                     group: source,
-                    card_id,
                     single_use,
                 },
             ));
         }
         self.pending_request = None;
         self.decision_log
-            .push(Decision::ChooseDamageSource { source });
+            .push(Decision::ChooseDamageSource { source: chosen });
         self.pending_resolution = Some(res);
         self.continue_resolution();
         self.release_pins();

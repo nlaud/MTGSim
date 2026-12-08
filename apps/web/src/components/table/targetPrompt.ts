@@ -27,6 +27,8 @@ const FILTER_WORDS: Record<WordFilter, [keyof FilterParts, string]> = {
   tapped: ['adjectives', 'tapped'],
   attacking: ['adjectives', 'attacking'],
   chosenColor: ['suffixes', 'of the chosen color'],
+  chosenName: ['suffixes', 'with the chosen name'],
+  chosenType: ['suffixes', 'of the chosen type'],
   createdWithSource: ['suffixes', 'created with this'],
   dealtDamageThisTurn: ['suffixes', 'that was dealt damage this turn'],
   activatedThisTurn: ['suffixes', 'whose activated ability was activated this turn'],

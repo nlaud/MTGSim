@@ -326,6 +326,31 @@ impl ComputedCharacteristics {
                         colors.push(c);
                     }
 
+                    let (mut power, mut toughness) = (active.power, active.toughness);
+                    let mut subtypes = subtypes;
+                    // Rule 208.2b: an "as this enters / is turned face up" P/T choice sets copiable
+                    // characteristics while on the battlefield, and is 0/0 off the battlefield.
+                    if !state.face_down
+                        && let Some(mtg_ir::ChosenValue::Characteristics { option, .. }) =
+                            &state.chosen
+                    {
+                        power = Some(option.power);
+                        toughness = Some(option.toughness);
+                        if !option.colors.is_empty() {
+                            colors = option.colors.clone();
+                        }
+                        for st in &option.subtypes {
+                            if !subtypes.iter().any(|s| s.eq_ignore_ascii_case(st)) {
+                                subtypes.push(st.clone());
+                            }
+                        }
+                        for kw in &option.keywords {
+                            if !keywords.contains(kw) {
+                                keywords.push(*kw);
+                            }
+                        }
+                    }
+
                     let ability_granters = vec![None; abilities.len()];
                     Self {
                         name: def.active_name(state).to_string(),
@@ -338,8 +363,8 @@ impl ComputedCharacteristics {
                         keywords,
                         abilities,
                         ability_granters,
-                        power: active.power,
-                        toughness: active.toughness,
+                        power,
+                        toughness,
                         base_power: None,
                         base_toughness: None,
                         mana_value,

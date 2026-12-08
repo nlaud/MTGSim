@@ -8,12 +8,10 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_cards::{CardDatabase, DeckSection, FormatKey, parse_decklist, validate_deck};
+use mtg_cards::{DeckSection, FormatKey, parse_decklist, validate_deck};
 use mtg_core::protocol::PROTOCOL_VERSION;
 use mtg_core::rng::Rng;
-use mtg_core::{
-    CardCatalog, Decision, DecisionRequest, FormatConfig, Game, SeatDeck, SimpleCatalog, replay,
-};
+use mtg_core::{CardCatalog, Decision, DecisionRequest, FormatConfig, Game, SeatDeck, replay};
 use mtg_sim::bot::{Bot, BotContext, candidate_decisions};
 use mtg_sim::runner::EliminationOrder;
 use mtg_sim::stdio_bot::{BUILTIN_BOTS, builtin_bot};
@@ -160,21 +158,6 @@ fn now_nanos() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0)
-}
-
-/// Builds a catalog of the given card ids (oracle ids) from the card database.
-fn build_catalog(db: &CardDatabase, card_ids: &BTreeSet<String>) -> Result<SimpleCatalog, String> {
-    let mut catalog = SimpleCatalog::new();
-    let card_ids = db
-        .with_related_cards(card_ids)
-        .map_err(|e| format!("Card lookup failed: {e}"))?;
-    for id in &card_ids {
-        let (def, _status) = db
-            .get_or_parse_card_def(id)
-            .map_err(|e| format!("Card lookup failed: {e}"))?;
-        catalog.add(def);
-    }
-    Ok(catalog)
 }
 
 /// A deck of a game: what one seat brings, and the format the deck was saved for.
@@ -368,8 +351,7 @@ pub async fn handle_game_create(
                 })
                 .cloned()
                 .collect();
-            let catalog = build_catalog(&worker_state.db, &ids)?;
-            let catalog: Arc<dyn CardCatalog> = Arc::new(catalog);
+            let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
             let mut game = Game::new(rules.config.clone(), seat_decks, seed, catalog)
                 .map_err(|e| e.to_string())?;
             let mut eliminations = EliminationOrder::new(game.players.len());
@@ -418,7 +400,7 @@ pub async fn handle_game_replay_start(
             })
             .cloned()
             .collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&worker_state.db, &ids)?);
+        let catalog: Arc<dyn CardCatalog> = Arc::new(worker_state.db.game_catalog(&ids)?);
         replay(&req.replay, catalog, req.upto).map_err(|e| e.to_string())
     })
     .await;

@@ -124,6 +124,7 @@ impl Game {
         }
         for event in &events {
             self.collect_inherent_event_triggers(event);
+            self.collect_initiative_event_triggers(event);
             self.collect_event_triggers(event, &left);
         }
     }
@@ -244,6 +245,7 @@ impl Game {
     /// Checks triggers that fire at the beginning of a step or phase (rule 603.1).
     pub fn check_step_triggers(&mut self, step: Step) {
         self.check_inherent_step_triggers(step);
+        self.check_initiative_step_triggers(step);
         let step_pattern = match step {
             Step::Upkeep => StepPattern::BeginningOfUpkeep,
             Step::Draw => StepPattern::BeginningOfDraw,
@@ -1926,6 +1928,7 @@ impl Game {
                     damaged_object: None,
                 })
             }
+            EventPattern::TakeInitiative { .. } => None,
             EventPattern::Surveil { player } => {
                 let GameEventKind::Surveil { player: p } = &event.kind else {
                     return None;
@@ -2700,15 +2703,48 @@ impl Game {
                 match self
                     .battlefield
                     .find(source_gid)
-                    .and_then(|g| g.state.chosen)
+                    .and_then(|g| g.state.chosen.as_ref())
                 {
                     Some(mtg_ir::ChosenValue::Color { color: c }) => self.snapshot_matches_filter(
                         snapshot,
-                        &Filter::Color(c),
+                        &Filter::Color(*c),
                         source_gid,
                         source_controller,
                     ),
                     _ => false,
+                }
+            }
+            Filter::ChosenName => {
+                let wanted = self
+                    .battlefield
+                    .find(source_gid)
+                    .and_then(|g| g.state.chosen.as_ref()?.name_key());
+                wanted.is_some_and(|wanted| {
+                    crate::continuous::ComputedCharacteristics::from_base(
+                        &snapshot.state,
+                        self.catalog.as_ref(),
+                    )
+                    .name_key()
+                        == Some(wanted)
+                })
+            }
+            Filter::ChosenType => {
+                let Some(chosen) = self
+                    .battlefield
+                    .find(source_gid)
+                    .and_then(|g| g.state.chosen.as_ref())
+                else {
+                    return false;
+                };
+                match snapshot.types.as_ref() {
+                    Some(t) => chosen.is_type_of(&t.card_types, &t.subtypes),
+                    None => {
+                        let printed = crate::continuous::ComputedCharacteristics::from_base(
+                            &snapshot.state,
+                            self.catalog.as_ref(),
+                        );
+                        chosen.is_type_of(&printed.card_types, &printed.subtypes)
+                    }
                 }
             }
             // The power and toughness the object had in play, after every layer (rule 611.3c).

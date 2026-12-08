@@ -44,8 +44,9 @@ pub use obj_ref::{Cmp, CounterKind, ObjProperty, ObjRef, PlayerRef, Value};
 pub use player_stat::PlayerStat;
 pub use qty::Qty;
 pub use replacement::{
-    AsEntersChoice, ChosenValue, DamageModification, DrawReplacementAction, LifeGainModification,
-    ReplacementEffect, ReplacementKind,
+    AsEntersChoice, ChosenValue, DamageModification, DrawReplacementAction,
+    EnterCharacteristicOption, LifeGainModification, NamedChoiceKind, ReplacementEffect,
+    ReplacementKind,
 };
 pub use target::{TargetFilter, TargetSpec};
 pub use trigger::{

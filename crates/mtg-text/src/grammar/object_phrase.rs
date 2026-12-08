@@ -545,7 +545,7 @@ fn is_qualifier_start(stream: &mut TokenStream) -> bool {
     false
 }
 
-fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, ParseError> {
+pub(crate) fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, ParseError> {
     let mut qualifiers = Vec::new();
 
     while stream.has_more() {
@@ -648,15 +648,29 @@ fn parse_qualifiers(stream: &mut TokenStream) -> Result<Vec<QualifierAst>, Parse
         }
         stream.restore(cp_dealt);
         let cp_chosen = stream.checkpoint();
-        if stream.match_word("of")
-            && stream.match_word("the")
-            && stream.match_word("chosen")
-            && stream.match_word("color")
-        {
-            qualifiers.push(QualifierAst::OfTheChosenColor);
-            continue;
+        if stream.match_word("of") && stream.match_word("the") && stream.match_word("chosen") {
+            if stream.match_word("color") {
+                qualifiers.push(QualifierAst::OfTheChosenColor);
+                continue;
+            }
+            if (stream.match_word("creature") && stream.match_word("type"))
+                || stream.match_word("type")
+            {
+                qualifiers.push(QualifierAst::OfTheChosenType);
+                continue;
+            }
         }
         stream.restore(cp_chosen);
+        let cp_chosen_name = stream.checkpoint();
+        if stream.match_word("with")
+            && stream.match_word("the")
+            && stream.match_word("chosen")
+            && stream.match_word("name")
+        {
+            qualifiers.push(QualifierAst::WithTheChosenName);
+            continue;
+        }
+        stream.restore(cp_chosen_name);
         // "created with this enchantment" / "created with ~" (rule 607.2c)
         let cp_created = stream.checkpoint();
         if stream.match_word("created") && stream.match_word("with") {

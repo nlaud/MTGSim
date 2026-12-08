@@ -555,6 +555,9 @@ fn parse_activate_sentence(seat: usize, verb: &str) -> Result<Option<ScenarioCmd
 
 /// A `when` step in its readable form, such as `seat 1 casts Test Bolt targeting seat 2`.
 fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
+    if rest == "a bot answers" {
+        return Ok(Some(ScenarioCmd::BotAnswers));
+    }
     if rest == "all pass" || rest == "pass all" {
         return Ok(Some(ScenarioCmd::PassAll));
     }
@@ -748,6 +751,10 @@ fn parse_when_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         )
     } else if let Some(option) = with_text("chooses the option ") {
         ScenarioCmd::ChooseNamed(option.to_lowercase())
+    } else if let Some(name) = with_text("chooses the card name ") {
+        ScenarioCmd::ChooseNamedText(bare_name(name))
+    } else if let Some(ct) = with_text("chooses the creature type ") {
+        ScenarioCmd::ChooseNamedText(bare_name(ct))
     } else if let Some(name) = with_text("applies first the effect of ") {
         ScenarioCmd::ChooseReplacement(bare_name(name))
     } else if let Some(text) = with_text("chooses the source ") {
@@ -1026,6 +1033,18 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
     if let Some(inner) = refused_inner {
         return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(inner))));
     }
+    if let Some(name) = verb.strip_prefix("choosing the card name ") {
+        return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(as_seat(
+            seat,
+            ScenarioCmd::ChooseNamedText(bare_name(name)),
+        )))));
+    }
+    if let Some(ct) = verb.strip_prefix("choosing the creature type ") {
+        return Ok(Some(ScenarioCmd::ExpectRefused(Box::new(as_seat(
+            seat,
+            ScenarioCmd::ChooseNamedText(bare_name(ct)),
+        )))));
+    }
     if let Some(color) = verb.strip_prefix("choosing the color ") {
         return Ok(Some(as_seat(
             seat,
@@ -1187,6 +1206,20 @@ fn parse_step_body(kind: StepKind, rest: &str, line_num: usize) -> Result<Scenar
                 return Ok(ScenarioCmd::ExpectStat {
                     seat: 0,
                     stat: "monarch".to_string(),
+                    value: v.trim().to_string(),
+                });
+            }
+            if rest == "nobody has the initiative" {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "initiative".to_string(),
+                    value: "none".to_string(),
+                });
+            }
+            if let Some(v) = rest.strip_prefix("the initiative is seat ") {
+                return Ok(ScenarioCmd::ExpectStat {
+                    seat: 0,
+                    stat: "initiative".to_string(),
                     value: v.trim().to_string(),
                 });
             }

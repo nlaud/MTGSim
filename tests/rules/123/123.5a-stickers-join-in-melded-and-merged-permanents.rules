@@ -1,0 +1,71 @@
+rule 123.5a
+rule 123.5b
+title The stickers of cards that become one permanent are all on that permanent, in the order they were put on
+
+card "Test Plains" Land - Plains
+card "Test Forest" Land - Forest
+card "Test Hound" {2} Creature - Dog 2/2: {1}: Exile this creature and Test Hunter, then meld them into Test Chimera.
+card "Test Hunter" {3} Creature - Human 3/3
+card "Test Chimera" Creature - Dog Human 6/6: Trample
+card "Test Bear" {1}{G} Creature - Bear 2/2
+card "Test Mutant" {4}{G}{G} Creature - Beast 5/5: Mutate {2}{G}
+card "Test Name Rite" {0} Sorcery: Put a name sticker on a creature you own.
+card "Test Power Rite" {0} Sorcery: Put a power and toughness sticker on a creature you own.
+card "Test Doom" {0} Sorcery: Destroy target creature.
+card "Test Crypt" {0} Enchantment: You may cast creature spells from your graveyard.
+
+test "a melded permanent has the stickers of both cards in their order"
+    given seat 1 battlefield: Test Plains x1, Test Hound x1, Test Hunter x1
+    and seat 1 hand: Test Name Rite x2
+    and seat 1 stickers: name Dark, name Old
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Name Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Hunter"
+    and seat 1 puts the sticker after word 0
+    and seat 1 casts Test Name Rite
+    and all pass
+    and seat 1 chooses sticker 2
+    and seat 1 puts the sticker on "Test Hound"
+    and seat 1 puts the sticker after word 0
+    and seat 1 activates Test Hound ability 0
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 has a permanent named "Old Dark Test Chimera"
+    and seat 1 "Old Dark Test Chimera" has 2 stickers
+
+test "a stickered creature that is mutated over keeps its sticker on the merged permanent"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1
+    and seat 1 hand: Test Mutant x1, Test Power Rite x1
+    and seat 1 stickers: pt 7/7
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Bear"
+    and seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Over
+    then seat 1 "Test Mutant" has 1 stickers
+    and Test Mutant is 7/7
+
+test "the sticker of a spell that merges with a creature is on the merged permanent"
+    given seat 1 battlefield: Test Forest x3, Test Bear x1, Test Mutant x1, Test Crypt x1
+    and seat 1 hand: Test Power Rite x1, Test Doom x1
+    and seat 1 stickers: pt 7/7
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Power Rite
+    and all pass
+    and seat 1 chooses sticker 1
+    and seat 1 puts the sticker on "Test Mutant"
+    and seat 1 casts Test Doom targeting seat 1 "Test Mutant"
+    and all pass
+    then seat 1 graveyard card "Test Mutant" has 1 stickers
+    when seat 1 casts Test Mutant (Mutate) targeting seat 1 "Test Bear"
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 chooses the face Under
+    then seat 1 "Test Bear" has 1 stickers
+    and Test Bear is 7/7

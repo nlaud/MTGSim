@@ -9,6 +9,7 @@ use crate::events::{GameEvent, GameEventKind};
 use crate::game::Game;
 use crate::object::GroupId;
 use crate::qty::Qty;
+use crate::zone::ZoneId;
 
 impl Game {
     /// The first Aura on the battlefield that is attached to nothing, with the seat that
@@ -60,8 +61,7 @@ impl Game {
     }
 
     fn attach_entering_aura(&mut self, aura: GroupId, target: GroupId) {
-        let pin = self.gen_group_id();
-        let actual = self.battlefield.pin(target, pin).unwrap_or(target);
+        let actual = self.pin(ZoneId::Battlefield, target).unwrap_or(target);
         self.modify_battlefield_state(aura, &Qty::ONE, |s| s.attached_to = Some(actual));
         self.bump_characteristics_generation();
         self.game_events.push(GameEvent {
@@ -152,8 +152,9 @@ impl Game {
         };
 
         if can_attach {
-            let pin = self.gen_group_id();
-            let actual = self.battlefield.pin(target_gid, pin).unwrap_or(target_gid);
+            let actual = self
+                .pin(ZoneId::Battlefield, target_gid)
+                .unwrap_or(target_gid);
             self.modify_battlefield_state(perm_gid, &Qty::ONE, |s| s.attached_to = Some(actual));
             self.bump_characteristics_generation();
             self.game_events.push(GameEvent {

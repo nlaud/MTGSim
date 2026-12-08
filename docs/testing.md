@@ -125,6 +125,7 @@ Every `when` step names who acts, so a seat that is not the one that decides now
 - `when seat 1 discards Test Card, Test Zap`
 - `when seat 3 concedes`
 - `when seat 1 takes the companion`
+- `when a bot answers` (answers the pending question with a legal decision, as a simple bot does)
 - `when the recording starts`
 - `when the recording stops`
 - `when the recording repeats 1000000 times`
@@ -144,6 +145,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then Test Bear is tapped`
 - `then Test Bear is untapped`
 - `then Test Bear is 5/5`
+- `then seat 1 graveyard card "Test Bear" has 1 stickers` (also `exile`)
 - `then seat 1 Test Bear is summoning sick`
 - `then Test Bear has 1 +1/+1 counters`
 - `then Test Wall has 3 damage`

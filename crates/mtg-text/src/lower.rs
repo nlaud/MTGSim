@@ -1585,6 +1585,9 @@ pub fn lower_verb(
         }
         VerbAst::Unattach => Ok(Effect::Unattach),
         VerbAst::Venture => Ok(Effect::Venture),
+        VerbAst::VentureInto { subtype } => Ok(Effect::VentureInto {
+            subtype: subtype.clone(),
+        }),
         VerbAst::EnterCombat { target, entry } => Ok(Effect::EnterCombat {
             object: lower_affected(target, ctx)?,
             entry: lower_combat_entry(entry, ctx)?,
@@ -1649,6 +1652,9 @@ pub fn lower_verb(
             from_other: *from_other,
         }),
         VerbAst::BecomeMonarch { player } => Ok(Effect::BecomeMonarch {
+            player: ctx.resolve_player(player)?,
+        }),
+        VerbAst::TakeInitiative { player } => Ok(Effect::TakeInitiative {
             player: ctx.resolve_player(player)?,
         }),
         VerbAst::ControlPlayer { player } => Ok(Effect::ControlPlayer {
@@ -2623,6 +2629,8 @@ pub fn qualifier_to_string(q: &QualifierAst) -> String {
         QualifierAst::AttachedToIt => "attached to it".to_string(),
         QualifierAst::DealtDamageThisTurn => "that was dealt damage this turn".to_string(),
         QualifierAst::OfTheChosenColor => "of the chosen color".to_string(),
+        QualifierAst::WithTheChosenName => "with the chosen name".to_string(),
+        QualifierAst::OfTheChosenType => "of the chosen type".to_string(),
         QualifierAst::CreatedWithSource => "created with this".to_string(),
         QualifierAst::ActivatedThisTurn => "that was activated this turn".to_string(),
         QualifierAst::HasAdventure => "that has an Adventure".to_string(),
@@ -2725,6 +2733,8 @@ fn lower_filter_for(np: &NounPhraseAst, spell_ok: bool) -> Result<Filter, ParseE
             QualifierAst::AttachedToIt => parts.push(Filter::AttachedToSelf),
             QualifierAst::DealtDamageThisTurn => parts.push(Filter::DealtDamageThisTurn),
             QualifierAst::OfTheChosenColor => parts.push(Filter::ChosenColor),
+            QualifierAst::WithTheChosenName => parts.push(Filter::ChosenName),
+            QualifierAst::OfTheChosenType => parts.push(Filter::ChosenType),
             QualifierAst::CreatedWithSource => parts.push(Filter::CreatedWithSource),
             QualifierAst::ActivatedThisTurn => parts.push(Filter::ActivatedThisTurn),
             QualifierAst::HasAdventure => parts.push(Filter::HasAdventure),
@@ -2996,11 +3006,13 @@ fn lower_continuous_modification(
         ContinuousModificationAst::CastAsThoughFlash => {
             Ok(ContinuousModification::CastAsThoughFlash)
         }
-        ContinuousModificationAst::CantActivateAbilities { except_mana } => {
-            Ok(ContinuousModification::CantActivateAbilities {
-                except_mana: *except_mana,
-            })
-        }
+        ContinuousModificationAst::CantActivateAbilities {
+            except_mana,
+            any_zone,
+        } => Ok(ContinuousModification::CantActivateAbilities {
+            except_mana: *except_mana,
+            any_zone: *any_zone,
+        }),
         ContinuousModificationAst::TriggersAdditionalTime { cause } => {
             Ok(ContinuousModification::TriggersAdditionalTime {
                 cause: match cause {

@@ -123,6 +123,19 @@ impl Game {
                 rec.source = new_bf_gid;
             }
         }
+        // A shield that chose the spell as its source now watches the permanent (rule 609.7a).
+        for (_, shield) in &mut self.shield_sources {
+            if shield.group == old_stack_gid {
+                shield.group = new_bf_gid;
+            }
+        }
+    }
+
+    /// Whether a shield that still exists has this object as its chosen source of damage.
+    pub(crate) fn shield_watches(&self, group: GroupId) -> bool {
+        self.shield_sources.iter().any(|(id, shield)| {
+            shield.group == group && self.replacement_effects.iter().any(|rec| rec.id == *id)
+        })
     }
 
     /// Registers a damage-prevention effect from a targeted spell or permanent (rule 400.7c).

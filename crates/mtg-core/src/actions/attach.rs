@@ -5,6 +5,7 @@ use crate::game::Game;
 use crate::object::TargetChoice;
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
+use crate::zone::ZoneId;
 use mtg_ir::card_type::CardType;
 use mtg_ir::effect::Effect;
 
@@ -51,10 +52,8 @@ impl Game {
                 };
                 if chars.card_types.contains(&wanted) && chars.controller == controller {
                     if self.battlefield.groups.iter().any(|g| g.id == source_gid) {
-                        let new_pin_id = self.gen_group_id();
                         let actual_target = self
-                            .battlefield
-                            .pin(target_gid, new_pin_id)
+                            .pin(ZoneId::Battlefield, target_gid)
                             .unwrap_or(target_gid);
                         self.modify_battlefield_state(source_gid, &Qty::ONE, |state| {
                             state.attached_to = Some(actual_target);
@@ -95,10 +94,8 @@ impl Game {
         if self.battlefield.find(target_gid).is_none() || self.battlefield.find(token).is_none() {
             return;
         }
-        let new_pin_id = self.gen_group_id();
         let actual_target = self
-            .battlefield
-            .pin(target_gid, new_pin_id)
+            .pin(ZoneId::Battlefield, target_gid)
             .unwrap_or(target_gid);
         self.modify_battlefield_state(token, &Qty::ONE, |state| {
             state.attached_to = Some(actual_target);

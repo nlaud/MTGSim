@@ -37,6 +37,7 @@ pub mod facedown;
 pub mod game;
 pub mod game_end;
 pub mod granter;
+pub mod initiative;
 pub mod invariants;
 pub mod keywords;
 pub mod land;

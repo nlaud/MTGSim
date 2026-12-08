@@ -15,6 +15,19 @@ use std::fmt;
 pub struct PlacedSticker {
     pub sticker: mtg_ir::sticker::StickerDef,
     pub position: usize,
+    /// When the sticker was put on, in the order of the game's timestamps (rule 613.7).
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub stamp: u64,
+}
+
+impl ObjectState {
+    /// Takes over the stickers of an object that became part of this one, all in the order they
+    /// were put on (rules 123.5a, 123.5b).
+    pub(crate) fn add_stickers(&mut self, stickers: Vec<PlacedSticker>) {
+        self.stickers.extend(stickers);
+        self.stickers.sort_by_key(|placed| placed.stamp);
+    }
 }
 
 /// Player / seat index in the game.

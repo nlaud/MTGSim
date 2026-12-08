@@ -18,6 +18,8 @@ pub(crate) fn predefined_token_abilities(name: &str) -> Option<&'static [&'stati
         ]),
         "gold" => Some(&["Sacrifice ~: Add one mana of any color."]),
         "heartwood" => Some(&["{T}: Add {R} or {G}."]),
+        // The front face of the double-faced token (rule 111.10i).
+        "incubator" => Some(&["{2}: Transform ~."]),
         "blood" => Some(&["{1}, {T}, Discard a card, Sacrifice ~: Draw a card."]),
         "powerstone" => Some(&["{T}: Add {C}. Spend this mana only on artifact spells."]),
         "vibranium" => Some(&["{T}: Add {C}. Spend this mana only on artifact spells."]),

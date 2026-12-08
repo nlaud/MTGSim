@@ -7,7 +7,7 @@ pub mod runs;
 pub mod types;
 
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
@@ -16,6 +16,7 @@ use mtg_cards::{
     parse_decklist, validate_deck,
 };
 pub use replays::{CreateReplayResponse, ReplayFrameResponse, ReplayFrameView, TimelineEntry};
+use serde::Deserialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -127,6 +128,7 @@ pub fn app_with_options(options: ServerOptions) -> Router {
     let api_router = Router::new()
         .route("/cards/status", get(handle_cards_status))
         .route("/cards/update", post(handle_cards_update))
+        .route("/cards/search", get(handle_cards_search))
         .route("/cards/lookup", post(handle_cards_lookup))
         .route("/cards/{oracle_id}", get(handle_card_detail))
         .route("/tokens/art", post(handle_token_art))
@@ -387,6 +389,41 @@ async fn handle_token_art(
         .expect("token art task failed");
     match found {
         Ok(printing_id) => Json(TokenArtResponse { printing_id }).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CardSearchQuery {
+    #[serde(default)]
+    q: String,
+    limit: Option<usize>,
+    /// The `Filter` of a card name choice as JSON (rule 201.4). Only names that it accepts
+    /// are listed.
+    filter: Option<String>,
+}
+
+async fn handle_cards_search(
+    State(state): State<AppState>,
+    Query(query): Query<CardSearchQuery>,
+) -> Response {
+    let db = state.db.clone();
+    let limit = query.limit.unwrap_or(20).clamp(1, 50);
+    let q = query.q;
+    let filter = match query
+        .filter
+        .as_deref()
+        .map(serde_json::from_str::<mtg_ir::Filter>)
+    {
+        None => None,
+        Some(Ok(filter)) => Some(filter),
+        Some(Err(e)) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
+    let res = tokio::task::spawn_blocking(move || db.search_card_names(&q, filter.as_ref(), limit))
+        .await
+        .expect("card search task failed");
+    match res {
+        Ok(items) => Json(items).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }

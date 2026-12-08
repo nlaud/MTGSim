@@ -42,6 +42,13 @@ pub enum GameStep {
     ExpectNamed(usize, String),
     /// The named permanent of the seat has this many stickers (rule 123.4).
     ExpectStickers(usize, String, usize),
+    /// The stickers on the cards of a name in a seat's graveyard, or among its exiled cards.
+    ExpectCardStickers {
+        seat: usize,
+        exile: bool,
+        name: String,
+        count: usize,
+    },
 }
 
 impl GameStep {
@@ -67,6 +74,7 @@ impl GameStep {
             | Self::StickerPosition(s, _)
             | Self::ExpectNamed(s, _)
             | Self::ExpectStickers(s, ..)
+            | Self::ExpectCardStickers { seat: s, .. }
             | Self::ExpectRefusedRevealOpening(s, _) => Some(*s),
             _ => None,
         }
@@ -129,6 +137,9 @@ static RE_NAMED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) has a permanent named "([^"]+)"$"#).unwrap());
 static RE_STICKERS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^seat (\d+) "([^"]+)" has (\d+) stickers?$"#).unwrap());
+static RE_CARD_STICKERS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"^seat (\d+) (graveyard|exile) card "([^"]+)" has (\d+) stickers?$"#).unwrap()
+});
 
 fn counter(word: &str) -> CounterKind {
     match word {
@@ -216,6 +227,14 @@ pub fn parse_game_step(kind: StepKind, rest: &str) -> Result<Option<GameStep>> {
             }
             if let Some(c) = RE_NAMED.captures(rest) {
                 return Ok(Some(GameStep::ExpectNamed(num(&c[1])?, c[2].to_string())));
+            }
+            if let Some(c) = RE_CARD_STICKERS.captures(rest) {
+                return Ok(Some(GameStep::ExpectCardStickers {
+                    seat: num(&c[1])?,
+                    exile: &c[2] == "exile",
+                    name: c[3].to_string(),
+                    count: c[4].parse()?,
+                }));
             }
             if let Some(c) = RE_STICKERS.captures(rest) {
                 return Ok(Some(GameStep::ExpectStickers(
@@ -500,6 +519,33 @@ pub fn execute_game_step(game: &mut Game, step: &GameStep) -> Result<()> {
                 .map(|g| g.state.stickers.len())
                 .max()
                 .unwrap_or(0);
+            if actual != *count {
+                return Err(anyhow!("'{name}' has {actual} stickers, expected {count}"));
+            }
+        }
+        GameStep::ExpectCardStickers {
+            seat,
+            exile,
+            name,
+            count,
+        } => {
+            let groups: Vec<_> = if *exile {
+                game.exile
+                    .groups
+                    .iter()
+                    .filter(|g| g.state.owner.0 == seat - 1)
+                    .collect()
+            } else {
+                game.players[seat - 1].graveyard.runs.iter().collect()
+            };
+            let cards: Vec<_> = groups
+                .into_iter()
+                .filter(|g| crate::runner::group_has_name(game, g, name))
+                .collect();
+            if cards.is_empty() {
+                return Err(anyhow!("Seat {seat} has no card '{name}' there"));
+            }
+            let actual: usize = cards.iter().map(|g| g.state.stickers.len()).sum();
             if actual != *count {
                 return Err(anyhow!("'{name}' has {actual} stickers, expected {count}"));
             }

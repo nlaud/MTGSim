@@ -1,0 +1,39 @@
+rule 116.2b
+title A face-down creature is turned face up whenever its controller has priority, without using the stack
+
+card "Test Forest" Land - Forest
+card "Test Morpher" {2}{G}{G} Creature - Beast 4/4: Morph {1}{G}
+card "Test Growth" {G} Instant: You gain 2 life.
+
+test "it works on another player's turn, with a spell waiting on the stack"
+    given seat 1 battlefield: Test Forest x5
+    and seat 1 hand: Test Morpher x1
+    and seat 2 battlefield: Test Forest x1
+    and seat 2 hand: Test Growth x1
+    and seat 2 library: Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Growth
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 turns Test Morpher face up
+    then Test Morpher is face up
+    and Test Morpher is 4/4
+    and the stack has Test Growth
+
+test "it works outside a main phase"
+    given seat 1 battlefield: Test Forest x5
+    and seat 1 hand: Test Morpher x1
+    and seat 1 library: Test Forest x3
+    and seat 2 library: Test Forest x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Morpher (Face down)
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 upkeep, seat 1
+    when seat 1 turns Test Morpher face up
+    then Test Morpher is face up
+    and the stack is empty

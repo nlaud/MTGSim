@@ -79,6 +79,14 @@ export function SeatDungeon({ dungeon, choice, onChooseRoom }: SeatDungeonProps)
                     </span>
                   )}
                   {arrows && <span className="dungeon-arrows">{`to ${arrows}`}</span>}
+                  {!room.works && (
+                    <span
+                      className="dungeon-room-gap"
+                      title="The ability of this room is not supported yet, so it does nothing"
+                    >
+                      not supported
+                    </span>
+                  )}
                 </li>
               );
             })}

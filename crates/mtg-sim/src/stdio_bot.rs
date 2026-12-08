@@ -262,7 +262,10 @@ pub fn wire_decision(request: &DecisionRequest, bot: WireBot, rng: &mut Rng) -> 
         DecisionRequest::ChooseDamageSource { options, .. } => Decision::ChooseDamageSource {
             source: options.first().copied().unwrap_or(GroupId(0)),
         },
-        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed { choice: 0 },
+        DecisionRequest::ChooseNamed { .. } => Decision::ChooseNamed {
+            choice: 0,
+            name: None,
+        },
         DecisionRequest::ChooseGraveyardCards { .. } => Decision::ChooseGraveyardCards {
             choices: Vec::new(),
         },

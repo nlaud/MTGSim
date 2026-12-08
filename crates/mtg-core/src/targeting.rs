@@ -105,7 +105,10 @@ impl Game {
             Filter::SelfRef => true,
             Filter::DealtDamageThisTurn => state.marked_damage > 0,
             // Needs the source that chose; callers that know it use `chars_match_filter`.
-            Filter::ChosenColor | Filter::CreatedWithSource => false,
+            Filter::ChosenColor
+            | Filter::ChosenName
+            | Filter::ChosenType
+            | Filter::CreatedWithSource => false,
             Filter::Stickered => !state.stickers.is_empty(),
             // Compared with the object the ability is on, where that object is known.
             Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => true,

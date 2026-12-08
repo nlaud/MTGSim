@@ -1,0 +1,61 @@
+rule 120.7
+title Any permanent or spell can be named as a source of damage, and so can an object that left but is still referred to
+
+card "Test Plains" Land - Plains
+card "Test Mountain" Land - Mountain
+card "Test Ward" {W} Instant: Prevent the next 2 damage that a source of your choice would deal to you this turn.
+card "Test Pinger" {R} Creature - Goblin 1/1: Sacrifice ~: ~ deals 3 damage to target player.
+card "Test Zapper" {R} Creature - Goblin 1/1: {T}: ~ deals 3 damage to target player.
+card "Test Bear" {1}{R} Creature - Bear 2/2
+card "Test Rock" {1} Artifact
+
+test "a creature that was sacrificed for its ability can still be chosen and its damage is reduced"
+    given seat 2 battlefield: Test Pinger x1
+    and seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 activates Test Pinger targeting seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Pinger"
+    and all pass
+    then seat 1 life is 19
+
+test "something that cannot deal damage may be chosen, which leaves other sources unshielded"
+    given seat 2 battlefield: Test Zapper x1, Test Rock x1
+    and seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    given turn 2 main1, seat 2
+    when seat 2 activates Test Zapper targeting seat 1
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Rock"
+    and all pass
+    then seat 1 life is 17
+
+test "a permanent spell on the stack is a choice, and the damage of its permanent is reduced"
+    given seat 2 hand: Test Pinger x1
+    and seat 2 battlefield: Test Mountain x1
+    and seat 1 hand: Test Ward x1
+    and seat 1 battlefield: Test Plains x1
+    and seat 2 library: Test Mountain x2
+    and seat 1 library: Test Plains x2
+    given turn 2 main1, seat 2
+    when seat 2 casts Test Pinger
+    and seat 2 pays automatically
+    and seat 2 passes priority
+    and seat 1 casts Test Ward
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 passes priority
+    and seat 1 chooses the source seat 2 "Test Pinger"
+    and all pass
+    and seat 2 activates Test Pinger targeting seat 1
+    and all pass
+    then seat 1 life is 19

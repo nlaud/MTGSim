@@ -22,12 +22,12 @@ impl Game {
         group_id: crate::object::GroupId,
         state: &ObjectState,
     ) -> Option<ChosenValue> {
-        state.chosen.or_else(|| {
+        state.chosen.clone().or_else(|| {
             self.battlefield
                 .groups
                 .iter()
                 .find(|g| g.state.attached_to == Some(group_id) && g.state.chosen.is_some())
-                .and_then(|g| g.state.chosen)
+                .and_then(|g| g.state.chosen.clone())
         })
     }
 
@@ -39,12 +39,12 @@ impl Game {
             .find(context.source_permanent())
             .or_else(|| self.battlefield.find(context.source))
         {
-            return group.state.chosen;
+            return group.state.chosen.clone();
         }
         context
             .source_snapshot
             .as_ref()
-            .and_then(|snap| snap.state.chosen)
+            .and_then(|snap| snap.state.chosen.clone())
     }
 }
 
@@ -79,6 +79,29 @@ impl Game {
             .into_iter()
             .map(|card_type| ChosenValue::CardType { card_type })
             .collect(),
+            AsEntersChoice::CreatureType => self
+                .catalog
+                .catalog_creature_subtypes()
+                .into_iter()
+                .map(|creature_type| ChosenValue::CreatureType { creature_type })
+                .collect(),
+            AsEntersChoice::CardName { filter } => self
+                .catalog
+                .sample_card_names(filter.as_ref(), 32)
+                .into_iter()
+                .map(|m| ChosenValue::CardName {
+                    name: m.canonical_name,
+                    interchangeable_key: m.interchangeable_key,
+                })
+                .collect(),
+            AsEntersChoice::CharacteristicOptions { options, .. } => options
+                .iter()
+                .enumerate()
+                .map(|(index, option)| ChosenValue::Characteristics {
+                    index,
+                    option: option.clone(),
+                })
+                .collect(),
             AsEntersChoice::Words { words } => (0..words.len())
                 .map(|index| ChosenValue::Word { index })
                 .collect(),
@@ -163,12 +186,12 @@ impl Game {
         else {
             return;
         };
-        *chosen = Some(value);
+        *chosen = Some(value.clone());
         if let (Some(AsEntersChoice::PayAnyLife), ChosenValue::Amount { amount }) =
-            (as_enters_choice.as_ref(), value)
+            (as_enters_choice.as_ref(), &value)
         {
             let seat = *controller;
-            self.pay_life(seat, &Qty::from(i64::from(amount)));
+            self.pay_life(seat, &Qty::from(i64::from(*amount)));
         }
         if let (
             Some(AsEntersChoice::MayPayLife {
@@ -176,9 +199,9 @@ impl Game {
                 tapped_if_unpaid,
             }),
             ChosenValue::Paid { paid },
-        ) = (as_enters_choice.as_ref(), value)
+        ) = (as_enters_choice.as_ref(), &value)
         {
-            if paid {
+            if *paid {
                 let (seat, amount) = (*controller, *amount);
                 self.pay_life(seat, &Qty::from(i64::from(amount)));
             } else if *tapped_if_unpaid {
@@ -215,26 +238,91 @@ impl Game {
         Ok(())
     }
 
+    /// Validates a chosen creature subtype against the known creature subtypes (rule 205.3e).
+    pub(crate) fn validate_creature_type(&self, raw: &str) -> Result<String, DecisionError> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(DecisionError::InvalidDecision(
+                "Choose a creature type".to_string(),
+            ));
+        }
+        if !mtg_ir::card_type::subtype_fits(trimmed, &[CardType::Creature]) {
+            return Err(DecisionError::InvalidDecision(format!(
+                "'{trimmed}' is not a creature type"
+            )));
+        }
+        let known = self.catalog.catalog_creature_subtypes();
+        if let Some(found) = known.into_iter().find(|s| s.eq_ignore_ascii_case(trimmed)) {
+            return Ok(found);
+        }
+        Err(DecisionError::InvalidDecision(format!(
+            "'{trimmed}' is not a creature type"
+        )))
+    }
+
     /// Answers the choice of a permanent that enters with an "as this enters, choose" ability.
-    pub(crate) fn apply_choose_named(&mut self, choice: usize) -> Result<(), DecisionError> {
-        let Some(DecisionRequest::ChooseNamed { options, words, .. }) = &self.pending_request
+    pub(crate) fn apply_choose_named(
+        &mut self,
+        choice: usize,
+        name: Option<String>,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseNamed {
+            options,
+            words,
+            choice_kind,
+            ..
+        }) = self.pending_request.clone()
         else {
             return Err(DecisionError::InvalidDecision(
                 "Not choosing a value".to_string(),
             ));
         };
-        let Some(value) = options.get(choice).copied() else {
-            return Err(DecisionError::InvalidDecision(
-                "That is not one of the options".to_string(),
-            ));
+        let (value, recorded_name) = if let Some(text) = name {
+            match choice_kind {
+                Some(mtg_ir::NamedChoiceKind::CardName { filter }) => {
+                    let matched = self
+                        .catalog
+                        .validate_card_name(&text, filter.as_ref())
+                        .map_err(DecisionError::InvalidDecision)?;
+                    (
+                        ChosenValue::CardName {
+                            name: matched.canonical_name.clone(),
+                            interchangeable_key: matched.interchangeable_key,
+                        },
+                        Some(matched.canonical_name),
+                    )
+                }
+                Some(mtg_ir::NamedChoiceKind::CreatureType) => {
+                    let creature_type = self.validate_creature_type(&text)?;
+                    (
+                        ChosenValue::CreatureType {
+                            creature_type: creature_type.clone(),
+                        },
+                        Some(creature_type),
+                    )
+                }
+                None => {
+                    return Err(DecisionError::InvalidDecision(
+                        "This choice must pick one of the listed options".to_string(),
+                    ));
+                }
+            }
+        } else {
+            let Some(value) = options.get(choice).cloned() else {
+                return Err(DecisionError::InvalidDecision(
+                    "That is not one of the options".to_string(),
+                ));
+            };
+            (value, None)
         };
-        let chosen_word = match value {
-            ChosenValue::Word { index } => words.get(index).cloned(),
+        let chosen_word = match &value {
+            ChosenValue::Word { index } => words.get(*index).cloned(),
             _ => None,
         };
         // "Change the text ... one word with another" asks for the old word, then the new one;
         // each answer is written into the effect, which then runs again (rule 612.2).
         if self.pending_enter_copy.is_none()
+            && self.turn_up_choices.is_empty()
             && let Some(word) = chosen_word
             && let Some(mut res) = self.pending_resolution.take()
             && res.next > 0
@@ -257,7 +345,10 @@ impl Game {
             }
             res.effects = all;
             self.pending_request = None;
-            self.decision_log.push(Decision::ChooseNamed { choice });
+            self.decision_log.push(Decision::ChooseNamed {
+                choice,
+                name: recorded_name,
+            });
             self.pending_resolution = Some(res);
             self.continue_resolution();
             self.release_pins();
@@ -271,6 +362,7 @@ impl Game {
         // "Choose a color" in the middle of a spell or ability: the rest of it refers to the
         // chosen color (rule 607.1c).
         if self.pending_enter_copy.is_none()
+            && self.turn_up_choices.is_empty()
             && let Some(mut res) = self.pending_resolution.take()
         {
             if let ChosenValue::Color { color } = value {
@@ -288,10 +380,22 @@ impl Game {
                 res.effects = all;
             }
             self.pending_request = None;
-            self.decision_log.push(Decision::ChooseNamed { choice });
+            self.decision_log.push(Decision::ChooseNamed {
+                choice,
+                name: recorded_name,
+            });
             self.pending_resolution = Some(res);
             self.continue_resolution();
             self.release_pins();
+            return Ok(());
+        }
+        // "As this is turned face up, choose ..." (rule 208.2b).
+        if !self.turn_up_choices.is_empty() {
+            self.decision_log.push(Decision::ChooseNamed {
+                choice,
+                name: recorded_name,
+            });
+            self.answer_turn_up_choice(value);
             return Ok(());
         }
         let pending = self
@@ -303,7 +407,10 @@ impl Game {
         self.execute_final_event(ev);
         self.pending_request = None;
         self.after_enter_answer();
-        self.decision_log.push(Decision::ChooseNamed { choice });
+        self.decision_log.push(Decision::ChooseNamed {
+            choice,
+            name: recorded_name,
+        });
         // The spell that made the permanent has resolved, so its controller gets priority.
         self.priority_player = Some(self.active_player);
         self.consecutive_passes = 0;

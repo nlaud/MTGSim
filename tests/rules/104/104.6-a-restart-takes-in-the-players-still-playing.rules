@@ -1,0 +1,25 @@
+rule 104.6
+title A restart begins a new game at once for the players still in the old one
+
+card "Test Plains" Land - Plains
+card "Test Filler" Land - Forest
+card "Test Reset" {W} Sorcery: Restart the game.
+
+test "a player who left before the restart is not in the new game"
+    given starting hand size: 2
+    and seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Reset x1
+    and seat 1 library: Test Filler x4
+    and seat 2 library: Test Filler x4
+    and seat 2 life: 4
+    and seat 3 library: Test Filler x4
+    given turn 1 main1, seat 1
+    when seat 3 concedes
+    and seat 1 casts Test Reset
+    and seat 1 pays automatically
+    and all pass
+    then the game is in the mulligan stage
+    and seat 2 life is 20
+    and seat 2 hand has Test Filler x2
+    and seat 3 hand has Test Filler x0
+    and seat 3 has lost

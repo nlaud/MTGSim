@@ -25,6 +25,8 @@ pub enum PlayerStat {
     Speed,
     /// One when the player is the monarch, else zero (rule 726.1).
     Monarch,
+    /// One when the player has the initiative, else zero (rule 727.1).
+    Initiative,
     /// The rad counters the player has (rule 729.1).
     RadCounters,
 }

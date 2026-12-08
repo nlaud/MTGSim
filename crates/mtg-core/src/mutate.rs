@@ -70,6 +70,7 @@ impl Game {
             is_mutate: false,
             is_arrangement: false,
             is_timestamp_order: false,
+            is_sticker_keeper: false,
         };
         self.pending_mutate = Some(spell.id);
         self.pending_request = Some(DecisionRequest::ChooseFace {
@@ -121,6 +122,8 @@ impl Game {
                 face_down: false,
                 commander: object.commander,
             };
+            // The stickers of a component are on the merged permanent (rule 123.5b).
+            state.add_stickers(object.stickers);
             if over {
                 // The permanent now has the status of the topmost component, which is face up
                 // (rule 731.2e).
@@ -226,13 +229,18 @@ impl Game {
     /// Asks the controller of the resolving effect for the order of the cards it just exiled,
     /// before anything else happens to them (rule 731.3b).
     pub(crate) fn ask_exile_order(&mut self, exiler: usize) {
-        let Some(job) = self.pending_arrangements.first_mut() else {
-            return;
-        };
-        if job.zone != ZoneId::Exile || job.asking || self.pending_request.is_some() {
+        if self.pending_request.is_some() {
             return;
         }
-        job.chooser = exiler;
+        let exile_order = self
+            .pending_arrangements
+            .first_mut()
+            .filter(|job| job.zone == ZoneId::Exile && !job.asking)
+            .map(|job| job.chooser = exiler)
+            .is_some();
+        if !exile_order && self.pending_sticker_keepers.is_empty() {
+            return;
+        }
         if let Some(request) = self.advance_arrangements() {
             self.pending_request = Some(request);
         }
@@ -240,6 +248,10 @@ impl Game {
 
     /// Asks for the next card of the arrangement, or puts the finished pile into its zone.
     pub(crate) fn advance_arrangements(&mut self) -> Option<DecisionRequest> {
+        // Stickers get their card before the cards are arranged (rule 123.5c).
+        if let Some(request) = self.ask_sticker_keeper() {
+            return Some(request);
+        }
         loop {
             let job = self.pending_arrangements.first()?;
             let names: Vec<String> = job
@@ -274,6 +286,7 @@ impl Game {
                     is_mutate: false,
                     is_arrangement: true,
                     is_timestamp_order: timestamps,
+                    is_sticker_keeper: false,
                 });
             }
             let chooser = job.chooser;

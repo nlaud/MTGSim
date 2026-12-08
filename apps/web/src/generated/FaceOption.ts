@@ -21,4 +21,8 @@ isArrangement: boolean,
 /**
  * The order chosen is the timestamp order of exiled cards (rule 731.3b).
  */
-isTimestampOrder: boolean, };
+isTimestampOrder: boolean, 
+/**
+ * The option is a card that can keep the stickers of the permanent that left (rule 123.5c).
+ */
+isStickerKeeper: boolean, };

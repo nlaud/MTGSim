@@ -256,6 +256,8 @@ pub fn render_filter(f: &Filter) -> String {
         Filter::Attacking => "attacking".into(),
         Filter::DealtDamageThisTurn => "that was dealt damage this turn".into(),
         Filter::ChosenColor => "of the chosen color".into(),
+        Filter::ChosenName => "with the chosen name".into(),
+        Filter::ChosenType => "of the chosen type".into(),
         Filter::CreatedWithSource => "created with ~".into(),
         Filter::Modified => "modified".into(),
         Filter::Historic => "historic".into(),
@@ -1031,6 +1033,7 @@ pub fn render_effect(e: &Effect) -> String {
             format!("attach it to {}", render_target_spec(target))
         }
         Effect::Venture => "venture into the dungeon".into(),
+        Effect::VentureInto { subtype } => format!("venture into {subtype}"),
         Effect::EnterCombat { object, entry } => match entry {
             mtg_ir::effect::CombatEntry::Attacking { tapped, .. } => format!(
                 "put {} onto the battlefield {}attacking",
@@ -1134,6 +1137,9 @@ pub fn render_effect(e: &Effect) -> String {
         },
         Effect::BecomeMonarch { player } => {
             format!("{} become the monarch", render_player(player))
+        }
+        Effect::TakeInitiative { player } => {
+            format!("{} take the initiative", render_player(player))
         }
         Effect::RadiationCheck { player } => {
             format!("{} check rad counters", render_player(player))
@@ -1889,6 +1895,9 @@ fn render_event(e: &EventPattern) -> String {
         EventPattern::Proliferate { player } => {
             format!("{} proliferate", render_player_filter(player))
         }
+        EventPattern::TakeInitiative { player } => {
+            format!("{} take the initiative", render_player_filter(player))
+        }
         EventPattern::AnyOf(patterns) => patterns
             .iter()
             .map(render_event)
@@ -2039,7 +2048,17 @@ fn render_replacement(r: &ReplacementEffect) -> String {
             match choice {
                 AsEntersChoice::Color => "color".to_string(),
                 AsEntersChoice::Opponent => "opponent".to_string(),
-                AsEntersChoice::CardType => "type".to_string(),
+                AsEntersChoice::CardType => "card type".to_string(),
+                AsEntersChoice::CreatureType => "creature type".to_string(),
+                AsEntersChoice::CardName { filter: None } => "card name".to_string(),
+                AsEntersChoice::CardName { filter: Some(f) } => {
+                    format!("{} name", render_filter(f))
+                }
+                AsEntersChoice::CharacteristicOptions { options, .. } => options
+                    .iter()
+                    .map(|o| format!("{}/{}", o.power, o.toughness))
+                    .collect::<Vec<_>>()
+                    .join(" or "),
                 AsEntersChoice::ExileFromGraveyard { filter } =>
                     format!("exile {} from graveyard", render_filter(filter)),
                 AsEntersChoice::Words { words } => words.join(" or "),

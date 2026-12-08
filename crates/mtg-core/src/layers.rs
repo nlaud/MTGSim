@@ -43,6 +43,7 @@ pub fn compute_battlefield_characteristics(
         life,
         &[],
         monarch,
+        None,
     )
 }
 
@@ -55,6 +56,7 @@ pub fn compute_battlefield_characteristics_with(
     life: &[i64],
     graveyard_tops: &[Option<ComputedCharacteristics>],
     monarch: Option<usize>,
+    initiative: Option<usize>,
 ) -> HashMap<GroupId, ComputedCharacteristics> {
     let mut current_chars = HashMap::new();
     // Records that came from a static ability that is replaced in an early layer, but whose
@@ -87,9 +89,9 @@ pub fn compute_battlefield_characteristics_with(
         // Collect records for this layer
         let mut layer_records = Vec::new();
 
-        // Stickers (rule 123): a name sticker adds a word to the name (rule 123.6), a power and
-        // toughness sticker sets the power and toughness (rule 123.8) and an ability sticker
-        // gives an ability (rule 123.7).
+        // Stickers (rule 123): a power and toughness sticker sets the power and toughness
+        // (rule 123.8) and an ability sticker gives an ability (rule 123.7). Name stickers
+        // follow the other effects of the text layer below.
         for g in battlefield {
             if g.state.stickers.is_empty() {
                 continue;
@@ -99,16 +101,6 @@ pub fn compute_battlefield_characteristics_with(
             };
             for placed in &g.state.stickers {
                 match (&placed.sticker.kind, layer) {
-                    (mtg_ir::sticker::StickerKind::Name(word), Layer::Text) => {
-                        let mut words: Vec<String> =
-                            chars.name.split(' ').map(str::to_string).collect();
-                        if chars.name.is_empty() {
-                            words.clear();
-                        }
-                        words.insert(placed.position.min(words.len()), word.clone());
-                        chars.name = words.join(" ");
-                        chars.interchangeable_key = None;
-                    }
                     (mtg_ir::sticker::StickerKind::Ability(kw), Layer::Ability) => {
                         if !chars.keywords.contains(kw) && !chars.cant_have.contains(kw) {
                             chars.keywords.push(*kw);
@@ -153,6 +145,7 @@ pub fn compute_battlefield_characteristics_with(
                         rec.source,
                         life,
                         monarch,
+                        initiative,
                         battlefield,
                         &current_chars,
                     ) {
@@ -185,6 +178,7 @@ pub fn compute_battlefield_characteristics_with(
                                 src.id,
                                 life,
                                 monarch,
+                                initiative,
                                 battlefield,
                                 &current_chars,
                             ) {
@@ -265,6 +259,18 @@ pub fn compute_battlefield_characteristics_with(
             }
         }
 
+        // The effects that give a permanent a whole new name, which name stickers must follow
+        // in timestamp order.
+        let renames: Vec<ContinuousEffectRecord> = if layer == Layer::Text {
+            layer_records
+                .iter()
+                .filter(|r| matches!(r.modification, ContinuousModification::SetName(_)))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         // Characteristic-defining abilities apply first in layers 2 to 6 (rule 613.3); the rest
         // follow, each group in timestamp order with dependencies applied (rule 613.8).
         let (defining, others): (Vec<_>, Vec<_>) = layer_records
@@ -319,6 +325,10 @@ pub fn compute_battlefield_characteristics_with(
                     apply_layer_record(&chosen_rec, &mut current_chars, battlefield);
                 }
             }
+        }
+
+        if layer == Layer::Text {
+            add_name_sticker_words(&renames, &mut current_chars, battlefield);
         }
 
         // Update attachment-based modification after control (Layer 2) and type (Layer 4) so
@@ -442,14 +452,17 @@ pub fn compute_characteristics(
     catalog: &dyn CardCatalog,
     life: &[i64],
     monarch: Option<usize>,
+    initiative: Option<usize>,
 ) -> ComputedCharacteristics {
     if battlefield.iter().any(|g| g.id == group.id) {
-        let all = compute_battlefield_characteristics(
+        let all = compute_battlefield_characteristics_with(
             battlefield,
             continuous_effects,
             catalog,
             life,
+            &[],
             monarch,
+            initiative,
         );
         all.get(&group.id)
             .cloned()
@@ -505,6 +518,50 @@ fn is_characteristic_defining(rec: &ContinuousEffectRecord) -> bool {
             rec.modification,
             ContinuousModification::AddAllCreatureTypes | ContinuousModification::SetColors(_)
         )
+}
+
+/// Adds the words of name stickers, each after as many words as came before it when it was put
+/// on (rule 123.6c). A sticker that is older than an effect that renames the permanent is
+/// overwritten by that effect; the younger ones change the new name.
+fn add_name_sticker_words(
+    renames: &[ContinuousEffectRecord],
+    current_chars: &mut HashMap<GroupId, ComputedCharacteristics>,
+    battlefield: &[Group],
+) {
+    for g in battlefield {
+        if g.state.stickers.is_empty() {
+            continue;
+        }
+        let renamed_at = renames
+            .iter()
+            .filter(|rec| {
+                let source_pile = battlefield
+                    .iter()
+                    .find(|s| s.id == rec.source)
+                    .map_or(1, Group::copies);
+                record_copies_on(rec, source_pile, g, current_chars, battlefield) > 0
+            })
+            .map(|rec| rec.timestamp)
+            .max();
+        let Some(chars) = current_chars.get_mut(&g.id) else {
+            continue;
+        };
+        for placed in &g.state.stickers {
+            let mtg_ir::sticker::StickerKind::Name(word) = &placed.sticker.kind else {
+                continue;
+            };
+            if renamed_at.is_some_and(|at| at > placed.stamp) {
+                continue;
+            }
+            let mut words: Vec<String> = chars.name.split(' ').map(str::to_string).collect();
+            if chars.name.is_empty() {
+                words.clear();
+            }
+            words.insert(placed.position.min(words.len()), word.clone());
+            chars.name = words.join(" ");
+            chars.interchangeable_key = None;
+        }
+    }
 }
 
 fn apply_layer_record(
@@ -1224,8 +1281,8 @@ fn eval_val(
         Value::ChosenAmount => battlefield
             .iter()
             .find(|g| g.id == source)
-            .and_then(|g| match g.state.chosen {
-                Some(mtg_ir::ChosenValue::Amount { amount }) => Some(amount as i32),
+            .and_then(|g| match &g.state.chosen {
+                Some(mtg_ir::ChosenValue::Amount { amount }) => Some(*amount as i32),
                 _ => None,
             })
             .unwrap_or(0),
@@ -1359,16 +1416,26 @@ pub fn chars_match_filter(
         Filter::SelfRef => group.id == source_id,
         Filter::Attacking => group.state.attacking.is_some(),
         Filter::DealtDamageThisTurn => group.state.marked_damage > 0,
-        // The color the source chose as it entered (rule 607.2d); with no choice, nothing
-        // matches (rule 607.5a).
+        // The color/name/creature type the source chose as it entered (rule 607.2d); with no
+        // choice, nothing matches (rule 607.5a).
         Filter::ChosenColor => match battlefield
             .iter()
             .find(|g| g.id == source_id)
-            .and_then(|s| s.state.chosen)
+            .and_then(|s| s.state.chosen.as_ref())
         {
-            Some(mtg_ir::ChosenValue::Color { color: c }) => chars.colors.contains(&c),
+            Some(mtg_ir::ChosenValue::Color { color: c }) => chars.colors.contains(c),
             _ => false,
         },
+        Filter::ChosenName => battlefield
+            .iter()
+            .find(|g| g.id == source_id)
+            .and_then(|s| s.state.chosen.as_ref()?.name_key())
+            .is_some_and(|wanted| chars.name_key() == Some(wanted)),
+        Filter::ChosenType => battlefield
+            .iter()
+            .find(|g| g.id == source_id)
+            .and_then(|s| s.state.chosen.as_ref())
+            .is_some_and(|c| c.is_type_of(&chars.card_types, &chars.subtypes)),
         Filter::CreatedWithSource => group.state.put_with == Some(source_id),
         Filter::Stickered => !group.state.stickers.is_empty(),
         Filter::SameNameAsSelf | Filter::DifferentNameThanSelf => {
@@ -1488,12 +1555,14 @@ pub fn chars_match_filter(
 }
 
 /// Evaluates a static ability activation condition against current characteristics.
+#[allow(clippy::too_many_arguments)]
 pub fn eval_condition(
     cond: &Condition,
     controller: usize,
     source: GroupId,
     life: &[i64],
     monarch: Option<usize>,
+    initiative: Option<usize>,
     battlefield: &[Group],
     current_chars: &HashMap<GroupId, ComputedCharacteristics>,
 ) -> bool {
@@ -1554,6 +1623,10 @@ pub fn eval_condition(
                     stat: mtg_ir::PlayerStat::Monarch,
                     player: mtg_ir::obj_ref::PlayerRef::You,
                 } => i64::from(monarch == Some(controller)),
+                Value::PlayerStat {
+                    stat: mtg_ir::PlayerStat::Initiative,
+                    player: mtg_ir::obj_ref::PlayerRef::You,
+                } => i64::from(initiative == Some(controller)),
                 _ => 0,
             };
             let right = match rhs {
@@ -1568,6 +1641,7 @@ pub fn eval_condition(
             source,
             life,
             monarch,
+            initiative,
             battlefield,
             current_chars,
         ),
@@ -1591,6 +1665,7 @@ pub fn eval_condition(
                 source,
                 life,
                 monarch,
+                initiative,
                 battlefield,
                 current_chars,
             )

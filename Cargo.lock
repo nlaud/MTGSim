@@ -906,6 +906,7 @@ dependencies = [
  "http-body-util",
  "mtg-cards",
  "mtg-core",
+ "mtg-ir",
  "mtg-replay",
  "mtg-sim",
  "serde",

@@ -518,18 +518,18 @@ impl Game {
                 state = token;
             }
             if let Some(target_gid) = aura_target {
-                let new_pin_id = self.gen_group_id();
                 let actual_target = self
-                    .battlefield
-                    .pin(target_gid, new_pin_id)
+                    .pin(ZoneId::Battlefield, target_gid)
                     .unwrap_or(target_gid);
                 state.attached_to = Some(actual_target);
             }
             let is_saga = self.prepare_entering_state(&mut state, controller);
             let new_gid = self.gen_group_id();
+            // A permanent that a shield watches stays apart from the permanents equal to it.
+            let watched = self.shield_watches(spell_group.id);
             let actual_gid =
                 self.battlefield
-                    .insert(state, spell_group.qty.clone(), false, new_gid);
+                    .insert(state, spell_group.qty.clone(), watched, new_gid);
             self.transfer_spell_effects_to_permanent(spell_group.id, actual_gid);
             self.bump_characteristics_generation();
             self.apply_enters_battlefield_replacements(actual_gid, controller);
@@ -1838,6 +1838,7 @@ impl Game {
                 context.target_base = outer_base;
             }
             Effect::Venture => self.venture(controller),
+            Effect::VentureInto { subtype } => self.venture_into(controller, Some(subtype)),
             Effect::TurnStructure { change } => self.apply_turn_change(controller, *change),
             Effect::DiscardHand { player } => {
                 for p in self.eval_context_player(player, controller, context) {
@@ -2041,6 +2042,7 @@ impl Game {
                                 .map(|index| mtg_ir::ChosenValue::Word { index })
                                 .collect(),
                             words,
+                            choice_kind: None,
                             source_name: asker.source_name,
                             text: asker.text,
                         });
@@ -2143,6 +2145,7 @@ impl Game {
                     object: context.source,
                     options,
                     words: Vec::new(),
+                    choice_kind: None,
                     source_name: asker.source_name,
                     text: asker.text,
                 });

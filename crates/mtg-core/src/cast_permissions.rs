@@ -11,8 +11,13 @@ impl Game {
     /// and whether it may cast that spell as though it had flash. The static abilities of the
     /// permanents on the battlefield apply, and so does a spell's own "as though it had flash"
     /// text, which works from the hand.
-    pub(crate) fn cast_permissions(&self, seat: usize, face: &CardFace) -> (bool, bool) {
-        self.cast_permissions_with_x(seat, face, 0)
+    pub(crate) fn cast_permissions(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+    ) -> (bool, bool) {
+        self.cast_permissions_with_x(seat, card_id, face, 0)
     }
 
     /// Whether the spell being cast may not be cast with this X, because an effect prohibits
@@ -44,7 +49,7 @@ impl Game {
             .faces
             .get(pending.face_index.unwrap_or(0))
             .unwrap_or(&def.face);
-        self.cast_permissions_with_x(seat, face, x).0
+        self.cast_permissions_with_x(seat, card_id, face, x).0
     }
 
     /// Whether an effect on the battlefield stops the abilities of `target` from being activated
@@ -63,7 +68,7 @@ impl Game {
                 sa.modifications.iter().any(|m| {
                     matches!(
                         m,
-                        ContinuousModification::CantActivateAbilities { except_mana }
+                        ContinuousModification::CantActivateAbilities { except_mana, .. }
                             if !(is_mana_ability && *except_mana)
                     )
                 }) && sa
@@ -71,6 +76,34 @@ impl Game {
                     .as_ref()
                     .is_none_or(|c| self.eval_condition(c, controller))
                     && self.matches_static_ability_filter(target, &sa.filter, source.id, controller)
+            })
+        })
+    }
+
+    /// Whether an effect that speaks of sources stops the abilities of a card that is not on the
+    /// battlefield, such as one activated from a graveyard (rules 113.7 and 602.5).
+    pub(crate) fn activation_prohibited_off_battlefield(
+        &self,
+        card: &crate::zone::ObjectSnapshot,
+    ) -> bool {
+        self.battlefield.groups.iter().any(|source| {
+            let controller = self.effective_controller(source);
+            self.abilities_in_play(source).iter().any(|ability| {
+                let Ability::Static(sa) = ability else {
+                    return false;
+                };
+                // No ability activated from another zone is a mana ability here, so
+                // `except_mana` changes nothing.
+                sa.modifications.iter().any(|m| {
+                    matches!(
+                        m,
+                        ContinuousModification::CantActivateAbilities { any_zone: true, .. }
+                    )
+                }) && sa
+                    .condition
+                    .as_ref()
+                    .is_none_or(|c| self.eval_condition(c, controller))
+                    && self.snapshot_matches_filter(card, &sa.filter, source.id, controller)
             })
         })
     }
@@ -222,7 +255,12 @@ impl Game {
     /// Whether an effect lets `seat` cast a spell with the characteristics of `face` from among
     /// the face-down cards it exiled (rule 601.3f). The card must also be one the seat can look
     /// at, which the caller checks.
-    pub(crate) fn may_cast_from_face_down_exile(&self, seat: usize, face: &CardFace) -> bool {
+    pub(crate) fn may_cast_from_face_down_exile(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+    ) -> bool {
         let colors = face.colors();
         self.battlefield.groups.iter().any(|group| {
             let controller = self.effective_controller(group);
@@ -237,7 +275,15 @@ impl Game {
                             .condition
                             .as_ref()
                             .is_none_or(|c| self.eval_condition(c, controller))
-                        && spell_matches(&sa.filter, face, &colors, true, 0)
+                        && self.spell_matches(
+                            card_id,
+                            &sa.filter,
+                            face,
+                            &colors,
+                            true,
+                            0,
+                            group.state.chosen.as_ref(),
+                        )
                 })
         })
     }
@@ -247,6 +293,7 @@ impl Game {
     pub(crate) fn graveyard_cast_gains(
         &self,
         seat: usize,
+        card_id: &str,
         face: &CardFace,
     ) -> Option<Vec<(crate::object::GroupId, Vec<Ability>)>> {
         let colors = face.colors();
@@ -264,7 +311,15 @@ impl Game {
                     .condition
                     .as_ref()
                     .is_some_and(|c| !self.eval_condition(c, controller))
-                    || !spell_matches(&sa.filter, face, &colors, true, 0)
+                    || !self.spell_matches(
+                        card_id,
+                        &sa.filter,
+                        face,
+                        &colors,
+                        true,
+                        0,
+                        group.state.chosen.as_ref(),
+                    )
                 {
                     continue;
                 }
@@ -325,7 +380,13 @@ impl Game {
 
     /// Whether a static ability lets the seat spend mana as though it were mana of any type to
     /// cast this spell (rule 609.4b).
-    pub(crate) fn spends_mana_as_any_type(&self, seat: usize, face: &CardFace, x: u32) -> bool {
+    pub(crate) fn spends_mana_as_any_type(
+        &self,
+        seat: usize,
+        card_id: &str,
+        face: &CardFace,
+        x: u32,
+    ) -> bool {
         let colors = face.colors();
         self.battlefield.groups.iter().any(|group| {
             let controller = self.effective_controller(group);
@@ -340,7 +401,15 @@ impl Game {
                             .condition
                             .as_ref()
                             .is_none_or(|c| self.eval_condition(c, controller))
-                        && spell_matches(&sa.filter, face, &colors, true, x)
+                        && self.spell_matches(
+                            card_id,
+                            &sa.filter,
+                            face,
+                            &colors,
+                            true,
+                            x,
+                            group.state.chosen.as_ref(),
+                        )
                 })
         })
     }
@@ -350,6 +419,7 @@ impl Game {
     pub(crate) fn cast_permissions_with_x(
         &self,
         seat: usize,
+        card_id: &str,
         face: &CardFace,
         x: u32,
     ) -> (bool, bool) {
@@ -376,7 +446,15 @@ impl Game {
                 {
                     continue;
                 }
-                if !spell_matches(&sa.filter, face, &colors, controller == seat, x) {
+                if !self.spell_matches(
+                    card_id,
+                    &sa.filter,
+                    face,
+                    &colors,
+                    controller == seat,
+                    x,
+                    group.state.chosen.as_ref(),
+                ) {
                     continue;
                 }
                 for m in &sa.modifications {
@@ -426,46 +504,76 @@ impl Game {
     }
 }
 
-/// Whether the spell with these characteristics matches a filter about spells. A comparison of
-/// mana values counts X as the value chosen for it.
-fn spell_matches(
-    filter: &mtg_ir::Filter,
-    face: &CardFace,
-    colors: &[mtg_ir::mana::Color],
-    caster_controls: bool,
-    x: u32,
-) -> bool {
-    use mtg_ir::Filter;
-    use mtg_ir::obj_ref::{ObjProperty, Value};
-    match filter {
-        Filter::PropertyCompare {
-            prop: ObjProperty::ManaValue,
-            cmp,
-            value,
-        } => {
-            let Value::Fixed(q) = value.as_ref() else {
-                return true;
-            };
-            let mv = face
-                .mana_cost
-                .as_ref()
-                .map_or(0, |c| c.mana_value_with_x(x));
-            q.to_i64().is_none_or(|n| cmp.compare_i64(i64::from(mv), n))
+impl Game {
+    /// Whether the spell with these characteristics matches a filter about spells. A comparison of
+    /// mana values counts X as the value chosen for it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spell_matches(
+        &self,
+        card_id: &str,
+        filter: &mtg_ir::Filter,
+        face: &CardFace,
+        colors: &[mtg_ir::mana::Color],
+        caster_controls: bool,
+        x: u32,
+        source_chosen: Option<&mtg_ir::ChosenValue>,
+    ) -> bool {
+        use mtg_ir::Filter;
+        use mtg_ir::obj_ref::{ObjProperty, Value};
+        match filter {
+            Filter::ChosenName => source_chosen
+                .and_then(mtg_ir::ChosenValue::name_key)
+                .is_some_and(|wanted| {
+                    let shared = self
+                        .catalog
+                        .peek(card_id)
+                        .and_then(|d| d.interchangeable_key.as_deref());
+                    shared.unwrap_or(&face.name).to_lowercase() == wanted
+                }),
+            Filter::ChosenColor => matches!(
+                source_chosen,
+                Some(mtg_ir::ChosenValue::Color { color }) if colors.contains(color)
+            ),
+            Filter::ChosenType => {
+                source_chosen.is_some_and(|c| c.is_type_of(&face.card_types, &face.subtypes))
+            }
+            Filter::PropertyCompare {
+                prop: ObjProperty::ManaValue,
+                cmp,
+                value,
+            } => {
+                let Value::Fixed(q) = value.as_ref() else {
+                    return true;
+                };
+                let mv = face
+                    .mana_cost
+                    .as_ref()
+                    .map_or(0, |c| c.mana_value_with_x(x));
+                q.to_i64().is_none_or(|n| cmp.compare_i64(i64::from(mv), n))
+            }
+            Filter::And(parts) => parts.iter().all(|f| {
+                self.spell_matches(card_id, f, face, colors, caster_controls, x, source_chosen)
+            }),
+            Filter::Or(parts) => parts.iter().any(|f| {
+                self.spell_matches(card_id, f, face, colors, caster_controls, x, source_chosen)
+            }),
+            Filter::Not(inner) => !self.spell_matches(
+                card_id,
+                inner,
+                face,
+                colors,
+                caster_controls,
+                x,
+                source_chosen,
+            ),
+            other => other.matches_static(
+                &face.card_types,
+                &face.supertypes,
+                &face.subtypes,
+                colors,
+                false,
+                caster_controls,
+            ),
         }
-        Filter::And(parts) => parts
-            .iter()
-            .all(|f| spell_matches(f, face, colors, caster_controls, x)),
-        Filter::Or(parts) => parts
-            .iter()
-            .any(|f| spell_matches(f, face, colors, caster_controls, x)),
-        Filter::Not(inner) => !spell_matches(inner, face, colors, caster_controls, x),
-        other => other.matches_static(
-            &face.card_types,
-            &face.supertypes,
-            &face.subtypes,
-            colors,
-            false,
-            caster_controls,
-        ),
     }
 }

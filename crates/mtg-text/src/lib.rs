@@ -1583,14 +1583,20 @@ Any player may pay",
 /// Parses the rooms of a dungeon card (rule 309.4), one line per room, topmost first.
 /// A line reads `Name: effect`, or `Name -> First, Second: effect` when the room has several
 /// arrows. Without arrows a room leads to the room on the next line, and the last room leads
-/// nowhere. A dash instead of the colon is accepted as well.
+/// nowhere. A dash instead of the colon is accepted as well. The arrows can also be written
+/// after the effect, in brackets that start with "Leads to:", and a line about who may enter the
+/// dungeon is not a room: the engine reads that from the dungeon type (rule 205.3p).
 fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseError> {
     let mut heads: Vec<(String, Option<Vec<String>>, String)> = Vec::new();
     for raw in text.lines() {
         let line = raw.trim();
-        if line.is_empty() || line.starts_with('(') {
+        if line.is_empty() || line.starts_with('(') || line.starts_with("You can't enter ") {
             continue;
         }
+        let (line, leads_to) = match line.rsplit_once("(Leads to:") {
+            Some((before, list)) => (before.trim_end(), Some(list.trim().trim_end_matches(')'))),
+            None => (line, None),
+        };
         let cut = [line.find(": "), line.find(" - "), line.find(" \u{2014} ")]
             .into_iter()
             .flatten()
@@ -1601,13 +1607,11 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             .trim_start_matches([':', '-', '\u{2014}', ' '])
             .trim()
             .to_string();
-        let (name, exits) = match head.split_once("->") {
-            Some((name, list)) => (
-                name.trim().to_string(),
-                Some(list.split(',').map(|e| e.trim().to_string()).collect()),
-            ),
-            None => (head.to_string(), None),
+        let (name, arrows) = match head.split_once("->") {
+            Some((name, list)) => (name.trim().to_string(), Some(list)),
+            None => (head.to_string(), leads_to),
         };
+        let exits = arrows.map(|list| list.split(',').map(|e| e.trim().to_string()).collect());
         heads.push((name, exits, effect));
     }
     let mut rooms = Vec::new();
@@ -1625,7 +1629,9 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             None if index + 1 < heads.len() => vec![index + 1],
             None => Vec::new(),
         };
-        let face = parse_single_face(
+        // A room whose text the grammar cannot read yet keeps its place and its arrows with no
+        // effect, so the venture marker can still move through the dungeon. The table marks it.
+        let effects = parse_single_face(
             "Room",
             None,
             "Instant",
@@ -1634,15 +1640,17 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             None,
             None,
             None,
-        )?;
-        let effects = face
-            .abilities
-            .iter()
-            .flat_map(|a| match a {
-                Ability::Spell(effects) => effects.clone(),
-                _ => Vec::new(),
-            })
-            .collect();
+        )
+        .map(|face| {
+            face.abilities
+                .iter()
+                .flat_map(|a| match a {
+                    Ability::Spell(effects) => effects.clone(),
+                    _ => Vec::new(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
         rooms.push(mtg_ir::DungeonRoom {
             name: name.clone(),
             exits,

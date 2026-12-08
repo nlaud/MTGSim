@@ -12,10 +12,10 @@ const dungeon: DungeonView = {
   name: 'Test Crypt',
   room: 0,
   rooms: [
-    { name: 'Test Entry', exits: [1, 2] },
-    { name: 'Test Hall', exits: [3] },
-    { name: 'Test Vault', exits: [3] },
-    { name: 'Test Pit', exits: [] },
+    { name: 'Test Entry', exits: [1, 2], works: true },
+    { name: 'Test Hall', exits: [3], works: true },
+    { name: 'Test Vault', exits: [3], works: true },
+    { name: 'Test Pit', exits: [], works: true },
   ],
 };
 
@@ -56,6 +56,16 @@ describe('SeatDungeon', () => {
     expect(screen.queryByRole('button', { name: 'Test Pit' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Test Vault' }));
     expect(onChooseRoom).toHaveBeenCalledWith(2);
+  });
+});
+
+describe('SeatDungeon rooms without support', () => {
+  it('marks only the room whose ability does nothing', () => {
+    const rooms = dungeon.rooms.map((room, index) => ({ ...room, works: index !== 1 }));
+    render(<SeatDungeon dungeon={{ ...dungeon, rooms }} choice={null} onChooseRoom={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Test Crypt/ }));
+    expect(screen.getAllByText('not supported')).toHaveLength(1);
+    expect(screen.getByText('not supported').closest('li')).toHaveTextContent('Test Hall');
   });
 });
 

@@ -1,0 +1,15 @@
+rule 122.1i
+title Rad counters make an ability trigger, which waits on the stack before anything is milled
+
+card "Test Mark" {B} Creature - Mutant 1/1
+
+test "nothing happens until the triggered ability resolves"
+    given seat 1 library: Test Mark x3
+    and seat 1 rad counters: 2
+    and seat 1 life: 20
+    given turn 1 main1, seat 1
+    then seat 1 graveyard has Test Mark x0
+    and seat 1 life is 20
+    when all pass
+    then seat 1 graveyard has Test Mark x2
+    and seat 1 life is 18

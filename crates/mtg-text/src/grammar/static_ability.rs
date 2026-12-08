@@ -279,24 +279,39 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
         if stream.match_word("activated")
             && stream.match_word("abilities")
             && stream.match_word("of")
-            && let Ok(np) = parse_noun_phrase(stream)
-            && (stream.match_word("can't") || stream.match_word("cannot"))
-            && stream.match_word("be")
-            && stream.match_word("activated")
         {
-            let except_mana = stream.match_word("unless")
-                && stream.match_word("they're")
-                && stream.match_word("mana")
-                && stream.match_word("abilities");
-            let _ = stream.match_exact_token(&Token::Period);
-            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
-                filter: np,
-                modifications: vec![ContinuousModificationAst::CantActivateAbilities {
-                    except_mana,
-                }],
-                condition: None,
-                replacement: None,
-            })));
+            let any_zone = stream.match_word("sources");
+            let np = if any_zone {
+                let qualifiers = crate::grammar::object_phrase::parse_qualifiers(stream)?;
+                Some(NounPhraseAst {
+                    determiner: None,
+                    adjectives: Vec::new(),
+                    head: HeadNounAst::Permanent,
+                    qualifiers,
+                })
+            } else {
+                parse_noun_phrase(stream).ok()
+            };
+            if let Some(np) = np
+                && (stream.match_word("can't") || stream.match_word("cannot"))
+                && stream.match_word("be")
+                && stream.match_word("activated")
+            {
+                let except_mana = stream.match_word("unless")
+                    && stream.match_word("they're")
+                    && stream.match_word("mana")
+                    && stream.match_word("abilities");
+                let _ = stream.match_exact_token(&Token::Period);
+                return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                    filter: np,
+                    modifications: vec![ContinuousModificationAst::CantActivateAbilities {
+                        except_mana,
+                        any_zone,
+                    }],
+                    condition: None,
+                    replacement: None,
+                })));
+            }
         }
         stream.restore(cp_act);
     }
@@ -447,17 +462,12 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
             stream.restore(cp_choice);
         }
         if stream.match_word("choose") {
-            let choice = if stream.match_word("a") && stream.match_word("color") {
-                Some(AsEntersChoice::Color)
-            } else if stream.match_word("an") && stream.match_word("opponent") {
-                Some(AsEntersChoice::Opponent)
-            } else if (stream.match_word("a") || stream.match_word("any"))
-                && (stream.match_word("card") || stream.match_word("creature"))
-                && stream.match_word("type")
-            {
-                Some(AsEntersChoice::CardType)
+            let cp_name = stream.checkpoint();
+            let choice = if let Some(choice) = parse_named_enter_choice(stream)? {
+                Some(choice)
             } else {
                 // "choose <word> or <word>" (rule 607.2f)
+                stream.restore(cp_name);
                 let cp_words = stream.checkpoint();
                 let first = stream.peek_word().map(str::to_string);
                 let words = first.and_then(|first| {
@@ -498,6 +508,7 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
     stream.restore(cp_as);
 
     // 2a. "As ~ is turned face up, put N counters on it." (rule 708.11)
+    // or "As ~ is turned face up, choose <P/T> or <P/T>." (rule 208.2b)
     let cp_up = stream.checkpoint();
     if stream.match_word("as")
         && (stream.match_exact_token(&Token::SelfRef) || stream.match_word("this"))
@@ -521,8 +532,60 @@ pub fn parse_static_line(stream: &mut TokenStream) -> Result<Option<AbilityAst>,
                 }),
             })));
         }
+        if stream.match_word("choose")
+            && let Some(options) = parse_characteristic_options_after_choose(stream)
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKindAst::AsEntersChoose {
+                        choice: AsEntersChoice::CharacteristicOptions {
+                            options,
+                            as_turned_face_up: true,
+                        },
+                    },
+                }),
+            })));
+        }
     }
     stream.restore(cp_up);
+
+    // 2a2. "~ enters as a <P/T ...> or as a <P/T ...>." (rule 208.2b)
+    let cp_enters_as = stream.checkpoint();
+    if stream.match_exact_token(&Token::SelfRef)
+        || (stream.match_word("this") && {
+            let _ = stream.match_word("creature");
+            true
+        })
+    {
+        if stream.match_word("enters")
+            && stream.match_word("as")
+            && let Some(options) = parse_characteristic_options(stream)
+        {
+            let _ = stream.match_exact_token(&Token::Period);
+            return Ok(Some(AbilityAst::Static(StaticAbilityAst {
+                filter: NounPhraseAst::self_ref(),
+                modifications: Vec::new(),
+                condition: None,
+                replacement: Some(ReplacementEffectAst {
+                    is_self: true,
+                    condition: None,
+                    kind: ReplacementKindAst::AsEntersChoose {
+                        choice: AsEntersChoice::CharacteristicOptions {
+                            options,
+                            as_turned_face_up: false,
+                        },
+                    },
+                }),
+            })));
+        }
+    }
+    stream.restore(cp_enters_as);
 
     // 2b. "You may have ~ enter [the battlefield] as a copy of [filter] [except ...]."
     let cp_clone = stream.checkpoint();
@@ -3077,4 +3140,189 @@ fn parse_die_modifier_static(stream: &mut TokenStream) -> Option<AbilityAst> {
             },
         }),
     }))
+}
+
+/// Parses "<a/an> <card adjectives> card name" after "choose" (rule 201.4a).
+fn parse_filtered_card_name_choice(
+    stream: &mut TokenStream,
+) -> Result<Option<AsEntersChoice>, ParseError> {
+    let cp = stream.checkpoint();
+    if let Ok(np) = parse_noun_phrase(stream)
+        && np.head == HeadNounAst::Card
+        && stream.match_word("name")
+    {
+        let filter = crate::lower::lower_spell_filter(&np)?;
+        let filter = match &filter {
+            mtg_ir::Filter::And(parts) if parts.is_empty() => None,
+            _ => Some(filter),
+        };
+        return Ok(Some(AsEntersChoice::CardName { filter }));
+    }
+    stream.restore(cp);
+    Ok(None)
+}
+
+/// Parses characteristic options after "choose", including optional "whether ~ enters as"
+/// or "whether it is" (rule 208.2b).
+fn parse_characteristic_options_after_choose(
+    stream: &mut TokenStream,
+) -> Option<Vec<mtg_ir::replacement::EnterCharacteristicOption>> {
+    let cp = stream.checkpoint();
+    if stream.match_word("whether") {
+        let _ = stream.match_exact_token(&Token::SelfRef)
+            || stream.match_word("this")
+            || stream.match_word("it");
+        let _ = stream.match_word("creature");
+        let _ = stream.match_word("enters");
+        let _ = stream.match_word("is");
+        let _ = stream.match_word("becomes");
+        let _ = stream.match_word("as");
+    }
+    if let Some(opts) = parse_characteristic_options(stream) {
+        return Some(opts);
+    }
+    stream.restore(cp);
+    None
+}
+
+/// Parses two or more P/T (and optional color/subtype/keyword) options separated by "or"
+/// (rule 208.2b).
+fn parse_characteristic_options(
+    stream: &mut TokenStream,
+) -> Option<Vec<mtg_ir::replacement::EnterCharacteristicOption>> {
+    let cp = stream.checkpoint();
+    let mut options = Vec::new();
+    let Some(first) = parse_one_characteristic_option(stream) else {
+        stream.restore(cp);
+        return None;
+    };
+    options.push(first);
+    loop {
+        let cp_sep = stream.checkpoint();
+        let _ = stream.match_exact_token(&Token::Comma);
+        if !stream.match_word("or") {
+            stream.restore(cp_sep);
+            break;
+        }
+        let _ = stream.match_word("as");
+        let Some(next) = parse_one_characteristic_option(stream) else {
+            stream.restore(cp);
+            return None;
+        };
+        options.push(next);
+    }
+    if options.len() >= 2 {
+        Some(options)
+    } else {
+        stream.restore(cp);
+        None
+    }
+}
+
+fn parse_one_characteristic_option(
+    stream: &mut TokenStream,
+) -> Option<mtg_ir::replacement::EnterCharacteristicOption> {
+    let cp = stream.checkpoint();
+    let _ = stream.match_word("a") || stream.match_word("an");
+    let (power, toughness) = match stream.peek_token() {
+        Some(Token::Pt(p, t)) => (*p, *t),
+        _ => {
+            stream.restore(cp);
+            return None;
+        }
+    };
+    stream.next();
+    let mut colors = Vec::new();
+    let mut subtypes = Vec::new();
+    let mut keywords = Vec::new();
+    loop {
+        let cp_tok = stream.checkpoint();
+        let Some(word) = stream.peek_word().map(str::to_lowercase) else {
+            break;
+        };
+        if matches!(word.as_str(), "or" | "with") {
+            if word == "with" {
+                stream.next();
+                if let Some(kw) = crate::grammar::effect::pump::try_parse_next_keyword(stream) {
+                    if !keywords.contains(&kw) {
+                        keywords.push(kw);
+                    }
+                    continue;
+                }
+                stream.restore(cp_tok);
+            }
+            break;
+        }
+        if word == "creature" {
+            stream.next();
+            continue;
+        }
+        if let Some(c) = crate::registry::parse_color(&word) {
+            if !colors.contains(&c) {
+                colors.push(c);
+            }
+            stream.next();
+            continue;
+        }
+        if let Some(st) = crate::registry::lookup_subtype(&word) {
+            if !subtypes
+                .iter()
+                .any(|s: &String| s.eq_ignore_ascii_case(&st))
+            {
+                subtypes.push(st);
+            }
+            stream.next();
+            continue;
+        }
+        break;
+    }
+    Some(mtg_ir::replacement::EnterCharacteristicOption {
+        power,
+        toughness,
+        colors,
+        subtypes,
+        keywords,
+    })
+}
+
+/// The kinds of thing "as this enters, choose ..." can name, apart from a list of words. The
+/// stream stays where it was when none of them follows.
+fn parse_named_enter_choice(
+    stream: &mut TokenStream,
+) -> Result<Option<AsEntersChoice>, ParseError> {
+    let start = stream.checkpoint();
+    let phrases: [(&[&str], AsEntersChoice); 8] = [
+        (&["a", "color"], AsEntersChoice::Color),
+        (&["an", "opponent"], AsEntersChoice::Opponent),
+        (&["a", "card", "type"], AsEntersChoice::CardType),
+        (&["any", "card", "type"], AsEntersChoice::CardType),
+        (&["a", "creature", "type"], AsEntersChoice::CreatureType),
+        (&["any", "creature", "type"], AsEntersChoice::CreatureType),
+        (
+            &["a", "card", "name"],
+            AsEntersChoice::CardName { filter: None },
+        ),
+        (
+            &["any", "card", "name"],
+            AsEntersChoice::CardName { filter: None },
+        ),
+    ];
+    for (words, choice) in phrases {
+        if words.iter().all(|word| stream.match_word(word)) {
+            return Ok(Some(choice));
+        }
+        stream.restore(start);
+    }
+    if let Some(choice) = parse_filtered_card_name_choice(stream)? {
+        return Ok(Some(choice));
+    }
+    stream.restore(start);
+    if let Some(options) = parse_characteristic_options_after_choose(stream) {
+        return Ok(Some(AsEntersChoice::CharacteristicOptions {
+            options,
+            as_turned_face_up: false,
+        }));
+    }
+    stream.restore(start);
+    Ok(None)
 }

@@ -1,0 +1,47 @@
+rule 116.2m
+title A locked half of a Room is unlocked for its mana cost in a main phase of its controller with nothing on the stack
+
+card "Test Plains" Land - Plains
+card "Test Swamp" Land - Swamp
+card "Test Hall" {2}{W} Enchantment - Room: Creatures you control get +1/+1.
+card "Test Cellar" {1}{B} Enchantment - Room: When you unlock this door, you gain 2 life.
+card "Test Blessing" {W} Instant: You gain 3 life.
+multiface split "Test Hall // Test Cellar" = "Test Hall" + "Test Cellar"
+
+test "the player pays the cost of the locked half and it unlocks at once"
+    given seat 1 battlefield: Test Plains x3, Test Swamp x2
+    and seat 1 hand: Test Hall // Test Cellar x1
+    and seat 1 life: 10
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    then Test Hall // Test Cellar has its right door locked
+    when seat 1 unlocks the right door of Test Hall // Test Cellar
+    then Test Hall // Test Cellar has its right door unlocked
+    and seat 1 has 0 black mana
+    when all pass
+    then seat 1 life is 12
+
+test "it cannot be done while a spell is on the stack"
+    given seat 1 battlefield: Test Plains x4, Test Swamp x2
+    and seat 1 hand: Test Hall // Test Cellar x1, Test Blessing x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    and seat 1 casts Test Blessing
+    and seat 1 pays automatically
+    then the engine refuses that seat 1 unlocks the right door of Test Hall // Test Cellar
+
+test "it cannot be done outside a main phase"
+    given seat 1 battlefield: Test Plains x3, Test Swamp x2
+    and seat 1 hand: Test Hall // Test Cellar x1
+    and seat 1 library: Test Plains x3
+    and seat 2 library: Test Plains x3
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Hall
+    and seat 1 pays automatically
+    and all pass
+    given turn 3 upkeep, seat 1
+    then the engine refuses that seat 1 unlocks the right door of Test Hall // Test Cellar

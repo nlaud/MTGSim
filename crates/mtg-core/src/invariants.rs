@@ -1326,6 +1326,7 @@ pub fn generate_legal_decision(game: &Game, rng: &mut Rng) -> Option<Decision> {
             }
             Some(Decision::ChooseNamed {
                 choice: rng.next_bounded(options.len() as u64) as usize,
+                name: None,
             })
         }
         DecisionRequest::ChooseGraveyardCards { options, .. } => {

@@ -67,6 +67,7 @@ import { DialogOpenContext } from './table/dialogOpen';
 import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
+import { RefusalNotice } from './table/RefusalNotice';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { ClassLevelDialog } from './table/ClassLevelDialog';
 import { nextLevelUp, type ClassLevelBar } from './table/classLevel';
@@ -229,6 +230,9 @@ function choiceText(
     case 'chooseOptional':
       return `${name} decides whether to use an ability`;
     case 'chooseFace':
+      if (request.options.every((option) => option.isStickerKeeper)) {
+        return `${name} chooses the card that keeps the stickers`;
+      }
       return request.options.every((option) => option.isArrangement)
         ? `${name} orders the cards`
         : `${name} chooses a face`;
@@ -500,6 +504,10 @@ function ActiveGameScreen({
   const [isRecording, setIsRecording] = useState(false);
   const [loopError, setLoopError] = useState<string | null>(null);
   const pendingRepeatRef = useRef(false);
+  const [namedChoiceError, setNamedChoiceError] = useState<string | null>(null);
+  const pendingNamedChoiceRef = useRef(false);
+  // Why the server refused the last action, when no control of its own shows it.
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const handleStartRecording = () => {
     sendDecision({ action: 'startRecording' });
@@ -912,6 +920,22 @@ function ActiveGameScreen({
       }
     };
 
+    // The server sends an error only in answer to an action it refused: the game goes on.
+    // A game it does not know fails the socket instead.
+    const showRefusal = (message: string) => {
+      if (pendingRepeatRef.current) {
+        pendingRepeatRef.current = false;
+        setLoopError(message);
+      } else if (pendingNamedChoiceRef.current) {
+        pendingNamedChoiceRef.current = false;
+        setNamedChoiceError(message);
+      } else {
+        setRefusal(message);
+      }
+      // A refused division of damage asks again.
+      setDamageSentAt(null);
+    };
+
     const fullWs = openGameSocket(gameId, 'full');
     sockets.full = fullWs;
 
@@ -919,18 +943,16 @@ function ActiveGameScreen({
       try {
         const msg = parseServerMessage(e.data as string);
         if (msg.type === 'error') {
-          if (pendingRepeatRef.current) {
-            pendingRepeatRef.current = false;
-            setLoopError(msg.message);
-            return;
-          }
-          onErrorRef.current?.(msg.message);
-          // A refused division of damage asks again.
-          setDamageSentAt(null);
+          showRefusal(msg.message);
           return;
         }
         if (msg.type !== 'fullView') {
           return;
+        }
+        setRefusal(null);
+        if (msg.decisionRequest?.kind !== 'chooseNamed') {
+          pendingNamedChoiceRef.current = false;
+          setNamedChoiceError(null);
         }
         receive('full', msg);
 
@@ -945,14 +967,16 @@ function ActiveGameScreen({
             try {
               const sMsg = parseServerMessage(event.data as string);
               if (sMsg.type === 'error') {
-                if (pendingRepeatRef.current) {
-                  pendingRepeatRef.current = false;
-                  setLoopError(sMsg.message);
-                }
+                showRefusal(sMsg.message);
                 return;
               }
               if (sMsg.type === 'seatView') {
+                setRefusal(null);
                 pendingRepeatRef.current = false;
+                if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
+                  pendingNamedChoiceRef.current = false;
+                  setNamedChoiceError(null);
+                }
                 receive(s, sMsg);
               }
             } catch {
@@ -2045,6 +2069,15 @@ function ActiveGameScreen({
         {/* The turn and phase bar sits at the right of the top bar. */}
         {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
 
+        {refusal !== null && (
+          <RefusalNotice
+            message={refusal}
+            onDismiss={() => {
+              setRefusal(null);
+            }}
+          />
+        )}
+
         <div className="table-main">
           <div className="table-body">
             {/* Main Battlefield Field */}
@@ -2510,11 +2543,15 @@ function ActiveGameScreen({
             key={currentView.decisionIndex}
             options={activeRequest.options}
             words={activeRequest.words}
+            choiceKind={activeRequest.choiceKind}
             sourceName={asker?.name ?? nameOfGroup(activeRequest.object)}
             ability={asker}
             playerNames={playerNames}
-            onChoose={(choice) => {
-              sendDecision({ action: 'chooseNamed', choice });
+            errorMessage={namedChoiceError}
+            onChoose={(choice, name) => {
+              setNamedChoiceError(null);
+              pendingNamedChoiceRef.current = true;
+              sendDecision({ action: 'chooseNamed', choice, name: name ?? null });
             }}
           />
         )}

@@ -3,7 +3,6 @@
 //! The cards come from the fake Scryfall data, so no real card data is needed.
 
 use crate::bot::{Bot, HeuristicBot, RandomBot};
-use crate::decks::build_catalog;
 use crate::runner::{BatchSpec, BotFactory, Entrant, EntrantSchedule, GameCaps, run_batch};
 use mtg_cards::db::CardDatabase;
 use mtg_core::catalog::CardCatalog;
@@ -67,7 +66,7 @@ impl Workload {
             deck.extend(std::iter::repeat_n(id, copies));
         }
         let ids: BTreeSet<String> = deck.iter().cloned().collect();
-        let catalog: Arc<dyn CardCatalog> = Arc::new(build_catalog(&db, &ids)?);
+        let catalog: Arc<dyn CardCatalog> = Arc::new(db.game_catalog(&ids)?);
         Ok(Self { catalog, deck })
     }
 

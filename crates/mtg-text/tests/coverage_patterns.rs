@@ -972,3 +972,20 @@ fn a_dungeon_card_parses_its_rooms_and_arrows() {
     assert!(face.rooms[2].exits.is_empty());
     assert_eq!(face.rooms[1].effects.len(), 1);
 }
+
+#[test]
+fn dungeon_arrows_can_follow_the_effect_and_an_unread_room_keeps_its_place() {
+    let face = parse(
+        "Test Depths",
+        None,
+        "Dungeon - Undercity",
+        "You can't enter this dungeon unless you \"venture into Undercity.\"\nTest Top \u{2014} You gain 1 life. (Leads to: Test Odd, Test End)\nTest Odd \u{2014} Wobble the sprockets. (Leads to: Test End)\nTest End \u{2014} You gain 3 life.",
+        None,
+    )
+    .expect("parse dungeon");
+    assert_eq!(face.rooms.len(), 3);
+    assert_eq!(face.rooms[0].exits, vec![1, 2]);
+    assert_eq!(face.rooms[1].exits, vec![2]);
+    assert!(face.rooms[1].effects.is_empty());
+    assert_eq!(face.rooms[2].effects.len(), 1);
+}

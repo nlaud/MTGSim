@@ -937,6 +937,12 @@ impl Game {
                 attached_targets.insert(holder);
             }
         }
+        // So does a permanent that a shield chose as its source of damage (rule 609.7a).
+        for g in &self.battlefield.groups {
+            if self.shield_watches(g.id) {
+                attached_targets.insert(g.id);
+            }
+        }
         let granters = self.lasting_granters();
         for g in &mut self.battlefield.groups {
             if !attached_targets.contains(&g.id) && !granters.contains(&g.id) {
@@ -959,6 +965,8 @@ impl Game {
         self.collect_triggers();
         // Rule 726.4: the monarch passes on as the player leaves.
         self.monarch_leaves_game(seat);
+        // Rule 727.4: the initiative passes on as the player leaves.
+        self.initiative_leaves_game(seat);
 
         // Rule 800.4a, Step 1: All objects owned by that player leave the game.
         self.remove_player_objects(seat);
@@ -1173,6 +1181,7 @@ impl Game {
         }
         self.drop_command_zone_questions(seat);
         self.pending_arrangements.retain(|a| a.chooser != seat);
+        self.pending_sticker_keepers.retain(|k| k.owner != seat);
         if let Some(ref pr) = self.pending_replacement {
             if pr.seat == seat {
                 self.pending_replacement = None;
@@ -1191,6 +1200,15 @@ impl Game {
                 self.pending_enter_copy = None;
             }
         }
+        let waiting = std::mem::take(&mut self.turn_up_choices);
+        self.turn_up_choices = waiting
+            .into_iter()
+            .filter(|(gid, _)| {
+                self.battlefield
+                    .find(*gid)
+                    .is_some_and(|g| self.effective_controller(g) != seat)
+            })
+            .collect();
 
         // If pending request was DeclareAttackers, remove targets belonging to the leaving player
         if let Some(DecisionRequest::DeclareAttackers {

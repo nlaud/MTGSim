@@ -424,6 +424,9 @@ pub struct Game {
     pub pending_reveals: Vec<crate::reveal_draw::PendingReveal>,
     /// A permanent that waits to learn what it enters as a copy of (rule 614.12).
     pub pending_enter_copy: Option<crate::replacement::PendingEnterCopy>,
+    /// Permanents being turned face up that wait to choose their characteristics (rule 208.2b),
+    /// with whether each is turned up by its megamorph cost. The first one is being asked.
+    pub turn_up_choices: Vec<(GroupId, bool)>,
     /// Permanents that have entered at the same time as one that waits for a choice, in the
     /// order their replacement effects are applied (rule 614.12b).
     pub enter_queue: Vec<(GroupId, usize)>,
@@ -441,6 +444,8 @@ pub struct Game {
     pub day_night: Option<crate::day_night::DayNight>,
     /// The monarch, if an effect has made a player the monarch (rule 726.1).
     pub monarch: Option<usize>,
+    /// The player who has the initiative, if any (rule 727.1).
+    pub initiative: Option<usize>,
     /// A restart that waits for the effect that started it to finish (rule 728.1).
     pub pending_restart: Option<crate::restart::PendingRestart>,
     /// A shortcut proposal that other players have not all answered yet (rule 733.2).
@@ -463,6 +468,8 @@ pub struct Game {
     /// Piles of cards from merged permanents that left the battlefield, whose owner arranges
     /// them (rule 731.3a).
     pub pending_arrangements: Vec<crate::mutate::Arrangement>,
+    /// Stickers that wait for the card that keeps them (rule 123.5c).
+    pub pending_sticker_keepers: Vec<crate::stickers::StickerKeeper>,
     /// Set while an effect moves a card to the battlefield under a player other than its owner.
     pub(crate) entering_controller: Option<usize>,
     /// How many spells the last turn's active player cast in that turn (rule 732.2).
@@ -608,12 +615,14 @@ impl Clone for Game {
             queued_command_zone: self.queued_command_zone.clone(),
             pending_reveals: self.pending_reveals.clone(),
             pending_enter_copy: self.pending_enter_copy.clone(),
+            turn_up_choices: self.turn_up_choices.clone(),
             enter_queue: self.enter_queue.clone(),
             enter_hold: self.enter_hold,
             shield_sources: self.shield_sources.clone(),
             shield_targets: self.shield_targets.clone(),
             day_night: self.day_night,
             monarch: self.monarch,
+            initiative: self.initiative,
             pending_restart: self.pending_restart.clone(),
             pending_shortcut: self.pending_shortcut.clone(),
             shortcut_barred: self.shortcut_barred,
@@ -623,6 +632,7 @@ impl Clone for Game {
             pending_read_ahead: self.pending_read_ahead,
             pending_mutate: self.pending_mutate,
             pending_arrangements: self.pending_arrangements.clone(),
+            pending_sticker_keepers: self.pending_sticker_keepers.clone(),
             entering_controller: self.entering_controller,
             last_turn_spells: self.last_turn_spells,
             pending_sticker: self.pending_sticker.clone(),
@@ -835,12 +845,14 @@ impl Game {
             queued_command_zone: Vec::new(),
             pending_reveals: Vec::new(),
             pending_enter_copy: None,
+            turn_up_choices: Vec::new(),
             enter_queue: Vec::new(),
             enter_hold: false,
             shield_sources: Vec::new(),
             shield_targets: Vec::new(),
             day_night: None,
             monarch: None,
+            initiative: None,
             pending_restart: None,
             pending_shortcut: None,
             shortcut_barred: false,
@@ -850,6 +862,7 @@ impl Game {
             pending_read_ahead: None,
             pending_mutate: None,
             pending_arrangements: Vec::new(),
+            pending_sticker_keepers: Vec::new(),
             entering_controller: None,
             last_turn_spells: 0,
             pending_sticker: None,
@@ -1028,6 +1041,7 @@ impl Game {
                 &self.life_totals(),
                 &tops,
                 self.monarch,
+                self.initiative,
             );
             let result = all.get(&group.id).cloned().unwrap_or_else(|| {
                 ComputedCharacteristics::from_base(&group.state, self.catalog.as_ref())
@@ -1050,6 +1064,7 @@ impl Game {
                 self.catalog.as_ref(),
                 &self.life_totals(),
                 self.monarch,
+                self.initiative,
             ))
         }
     }
@@ -1357,6 +1372,13 @@ impl Game {
         if pinned.is_none() {
             self.next_group_id -= 1;
         }
+        // A creature split off an attacking or blocking pile stays in the combat.
+        if zone == ZoneId::Battlefield
+            && let Some(split) = pinned
+            && split != group_id
+        {
+            self.move_combat_members(group_id, CombatMove::To(split), &Qty::ONE);
+        }
         pinned
     }
 
@@ -1385,6 +1407,7 @@ impl Game {
                 if answers_request
                     && self.pending_request == old_req
                     && self.pending_enter_copy.is_none()
+                    && self.turn_up_choices.is_empty()
                     && self
                         .pending_resolution
                         .as_ref()
@@ -1513,7 +1536,7 @@ impl Game {
             Decision::ChooseRoom { room } => self.apply_choose_room(room),
             Decision::ChooseCopy { choice } => self.apply_choose_copy(choice),
             Decision::ChooseDamageSource { source } => self.apply_choose_damage_source(source),
-            Decision::ChooseNamed { choice } => self.apply_choose_named(choice),
+            Decision::ChooseNamed { choice, name } => self.apply_choose_named(choice, name),
             Decision::ChooseGraveyardCards { choices } => {
                 self.apply_choose_graveyard_cards(choices)
             }

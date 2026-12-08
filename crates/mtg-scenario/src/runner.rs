@@ -114,6 +114,18 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             game.monarch = Some(seat - 1);
             game.bump_characteristics_generation();
         }
+        ScenarioCmd::BotAnswers => {
+            let mut rng = mtg_core::Rng::seed_from_u64(1);
+            let decision = mtg_core::generate_legal_decision(game, &mut rng)
+                .ok_or_else(|| anyhow!("A bot has no legal answer"))?;
+            game.submit(decision)
+                .map_err(|e| anyhow::Error::new(e).context("The answer of the bot was refused"))?;
+            let _ = game.advance();
+        }
+        ScenarioCmd::SetInitiative { seat } => {
+            game.initiative = Some(seat - 1);
+            game.bump_characteristics_generation();
+        }
         ScenarioCmd::SetRadCounters { seat, count } => {
             game.players[seat - 1]
                 .counters
@@ -1421,6 +1433,22 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         _ => None,
                     })
                 })
+                // An object that left is named through its ability on the stack (rule 120.7).
+                .or_else(|| {
+                    game.stack.runs.iter().find_map(|g| match &g.state.kind {
+                        ObjectKind::Ability(ability)
+                            if g.state.controller.0 == seat - 1
+                                && ability.source_card_id.as_ref().is_some_and(|cid| {
+                                    game.catalog
+                                        .get(cid)
+                                        .is_some_and(|def| def.name.eq_ignore_ascii_case(&name))
+                                }) =>
+                        {
+                            Some(g.id)
+                        }
+                        _ => None,
+                    })
+                })
                 .ok_or_else(|| {
                     anyhow!(
                         "'{name}' of seat {seat} is neither on the battlefield nor on the stack"
@@ -1473,6 +1501,20 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 .map_err(|e| anyhow::Error::new(e).context("Failed to choose the cards"))?;
             let _ = game.advance();
         }
+        ScenarioCmd::ChooseNamedText(name) => {
+            if !matches!(
+                game.pending_request,
+                Some(DecisionRequest::ChooseNamed { .. })
+            ) {
+                return Err(anyhow!("No choice of a value is pending"));
+            }
+            game.submit(Decision::ChooseNamed {
+                choice: 0,
+                name: Some(name.clone()),
+            })
+            .map_err(|e| anyhow::Error::new(e).context(format!("Failed to choose '{name}'")))?;
+            let _ = game.advance();
+        }
         ScenarioCmd::ChooseNamed(option) => {
             // An amount, as in "pay any amount of life" as a permanent enters (rule 607.2g).
             if let (Some(DecisionRequest::ChooseX { .. }), Ok(amount)) =
@@ -1499,18 +1541,25 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                     .to_lowercase(),
                 mtg_ir::ChosenValue::Color { color: c } => format!("{c:?}").to_lowercase(),
                 mtg_ir::ChosenValue::CardType { card_type: t } => format!("{t:?}").to_lowercase(),
+                mtg_ir::ChosenValue::CreatureType { creature_type } => creature_type.to_lowercase(),
+                mtg_ir::ChosenValue::CardName { name, .. } => name.to_lowercase(),
+                mtg_ir::ChosenValue::Characteristics { option, .. } => {
+                    format!("{}/{}", option.power, option.toughness)
+                }
                 mtg_ir::ChosenValue::Player { seat } => format!("seat {}", seat + 1),
                 mtg_ir::ChosenValue::Paid { paid: true } => "pay".to_string(),
                 mtg_ir::ChosenValue::Paid { paid: false } => "decline".to_string(),
                 mtg_ir::ChosenValue::Amount { amount } => amount.to_string(),
             };
+            let option_clean = option.trim().trim_matches('"').to_lowercase();
             let choice = options
                 .iter()
-                .position(|value| label(value) == option)
+                .position(|value| label(value) == option_clean)
                 .ok_or_else(|| anyhow!("'{option}' is not one of the options"))?;
-            game.submit(Decision::ChooseNamed { choice }).map_err(|e| {
-                anyhow::Error::new(e).context(format!("Failed to choose '{option}'"))
-            })?;
+            game.submit(Decision::ChooseNamed { choice, name: None })
+                .map_err(|e| {
+                    anyhow::Error::new(e).context(format!("Failed to choose '{option}'"))
+                })?;
             let _ = game.advance();
         }
         ScenarioCmd::ChooseCopy(choice) => {
@@ -2131,6 +2180,9 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 "monarch" => game
                     .monarch_seat()
                     .map_or("none".to_string(), |s| (s + 1).to_string()),
+                "initiative" => game
+                    .initiative_seat()
+                    .map_or("none".to_string(), |s| (s + 1).to_string()),
                 other => return Err(anyhow!("Unknown stat '{other}'")),
             };
             if actual != value {
@@ -2398,9 +2450,19 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
             can,
         } => {
             let s = seat - 1;
-            let gid = find_card_on_battlefield(game, s, &name).ok_or_else(|| {
-                anyhow!("Permanent '{name}' not found on seat {seat} battlefield")
-            })?;
+            // A permanent, or else a card in the graveyard with an ability that works there.
+            let gid = find_card_on_battlefield(game, s, &name)
+                .or_else(|| {
+                    game.players[s]
+                        .graveyard
+                        .runs
+                        .iter()
+                        .find(|g| group_has_name(game, g, &name))
+                        .map(|g| g.id)
+                })
+                .ok_or_else(|| {
+                    anyhow!("'{name}' is not on seat {seat} battlefield or in its graveyard")
+                })?;
             let possible = game.legal_priority_actions(s).iter().any(|a| {
                 matches!(a, PriorityAction::ActivateAbility { group_id, ability_index: i, .. }
                     if *group_id == gid && ability_index.is_none_or(|n| *i == n))
@@ -2550,7 +2612,12 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                         DecisionRequest::ChooseReplacement { .. },
                     )
                     | (
-                        "option" | "choose option" | "chooseoption" | "choose a value",
+                        "option"
+                            | "choose option"
+                            | "chooseoption"
+                            | "choose a value"
+                            | "card name"
+                            | "creature type",
                         DecisionRequest::ChooseNamed { .. },
                     )
                     | (
@@ -2789,8 +2856,8 @@ pub fn find_card_on_battlefield(game: &Game, seat: usize, name: &str) -> Option<
                         return Some(g.id);
                     }
                 }
-                ObjectKind::Token(t) => {
-                    if t.name.eq_ignore_ascii_case(name) {
+                ObjectKind::Token(_) => {
+                    if group_has_name(game, g, name) {
                         return Some(g.id);
                     }
                 }
@@ -2929,8 +2996,9 @@ pub fn count_in_zone(game: &Game, seat: usize, zone: &str, name: &str) -> Qty {
                                 count += &g.qty;
                             }
                         }
-                        ObjectKind::Token(t) => {
-                            if t.name.eq_ignore_ascii_case(name) {
+                        // A double-faced token goes by the face that is up (rule 707.10g).
+                        ObjectKind::Token(_) => {
+                            if group_has_name(game, g, name) {
                                 count += &g.qty;
                             }
                         }

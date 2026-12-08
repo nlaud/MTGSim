@@ -31,6 +31,7 @@ const sampleOptions: FaceOption[] = [
     isMutate: false,
     isArrangement: false,
     isTimestampOrder: false,
+    isStickerKeeper: false,
   },
   {
     faceIndex: 1,
@@ -45,6 +46,7 @@ const sampleOptions: FaceOption[] = [
     isMutate: false,
     isArrangement: false,
     isTimestampOrder: false,
+    isStickerKeeper: false,
   },
 ];
 
@@ -115,6 +117,7 @@ describe('FaceChoiceDialog for read ahead', () => {
       isMutate: false,
       isArrangement: false,
       isTimestampOrder: false,
+      isStickerKeeper: false,
     }));
     render(<FaceChoiceDialog options={options} sourceName="Invented Epic" onConfirm={onConfirm} />);
     expect(screen.getByText('Choose chapter: Invented Epic')).toBeInTheDocument();
@@ -138,10 +141,24 @@ function sideOption(faceIndex: number, name: string, isArrangement = false): Fac
     isMutate: false,
     isArrangement,
     isTimestampOrder: false,
+    isStickerKeeper: false,
   };
 }
 
 describe('FaceChoiceDialog for mutate and merged permanents', () => {
+  it('asks the owner which card keeps the stickers of the permanent that left', () => {
+    const onConfirm = vi.fn();
+    const options = [sideOption(0, 'Invented Mutant'), sideOption(1, 'Invented Bear')].map(
+      (option) => ({ ...option, isStickerKeeper: true }),
+    );
+    render(<FaceChoiceDialog options={options} onConfirm={onConfirm} />);
+    expect(screen.getByRole('dialog', { name: 'Keep the stickers' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Cards' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Invented Bear/ }));
+    fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
+    expect(onConfirm).toHaveBeenCalledWith(1);
+  });
+
   it('asks whether a mutating creature spell goes over or under the creature', () => {
     const onConfirm = vi.fn();
     render(

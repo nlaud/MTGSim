@@ -409,6 +409,10 @@ pub enum EventPattern {
         filter: Filter,
         player: PlayerFilter,
     },
+    /// A player takes the initiative (rule 727.2).
+    TakeInitiative {
+        player: PlayerFilter,
+    },
 }
 
 /// Target of damage in a damage event filter.

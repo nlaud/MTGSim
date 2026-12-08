@@ -65,6 +65,8 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
         )));
     }
 
+    let is_creature_or_kindred =
+        card_types.contains(&CardType::Creature) || card_types.contains(&CardType::Kindred);
     let mut subtypes = Vec::new();
     if let Some(sub_str) = right {
         for word in sub_str.split_whitespace() {
@@ -78,10 +80,16 @@ pub fn parse_type_line(input: &str) -> Result<ParsedTypeLine, ParseError> {
             {
                 subtypes.pop();
                 crate::registry::register_subtype("Time Lord");
+                if is_creature_or_kindred {
+                    crate::registry::register_creature_subtype("Time Lord");
+                }
                 subtypes.push("Time Lord".to_string());
                 continue;
             }
             crate::registry::register_subtype(clean);
+            if is_creature_or_kindred {
+                crate::registry::register_creature_subtype(clean);
+            }
             subtypes.push(clean.to_string());
         }
     }

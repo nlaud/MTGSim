@@ -476,11 +476,21 @@ pub fn parse_verb_clause_for(
     }
 
     if stream.match_word("venture") {
-        if !(stream.match_word("into") && stream.match_word("the") && stream.match_word("dungeon"))
-        {
+        if !stream.match_word("into") {
             return Err(ParseError::Unparsed("venture".to_string()));
         }
-        return Ok(VerbAst::Venture);
+        if stream.match_word("the") && stream.match_word("dungeon") {
+            return Ok(VerbAst::Venture);
+        }
+        if let Some(word) = stream.peek_word().map(str::to_string)
+            && mtg_ir::card_type::is_dungeon_type(&word)
+        {
+            stream.next();
+            return Ok(VerbAst::VentureInto {
+                subtype: mtg_ir::card_type::UNDERCITY.to_string(),
+            });
+        }
+        return Err(ParseError::Unparsed("venture into".to_string()));
     }
 
     // "Each face-down creature you control becomes a copy of target creature until end of turn."
@@ -548,6 +558,17 @@ pub fn parse_verb_clause_for(
             return Ok(VerbAst::BecomeMonarch { player: subject });
         }
         stream.restore(cp_monarch);
+    }
+    // "you take the initiative", "target player takes the initiative" (rule 727.2)
+    {
+        let cp_init = stream.checkpoint();
+        if (stream.match_word("take") || stream.match_word("takes"))
+            && stream.match_word("the")
+            && stream.match_word("initiative")
+        {
+            return Ok(VerbAst::TakeInitiative { player: subject });
+        }
+        stream.restore(cp_init);
     }
     // "you control target player during that player's next turn" (rule 724.1)
     if matches!(subject, SubjectAst::You) {

@@ -1,0 +1,32 @@
+rule 202.3d
+title A split card counts both costs, except while one half of it is a spell
+
+card "Test Plains" Land - Plains
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Spark" {R} Sorcery: You gain 1 life.
+card "Test Chill" {2}{R} Sorcery: You gain 2 life.
+card "Test Recall One" {0} Sorcery: Return target card with mana value 1 from your graveyard to your hand.
+card "Test Recall Four" {0} Sorcery: Return target card with mana value 4 from your graveyard to your hand.
+card "Test Hush One" {U} Instant: Counter target spell with mana value 1.
+card "Test Hush Four" {U} Instant: Counter target spell with mana value 4.
+multiface split "Test Spark // Test Chill" = "Test Spark" + "Test Chill"
+
+test "in a graveyard the two costs are added"
+    given seat 1 graveyard: Test Spark // Test Chill x1
+    and seat 1 hand: Test Recall One x1, Test Recall Four x1
+    given turn 1 main1, seat 1
+    then seat 1 cannot cast Test Recall One
+    and seat 1 can cast Test Recall Four
+
+test "on the stack only the half being cast counts"
+    given seat 1 battlefield: Test Mountain x1
+    and seat 1 hand: Test Spark // Test Chill x1
+    and seat 2 battlefield: Test Island x1
+    and seat 2 hand: Test Hush One x1, Test Hush Four x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Spark
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    then seat 2 cannot cast Test Hush Four
+    and seat 2 can cast Test Hush One

@@ -501,6 +501,10 @@ fn check_event_pattern(event: &EventPattern) -> Result<(), Unsupported> {
             check_variant("EventPattern::Scry")?;
             check_player_filter(player)?;
         }
+        EventPattern::TakeInitiative { player } => {
+            check_variant("EventPattern::TakeInitiative")?;
+            check_player_filter(player)?;
+        }
         EventPattern::Surveil { player } => {
             check_variant("EventPattern::Surveil")?;
             check_player_filter(player)?;
@@ -1119,6 +1123,10 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
             check_variant("Effect::BecomeMonarch")?;
             check_player_ref(player)?;
         }
+        Effect::TakeInitiative { player } => {
+            check_variant("Effect::TakeInitiative")?;
+            check_player_ref(player)?;
+        }
         Effect::RadiationCheck { player } => {
             check_variant("Effect::RadiationCheck")?;
             check_player_ref(player)?;
@@ -1195,6 +1203,9 @@ fn check_effect(eff: &Effect) -> Result<(), Unsupported> {
         }
         Effect::Venture => {
             check_variant("Effect::Venture")?;
+        }
+        Effect::VentureInto { .. } => {
+            check_variant("Effect::VentureInto")?;
         }
         Effect::ExileFaceDown { target } => {
             check_variant("Effect::ExileFaceDown")?;
@@ -1992,6 +2003,17 @@ fn check_as_enters_choice(choice: &AsEntersChoice) -> Result<(), Unsupported> {
         AsEntersChoice::Color => "AsEntersChoice::Color",
         AsEntersChoice::Opponent => "AsEntersChoice::Opponent",
         AsEntersChoice::CardType => "AsEntersChoice::CardType",
+        AsEntersChoice::CreatureType => "AsEntersChoice::CreatureType",
+        AsEntersChoice::CardName { filter } => {
+            if let Some(f) = filter {
+                check_filter(f)?;
+                if !crate::catalog::oracle_filter_supported(f) {
+                    return Err(Unsupported::new("AsEntersChoice::CardName filter"));
+                }
+            }
+            "AsEntersChoice::CardName"
+        }
+        AsEntersChoice::CharacteristicOptions { .. } => "AsEntersChoice::CharacteristicOptions",
         AsEntersChoice::Words { .. } => "AsEntersChoice::Words",
         AsEntersChoice::MayPayLife { .. } => "AsEntersChoice::MayPayLife",
         AsEntersChoice::PayAnyLife => "AsEntersChoice::PayAnyLife",
@@ -2074,6 +2096,8 @@ fn check_filter(filter: &Filter) -> Result<(), Unsupported> {
         Filter::Attacking => check_variant("Filter::Attacking"),
         Filter::DealtDamageThisTurn => check_variant("Filter::DealtDamageThisTurn"),
         Filter::ChosenColor => check_variant("Filter::ChosenColor"),
+        Filter::ChosenName => check_variant("Filter::ChosenName"),
+        Filter::ChosenType => check_variant("Filter::ChosenType"),
         Filter::CreatedWithSource => check_variant("Filter::CreatedWithSource"),
         Filter::Modified => check_variant("Filter::Modified"),
         Filter::Historic => check_variant("Filter::Historic"),
@@ -2529,6 +2553,12 @@ mod tests {
                 true,
             ),
             (
+                EventPattern::TakeInitiative {
+                    player: PlayerFilter::You,
+                },
+                true,
+            ),
+            (
                 EventPattern::Surveil {
                     player: PlayerFilter::You,
                 },
@@ -2632,6 +2662,7 @@ mod tests {
                 EventPattern::SagaChapter { .. } => "EventPattern::SagaChapter",
                 EventPattern::BattleDefeated { .. } => "EventPattern::BattleDefeated",
                 EventPattern::Scry { .. } => "EventPattern::Scry",
+                EventPattern::TakeInitiative { .. } => "EventPattern::TakeInitiative",
                 EventPattern::Surveil { .. } => "EventPattern::Surveil",
                 EventPattern::Explore { .. } => "EventPattern::Explore",
                 EventPattern::Cycle { .. } => "EventPattern::Cycle",
@@ -2761,5 +2792,28 @@ mod tests {
                 );
             }
         });
+    }
+
+    #[test]
+    fn a_card_name_choice_refuses_a_filter_that_cards_cannot_answer() {
+        let with = |filter| {
+            check_as_enters_choice(&AsEntersChoice::CardName {
+                filter: Some(filter),
+            })
+        };
+        assert!(
+            with(Filter::Not(Box::new(Filter::HasType(
+                mtg_ir::card_type::CardType::Land
+            ))))
+            .is_ok()
+        );
+        assert!(with(Filter::Tapped).is_err());
+        assert!(
+            with(Filter::And(vec![
+                Filter::HasType(mtg_ir::card_type::CardType::Creature),
+                Filter::Controller(TargetController::You),
+            ]))
+            .is_err()
+        );
     }
 }

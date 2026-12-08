@@ -190,7 +190,13 @@ pub enum ContinuousModification {
     DelayedWhenCastFromFaceDownExile(Box<crate::trigger::TriggeredAbility>),
     /// Rules: the activated abilities of the permanents the filter matches can't be activated
     /// (rule 602.5). `except_mana` leaves their mana abilities alone.
-    CantActivateAbilities { except_mana: bool },
+    /// `any_zone` is set when the effect speaks of sources and not of permanents, so it also
+    /// stops abilities activated from a hand or a graveyard (rule 113.7).
+    CantActivateAbilities {
+        except_mana: bool,
+        #[serde(default)]
+        any_zone: bool,
+    },
     /// Rules: the activated abilities of the permanents the filter matches cost this much
     /// generic mana more or less to activate (rules 602.1e and 602.4). A reduction never takes
     /// the mana in the cost below one mana when `floor_one` is set.

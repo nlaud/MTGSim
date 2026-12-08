@@ -3,7 +3,7 @@
 use mtg_cards::db::CardDatabase;
 use mtg_cards::deck_store::DeckMetadata;
 use mtg_cards::decklist::{DeckSection, parse_decklist};
-use mtg_core::catalog::{CardCatalog, SimpleCatalog};
+use mtg_core::catalog::CardCatalog;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -66,24 +66,6 @@ impl Sections {
     }
 }
 
-/// Builds a catalog of the given card oracle IDs from the card database.
-pub fn build_catalog(
-    db: &CardDatabase,
-    card_ids: &BTreeSet<String>,
-) -> Result<SimpleCatalog, String> {
-    let mut catalog = SimpleCatalog::new();
-    let card_ids = db
-        .with_related_cards(card_ids)
-        .map_err(|e| format!("Card lookup failed for {}: {e}", card_ids.len()))?;
-    for id in &card_ids {
-        let (def, _status) = db
-            .get_or_parse_card_def(id)
-            .map_err(|e| format!("Card lookup failed for {id}: {e}"))?;
-        catalog.add(def);
-    }
-    Ok(catalog)
-}
-
 /// Builds a shared CardCatalog Arc from loaded decks and database.
 pub fn build_catalog_for_decks(
     db: &CardDatabase,
@@ -95,7 +77,7 @@ pub fn build_catalog_for_decks(
             ids.insert(card_id.clone());
         }
     }
-    let catalog = build_catalog(db, &ids)?;
+    let catalog = db.game_catalog(&ids)?;
     Ok(Arc::new(catalog))
 }
 

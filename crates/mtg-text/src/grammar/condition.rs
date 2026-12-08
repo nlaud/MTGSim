@@ -278,6 +278,15 @@ fn parse_player_stat_condition(stream: &mut TokenStream) -> Option<ConditionAst>
         cmp: Cmp::GreaterOrEqual,
         rhs: ValueAst::Fixed(1),
     };
+    // "you have the initiative" (rule 727.1)
+    if stream.match_word("you")
+        && stream.match_word("have")
+        && stream.match_word("the")
+        && stream.match_word("initiative")
+    {
+        return Some(at_least_one(PlayerStat::Initiative));
+    }
+    stream.restore(cp);
     // "you're the monarch" (rule 726.1)
     if stream.match_word("you're") || (stream.match_word("you") && stream.match_word("are")) {
         if stream.match_word("the") && stream.match_word("monarch") {

@@ -46,6 +46,10 @@ randomResults: Array<RandomResult>,
  */
 monarch: number | null, 
 /**
+ * The player who has the initiative, when any does (rule 727.1).
+ */
+initiative: number | null, 
+/**
  * Whether it is day or night, when it is either (rule 732.1).
  */
 dayNight: DayNight | null, decisionIndex: number, };

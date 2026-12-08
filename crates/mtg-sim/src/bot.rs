@@ -690,7 +690,7 @@ pub fn candidate_decisions(game: &Game) -> Vec<Decision> {
         }
         DecisionRequest::ChooseNamed { options, .. } => {
             for choice in 0..options.len() {
-                raw.push(Decision::ChooseNamed { choice });
+                raw.push(Decision::ChooseNamed { choice, name: None });
             }
         }
         DecisionRequest::ChooseCopy { candidates, .. } => {
@@ -1388,7 +1388,7 @@ fn generate_raw_decisions(game: &Game) -> Box<dyn Iterator<Item = Decision> + '_
         ),
         DecisionRequest::ChooseNamed { options, .. } => Box::new(
             (0..options.len())
-                .map(|choice| Decision::ChooseNamed { choice })
+                .map(|choice| Decision::ChooseNamed { choice, name: None })
                 .collect::<Vec<_>>()
                 .into_iter(),
         ),

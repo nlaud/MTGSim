@@ -43,8 +43,10 @@ export function FaceChoiceDialog({
   const arrangement = options.length > 1 && options.every((opt) => opt.isArrangement);
   // The player who exiled it orders the timestamps of those cards instead (rule 731.3b).
   const timestamps = arrangement && options.every((opt) => opt.isTimestampOrder);
+  // Only one card of a melded or merged permanent that left keeps its stickers (rule 123.5c).
+  const keeper = options.length > 0 && options.every((opt) => opt.isStickerKeeper);
   const noun = chapters ? 'chapter' : 'face';
-  const title = mergeSide
+  const plainTitle = mergeSide
     ? sourceName
       ? `Merge: ${sourceName}`
       : 'Merge'
@@ -55,7 +57,8 @@ export function FaceChoiceDialog({
       : sourceName
         ? `Choose ${noun}: ${sourceName}`
         : `Choose ${noun}`;
-  const subtitle = mergeSide
+  const title = keeper ? 'Keep the stickers' : plainTitle;
+  const plainSubtitle = mergeSide
     ? 'Put the spell over or under the creature. The top card gives the permanent its characteristics.'
     : arrangement
       ? timestamps
@@ -64,6 +67,16 @@ export function FaceChoiceDialog({
       : chapters
         ? 'This Saga starts on the chapter you choose.'
         : 'Choose which face or characteristics to cast or play.';
+  const subtitle = keeper
+    ? 'The permanent became several cards. Choose the one that keeps its stickers.'
+    : plainSubtitle;
+  const listName = chapters
+    ? 'Chapters'
+    : mergeSide
+      ? 'Sides'
+      : arrangement || keeper
+        ? 'Cards'
+        : 'Faces';
   const label = (name: string) =>
     mergeSide ? (name === 'Over' ? 'Put it over the creature' : 'Put it under the creature') : name;
   return (
@@ -74,11 +87,7 @@ export function FaceChoiceDialog({
       onCancel={onCancel}
     >
       <form onSubmit={submit}>
-        <div
-          className="choice-list"
-          role="radiogroup"
-          aria-label={chapters ? 'Chapters' : mergeSide ? 'Sides' : arrangement ? 'Cards' : 'Faces'}
-        >
+        <div className="choice-list" role="radiogroup" aria-label={listName}>
           {options.map((opt, index) => {
             const isSelected = selected === index;
             const costStr = opt.manaCost

@@ -1,0 +1,126 @@
+rule 727.2
+rule 727.3
+rule 727.5
+title The initiative moves the venture marker when it is taken and at the upkeep of its holder, combat damage passes it on, and only one player has it
+
+card "Test Plains" Land - Plains
+card "Test Filler" Land - Plains
+card "Test Deep" Dungeon - Undercity: Test Top: You gain 1 life.\nTest Middle: You gain 2 life.\nTest Lower: You gain 4 life.\nTest Floor: You gain 8 life.
+card "Test Claim" {W} Sorcery: You take the initiative.
+card "Test Banner" {1}{W} Enchantment: As long as you have the initiative, creatures you control get +1/+1.
+card "Test Raider" {1}{R} Creature - Goblin 2/2
+card "Test Zap" {W} Sorcery: Test Zap deals 1 damage to target player.
+
+test "there is no initiative until an effect tells a player to take it"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 dungeons: Test Deep
+    and seat 1 library: Test Filler x3
+    given turn 1 main1, seat 1
+    then nobody has the initiative
+    and seat 1 has no dungeon
+
+test "a player who takes the initiative ventures into the dungeon of that type"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Claim x1
+    and seat 1 dungeons: Test Deep
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Claim
+    and seat 1 pays automatically
+    and all pass
+    then the initiative is seat 1
+    and seat 1 dungeon is Test Deep in room Test Top
+    and seat 1 life is 21
+
+test "the player with the initiative ventures at the beginning of their upkeep"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 dungeons: Test Deep
+    and seat 1 library: Test Filler x3
+    and the initiative: seat 1
+    given turn 1 upkeep, seat 1
+    when all pass
+    then seat 1 dungeon is Test Deep in room Test Top
+    when all pass
+    then seat 1 life is 21
+
+test "the upkeep of another player moves nothing"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 dungeons: Test Deep
+    and seat 2 library: Test Filler x3
+    and the initiative: seat 1
+    given turn 2 upkeep, seat 2
+    when all pass
+    then seat 1 has no dungeon
+    and seat 1 life is 20
+
+test "creatures that deal combat damage to the holder pass the initiative to their controller once"
+    given seat 1 battlefield: Test Raider x2
+    and seat 1 dungeons: Test Deep
+    and seat 2 life: 20
+    and the initiative: seat 2
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider x2 against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 life is 16
+    and the initiative is seat 1
+    when all pass
+    and all pass
+    then seat 1 dungeon is Test Deep in room Test Top
+    and seat 1 life is 21
+
+test "combat damage to a player without the initiative changes nothing"
+    given seat 1 battlefield: Test Raider x1
+    and seat 1 dungeons: Test Deep
+    and seat 2 life: 20
+    and the initiative: seat 1
+    given turn 1 declareattackers, seat 1
+    when seat 1 attacks with Test Raider x1 against seat 2
+    and all pass
+    and all pass
+    and all pass
+    then seat 2 life is 18
+    and the initiative is seat 1
+    and seat 1 has no dungeon
+
+test "damage that is not combat damage does not pass the initiative"
+    given seat 1 battlefield: Test Plains x1
+    and seat 1 hand: Test Zap x1
+    and seat 2 life: 20
+    and the initiative: seat 2
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Zap targeting seat 2
+    and seat 1 pays automatically
+    and all pass
+    then seat 2 life is 19
+    and the initiative is seat 2
+
+test "taking the initiative takes it from the player who had it"
+    given seat 1 battlefield: Test Plains x1, Test Banner x1, Test Raider x1
+    and seat 1 hand: Test Claim x1
+    and seat 1 dungeons: Test Deep
+    and the initiative: seat 2
+    given turn 1 main1, seat 1
+    then seat 1 "Test Raider" is 2/2
+    when seat 1 casts Test Claim
+    and seat 1 pays automatically
+    and all pass
+    then the initiative is seat 1
+    and seat 1 "Test Raider" is 3/3
+
+test "a player who already has the initiative ventures again when they take it"
+    given seat 1 battlefield: Test Plains x2
+    and seat 1 hand: Test Claim x2
+    and seat 1 dungeons: Test Deep
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Claim
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Deep in room Test Top
+    and seat 1 life is 21
+    when seat 1 casts Test Claim
+    and seat 1 pays automatically
+    and all pass
+    then seat 1 dungeon is Test Deep in room Test Middle
+    and seat 1 life is 23
+    and the initiative is seat 1

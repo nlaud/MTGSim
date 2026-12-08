@@ -131,6 +131,14 @@ const LAND_TYPES: &[&str] = &[
     "urza's",
 ];
 const SPELL_TYPES: &[&str] = &["adventure", "arcane", "lesson", "omen", "trap"];
+/// The one dungeon type (rule 205.3p).
+pub const UNDERCITY: &str = "Undercity";
+const DUNGEON_TYPES: &[&str] = &["undercity"];
+
+/// Whether this subtype is a dungeon type (rule 205.3p).
+pub fn is_dungeon_type(subtype: &str) -> bool {
+    DUNGEON_TYPES.contains(&subtype.to_ascii_lowercase().as_str())
+}
 
 /// Whether a subtype may be on an object with these card types (rule 205.3d): a land type
 /// needs a land, an artifact type an artifact, and so on. A word that is on none of the
@@ -149,6 +157,8 @@ pub fn subtype_fits(subtype: &str, card_types: &[CardType]) -> bool {
         has(CardType::Instant) || has(CardType::Sorcery)
     } else if lower == "siege" {
         has(CardType::Battle)
+    } else if DUNGEON_TYPES.contains(&lower.as_str()) {
+        has(CardType::Dungeon)
     } else {
         has(CardType::Creature) || has(CardType::Planeswalker)
     }

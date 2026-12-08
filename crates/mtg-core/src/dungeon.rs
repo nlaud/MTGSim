@@ -30,13 +30,16 @@ pub struct DungeonView {
     pub rooms: Vec<RoomView>,
 }
 
-/// A room of a dungeon card: its name and the rooms its arrows point to.
+/// A room of a dungeon card: its name, the rooms its arrows point to and whether the engine
+/// can carry out its ability.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename_all = "camelCase")]
 pub struct RoomView {
     pub name: String,
     pub exits: Vec<usize>,
+    /// False when the text of the room ability is not supported yet, so it does nothing.
+    pub works: bool,
 }
 
 impl Game {
@@ -64,6 +67,7 @@ impl Game {
                         .map(|r| RoomView {
                             name: r.name.clone(),
                             exits: r.exits.clone(),
+                            works: !r.effects.is_empty(),
                         })
                         .collect(),
                 })
@@ -96,15 +100,20 @@ impl Game {
 
     /// The seat ventures into the dungeon (rules 701.49a, 309.5).
     pub(crate) fn venture(&mut self, seat: usize) {
+        self.venture_into(seat, None);
+    }
+
+    /// The seat ventures into the dungeon or a named dungeon type (rules 701.49a, 701.49d).
+    pub(crate) fn venture_into(&mut self, seat: usize, subtype: Option<&str>) {
         match self.dungeon_of(seat) {
-            None => self.start_dungeon(seat),
+            None => self.start_dungeon(seat, subtype),
             Some((dungeon, room)) => {
                 let exits = self.dungeon_exits(dungeon, room);
                 match exits[..] {
                     // Rule 309.5b: the marker is on the bottommost room.
                     [] => {
                         self.remove_dungeon(dungeon);
-                        self.start_dungeon(seat);
+                        self.start_dungeon(seat, subtype);
                     }
                     [only] => self.enter_room(seat, dungeon, only),
                     _ => {
@@ -119,13 +128,32 @@ impl Game {
         }
     }
 
-    /// Brings a dungeon card the seat owns into the command zone (rule 309.2a).
-    fn start_dungeon(&mut self, seat: usize) {
+    /// Brings a dungeon card the seat owns into the command zone (rules 309.2a, 701.49d).
+    fn start_dungeon(&mut self, seat: usize, subtype: Option<&str>) {
         let mut options: Vec<String> = Vec::new();
         for id in &self.players[seat].dungeons_outside {
-            if !options.contains(id) {
+            let matches_subtype = self.catalog.peek(id).is_some_and(|def| match subtype {
+                Some(want) => def
+                    .face
+                    .subtypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case(want)),
+                None => !def
+                    .face
+                    .subtypes
+                    .iter()
+                    .any(|s| mtg_ir::card_type::is_dungeon_type(s)),
+            });
+            if matches_subtype && !options.contains(id) {
                 options.push(id.clone());
             }
+        }
+        // Rule 205.3p: the dungeon with a dungeon type is a card each player has outside the
+        // game for the effects that name it, whether or not their deck lists it.
+        if options.is_empty()
+            && let Some(want) = subtype
+        {
+            options = self.catalog.dungeons_of_type(want);
         }
         match options.len() {
             0 => {}

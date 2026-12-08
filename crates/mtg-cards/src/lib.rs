@@ -15,7 +15,10 @@ pub mod validate;
 
 pub use bulk::{BulkImportSummary, BulkImporter};
 pub use commander_deck::{get_basic_land_types, is_eligible_commander};
-pub use db::{CardDatabase, CardDetail, CardFace, CardFaceRecord, CardRuling, SCHEMA_VERSION};
+pub use db::{
+    CardDatabase, CardDetail, CardFace, CardFaceRecord, CardNameSearchResult, CardRuling,
+    DbCatalog, SCHEMA_VERSION,
+};
 pub use deck_store::{DeckDetail, DeckMetadata, DeckStore, DeckSummary, ResolvedCardRef};
 pub use decklist::{DeckSection, DecklistEntry, LineError, ParsedDecklist, parse_decklist};
 pub use format::{CommanderDeckRules, DeckRules, Format, FormatInfo, FormatKey, card_copy_limit};

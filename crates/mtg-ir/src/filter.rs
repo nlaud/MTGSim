@@ -51,6 +51,11 @@ pub enum Filter {
     /// Has the color the source of this ability chose as it entered (rule 607.2d). It matches
     /// nothing when no color was chosen (rule 607.5a).
     ChosenColor,
+    /// Has the card name the source of this ability chose (rules 201.4 and 607.2d).
+    ChosenName,
+    /// Has the type the source of this ability chose: the creature type or the card type,
+    /// whichever it asked for (rules 205.3e and 607.2d).
+    ChosenType,
     /// The object is a token the source of this ability created, as in "all tokens created
     /// with this enchantment" (rule 607.2c).
     CreatedWithSource,
@@ -125,6 +130,8 @@ impl Filter {
             | Self::ActivatedAbility
             | Self::Attacking
             | Self::ChosenColor
+            | Self::ChosenName
+            | Self::ChosenType
             | Self::CreatedWithSource
             | Self::DealtDamageThisTurn
             | Self::Targets(_)

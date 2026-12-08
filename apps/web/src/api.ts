@@ -16,6 +16,8 @@ import type { StartRunRequest } from './generated/StartRunRequest';
 import type { TimelineEntry } from './generated/TimelineEntry';
 import type { ServerMessage } from './generated/ServerMessage';
 import type { CardDetail } from './generated/CardDetail';
+import type { CardNameSearchResult } from './generated/CardNameSearchResult';
+import type { Filter } from './generated/Filter';
 import type { CardStatusResponse } from './generated/CardStatusResponse';
 import type { CreateDeckRequest } from './generated/CreateDeckRequest';
 import type { DeckDetail } from './generated/DeckDetail';
@@ -70,6 +72,22 @@ export async function lookupCard(req: LookupCardRequest): Promise<CardDetail | n
     throw new Error(`Failed to lookup card: HTTP ${response.status.toString()}`);
   }
   return (await response.json()) as CardDetail;
+}
+
+export async function searchCards(
+  q: string,
+  limit = 20,
+  filter: Filter | null = null,
+): Promise<CardNameSearchResult[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  if (filter !== null) {
+    params.set('filter', JSON.stringify(filter));
+  }
+  const response = await fetch(`/api/cards/search?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Card search failed (${response.status.toString()})`);
+  }
+  return (await response.json()) as CardNameSearchResult[];
 }
 
 export async function fetchCardDetail(oracleId: string): Promise<CardDetail> {

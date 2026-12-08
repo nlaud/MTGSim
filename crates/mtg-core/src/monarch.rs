@@ -17,6 +17,8 @@ use mtg_ir::trigger::{PlayerFilter, StepPattern, Trigger, TriggeredAbility};
 pub const MONARCH_SOURCE: GroupId = GroupId(u64::MAX - 1);
 /// The stand-in source of the inherent triggered ability of rad counters (rule 729.1).
 pub const RAD_SOURCE: GroupId = GroupId(u64::MAX - 2);
+/// The stand-in source of the inherent triggered abilities of the initiative (rule 727.2).
+pub const INITIATIVE_SOURCE: GroupId = GroupId(u64::MAX - 3);
 
 impl Game {
     /// The player who is the monarch, if there is one (rule 726.1).
@@ -30,6 +32,8 @@ impl Game {
             Some("The monarch")
         } else if source == RAD_SOURCE {
             Some("Rad counters")
+        } else if source == INITIATIVE_SOURCE {
+            Some("The initiative")
         } else {
             None
         }
@@ -154,7 +158,7 @@ impl Game {
 
     /// A triggered ability that comes from the rules and not from an object: it has no source,
     /// and its controller is the player the rule names (rules 726.2 and 729.1).
-    fn push_inherent_trigger(
+    pub(crate) fn push_inherent_trigger(
         &mut self,
         source: GroupId,
         controller: usize,

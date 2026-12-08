@@ -276,16 +276,20 @@ impl Game {
                         }
                         // "Soldier spells you cast cost {1} less": the filter is about the
                         // spell being cast, when it is known.
-                        let applies = match (cast_face, &sa.filter) {
-                            (Some(face), filter) if !matches!(filter, Filter::SelfRef) => filter
-                                .matches_static(
-                                    &face.card_types,
-                                    &face.supertypes,
-                                    &face.subtypes,
+                        let applies = match (card_id, cast_face, &sa.filter) {
+                            (Some(id), Some(face), filter)
+                                if !matches!(filter, Filter::SelfRef) =>
+                            {
+                                self.spell_matches(
+                                    id,
+                                    filter,
+                                    face,
                                     &face.colors(),
-                                    false,
                                     ctrl == seat,
-                                ),
+                                    x_val,
+                                    g.state.chosen.as_ref(),
+                                )
+                            }
                             _ => true,
                         };
                         if !applies {
@@ -319,7 +323,9 @@ impl Game {
 
         total = total.add(&increases);
         total = total.reduce(&reductions);
-        if cast_face.is_some_and(|face| self.spends_mana_as_any_type(seat, face, x_val)) {
+        if let (Some(id), Some(face)) = (card_id, cast_face)
+            && self.spends_mana_as_any_type(seat, id, face, x_val)
+        {
             total = total.payable_with_any_type();
         }
         total
@@ -621,6 +627,7 @@ impl Game {
                     is_mutate: false,
                     is_arrangement: false,
                     is_timestamp_order: false,
+                    is_sticker_keeper: false,
                 }];
             }
             let main_phase = matches!(self.step, Step::PreCombatMain | Step::PostCombatMain);
@@ -1521,7 +1528,7 @@ impl Game {
         let Some(def) = self.catalog.get(card_id) else {
             return;
         };
-        let Some(found) = self.graveyard_cast_gains(seat, &def.face) else {
+        let Some(found) = self.graveyard_cast_gains(seat, card_id, &def.face) else {
             return;
         };
         for (source, gains) in found {
@@ -2621,6 +2628,13 @@ impl Game {
         }
         if self.pending_mutate.is_some() {
             return self.apply_mutate_choice(choice_index);
+        }
+        if self
+            .pending_sticker_keepers
+            .first()
+            .is_some_and(|k| k.asking)
+        {
+            return self.apply_sticker_keeper_choice(choice_index);
         }
         if self.pending_arrangements.first().is_some_and(|a| a.asking) {
             return self.apply_arrangement_choice(choice_index);

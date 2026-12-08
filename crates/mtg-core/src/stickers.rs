@@ -1,11 +1,12 @@
 //! Stickers (rule 123): choosing a sticker, the permanent it goes on and, for a name sticker,
 //! where its word goes in the name.
 
-use crate::decision::{Decision, DecisionError, DecisionRequest, StickerOption};
+use crate::decision::{Decision, DecisionError, DecisionRequest, FaceOption, StickerOption};
 use crate::game::Game;
-use crate::object::{GroupId, PlacedSticker};
+use crate::object::{Group, GroupId, ObjectKind, ObjectState, PlacedSticker};
 use crate::qty::Qty;
 use crate::resolution::{ResolutionContext, StepResult};
+use crate::zone::ZoneId;
 use mtg_ir::Filter;
 use mtg_ir::effect::Effect;
 use mtg_ir::obj_ref::CounterKind;
@@ -23,7 +24,149 @@ pub struct PendingSticker {
     pub object: Option<GroupId>,
 }
 
+/// The stickers of a melded or merged permanent that left the battlefield, which wait for its
+/// owner to say which of its cards keeps them (rule 123.5c).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StickerKeeper {
+    pub owner: usize,
+    pub zone: ZoneId,
+    /// The cards the permanent became.
+    pub cards: Vec<String>,
+    pub stickers: Vec<PlacedSticker>,
+    pub asking: bool,
+}
+
 impl Game {
+    /// Holds the stickers of a permanent that became several cards. Cards of one name need no
+    /// question.
+    pub(crate) fn hold_stickers(&mut self, keeper: StickerKeeper) {
+        let Some(first) = keeper.cards.first() else {
+            return;
+        };
+        if keeper.cards.iter().all(|card| card == first) {
+            self.give_stickers(keeper.zone, &first.clone(), keeper.stickers);
+        } else {
+            self.pending_sticker_keepers.push(keeper);
+        }
+    }
+
+    /// The question for the oldest stickers that wait for a card.
+    pub(crate) fn ask_sticker_keeper(&mut self) -> Option<DecisionRequest> {
+        let keeper = self.pending_sticker_keepers.first()?;
+        let mut options: Vec<FaceOption> = Vec::new();
+        for (index, card) in keeper.cards.iter().enumerate() {
+            let name = self
+                .catalog
+                .get(card)
+                .map_or_else(|| card.clone(), |def| def.name.clone());
+            if options.iter().all(|o| o.name != name) {
+                options.push(FaceOption {
+                    face_index: index,
+                    name,
+                    mana_cost: None,
+                    is_land: false,
+                    is_fused: false,
+                    is_prototyped: false,
+                    is_kicked: false,
+                    is_alternative: false,
+                    is_face_down: false,
+                    is_mutate: false,
+                    is_arrangement: false,
+                    is_timestamp_order: false,
+                    is_sticker_keeper: true,
+                });
+            }
+        }
+        let seat = keeper.owner;
+        self.pending_sticker_keepers[0].asking = true;
+        Some(DecisionRequest::ChooseFace {
+            seat,
+            spell_group_id: GroupId(0),
+            options,
+            cancellable: false,
+        })
+    }
+
+    /// The owner's choice of the card that keeps the stickers.
+    pub(crate) fn apply_sticker_keeper_choice(
+        &mut self,
+        choice_index: usize,
+    ) -> Result<(), DecisionError> {
+        let Some(DecisionRequest::ChooseFace { options, .. }) = &self.pending_request else {
+            return Err(DecisionError::InvalidDecision(
+                "No sticker choice is pending".to_string(),
+            ));
+        };
+        let index = options
+            .get(choice_index)
+            .map(|o| o.face_index)
+            .ok_or_else(|| DecisionError::InvalidDecision("Choice out of bounds".to_string()))?;
+        let keeper = self.pending_sticker_keepers.remove(0);
+        self.decision_log
+            .push(Decision::ChooseFace { choice_index });
+        self.give_stickers(keeper.zone, &keeper.cards[index], keeper.stickers);
+        self.pending_request = None;
+        if let Some(request) = self.advance_arrangements() {
+            self.pending_request = Some(request);
+        } else if self.pending_resolution.is_some() {
+            self.continue_resolution();
+            self.release_pins();
+        }
+        Ok(())
+    }
+
+    /// Puts the held stickers on the card that just arrived in the zone, or that still waits to
+    /// be arranged there.
+    fn give_stickers(&mut self, zone: ZoneId, card: &str, stickers: Vec<PlacedSticker>) {
+        let is_card =
+            |state: &ObjectState| matches!(&state.kind, ObjectKind::Card(id) if id == card);
+        let waiting = self
+            .pending_arrangements
+            .iter_mut()
+            .filter(|job| job.zone == zone && zone != ZoneId::Exile)
+            .flat_map(|job| job.placed.iter_mut().chain(job.remaining.iter_mut()))
+            .find(|(_, state)| is_card(state));
+        if let Some((_, state)) = waiting {
+            state.stickers = stickers;
+            return;
+        }
+        match zone {
+            ZoneId::Graveyard(seat) => {
+                let spare = self.gen_group_id();
+                let runs = &mut self.players[seat].graveyard.runs;
+                let Some(at) = runs.iter().position(|run| is_card(&run.state)) else {
+                    return;
+                };
+                // One card of a run of equal cards takes them.
+                if runs[at].qty > Qty::ONE {
+                    runs[at].qty -= &Qty::ONE;
+                    let one = Group::new(spare, Qty::ONE, runs[at].state.clone());
+                    runs.insert(at, one);
+                }
+                runs[at].state.stickers = stickers;
+            }
+            ZoneId::Exile | ZoneId::Command => {
+                let spare = self.gen_group_id();
+                let pile = if zone == ZoneId::Exile {
+                    &mut self.exile
+                } else {
+                    &mut self.command
+                };
+                let Some(id) = pile
+                    .groups
+                    .iter()
+                    .rev()
+                    .find(|g| is_card(&g.state))
+                    .map(|g| g.id)
+                else {
+                    return;
+                };
+                pile.modify_state(id, &Qty::ONE, |state| state.stickers = stickers, spare);
+            }
+            ZoneId::Battlefield | ZoneId::Stack | ZoneId::Hand(_) | ZoneId::Library(_) => {}
+        }
+    }
+
     /// A number read from stickers (rules 123.6d, 123.6e and 123.8a). The word counts belong
     /// to the sticker the ability just put on a permanent; the totals cover the power and
     /// toughness stickers on the permanents the controller controls.
@@ -261,8 +404,13 @@ impl Game {
         if let Some(pending) = self.pending_resolution.as_mut() {
             pending.context.last_sticker = Some(sticker.clone());
         }
+        let stamp = self.gen_timestamp();
         self.modify_battlefield_state(target, &Qty::ONE, |state| {
-            state.stickers.push(PlacedSticker { sticker, position });
+            state.stickers.push(PlacedSticker {
+                sticker,
+                position,
+                stamp,
+            });
         });
         self.bump_characteristics_generation();
     }

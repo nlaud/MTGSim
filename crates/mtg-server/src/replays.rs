@@ -5,14 +5,12 @@ use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use mtg_cards::CardDatabase;
 use mtg_core::{
-    CardCatalog, Decision, DecisionRequest, FullView, Game, Phase, ReplayFile, SeatView,
-    SimpleCatalog, Step,
+    CardCatalog, Decision, DecisionRequest, FullView, Game, Phase, ReplayFile, SeatView, Step,
 };
 use mtg_replay::PackReader;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -395,24 +393,6 @@ fn now_nanos() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0)
-}
-
-/// Builds a catalog of the card ids from the card database.
-pub fn build_catalog(
-    db: &CardDatabase,
-    card_ids: &BTreeSet<String>,
-) -> Result<SimpleCatalog, String> {
-    let mut catalog = SimpleCatalog::new();
-    let card_ids = db
-        .with_related_cards(card_ids)
-        .map_err(|e| format!("Card lookup failed: {e}"))?;
-    for id in &card_ids {
-        let (def, _status) = db
-            .get_or_parse_card_def(id)
-            .map_err(|e| format!("Card lookup failed: {e}"))?;
-        catalog.add(def);
-    }
-    Ok(catalog)
 }
 
 /// Handles `POST /api/replays`. The body is a JSON `ReplayFile`, an `.mtgr` file or an `.mtgpack`

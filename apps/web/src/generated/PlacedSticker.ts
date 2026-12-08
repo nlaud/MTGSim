@@ -5,4 +5,8 @@ import type { StickerDef } from "./StickerDef";
  * A sticker on an object. A name sticker remembers how many words of the name came before it
  * (rule 123.6c).
  */
-export type PlacedSticker = { sticker: StickerDef, position: number, };
+export type PlacedSticker = { sticker: StickerDef, position: number, 
+/**
+ * When the sticker was put on, in the order of the game's timestamps (rule 613.7).
+ */
+stamp: number, };

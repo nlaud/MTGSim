@@ -6,11 +6,19 @@ use unicode_normalization::char::is_combining_mark;
 /// Checks if a card layout represents non-deck entities (tokens, emblems, etc.)
 /// that should never be indexed as deckable cards.
 pub fn is_ignored_layout(layout: &str) -> bool {
-    matches!(
-        layout,
-        "token" | "double_faced_token" | "emblem" | "art_series" | "planar" | "scheme" | "vanguard"
-    )
+    IGNORED_LAYOUTS.contains(&layout)
 }
+
+/// The Scryfall layouts of the objects that are not cards a player can play.
+pub const IGNORED_LAYOUTS: &[&str] = &[
+    "token",
+    "double_faced_token",
+    "emblem",
+    "art_series",
+    "planar",
+    "scheme",
+    "vanguard",
+];
 
 /// Normalizes and folds a card name for case-insensitive, diacritic-insensitive,
 /// and separator-insensitive lookup.

@@ -20,4 +20,14 @@ describe('seatTagsOf', () => {
     expect(seatTagsOf(crowned, 0, ['Ann', 'Bo'])[0]?.text).toContain('Monarch');
     expect(seatTagsOf(crowned, 1, ['Ann', 'Bo']).map((t) => t.kind)).toEqual(['controlled']);
   });
+
+  it('shows the initiative tag only on the holder', () => {
+    const holder = { ...view, initiative: 1 };
+    expect(seatTagsOf(holder, 0, ['Ann', 'Bo'])).toEqual([]);
+    expect(seatTagsOf(holder, 1, ['Ann', 'Bo']).map((t) => t.kind)).toEqual([
+      'controlled',
+      'initiative',
+    ]);
+    expect(seatTagsOf(holder, 1, ['Ann', 'Bo'])[1]?.text).toContain('Initiative');
+  });
 });

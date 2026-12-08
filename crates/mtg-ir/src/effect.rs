@@ -272,6 +272,10 @@ pub enum Effect {
     },
     /// The controller ventures into the dungeon (rule 701.49).
     Venture,
+    /// The controller ventures into a dungeon of the given subtype (rule 701.49d).
+    VentureInto {
+        subtype: String,
+    },
     /// The player discards every card in their hand (rule 400.12: the action applies to all
     /// cards of the zone).
     DiscardHand {
@@ -534,6 +538,10 @@ pub enum Effect {
     },
     /// The player becomes the monarch (rule 726.1).
     BecomeMonarch {
+        player: PlayerRef,
+    },
+    /// The player takes the initiative (rule 727.2).
+    TakeInitiative {
         player: PlayerRef,
     },
     /// The check the rad counters make at the start of the precombat main phase of the player
@@ -943,6 +951,7 @@ impl Effect {
             | Self::DiscardHand { player }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
+            | Self::TakeInitiative { player }
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
             | Self::SacrificeChoice { player, .. }
@@ -1034,6 +1043,7 @@ impl Effect {
             | Self::DiscardHand { player }
             | Self::ControlPlayer { player }
             | Self::BecomeMonarch { player }
+            | Self::TakeInitiative { player }
             | Self::GameResult { player, .. }
             | Self::GivePlayerCounters { player, .. }
             | Self::SacrificeChoice { player, .. }

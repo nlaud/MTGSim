@@ -545,6 +545,10 @@ pub enum DecisionRequest {
         /// The words of a choice between words, in the order of the options (rule 607.2f).
         #[serde(default)]
         words: Vec<String>,
+        /// For open-ended named choices (card name, creature type), what kind of choice this is
+        /// (rules 201.4, 205.3e).
+        #[serde(default)]
+        choice_kind: Option<mtg_ir::NamedChoiceKind>,
         /// The name of the spell, or of the source of the ability, that asks.
         #[serde(default)]
         source_name: String,
@@ -652,6 +656,9 @@ pub struct FaceOption {
     /// The order chosen is the timestamp order of exiled cards (rule 731.3b).
     #[serde(default)]
     pub is_timestamp_order: bool,
+    /// The option is a card that can keep the stickers of the permanent that left (rule 123.5c).
+    #[serde(default)]
+    pub is_sticker_keeper: bool,
 }
 
 impl DecisionRequest {
@@ -994,9 +1001,12 @@ pub enum Decision {
         choices: Vec<GroupId>,
     },
     /// Picks one of the options of a `ChooseNamed` request, by its place in the list
-    /// (rule 607.2d).
+    /// (rule 607.2d), or supplies `name` for open-ended card-name / creature-type choices
+    /// (rules 201.4 and 205.3e).
     ChooseNamed {
         choice: usize,
+        #[serde(default)]
+        name: Option<String>,
     },
     /// The legendary permanent to keep: one object of this pile stays (rule 704.5j).
     ChooseLegend {
@@ -1304,6 +1314,7 @@ mod tests {
                 object: gid(1),
                 options: Vec::new(),
                 words: Vec::new(),
+                choice_kind: None,
                 source_name: String::new(),
                 text: String::new(),
             },

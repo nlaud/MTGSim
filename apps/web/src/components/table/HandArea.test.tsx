@@ -309,4 +309,31 @@ describe('HandArea', () => {
     fireEvent.keyDown(card, { key: ' ' });
     expect(onCastSpell).toHaveBeenCalledTimes(3);
   });
+
+  it('takes the zoom away when the card under the pointer leaves the hand', () => {
+    const onHoverCard = vi.fn();
+    const onLeaveCard = vi.fn();
+    const props: Props = {
+      hand: [forestGroup(101, '1')],
+      order: ['101:0'],
+      onReorder: vi.fn(),
+      onCardsLeaving: vi.fn(),
+      cardCache,
+      decisionRequest: null,
+      canAct: true,
+      onPlayLand: vi.fn(),
+      onCastSpell: vi.fn(),
+      onConfirmBottom: vi.fn(),
+      onConfirmDiscard: vi.fn(),
+      onHoverCard,
+      onLeaveCard,
+    };
+    const { rerender } = render(<HandArea {...props} />);
+    fireEvent.mouseEnter(screen.getByLabelText(/Test Forest/));
+    expect(onHoverCard).toHaveBeenCalled();
+    expect(onLeaveCard).not.toHaveBeenCalled();
+    // The card is gone, and no mouseleave comes for it.
+    rerender(<HandArea {...props} hand={[]} order={[]} />);
+    expect(onLeaveCard).toHaveBeenCalledOnce();
+  });
 });

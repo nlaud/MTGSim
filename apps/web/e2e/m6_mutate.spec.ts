@@ -15,6 +15,7 @@ import {
 
 const MUTATE_DECK = 'M6 Mutate Deck';
 const ORDER_DECK = 'M9 Exile Order Deck';
+const STICKER_DECK = 'R1 Stickered Merge Deck';
 
 async function clickTarget(page: Page, name: string) {
   const target = page.locator('.viewer-seat-area .bf-tile.target-legal', { hasText: name });
@@ -67,6 +68,16 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
         '8 Synthetic Mutant',
         '8 Synthetic Vanishing',
         '16 Synthetic Scout',
+      ].join('\n'),
+    );
+    await seedDeck(
+      request,
+      STICKER_DECK,
+      [
+        '10 Synthetic Gnawer',
+        '10 Synthetic Mutant',
+        '10 Synthetic Stamper',
+        '10 Synthetic Vanishing',
       ].join('\n'),
     );
   });
@@ -161,5 +172,56 @@ test.describe('M6 table UI: mutate and merged permanents', () => {
     await expect(mine.filter({ hasText: 'Synthetic Mutant' })).toHaveCount(1, { timeout: 10000 });
     await expect(mine.filter({ hasText: 'Synthetic Gnawer' })).toHaveCount(1);
     await expect(page.locator('.viewer-seat-area .bf-tile.merged')).toHaveCount(0);
+  });
+
+  test('the owner of a stickered merged permanent picks the card that keeps the stickers', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const { me } = await startSandboxGame(page, [STICKER_DECK, STICKER_DECK], {
+      needs: [CARD.gnawer, CARD.mutant, CARD.stamper, CARD.vanishing],
+    });
+    await expect(page.locator('.second-bar .phase > .on').first()).toContainText('Main 1', {
+      timeout: 10000,
+    });
+    await takeSeat(page, me);
+    await castMergedPermanent(page);
+    await expect.poll(() => life(page, me), { timeout: 10000 }).toBe('22');
+
+    await clickHandCard(page, 'Synthetic Stamper');
+    await passOnce(page);
+    const sheet = page.locator('.sticker-sheet-dialog');
+    await sheet.getByRole('radio', { name: /Name sticker: Mighty/ }).click();
+    await sheet.getByRole('button', { name: /Confirm/ }).click();
+    await page.locator('.viewer-seat-area .bf-tile.merged').click();
+    const position = page.locator('.sticker-position-dialog');
+    await position.getByRole('radio', { name: 'Synthetic Mighty Gnawer' }).click();
+    await position.getByRole('button', { name: /Confirm/ }).click();
+    await expect(position).toHaveCount(0);
+
+    await clickHandCard(page, 'Synthetic Vanishing');
+    await clickTarget(page, 'Synthetic Mighty Gnawer');
+    await passOnce(page);
+
+    const keep = page.getByRole('dialog', { name: 'Keep the stickers' });
+    await expect(keep).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.pass-status')).toContainText(
+      `Seat ${(me + 1).toString()} chooses the card that keeps the stickers`,
+    );
+    await takeScreenshot(page, 'sticker-keeper-dialog.png');
+    await keep.getByRole('radio', { name: /Synthetic Mutant/ }).click();
+    await keep.getByRole('button', { name: /confirm/i }).click();
+
+    const order = page.getByRole('dialog', { name: 'Order the exiled cards' });
+    await order.getByRole('radio', { name: /Synthetic Mutant/ }).click();
+    await order.getByRole('button', { name: /confirm/i }).click();
+
+    // The card that was picked comes back with the word in its name; the other does not.
+    const mine = page.locator('.viewer-seat-area .bf-tile');
+    await expect(mine.filter({ hasText: 'Synthetic Mighty Mutant' })).toHaveCount(1, {
+      timeout: 10000,
+    });
+    await expect(mine.filter({ hasText: 'Synthetic Gnawer' })).toHaveCount(1);
+    await takeScreenshot(page, 'sticker-keeper-result.png');
   });
 });

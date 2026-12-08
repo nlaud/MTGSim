@@ -119,6 +119,15 @@ export function HandArea({
     },
     [],
   );
+  // The card under the pointer. A card that leaves the hand gets no mouseleave, so its zoom
+  // is taken away here.
+  const hoveredCard = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (hoveredCard.current && !hoveredCard.current.isConnected) {
+      hoveredCard.current = null;
+      onLeaveCard?.();
+    }
+  });
   const restSince = useRef(0);
   const rest = (at: number) => {
     restSince.current = at;
@@ -230,6 +239,7 @@ export function HandArea({
 
     const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
       if (zoomSrcs.length > 0 && onHoverCard && !draggingKey) {
+        hoveredCard.current = e.currentTarget;
         onHoverCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
       }
     };
@@ -338,7 +348,10 @@ export function HandArea({
         data-kind={kindKey(group.state.kind)}
         data-zoom={displayUrl ?? undefined}
         onMouseEnter={handleMouseEnter}
-        onMouseLeave={onLeaveCard}
+        onMouseLeave={() => {
+          hoveredCard.current = null;
+          onLeaveCard?.();
+        }}
         onContextMenu={handleContextMenu}
         onClick={handleCardClick}
         onKeyDown={handleCardKeyDown}

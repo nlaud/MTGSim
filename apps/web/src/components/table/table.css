@@ -4765,6 +4765,13 @@ button.dungeon-room.pickable {
   font-size: 9px;
 }
 
+.dungeon-room-gap {
+  margin-left: 4px;
+  color: var(--t-muted);
+  font-size: 9px;
+  font-style: italic;
+}
+
 /* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
 .viewer-seat-area .dungeon-card {
   top: auto;
@@ -5222,4 +5229,76 @@ button.die-tile {
 .command-emblem-mark {
   font-size: 14px;
   line-height: 1;
+}
+
+/* The choice of a card name, a creature type or another named value (rules 201.4, 205.3e) */
+.named-choice-error {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--t-danger);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.named-choice-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.named-choice-input-row .table-dialog-input {
+  flex: 1;
+}
+
+/* Long lists scroll inside the window, which keeps the field in view. */
+.named-choice-suggestions,
+.named-choice-types {
+  max-height: min(280px, 40vh);
+  overflow-y: auto;
+}
+
+.choice-card.named-suggestion {
+  flex-shrink: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-block: 7px;
+}
+
+.named-suggestion-type {
+  color: var(--t-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.color-pick.named-type {
+  padding-inline: 12px;
+}
+
+.named-choice-empty {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+
+/* Why the server refused an action. Above the dialogs, below nothing that must be clicked. */
+.refusal-notice {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--t-danger);
+  border-radius: 8px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.refusal-notice .btn2 {
+  flex-shrink: 0;
+  padding: 2px 8px;
 }

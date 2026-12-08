@@ -27,6 +27,15 @@ impl Game {
             let Some(def) = self.catalog.peek(card_id) else {
                 continue;
             };
+            let card = ObjectSnapshot {
+                old_group_id: run.id,
+                state: run.state.clone(),
+                zone: ZoneId::Graveyard(seat),
+                types: None,
+            };
+            if self.activation_prohibited_off_battlefield(&card) {
+                continue;
+            }
             for (index, ability) in def.active_face(&run.state).abilities.iter().enumerate() {
                 let Ability::Activated {
                     costs,

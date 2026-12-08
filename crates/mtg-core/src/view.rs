@@ -341,6 +341,9 @@ pub struct SeatView {
     /// The monarch, when there is one (rule 726.1).
     #[serde(default)]
     pub monarch: Option<usize>,
+    /// The player who has the initiative, when any does (rule 727.1).
+    #[serde(default)]
+    pub initiative: Option<usize>,
     /// Whether it is day or night, when it is either (rule 732.1).
     #[serde(default)]
     pub day_night: Option<crate::day_night::DayNight>,
@@ -474,6 +477,9 @@ pub struct FullView {
     /// The monarch, when there is one (rule 726.1).
     #[serde(default)]
     pub monarch: Option<usize>,
+    /// The player who has the initiative, when any does (rule 727.1).
+    #[serde(default)]
+    pub initiative: Option<usize>,
     /// Whether it is day or night, when it is either (rule 732.1).
     #[serde(default)]
     pub day_night: Option<crate::day_night::DayNight>,
@@ -602,6 +608,7 @@ impl Game {
             log: self.seat_log(viewer_seat),
             random_results: self.random_results(),
             monarch: self.monarch,
+            initiative: self.initiative,
             day_night: self.day_night,
             decision_index: self.decision_log.len(),
         }
@@ -713,6 +720,7 @@ impl Game {
             log: self.full_log(),
             random_results: self.random_results(),
             monarch: self.monarch,
+            initiative: self.initiative,
             day_night: self.day_night,
             decision_index: self.decision_log.len(),
         }

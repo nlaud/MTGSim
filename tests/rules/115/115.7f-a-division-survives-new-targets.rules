@@ -1,0 +1,31 @@
+rule 115.7f
+title New targets for a spell that divides an amount take over the shares the old targets had
+
+card "Test Island" Land - Island
+card "Test Mountain" Land - Mountain
+card "Test Splitting Flare" {1}{R} Instant: ~ deals 4 damage divided as you choose among two target creatures.
+card "Test Rethink" {U} Instant: Choose new targets for target spell.
+card "Test Ogre" {2} Creature - Ogre 1/5
+card "Test Giant" {2} Creature - Giant 2/6
+card "Test Troll" {2} Creature - Troll 3/7
+card "Test Titan" {2} Creature - Titan 4/8
+
+test "the new targets get one and three damage, with no new division asked"
+    given seat 1 battlefield: Test Mountain x2
+    and seat 1 hand: Test Splitting Flare x1
+    and seat 2 battlefield: Test Island x1, Test Ogre x1, Test Giant x1, Test Troll x1, Test Titan x1
+    and seat 2 hand: Test Rethink x1
+    given turn 1 main1, seat 1
+    when seat 1 casts Test Splitting Flare targeting seat 2 "Test Ogre" and seat 2 "Test Giant"
+    and seat 1 divides the amount 1, 3
+    and seat 1 pays automatically
+    and seat 1 passes priority
+    and seat 2 casts Test Rethink targeting seat 1 "Test Splitting Flare"
+    and seat 2 pays automatically
+    and all pass
+    and seat 2 targets seat 2 "Test Troll" and seat 2 "Test Titan"
+    and all pass
+    then Test Troll has 1 damage
+    and Test Titan has 3 damage
+    and Test Ogre has 0 damage
+    and Test Giant has 0 damage

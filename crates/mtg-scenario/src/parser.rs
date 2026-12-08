@@ -300,6 +300,9 @@ pub enum ScenarioCmd {
     /// The value an entering permanent chooses: a color, a card type or a seat, as `chooses the
     /// option red` or `chooses the option seat 2` (rule 607.2d).
     ChooseNamed(String),
+    /// An open-ended named choice (a card name or a creature type) validated by the engine
+    /// (rules 201.4, 205.3e).
+    ChooseNamedText(String),
     /// The cards of the seat's graveyard that an entering permanent exiles, by name: none or
     /// more, as `chooses the cards "A", "B"` (rule 614.13a).
     ChooseGraveyardCards(Vec<String>),
@@ -537,6 +540,12 @@ pub enum ScenarioCmd {
     SetMonarch {
         seat: usize,
     },
+    /// Answers the pending question the way a simple bot does, with a legal decision.
+    BotAnswers,
+    /// Gives a seat the initiative (rule 727.1).
+    SetInitiative {
+        seat: usize,
+    },
     /// Gives a seat rad counters (rule 729.1).
     SetRadCounters {
         seat: usize,
@@ -711,6 +720,12 @@ pub fn parse_scenario(input: &str) -> Result<Vec<ScenarioCmd>> {
 
         if let Some(v) = line.strip_prefix("the monarch: seat ") {
             cmds.push(ScenarioCmd::SetMonarch {
+                seat: v.trim().parse::<usize>()?,
+            });
+            continue;
+        }
+        if let Some(v) = line.strip_prefix("the initiative: seat ") {
+            cmds.push(ScenarioCmd::SetInitiative {
                 seat: v.trim().parse::<usize>()?,
             });
             continue;

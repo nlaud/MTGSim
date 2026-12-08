@@ -65,7 +65,7 @@ impl Game {
         let creator = self.granter_of_source(context.source_permanent());
         let granter = self.bind_granter(Some(creator), abilities).map(|g| g.group);
         for p in recipients {
-            let token_def = crate::catalog::TokenDef {
+            let mut token_def = crate::catalog::TokenDef {
                 // A token is named for its subtypes (rule 111.4).
                 name: if let Some(name) = name {
                     name.clone()
@@ -110,6 +110,9 @@ impl Game {
                 interchangeable_key: None,
                 granter,
             };
+            if name.is_none() && subtypes == &["Incubator"] && card_types == &[CardType::Artifact] {
+                make_incubator(&mut token_def);
+            }
             let ev_start = self.game_events.len();
             let before = self.battlefield_group_ids();
             if self.token_cant_enter(&token_def, p) {
@@ -347,4 +350,19 @@ impl Game {
             }
         }
     }
+}
+
+/// Gives an Incubator token its two faces (rule 111.10i): the front has no power or toughness,
+/// and the back is a 0/0 artifact creature.
+fn make_incubator(token: &mut crate::catalog::TokenDef) {
+    token.power = None;
+    token.toughness = None;
+    let mut back = token.clone();
+    back.name = "Phyrexian Token".to_string();
+    back.card_types = vec![CardType::Artifact, CardType::Creature];
+    back.subtypes = vec!["Phyrexian".to_string()];
+    back.power = Some(0);
+    back.toughness = Some(0);
+    back.abilities = Vec::new();
+    token.back = Some(Box::new(back));
 }

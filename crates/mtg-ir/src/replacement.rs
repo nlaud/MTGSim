@@ -4,6 +4,39 @@ use crate::trigger::{Condition, DamageTargetFilter, PlayerFilter, StepPattern};
 use crate::zone::ZoneKind;
 use serde::{Deserialize, Serialize};
 
+/// Characteristics chosen as a creature enters the battlefield or turns face up (rule 208.2b).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename_all = "camelCase")]
+pub struct EnterCharacteristicOption {
+    pub power: i32,
+    pub toughness: i32,
+    #[serde(default)]
+    pub colors: Vec<crate::mana::Color>,
+    #[serde(default)]
+    pub subtypes: Vec<String>,
+    #[serde(default)]
+    pub keywords: Vec<crate::keyword::KeywordId>,
+}
+
+/// Kind of open-ended choice asked via `DecisionRequest::ChooseNamed` (rules 201.4, 205.3e).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export, rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum NamedChoiceKind {
+    /// Choosing a card name (rule 201.4), optionally matching Oracle characteristics (rule 201.4a).
+    CardName {
+        #[serde(default)]
+        filter: Option<Filter>,
+    },
+    /// Choosing a creature subtype (rule 205.3e).
+    CreatureType,
+}
+
 /// What kind of choice is made as a permanent enters the battlefield (rule 614.1c).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
@@ -16,6 +49,19 @@ pub enum AsEntersChoice {
     Color,
     Opponent,
     CardType,
+    /// Choosing a creature subtype (rule 205.3e).
+    CreatureType,
+    /// Choosing a card name (rule 201.4), optionally restricted by characteristics (rule 201.4a).
+    CardName {
+        #[serde(default)]
+        filter: Option<Filter>,
+    },
+    /// Choosing one of two or more P/T and characteristic sets (rule 208.2b).
+    CharacteristicOptions {
+        options: Vec<EnterCharacteristicOption>,
+        #[serde(default)]
+        as_turned_face_up: bool,
+    },
     /// One of several words that have no rules meaning of their own, as in "choose Khans or
     /// Dragons" (rule 607.2f). The words are in the order the card lists them.
     Words {
@@ -39,7 +85,7 @@ pub enum AsEntersChoice {
 
 /// A value an object remembers from an "as this enters, choose ..." ability, which linked
 /// abilities of the same object refer to (rule 607.2d).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -52,6 +98,21 @@ pub enum ChosenValue {
     },
     CardType {
         card_type: crate::card_type::CardType,
+    },
+    /// A chosen creature subtype (rule 205.3e).
+    CreatureType {
+        creature_type: String,
+    },
+    /// A chosen card name (rule 201.4) and its interchangeable canonical key if any (rule 201.4g).
+    CardName {
+        name: String,
+        #[serde(default)]
+        interchangeable_key: Option<String>,
+    },
+    /// A chosen set of P/T and characteristics as the permanent entered or turned face up (rule 208.2b).
+    Characteristics {
+        index: usize,
+        option: EnterCharacteristicOption,
     },
     /// A seat.
     Player {
@@ -70,6 +131,41 @@ pub enum ChosenValue {
     Amount {
         amount: u32,
     },
+}
+
+impl ChosenValue {
+    /// The name that objects must share to have the chosen name: names that are
+    /// interchangeable count as one (rules 201.4g and 607.2d).
+    pub fn name_key(&self) -> Option<String> {
+        let Self::CardName {
+            name,
+            interchangeable_key,
+        } = self
+        else {
+            return None;
+        };
+        Some(
+            interchangeable_key
+                .as_deref()
+                .unwrap_or(name)
+                .to_lowercase(),
+        )
+    }
+
+    /// Whether an object with these types is of the chosen type (rules 205.3e and 607.2d).
+    pub fn is_type_of(
+        &self,
+        card_types: &[crate::card_type::CardType],
+        subtypes: &[String],
+    ) -> bool {
+        match self {
+            Self::CardType { card_type } => card_types.contains(card_type),
+            Self::CreatureType { creature_type } => subtypes.iter().any(|s| {
+                s.eq_ignore_ascii_case(creature_type) || s == crate::continuous::ALL_CREATURE_TYPES
+            }),
+            _ => false,
+        }
+    }
 }
 
 /// What happens instead of drawing a card.

@@ -96,7 +96,13 @@ impl Game {
         ) else {
             return;
         };
-        // The second card is part of the one permanent, not an object of its own.
+        // The second card is part of the one permanent, not an object of its own. Its stickers
+        // go with it (rule 123.5a).
+        let other_stickers = self
+            .exile
+            .find(back)
+            .map(|g| g.state.stickers.clone())
+            .unwrap_or_default();
         let other_commander = self
             .exile
             .groups
@@ -105,6 +111,7 @@ impl Game {
             .and_then(|g| g.state.commander);
         self.exile.groups.retain(|g| g.id != back);
         if let Some(group) = self.exile.groups.iter_mut().find(|g| g.id == front) {
+            group.state.add_stickers(other_stickers);
             group.state.melded = Some(MeldInfo {
                 other: partner_card,
                 result,
