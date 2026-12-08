@@ -1095,7 +1095,7 @@ pub enum Decision {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, ts_rs::TS)]
 #[ts(export, rename_all = "camelCase")]
 pub enum DecisionError {
-    #[error("Invalid decision: {0}")]
+    #[error("{0}")]
     InvalidDecision(String),
     #[error("Invalid replacement choice")]
     InvalidReplacementChoice,

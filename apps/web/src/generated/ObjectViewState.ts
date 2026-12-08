@@ -96,6 +96,15 @@ turnUpCost?: ManaCost,
  */
 endEffectCost?: ManaCost, 
 /**
+ * What the permanent chose, such as a color or a card name, for its other abilities
+ * (rule 607.2d).
+ */
+chosenText?: string, 
+/**
+ * The name of the card the permanent noted (rule 707.14).
+ */
+notedCardName?: string, 
+/**
  * Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
  */
 faceDownWard: boolean, 

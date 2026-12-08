@@ -67,6 +67,7 @@ import { DialogOpenContext } from './table/dialogOpen';
 import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
+import { namedChoiceStatus } from './table/namedChoice';
 import { RefusalNotice } from './table/RefusalNotice';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
 import { ClassLevelDialog } from './table/ClassLevelDialog';
@@ -255,7 +256,7 @@ function choiceText(
     case 'chooseDamageSource':
       return `${name} chooses a source of damage`;
     case 'chooseNamed':
-      return `${name} chooses a value as ${request.sourceName} enters`;
+      return `${name} ${namedChoiceStatus(request.options, request.choiceKind, request.sourceName)}`;
     case 'chooseGraveyardCards':
       return `${name} chooses cards to exile as ${request.sourceName} enters`;
     case 'chooseSticker':

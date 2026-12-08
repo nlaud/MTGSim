@@ -16,4 +16,13 @@ export type BattlefieldCharacteristics = { groupId: GroupId, cardTypes: Array<Ca
 /**
  * What ending the effect that made the permanent an Aura costs (rule 116.2c).
  */
-endEffectCost?: ManaCost, };
+endEffectCost?: ManaCost, 
+/**
+ * What the permanent chose, such as a color or a card name, for its other abilities
+ * (rule 607.2d).
+ */
+chosenText?: string, 
+/**
+ * The name of the card the permanent noted (rule 707.14).
+ */
+notedCardName?: string, };

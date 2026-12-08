@@ -2602,7 +2602,9 @@ html.vt-pov .hand-dock {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px 6px 7px;
+  justify-content: center;
+  min-width: 48px;
+  padding: 6px 12px;
   border: 1px solid var(--t-line);
   border-radius: 999px;
   background: transparent;
@@ -2610,6 +2612,11 @@ html.vt-pov .hand-dock {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* A round mana symbol sits closer to the round end of the button than text does. */
+.color-pick:has(.mana-pip) {
+  padding-left: 7px;
 }
 
 .color-pick:hover,
@@ -2858,7 +2865,9 @@ html.vt-pov .hand-dock {
   right: 4px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 2px;
+  max-width: calc(100% - 8px);
   z-index: 5;
 }
 
@@ -5067,6 +5076,18 @@ button.die-tile {
   background: #7a4f2b;
   color: #fff;
 }
+/* A chosen card name can be longer than the tile is wide: it gets two lines. */
+.badge-chosen {
+  display: -webkit-box;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  background: #46407a;
+  color: #fff;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
 .seat-tag {
   padding: 2px 6px;
   border: 1px solid var(--t-line);
@@ -5267,10 +5288,6 @@ button.die-tile {
   color: var(--t-muted);
   font-size: 11px;
   text-align: right;
-}
-
-.color-pick.named-type {
-  padding-inline: 12px;
 }
 
 .named-choice-empty {

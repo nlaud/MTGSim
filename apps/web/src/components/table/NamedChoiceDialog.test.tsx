@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { searchCards } from '../../api';
 import type { ChosenValue } from '../../generated/ChosenValue';
 import { NamedChoiceDialog } from './NamedChoiceDialog';
-import { namedChoiceTitle, namedOptionLabel } from './namedChoice';
+import { namedChoiceStatus, namedChoiceTitle, namedOptionLabel } from './namedChoice';
 
 vi.mock('../../api', () => ({
   searchCards: vi.fn(),
@@ -13,6 +13,19 @@ const COLORS: ChosenValue[] = [
   { kind: 'color', color: 'white' },
   { kind: 'color', color: 'red' },
 ];
+
+describe('namedChoiceStatus', () => {
+  it('says what the player chooses', () => {
+    expect(namedChoiceStatus(COLORS, null, 'Test Prism')).toBe('chooses a color for Test Prism');
+    expect(namedChoiceStatus([], { kind: 'creatureType' }, 'Test Seal')).toBe(
+      'chooses a creature type for Test Seal',
+    );
+    expect(namedChoiceStatus([], null, 'Test Seal')).toBe('chooses a value for Test Seal');
+    expect(namedChoiceStatus([{ kind: 'paid', paid: true }], null, 'Test Land')).toBe(
+      'decides whether to pay for Test Land',
+    );
+  });
+});
 
 describe('NamedChoiceDialog', () => {
   it('names what is asked from the first option', () => {

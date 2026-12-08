@@ -255,7 +255,7 @@ function CreatureTypeSearch({
           <button
             key={entry.index}
             type="button"
-            className="color-pick named-type"
+            className="color-pick"
             data-sound="confirm"
             onClick={() => {
               onChoose(entry.index);

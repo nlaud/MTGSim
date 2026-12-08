@@ -129,25 +129,55 @@ impl Game {
     /// Whether the object chose this word as it entered (rule 607.2f). The words come from the
     /// "choose <word> or <word>" ability printed on the object.
     pub(crate) fn chose_word(&self, state: &ObjectState, word: &str) -> bool {
+        self.chosen_word(state)
+            .is_some_and(|w| w.eq_ignore_ascii_case(word))
+    }
+
+    /// The word the object chose as it entered, if it chose between words.
+    fn chosen_word(&self, state: &ObjectState) -> Option<String> {
         let Some(ChosenValue::Word { index }) = state.chosen else {
-            return false;
+            return None;
         };
-        let Some(def) = self.get_card_def(&state.kind) else {
-            return false;
-        };
-        def.active_face(state)
+        self.get_card_def(&state.kind)?
+            .active_face(state)
             .abilities
             .iter()
             .find_map(|ability| match ability {
                 Ability::Static(sa) => match sa.replacement.as_ref().map(|r| &r.kind) {
                     Some(ReplacementKind::AsEntersChoose {
                         choice: AsEntersChoice::Words { words },
-                    }) => words.get(index),
+                    }) => words.get(index).cloned(),
                     _ => None,
                 },
                 _ => None,
             })
-            .is_some_and(|w| w.eq_ignore_ascii_case(word))
+    }
+
+    /// What the permanent chose, in the words the table shows on it. A payment and a set of
+    /// characteristics are left out: the permanent itself shows them.
+    pub(crate) fn chosen_text(&self, state: &ObjectState) -> Option<String> {
+        if state.face_down {
+            return None;
+        }
+        match state.chosen.as_ref()? {
+            ChosenValue::Color { color } => Some(format!("{color:?}")),
+            ChosenValue::CardType { card_type } => Some(format!("{card_type:?}")),
+            ChosenValue::CreatureType { creature_type } => Some(creature_type.clone()),
+            ChosenValue::CardName { name, .. } => Some(name.clone()),
+            ChosenValue::Player { seat } => Some(format!("Seat {}", seat + 1)),
+            ChosenValue::Word { .. } => self.chosen_word(state),
+            ChosenValue::Amount { amount } => Some(amount.to_string()),
+            ChosenValue::Paid { .. } | ChosenValue::Characteristics { .. } => None,
+        }
+    }
+
+    /// The name of the card the permanent noted (rule 707.14).
+    pub(crate) fn noted_card_name(&self, state: &ObjectState) -> Option<String> {
+        if state.face_down {
+            return None;
+        }
+        let def = self.catalog.get(state.noted_card.as_ref()?)?;
+        Some(def.name.clone())
     }
 
     /// The name and rules text of the "as this enters, choose" ability that asks.

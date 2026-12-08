@@ -55,6 +55,19 @@ export function namedOptionLabel(
   }
 }
 
+/** What the player does while the question is open, for the line above the pass button. */
+export function namedChoiceStatus(
+  options: readonly ChosenValue[],
+  choiceKind: NamedChoiceKind | null | undefined,
+  sourceName: string,
+): string {
+  if (options[0]?.kind === 'paid') {
+    return `decides whether to pay for ${sourceName}`;
+  }
+  const what = namedChoiceTitle(options, choiceKind).replace(/^(Choose|Make) /, '');
+  return `chooses ${what === 'a choice' ? 'a value' : what} for ${sourceName}`;
+}
+
 /** What the player is asked to choose, from the kind of choice or of the first option. */
 export function namedChoiceTitle(
   options: readonly ChosenValue[],

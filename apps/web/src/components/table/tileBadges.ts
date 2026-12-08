@@ -28,6 +28,7 @@ export interface TileBadge {
     | 'solved'
     | 'charge'
     | 'prepared'
+    | 'chosen'
     | 'flipped'
     | 'facedown'
     | 'merged';
@@ -161,6 +162,14 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       text: 'Prepared',
       title: 'Prepared: its controller may cast a copy of its prepare spell',
     });
+  }
+  if ('chosenText' in state && state.chosenText) {
+    const text = `Chosen: ${state.chosenText}`;
+    badges.push({ kind: 'chosen', text, title: text });
+  }
+  if ('notedCardName' in state && state.notedCardName) {
+    const text = `Noted: ${state.notedCardName}`;
+    badges.push({ kind: 'chosen', text, title: text });
   }
   const lore = state.counters.lore;
   if (lore !== undefined) {

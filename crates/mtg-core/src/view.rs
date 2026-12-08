@@ -115,6 +115,15 @@ pub struct ObjectViewState {
     #[serde(default)]
     #[ts(optional)]
     pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
+    /// What the permanent chose, such as a color or a card name, for its other abilities
+    /// (rule 607.2d).
+    #[serde(default)]
+    #[ts(optional)]
+    pub chosen_text: Option<String>,
+    /// The name of the card the permanent noted (rule 707.14).
+    #[serde(default)]
+    #[ts(optional)]
+    pub noted_card_name: Option<String>,
     /// Whether a face-down permanent or spell has ward {2} (rules 702.168 and 701.58).
     #[serde(default)]
     pub face_down_ward: bool,
@@ -227,6 +236,8 @@ impl GroupView {
                 prepared: g.state.prepared,
                 turn_up_cost: None,
                 end_effect_cost: None,
+                chosen_text: None,
+                noted_card_name: None,
                 face_down_ward: g.state.face_down_ward,
                 doors: Vec::new(),
                 flipped: false,
@@ -431,6 +442,15 @@ pub struct BattlefieldCharacteristics {
     #[serde(default)]
     #[ts(optional)]
     pub end_effect_cost: Option<mtg_ir::mana::ManaCost>,
+    /// What the permanent chose, such as a color or a card name, for its other abilities
+    /// (rule 607.2d).
+    #[serde(default)]
+    #[ts(optional)]
+    pub chosen_text: Option<String>,
+    /// The name of the card the permanent noted (rule 707.14).
+    #[serde(default)]
+    #[ts(optional)]
+    pub noted_card_name: Option<String>,
 }
 
 /// Full game view exposing all information (omniscient / server / debug view).
@@ -561,6 +581,8 @@ impl Game {
                     self.show_face_down_to_controller(g, viewer_seat, &mut view);
                     self.show_doors(g, &mut view);
                     view.state.end_effect_cost = self.end_effect_cost(g);
+                    view.state.chosen_text = self.chosen_text(&g.state);
+                    view.state.noted_card_name = self.noted_card_name(&g.state);
                     self.show_flipped(g, &mut view);
                     view
                 })
@@ -705,6 +727,8 @@ impl Game {
                         abilities: c.abilities,
                         trace: c.trace,
                         end_effect_cost: self.end_effect_cost(g),
+                        chosen_text: self.chosen_text(&g.state),
+                        noted_card_name: self.noted_card_name(&g.state),
                     }
                 })
                 .collect(),

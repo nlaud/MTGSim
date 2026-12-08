@@ -18,7 +18,12 @@ test.beforeAll(async ({ request }) => {
   await seedDeck(
     request,
     DECK,
-    ['10 Synthetic Censor', '10 Synthetic Kinship', '20 Synthetic Forest'].join('\n'),
+    [
+      '10 Synthetic Censor',
+      '10 Synthetic Kinship',
+      '10 Synthetic Shapeling',
+      '10 Synthetic Forest',
+    ].join('\n'),
   );
 });
 
@@ -67,9 +72,15 @@ test('a card name is searched in the card database, and an invented name is refu
   await takeScreenshot(page, 'named-search-suggestions.png');
   await suggestion.click();
   await expect(dialog).toBeHidden();
-  await expect(
-    page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Censor' }),
-  ).toBeVisible({ timeout: 10000 });
+  const censor = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Censor' });
+  await expect(censor).toBeVisible({ timeout: 10000 });
+  // The whole table can read the chosen name on the permanent, within its tile.
+  const badge = censor.locator('.badge-chosen');
+  await expect(badge).toHaveText('Chosen: Synthetic Ghoul');
+  const tileBox = await censor.boundingBox();
+  const badgeBox = await badge.boundingBox();
+  expect(badgeBox?.x).toBeGreaterThanOrEqual(tileBox?.x ?? Infinity);
+  await takeScreenshot(page, 'chosen-badge-name.png');
 });
 
 test('a creature type is found by typing part of it', async ({ page }) => {
@@ -90,4 +101,29 @@ test('a creature type is found by typing part of it', async ({ page }) => {
   await expect(
     page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Kinship' }),
   ).toBeVisible({ timeout: 10000 });
+});
+
+test('a creature choosing characteristics on entry updates its power and toughness', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const dialog = await castAndWaitForChoice(page, CARD.shapeling, 'Synthetic Shapeling');
+  await expect(dialog).toContainText('Choose characteristics');
+  await expect(dialog.getByRole('button', { name: '3/3' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '1/5' })).toBeVisible();
+  // The text sits in the middle of its button.
+  const offset = await dialog.getByRole('button', { name: '3/3' }).evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const text = range.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    return text.left + text.width / 2 - (box.left + box.width / 2);
+  });
+  expect(Math.abs(offset)).toBeLessThan(0.6);
+  await takeScreenshot(page, 'named-characteristics.png');
+  await dialog.getByRole('button', { name: '1/5' }).click();
+  await expect(dialog).toBeHidden();
+  const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Shapeling' });
+  await expect(tile).toBeVisible({ timeout: 10000 });
+  await expect(tile.locator('.pt')).toHaveText('1/5');
 });

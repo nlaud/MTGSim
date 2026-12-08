@@ -431,6 +431,14 @@ Synthetic Vault -> Synthetic Sump: You gain 3 life.
 Synthetic Sump: You gain 4 life.",
             serde_json::json!({}),
         ),
+        card(
+            474,
+            "Synthetic Shapeling",
+            "{0}",
+            "Creature - Shapeshifter",
+            "As Synthetic Shapeling enters, choose 3/3 or 1/5.",
+            serde_json::json!({ "power": "0", "toughness": "0", "color_identity": [] }),
+        ),
         // Puts a creature onto the battlefield attacking, which its controller aims (rule 508.4).
         card(
             122,

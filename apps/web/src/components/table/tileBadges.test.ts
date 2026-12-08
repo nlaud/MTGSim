@@ -110,6 +110,18 @@ describe('Case, station and preparation badges', () => {
     expect(badges.map((b) => [b.kind, b.text])).toEqual([['prepared', 'Prepared']]);
   });
 
+  it('shows what a permanent chose and the card it noted', () => {
+    const badges = tileBadges(
+      makeGroupView(1, {
+        state: makeObjectViewState({ chosenText: 'Blue', notedCardName: 'Test Bear' }),
+      }),
+    );
+    expect(badges.map((b) => [b.kind, b.text])).toEqual([
+      ['chosen', 'Chosen: Blue'],
+      ['chosen', 'Noted: Test Bear'],
+    ]);
+  });
+
   it('shows charge counters against the last station symbol', () => {
     const symbol = (min: number): Ability => ({
       static: {
