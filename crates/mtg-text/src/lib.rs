@@ -1686,6 +1686,7 @@ fn parse_dungeon_rooms(text: &str) -> Result<Vec<mtg_ir::DungeonRoom>, ParseErro
             name: name.clone(),
             exits,
             effects,
+            text: effect.clone(),
         });
     }
     Ok(rooms)

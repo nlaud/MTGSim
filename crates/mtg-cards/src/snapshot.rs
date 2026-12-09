@@ -6,8 +6,9 @@ use crate::support::SupportStatus;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
-/// The fields that hold a card name or a text. A meld card names its partner and the result.
-const NAME_KEYS: [&str; 4] = ["name", "description", "partner", "into"];
+/// The fields that hold a card name or a text. A meld card names its partner and the result,
+/// and a dungeon room holds the words of its ability.
+const NAME_KEYS: [&str; 5] = ["name", "description", "partner", "into", "text"];
 
 /// Empties every name and description in the tree, at any depth.
 fn strip_names(value: &mut serde_json::Value) {

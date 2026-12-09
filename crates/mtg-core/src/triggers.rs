@@ -3002,8 +3002,7 @@ impl Game {
                     .and_then(|id| self.catalog.get(id))
             });
         let wanted = mtg_ir::Ability::Triggered(pt.ability.clone());
-        self.ability_rules_text(source, &wanted)
-            .unwrap_or_else(|| crate::ability_text::describe_ability(&wanted))
+        self.source_ability_text(pt.source_group_id, source, Some(pt.ability_index), &wanted)
     }
 
     /// Puts all waiting pending triggers on the stack in APNAP order (rule 603.3b).

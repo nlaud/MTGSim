@@ -47,6 +47,9 @@ pub struct DungeonRoom {
     pub name: String,
     pub exits: Vec<usize>,
     pub effects: Vec<Effect>,
+    /// The words of the room's ability, as the card prints them.
+    #[serde(default)]
+    pub text: String,
 }
 
 impl CardFace {

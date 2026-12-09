@@ -167,6 +167,8 @@ export function StackPanel({
               sourceInfo?.printingId ?? sourceCard?.defaultPrintingId ?? info.printingId;
             const artFace = sourceInfo?.printingId ? (sourceInfo.faceIndex ?? 0) : 0;
             const artUrl = printingId ? cardImageUrl(printingId, artFace, 'art') : null;
+            // An ability that a rule creates, such as the one of the monarch, has no card to show.
+            const hasCard = !abilityData || sourceCard != null || sourcePermanent !== undefined;
             const hasMultiple = group.qty !== '1';
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
             const effectSummary = abilityData
@@ -180,7 +182,9 @@ export function StackPanel({
             return (
               <div
                 key={group.id}
-                className={targetable ? 'stk target-legal' : 'stk'}
+                className={['stk', targetable && 'target-legal', !hasCard && 'stk-no-art']
+                  .filter(Boolean)
+                  .join(' ')}
                 data-stack-group-id={group.id.toString()}
                 data-kind={kindKey(group.state.kind)}
                 role={targetable ? 'button' : undefined}
@@ -210,7 +214,7 @@ export function StackPanel({
                 {artUrl ? (
                   <img src={artUrl} alt={displayName} />
                 ) : (
-                  <div className="stk-ph">{displayName.slice(0, 2)}</div>
+                  hasCard && <div className="stk-ph">{displayName.slice(0, 2)}</div>
                 )}
                 <div className="stk-content">
                   <div className="stk-head-row">

@@ -1073,6 +1073,19 @@ pub fn execute_step(game: &mut Game, cmd: &ScenarioCmd) -> Result<()> {
                 ));
             }
         }
+        ScenarioCmd::ExpectAbilityText { name, text } => {
+            let shown: Vec<String> = game
+                .ability_texts()
+                .into_iter()
+                .filter(|entry| game.group_name(entry.group_id) == *name)
+                .map(|entry| entry.text)
+                .collect();
+            if !shown.contains(&text) {
+                return Err(anyhow!(
+                    "The abilities of {name:?} show {shown:?}, expected {text:?}"
+                ));
+            }
+        }
         ScenarioCmd::ExpectStackText { source, text } => {
             let shown: Vec<(String, String)> = game
                 .full_view()
@@ -3350,10 +3363,7 @@ pub fn dump_board_state(game: &Game) -> String {
                     .map(|d| d.face.name.clone())
                     .unwrap_or_else(|| cid.clone()),
                 ObjectKind::Token(t) => t.name.clone(),
-                ObjectKind::Ability(ab) => format!(
-                    "Ability of {}",
-                    ab.source_card_id.as_deref().unwrap_or("unknown")
-                ),
+                ObjectKind::Ability(_) => format!("Ability of {}", game.object_name(&r.state)),
             };
             out.push_str(&format!(
                 "  - {} x{} (controller seat {})\n",

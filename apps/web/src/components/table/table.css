@@ -1024,6 +1024,11 @@
   background: var(--t-bg);
 }
 
+/* An ability with no card, such as the one of the monarch, has no art in front. */
+.stk.stk-no-art {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .stk img {
   width: 44px;
   height: 33px;
@@ -4915,6 +4920,89 @@ button.dungeon-room.pickable:focus-visible {
   box-shadow:
     0 0 0 4cqw rgb(0 0 0 / 70%),
     0 0 14cqw rgb(245 179 1 / 90%);
+}
+
+/*
+ * The printed dungeon card. Each room is a box over the printed room: the room of the venture
+ * marker has a gold edge, and the rooms the player may move into glow like any legal target.
+ */
+.dungeon-face.printed {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4.6cqw;
+  background: #121212;
+}
+
+.dungeon-face-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.dungeon-spot {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1cqw;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.dungeon-spot.current {
+  box-shadow:
+    inset 0 0 0 0.8cqw #f5b301,
+    0 0 2.4cqw rgb(245 179 1 / 70%);
+}
+
+.dungeon-spot.unsupported {
+  background: rgb(60 30 20 / 18%);
+}
+
+/* A room whose ability does nothing yet has a red mark in its corner, clear of the printed text. */
+.dungeon-spot-gap {
+  position: absolute;
+  top: 0.7cqw;
+  left: 0.7cqw;
+  display: grid;
+  place-items: center;
+  width: 3cqw;
+  height: 3cqw;
+  border-radius: 50%;
+  background: #b42318;
+  box-shadow: 0 0 0 0.4cqw rgb(255 255 255 / 80%);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 2.2cqw;
+  font-weight: 700;
+  line-height: 1;
+}
+
+button.dungeon-spot.pickable {
+  box-shadow:
+    inset 0 0 0 0.8cqw #22c55e,
+    0 0 3cqw rgb(34 197 94 / 70%);
+  background: rgb(34 197 94 / 12%);
+  cursor: pointer;
+}
+
+button.dungeon-spot.pickable:hover,
+button.dungeon-spot.pickable:focus-visible {
+  outline: none;
+  background: rgb(34 197 94 / 30%);
+}
+
+/* The small copy shows only the marker, large in the middle of its room. */
+.dungeon-face.printed.mini {
+  border-radius: 8cqw;
+}
+
+.dungeon-face.printed.mini .dungeon-spot.current {
+  box-shadow: none;
 }
 
 .seat-dungeon {

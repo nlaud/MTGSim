@@ -136,4 +136,49 @@ describe('StackPanel', () => {
       '{T}: Test Bear does a thing.',
     );
   });
+
+  it('shows no art in front of an ability that a rule creates', () => {
+    const ability: Group = {
+      id: 4,
+      qty: '1',
+      pinned: false,
+      state: makeObjectState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 999,
+            sourceCardId: null,
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'triggered',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+      }),
+    };
+    const { container } = render(
+      <StackPanel
+        stack={[ability]}
+        texts={[
+          {
+            groupId: 4,
+            sourceName: 'The monarch',
+            text: 'The monarch draws a card as their end step begins.',
+          },
+        ]}
+        cardCache={{}}
+        playerNames={['A', 'B']}
+      />,
+    );
+    const entry = container.querySelector('.stk');
+    expect(entry).toHaveClass('stk-no-art');
+    expect(entry?.querySelector('img, .stk-ph')).toBeNull();
+    expect(entry?.querySelector('b')).toHaveTextContent('The monarch');
+  });
 });

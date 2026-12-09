@@ -241,6 +241,8 @@ static RE_QUESTION_SAYS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the question from\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
 static RE_STACK_SAYS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the stack entry from\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
+static RE_ABILITY_SAYS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^an ability of\s+"([^"]+)"\s+says:\s*(.+)$"#).unwrap());
 static RE_GAME_OVER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"^the game is over(?:\s+and\s+seat\s+(\d+)\s+won)?$"#).unwrap());
 
@@ -871,6 +873,12 @@ fn parse_then_sentence(rest: &str) -> Result<Option<ScenarioCmd>> {
         return Ok(Some(ScenarioCmd::ExpectLegalTargets {
             slot: caps[1].parse()?,
             targets: parse_target_list(&caps[2])?,
+        }));
+    }
+    if let Some(caps) = RE_ABILITY_SAYS.captures(rest) {
+        return Ok(Some(ScenarioCmd::ExpectAbilityText {
+            name: caps[1].to_string(),
+            text: caps[2].trim().to_string(),
         }));
     }
     if let Some(caps) = RE_STACK_SAYS.captures(rest) {

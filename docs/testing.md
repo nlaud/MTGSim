@@ -168,6 +168,7 @@ In `blocks`, the attacker comes first and the blocker second.
 - `then the legal targets for target 1 are seat 1, seat 2 "Test Bear"`
 - `then the question from "Test Zap" says: <rules text of the spell>`
 - `then the stack entry from "Rad counters" says: <what the ability on the stack says>`
+- `then an ability of "Test Bear" says: <the text of one of its activated abilities>`
 - `then the question cannot be cancelled`
 - `then seat 2 log says: Seat 1 casts Test Bolt`
 - `then seat 2 log never says: Test Morpher`

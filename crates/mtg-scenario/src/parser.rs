@@ -281,6 +281,11 @@ pub enum ScenarioCmd {
         source: String,
         text: String,
     },
+    /// One of the activated abilities of a permanent with this name shows this rules text.
+    ExpectAbilityText {
+        name: String,
+        text: String,
+    },
     /// The engine must refuse to cancel the pending question: it is a mandatory choice.
     ExpectCancelRefused,
     /// The game does not offer the seat to turn this permanent face up now (rule 116.2b).

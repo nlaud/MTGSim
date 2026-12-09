@@ -17,6 +17,7 @@ import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatCounterBadges } from './SeatCounterBadges';
 import { SeatMenu } from './SeatMenu';
 import { SeatDungeon } from './DungeonCard';
+import { dungeonArt } from './dungeonArt';
 import { roomTexts } from './dungeonRooms';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import type { BoardPick } from './boardPick';
@@ -312,18 +313,21 @@ export function SeatBattlefield({
   const dungeonCards = dungeons
     .filter((d) => d.owner === seatIndex)
     .map((d) => {
-      const texts = roomTexts(d, cardCache[d.cardId]?.oracleText);
+      const card = cardCache[d.cardId];
+      const texts = roomTexts(d, card?.oracleText);
+      const art = dungeonArt(card, d.rooms.length);
       return (
         <SeatDungeon
           key={d.group}
           dungeon={d}
           texts={texts}
+          art={art}
           choice={roomChoice}
           onChooseRoom={(room) => {
             onChooseRoom?.(room);
           }}
           onHover={(view, rect) => {
-            onHoverDungeon?.({ view, texts }, rect);
+            onHoverDungeon?.({ view, texts, art }, rect);
           }}
           onLeave={onLeaveCard}
         />

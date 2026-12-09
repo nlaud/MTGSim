@@ -9,6 +9,7 @@ import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
 import type { DungeonView } from '../../generated/DungeonView';
+import type { DungeonArt } from './dungeonArt';
 import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
 import { formatManaCost } from './manaCost';
@@ -286,7 +287,7 @@ export interface ZoomState {
   permanent?: GroupView | Group | undefined;
   /** The card is in the hand, so the zoom shows above the open hand. */
   fromHand?: boolean | undefined;
-  /** A dungeon card, drawn with its rooms and the venture marker instead of an image. */
+  /** A dungeon card, with the venture marker on its room. */
   dungeon?: DungeonZoom | undefined;
 }
 
@@ -294,6 +295,8 @@ export interface ZoomState {
 export interface DungeonZoom {
   view: DungeonView;
   texts: (string | null)[];
+  /** The printed card, when the dungeon has one. */
+  art: DungeonArt | null;
 }
 
 /** Called when the pointer is on a card that can be zoomed. */

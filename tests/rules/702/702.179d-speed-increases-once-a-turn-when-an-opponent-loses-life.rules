@@ -26,7 +26,7 @@ test "the ability says what it does on the stack"
     and seat 1 pays automatically
     and seat 1 passes
     and seat 2 passes
-    then the stack entry from "Speed" says: Whenever one or more opponents lose life, your speed increases by 1.
+    then the stack entry from "Speed" says: An opponent lost life during this turn, so the active player's speed goes up by 1. This happens only once each turn.
 
 test "the speed increases only once in a turn"
     given seat 1 battlefield: Test Racer x1, Test Mountain x2

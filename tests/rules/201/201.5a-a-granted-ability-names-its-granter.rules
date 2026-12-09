@@ -15,6 +15,8 @@ card "Test Forge" {0} Artifact: {0}: Create a 1/1 colorless Construct creature t
 card "Test Mirror" {0} Sorcery: Create a token that's a copy of target creature, except it has haste.
 card "Test Echo" {0} Artifact: {T}: Copy target activated ability.
 card "Test Font" {0} Artifact: {0}: Target creature gains "Sacrifice this creature: Put a +1/+1 counter on Test Font" until end of turn.
+card "Test Shuriken" {1} Artifact - Equipment: Equipped creature has "{1}, {T}, Sacrifice Test Shuriken: Test Shuriken deals 2 damage to any target."\nEquip {1}
+card "Test Plains" Land - Plains
 
 test "the name means the granter of this ability and not the other object with the same name"
     given seat 1 battlefield: Test Cub x1, Test Pup x1
@@ -149,3 +151,11 @@ test "a copy of the granted ability means the same object"
     and all pass
     then seat 1 Test Font has 2 +1/+1 counters
     and seat 2 Test Font has 0 +1/+1 counters
+
+test "the text of a granted ability names its granter, not the creature that has it"
+    given seat 1 battlefield: Test Plains x2, Test Cub x1, Test Shuriken x1
+    given turn 1 main1, seat 1
+    when seat 1 activates Test Shuriken ability 1 targeting seat 1 "Test Cub"
+    and seat 1 pays automatically
+    and all pass
+    then an ability of "Test Cub" says: {1}, {T}, Sacrifice Test Shuriken: Test Shuriken deals 2 damage to any target.

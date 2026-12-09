@@ -136,7 +136,11 @@ export function CardZoom({ zoomState, fieldRef, onDismiss, onInspectWhy }: CardZ
   return (
     <div className="zoom-wrap" style={style} data-seat={zoomState.seat} data-notes={notesSide}>
       {zoomState.dungeon && (
-        <DungeonFace dungeon={zoomState.dungeon.view} texts={zoomState.dungeon.texts} />
+        <DungeonFace
+          dungeon={zoomState.dungeon.view}
+          texts={zoomState.dungeon.texts}
+          art={zoomState.dungeon.art}
+        />
       )}
       {zoomState.srcs.map((src, index) => (
         <img

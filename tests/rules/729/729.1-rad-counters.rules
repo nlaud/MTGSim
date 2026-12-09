@@ -71,4 +71,4 @@ test "the rad counter ability on the stack names rad counters and says what it d
     given turn 1 draw, seat 1
     when seat 1 passes priority
     and seat 2 passes priority
-    then the stack entry from "Rad counters" says: At the beginning of your precombat main phase, mill a card for each rad counter, then lose 1 life and take off a rad counter for each nonland card milled.
+    then the stack entry from "Rad counters" says: The active player mills one card for each of their rad counters. For each nonland card milled, they lose 1 life and one rad counter.

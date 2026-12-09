@@ -54,6 +54,8 @@ Each keyword receives subrule tests, IR representations, dedicated engine logic,
 Wave 2 also adds an exile pile for each player to the table, because many keywords use exile (suspend, foretell, plot).
 Abilities that are activated from the hand become possible.
 The four rooms of the Undercity that do nothing yet get their effects.
+Wave 2 also adds the actions that look into a library: searching a library, looking at or revealing the top cards of a library, and choosing among those cards.
+Many keywords and dungeon rooms use them, and the table gets a dialog for each of them.
 Keyword logic lives in `crates/mtg-core/src/keywords/<name>.rs` and `crates/mtg-core/src/actions/<name>.rs`.
 
 ### Wave 3: Card Coverage

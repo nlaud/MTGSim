@@ -22,6 +22,45 @@ pub const INITIATIVE_SOURCE: GroupId = GroupId(u64::MAX - 3);
 /// The stand-in source of the inherent triggered ability of speed (rule 702.179d).
 pub const SPEED_SOURCE: GroupId = GroupId(u64::MAX - 4);
 
+/// What an inherent triggered ability does, in words of its own, since no card prints it. Each
+/// one names the players by their part in the game, as every player reads the same words.
+pub(crate) fn inherent_trigger_text(
+    source: GroupId,
+    ability: &TriggeredAbility,
+) -> Option<&'static str> {
+    let on_damage = matches!(
+        ability.trigger,
+        Trigger::Event {
+            event: mtg_ir::trigger::EventPattern::DealsDamage { .. },
+            ..
+        }
+    );
+    let text = if source == MONARCH_SOURCE {
+        if on_damage {
+            "A creature dealt combat damage to the monarch, so its controller becomes the monarch."
+        } else {
+            "The monarch draws a card as their end step begins."
+        }
+    } else if source == RAD_SOURCE {
+        "The active player mills one card for each of their rad counters. For each nonland card milled, they lose 1 life and one rad counter."
+    } else if source == INITIATIVE_SOURCE {
+        match &ability.trigger {
+            _ if on_damage => {
+                "A creature dealt combat damage to the player with the initiative, so its controller takes the initiative."
+            }
+            Trigger::Phase { .. } => {
+                "The player with the initiative ventures into Undercity as their upkeep begins."
+            }
+            _ => "The player who took the initiative ventures into Undercity.",
+        }
+    } else if source == SPEED_SOURCE {
+        "An opponent lost life during this turn, so the active player's speed goes up by 1. This happens only once each turn."
+    } else {
+        return None;
+    };
+    Some(text)
+}
+
 impl Game {
     /// The player who is the monarch, if there is one (rule 726.1).
     pub fn monarch_seat(&self) -> Option<usize> {

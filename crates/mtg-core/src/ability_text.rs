@@ -52,13 +52,16 @@ impl Game {
                     if text.is_empty() {
                         continue;
                     }
+                    // A granted ability names the card that grants it (rule 201.5a): that is the
+                    // card whose text this is, while "~" means the object that has the ability.
+                    let named = |line: &str| line.replace("~granter", &face.name);
                     if ability == wanted {
-                        return Some(text.clone());
+                        return Some(named(text));
                     }
                     let holds_it = !nested.is_empty()
                         && serde_json::to_string(ability).is_ok_and(|json| json.contains(&nested));
                     if holds_it && let Some(part) = held_ability_text(text) {
-                        return Some(part);
+                        return Some(named(&part));
                     }
                 }
             }
@@ -284,8 +287,12 @@ impl Game {
                     .as_ref()
                     .map(|ability| {
                         chosen_mode_text(ability, &ab.chosen_modes).unwrap_or_else(|| {
-                            self.ability_rules_text(source, ability)
-                                .unwrap_or_else(|| describe_ability(ability))
+                            self.source_ability_text(
+                                ab.source_group_id,
+                                source,
+                                ab.ability_index,
+                                ability,
+                            )
                         })
                     })
                     .unwrap_or_default();
@@ -294,6 +301,52 @@ impl Game {
             ObjectKind::Token(_) => Asker::default(),
         }
     }
+}
+
+impl Game {
+    /// The words that say what an ability from a source does, on the stack or on its way there:
+    /// the hand-written text of an ability that a rule creates, the text of the dungeon room the
+    /// venture marker moved into, or the card's line of rules text. An ability with none of these
+    /// is described from the ability itself.
+    pub(crate) fn source_ability_text(
+        &self,
+        source_group: crate::object::GroupId,
+        source: Option<CardDef>,
+        ability_index: Option<usize>,
+        ability: &Ability,
+    ) -> String {
+        if let Ability::Triggered(trigger) = ability
+            && let Some(text) = crate::monarch::inherent_trigger_text(source_group, trigger)
+        {
+            return text.to_string();
+        }
+        if let Some(text) = source
+            .as_ref()
+            .and_then(|def| room_text(&def.face, ability_index, ability))
+        {
+            return text;
+        }
+        self.ability_rules_text(source, ability)
+            .unwrap_or_else(|| describe_ability(ability))
+    }
+}
+
+/// The text of the dungeon room whose ability this is (rule 309.4c): the room's name and the
+/// words of its ability, such as "Archives: Draw a card."
+fn room_text(face: &CardFace, room: Option<usize>, ability: &Ability) -> Option<String> {
+    let Ability::Triggered(trigger) = ability else {
+        return None;
+    };
+    let room = face.rooms.get(room?)?;
+    if room.effects != trigger.effects {
+        return None;
+    }
+    let words = if room.text.is_empty() {
+        describe_ability(&Ability::Spell(room.effects.clone()))
+    } else {
+        room.text.clone()
+    };
+    Some(format!("{}: {words}", room.name))
 }
 
 /// What an ability that no card prints does, in words made from the ability itself: an ability

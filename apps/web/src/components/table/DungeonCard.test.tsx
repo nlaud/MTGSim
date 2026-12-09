@@ -183,3 +183,63 @@ describe('DungeonChoiceDialog', () => {
     expect(onAnswer).toHaveBeenCalledWith('b');
   });
 });
+
+describe('the printed dungeon card', () => {
+  const art = {
+    printingId: 'crypt-printing',
+    boxes: [
+      [10, 15, 90, 30],
+      [10, 32, 49, 60],
+      [51, 32, 90, 60],
+      [10, 62, 90, 88],
+    ] as const,
+  };
+
+  it('shows the card image with the marker on the box of its room', () => {
+    const { container } = render(
+      <SeatDungeon
+        dungeon={{ ...dungeon, room: 2 }}
+        art={art}
+        choice={null}
+        onChooseRoom={vi.fn()}
+      />,
+    );
+    const badge = container.querySelector('.dungeon-badge');
+    expect(badge?.querySelector('img')?.getAttribute('src')).toContain(
+      '/api/images/crypt-printing/0/grid',
+    );
+    const current = badge?.querySelector('.dungeon-spot.current');
+    expect(current).toHaveAttribute('data-room', '2');
+    expect(current?.querySelector('.dungeon-marker')).not.toBeNull();
+    expect(current).toHaveStyle({ left: '51%', top: '32%' });
+  });
+
+  it('lights up the rooms the player may move into as buttons on the card', () => {
+    const onChooseRoom = vi.fn();
+    render(
+      <SeatDungeon
+        dungeon={dungeon}
+        texts={['You gain 1 life.', 'You gain 2 life.', 'You gain 3 life.', null]}
+        art={art}
+        choice={{ dungeon: 7, options: [1, 2] }}
+        onChooseRoom={onChooseRoom}
+      />,
+    );
+    const card = screen.getByRole('group', { name: 'Test Crypt' });
+    expect(within(card).getByRole('img', { name: 'Test Crypt' })).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Test Vault: You gain 3 life.' }));
+    expect(onChooseRoom).toHaveBeenCalledWith(2);
+    expect(within(card).queryByRole('button', { name: /Test Pit/ })).toBeNull();
+  });
+
+  it('draws the card from its rooms when the image does not load', () => {
+    const { container } = render(
+      <SeatDungeon dungeon={dungeon} art={art} choice={null} onChooseRoom={vi.fn()} />,
+    );
+    const img = container.querySelector('.dungeon-badge img');
+    expect(img).not.toBeNull();
+    if (img) fireEvent.error(img);
+    expect(container.querySelector('.dungeon-badge img')).toBeNull();
+    expect(container.querySelector('.dungeon-badge .dungeon-room.current')).not.toBeNull();
+  });
+});

@@ -5,4 +5,8 @@ import type { Effect } from "./Effect";
  * A room of a dungeon card (rule 309.4): its name, the rooms its arrows point to and the
  * effects of its room ability.
  */
-export type DungeonRoom = { name: string, exits: Array<number>, effects: Array<Effect>, };
+export type DungeonRoom = { name: string, exits: Array<number>, effects: Array<Effect>, 
+/**
+ * The words of the room's ability, as the card prints them.
+ */
+text: string, };

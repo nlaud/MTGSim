@@ -361,7 +361,7 @@ fn render_player(p: &PlayerRef) -> String {
 
 fn render_player_filter(p: &PlayerFilter) -> String {
     match p {
-        PlayerFilter::You => String::new(),
+        PlayerFilter::You => "you".into(),
         PlayerFilter::Opponent => "an opponent".into(),
         PlayerFilter::Any => "a player".into(),
         PlayerFilter::Defending => "defending player".into(),
