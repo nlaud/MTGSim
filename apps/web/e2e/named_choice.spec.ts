@@ -59,7 +59,6 @@ test('a permanent that chooses a color as it enters asks for it, and its mana ab
   await expect(prism.locator('.badge-chosen')).toHaveText('Chosen: Red');
   await takeScreenshot(page, 'chosen-badge-color.png');
   await prism.click();
-  await page.locator('.ability-menu .ability-item', { hasText: 'Mana' }).click();
   await expect(page.locator('.mana-pool-display .mana-r')).toHaveText('1R', { timeout: 10000 });
 });
 

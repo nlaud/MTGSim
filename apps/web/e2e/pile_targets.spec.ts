@@ -66,8 +66,8 @@ test('two targets of one kind can be two lands of one pile', async ({ page }) =>
   await expect(walker).toBeVisible({ timeout: 10000 });
 
   // +1: Untap two target lands. Both targets come from the one pile of Forests.
+  // Its one loyalty ability starts at the click.
   await walker.click();
-  await page.locator('.ability-menu .ability-item', { hasText: '[+1]' }).click();
   await expect(page.locator('.pass-status')).toHaveText(/Choose target/);
   const forestTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Forest' });
   await forestTile.first().click();

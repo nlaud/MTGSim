@@ -6,45 +6,74 @@ import { moveKey } from './handOrder';
 const DRAG_THRESHOLD_PX = 5;
 /** How long the other cards take to slide into their new places. */
 const SLIDE_MS = 150;
+/** How far above the open hand the pointer must be for the card to count as out of it. */
+const OUT_MARGIN_PX = 8;
+/**
+ * How long a card let go of outside the hand waits there for the game to take it. A card the
+ * game does not take, such as one that asks a question first, goes back to its place.
+ */
+const DROPPED_MS = 500;
 
 interface DragState {
   key: string;
   /** The order while dragging. It becomes the hand order on release. */
   draft: string[];
+  /** Whether the card is out of the hand, where letting go of it plays it. */
+  out: boolean;
 }
 
 interface PressState {
   key: string;
   startX: number;
   startY: number;
-  /** Distance from the card's left edge to the pointer when the press started. */
+  /** Distance from the card's top left corner to the pointer when the press started. */
   grabX: number;
+  grabY: number;
+  /** The top of the open hand. Above it the card is out of the hand. */
+  handTop: number;
+}
+
+interface HandDragOptions {
+  /** The cards, one key per card. Null turns dragging off. */
+  order: string[] | null;
+  /** The player dragged the cards into a new order. Without it the cards keep their places. */
+  onReorder?: ((order: string[]) => void) | undefined;
+  onDragStart: () => void;
+  /** The player let go of a card outside the hand: the same as a click on it. */
+  onDropOut: (key: string, timeStamp: number) => void;
+}
+
+/** The top of the hand that holds `card` when it is open, also while it still opens. */
+function openHandTop(card: HTMLElement): number {
+  const wrapper = card.closest<HTMLElement>('.hand-wrapper');
+  const dock = wrapper?.parentElement;
+  return wrapper && dock ? dock.getBoundingClientRect().bottom - wrapper.offsetHeight : 0;
 }
 
 /**
- * Drag to rearrange the cards of a hand.
+ * Drag to rearrange the cards of a hand, or to play one.
  *
  * A press becomes a drag after a few pixels of movement, so a plain click still plays
  * a card. While dragging, the card follows the pointer and the other cards slide aside
- * to show where it will land. Escape cancels. Alt+Left and Alt+Right move a focused card.
+ * to show where it will land. A card dragged up out of the hand is played where it is let go,
+ * as in MTG Arena; the hand folds meanwhile so the table shows. Escape cancels. Alt+Left and Alt+Right move a focused card.
  *
  * The pointer is followed on the window, not through pointer capture: the live reorder
  * moves the dragged card's element, and moving an element drops its capture.
  */
-export function useHandDrag(
-  order: string[] | null,
-  onReorder: (order: string[]) => void,
-  onDragStart: () => void,
-) {
+export function useHandDrag({ order, onReorder, onDragStart, onDropOut }: HandDragOptions) {
   const [drag, setDragState] = useState<DragState | null>(null);
   // Window handlers outlive a render, so they read everything through refs.
   const dragRef = useRef<DragState | null>(null);
   const orderRef = useRef(order);
   const onReorderRef = useRef(onReorder);
   const onDragStartRef = useRef(onDragStart);
+  const onDropOutRef = useRef(onDropOut);
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const press = useRef<PressState | null>(null);
-  const pointerX = useRef(0);
+  const pointer = useRef({ x: 0, y: 0 });
+  // The hand cuts off what leaves it, so a card out of the hand shows as a copy over the table.
+  const ghost = useRef<HTMLElement | null>(null);
   const suppressClick = useRef(false);
   // Where each card showed on screen just before a reorder, mid-slide included.
   const firstLefts = useRef<Map<string, number> | null>(null);
@@ -69,6 +98,31 @@ export function useHandDrag(
       : el.offsetLeft;
   };
 
+  /** Where a card sits in the layout from top to bottom. The hand does not scroll that way. */
+  const layoutTop = (el: HTMLElement) =>
+    (el.offsetParent?.getBoundingClientRect().top ?? 0) + el.offsetTop;
+
+  const removeGhost = () => {
+    ghost.current?.remove();
+    ghost.current = null;
+  };
+
+  /** Shows the copy of a card out of the hand at the pointer. */
+  const placeGhost = (el: HTMLElement, x: number, y: number) => {
+    if (!ghost.current) {
+      const copy = el.cloneNode(true) as HTMLElement;
+      for (const name of ['data-group-id', 'data-card-key', 'data-kind', 'role', 'tabindex']) {
+        copy.removeAttribute(name);
+      }
+      copy.className = 'hand-card hand-drag-ghost';
+      copy.setAttribute('aria-hidden', 'true');
+      const dock = el.closest('.hand-wrapper')?.parentElement;
+      (dock?.parentElement ?? document.body).appendChild(copy);
+      ghost.current = copy;
+    }
+    ghost.current.style.transform = `translate(${x.toString()}px, ${y.toString()}px) scale(1.06)`;
+  };
+
   const setDrag = (next: DragState | null) => {
     dragRef.current = next;
     setDragState(next);
@@ -80,11 +134,21 @@ export function useHandDrag(
     if (!el || !press.current) {
       return;
     }
-    const dx = pointerX.current - press.current.grabX - layoutLeft(el);
+    const x = pointer.current.x - press.current.grabX;
+    const y = pointer.current.y - press.current.grabY;
+    const dx = x - layoutLeft(el);
+    if (dragRef.current?.out) {
+      placeGhost(el, x, y);
+      // The card itself goes along, so it flies on from there when the game takes it.
+      const dy = y - layoutTop(el);
+      el.style.transform = `translate(${dx.toString()}px, ${dy.toString()}px) scale(1.06)`;
+      return;
+    }
+    removeGhost();
     el.style.transform = `translate(${dx.toString()}px, -10px) scale(1.06)`;
   };
 
-  const endDrag = (commit: boolean) => {
+  const endDrag = (commit: boolean, timeStamp = 0) => {
     stopListening.current?.();
     stopListening.current = null;
     const current = dragRef.current;
@@ -93,12 +157,20 @@ export function useHandDrag(
       return;
     }
     const el = cardRefs.current.get(current.key);
-    if (el) {
+    const dropped = commit && current.out;
+    removeGhost();
+    if (el && dropped) {
+      window.setTimeout(() => {
+        if (dragRef.current?.key !== current.key) el.style.transform = '';
+      }, DROPPED_MS);
+    } else if (el) {
       el.style.transform = '';
     }
     setDrag(null);
-    if (commit) {
-      onReorderRef.current(current.draft);
+    if (dropped) {
+      onDropOutRef.current(current.key, timeStamp);
+    } else if (commit) {
+      onReorderRef.current?.(current.draft);
       // The release can still fire a click on the card. It must not play the card.
       suppressClick.current = true;
       window.setTimeout(() => {
@@ -113,12 +185,13 @@ export function useHandDrag(
     if (!p || !currentOrder) {
       return;
     }
-    pointerX.current = e.clientX;
+    pointer.current = { x: e.clientX, y: e.clientY };
     const current = dragRef.current;
     if (!current && Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < DRAG_THRESHOLD_PX) {
       return;
     }
     const draft = current ? current.draft : currentOrder;
+    const out = e.clientY < p.handTop - OUT_MARGIN_PX;
     const container = cardRefs.current.get(p.key)?.offsetParent;
     const origin =
       container instanceof HTMLElement
@@ -134,13 +207,17 @@ export function useHandDrag(
         index++;
       }
     }
-    const next = [...others.slice(0, index), p.key, ...others.slice(index)];
+    // A card out of the hand leaves the order as it was before the drag.
+    const next =
+      out || !onReorderRef.current
+        ? currentOrder
+        : [...others.slice(0, index), p.key, ...others.slice(index)];
     if (!current) {
       onDragStartRef.current();
     }
-    if (!current || next.some((k, i) => k !== draft[i])) {
+    if (current?.out !== out || next.some((k, i) => k !== draft[i])) {
       snapshotPositions();
-      setDrag({ key: p.key, draft: next });
+      setDrag({ key: p.key, draft: next, out });
     } else {
       placeDragged(p.key);
     }
@@ -152,6 +229,7 @@ export function useHandDrag(
     orderRef.current = order;
     onReorderRef.current = onReorder;
     onDragStartRef.current = onDragStart;
+    onDropOutRef.current = onDropOut;
     if (drag) {
       placeDragged(drag.key);
     }
@@ -186,6 +264,7 @@ export function useHandDrag(
   useEffect(
     () => () => {
       stopListening.current?.();
+      ghost.current?.remove();
     },
     [],
   );
@@ -202,14 +281,17 @@ export function useHandDrag(
       if (e.button !== 0 || !order) {
         return;
       }
+      const box = e.currentTarget.getBoundingClientRect();
       press.current = {
         key,
         startX: e.clientX,
         startY: e.clientY,
-        grabX: e.clientX - e.currentTarget.getBoundingClientRect().left,
+        grabX: e.clientX - box.left,
+        grabY: e.clientY - box.top,
+        handTop: openHandTop(e.currentTarget),
       };
-      const onUp = () => {
-        endDrag(true);
+      const onUp = (event: PointerEvent) => {
+        endDrag(true, event.timeStamp);
       };
       const onCancel = () => {
         endDrag(false);
@@ -239,7 +321,7 @@ export function useHandDrag(
       }
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (!order || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) {
+      if (!order || !onReorder || !e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) {
         return;
       }
       e.preventDefault();
@@ -253,5 +335,11 @@ export function useHandDrag(
     },
   });
 
-  return { shown: drag ? drag.draft : order, draggingKey: drag?.key ?? null, cardProps };
+  return {
+    shown: drag ? drag.draft : order,
+    draggingKey: drag?.key ?? null,
+    /** The card that is out of the hand, where letting go of it plays it. */
+    outKey: drag?.out ? drag.key : null,
+    cardProps,
+  };
 }

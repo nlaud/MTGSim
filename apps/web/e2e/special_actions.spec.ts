@@ -63,11 +63,6 @@ test('a click on the permanent of another player pays to ignore its ability', as
 
   const barrier = tile(page, 'other', 'Synthetic Barrier');
   await barrier.click();
-  const entry = page.locator('.ability-menu .ability-item', { hasText: 'ignore' });
-  await expect(entry).toContainText('{1}');
-  await takeScreenshot(page, 'special-ignore-static.png');
-  await entry.click();
-  await expect(page.locator('.ability-menu')).toBeHidden();
 
   // The seat that paid may put creatures onto the battlefield this turn.
   await clickHandCard(page, 'Synthetic Vulture');
@@ -76,7 +71,7 @@ test('a click on the permanent of another player pays to ignore its ability', as
   await expect(tile(page, 'viewer', 'Synthetic Vulture')).toBeVisible({ timeout: 10000 });
 });
 
-test('a creature that became an Aura goes back for the cost in its menu', async ({ page }) => {
+test('a creature that became an Aura goes back for a cost with a click on it', async ({ page }) => {
   test.setTimeout(120_000);
   const { me } = await startSandboxGame(page, [DECK, OPPONENT_DECK], {
     needs: [CARD.clinger, CARD.vulture, CARD.forest],
@@ -87,7 +82,6 @@ test('a creature that became an Aura goes back for the cost in its menu', async 
   await takeSeat(page, me);
 
   await tile(page, 'viewer', 'Synthetic Clinger').click();
-  await page.locator('.ability-menu .ability-item', { hasText: '{T}' }).click();
   const vulture = tile(page, 'viewer', 'Synthetic Vulture');
   await vulture.click();
   await passOnce(page);
@@ -97,10 +91,6 @@ test('a creature that became an Aura goes back for the cost in its menu', async 
   await expect(attached).toHaveClass(/can-activate/);
   await takeScreenshot(page, 'special-attached-glow.png');
   await attached.click();
-  const entry = page.locator('.ability-menu .ability-item', { hasText: 'End the effect' });
-  await expect(entry).toContainText('{1}');
-  await takeScreenshot(page, 'special-end-effect.png');
-  await entry.click();
   await expect(vulture).toContainText('1/1');
 });
 

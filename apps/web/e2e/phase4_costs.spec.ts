@@ -196,13 +196,13 @@ test.describe('Phase 4 table: modes, X, costs, control and per-opponent targets'
 
     // The spell is in the graveyard, and the second hand next to the hand shows it. One
     // Mountain is not the flashback cost, so a click says why it cannot be cast yet.
-    const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+    const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
     const flare = secondHand.getByRole('button', { name: /^Synthetic Flare, in Graveyard/ });
     await expect(flare).toBeVisible();
     await expect(flare).not.toHaveClass(/castable/);
     await openHand(page, 'second');
     await flare.click();
-    await expect(page.locator('.outside-hand .hand-note')).toHaveText('Not enough mana');
+    await expect(page.locator('.table-notice')).toHaveText('Not enough mana');
     await takeScreenshot(page, 'phase4-flashback-second-hand-blocked.png');
 
     // With a third Mountain it can be cast from there.

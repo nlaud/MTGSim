@@ -29,6 +29,7 @@ const face: FaceOption = {
   isArrangement: false,
   isTimestampOrder: false,
   isStickerKeeper: false,
+  costNow: null,
 };
 
 /** Dialogs for the steps of casting a spell, which show Cancel exactly when the engine allows it. */

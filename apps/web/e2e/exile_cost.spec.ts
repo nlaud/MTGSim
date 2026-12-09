@@ -55,10 +55,6 @@ test('a card exiled to pay for a creature comes back with its ability', async ({
   await expect(ghast).toBeVisible({ timeout: 10000 });
   const cubsInHand = await countCard(page, 'hand', me, CARD.cub);
   await ghast.click();
-  const ability = page.locator('.ability-menu .ability-item.legal');
-  await expect(ability.locator('.ability-effect')).toHaveText('Return the cards exiled with this');
-  await takeScreenshot(page, 'exile-cost-return.png');
-  await ability.click();
   await passOnce(page);
   await expect.poll(() => countCard(page, 'hand', me, CARD.cub)).toBe(cubsInHand + 1);
 });

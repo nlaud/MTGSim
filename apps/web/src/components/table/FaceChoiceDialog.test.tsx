@@ -32,6 +32,7 @@ const sampleOptions: FaceOption[] = [
     isArrangement: false,
     isTimestampOrder: false,
     isStickerKeeper: false,
+    costNow: null,
   },
   {
     faceIndex: 1,
@@ -47,10 +48,30 @@ const sampleOptions: FaceOption[] = [
     isArrangement: false,
     isTimestampOrder: false,
     isStickerKeeper: false,
+    costNow: null,
   },
 ];
 
 describe('FaceChoiceDialog', () => {
+  it('shows what each choice costs now, with the printed cost struck through', () => {
+    const [faceUp, other] = sampleOptions;
+    if (!faceUp || !other) throw new Error('sample options');
+    const faceDown: FaceOption = {
+      ...other,
+      name: 'Kindling (Face down)',
+      manaCost: { ...emptyMana, generic: 3 },
+      costNow: { ...emptyMana, generic: 2 },
+      isFaceDown: true,
+    };
+    render(<FaceChoiceDialog options={[faceUp, faceDown]} onConfirm={vi.fn()} />);
+    const option = screen.getByRole('radio', { name: /Face down/ });
+    expect(option.querySelector('.face-option-printed')).toHaveTextContent('{3}');
+    expect(option.querySelector('.face-option-cost')).toHaveTextContent('{3}{2}');
+    // A cost that nothing changes shows once.
+    const plain = screen.getAllByRole('radio').find((r) => !r.textContent.includes('Face down'));
+    expect(plain?.querySelector('.face-option-printed')).toBeNull();
+  });
+
   it('renders all face options and disables confirm when nothing is selected', () => {
     render(
       <FaceChoiceDialog
@@ -118,6 +139,7 @@ describe('FaceChoiceDialog for read ahead', () => {
       isArrangement: false,
       isTimestampOrder: false,
       isStickerKeeper: false,
+      costNow: null,
     }));
     render(<FaceChoiceDialog options={options} sourceName="Invented Epic" onConfirm={onConfirm} />);
     expect(screen.getByText('Choose chapter: Invented Epic')).toBeInTheDocument();
@@ -142,6 +164,7 @@ function sideOption(faceIndex: number, name: string, isArrangement = false): Fac
     isArrangement,
     isTimestampOrder: false,
     isStickerKeeper: false,
+    costNow: null,
   };
 }
 

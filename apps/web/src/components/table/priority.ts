@@ -31,8 +31,8 @@ export function actionsOfKind<K extends PriorityAction['kind']>(
 
 /**
  * The permanents with an ability the player can activate now: loyalty abilities, Equip, Crew
- * and every other ability that is not a mana ability, and special actions that cost mana. A mana ability does not count, or each
- * untapped land would glow all the time. The engine lists an action only when it is legal.
+ * and every other ability that is not a mana ability, and special actions such as turning a
+ * permanent face up. A mana ability does not count, or each untapped land would glow all the time. The engine lists an action only when it is legal.
  */
 export function activatableAbilityIds(request: DecisionRequest | null): GroupId[] {
   if (request?.kind !== 'priority') {
@@ -42,10 +42,8 @@ export function activatableAbilityIds(request: DecisionRequest | null): GroupId[
   for (const action of actionsOfKind(request.actions, 'activateAbility')) {
     if (!action.isManaAbility) ids.add(action.groupId);
   }
-  // A special action of a permanent is in its ability menu too (rules 116.2c and 116.2d).
-  for (const { groupId, action } of specialActions(request)) {
-    if (action.kind === 'useAbility' || action.kind === 'endEffect') ids.add(groupId);
-  }
+  // A click on a permanent takes its special actions too (rule 116.2).
+  for (const { groupId } of specialActions(request)) ids.add(groupId);
   return [...ids];
 }
 

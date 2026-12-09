@@ -8,8 +8,10 @@ import type { TokenDef } from '../../generated/TokenDef';
 import type { LayerTraceStep } from '../../generated/LayerTraceStep';
 import type { ArtSource } from '../../generated/ArtSource';
 import type { CardType } from '../../generated/CardType';
+import type { DungeonView } from '../../generated/DungeonView';
 import { cardImageUrl } from '../../api';
 import { formatQty } from '../cardStackUtils';
+import { formatManaCost } from './manaCost';
 import { hasTypeNow } from './typesInPlay';
 
 export type PointOfView = number | 'sandbox';
@@ -200,17 +202,23 @@ export function getGroupCardInfo(
 
   if (kind.kind === 'ability') {
     const ab = kind.value;
-    const sourceName = ab.sourceCardId
-      ? (cardCache[ab.sourceCardId]?.name ?? 'Ability')
-      : 'Ability';
+    // The view names the source as it is now, such as what a copy copies, and its art.
+    const sourceName =
+      currentName ?? (ab.sourceCardId ? cardCache[ab.sourceCardId]?.name : undefined);
+    const kindName = ab.kind === 'activated' ? 'Activated ability' : 'Triggered ability';
     return {
-      name: `${sourceName} Ability`,
+      name: sourceName ? `${sourceName} ability` : kindName,
       isCreature: false,
       isLand: false,
       powerToughness: null,
-      printingId: ab.sourceCardId ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null) : null,
+      printingId: copiedArt
+        ? copiedArt.printingId
+        : ab.sourceCardId
+          ? (cardCache[ab.sourceCardId]?.defaultPrintingId ?? null)
+          : null,
       vigilance: false,
       damage: 0,
+      faceIndex: copiedArt ? copiedArt.faceIndex : 0,
     };
   }
 
@@ -274,8 +282,18 @@ export interface ZoomState {
   /** The seat whose library and graveyard piles the zoom sits beside. */
   seat: number;
   pinned: boolean;
+  /** The permanent of a pinned zoom, whose effects the player can look into. */
+  permanent?: GroupView | Group | undefined;
   /** The card is in the hand, so the zoom shows above the open hand. */
   fromHand?: boolean | undefined;
+  /** A dungeon card, drawn with its rooms and the venture marker instead of an image. */
+  dungeon?: DungeonZoom | undefined;
+}
+
+/** A dungeon card to show large, with the printed text of each room's ability. */
+export interface DungeonZoom {
+  view: DungeonView;
+  texts: (string | null)[];
 }
 
 /** Called when the pointer is on a card that can be zoomed. */
@@ -283,6 +301,20 @@ export type CardZoomHandler = (
   displayUrls: string[],
   targetRect: DOMRect | null,
   notes?: string[],
+) => void;
+
+/** Called when the pointer is on a dungeon card of the command zone. */
+export type DungeonZoomHandler = (dungeon: DungeonZoom, targetRect: DOMRect) => void;
+
+/**
+ * Keeps the zoom of a card open after a right click. For a permanent it also gets what is in
+ * effect on it, and the permanent, so the zoom can lead to the list of those effects.
+ */
+export type CardPinHandler = (
+  displayUrls: string[],
+  targetRect: DOMRect | null,
+  notes?: string[],
+  permanent?: GroupView | Group,
 ) => void;
 
 const KEYWORD_NAMES: Record<KeywordId, string> = {
@@ -337,6 +369,9 @@ const POWER_TOUGHNESS = /^(-?\d+)\/(-?\d+)$/;
 export function activeEffects(group: GroupView | Group, info: CardInfo): string[] {
   const s = group.state;
   const notes: string[] = [];
+  if (s.faceDown && 'turnUpCost' in s) {
+    notes.push(`Turns face up for ${formatManaCost(s.turnUpCost)}`);
+  }
   const trace: LayerTraceStep[] = 'trace' in s && Array.isArray(s.trace) ? s.trace : [];
   let before: [number, number] | null = null;
   for (const step of trace) {

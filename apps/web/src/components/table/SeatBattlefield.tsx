@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import type { SpecialActionKind } from '../../generated/SpecialActionKind';
 import type { CSSProperties, SyntheticEvent } from 'react';
 import type { CardDetail } from '../../generated/CardDetail';
 import type { GroupView } from '../../generated/GroupView';
@@ -18,12 +17,13 @@ import { SeatCommanderDamage, SeatCommandZone } from './SeatCommanderInfo';
 import { SeatCounterBadges } from './SeatCounterBadges';
 import { SeatMenu } from './SeatMenu';
 import { SeatDungeon } from './DungeonCard';
+import { roomTexts } from './dungeonRooms';
 import { attachmentsByHost, tuckedIds } from './attachments';
 import type { BoardPick } from './boardPick';
 import { laneOf } from './lanes';
 import { cardImageUrl } from '../../api';
 import { getGroupCardInfo, zoomUrls } from './types';
-import type { CardZoomHandler, PendingPart } from './types';
+import type { CardPinHandler, CardZoomHandler, DungeonZoomHandler, PendingPart } from './types';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
 
@@ -76,9 +76,6 @@ interface SeatBattlefieldProps {
   seatDivision?: DivisionControl | undefined;
   /** Permanents with a non-mana ability the player can activate now: they glow green. */
   activatableIds?: GroupId[] | undefined;
-  /** The special actions the player can take: unlocking a door of a Room (rule 709.5e). */
-  specialActions?: { groupId: GroupId; action: SpecialActionKind }[] | undefined;
-  onUnlockDoor?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The planeswalkers and battles that the attacker being placed can attack. */
   attackTargetIds?: GroupId[] | undefined;
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
@@ -86,9 +83,9 @@ interface SeatBattlefieldProps {
   onSetLife?: ((seat: number, newLife: string) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: CardPinHandler | undefined;
+  onHoverDungeon?: DungeonZoomHandler | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
-  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
   /** Every commander of the game, for the command zone and the commander damage of this seat. */
   commanders?: readonly CommanderView[] | undefined;
   /** The command zone of the whole table. */
@@ -148,8 +145,6 @@ export function SeatBattlefield({
   boardPickKind,
   clickableManaSourceIds,
   activatableIds,
-  specialActions,
-  onUnlockDoor,
   attackTargetIds,
   onTileClick,
   onPlayerTargetClick,
@@ -157,8 +152,8 @@ export function SeatBattlefield({
   onHoverCard,
   onLeaveCard,
   onContextMenuCard,
+  onHoverDungeon,
   onMoveClick,
-  onInspectWhy,
   commanders = [],
   command = [],
   commanderDamageLimit = null,
@@ -316,16 +311,24 @@ export function SeatBattlefield({
   );
   const dungeonCards = dungeons
     .filter((d) => d.owner === seatIndex)
-    .map((d) => (
-      <SeatDungeon
-        key={d.group}
-        dungeon={d}
-        choice={roomChoice}
-        onChooseRoom={(room) => {
-          onChooseRoom?.(room);
-        }}
-      />
-    ));
+    .map((d) => {
+      const texts = roomTexts(d, cardCache[d.cardId]?.oracleText);
+      return (
+        <SeatDungeon
+          key={d.group}
+          dungeon={d}
+          texts={texts}
+          choice={roomChoice}
+          onChooseRoom={(room) => {
+            onChooseRoom?.(room);
+          }}
+          onHover={(view, rect) => {
+            onHoverDungeon?.({ view, texts }, rect);
+          }}
+          onLeave={onLeaveCard}
+        />
+      );
+    });
   const leftBadge = hasLeft && (
     <span className="left-badge" title="This seat left the game">
       Left the game
@@ -458,10 +461,6 @@ export function SeatBattlefield({
       division={part === null ? divisionByGroup?.get(g.id) : undefined}
       canActivate={activatableIds?.includes(g.id)}
       activatableIds={activatableIds}
-      unlockableDoors={(specialActions ?? []).flatMap((a) =>
-        a.groupId === g.id && a.action.kind === 'unlockDoor' ? [a.action.door] : [],
-      )}
-      onUnlockDoor={onUnlockDoor}
       isAttackTarget={attackTargetIds?.includes(g.id)}
       attachments={key === g.id.toString() ? attachments.get(g.id) : undefined}
       legalTargetIds={legalTargetIds}
@@ -470,7 +469,6 @@ export function SeatBattlefield({
       onLeaveCard={onLeaveCard}
       onContextMenuCard={onContextMenuCard}
       onMoveClick={onMoveClick}
-      onInspectWhy={onInspectWhy}
     />
   );
 

@@ -90,11 +90,12 @@ export function FaceChoiceDialog({
         <div className="choice-list" role="radiogroup" aria-label={listName}>
           {options.map((opt, index) => {
             const isSelected = selected === index;
-            const costStr = opt.manaCost
-              ? formatManaCost(opt.manaCost)
-              : opt.isLand
-                ? 'Land'
-                : null;
+            // The cost with the discounts and taxes in effect, and the printed cost beside it
+            // when they differ, so the player sees what the choice costs now.
+            const cost = opt.costNow ?? opt.manaCost;
+            const costStr = cost ? formatManaCost(cost) : opt.isLand ? 'Land' : null;
+            const printed = opt.manaCost ? formatManaCost(opt.manaCost) : null;
+            const printedStr = printed !== null && printed !== costStr ? printed : null;
             return (
               <button
                 key={index}
@@ -117,7 +118,16 @@ export function FaceChoiceDialog({
                   <span className="face-option-name">
                     {formatCardText(label(opt.name), sourceName)}
                   </span>
-                  {costStr && <span className="face-option-cost">{costStr}</span>}
+                  {costStr && (
+                    <span className="face-option-cost">
+                      {printedStr && (
+                        <s className="face-option-printed" aria-label={`printed ${printedStr}`}>
+                          {printedStr}
+                        </s>
+                      )}
+                      {costStr}
+                    </span>
+                  )}
                 </span>
               </button>
             );

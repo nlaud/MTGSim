@@ -20,11 +20,11 @@ test('an action the server refuses says why and leaves the game on the table', a
   await page.evaluate(() => {
     window.__sendDecision?.({ action: 'playLand', groupId: 999999 });
   });
-  const notice = page.locator('.refusal-notice');
+  const notice = page.locator('.table-notice-text');
   await expect(notice).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.table-screen')).toBeVisible();
   await takeScreenshot(page, 'refusal-notice.png');
 
-  await notice.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(notice).toHaveCount(0);
+  // The message goes away by itself.
+  await expect(notice).toHaveCount(0, { timeout: 10000 });
 });

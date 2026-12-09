@@ -140,6 +140,8 @@ describe('CardViewer', () => {
           oracleText: 'At the beginning of upkeep, transform Synthetic Day.',
           power: '2',
           toughness: '2',
+          loyalty: null,
+          defense: null,
         },
         {
           faceIndex: 1,
@@ -149,6 +151,8 @@ describe('CardViewer', () => {
           oracleText: 'Synthetic Night has trample.',
           power: '4',
           toughness: '4',
+          loyalty: null,
+          defense: null,
         },
       ],
     });

@@ -39,7 +39,8 @@ defeated: boolean, activationsThisTurn: { [key in number]: number }, loyaltyActi
 division: Array<number>, castWithFlashback: boolean, kickerPaid: boolean, 
 /**
  * For a Room: which halves have the unlocked designation, bit 0 for the left half and bit 1
- * for the right (rule 709.5c).
+ * for the right (rule 709.5c). Bit 2 (`ROOM_PERMANENT`) marks a Room card that is a
+ * permanent, which has only its unlocked halves.
  */
 unlocked: number, 
 /**

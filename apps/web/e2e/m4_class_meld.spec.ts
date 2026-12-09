@@ -24,7 +24,7 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     await seedDeck(request, MELD_DECK, ['20 Synthetic Hound', '20 Synthetic Hunter'].join('\n'));
   });
 
-  test('a click on a Class shows the level-up cost and levels it up', async ({ page }) => {
+  test('a click on a Class levels it up', async ({ page }) => {
     test.setTimeout(120_000);
     const { me } = await startSandboxGame(page, [CLASS_DECK, CLASS_DECK], {
       needs: [CARD.pennant, CARD.forest],
@@ -33,8 +33,8 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
       timeout: 10000,
     });
     await takeSeat(page, me);
-    expect(await countCard(page, 'hand', me, CARD.forest)).toBeGreaterThanOrEqual(4);
-    for (let i = 0; i < 4; i++) {
+    expect(await countCard(page, 'hand', me, CARD.forest)).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 3; i++) {
       await moveCard(page, CARD.forest, 'hand', 'battlefield', me);
     }
     await clickHandCard(page, 'Synthetic Pennant');
@@ -44,12 +44,7 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     await expect(tile.locator('.badge-class')).toContainText('Level 1/3');
 
     await tile.click();
-    const dialog = page.getByRole('dialog', { name: /Level up/ });
-    await expect(dialog).toBeVisible({ timeout: 10000 });
-    await expect(dialog).toContainText('Level 1 to level 2');
-    await expect(dialog).toContainText('{1}');
     await takeScreenshot(page, 'm4-class-level-up-cost.png');
-    await dialog.getByRole('button', { name: /^Level up/ }).click();
     await page
       .getByRole('button', { name: /auto.?pay|pay/i })
       .first()
@@ -61,10 +56,15 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     await expect(page.locator('.stack-empty')).toBeVisible();
     await takeScreenshot(page, 'm4-class-level-2.png');
 
+    // The two Forests still untapped pay for level 3.
     await tile.click();
-    await expect(page.getByRole('dialog', { name: /Level up/ })).toContainText(
-      'Level 2 to level 3',
-    );
+    await page
+      .getByRole('button', { name: /auto.?pay|pay/i })
+      .first()
+      .click();
+    await passOnce(page);
+    await expect(tile.locator('.badge-class')).toContainText('Level 3/3', { timeout: 10000 });
+    await takeScreenshot(page, 'm4-class-level-3.png');
   });
 
   test('a Saga with read ahead asks which chapter it starts on', async ({ page }) => {
@@ -106,10 +106,6 @@ test.describe('M4 table UI: Classes, read ahead and meld', () => {
     ).toBeVisible();
     await takeScreenshot(page, 'm4-meld-before.png');
     await hound.click();
-    await page
-      .getByRole('button', { name: /ability/i })
-      .first()
-      .click();
     await passOnce(page);
     const melded = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Chimera' });
     await expect(melded).toBeVisible({ timeout: 10000 });

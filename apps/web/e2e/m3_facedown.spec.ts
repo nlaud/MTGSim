@@ -56,12 +56,18 @@ test.describe('M3 table UI: face-down permanents and levelers', () => {
 
     const tile = page.locator('.viewer-seat-area .bf-tile.face-down');
     await expect(tile).toBeVisible({ timeout: 10000 });
-    await expect(tile.locator('.badge-facedown')).toContainText('Turn up {1}');
+    await expect(tile).toHaveClass(/can-activate/);
+    await expect(tile.getByRole('button')).toHaveCount(0);
     await expect(tile.locator('.facedown-back')).toBeVisible();
+    // The card back fills the tile like the art of any other permanent.
+    const back = await tile.locator('.facedown-back').boundingBox();
+    expect(back?.height ?? 0).toBeGreaterThan(50);
     await expect(tile.locator('.face img')).toHaveCount(0);
     await expect(tile.locator('.nm')).toHaveText('Face-down 2/2');
     // The controller still gets the real card in the zoom.
     await expect(tile).toHaveAttribute('data-zoom', /.+/);
+    await tile.hover();
+    await expect(page.locator('.zoom-notes')).toContainText('Turns face up for {1}');
     await takeScreenshot(page, 'm3-face-down-permanent.png');
 
     await tile.click();
@@ -88,10 +94,6 @@ test.describe('M3 table UI: face-down permanents and levelers', () => {
     const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Trainee' });
     await expect(tile).toBeVisible({ timeout: 10000 });
     await tile.click();
-    await page
-      .getByRole('button', { name: /ability: .*level counter/i })
-      .first()
-      .click();
     await passOnce(page);
     await expect(tile.locator('.badge-level')).toContainText('Level 1', { timeout: 10000 });
     await takeScreenshot(page, 'm3-leveler-level-badge.png');

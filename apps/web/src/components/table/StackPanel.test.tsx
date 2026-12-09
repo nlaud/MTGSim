@@ -123,7 +123,7 @@ describe('StackPanel', () => {
     const { container } = render(
       <StackPanel
         stack={[ability]}
-        texts={[{ groupId: 9, text: '{T}: ~ does a thing.' }]}
+        texts={[{ groupId: 9, sourceName: 'Test Clone', text: '{T}: ~ does a thing.' }]}
         battlefield={[copy]}
         cardCache={cache}
         playerNames={['A', 'B']}

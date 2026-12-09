@@ -130,10 +130,8 @@ test.describe('A copy shows the art of what it copies', () => {
     const notes = page.locator('.zoom-notes');
     await expect(notes).toContainText('Copy of Synthetic Squire');
     await expect(notes).not.toContainText('+2/+2');
-    await copies
-      .last()
-      .getByRole('button', { name: /Inspect layer trace/ })
-      .click();
+    await copies.last().click({ button: 'right' });
+    await page.locator('.zoom-wrap').getByRole('button', { name: 'Why?' }).click();
     const why = page.locator('.why-inspector-dialog');
     await expect(why.locator('.why-art img')).toHaveAttribute(
       'src',

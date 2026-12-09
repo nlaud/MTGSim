@@ -1,0 +1,39 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { useSidewaysWheel } from './useSidewaysWheel';
+
+function Strip({ cards }: { cards: number }) {
+  useSidewaysWheel();
+  return (
+    <div
+      className="hand"
+      data-testid="strip"
+      ref={(el) => {
+        if (!el) return;
+        Object.defineProperty(el, 'clientWidth', { value: 300, configurable: true });
+        Object.defineProperty(el, 'scrollWidth', { value: cards * 100, configurable: true });
+      }}
+    >
+      <button>Card</button>
+    </div>
+  );
+}
+
+describe('useSidewaysWheel', () => {
+  it('scrolls a strip that is too wide with a plain wheel', () => {
+    render(<Strip cards={9} />);
+    const free = fireEvent.wheel(screen.getByText('Card'), { deltaY: 120 });
+    expect(free).toBe(false);
+    expect(screen.getByTestId('strip').scrollLeft).toBe(120);
+  });
+
+  it('leaves a strip that fits, zooming and sideways wheels alone', () => {
+    const { rerender } = render(<Strip cards={2} />);
+    const card = screen.getByText('Card');
+    expect(fireEvent.wheel(card, { deltaY: 120 })).toBe(true);
+    rerender(<Strip cards={9} />);
+    expect(fireEvent.wheel(card, { deltaY: 120, ctrlKey: true })).toBe(true);
+    expect(fireEvent.wheel(card, { deltaX: 50, deltaY: 120 })).toBe(true);
+    expect(screen.getByTestId('strip').scrollLeft).toBe(0);
+  });
+});

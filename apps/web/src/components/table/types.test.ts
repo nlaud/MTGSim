@@ -45,6 +45,8 @@ describe('getGroupCardInfo faces', () => {
     oracleText: '',
     power,
     toughness: power,
+    loyalty: null,
+    defense: null,
   });
   const detail = makeCardDetail('Test Day // Test Night', {
     oracleId: 'two-faced',

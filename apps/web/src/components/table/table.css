@@ -374,7 +374,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  align-items: baseline;
+  /* Everything on the seat line, from the name to the dungeon card, sits on one center line. */
+  align-items: center;
   color: var(--t-muted);
   min-width: 0;
 }
@@ -1119,6 +1120,8 @@
   display: flex;
   flex-direction: column;
   position: relative;
+  /* A hand too wide for the table scrolls, and leaves room for the second hand. */
+  min-width: 0;
   max-width: 100%;
   pointer-events: auto;
   border: 1px solid var(--t-line);
@@ -1136,6 +1139,11 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
 .hand-wrapper:has(.hand-controls),
 .hand-wrapper:has(.dragging) {
   transform: none;
+}
+
+/* A card dragged out of the hand: the hand folds, so the table shows where the card goes. */
+.hand-wrapper:has(.dragged-out) {
+  transform: translateY(calc(100% - var(--hand-peek)));
 }
 
 /* A card just played or cast from the hand: it folds so the card is seen landing. */
@@ -1252,6 +1260,22 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   filter: drop-shadow(0 10px 16px rgb(0 0 0 / 0.6));
 }
 
+/* The copy of a card that is out of the hand. It is over the table, where the hand does not
+   cut it off. Letting go of it plays the card. */
+.hand-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  transition: none;
+  pointer-events: none;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.65));
+}
+
+.hand-drag-ghost .zone-tag {
+  display: none;
+}
+
 .hand-card .count {
   position: absolute;
   top: 5px;
@@ -1295,29 +1319,6 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
   cursor: pointer;
 }
 
-/* The button of an ability that works from the graveyard sits at the top of the card. */
-.outside-activate {
-  position: absolute;
-  left: 50%;
-  top: 26px;
-  z-index: 4;
-  transform: translateX(-50%);
-  padding: 2px 10px;
-  border: 1px solid var(--t-accent);
-  border-radius: 999px;
-  background: rgb(12 15 19 / 0.92);
-  color: var(--t-accent);
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.outside-activate:hover,
-.outside-activate:focus-visible {
-  background: var(--t-accent);
-  color: #06141c;
-}
-
 .hand-img,
 .hand-card-fallback {
   width: var(--hand-w);
@@ -1333,8 +1334,8 @@ html[data-input='keyboard'] .hand-wrapper:focus-within,
  * and opens like the hand, and each card says which zone it is in.
  */
 .outside-hand {
-  flex-shrink: 1;
-  min-width: 0;
+  flex-shrink: 0;
+  max-width: 45%;
 }
 
 .outside-hand .hand {
@@ -2766,6 +2767,11 @@ html.vt-pov .hand-dock {
   gap: 8px;
 }
 
+.zoom-wrap .dungeon-face {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .zoom-wrap .zoom {
   position: static;
   flex: 1 1 0;
@@ -2774,14 +2780,14 @@ html.vt-pov .hand-dock {
   height: 100%;
 }
 
+/* What is in effect sits beside the card, so it never covers the text of the card. */
 .zoom-notes {
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  margin: 0;
+  right: calc(100% + 8px);
+  bottom: 0;
+  width: max-content;
+  max-width: 210px;
   padding: 8px 10px;
-  list-style: none;
   border: 1px solid var(--t-line);
   border-radius: 8px;
   background: rgb(18 22 27 / 0.92);
@@ -2791,9 +2797,43 @@ html.vt-pov .hand-dock {
   line-height: 1.5;
 }
 
+.zoom-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zoom-wrap[data-notes='right'] .zoom-notes {
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+/* The pinned zoom of a permanent leads to the list of its effects. */
+.zoom-why {
+  width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 6px;
+  background: var(--t-surface);
+  color: var(--t-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.zoom-notes ul + .zoom-why {
+  margin-top: 8px;
+}
+
+.zoom-why:hover,
+.zoom-why:focus-visible {
+  border-color: var(--t-accent);
+  color: var(--t-accent);
+}
+
 .zoom-wrap:not(:has(.zoom)) .zoom-notes {
-  top: 0;
-  bottom: auto;
+  inset: auto 0 0 auto;
 }
 
 /* The part of a pile picked to block, before blockers are declared */
@@ -2913,41 +2953,6 @@ html.vt-pov .hand-dock {
   border-color: #7c2d26;
 }
 
-/* Why button on battlefield tile */
-.why-btn {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  background: rgb(27 33 41 / 0.9);
-  color: var(--t-muted);
-  border: 1px solid var(--t-line);
-  border-radius: 3px;
-  font-size: 9px;
-  font-weight: 600;
-  padding: 1px 4px;
-  cursor: pointer;
-  z-index: 6;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.bf-tile:hover .why-btn,
-.bf-tile:focus-within .why-btn,
-.why-btn:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.why-btn:hover,
-.why-btn:focus-visible {
-  color: var(--t-accent);
-  border-color: var(--t-accent);
-}
-
 /* Stack entry ability labels & styling */
 .stk-head-row {
   display: flex;
@@ -3054,6 +3059,9 @@ html.vt-pov .hand-dock {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  color: var(--t-text);
+  font: inherit;
+  text-align: left;
   padding: 10px 12px;
   border-radius: 6px;
   border: 1px solid var(--t-line);
@@ -3130,6 +3138,7 @@ html.vt-pov .hand-dock {
 }
 
 .ability-effect {
+  white-space: pre-line;
   font-size: 13px;
   color: var(--t-text);
   line-height: 1.4;
@@ -3650,6 +3659,32 @@ html.vt-pov .hand-dock {
   width: 118px;
 }
 
+/* A dungeon is chosen by its rooms, so its card is large enough to read them. */
+.modal.table-dialog.dungeon-choice-dialog {
+  width: min(860px, 100%);
+}
+
+.dungeon-choice-dialog .card-choice-grid {
+  max-height: min(70vh, 520px);
+}
+
+.dungeon-choice-dialog .card-choice-grid > .card-choice {
+  width: 256px;
+}
+
+/* The card on the left, and what it can do on the right. */
+.outside-card-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.outside-card-actions .ability-list {
+  flex: 1;
+  min-width: 240px;
+  max-width: 340px;
+}
+
 .hand-card-dialog .card-choice-face {
   width: 150px;
   margin: 0 auto;
@@ -3872,6 +3907,12 @@ html.vt-pov .hand-dock {
   margin-top: 2px;
 }
 
+/* The printed cost, struck through, when a discount or tax changes what the choice costs. */
+.face-option-printed {
+  margin-right: 6px;
+  opacity: 0.7;
+}
+
 /* Loop Controls (Floating shortcut panel in the bottom right corner of the battlefield) */
 .loop-controls {
   position: absolute;
@@ -4040,16 +4081,6 @@ html.vt-pov .hand-dock {
   white-space: nowrap;
 }
 
-.loop-error {
-  font-size: 10px;
-  color: var(--t-danger);
-  line-height: 1.25;
-  padding: 2px 4px;
-  background: rgb(229 107 93 / 0.1);
-  border-radius: 4px;
-  border: 1px solid rgb(229 107 93 / 0.3);
-}
-
 /* Mandatory Loop Draw Banner */
 .game-over-loop-draw {
   font-size: 13px;
@@ -4063,13 +4094,23 @@ html.vt-pov .hand-dock {
   text-align: center;
 }
 
-/* Why a clicked card in the hand cannot be played or cast, above the hand. */
-.hand-note {
+/*
+ * The one message line of the table, above the hand, where the player acts: why a card cannot
+ * be played, why an action was refused, why a loop shortcut failed.
+ */
+.table-notice {
   position: absolute;
+  top: 6px;
   left: 50%;
-  bottom: calc(100% + 6px);
+  z-index: 1;
+  max-width: calc(100% - 32px);
   transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.table-notice-text {
+  display: block;
+  overflow: hidden;
   padding: 5px 12px;
   border: 1px solid var(--t-danger);
   border-radius: 8px;
@@ -4077,13 +4118,16 @@ html.vt-pov .hand-dock {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   color: var(--t-danger);
   font-size: 12px;
-  font-style: italic;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
+  animation: table-notice-in 160ms ease-out;
 }
 
-.hand-note:empty {
-  display: none;
+@keyframes table-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 /* --- Replay Viewer Screen and Controls Bar --- */
@@ -4698,101 +4742,226 @@ html.vt-pov .hand-dock {
   font-size: 12px;
 }
 
-/* A dungeon card of the command zone (rule 309): a chip in the seat header that opens the card
-   with its rooms. The room of the venture marker is lit, and the rooms the player may move into
-   are buttons while the player chooses the next room. */
-.seat-dungeon {
-  position: relative;
+/*
+ * A dungeon card of the command zone (rule 309), drawn from its rooms the way the card prints
+ * them: a dark frame, a title bar and stone rooms with arrows down to the next rooms. A gold dot
+ * is the venture marker. Every size comes from the width of the card, so the same card is the
+ * small copy in the seat header, the zoom and the card the player picks the next room on.
+ */
+.dungeon-face {
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 488 / 680;
 }
 
-.dungeon-chip {
+.dungeon-face-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 2px 6px;
-  border: 1px solid var(--t-line);
-  border-radius: 4px;
-  background: var(--t-surface);
-  color: var(--t-text);
-  font-size: 9px;
-  line-height: 1.1;
-  cursor: pointer;
+  gap: 2.4cqw;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 4cqw 4cqw 6cqw;
+  border-radius: 4.6cqw;
+  background: linear-gradient(#232323, #121212);
+  box-shadow: inset 0 0 0 0.6cqw #3a3a3a;
+  color: #1c1b19;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.15;
+  text-align: center;
 }
 
-.dungeon-chip-room {
-  color: var(--t-muted);
+.dungeon-face-title {
+  flex: none;
+  overflow: hidden;
+  padding: 1.6cqw 3cqw;
+  border: 0.5cqw solid #6b6b6b;
+  border-radius: 3cqw;
+  background: #0b0b0b;
+  color: #f4f1ea;
+  font-size: 5.4cqw;
+  font-variant: small-caps;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.dungeon-card {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 190px;
-  margin-top: 4px;
-  padding: 8px 10px;
-  border: 1px solid var(--t-line);
-  border-radius: 6px;
-  background: var(--t-surface);
-  color: var(--t-text);
-  font-size: 11px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
-}
-
-.dungeon-rooms {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.dungeon-face-rooms {
+  display: grid;
+  flex: 1;
+  gap: 1.6cqw;
+  min-height: 0;
+  padding: 1.6cqw;
+  border-radius: 1.2cqw;
+  background: #3b3b3a;
 }
 
 .dungeon-room {
-  display: inline-block;
-  padding: 2px 8px;
-  border: 1px solid var(--t-line);
-  border-radius: 4px;
-  background: transparent;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6cqw;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: calc(1.6cqw * var(--dungeon-scale, 1)) 2cqw calc(2.6cqw * var(--dungeon-scale, 1));
+  border: 0.5cqw solid #2a2a29;
+  border-radius: 1cqw;
+  background: linear-gradient(#e6e3dc, #c8c4ba);
   color: inherit;
   font: inherit;
 }
 
-.dungeon-room.current {
-  border-color: var(--t-accent);
-  box-shadow: 0 0 0 1px var(--t-accent);
+.dungeon-room-name {
+  font-size: calc(4.3cqw * var(--dungeon-scale, 1));
   font-weight: 700;
 }
 
-button.dungeon-room.pickable {
-  border-color: #22c55e;
-  box-shadow: 0 0 0 2px rgb(34 197 94 / 45%);
-  cursor: pointer;
-}
-
-.dungeon-arrows {
-  display: block;
-  margin: 1px 0 0 4px;
-  color: var(--t-muted);
-  font-size: 9px;
+.dungeon-room-text {
+  font-size: calc(3.5cqw * var(--dungeon-scale, 1));
 }
 
 .dungeon-room-gap {
-  margin-left: 4px;
-  color: var(--t-muted);
-  font-size: 9px;
+  color: #6b2a1d;
+  font-size: 3cqw;
   font-style: italic;
+}
+
+.dungeon-room.unsupported {
+  background: linear-gradient(#d4d1cb, #b6b2a9);
+}
+
+/* An arrow to a next room, on the bottom edge of the room. */
+.dungeon-exit {
+  position: absolute;
+  bottom: 0.6cqw;
+  width: 0;
+  height: 0;
+  border-top: 1.8cqw solid #2a2a29;
+  border-right: 1.6cqw solid transparent;
+  border-left: 1.6cqw solid transparent;
+  transform: translateX(-50%);
+}
+
+.dungeon-room.current {
+  border-color: #b07a00;
+  background: linear-gradient(#f6ecd0, #dcc794);
+}
+
+/* The venture marker. */
+.dungeon-marker {
+  position: absolute;
+  top: 1.4cqw;
+  right: 1.4cqw;
+  width: 5cqw;
+  height: 5cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6cf, #f5b301 55%, #9a6200);
+  box-shadow:
+    0 0 0 0.5cqw rgb(0 0 0 / 60%),
+    0 0 3cqw rgb(245 179 1 / 90%);
+}
+
+button.dungeon-room.pickable {
+  border-color: #16a34a;
+  box-shadow:
+    0 0 0 0.6cqw #22c55e,
+    0 0 3cqw rgb(34 197 94 / 70%);
+  cursor: pointer;
+}
+
+button.dungeon-room.pickable:hover,
+button.dungeon-room.pickable:focus-visible {
+  outline: none;
+  background: linear-gradient(#effbe9, #cfe9c4);
+}
+
+/* The small copy: the frame, the rooms and the marker, with no text. */
+.dungeon-face.mini .dungeon-face-card {
+  gap: 4cqw;
+  padding: 6cqw 6cqw 8cqw;
+  border-radius: 8cqw;
+}
+
+.dungeon-face.mini .dungeon-face-title {
+  height: 7cqw;
+  padding: 0;
+  border-width: 2cqw;
+  border-radius: 4cqw;
+  font-size: 0;
+}
+
+.dungeon-face.mini .dungeon-face-rooms {
+  gap: 4cqw;
+  padding: 0;
+  background: none;
+}
+
+.dungeon-face.mini .dungeon-room {
+  padding: 0;
+  border: 0;
+  border-radius: 3cqw;
+}
+
+.dungeon-face.mini .dungeon-marker {
+  top: 50%;
+  right: auto;
+  left: 50%;
+  width: 34cqw;
+  height: 34cqw;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 4cqw rgb(0 0 0 / 70%),
+    0 0 14cqw rgb(245 179 1 / 90%);
+}
+
+.seat-dungeon {
+  position: relative;
+  display: flex;
+}
+
+/* The small copy in the seat header, as tall as the command zone cards beside it. */
+.dungeon-badge {
+  display: block;
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+
+.dungeon-badge:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+/* The large card beside the small copy, open on a click or while the player picks a room. */
+.dungeon-card {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  width: 320px;
+  margin-top: 6px;
+  border-radius: 15px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 60%);
+}
+
+/* On the seat line at the left the card opens to the right of the small copy. */
+.who .dungeon-card {
+  right: auto;
+  left: 0;
 }
 
 /* The viewer's seat is at the bottom of the table, so its dungeon card opens upward. */
 .viewer-seat-area .dungeon-card {
   top: auto;
   bottom: 100%;
-  margin: 0 0 4px;
+  margin: 0 0 6px;
 }
 /* The amount a chosen target takes while a spell divides damage or counters among targets. */
 .division-stepper {
@@ -5002,7 +5171,7 @@ button.die-tile {
   }
 }
 
-/* Rooms: two doors on the tile, unlocked by a click on the locked one (rule 709.5). */
+/* Rooms: the state of the two doors. A click on the tile unlocks one (rule 709.5). */
 .bf-doors {
   position: absolute;
   left: 4px;
@@ -5010,29 +5179,27 @@ button.die-tile {
   bottom: 22px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   z-index: 3;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgb(12 15 19 / 0.82);
 }
+
 .bf-door {
   font-size: 10px;
-  line-height: 1.2;
-  padding: 1px 4px;
-  border-radius: 4px;
-  border: 1px solid var(--border, #555);
-  background: rgb(20 20 24 / 85%);
-  color: inherit;
-  text-align: left;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bf-door.unlocked {
-  border-color: #6fbf73;
+
+.bf-door.locked {
+  color: var(--t-muted);
 }
-.bf-door.can-unlock {
-  cursor: pointer;
-  border-color: #e0b84a;
-  box-shadow: 0 0 6px #e0b84a;
+
+.bf-door.unlocked {
+  color: #79e2a8;
 }
 
 /* A face-down permanent shows a card back to everyone but its controller. */
@@ -5040,28 +5207,12 @@ button.die-tile {
   font-style: italic;
 }
 .bf-tile.face-down .facedown-back {
-  position: absolute;
-  inset: 0;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   background:
     radial-gradient(circle at 50% 50%, #c9a24a 0 14%, transparent 15%),
     repeating-linear-gradient(45deg, #5a3a1e 0 6px, #3f2713 6px 12px);
   border: 2px solid #1c1208;
-  border-radius: 6px;
-}
-.bf-tile.face-down .facedown-eye {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  z-index: 3;
-  font-size: 9px;
-  padding: 0 4px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.7);
-  color: #fff;
-}
-.badge-facedown {
-  background: #3b3f5c;
-  color: #fff;
 }
 .badge-level {
   background: #5c4a1f;
@@ -5301,28 +5452,4 @@ button.die-tile {
   margin: 0;
   color: var(--t-muted);
   font-size: 13px;
-}
-
-/* Why the server refused an action. Above the dialogs, below nothing that must be clicked. */
-.refusal-notice {
-  position: fixed;
-  top: 56px;
-  left: 50%;
-  z-index: 75;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: min(520px, calc(100% - 32px));
-  padding: 6px 6px 6px 12px;
-  border: 1px solid var(--t-danger);
-  border-radius: 8px;
-  background: var(--t-surface);
-  color: var(--t-text);
-  font-size: 13px;
-  transform: translateX(-50%);
-}
-
-.refusal-notice .btn2 {
-  flex-shrink: 0;
-  padding: 2px 8px;
 }

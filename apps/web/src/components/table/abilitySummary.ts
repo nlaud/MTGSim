@@ -218,7 +218,18 @@ export function summarizeEffect(eff: Effect): string {
   if ('modal' in eff) {
     return `Choose modes (${eff.modal.modes.length.toString()} options)`;
   }
-  return 'Ability effect';
+  return describeVariant(eff);
+}
+
+/**
+ * The name of a rules object that has no summary of its own, from the name of its kind:
+ * `radiationCheck` reads "Radiation check". The view gives the rules text of every ability, so
+ * this shows only for data from before that, such as an old replay.
+ */
+function describeVariant(value: object | string): string {
+  const key = typeof value === 'string' ? value : (Object.keys(value)[0] ?? '');
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Summarizes multiple effects joined by semicolons. */
@@ -243,7 +254,7 @@ export function abilityKindLabel(ab: Ability): string {
   if ('keyword' in ab) return 'Keyword';
   if ('static' in ab) return 'Static';
   if ('specialAction' in ab) return 'Special';
-  return 'Ability';
+  return describeVariant(ab);
 }
 
 /** Replaces '~' card self-references with the card name. */

@@ -58,7 +58,7 @@ test('a card name is searched in the card database, and an invented name is refu
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   // The game stays on the table: only the question says why.
   await expect(page.locator('.table-screen')).toBeVisible();
-  await expect(page.locator('.refusal-notice')).toHaveCount(0);
+  await expect(page.locator('.table-notice-text')).toHaveCount(0);
   await takeScreenshot(page, 'named-search-refused.png');
 
   // The choice asks for a creature card name, so lands are not offered.

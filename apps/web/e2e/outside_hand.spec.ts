@@ -45,7 +45,7 @@ test('an Adventure card is cast as its creature from the second hand', async ({ 
     .toBe('24');
 
   // The card waits in exile, and the second hand offers its creature.
-  const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+  const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
   const wanderer = secondHand.getByRole('button', {
     name: /^Synthetic Wanderer.*, in Exile \(click to cast spell\)$/,
   });

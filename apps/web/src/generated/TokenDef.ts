@@ -3,6 +3,7 @@ import type { Ability } from "./Ability";
 import type { ArtSource } from "./ArtSource";
 import type { CardType } from "./CardType";
 import type { Color } from "./Color";
+import type { Filter } from "./Filter";
 import type { GroupId } from "./GroupId";
 import type { KeywordId } from "./KeywordId";
 import type { ManaCost } from "./ManaCost";
@@ -12,6 +13,10 @@ import type { SuperType } from "./SuperType";
  * Definition of a token.
  */
 export type TokenDef = { name: string, cardTypes: Array<CardType>, supertypes: Array<SuperType>, subtypes: Array<string>, colors: Array<Color>, power: number | null, toughness: number | null, keywords: Array<KeywordId>, abilities: Array<Ability>, manaCost: ManaCost | null, 
+/**
+ * What an Aura token can enchant, for a copy of an Aura (rule 702.5a).
+ */
+enchant?: Filter, 
 /**
  * The card whose ability created the token, so the table can show the token art that
  * card uses. It is not a characteristic (rule 111.4): tokens from different cards play

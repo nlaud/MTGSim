@@ -183,21 +183,8 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const tile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Chronomancer' });
     await expect(tile).toBeVisible({ timeout: 5000 });
 
-    // Click tile to open ability menu
+    // A click on a permanent with one ability activates it, with no menu.
     await tile.click();
-    const abilityMenu = page.locator('.ability-menu');
-    await expect(abilityMenu).toBeVisible();
-    await expect(page.getByText('Abilities: Synthetic Chronomancer')).toBeVisible();
-
-    // Select activated ability
-    const abilityItem = abilityMenu.locator('.ability-item.legal');
-    await expect(abilityItem).toBeVisible();
-    await expect(abilityItem.locator('.ability-badge')).toHaveText('Activated');
-    await expect(abilityItem.locator('.ability-cost')).toHaveText('{T}');
-    await expect(abilityItem.locator('.ability-effect')).toHaveText('Draw 1 card');
-
-    // Click to activate
-    await abilityItem.click();
 
     // Ability goes on the stack
     const stackEntry = page.locator('.stack-panel .stk', { hasText: 'Synthetic Chronomancer' });
@@ -269,7 +256,7 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     await expect(plusOne.locator('.ability-badge')).toHaveCount(0);
     await expect(plusOne).not.toContainText(/loyalty/i);
     await takeScreenshot(page, 'phase4-planeswalker-menu.png');
-    await expect(plusOne.locator('.ability-effect')).toHaveText('Draw 1 card');
+    await expect(plusOne.locator('.ability-effect')).toHaveText('Draw a card.');
 
     const minusTwo = abilityMenu.locator('.ability-item', { hasText: '[-2]' });
     await expect(minusTwo).toBeVisible();
@@ -464,11 +451,12 @@ test.describe('Phase 4: Abilities, triggers, layers and replacements', () => {
     const bearTile = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Bear' });
     await expect(bearTile).toBeVisible({ timeout: 5000 });
 
-    // Hover tile to reveal "Why?" button, then click it
+    // No button sits on the tile. A right click keeps its zoom open, which leads to the list.
     await bearTile.hover();
-    const whyBtn = bearTile.locator('.why-btn');
-    await expect(whyBtn).toBeVisible();
-    await whyBtn.click();
+    await expect(bearTile.getByRole('button')).toHaveCount(0);
+    await bearTile.click({ button: 'right' });
+    await takeScreenshot(page, 'phase4-why-in-zoom.png');
+    await page.locator('.zoom-wrap').getByRole('button', { name: 'Why?' }).click();
 
     // Why inspector dialog opens
     const dialog = page.locator('.why-inspector-dialog');

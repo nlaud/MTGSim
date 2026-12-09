@@ -33,10 +33,10 @@ test('the player who takes the initiative is tagged and moves into its dungeon',
 
   await clickHandCard(page, 'Synthetic Pathfinder');
   // The creature resolves, then its trigger, then the venture of the initiative.
-  const chip = page.locator('.viewer-seat-area .dungeon-chip');
+  const badge = page.locator('.viewer-seat-area .dungeon-badge');
   for (let i = 0; i < 6; i++) {
     const view = (await currentView(page)) as SeatView | null;
-    if ((await chip.isVisible()) && view?.stack.length === 0) break;
+    if ((await badge.isVisible()) && view?.stack.length === 0) break;
     await passOnce(page);
     await page.waitForTimeout(500);
   }
@@ -44,14 +44,18 @@ test('the player who takes the initiative is tagged and moves into its dungeon',
   const tag = page.locator('.viewer-seat-area .seat-tag.initiative');
   await expect(tag).toContainText('Initiative', { timeout: 10000 });
   await expect(page.locator('.seat-tag.initiative')).toHaveCount(1);
-  await expect(chip).toContainText('Synthetic Undercroft', { timeout: 10000 });
-  await expect(chip).toContainText('Synthetic Stair');
+  await expect(badge).toHaveAccessibleName(
+    'Synthetic Undercroft, the venture marker is in Synthetic Stair',
+    { timeout: 10000 },
+  );
   // The preview of the cast card went with it out of the hand.
   await expect(page.locator('.zoom-wrap')).toHaveCount(0);
   await takeScreenshot(page, 'initiative-tag.png');
 
-  await chip.click();
+  await badge.click();
   const card = page.locator('.viewer-seat-area .dungeon-card');
-  await expect(card.locator('.dungeon-room.current')).toHaveText('Synthetic Stair');
+  await expect(card.locator('.dungeon-room.current .dungeon-room-name')).toHaveText(
+    'Synthetic Stair',
+  );
   await takeScreenshot(page, 'initiative-dungeon.png');
 });

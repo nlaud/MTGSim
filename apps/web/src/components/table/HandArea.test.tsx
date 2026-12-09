@@ -48,6 +48,7 @@ function renderHand(overrides: Partial<Props>) {
     onCastSpell: vi.fn(),
     onConfirmBottom: vi.fn(),
     onConfirmDiscard: vi.fn(),
+    onNotice: vi.fn(),
     ...overrides,
   };
   render(<HandArea {...props} />);
@@ -124,7 +125,7 @@ describe('HandArea', () => {
     });
     const card = screen.getByRole('button', { name: /Test Forest/ });
     fireEvent.click(card);
-    expect(screen.getByRole('status')).toHaveTextContent('You already played a land this turn');
+    expect(props.onNotice).toHaveBeenLastCalledWith('You already played a land this turn');
     expect(props.onCastSpell).not.toHaveBeenCalled();
     expect(props.onPlayLand).not.toHaveBeenCalled();
     expect(props.onCardsLeaving).not.toHaveBeenCalled();
@@ -143,27 +144,27 @@ describe('HandArea', () => {
     });
     const card = screen.getByRole('button', { name: /Test Forest/ });
     fireEvent.keyDown(card, { key: 'Enter' });
-    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onNotice).toHaveBeenLastCalledWith('Not enough mana');
     fireEvent.keyDown(card, { key: ' ' });
-    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(props.onNotice).toHaveBeenLastCalledWith('Not enough mana');
     expect(props.onCastSpell).not.toHaveBeenCalled();
     expect(props.onPlayLand).not.toHaveBeenCalled();
   });
 
   it('says the seat has no priority when it cannot act', () => {
-    renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
+    const props = renderHand({ hand: [forestGroup(101, '1')], order: ['101:0'], canAct: false });
     fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+    expect(props.onNotice).toHaveBeenLastCalledWith('You do not have priority');
   });
 
   it('gives no reason when the engine gave none', () => {
-    renderHand({
+    const props = renderHand({
       hand: [forestGroup(101, '1')],
       order: ['101:0'],
       decisionRequest: { kind: 'priority', seat: 0, actions: [], blocked: [] },
     });
     fireEvent.click(screen.getByRole('button', { name: /Test Forest/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('This card cannot be cast right now');
+    expect(props.onNotice).toHaveBeenLastCalledWith('This card cannot be cast right now');
   });
 
   it('discards the exact cards picked, confirmed from the pass control', () => {
@@ -191,6 +192,36 @@ describe('HandArea', () => {
     });
     expect(props.onCardsLeaving).toHaveBeenCalledWith(['5:2', '5:0']);
     expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5]);
+  });
+
+  it('picks cards from a hand too big to show card by card', () => {
+    let pick: HandPick | null = null;
+    const props = renderHand({
+      hand: [forestGroup(5, '150'), forestGroup(6, '2')],
+      order: null,
+      decisionRequest: { kind: 'discardToHandSize', seat: 0, count: 3, cards: [5, 6] },
+      onPickChange: (next) => {
+        pick = next;
+      },
+    });
+    const many = screen.getByRole('button', { name: /^150 Test Forest/ });
+    const few = screen.getByRole('button', { name: /^2 Test Forest/ });
+    fireEvent.click(many);
+    fireEvent.click(many);
+    expect(many).toHaveAccessibleName('150 Test Forest (2 selected)');
+    expect(many).toHaveTextContent('✓2');
+    fireEvent.click(few);
+    // All three are picked, so a click on a tile puts its cards back.
+    fireEvent.click(few);
+    expect(few).toHaveAccessibleName('2 Test Forest');
+    fireEvent.click(few);
+    const ready = pick as HandPick | null;
+    expect(ready?.ready).toBe(true);
+    act(() => {
+      ready?.confirm();
+    });
+    expect(props.onCardsLeaving).toHaveBeenCalledWith([]);
+    expect(props.onConfirmDiscard).toHaveBeenCalledWith([5, 5, 6]);
   });
 
   it('moves a focused card with Alt and the arrow keys', () => {

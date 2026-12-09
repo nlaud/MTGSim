@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import type { Group } from '../../generated/Group';
+import type { GroupView } from '../../generated/GroupView';
+import { DungeonFace } from './DungeonCard';
 import type { ZoomState } from './types';
 
 interface CardZoomProps {
   zoomState: ZoomState | null;
   fieldRef: React.RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
+  /** Opens the list of effects of a permanent whose zoom is pinned. */
+  onInspectWhy?: ((permanent: GroupView | Group) => void) | undefined;
 }
 
 /** The gap between the zoom and the piles or card it sits beside. */
@@ -13,6 +18,10 @@ const GAP_PX = 8;
 /** A card is 672 by 936, so its width is this part of its height. */
 const CARD_RATIO = 672 / 936;
 const MAX_ZOOM_WIDTH_PX = 260;
+/** A dungeon card holds many rooms of small text, so it shows larger. */
+const MAX_DUNGEON_WIDTH_PX = 340;
+/** The room that the notes beside the card need. */
+const NOTES_WIDTH_PX = 226;
 
 /**
  * A large copy of the card under the pointer.
@@ -21,8 +30,9 @@ const MAX_ZOOM_WIDTH_PX = 260;
  * It never goes under the hand: a card in the hand shows in the middle of the battlefield
  * above the open hand, and any other card stays above the folded hand.
  */
-export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
+export function CardZoom({ zoomState, fieldRef, onDismiss, onInspectWhy }: CardZoomProps) {
   const [style, setStyle] = useState<CSSProperties | null>(null);
+  const [notesSide, setNotesSide] = useState<'left' | 'right'>('left');
   // The spot depends on the size of the window, so a resize places the zoom again.
   const [resizeTick, setResizeTick] = useState(0);
 
@@ -58,9 +68,10 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     // Both faces of a double-faced card sit side by side, so they may use more of the width.
     const faces = Math.max(1, zoomState.srcs.length);
     const widthCap = faces > 1 ? fieldRect.width * 0.6 : fieldRect.width * 0.4 * CARD_RATIO;
+    const maxWidth = zoomState.dungeon ? MAX_DUNGEON_WIDTH_PX : MAX_ZOOM_WIDTH_PX;
     const height = Math.min(
       free - 2 * GAP_PX,
-      MAX_ZOOM_WIDTH_PX / CARD_RATIO,
+      maxWidth / CARD_RATIO,
       (widthCap - (faces - 1) * GAP_PX) / faces / CARD_RATIO,
     );
     const width = faces * height * CARD_RATIO + (faces - 1) * GAP_PX;
@@ -88,6 +99,7 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     left = Math.min(left, maxAllowedLeft);
     left = Math.max(fieldRect.left + GAP_PX, left);
 
+    setNotesSide(left - fieldRect.left < NOTES_WIDTH_PX ? 'right' : 'left');
     setStyle({
       left: `${(left - fieldRect.left).toString()}px`,
       top: `${(top - fieldRect.top).toString()}px`,
@@ -110,12 +122,22 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
     };
   }, [pinned, onDismiss]);
 
-  if (!zoomState || (zoomState.srcs.length === 0 && zoomState.notes.length === 0) || !style) {
+  const permanent = pinned && onInspectWhy ? zoomState?.permanent : undefined;
+  if (!zoomState || !style) return null;
+  if (
+    zoomState.srcs.length === 0 &&
+    zoomState.notes.length === 0 &&
+    !permanent &&
+    !zoomState.dungeon
+  ) {
     return null;
   }
 
   return (
-    <div className="zoom-wrap" style={style} data-seat={zoomState.seat}>
+    <div className="zoom-wrap" style={style} data-seat={zoomState.seat} data-notes={notesSide}>
+      {zoomState.dungeon && (
+        <DungeonFace dungeon={zoomState.dungeon.view} texts={zoomState.dungeon.texts} />
+      )}
       {zoomState.srcs.map((src, index) => (
         <img
           key={src}
@@ -130,12 +152,27 @@ export function CardZoom({ zoomState, fieldRef, onDismiss }: CardZoomProps) {
           }
         />
       ))}
-      {zoomState.notes.length > 0 && (
-        <ul className="zoom-notes" aria-label="In effect">
-          {zoomState.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
+      {(zoomState.notes.length > 0 || permanent) && (
+        <div className="zoom-notes">
+          {zoomState.notes.length > 0 && (
+            <ul aria-label="In effect">
+              {zoomState.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
+          {permanent && (
+            <button
+              type="button"
+              className="zoom-why"
+              onClick={() => {
+                onInspectWhy?.(permanent);
+              }}
+            >
+              Why?
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

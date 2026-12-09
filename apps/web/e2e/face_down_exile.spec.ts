@@ -40,16 +40,10 @@ test('a card exiled face down is cast from the second hand by the player who loo
 
   // Its ability exiles the top card face down.
   await tiles.click();
-  const ability = page.locator('.ability-menu .ability-item.legal');
-  await expect(ability.locator('.ability-effect')).toHaveText(
-    'Exile the top card of your library face down and look at it',
-  );
-  await takeScreenshot(page, 'face-down-exile-ability.png');
-  await ability.click();
   await expect(page.locator('.stack-panel .stk')).toBeVisible({ timeout: 10000 });
   await passOnce(page);
 
-  const secondHand = page.getByRole('list', { name: 'Cards you can cast from other zones' });
+  const secondHand = page.getByRole('list', { name: 'Cards you can use from other zones' });
   const hidden = secondHand.getByRole('button', {
     name: /^Synthetic Spyglass.*, in Exile \(click to cast spell\)$/,
   });

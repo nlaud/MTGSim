@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ability } from '../../generated/Ability';
 import type { GroupView } from '../../generated/GroupView';
-import type { PriorityAction } from '../../generated/PriorityAction';
-import { classLevelBars, classLevelCount, nextLevelUp } from './classLevel';
+import { classLevelBars, classLevelCount } from './classLevel';
 import { makeGroupView, makeObjectViewState } from './testGroups';
 import { tileBadges } from './tileBadges';
 
@@ -25,9 +24,6 @@ const abilities: Ability[] = [
 const classGroup = (classLevel: number): GroupView =>
   makeGroupView(7, { state: makeObjectViewState({ classLevel, abilities }) });
 
-const legal = (abilityIndex: number): PriorityAction =>
-  ({ kind: 'activateAbility', groupId: 7, abilityIndex }) as unknown as PriorityAction;
-
 describe('Class levels on the table', () => {
   it('reads the level bars in level order', () => {
     expect(classLevelBars(abilities).map((b) => [b.abilityIndex, b.level])).toEqual([
@@ -36,14 +32,6 @@ describe('Class levels on the table', () => {
     ]);
     expect(classLevelCount(abilities)).toBe(3);
     expect(classLevelCount([])).toBeNull();
-  });
-
-  it('offers the next level only when the engine lists its activation', () => {
-    expect(nextLevelUp(classGroup(1), [legal(1)])?.level).toBe(2);
-    expect(nextLevelUp(classGroup(2), [legal(2)])?.level).toBe(3);
-    expect(nextLevelUp(classGroup(1), [legal(2)])).toBeNull();
-    expect(nextLevelUp(classGroup(3), [legal(1), legal(2)])).toBeNull();
-    expect(nextLevelUp(classGroup(0), [legal(1)])).toBeNull();
   });
 
   it('shows the level on the tile', () => {

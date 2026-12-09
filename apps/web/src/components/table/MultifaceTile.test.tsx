@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import type { CardDetail } from '../../generated/CardDetail';
 import { BattlefieldTile } from './BattlefieldTile';
 import { tileBadges } from './tileBadges';
@@ -18,34 +18,6 @@ const cache: Record<string, CardDetail> = {
   leveler: makeCardDetail('Test Leveler', { typeLine: 'Creature - Beast' }),
 };
 
-describe('face-down permanents', () => {
-  it('shows the turn-up cost to the controller who sees the card', () => {
-    const group = permanent(1, 'morpher', {
-      faceDown: true,
-      turnUpCost: {
-        generic: 1,
-        green: 1,
-        white: 0,
-        blue: 0,
-        black: 0,
-        red: 0,
-        colorless: 0,
-        x: 0,
-        hybrid: [],
-        phyrexian: [],
-        snow: 0,
-      },
-    });
-    const badge = tileBadges(group).find((b) => b.kind === 'facedown');
-    expect(badge?.text).toBe('Turn up {1}{G}');
-  });
-
-  it('shows a plain face-down badge when the viewer cannot turn it up', () => {
-    const group = permanent(1, 'morpher', { faceDown: true });
-    expect(tileBadges(group).find((b) => b.kind === 'facedown')?.text).toBe('Face down');
-  });
-});
-
 describe('face-down tile', () => {
   it('shows a card back to the controller, who still has the face in the zoom', () => {
     const group = permanent(1, 'morpher', { faceDown: true });
@@ -54,7 +26,6 @@ describe('face-down tile', () => {
     );
     expect(container.querySelector('.facedown-back')).not.toBeNull();
     expect(container.querySelector('.face img')).toBeNull();
-    expect(container.querySelector('.facedown-eye')).not.toBeNull();
     expect(container.querySelector('.nm')?.textContent).toBe('Face-down 2/2');
   });
 
@@ -66,7 +37,6 @@ describe('face-down tile', () => {
       <BattlefieldTile group={group} cardCache={cache} isSandbox={false} />,
     );
     expect(container.querySelector('.facedown-back')).not.toBeNull();
-    expect(container.querySelector('.facedown-eye')).toBeNull();
   });
 });
 
@@ -86,24 +56,12 @@ describe('Room doors', () => {
     ],
   });
 
-  it('unlocks a locked door with a click on it', () => {
-    const onUnlockDoor = vi.fn();
-    render(
-      <BattlefieldTile
-        group={room}
-        cardCache={cache}
-        isSandbox={false}
-        unlockableDoors={[1]}
-        onUnlockDoor={onUnlockDoor}
-      />,
+  it('shows which doors are open, with no button on the tile', () => {
+    const { container } = render(
+      <BattlefieldTile group={room} cardCache={cache} isSandbox={false} />,
     );
-    const locked = screen.getByRole('button', { name: /Locked Test Cellar/ });
-    fireEvent.click(locked);
-    expect(onUnlockDoor).toHaveBeenCalledWith(room, 1);
-  });
-
-  it('does not let an unlocked door be clicked', () => {
-    render(<BattlefieldTile group={room} cardCache={cache} isSandbox={false} />);
-    expect(screen.getByRole('button', { name: /Open Test Hall/ })).toBeDisabled();
+    expect(screen.getByText('Open Test Hall')).toHaveClass('unlocked');
+    expect(screen.getByText('Locked Test Cellar')).toHaveClass('locked');
+    expect(container.querySelector('button')).toBeNull();
   });
 });

@@ -198,11 +198,14 @@ describe('DecksScreen', () => {
     );
   });
 
-  /** Renders the screen on one deck whose report is empty, with the given save mock. */
-  const renderDeck = async (text = '4 Synthetic Bear') => {
-    const emptyReport: ValidationReport = {
+  /** Renders the screen on one deck whose report has only these entries, with a save mock. */
+  const renderDeck = async (
+    text = '4 Synthetic Bear',
+    entries: ValidationReport['entries'] = [],
+  ) => {
+    const report: ValidationReport = {
       format: 'modern',
-      entries: [],
+      entries,
       problems: [],
       totals: {
         deckCount: 0,
@@ -232,7 +235,7 @@ describe('DecksScreen', () => {
       format: 'modern',
       text,
     });
-    vi.spyOn(api, 'validateDeck').mockResolvedValue(emptyReport);
+    vi.spyOn(api, 'validateDeck').mockResolvedValue(report);
     const save = vi.spyOn(api, 'saveDeck').mockImplementation((slug, request) =>
       Promise.resolve({
         slug,
@@ -252,6 +255,30 @@ describe('DecksScreen', () => {
     expect(await screen.findByRole('heading', { name: 'Test Deck' })).toBeInTheDocument();
     return save;
   };
+
+  it('shows the Attraction deck apart from the main deck', async () => {
+    const entry = (lineNumber: number, name: string, quantity: number, attraction: boolean) => ({
+      lineNumber,
+      section: 'deck' as const,
+      quantity,
+      typedName: name,
+      resolvedName: name,
+      oracleId: null,
+      printingId: null,
+      faceCount: 1,
+      flags: [],
+      supportStatus: { status: 'implemented' as const },
+      note: null,
+      attraction,
+    });
+    await renderDeck('4 Synthetic Bear', [
+      entry(1, 'Synthetic Bear', 4, false),
+      entry(2, 'Synthetic Ride', 1, true),
+      entry(3, 'Synthetic Slide', 1, true),
+    ]);
+    expect(await screen.findByText(/^Deck - 4 cards/)).toBeInTheDocument();
+    expect(screen.getByText(/^Attraction deck - 2 cards/)).toBeInTheDocument();
+  });
 
   it('shows a spinner on the running action and locks the other deck actions', async () => {
     await renderDeck();

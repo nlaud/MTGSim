@@ -82,12 +82,22 @@ test('an ability that works from the graveyard has an Activate button in the sec
   await passOnce(page);
 
   await openHand(page, 'second');
-  const activate = page.locator('.outside-hand .outside-activate');
-  await expect(activate).toBeVisible({ timeout: 10000 });
+  const card = page.locator('.outside-hand .hand-card[data-zone="graveyard"]');
+  await expect(card).toHaveClass(/castable/, { timeout: 10000 });
+  await expect(card.getByRole('button')).toHaveCount(0);
   await takeScreenshot(page, 'graveyard-activate.png');
   const life = async () => ((await currentView(page)) as FullView).players[me]?.life ?? '0';
   const before = await life();
-  await activate.click();
+  // Dragging the card out of the second hand activates its ability, as it casts a spell.
+  const box = await card.boundingBox();
+  if (!box) throw new Error('The card has no layout');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 60, box.y - 200, { steps: 8 });
+  await expect(page.locator('.hand-drag-ghost')).toBeVisible();
+  await takeScreenshot(page, 'graveyard-drag-out.png');
+  await page.mouse.up();
+  await expect(page.locator('.hand-drag-ghost')).toHaveCount(0);
   await passOnce(page);
   await expect.poll(life).not.toBe(before);
   await expect(page.locator('.outside-hand')).toHaveCount(0);

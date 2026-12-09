@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DungeonView } from '../../generated/DungeonView';
 import { SeatDungeon } from './DungeonCard';
-import { chooseableRooms, roomDepths } from './dungeonRooms';
+import { chooseableRooms, dungeonLayout, roomDepths, roomTexts } from './dungeonRooms';
 import { DungeonChoiceDialog } from './DungeonChoiceDialog';
 
 const dungeon: DungeonView = {
@@ -16,6 +16,18 @@ const dungeon: DungeonView = {
     { name: 'Test Hall', exits: [3], works: true },
     { name: 'Test Vault', exits: [3], works: true },
     { name: 'Test Pit', exits: [], works: true },
+  ],
+};
+
+/** A dungeon whose right room skips a row, so it stands as tall as two rooms. */
+const tallRoom: DungeonView = {
+  ...dungeon,
+  rooms: [
+    { name: 'Test Gate', exits: [1, 2], works: true },
+    { name: 'Test Stair', exits: [3], works: true },
+    { name: 'Test Shaft', exits: [4], works: true },
+    { name: 'Test Ledge', exits: [4], works: true },
+    { name: 'Test Floor', exits: [], works: true },
   ],
 };
 
@@ -33,17 +45,84 @@ describe('chooseableRooms', () => {
   });
 });
 
-describe('SeatDungeon', () => {
-  it('opens the card from its chip and lights the room of the marker', () => {
-    render(<SeatDungeon dungeon={dungeon} choice={null} onChooseRoom={vi.fn()} />);
-    expect(screen.queryByRole('group', { name: 'Test Crypt' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Test Crypt/ }));
-    expect(screen.getByRole('group', { name: 'Test Crypt' })).toBeInTheDocument();
-    expect(screen.getByText('Test Entry', { selector: '.dungeon-room' })).toHaveClass('current');
-    expect(screen.getByText('Test Hall', { selector: '.dungeon-room' })).not.toHaveClass('current');
+describe('dungeonLayout', () => {
+  it('puts the rooms of a row side by side, each under the room that leads to it', () => {
+    const layout = dungeonLayout(dungeon);
+    expect(layout.rows).toBe(3);
+    expect(layout.columns).toEqual([0.5, 0.5]);
+    expect(layout.places.map((p) => [p.row, p.colStart, p.colEnd])).toEqual([
+      [1, 1, 3],
+      [2, 1, 2],
+      [2, 2, 3],
+      [3, 1, 3],
+    ]);
+    // The arrows of the top room leave its bottom edge over each room they lead to.
+    expect(layout.places[0]?.exitAt).toEqual([0.25, 0.75]);
   });
 
-  it('shows the card while a room is chosen and answers a click on the next room', () => {
+  it('stands a room that skips a row as tall as the rooms beside it', () => {
+    const layout = dungeonLayout(tallRoom);
+    expect(layout.rows).toBe(4);
+    const shaft = layout.places[2];
+    expect([shaft?.row, shaft?.rowSpan, shaft?.colStart]).toEqual([2, 2, 2]);
+    // The room under the left room keeps to the left, beside the tall room.
+    const ledge = layout.places[3];
+    expect([ledge?.row, ledge?.colStart, ledge?.colEnd]).toEqual([3, 1, 2]);
+  });
+
+  it('puts three rooms of a row in the order of the rooms that lead to them', () => {
+    const layout = dungeonLayout({
+      ...dungeon,
+      rooms: [
+        { name: 'A', exits: [1, 2], works: true },
+        { name: 'B', exits: [3, 4], works: true },
+        { name: 'C', exits: [4, 5], works: true },
+        { name: 'D', exits: [], works: true },
+        { name: 'E', exits: [], works: true },
+        { name: 'F', exits: [], works: true },
+      ],
+    });
+    const starts = layout.places.slice(3).map((p) => p.colStart);
+    expect(starts[0]).toBeLessThan(starts[1] ?? 0);
+    expect(starts[1]).toBeLessThan(starts[2] ?? 0);
+  });
+});
+
+describe('roomTexts', () => {
+  it('reads the ability of each room from the card text, with or without its arrows', () => {
+    const text = [
+      'Test Entry -> Test Hall, Test Vault: You gain 1 life.',
+      'Test Hall — Scry 1. (Leads to: Test Pit)',
+      'Test Vault - Draw a card.',
+    ].join('\n');
+    expect(roomTexts(dungeon, text)).toEqual(['You gain 1 life.', 'Scry 1.', 'Draw a card.', null]);
+  });
+});
+
+describe('SeatDungeon', () => {
+  it('shows a small copy with the marker, and opens the large card on a click', () => {
+    const { container } = render(
+      <SeatDungeon
+        dungeon={dungeon}
+        texts={['You gain 1 life.', null, null, null]}
+        choice={null}
+        onChooseRoom={vi.fn()}
+      />,
+    );
+    const badge = screen.getByRole('button', {
+      name: 'Test Crypt, the venture marker is in Test Entry',
+    });
+    expect(container.querySelector('.dungeon-face.mini .current .dungeon-marker')).not.toBeNull();
+    expect(screen.queryByRole('group', { name: 'Test Crypt' })).toBeNull();
+    fireEvent.click(badge);
+    const card = screen.getByRole('group', { name: 'Test Crypt' });
+    const current = within(card).getByText('Test Entry').closest('.dungeon-room');
+    expect(current).toHaveClass('current');
+    expect(current).toHaveTextContent('You gain 1 life.');
+    expect(within(card).getByText('Test Hall').closest('.dungeon-room')).not.toHaveClass('current');
+  });
+
+  it('shows the large card while a room is chosen and answers a click on the next room', () => {
     const onChooseRoom = vi.fn();
     render(
       <SeatDungeon
@@ -57,15 +136,34 @@ describe('SeatDungeon', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test Vault' }));
     expect(onChooseRoom).toHaveBeenCalledWith(2);
   });
-});
 
-describe('SeatDungeon rooms without support', () => {
+  it('shows the large card in the zoom when the pointer is on the small copy', () => {
+    const onHover = vi.fn();
+    const onLeave = vi.fn();
+    render(
+      <SeatDungeon
+        dungeon={dungeon}
+        choice={null}
+        onChooseRoom={vi.fn()}
+        onHover={onHover}
+        onLeave={onLeave}
+      />,
+    );
+    const badge = screen.getByRole('button', { name: /Test Crypt/ });
+    fireEvent.mouseEnter(badge);
+    expect(onHover).toHaveBeenCalledWith(dungeon, expect.anything());
+    fireEvent.mouseLeave(badge);
+    expect(onLeave).toHaveBeenCalled();
+  });
+
   it('marks only the room whose ability does nothing', () => {
     const rooms = dungeon.rooms.map((room, index) => ({ ...room, works: index !== 1 }));
     render(<SeatDungeon dungeon={{ ...dungeon, rooms }} choice={null} onChooseRoom={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Test Crypt/ }));
-    expect(screen.getAllByText('not supported')).toHaveLength(1);
-    expect(screen.getByText('not supported').closest('li')).toHaveTextContent('Test Hall');
+    expect(screen.getAllByText('Not supported yet')).toHaveLength(1);
+    expect(screen.getByText('Not supported yet').closest('.dungeon-room')).toHaveTextContent(
+      'Test Hall',
+    );
   });
 });
 

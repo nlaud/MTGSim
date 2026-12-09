@@ -4,4 +4,8 @@ import type { GroupId } from "./GroupId";
 /**
  * The rules text of an ability on the stack.
  */
-export type StackText = { groupId: GroupId, text: string, };
+export type StackText = { groupId: GroupId, 
+/**
+ * The name of the spell, or of the source of the ability.
+ */
+sourceName: string, text: string, };

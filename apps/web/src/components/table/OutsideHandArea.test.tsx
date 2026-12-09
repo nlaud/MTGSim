@@ -19,18 +19,25 @@ function priority(overrides: Partial<Extract<DecisionRequest, { kind: 'priority'
 
 function renderArea(decisionRequest: DecisionRequest | null, canAct = true) {
   const onCastSpell = vi.fn();
+  const onActivateAbility = vi.fn();
+  const onNotice = vi.fn();
   render(
     <OutsideHandArea
       seat={0}
+      abilityTexts={[
+        { groupId: 4, abilityIndex: 1, text: '{1}, Exile this card: Gain 2 life. (Nice.)' },
+      ]}
+      onActivateAbility={onActivateAbility}
       cards={[{ group: flare, zone: 'graveyard' }]}
       cardCache={cardCache}
       decisionRequest={decisionRequest}
       canAct={canAct}
       onPlayLand={vi.fn()}
       onCastSpell={onCastSpell}
+      onNotice={onNotice}
     />,
   );
-  return { onCastSpell };
+  return { onCastSpell, onActivateAbility, onNotice };
 }
 
 describe('OutsideHandArea', () => {
@@ -88,18 +95,18 @@ describe('OutsideHandArea', () => {
   });
 
   it('says why a card cannot be cast now', () => {
-    const { onCastSpell } = renderArea(
+    const { onCastSpell, onNotice } = renderArea(
       priority({ blocked: [{ groupId: 4, reason: 'notEnoughMana' }] }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Test Flare, in Graveyard' }));
     expect(onCastSpell).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Not enough mana');
+    expect(onNotice).toHaveBeenLastCalledWith('Not enough mana');
   });
 
   it('says that the seat does not have priority', () => {
-    renderArea(null, false);
+    const { onNotice } = renderArea(null, false);
     fireEvent.click(screen.getByRole('button', { name: 'Test Flare, in Graveyard' }));
-    expect(screen.getByRole('status')).toHaveTextContent('You do not have priority');
+    expect(onNotice).toHaveBeenLastCalledWith('You do not have priority');
   });
 
   it('allows taking a companion into hand and displays commander tax', () => {
@@ -153,33 +160,55 @@ describe('OutsideHandArea', () => {
     expect(onTakeCompanion).toHaveBeenCalledWith(6);
   });
 
-  it('shows an Activate button on a graveyard card with an ability that works from there', () => {
-    const onActivateAbility = vi.fn();
-    const onCastSpell = vi.fn();
-    render(
-      <OutsideHandArea
-        seat={0}
-        cards={[{ group: flare, zone: 'graveyard' }]}
-        cardCache={cardCache}
-        decisionRequest={priority({
-          actions: [
-            {
-              kind: 'activateAbility',
-              groupId: flare.id,
-              abilityIndex: 1,
-              qty: '1',
-              isManaAbility: false,
-            },
-          ],
-        })}
-        canAct={true}
-        onPlayLand={vi.fn()}
-        onCastSpell={onCastSpell}
-        onActivateAbility={onActivateAbility}
-      />,
+  const activate = (abilityIndex: number) =>
+    ({
+      kind: 'activateAbility',
+      groupId: 4,
+      abilityIndex,
+      qty: '1',
+      isManaAbility: false,
+    }) as const;
+
+  it('activates the only ability of a card in the graveyard with a click on the card', () => {
+    const { onActivateAbility } = renderArea(priority({ actions: [activate(1)] }));
+    const card = screen.getByRole('button', {
+      name: 'Test Flare, in Graveyard (click to activate its ability)',
+    });
+    expect(card).toHaveClass('castable');
+    expect(card.querySelector('button')).toBeNull();
+    fireEvent.click(card);
+    expect(onActivateAbility).toHaveBeenCalledWith(4, 1);
+  });
+
+  it('asks what to do with a card that can be cast and activated', () => {
+    const { onCastSpell, onActivateAbility } = renderArea(
+      priority({ actions: [{ kind: 'castSpell', groupId: 4 }, activate(1)] }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Activate ability of Test Flare' }));
-    expect(onActivateAbility).toHaveBeenCalledWith(flare.id, 1);
+    const card = screen.getByRole('button', { name: /click to choose an action/ });
+    fireEvent.click(card);
     expect(onCastSpell).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Test Flare' });
+    expect(dialog).toHaveTextContent('Cast Test Flare.');
+    expect(dialog).toHaveTextContent('{1}, Exile this card');
+    fireEvent.click(screen.getByText('Gain 2 life.'));
+    expect(onActivateAbility).toHaveBeenCalledWith(4, 1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('activates a card dragged out of the second hand, and not one let go of inside it', () => {
+    const { onActivateAbility } = renderArea(priority({ actions: [activate(0)] }));
+    const card = screen.getByRole('button', { name: /click to activate/ });
+    const drag = (toY: number) => {
+      fireEvent.pointerDown(card, { button: 0, clientX: 50, clientY: 50 });
+      fireEvent.pointerMove(window, { clientX: 60, clientY: toY });
+      expect(card).toHaveClass('dragging');
+      fireEvent.pointerUp(window, { clientX: 60, clientY: toY });
+      fireEvent.click(toY < 0 ? document.body : card);
+    };
+    drag(20);
+    expect(onActivateAbility).not.toHaveBeenCalled();
+    drag(-100);
+    expect(onActivateAbility).toHaveBeenCalledExactlyOnceWith(4, 0);
+    expect(document.querySelector('.hand-drag-ghost')).toBeNull();
   });
 });

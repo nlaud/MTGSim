@@ -75,9 +75,6 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     const blade = page.locator('.viewer-seat-area .bf-tile', { hasText: 'Synthetic Blade' });
     await expect(blade).toBeVisible({ timeout: 10000 });
     await blade.click();
-    const equip = page.locator('.ability-menu .ability-item.legal');
-    await expect(equip.locator('.ability-badge')).toHaveText('Equip');
-    await equip.click();
     await expect(page.locator('.pass-status')).toHaveText(/Choose target: a creature you control/);
     await expect(page.getByLabel('Rules text')).toContainText('Equip {0}');
     await takeScreenshot(page, 'target-text-equip.png');
@@ -128,10 +125,6 @@ test.describe('Phase 4 table: attachments, Vehicles, Sagas, planeswalkers and ba
     await expect(tile(page, 'viewer', 'Synthetic Squire')).not.toHaveClass(/can-activate/);
     await takeScreenshot(page, 'phase4-vehicle-glows.png');
     await skiff.click();
-    const crew = page.locator('.ability-menu .ability-item.legal');
-    await expect(crew.locator('.ability-badge')).toHaveText('Crew');
-    await expect(crew.locator('.ability-cost')).toHaveText('Crew 1');
-    await crew.click();
     // The player clicks the creatures to tap on the table: one of the pile.
     await expect(page.locator('.pass-status')).toHaveText(
       'Crew 1: tap creatures with power 1 or more (0 chosen)',

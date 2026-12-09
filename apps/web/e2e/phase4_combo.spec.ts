@@ -42,11 +42,6 @@ async function recordLoopIteration(page: Page) {
 
   // 2. Activate Synthetic Mirror Mage targeting Synthetic Restorer
   await mageTile.click();
-  const abilityMenu = page.locator('.ability-menu');
-  await expect(abilityMenu).toBeVisible();
-  const activateItem = abilityMenu.locator('.ability-item.legal').first();
-  await expect(activateItem).toBeVisible();
-  await activateItem.click();
   await restorerTile.first().click();
 
   // 3. Resolve mage ability
@@ -144,13 +139,11 @@ test.describe('Phase 4: Infinite loop shortcut and responsiveness', () => {
     // 6. Assert that hover and click still respond quickly (under 300 ms)
     const start = performance.now();
     await mageTile.click();
-    await expect(page.locator('.ability-menu')).toBeVisible({ timeout: 300 });
+    await expect(page.locator('.pass-status')).toContainText(/Choose target/i, { timeout: 300 });
     const elapsed = performance.now() - start;
     expect(elapsed).toBeLessThan(300);
 
-    // Close ability menu and clear hover zoom
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.ability-menu')).not.toBeVisible();
+    // Clear the hover zoom
     await page.mouse.move(0, 0);
 
     // Take screenshot of the 1,000,000 token battlefield

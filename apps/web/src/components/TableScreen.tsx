@@ -68,10 +68,10 @@ import { cardIdsOfRequest, cardPicture } from './table/cardPicture';
 import { GraveyardCardsDialog } from './table/GraveyardCardsDialog';
 import { NamedChoiceDialog } from './table/NamedChoiceDialog';
 import { namedChoiceStatus } from './table/namedChoice';
-import { RefusalNotice } from './table/RefusalNotice';
+import { TableNotice } from './table/TableNotice';
+import { useTableNotice } from './table/useTableNotice';
 import { PayUnlessDialog } from './table/PayUnlessDialog';
-import { ClassLevelDialog } from './table/ClassLevelDialog';
-import { nextLevelUp, type ClassLevelBar } from './table/classLevel';
+import { directAction, permanentActions, type CardAction } from './table/cardActions';
 import { CommandZoneDialog } from './table/CommandZoneDialog';
 import { DungeonChoiceDialog } from './table/DungeonChoiceDialog';
 import { LibraryOrderDialog } from './table/LibraryOrderDialog';
@@ -106,7 +106,6 @@ import { ReplacementChoiceDialog } from './table/ReplacementChoiceDialog';
 import { WhyInspectorDialog } from './table/WhyInspectorDialog';
 import {
   activatableAbilityIds,
-  specialActions,
   manaAbilityActions,
   shouldAutoPass,
   useFullControl,
@@ -127,7 +126,14 @@ import {
   toAssignments,
 } from './table/blockPlan';
 import type { PendingBlock } from './table/blockPlan';
-import type { MovePopoverState, PendingPart, PointOfView, ZoomState } from './table/types';
+import type {
+  DungeonZoom,
+  MovePopoverState,
+  PendingPart,
+  PointOfView,
+  ZoomState,
+} from './table/types';
+import { useSidewaysWheel } from './table/useSidewaysWheel';
 import { askerText } from './table/askerText';
 import {
   attackCostOf,
@@ -318,6 +324,7 @@ function ActiveGameScreen({
   onPovChange,
   replayControls,
 }: ActiveGameScreenProps) {
+  useSidewaysWheel();
   // The sockets live as long as the game screen. A new error callback from the parent must
   // not close and reopen them, so the socket effect reads the callback through a ref.
   const onErrorRef = useRef(onError);
@@ -431,11 +438,7 @@ function ActiveGameScreen({
   const fieldRef = useRef<HTMLDivElement | null>(null);
 
   // Ability menu and Why inspector state
-  const [abilityMenuPermanent, setAbilityMenuPermanent] = useState<GroupView | Group | null>(null);
-  const [classLevelUp, setClassLevelUp] = useState<{
-    group: GroupView | Group;
-    bar: ClassLevelBar;
-  } | null>(null);
+  const [abilityMenuId, setAbilityMenuId] = useState<GroupId | null>(null);
   const [whyInspectorPermanent, setWhyInspectorPermanent] = useState<GroupView | Group | null>(
     null,
   );
@@ -511,29 +514,23 @@ function ActiveGameScreen({
 
   // Loop shortcut recording and error state (rule 733)
   const [isRecording, setIsRecording] = useState(false);
-  const [loopError, setLoopError] = useState<string | null>(null);
-  const pendingRepeatRef = useRef(false);
   const [namedChoiceError, setNamedChoiceError] = useState<string | null>(null);
   const pendingNamedChoiceRef = useRef(false);
-  // Why the server refused the last action, when no control of its own shows it.
-  const [refusal, setRefusal] = useState<string | null>(null);
+  // The one message line of the table: why an action was refused or cannot be taken now.
+  const { notice, notify } = useTableNotice();
 
   const handleStartRecording = () => {
     sendDecision({ action: 'startRecording' });
     setIsRecording(true);
-    setLoopError(null);
   };
 
   const handleStopRecording = () => {
     sendDecision({ action: 'stopRecording' });
     setIsRecording(false);
-    setLoopError(null);
   };
 
   const handleRepeatRecorded = (times: string) => {
-    pendingRepeatRef.current = true;
     sendDecision({ action: 'repeatRecorded', times });
-    setLoopError(null);
   };
   // Adds blocks of the selected blocker to the plan.
   const addBlocks = (
@@ -932,14 +929,12 @@ function ActiveGameScreen({
     // The server sends an error only in answer to an action it refused: the game goes on.
     // A game it does not know fails the socket instead.
     const showRefusal = (message: string) => {
-      if (pendingRepeatRef.current) {
-        pendingRepeatRef.current = false;
-        setLoopError(message);
-      } else if (pendingNamedChoiceRef.current) {
+      // A dialog that is open shows its own refusal, since it covers the table.
+      if (pendingNamedChoiceRef.current) {
         pendingNamedChoiceRef.current = false;
         setNamedChoiceError(message);
       } else {
-        setRefusal(message);
+        notify(message);
       }
       // A refused division of damage asks again.
       setDamageSentAt(null);
@@ -958,7 +953,6 @@ function ActiveGameScreen({
         if (msg.type !== 'fullView') {
           return;
         }
-        setRefusal(null);
         if (msg.decisionRequest?.kind !== 'chooseNamed') {
           pendingNamedChoiceRef.current = false;
           setNamedChoiceError(null);
@@ -980,8 +974,6 @@ function ActiveGameScreen({
                 return;
               }
               if (sMsg.type === 'seatView') {
-                setRefusal(null);
-                pendingRepeatRef.current = false;
                 if (sMsg.decisionRequest?.kind !== 'chooseNamed') {
                   pendingNamedChoiceRef.current = false;
                   setNamedChoiceError(null);
@@ -1018,7 +1010,7 @@ function ActiveGameScreen({
       }
       sockets.seats.clear();
     };
-  }, [gameId, readOnly, inspectCardIds, syncHandOrders, enqueueStep, switchPov]);
+  }, [gameId, readOnly, inspectCardIds, syncHandOrders, enqueueStep, switchPov, notify]);
 
   // Determine active decision request across views
   const activeRequest: DecisionRequest | null =
@@ -1353,6 +1345,41 @@ function ActiveGameScreen({
 
   const findBattlefieldGroup = (id: GroupId) => currentView?.battlefield.find((g) => g.id === id);
 
+  /** What a click on a permanent can do, for the seat that decides now. */
+  const actionsOfPermanent = (group: GroupView | Group): CardAction[] => {
+    if (!currentView) return [];
+    const request = canViewerAct ? activeRequest : null;
+    const isPaying = request?.kind === 'payMana' || request?.kind === 'modifyDieRoll';
+    return permanentActions(group, {
+      cardName: getGroupCardInfo(group, cardCache).name,
+      legalActions: isPaying
+        ? request.manaAbilities
+        : request?.kind === 'priority'
+          ? request.actions
+          : [],
+      isPriority: isPaying || request?.kind === 'priority',
+      prioritySeat: request && 'seat' in request ? request.seat : viewerSeat,
+      isOwnTurn: currentView.activePlayer === group.state.controller,
+      isStackEmpty: currentView.stack.length === 0,
+      abilityTexts: currentView.abilityTexts,
+      blockedAbilities: request?.kind === 'priority' ? request.blockedAbilities : undefined,
+    });
+  };
+
+  const runPermanentAction = (groupId: GroupId, { run }: CardAction, qty: Qty) => {
+    if (run.kind === 'special') {
+      handleSpecialAction(groupId, run.action);
+    } else if (run.kind === 'ability') {
+      sendDecision({
+        action: 'activateAbility',
+        groupId,
+        abilityIndex: run.abilityIndex,
+        qty,
+        colorChoices: null,
+      });
+    }
+  };
+
   const handleTileClick = (group: GroupView | Group, part?: PendingPart) => {
     if (boardPick) {
       if (boardPick.candidates.includes(group.id)) handleBoardPick(group);
@@ -1466,54 +1493,13 @@ function ActiveGameScreen({
       return;
     }
 
-    // A face-down permanent turns face up for its cost with a click (rule 708.7).
-    const turnUp = viewerDecides
-      ? specialActions(activeRequest).find(
-          (a) => a.groupId === group.id && a.action.kind === 'turnFaceUp',
-        )
-      : undefined;
-    if (turnUp) {
-      handleSpecialAction(group.id, turnUp.action);
-      return;
-    }
-
-    // A Class goes up a level with a click, after showing the cost (rule 717.2).
-    if (viewerDecides && activeRequest.kind === 'priority') {
-      const levelUp = nextLevelUp(group, activeRequest.actions);
-      if (levelUp) {
-        setClassLevelUp({ group, bar: levelUp });
-        return;
-      }
-    }
-
-    // Ability menu: click a permanent (or pile) to see its activatable abilities
-    const manaAction = manaActions.find((a) => a.groupId === group.id);
-    const abilities =
-      'abilities' in group.state && Array.isArray(group.state.abilities)
-        ? group.state.abilities
-        : [];
-    const hasActivated = abilities.some((a) => 'activated' in a);
-
-    if (activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll') {
-      if (manaAction && (!hasActivated || abilities.length === 1) && group.qty === '1') {
-        sendDecision({
-          action: 'activateAbility',
-          groupId: group.id,
-          abilityIndex: manaAction.abilityIndex,
-          qty: '1',
-          colorChoices: null,
-        });
-        return;
-      }
-      if (hasActivated || manaAction) {
-        setAbilityMenuPermanent(group);
-        return;
-      }
-    }
-
-    if (hasActivated || manaAction || activeRequest?.kind === 'priority' || pov === 'sandbox') {
-      setAbilityMenuPermanent(group);
-      return;
+    // A click does the one thing the permanent can do, or asks which of them (rules 116.2, 602).
+    const actions = actionsOfPermanent(group);
+    const direct = directAction(group, actions, activeRequest?.kind !== 'priority');
+    if (direct) {
+      runPermanentAction(group.id, direct, '1');
+    } else if (actions.length > 0) {
+      setAbilityMenuId(group.id);
     }
   };
 
@@ -1593,7 +1579,8 @@ function ActiveGameScreen({
       const newGameId = await startReplayGame({ replay, upto });
       onSwitchGame?.(newGameId);
     } catch (err: unknown) {
-      onError?.(err instanceof Error ? err.message : 'Rewind failed');
+      // The game goes on: the failed rewind is said on the table like any refused action.
+      notify(err instanceof Error ? err.message : 'Rewind failed');
     }
   };
 
@@ -1607,9 +1594,17 @@ function ActiveGameScreen({
     onLeaveCard: () => {
       setZoomState((prev) => (prev?.pinned ? prev : null));
     },
-    onContextMenuCard: (srcs: string[], targetRect: DOMRect | null) => {
-      if (srcs.length > 0) {
-        setZoomState({ srcs, notes: [], targetRect, seat, pinned: true, fromHand });
+    onHoverDungeon: (dungeon: DungeonZoom, targetRect: DOMRect) => {
+      setZoomState({ srcs: [], notes: [], targetRect, seat, pinned: false, fromHand, dungeon });
+    },
+    onContextMenuCard: (
+      srcs: string[],
+      targetRect: DOMRect | null,
+      notes: string[] = [],
+      permanent?: GroupView | Group,
+    ) => {
+      if (srcs.length > 0 || permanent) {
+        setZoomState({ srcs, notes, targetRect, seat, pinned: true, permanent, fromHand });
       }
     },
   });
@@ -1681,6 +1676,9 @@ function ActiveGameScreen({
   const canViewerAct =
     !readOnly &&
     (pov === 'sandbox' || activeDeciderSeat === null || activeDeciderSeat === viewerSeat);
+
+  // The permanent whose menu is open, as it is now. The menu closes when it leaves.
+  const menuPermanent = abilityMenuId === null ? undefined : findBattlefieldGroup(abilityMenuId);
 
   // The spell or ability that asks the pending question, with its rules text, as the stack
   // shows it. Its name is also the name the dialogs use, when the engine knows it.
@@ -2033,21 +2031,10 @@ function ActiveGameScreen({
         selectedBlockerId={selectedBlockerId ?? aimingAttackerId}
         clickableManaSourceIds={clickableManaSourceIds}
         activatableIds={activatableIds}
-        specialActions={viewerDecides ? specialActions(activeRequest) : []}
-        onUnlockDoor={(g, door) => {
-          sendDecision({
-            action: 'special',
-            groupId: g.id,
-            special: { kind: 'unlockDoor', door },
-          });
-        }}
         attackTargetIds={attackTargetIds}
         onTileClick={handleTileClick}
         onPlayerTargetClick={handleTargetPlayer}
         onSetLife={handleSetLife}
-        onInspectWhy={(g) => {
-          setWhyInspectorPermanent(g);
-        }}
         {...makeZoomHandlers(seatIdx)}
         onMoveClick={(group, name, rect) => {
           setMovePopover({
@@ -2088,20 +2075,16 @@ function ActiveGameScreen({
         {/* The turn and phase bar sits at the right of the top bar. */}
         {replayControls ?? (topBarSlot ? createPortal(secondBar, topBarSlot) : secondBar)}
 
-        {refusal !== null && (
-          <RefusalNotice
-            message={refusal}
-            onDismiss={() => {
-              setRefusal(null);
-            }}
-          />
-        )}
-
         <div className="table-main">
           <div className="table-body">
             {/* Main Battlefield Field */}
             <div ref={fieldRef} className="table-field field">
-              <CardZoom zoomState={zoomState} fieldRef={fieldRef} onDismiss={closeZoom} />
+              <CardZoom
+                zoomState={zoomState}
+                fieldRef={fieldRef}
+                onDismiss={closeZoom}
+                onInspectWhy={setWhyInspectorPermanent}
+              />
 
               {/* Other seats stacked above, the viewer's seat at the bottom */}
               <div className="other-seats">
@@ -2124,6 +2107,7 @@ function ActiveGameScreen({
               {/* The hand floats over the bottom of the battlefield. It shows the top of its
                 cards until the pointer comes over it, or while it decides something. */}
               <div className="hand-dock">
+                <TableNotice notice={notice} />
                 {((viewerHand?.length ?? 0) > 0 || outsideCards.length === 0) && (
                   <HandArea
                     seat={handSeat}
@@ -2152,6 +2136,7 @@ function ActiveGameScreen({
                     onOpeningHandAction={handleOpeningHandAction}
                     onConfirmBottom={handleConfirmBottom}
                     onConfirmDiscard={handleConfirmDiscard}
+                    onNotice={notify}
                     {...makeZoomHandlers(handSeat, true)}
                   />
                 )}
@@ -2173,7 +2158,9 @@ function ActiveGameScreen({
                       colorChoices: null,
                     });
                   }}
+                  abilityTexts={currentView.abilityTexts}
                   commanders={currentView.commanders}
+                  onNotice={notify}
                   {...makeZoomHandlers(handSeat, true)}
                 />
               </div>
@@ -2184,10 +2171,6 @@ function ActiveGameScreen({
                   onStartRecording={handleStartRecording}
                   onStopRecording={handleStopRecording}
                   onRepeatRecorded={handleRepeatRecorded}
-                  errorMessage={loopError}
-                  onClearError={() => {
-                    setLoopError(null);
-                  }}
                   disabled={activeRequest?.kind === 'gameOver'}
                 />
               )}
@@ -2767,6 +2750,7 @@ function ActiveGameScreen({
             options={activeRequest.options.map((cardId) => ({
               cardId,
               name: cardCache[cardId]?.name ?? 'Dungeon',
+              imageUrl: cardPicture(cardId, cardCache),
             }))}
             onAnswer={(cardId) => {
               sendDecision({ action: 'chooseDungeon', cardId });
@@ -2819,63 +2803,17 @@ function ActiveGameScreen({
           />
         )}
 
-        {classLevelUp && 'classLevel' in classLevelUp.group.state && (
-          <ClassLevelDialog
-            cardName={getGroupCardInfo(classLevelUp.group, cardCache).name}
-            level={classLevelUp.group.state.classLevel}
-            nextLevel={classLevelUp.bar.level}
-            costs={classLevelUp.bar.costs}
-            onConfirm={() => {
-              sendDecision({
-                action: 'activateAbility',
-                groupId: classLevelUp.group.id,
-                abilityIndex: classLevelUp.bar.abilityIndex,
-                qty: '1',
-                colorChoices: null,
-              });
-              setClassLevelUp(null);
-            }}
-            onClose={() => {
-              setClassLevelUp(null);
-            }}
-          />
-        )}
-
-        {abilityMenuPermanent && (
+        {menuPermanent && (
           <AbilityMenuDialog
-            group={abilityMenuPermanent}
-            cardName={getGroupCardInfo(abilityMenuPermanent, cardCache).name}
-            legalActions={
-              activeRequest?.kind === 'priority'
-                ? activeRequest.actions
-                : activeRequest?.kind === 'payMana' || activeRequest?.kind === 'modifyDieRoll'
-                  ? activeRequest.manaAbilities
-                  : []
-            }
-            isPriority={
-              activeRequest?.kind === 'priority' ||
-              activeRequest?.kind === 'payMana' ||
-              activeRequest?.kind === 'modifyDieRoll'
-            }
-            prioritySeat={activeRequest && 'seat' in activeRequest ? activeRequest.seat : null}
-            isOwnTurn={currentView.activePlayer === abilityMenuPermanent.state.controller}
-            isStackEmpty={currentView.stack.length === 0}
-            onActivate={(groupId, abilityIndex, sendQty) => {
-              sendDecision({
-                action: 'activateAbility',
-                groupId,
-                abilityIndex,
-                qty: sendQty,
-                colorChoices: null,
-              });
-              setAbilityMenuPermanent(null);
-            }}
-            onSpecial={(groupId, special) => {
-              handleSpecialAction(groupId, special);
-              setAbilityMenuPermanent(null);
+            group={menuPermanent}
+            cardName={getGroupCardInfo(menuPermanent, cardCache).name}
+            actions={actionsOfPermanent(menuPermanent)}
+            onChoose={(action, qty) => {
+              runPermanentAction(menuPermanent.id, action, qty);
+              setAbilityMenuId(null);
             }}
             onClose={() => {
-              setAbilityMenuPermanent(null);
+              setAbilityMenuId(null);
             }}
           />
         )}

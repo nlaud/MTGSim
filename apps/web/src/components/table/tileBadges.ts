@@ -5,7 +5,6 @@ import type { GroupView } from '../../generated/GroupView';
 import { formatQty } from '../cardStackUtils';
 import { sectorName } from './boardPick';
 import { classLevelCount } from './classLevel';
-import { formatManaCost } from './manaCost';
 
 /** A small label on a battlefield tile. */
 export interface TileBadge {
@@ -30,7 +29,6 @@ export interface TileBadge {
     | 'prepared'
     | 'chosen'
     | 'flipped'
-    | 'facedown'
     | 'merged';
   text: string;
   title: string;
@@ -259,17 +257,6 @@ export function tileBadges(group: GroupView | Group): TileBadge[] {
       kind: 'merged',
       text: `Merged ${(state.merged.length + 1).toString()}`,
       title: `One permanent made of ${(state.merged.length + 1).toString()} cards. The top card gives its characteristics, and it has the abilities of every card.`,
-    });
-  }
-  if (state.faceDown) {
-    const turnUp = 'turnUpCost' in state ? state.turnUpCost : undefined;
-    const cost = turnUp ? formatManaCost(turnUp) : null;
-    badges.push({
-      kind: 'facedown',
-      text: cost ? `Turn up ${cost}` : 'Face down',
-      title: cost
-        ? `Face down. Click to turn it face up for ${cost}.`
-        : 'Face down: a plain 2/2 creature',
     });
   }
   if (state.controller !== state.owner) {

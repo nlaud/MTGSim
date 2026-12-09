@@ -188,7 +188,7 @@ export function PassPriorityControl({
   } else if (waitingFor) {
     status = `Waiting for ${waitingFor}`;
   } else if (isPayMana) {
-    status = 'Pay mana cost';
+    status = canAutoPay ? 'Pay mana cost' : 'Click mana sources to pay';
   } else if (isDeclareAttackers) {
     status =
       attackCost > 0 ? `Declare attackers (pay ${attackCost.toString()})` : 'Declare attackers';

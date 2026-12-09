@@ -460,10 +460,11 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
   // Group resolved entries by section for grid
   const groupedEntries = useMemo(() => {
     if (!validationReport) {
-      return { commander: [], deck: [], sideboard: [] };
+      return { commander: [], deck: [], attractions: [], sideboard: [] };
     }
     const commander: ResolvedDeckEntry[] = [];
     const deck: ResolvedDeckEntry[] = [];
+    const attractions: ResolvedDeckEntry[] = [];
     const sideboard: ResolvedDeckEntry[] = [];
 
     for (const entry of validationReport.entries) {
@@ -471,6 +472,8 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
         commander.push(entry);
       } else if (entry.section === 'sideboard' || entry.section === 'companion') {
         sideboard.push(entry);
+      } else if (entry.attraction) {
+        attractions.push(entry);
       } else {
         deck.push(entry);
       }
@@ -481,6 +484,7 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
     return {
       commander: commander.sort(byQuantity),
       deck: deck.sort(byQuantity),
+      attractions: attractions.sort(byQuantity),
       sideboard: sideboard.sort(byQuantity),
     };
   }, [validationReport]);
@@ -835,6 +839,30 @@ export function DecksScreen({ cardData }: DecksScreenProps) {
                 ))}
               </div>
             </div>
+
+            {groupedEntries.attractions.length > 0 && (
+              <div style={{ marginTop: '16px' }}>
+                <p className="lab" style={{ marginBottom: '8px' }}>
+                  Attraction deck -{' '}
+                  {formatCards(groupedEntries.attractions.reduce((acc, c) => acc + c.quantity, 0))}
+                </p>
+                <div className="grid6">
+                  {groupedEntries.attractions.map((entry, idx) => (
+                    <CardTile
+                      key={`attraction-${idx.toString()}`}
+                      entry={entry}
+                      isSelected={
+                        selectedEntry?.typedName === entry.typedName &&
+                        selectedEntry.lineNumber === entry.lineNumber
+                      }
+                      onSelect={() => {
+                        setSelectedEntry(entry);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
             {groupedEntries.sideboard.length > 0 && (
               <div style={{ marginTop: '16px' }}>

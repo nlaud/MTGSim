@@ -6,4 +6,8 @@ export type ResolvedDeckEntry = { lineNumber: number, section: DeckSection, quan
 /**
  * The colors circled for the card, as letters (rule 207.5).
  */
-circled?: string, };
+circled?: string, 
+/**
+ * The card belongs to the Attraction deck and not to the main deck (rule 718.2).
+ */
+attraction?: boolean, };

@@ -123,15 +123,4 @@ describe('LoopControls', () => {
     }
     expect(onRepeat).toHaveBeenCalledWith(tenToThirty);
   });
-
-  it('displays error message clearly when engine refuses repeat after hovering the icon', () => {
-    render(<LoopControls errorMessage="A repeated iteration must return to the initial state" />);
-
-    const trigger = screen.getByRole('button', { name: 'Loop shortcuts' });
-    fireEvent.mouseEnter(trigger);
-
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'A repeated iteration must return to the initial state',
-    );
-  });
 });

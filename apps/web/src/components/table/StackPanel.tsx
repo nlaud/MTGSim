@@ -136,7 +136,6 @@ export function StackPanel({
           )}
           {topFirst.map((group) => {
             const kindObj = group.state.kind;
-            const isAbility = kindObj?.kind === 'ability';
             const abilityData = kindObj?.kind === 'ability' ? kindObj.value : null;
             const kindLabel = abilityData
               ? abilityData.kind === 'activated'
@@ -146,7 +145,9 @@ export function StackPanel({
 
             const sourceCardId = abilityData?.sourceCardId;
             const sourceCard = sourceCardId ? cardCache[sourceCardId] : null;
-            const sourceName = sourceCard ? sourceCard.name : isAbility ? 'Ability' : null;
+            // The engine names the source of every ability, also one that a rule creates.
+            const entryText = texts.find((entry) => entry.groupId === group.id);
+            const sourceName = sourceCard?.name ?? entryText?.sourceName ?? null;
 
             const info = getGroupCardInfo(group, cardCache);
             const controllerName =
@@ -170,8 +171,7 @@ export function StackPanel({
             const targetable = onTargetEntry !== undefined && legalTargetIds.includes(group.id);
             const effectSummary = abilityData
               ? formatCardText(
-                  texts.find((entry) => entry.groupId === group.id)?.text ??
-                    summarizeEffects(abilityData.effects),
+                  entryText?.text ?? summarizeEffects(abilityData.effects),
                   displayName,
                 )
               : null;

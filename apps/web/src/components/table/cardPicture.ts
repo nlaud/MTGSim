@@ -16,6 +16,8 @@ export function cardIdsOfRequest(request: DecisionRequest | null): string[] {
   switch (request?.kind) {
     case 'orderLibraryCards':
       return request.cardIds;
+    case 'chooseDungeon':
+      return request.options;
     case 'chooseOutsideGameCard':
       return request.cards.map((card) => card.cardId);
     case 'separatePiles':

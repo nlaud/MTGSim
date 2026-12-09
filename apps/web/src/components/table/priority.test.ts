@@ -88,7 +88,7 @@ describe('activatableAbilityIds', () => {
       { kind: 'special', groupId: 7, action: { kind: 'endEffect' } },
       { kind: 'special', groupId: 8, action: { kind: 'unlockDoor', door: 0 } },
     ]);
-    expect(activatableAbilityIds(request)).toEqual([6, 7]);
+    expect(activatableAbilityIds(request)).toEqual([6, 7, 8]);
   });
 
   it('leaves out a permanent that has only mana abilities', () => {

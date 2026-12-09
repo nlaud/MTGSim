@@ -189,3 +189,45 @@ describe('the art of a token copy', () => {
     expect(getGroupCardInfo(group, cache).printingId).toBe('test-bear-printing-id');
   });
 });
+
+describe('an ability on the stack', () => {
+  function abilityView(artSource?: GroupArt, currentName?: string) {
+    const view = makeGroupView(4, {
+      state: makeObjectViewState({
+        kind: {
+          kind: 'ability',
+          value: {
+            sourceGroupId: 1,
+            sourceCardId: 'clone',
+            sourceSnapshot: null,
+            abilityIndex: 0,
+            ability: null,
+            kind: 'activated',
+            controller: 0,
+            targets: [],
+            chosenModes: [],
+            xValue: null,
+            effects: [],
+            triggerContext: null,
+          },
+        },
+        ...(artSource ? { artSource } : {}),
+      }),
+    });
+    if (currentName) view.state.currentName = currentName;
+    return view;
+  }
+
+  it('is named after its source card', () => {
+    const info = getGroupCardInfo(abilityView(), cache);
+    expect(info.name).toBe('Test Clone ability');
+    expect(info.printingId).toBe('test-clone-printing-id');
+  });
+
+  it('shows the name and art of what its source copies', () => {
+    const view = abilityView({ kind: 'card', value: { oracleId: 'bear', face: 0 } }, 'Test Bear');
+    const info = getGroupCardInfo(view, cache);
+    expect(info.name).toBe('Test Bear ability');
+    expect(info.printingId).toBe('test-bear-printing-id');
+  });
+});

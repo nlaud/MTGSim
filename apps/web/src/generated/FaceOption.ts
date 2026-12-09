@@ -25,4 +25,9 @@ isTimestampOrder: boolean,
 /**
  * The option is a card that can keep the stickers of the permanent that left (rule 123.5c).
  */
-isStickerKeeper: boolean, };
+isStickerKeeper: boolean, 
+/**
+ * The mana the option costs now, with every cost change in effect (rule 601.2f), or none
+ * when the option is not priced, as a land or a choice that is not a cast.
+ */
+costNow: ManaCost | null, };

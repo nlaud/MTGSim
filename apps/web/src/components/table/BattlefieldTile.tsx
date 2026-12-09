@@ -19,7 +19,7 @@ import { formatManaCost } from './manaCost';
 import { kindKey } from './zoneAnimation';
 import { DivisionStepper } from './DivisionStepper';
 import type { DivisionControl } from './DivisionStepper';
-import type { CardZoomHandler, PendingPart } from './types';
+import type { CardPinHandler, CardZoomHandler, PendingPart } from './types';
 
 /** How long the picked part of a pile takes to slide out of it. */
 export const SPLIT_DURATION_MS = 320;
@@ -50,10 +50,7 @@ interface BattlefieldTileProps {
   canActivate?: boolean | undefined;
   /** The permanents with an ability to activate now, for the attachments under this one. */
   activatableIds?: readonly number[] | undefined;
-  /** The doors of a Room that the player can unlock now (0 left, 1 right). */
-  unlockableDoors?: readonly number[] | undefined;
   /** The player clicked a locked door of this Room. */
-  onUnlockDoor?: ((group: GroupView | Group, door: number) => void) | undefined;
   /** The attacker being placed can attack this planeswalker or battle. */
   isAttackTarget?: boolean | undefined;
   /** Auras, Equipment and other permanents attached to this one, drawn tucked under it. */
@@ -64,9 +61,8 @@ interface BattlefieldTileProps {
   onTileClick?: ((group: GroupView | Group, part?: PendingPart) => void) | undefined;
   onHoverCard?: CardZoomHandler | undefined;
   onLeaveCard?: (() => void) | undefined;
-  onContextMenuCard?: ((displayUrls: string[], targetRect: DOMRect | null) => void) | undefined;
+  onContextMenuCard?: CardPinHandler | undefined;
   onMoveClick?: ((group: GroupView | Group, cardName: string, rect?: DOMRect) => void) | undefined;
-  onInspectWhy?: ((group: GroupView | Group) => void) | undefined;
 }
 
 /**
@@ -104,8 +100,6 @@ export function BattlefieldTile({
   division,
   canActivate = false,
   activatableIds = [],
-  unlockableDoors = [],
-  onUnlockDoor,
   isAttackTarget = false,
   attachments = [],
   legalTargetIds = [],
@@ -114,7 +108,6 @@ export function BattlefieldTile({
   onLeaveCard,
   onContextMenuCard,
   onMoveClick,
-  onInspectWhy,
 }: BattlefieldTileProps) {
   const info = getGroupCardInfo(group, cardCache, tokenArt);
   // An attacker without vigilance taps as it is declared (rule 508.1f), so a picked one shows tapped.
@@ -145,7 +138,7 @@ export function BattlefieldTile({
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (onContextMenuCard) {
-      onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect());
+      onContextMenuCard(zoomSrcs, e.currentTarget.getBoundingClientRect(), notes, group);
     }
   };
 
@@ -324,18 +317,6 @@ export function BattlefieldTile({
           </i>
         ))}
         <div className="face">
-          <button
-            type="button"
-            className="why-btn"
-            title="Inspect layer trace (Why?)"
-            aria-label={`Inspect layer trace for ${info.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspectWhy?.(group);
-            }}
-          >
-            Why?
-          </button>
           {faceDown ? (
             <div className="facedown-back" aria-hidden="true" />
           ) : artUrl ? (
@@ -346,38 +327,21 @@ export function BattlefieldTile({
             </div>
           )}
           <div className="nm">{faceDown ? 'Face-down 2/2' : info.name}</div>
-          {faceDown && info.printingId !== null && (
-            <span className="facedown-eye" title="Face down: only you can see this card">
-              face down
-            </span>
-          )}
           {'doors' in group.state && group.state.doors.length > 0 && (
             <div className="bf-doors">
-              {group.state.doors.map((door, index) => {
-                const canUnlock = unlockableDoors.includes(index);
-                return (
-                  <button
-                    key={door.name}
-                    type="button"
-                    className={`bf-door ${door.unlocked ? 'unlocked' : 'locked'}${canUnlock ? ' can-unlock' : ''}`}
-                    data-door={index}
-                    disabled={door.unlocked || !canUnlock}
-                    title={
-                      door.unlocked
-                        ? `${door.name}: unlocked`
-                        : canUnlock
-                          ? `Unlock ${door.name} for ${door.cost ? formatManaCost(door.cost) : '0'}`
-                          : `${door.name}: locked`
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onUnlockDoor?.(group, index);
-                    }}
-                  >
-                    {door.unlocked ? 'Open' : 'Locked'} {door.name}
-                  </button>
-                );
-              })}
+              {group.state.doors.map((door) => (
+                <span
+                  key={door.name}
+                  className={`bf-door ${door.unlocked ? 'unlocked' : 'locked'}`}
+                  title={
+                    door.unlocked
+                      ? `${door.name}: unlocked`
+                      : `${door.name}: locked. Unlock it for ${door.cost ? formatManaCost(door.cost) : '{0}'}.`
+                  }
+                >
+                  {door.unlocked ? 'Open' : 'Locked'} {door.name}
+                </span>
+              ))}
             </div>
           )}
           <div className="bf-badges">

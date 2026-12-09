@@ -111,9 +111,6 @@ test.describe('Phase 4: multi-face cards', () => {
     await expect(tile.locator('img[src*="/0/art"]').first()).toBeVisible();
 
     await tile.click();
-    const item = page.locator('.ability-menu .ability-item.legal').first();
-    await expect(item).toBeVisible();
-    await item.click();
     await passPriority(page);
 
     await expect(tile).toContainText('Synthetic Dusk', { timeout: 5000 });
@@ -210,7 +207,6 @@ test.describe('Phase 4: multi-face cards', () => {
       await expectZoomInViewport(page, viewport);
 
       await tile.click();
-      await page.locator('.ability-menu .ability-item.legal').first().click();
       await passPriority(page);
       await expect(tile).toContainText('Synthetic Dusk', { timeout: 5000 });
       await tile.hover();

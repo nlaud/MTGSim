@@ -29,7 +29,7 @@ test.describe('Hand cards that cannot be cast', () => {
       timeout: 10000,
     });
     await openHand(page);
-    const note = page.locator('.hand-note');
+    const note = page.locator('.table-notice');
     const warden = page.locator('.hand .hand-card[aria-label^="Synthetic Warden"]').first();
     const stack = page.locator('.stack-panel .stk');
 
